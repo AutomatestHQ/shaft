@@ -3,6 +3,7 @@ package com.shaft.infrastructure;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 
 /** Exact managed Node/Lighthouse command resolved from a verified SHAFT receipt. */
 public record LighthouseRuntime(List<String> commandPrefix, Path workingDirectory) {
@@ -33,7 +34,7 @@ public record LighthouseRuntime(List<String> commandPrefix, Path workingDirector
                     + "--mode MANAGED --output <absolute-plan.json>`, review its digest, then install it.");
         }
         Path nodeRoot = selected.paths().tools().resolve("node").resolve(ReportingSetupPlanner.NODE_VERSION)
-                .resolve(platform.name().toLowerCase() + '-' + architecture.artifactName());
+                .resolve(platform.name().toLowerCase(Locale.ROOT) + '-' + architecture.artifactName());
         Path node = platform == SetupPlatform.WINDOWS ? nodeRoot.resolve("node.exe") : nodeRoot.resolve("bin/node");
         Path lighthouse = selected.paths().tools().resolve("lighthouse")
                 .resolve(LighthouseSetupPlanner.LIGHTHOUSE_VERSION)

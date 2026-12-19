@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -192,11 +193,11 @@ public class ScreenshotManager {
 
     private boolean shouldCaptureAnimatedGifFrame(String actionName) {
         return Properties.visuals.createAnimatedGif()
-                && (AnimatedGifManager.DETAILED_GIF || AnimatedGifManager.LIGHTWEIGHT_GIF_PATTERN.matcher(actionName.toLowerCase()).matches());
+                && (AnimatedGifManager.DETAILED_GIF || AnimatedGifManager.LIGHTWEIGHT_GIF_PATTERN.matcher(actionName.toLowerCase(Locale.ROOT)).matches());
     }
 
     private boolean isValidationAction(String actionName) {
-        return VALIDATION_ACTION_PATTERN.matcher(actionName.toLowerCase()).matches();
+        return VALIDATION_ACTION_PATTERN.matcher(actionName.toLowerCase(Locale.ROOT)).matches();
     }
 
     /**

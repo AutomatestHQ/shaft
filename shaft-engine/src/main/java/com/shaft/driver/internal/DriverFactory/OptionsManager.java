@@ -874,7 +874,7 @@ public class OptionsManager {
     }
 
     private void applyRemoteVideoCapabilities(MutableCapabilities options) {
-        String executionAddress = Properties.platform.executionAddress().toLowerCase();
+        String executionAddress = Properties.platform.executionAddress().toLowerCase(Locale.ROOT);
         if (!Properties.visuals.videoParamsRecordVideo() || executionAddress.equals("local") || executionAddress.equals("dockerized")) {
             return;
         }

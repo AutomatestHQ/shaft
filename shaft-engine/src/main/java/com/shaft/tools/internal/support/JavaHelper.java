@@ -8,6 +8,7 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.support.locators.RelativeLocator;
 
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Base64;
 import java.util.List;
 import java.util.function.Function;
@@ -247,15 +248,15 @@ public class JavaHelper {
             if (i == 0) {
                 capitalized.add(capitalizeFirst(currentWord));
             } else {
-                capitalized.add(currentWord.toLowerCase());
+                capitalized.add(currentWord.toLowerCase(Locale.ROOT));
             }
         }
         return String.join(" ", capitalized).trim();
     }
 
     private static String capitalizeFirst(String word) {
-        return word.substring(0, 1).toUpperCase()
-                + word.substring(1).toLowerCase();
+        return word.substring(0, 1).toUpperCase(Locale.ROOT)
+                + word.substring(1).toLowerCase(Locale.ROOT);
     }
 
     public static String appendTestDataToRelativePath(String relativePath) {

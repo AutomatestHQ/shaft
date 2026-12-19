@@ -224,7 +224,7 @@ final class ManagedLocalAiManifest {
         }
         int[] current = version(version);
         int[] minimum = version(asset.minimumAbiVersion());
-        return current[0] > minimum[0] || current[0] == minimum[0] && current[1] >= minimum[1];
+        return current[0] > minimum[0] || (current[0] == minimum[0] && current[1] >= minimum[1]);
     }
 
     static boolean isAbiVersion(String value) {

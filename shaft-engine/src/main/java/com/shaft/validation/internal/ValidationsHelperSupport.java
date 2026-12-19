@@ -8,6 +8,7 @@ import com.shaft.tools.io.internal.ReportManagerHelper;
 import org.openqa.selenium.By;
 
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -120,7 +121,7 @@ final class ValidationsHelperSupport {
             Object expected,
             Object actual) {
         Map<String, String> metadata = new LinkedHashMap<>();
-        metadata.put("checkpointType", checkpointType.name().toLowerCase());
+        metadata.put("checkpointType", checkpointType.name().toLowerCase(Locale.ROOT));
         metadata.put("expected", truncateForTrace(expected));
         metadata.put("actual", truncateForTrace(actual));
         if (locator != null) {

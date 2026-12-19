@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -110,7 +111,7 @@ public final class CaptureManager implements AutoCloseable {
         lastStatus = new CaptureStatus(
                 CaptureStatus.State.STARTING,
                 "",
-                request.browser().name().toLowerCase(),
+                request.browser().name().toLowerCase(Locale.ROOT),
                 "",
                 0,
                 java.util.List.of(),

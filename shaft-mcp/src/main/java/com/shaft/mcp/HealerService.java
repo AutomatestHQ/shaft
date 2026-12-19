@@ -389,7 +389,7 @@ public class HealerService {
                         assertion, or product-bug evidence supported by the Doctor report.
 
                         Diagnosis: %s
-                        """.formatted(backendLabel(backend), analysis.summary()),
+                        """.replace("\n", "%n").formatted(backendLabel(backend), analysis.summary()).replace("\r\n", "\n"),
                 "Agent: replay with SHAFT MCP browser tools when needed, then propose the smallest supported fix.",
                 true,
                 analysis.actions().stream()

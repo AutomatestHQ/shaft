@@ -270,9 +270,9 @@ public class BrowserStackHelper {
             browserStackCapabilities.setCapability("browserVersion", com.shaft.properties.internal.Properties.browserStack.browserVersion());
         }
         HashMap<String, Object> browserstackOptions = new HashMap<>();
-        if (os.toLowerCase().contains("mac")) {
+        if (os.toLowerCase(Locale.ROOT).contains("mac")) {
             browserstackOptions.put("os", "OS X");
-        } else if (os.toLowerCase().contains("windows")) {
+        } else if (os.toLowerCase(Locale.ROOT).contains("windows")) {
             browserstackOptions.put("os", "Windows");
         }
         browserstackOptions.put("osVersion", osVersion);
@@ -394,7 +394,7 @@ public class BrowserStackHelper {
     }
 
     private static String reportActionResult(String actionName, String testData, Boolean passFailStatus, Throwable... rootCauseException) {
-        actionName = actionName.substring(0, 1).toUpperCase() + actionName.substring(1);
+        actionName = actionName.substring(0, 1).toUpperCase(Locale.ROOT) + actionName.substring(1);
         String message;
         if (Boolean.TRUE.equals(passFailStatus)) {
             message = "BrowserStack API action \"" + actionName + "\" completed.";

@@ -289,7 +289,7 @@ final class McpCaptureCodeBlockService {
                 // Add after the recorded navigation or submit action once the expected page state is known.
                 %s.browser().assertThat().url().contains("REPLACE_WITH_EXPECTED_PATH");
                 %s.browser().assertThat().title().contains("REPLACE_WITH_EXPECTED_TITLE");
-                """.formatted(javaDriver, javaDriver).stripIndent();
+                """.replace("\n", "%n").formatted(javaDriver, javaDriver).replace("\r\n", "\n").stripIndent();
         List<String> warnings = assertionWarnings(report);
         return new McpCodeBlock(
                 "capture-assertion-suggestions",

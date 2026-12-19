@@ -50,11 +50,11 @@ public final class DoctorProviderDiagnosis {
                 confidence=%s
                 summary=%s
                 rankedCauses=%s
-                """.formatted(
+                """.replace("\n", "%n").formatted(
                 diagnosis.primaryCause(),
                 diagnosis.confidence(),
                 sanitize(diagnosis.summary()),
-                ranked);
+                ranked).replace("\r\n", "\n");
     }
 
     /**

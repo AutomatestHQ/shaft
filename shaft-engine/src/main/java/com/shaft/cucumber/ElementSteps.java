@@ -8,6 +8,7 @@ import io.cucumber.java.en.When;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
 
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -36,7 +37,7 @@ public class ElementSteps {
      * @return resolved {@link By}
      */
     protected static By getLocatorFromTypeAndValue(String locatorType, String locatorValue) {
-        switch (locatorType.toLowerCase()) {
+        switch (locatorType.toLowerCase(Locale.ROOT)) {
             case "id" -> {
                 return By.id(locatorValue);
             }
@@ -123,7 +124,7 @@ public class ElementSteps {
      * Presses the given keyboard key on the located element.
      */
     public void keyPress(String key, String locatorType, String locatorValue) {
-        driver.get().element().type(getLocatorFromTypeAndValue(locatorType, locatorValue), Keys.valueOf(key.toUpperCase()));
+        driver.get().element().type(getLocatorFromTypeAndValue(locatorType, locatorValue), Keys.valueOf(key.toUpperCase(Locale.ROOT)));
     }
 
     /**

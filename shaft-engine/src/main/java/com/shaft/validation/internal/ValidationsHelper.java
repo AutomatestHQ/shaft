@@ -518,7 +518,7 @@ public class ValidationsHelper {
 
         try {
             new SynchronizationManager(driver).fluentWait(false).until(f -> {
-                actual.set(switch (attribute.toLowerCase()) {
+                actual.set(switch (attribute.toLowerCase(Locale.ROOT)) {
                     case "currenturl", "pageurl", "windowurl", "url" ->
                             new BrowserActions(driver, true).getCurrentURL();
                     case "pagesource", "windowsource", "source" -> new BrowserActions(driver, true).getPageSource();
@@ -557,7 +557,7 @@ public class ValidationsHelper {
     }
 
     private Object reportedBrowserValue(String attribute, Object value) {
-        if (!List.of("pagesource", "windowsource", "source").contains(attribute.toLowerCase())) {
+        if (!List.of("pagesource", "windowsource", "source").contains(attribute.toLowerCase(Locale.ROOT))) {
             return value;
         }
         return value == null ? null : "page source payload (" + String.valueOf(value).length() + " characters)";
@@ -598,7 +598,7 @@ public class ValidationsHelper {
         try {
             new SynchronizationManager(driver).fluentWait(false).until(f -> {
                 SilentElementReader elementReader = new SilentElementReader(driver);
-                actual.set(switch (attribute.toLowerCase()) {
+                actual.set(switch (attribute.toLowerCase(Locale.ROOT)) {
                     case "text" -> elementReader.readText(locator);
                     case "texttrimmed", "trimmedtext" -> elementReader.readText(locator).trim();
                     case "selectedtext" -> elementReader.readSelectedText(locator);
@@ -630,7 +630,7 @@ public class ValidationsHelper {
         try {
             new SynchronizationManager(driver).fluentWait(false).until(f -> {
                 SilentElementReader elementReader = new SilentElementReader(driver);
-                actual.set(switch (attribute.toLowerCase()) {
+                actual.set(switch (attribute.toLowerCase(Locale.ROOT)) {
                     case "text" -> elementReader.readText(locator);
                     case "texttrimmed", "trimmedtext" -> elementReader.readText(locator).trim();
                     case "selectedtext" -> elementReader.readSelectedText(locator);
@@ -1357,7 +1357,7 @@ public class ValidationsHelper {
     // (!validationState) bypassed the property entirely, attaching page source on every
     // failure regardless of the configured value.
     private static boolean shouldCapturePageSourceSnapshot(boolean validationState) {
-        var whenToTakePageSourceSnapshot = Properties.visuals.whenToTakePageSourceSnapshot().toLowerCase();
+        var whenToTakePageSourceSnapshot = Properties.visuals.whenToTakePageSourceSnapshot().toLowerCase(Locale.ROOT);
         return switch (whenToTakePageSourceSnapshot) {
             case "never" -> false;
             case "always", "validationpointsonly" -> true;

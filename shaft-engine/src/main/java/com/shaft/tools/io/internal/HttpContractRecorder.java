@@ -582,7 +582,7 @@ public final class HttpContractRecorder {
     }
 
     private static JsonNode redactValue(String key, JsonNode node) {
-        if (isVolatileKey(key) || node.isTextual() && isVolatileValue(node.asText())) {
+        if (isVolatileKey(key) || (node.isTextual() && isVolatileValue(node.asText()))) {
             return MAPPER.getNodeFactory().textNode(NORMALIZED);
         }
         return node.deepCopy();

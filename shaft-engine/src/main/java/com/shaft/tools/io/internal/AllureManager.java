@@ -607,8 +607,8 @@ public class AllureManager {
         if (theme == null) {
             return "auto";
         }
-        return switch (theme.trim().toLowerCase()) {
-            case "light", "dark", "auto" -> theme.trim().toLowerCase();
+        return switch (theme.trim().toLowerCase(Locale.ROOT)) {
+            case "light", "dark", "auto" -> theme.trim().toLowerCase(Locale.ROOT);
             default -> "auto";
         };
     }

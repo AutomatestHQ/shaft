@@ -44,7 +44,7 @@ final class RestActionsSupport {
     static InputStream parseJsonBody(Object body) throws IOException {
         ObjectNode actualJsonObject = null;
         ArrayNode actualJsonArray = null;
-        if (body.getClass().getName().toLowerCase().contains("restassured")) {
+        if (body.getClass().getName().toLowerCase(Locale.ROOT).contains("restassured")) {
             String bodyString = ((ResponseBody<?>) body).asString();
             if (!bodyString.isEmpty()) {
                 var root = JACKSON_MAPPER.readTree(bodyString);
@@ -59,7 +59,7 @@ final class RestActionsSupport {
             actualJsonObject = obj;
         } else if (body instanceof ArrayNode arr) {
             actualJsonArray = arr;
-        } else if (body.getClass().getName().toLowerCase().contains("jsonobject")) {
+        } else if (body.getClass().getName().toLowerCase(Locale.ROOT).contains("jsonobject")) {
             var root = JACKSON_MAPPER.readTree(body.toString());
             if (root instanceof ObjectNode obj) actualJsonObject = obj;
             else if (root instanceof ArrayNode arr) actualJsonArray = arr;

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 
 class GovernedAgenticWorkflowServiceTest {
 
@@ -49,5 +50,15 @@ class GovernedAgenticWorkflowServiceTest {
         assertEquals("PROPOSAL_READY", result.status());
         assertTrue(result.provenanceEntries().stream().anyMatch(entry -> entry.contains("denied=")));
         assertTrue(result.warnings().stream().anyMatch(text -> text.contains("never test authority")));
+    }
+
+    @Test
+    void mcpAgenticWorkflowResultCanonicalConstructorForcesHumanReview() {
+        McpAgenticWorkflowResult result = new McpAgenticWorkflowResult(
+                " ", null, null, null, null, null, false, null, null);
+        assertEquals(McpAgenticWorkflowResult.CURRENT_SCHEMA_VERSION, result.schemaVersion());
+        assertTrue(result.requiresHumanReview());
+        assertEquals(List.of(), result.provenanceEntries());
+        assertEquals(List.of(), result.warnings());
     }
 }

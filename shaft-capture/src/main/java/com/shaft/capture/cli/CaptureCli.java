@@ -63,6 +63,7 @@ public final class CaptureCli {
             .ofPattern("yyyyMMdd-HHmmss")
             .withZone(ZoneOffset.UTC);
     private static final ObjectMapper MAPPER = JsonMapper.builder().build();
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final PrintWriter OUTPUT = new PrintWriter(
             new OutputStreamWriter(new FileOutputStream(FileDescriptor.out), StandardCharsets.UTF_8), true);
     private static final PrintWriter ERROR = new PrintWriter(
@@ -343,7 +344,7 @@ public final class CaptureCli {
             CaptureStatus failed = new CaptureStatus(
                     CaptureStatus.State.FAILED,
                     manager.status().sessionId(),
-                    request.browser().name().toLowerCase(),
+                    request.browser().name().toLowerCase(Locale.ROOT),
                     new CapturePrivacyClassifier().sanitizeUrl(request.targetUrl()).value(),
                     manager.status().eventCount(),
                     CaptureReadiness.State.BLOCKED,
@@ -477,7 +478,7 @@ public final class CaptureCli {
 
     private static String token() {
         byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
+        SECURE_RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 

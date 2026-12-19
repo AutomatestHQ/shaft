@@ -333,7 +333,7 @@ public final class FailureDiagnosticsReporter {
     }
 
     private static String mediaType(String path) {
-        String lower = path.toLowerCase();
+        String lower = path.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".png")) {
             return "image/png";
         }

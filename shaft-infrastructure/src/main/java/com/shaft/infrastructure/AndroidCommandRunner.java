@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -19,7 +20,7 @@ interface AndroidCommandRunner {
     static AndroidCommandRunner system(ShaftCachePaths paths, SetupPlatform platform,
                                        SetupArchitecture architecture) {
         Path nodeRoot = paths.tools().resolve("node").resolve(ReportingSetupPlanner.NODE_VERSION)
-                .resolve(platform.name().toLowerCase() + '-' + architecture.artifactName());
+                .resolve(platform.name().toLowerCase(Locale.ROOT) + '-' + architecture.artifactName());
         return (command, workingDirectory, environment, removedEnvironment, standardInput, log, timeout) ->
                 ReportingSetupService.runProcess(command, log, timeout, paths.cacheRoot(), nodeRoot,
                         workingDirectory, environment, removedEnvironment, standardInput);

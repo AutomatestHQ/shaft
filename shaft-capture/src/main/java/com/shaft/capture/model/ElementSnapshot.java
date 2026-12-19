@@ -1,6 +1,7 @@
 package com.shaft.capture.model;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -33,8 +34,8 @@ public record ElementSnapshot(
      */
     public ElementSnapshot {
         logicalElementId = ModelSupport.requireText(logicalElementId, "Logical element ID");
-        tagName = ModelSupport.text(tagName).toLowerCase();
-        role = ModelSupport.text(role).toLowerCase();
+        tagName = ModelSupport.text(tagName).toLowerCase(Locale.ROOT);
+        role = ModelSupport.text(role).toLowerCase(Locale.ROOT);
         accessibleName = ModelSupport.text(accessibleName);
         label = ModelSupport.text(label);
         normalizedAttributes = ModelSupport.strings(normalizedAttributes);

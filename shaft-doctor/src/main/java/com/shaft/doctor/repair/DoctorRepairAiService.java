@@ -213,9 +213,9 @@ public final class DoctorRepairAiService {
 
                 Deterministic diagnosis:
                 %s
-                """.formatted(
+                """.replace("\n", "%n").formatted(
                 String.join("\n", allowedPaths == null ? List.of() : allowedPaths),
-                DoctorProviderDiagnosis.boundedText(diagnosis));
+                DoctorProviderDiagnosis.boundedText(diagnosis)).replace("\r\n", "\n");
     }
 
     private static List<String> textList(JsonNode values) {

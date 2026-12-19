@@ -150,7 +150,7 @@ final class SystemDesktopMobileHostProbe implements DesktopMobileHostProbe {
         try {
             int major = Integer.parseInt(parts[0]);
             int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
-            return major > requiredMajor || major == requiredMajor && minor >= requiredMinor;
+            return major > requiredMajor || (major == requiredMajor && minor >= requiredMinor);
         } catch (NumberFormatException malformed) {
             return false;
         }

@@ -21,7 +21,7 @@ public final class RetroRedactor {
     private static final Pattern COOKIE_HEADER = Pattern.compile(
             "(?i)(\\b(?:set-cookie|cookie)\\s*[:=]\\s*)[^\\r\\n\"']+");
     private static final Pattern URL_CREDENTIALS = Pattern.compile(
-            "(?i)(://[^:/\\s\"']+: )?://([^:/@\\s\"']+):[^@/\\s\"']+(@)");
+            "(?i)(://[^:/\\s\"']++: )?://([^:/@\\s\"']++):[^@/\\s\"']++(@)");
     private static final Pattern SECRET_JSON_FIELD = Pattern.compile(
             "(?i)(\"(?:password|passwd|pwd|secret|token|access[_-]?token|refresh[_-]?token|"
                     + "api[_-]?key|apikey|access[_-]?key|client[_-]?secret|private[_-]?key)\"\\s*:\\s*\")[^\"]*(\")");
@@ -34,8 +34,8 @@ public final class RetroRedactor {
             "\\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|"
                     + "AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{8,})\\b");
     private static final Pattern MACHINE_USER_PATH = Pattern.compile(
-            "(?:[A-Za-z]:[\\\\/]Users[\\\\/][^\\\\/\\s\"']+|[\\\\/](?:Users|home)[\\\\/][^\\\\/\\s\"']+)"
-                    + "([\\\\/][^\\s\"']*)?");
+            "(?:[A-Za-z]:[\\\\/]Users[\\\\/][^\\\\/\\s\"']++|[\\\\/](?:Users|home)[\\\\/][^\\\\/\\s\"']++)"
+                    + "([\\\\/][^\\s\"']*+)?");
     private static final Pattern TEMP_RUN_PATH = Pattern.compile(
             "(?:/private)?/(?:tmp|var/folders)/[^\\s\"']+");
     private static final Pattern UUID_PATTERN = Pattern.compile(

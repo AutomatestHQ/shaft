@@ -297,7 +297,7 @@ public class TerminalActions implements AutoCloseable {
     }
 
     private static String reportActionResult(String actionName, String testData, String log, Boolean passFailStatus, Exception... rootCauseException) {
-        actionName = actionName.substring(0, 1).toUpperCase() + actionName.substring(1);
+        actionName = actionName.substring(0, 1).toUpperCase(Locale.ROOT) + actionName.substring(1);
         String redactedTestData = redactTerminalLogForReporting(testData);
         String redactedLog = redactTerminalLogForReporting(log);
         String message;

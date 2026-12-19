@@ -22,6 +22,7 @@ import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -220,7 +221,7 @@ public class ShaftRestAssuredFilter implements Filter {
     }
 
     private static boolean isSensitiveKey(String key) {
-        String normalizedKey = key == null ? "" : key.toLowerCase();
+        String normalizedKey = key == null ? "" : key.toLowerCase(Locale.ROOT);
         return normalizedKey.contains("authorization")
                 || normalizedKey.contains("cookie")
                 || normalizedKey.contains("password")
@@ -312,7 +313,7 @@ public class ShaftRestAssuredFilter implements Filter {
      */
     public String detectContentType(String body, String declaredContentType) {
         if (declaredContentType != null && !declaredContentType.isEmpty()) {
-            String lower = declaredContentType.toLowerCase();
+            String lower = declaredContentType.toLowerCase(Locale.ROOT);
             if (lower.contains("json")) return "application/json";
             if (lower.contains("xml")) return "text/xml";
             if (lower.contains("csv")) return "text/csv";
@@ -344,7 +345,7 @@ public class ShaftRestAssuredFilter implements Filter {
      */
     public boolean isBinaryContentType(String contentType) {
         if (contentType == null || contentType.isEmpty()) return false;
-        String lower = contentType.toLowerCase();
+        String lower = contentType.toLowerCase(Locale.ROOT);
         return lower.startsWith("image/")
                 || lower.startsWith("audio/")
                 || lower.startsWith("video/")
@@ -448,7 +449,7 @@ public class ShaftRestAssuredFilter implements Filter {
      */
     public String getFileExtension(String contentType) {
         if (contentType == null) return ".txt";
-        String lower = contentType.toLowerCase();
+        String lower = contentType.toLowerCase(Locale.ROOT);
         if (lower.contains("json")) return ".json";
         if (lower.contains("xml")) return ".xml";
         if (lower.contains("csv")) return ".csv";

@@ -18,6 +18,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -459,7 +460,7 @@ final class AllureManagerCliHelper {
     }
 
     static String getNodeJsDownloadUrl() {
-        String arch = System.getProperty("os.arch", "amd64").toLowerCase();
+        String arch = System.getProperty("os.arch", "amd64").toLowerCase(Locale.ROOT);
         boolean isArm = arch.contains("aarch64") || arch.contains("arm");
         String version = Properties.internal.nodeLtsVersion();
         if (SystemUtils.IS_OS_WINDOWS) {
@@ -470,7 +471,7 @@ final class AllureManagerCliHelper {
     }
 
     static String getNodeJsFolderName() {
-        String arch = System.getProperty("os.arch", "amd64").toLowerCase();
+        String arch = System.getProperty("os.arch", "amd64").toLowerCase(Locale.ROOT);
         boolean isArm = arch.contains("aarch64") || arch.contains("arm");
         String osSuffix = SystemUtils.IS_OS_WINDOWS ? "win" : (SystemUtils.IS_OS_MAC ? "darwin" : "linux");
         return "node-v" + Properties.internal.nodeLtsVersion() + "-" + osSuffix + "-" + (isArm ? "arm64" : "x64");

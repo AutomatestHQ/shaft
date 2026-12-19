@@ -691,7 +691,7 @@ public class PropertiesHelper {
         if (evidenceLevel == null || evidenceLevel.isBlank()) {
             return "FAILURE_ONLY";
         }
-        return evidenceLevel.trim().replace('-', '_').replace(' ', '_').toUpperCase();
+        return evidenceLevel.trim().replace('-', '_').replace(' ', '_').toUpperCase(Locale.ROOT);
     }
 
     private static void applyEvidenceLevel(String screenshots, String pageSource, boolean gif, boolean video,

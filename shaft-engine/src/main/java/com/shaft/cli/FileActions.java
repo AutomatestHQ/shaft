@@ -920,7 +920,7 @@ public class FileActions {
     }
 
     private String reportActionResult(String actionName, @Nullable String testData, @Nullable String log, Boolean passFailStatus, Exception... rootCauseException) {
-        String normalizedAction = actionName.substring(0, 1).toUpperCase() + actionName.substring(1);
+        String normalizedAction = actionName.substring(0, 1).toUpperCase(Locale.ROOT) + actionName.substring(1);
         String message = buildActionMessage(normalizedAction, testData, passFailStatus);
         List<List<Object>> attachments = collectActionAttachments(normalizedAction, testData, log, rootCauseException);
         logFileActionResult(message, attachments, passFailStatus);

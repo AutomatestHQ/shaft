@@ -235,7 +235,7 @@ public final class ReportSummaryComputer {
                 Heal: reports=%d recovered=%d ambiguous=%d no_candidates=%d
                 Gate: local-only; no release recommendation from engineer summary
                 Risks/next: Open Allure; review Doctor for failed/broken; copy stakeholder summary if needed
-                """.formatted(
+                """.replace("\n", "%n").formatted(
                 blankDash(facts.resultsPath()),
                 blankDash(facts.reportPath()),
                 blankDash(facts.doctorPath()),
@@ -252,7 +252,7 @@ public final class ReportSummaryComputer {
                 facts.healTotal(),
                 facts.recovered(),
                 facts.ambiguous(),
-                facts.noCandidates());
+                facts.noCandidates()).replace("\r\n", "\n");
     }
 
     private static String stakeholderText(
@@ -282,7 +282,7 @@ public final class ReportSummaryComputer {
                 Conditions: Treat this as a local health check; require engineering appendix for release
                 Owners: Engineering owns failed/broken triage; stakeholders track decision only
                 Technical appendix: engineer summary / Allure / Doctor / Heal panels
-                """.formatted(
+                """.replace("\n", "%n").formatted(
                 decision,
                 passed,
                 failed,
@@ -292,7 +292,7 @@ public final class ReportSummaryComputer {
                 retryHidden,
                 transitions,
                 recovered,
-                decision);
+                decision).replace("\r\n", "\n");
     }
 
     private static String normalizeStatus(String status) {

@@ -1,6 +1,7 @@
 package com.shaft.enums.internal;
 
 import com.shaft.properties.internal.Properties;
+import java.util.Locale;
 import lombok.Getter;
 
 /**
@@ -14,7 +15,7 @@ public enum Screenshots {
     ELEMENT, VIEWPORT, FULL;
 
     public static Screenshots getType() {
-        switch (Properties.visuals.screenshotParamsScreenshotType().toLowerCase()) {
+        switch (Properties.visuals.screenshotParamsScreenshotType().toLowerCase(Locale.ROOT)) {
             case "element" -> {
                 return ELEMENT;
             }

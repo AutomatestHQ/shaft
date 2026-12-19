@@ -215,26 +215,34 @@ final class MobileApiCaptureController {
         }
     }
 
+    private record SessionSnapshot(String sessionId, Path bodiesDirectory, CaptureSessionStore store) {
+    }
+
+    private synchronized SessionSnapshot snapshot() {
+        return new SessionSnapshot(sessionId, bodiesDirectory, store);
+    }
+
     void acceptTransaction(ProxyTransaction transaction) {
         try {
+            SessionSnapshot snapshot = snapshot();
             Map<String, String> requestHeaders = secretHeaderReplacer.replaceSecrets(
-                    transaction.requestHeaders(), sessionId);
+                    transaction.requestHeaders(), snapshot.sessionId());
             Map<String, String> responseHeaders = secretHeaderReplacer.replaceSecrets(
-                    transaction.responseHeaders(), sessionId);
+                    transaction.responseHeaders(), snapshot.sessionId());
 
             BodyRef requestBodyRef = bodyStore.store(
-                    transaction.requestBody(), contentTypeOf(requestHeaders), bodiesDirectory);
+                    transaction.requestBody(), contentTypeOf(requestHeaders), snapshot.bodiesDirectory());
             HttpRequestRecord request = new HttpRequestRecord(
                     transaction.method(), transaction.url(), requestHeaders, requestBodyRef);
 
             HttpResponseRecord response = null;
             if (transaction.statusCode() > 0) {
                 BodyRef responseBodyRef = bodyStore.store(
-                        transaction.responseBody(), contentTypeOf(responseHeaders), bodiesDirectory);
+                        transaction.responseBody(), contentTypeOf(responseHeaders), snapshot.bodiesDirectory());
                 response = new HttpResponseRecord(transaction.statusCode(), responseHeaders, responseBodyRef);
             }
 
-            long sequence = store.nextSequence();
+            long sequence = snapshot.store().nextSequence();
             EventContext context = new EventContext(
                     sequence, Instant.now(), new PageContext("", "", "mobile-api-capture", List.of(), 0, 0),
                     EventContext.ReplayStatus.NOT_REPLAYED, List.of(), Map.of());
@@ -248,7 +256,7 @@ final class MobileApiCaptureController {
                     response == null ? "No response received" : "",
                     "",
                     null);
-            store.append(event);
+            snapshot.store().append(event);
             transactionCount.incrementAndGet();
         } catch (RuntimeException failure) {
             warnings.add("A mobile API transaction could not be recorded: " + safeMessage(failure));

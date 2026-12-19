@@ -303,7 +303,7 @@ final class ManagedLocalAiCache {
             boolean sourceExists = Files.exists(entry.installation().root(), LinkOption.NOFOLLOW_LINKS);
             boolean trashExists = Files.exists(entry.trash(), LinkOption.NOFOLLOW_LINKS);
             boolean stillOwned = owned.containsKey(entry.installation().id());
-            if (sourceExists && trashExists || stillOwned && (sourceExists || !trashExists)) {
+            if ((sourceExists && trashExists) || (stillOwned && (sourceExists || !trashExists))) {
                 throw new IllegalStateException("Committed cache batch has an invalid staged installation.");
             }
             ManagedLocalAiActivationHistory.clearIfReferencesLocked(root, entry.installation().id());
@@ -738,7 +738,7 @@ final class ManagedLocalAiCache {
             }
             files.add(new OwnedFile(filePath, size, digest));
         }
-        if ("CLEAN".equals(operation) && files.isEmpty() || "ADOPT".equals(operation) && !files.isEmpty()) {
+        if (("CLEAN".equals(operation) && files.isEmpty()) || ("ADOPT".equals(operation) && !files.isEmpty())) {
             throw new IllegalStateException("Cache transaction file inventory is invalid.");
         }
         return new Transaction(operation, id, source, target, List.copyOf(files));

@@ -5,6 +5,7 @@ import io.qameta.allure.model.Status;
 import javax.annotation.Nullable;
 
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
@@ -234,7 +235,7 @@ public final class ReportContext {
     }
 
     private static String inferAttachmentPurpose(String description, String contentType, String fileExtension) {
-        String text = (value(description) + " " + value(contentType) + " " + value(fileExtension)).toLowerCase();
+        String text = (value(description) + " " + value(contentType) + " " + value(fileExtension)).toLowerCase(Locale.ROOT);
         if (text.contains("screenshot") || text.contains("image/png") || text.contains("image/jpeg")) {
             return "screenshot";
         }

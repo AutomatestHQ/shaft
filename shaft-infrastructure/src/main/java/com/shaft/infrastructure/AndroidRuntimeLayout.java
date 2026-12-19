@@ -1,6 +1,7 @@
 package com.shaft.infrastructure;
 
 import java.nio.file.Path;
+import java.util.Locale;
 
 /** Exact SHAFT-owned paths used by the managed Android runtime. */
 record AndroidRuntimeLayout(Path nodeExecutable, Path appiumEntryPoint, Path appiumHome,
@@ -8,7 +9,7 @@ record AndroidRuntimeLayout(Path nodeExecutable, Path appiumEntryPoint, Path app
                             Path emulatorLog, Path appiumLog, String avdName, String serial) {
     static AndroidRuntimeLayout resolve(ShaftCachePaths paths, SetupPlatform platform,
                                         SetupArchitecture architecture, AndroidSetupRequest request) {
-        String platformKey = platform.name().toLowerCase() + '-' + architecture.artifactName();
+        String platformKey = platform.name().toLowerCase(Locale.ROOT) + '-' + architecture.artifactName();
         Path nodeRoot = paths.tools().resolve("node").resolve(ReportingSetupPlanner.NODE_VERSION)
                 .resolve(platformKey);
         Path node = platform == SetupPlatform.WINDOWS ? nodeRoot.resolve("node.exe")

@@ -134,7 +134,7 @@ final class ManagedLocalAiActivationHistory {
         }
         History history = parse(value);
         if (references(history.active(), installationId)
-                || history.previous() != null && references(history.previous(), installationId)) {
+                || (history.previous() != null && references(history.previous(), installationId))) {
             clearLocked(cache);
         }
     }
@@ -439,7 +439,7 @@ final class ManagedLocalAiActivationHistory {
                     || modelSource == null || !modelSource.matches("[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
                     || modelRevision == null || !modelRevision.matches("[0-9a-f]{40}")
                     || modelSha256 == null || !modelSha256.matches("[0-9a-f]{64}") || modelArtifactBytes <= 0
-                    || modelAutomatic && !modelFirstPartyQuantization || !Double.isFinite(modelMinimumRamGb)
+                    || (modelAutomatic && !modelFirstPartyQuantization) || !Double.isFinite(modelMinimumRamGb)
                     || modelMinimumRamGb <= 0 || modelMinimumCpuCount <= 0
                     || !Double.isFinite(modelMinimumFreeDiskGb) || modelMinimumFreeDiskGb <= 0) {
                 throw invalid("activation fields are invalid");

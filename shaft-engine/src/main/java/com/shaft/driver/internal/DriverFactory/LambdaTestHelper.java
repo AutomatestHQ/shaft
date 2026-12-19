@@ -267,9 +267,9 @@ public class LambdaTestHelper {
             lambdaTestCapabilities.setCapability("browserVersion", com.shaft.properties.internal.Properties.lambdaTest.browserVersion());
         }
         lambdaTestCapabilities.setCapability("browserName", com.shaft.properties.internal.Properties.web.targetBrowserName());
-        if (os.toLowerCase().contains("mac")) {
+        if (os.toLowerCase(Locale.ROOT).contains("mac")) {
             lambdaTestCapabilities.setCapability("platformName", "MacOS " + com.shaft.properties.internal.Properties.lambdaTest.osVersion());
-        } else if (os.toLowerCase().contains("windows")) {
+        } else if (os.toLowerCase(Locale.ROOT).contains("windows")) {
             lambdaTestCapabilities.setCapability("platformName", "Windows " + com.shaft.properties.internal.Properties.lambdaTest.osVersion());
         }
         HashMap<String, Object> lambdaTestOptions = new HashMap<>();
@@ -319,7 +319,7 @@ public class LambdaTestHelper {
 
     private static String
     reportActionResult(String actionName, String testData, Boolean passFailStatus, Throwable... rootCauseException) {
-        actionName = actionName.substring(0, 1).toUpperCase() + actionName.substring(1);
+        actionName = actionName.substring(0, 1).toUpperCase(Locale.ROOT) + actionName.substring(1);
         String message;
         if (Boolean.TRUE.equals(passFailStatus)) {
             message = "LambdaTest API action \"" + actionName + "\" completed.";

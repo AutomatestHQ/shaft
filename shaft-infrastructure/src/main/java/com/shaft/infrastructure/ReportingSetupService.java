@@ -16,6 +16,7 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -480,7 +481,7 @@ public final class ReportingSetupService {
 
     private static Path nodeRoot(ShaftCachePaths paths, SetupPlatform platform, SetupArchitecture architecture) {
         return paths.tools().resolve("node").resolve(ReportingSetupPlanner.NODE_VERSION)
-                .resolve(platform.name().toLowerCase() + '-' + architecture.artifactName());
+                .resolve(platform.name().toLowerCase(Locale.ROOT) + '-' + architecture.artifactName());
     }
 
     private Path allureRoot() {

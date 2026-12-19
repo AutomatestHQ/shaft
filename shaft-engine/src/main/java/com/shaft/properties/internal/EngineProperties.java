@@ -1,6 +1,7 @@
 package com.shaft.properties.internal;
 
 import com.shaft.tools.io.ReportManager;
+import java.util.Locale;
 import org.aeonbits.owner.Config;
 import org.aeonbits.owner.Config.HotReload;
 import org.aeonbits.owner.Config.HotReloadType;
@@ -44,7 +45,7 @@ public interface EngineProperties<T> extends Config {
     }
 
     private static String maskSensitiveValue(String key, Object value) {
-        String propertyKey = key == null ? "" : key.toLowerCase();
+        String propertyKey = key == null ? "" : key.toLowerCase(Locale.ROOT);
         if (propertyKey.contains("password")
                 || propertyKey.contains("secret")
                 || propertyKey.contains("token")

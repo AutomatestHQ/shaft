@@ -29,6 +29,7 @@ import java.util.function.Supplier;
  */
 final class BrowserEventSink implements AutoCloseable {
     private static final int MAX_REQUEST_BYTES = 131_072;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     /**
      * Sentinel browsing-context id stamped on every signal this sink delivers: page JS posting to
      * this loopback endpoint has no visibility into its own BiDi browsing-context id, so it can
@@ -45,7 +46,7 @@ final class BrowserEventSink implements AutoCloseable {
     private final HttpServer server;
     private volatile Supplier<List<CaptureStep>> stepsSupplier = List::of;
     private volatile Supplier<SessionInfo> sessionSupplier = () -> new SessionInfo("", "");
-    private int port;
+    private volatile int port;
 
     BrowserEventSink(
             Consumer<BrowserSignal> signalConsumer,
@@ -271,7 +272,7 @@ final class BrowserEventSink implements AutoCloseable {
 
     private static String token() {
         byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
+        SECURE_RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }

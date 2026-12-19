@@ -11,6 +11,7 @@ import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Comparator;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -45,7 +46,7 @@ public final class AndroidApkBadgingReader {
      * @return package and first launchable activity when {@code dump badging} succeeds
      */
     public static Optional<PackageActivity> readPackageAndLaunchableActivity(File apk) {
-        if (apk == null || !apk.isFile() || !apk.getName().toLowerCase().endsWith(".apk")) {
+        if (apk == null || !apk.isFile() || !apk.getName().toLowerCase(Locale.ROOT).endsWith(".apk")) {
             return Optional.empty();
         }
         String androidHome = firstNonBlank(System.getenv("ANDROID_HOME"), System.getenv("ANDROID_SDK_ROOT"));
@@ -130,7 +131,7 @@ public final class AndroidApkBadgingReader {
     }
 
     private static String resolveAaptExecutable(File buildToolsDir) {
-        boolean win = System.getProperty("os.name", "").toLowerCase().contains("win");
+        boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         File aapt2 = new File(buildToolsDir, win ? "aapt2.exe" : "aapt2");
         if (aapt2.isFile()) {
             return aapt2.getAbsolutePath();

@@ -73,7 +73,7 @@ final class ManagedLocalAiHardware {
             }
             boolean eligible = reasons.isEmpty();
             evaluations.put(model.id(), new ModelEvaluation(eligible, List.copyOf(reasons), requiredDisk));
-            if (eligible && (requested || requestedModelId == null && better(model, selected))) {
+            if (eligible && (requested || (requestedModelId == null && better(model, selected)))) {
                 selected = model;
             }
         }
@@ -103,7 +103,7 @@ final class ManagedLocalAiHardware {
             return ram > 0;
         }
         int cpu = Integer.compare(candidate.minimumCpuCount(), current.minimumCpuCount());
-        return cpu > 0 || cpu == 0 && candidate.id().compareTo(current.id()) < 0;
+        return cpu > 0 || (cpu == 0 && candidate.id().compareTo(current.id()) < 0);
     }
 
     private static Optional<Long> cgroupAvailableMemory(HostAccess host) {

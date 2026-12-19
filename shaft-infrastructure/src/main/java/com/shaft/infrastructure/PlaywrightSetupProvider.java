@@ -2,6 +2,7 @@ package com.shaft.infrastructure;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
 final class PlaywrightSetupProvider implements SetupProvider {
     @Override
@@ -69,7 +70,7 @@ final class PlaywrightSetupProvider implements SetupProvider {
     private static java.nio.file.Path nodeRoot(ShaftCachePaths paths, SetupPlatform platform,
                                                SetupArchitecture architecture) {
         return paths.tools().resolve("node").resolve(ReportingSetupPlanner.NODE_VERSION)
-                .resolve(platform.name().toLowerCase() + '-' + architecture.artifactName());
+                .resolve(platform.name().toLowerCase(Locale.ROOT) + '-' + architecture.artifactName());
     }
 
     private static java.nio.file.Path nodeExecutable(ShaftCachePaths paths, SetupPlatform platform,

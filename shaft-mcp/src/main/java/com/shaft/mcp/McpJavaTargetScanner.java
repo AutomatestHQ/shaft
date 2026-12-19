@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  * Scans Java test sources for Capture record-at-target insertion candidates.
  */
 final class McpJavaTargetScanner {
-    private static final Pattern PACKAGE = Pattern.compile("\\bpackage\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\s*;");
+    private static final Pattern PACKAGE = Pattern.compile("\\bpackage\\s++([A-Za-z_$][\\w$]*+(?:\\.[A-Za-z_$][\\w$]*+)*+)\\s*+;");
     private static final Pattern CLASS = Pattern.compile("\\bclass\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern DRIVER = Pattern.compile("\\bSHAFT\\.GUI\\.(?:WebDriver|Playwright)\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern LOCATOR = Pattern.compile(

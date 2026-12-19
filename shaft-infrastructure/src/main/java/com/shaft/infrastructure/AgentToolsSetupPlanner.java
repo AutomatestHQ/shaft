@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.List;
 import java.util.Set;
 
@@ -42,7 +43,7 @@ final class AgentToolsSetupPlanner {
 
     private static SetupAction diagnose(SetupTarget target, String version) {
         return new SetupAction(target, SetupActionKind.DIAGNOSE, version,
-                URI.create("urn:shaft:host:" + target.name().toLowerCase()),
+                URI.create("urn:shaft:host:" + target.name().toLowerCase(Locale.ROOT)),
                 sha256(target.name() + version), false, Set.of());
     }
 

@@ -337,7 +337,7 @@ final class McpDoctorRemediationService {
                         evidence, preserve existing test patterns, and keep the patch minimal.
 
                         Diagnosis: %s
-                        """.formatted(diagnosis.summary()),
+                        """.replace("\n", "%n").formatted(diagnosis.summary()).replace("\r\n", "\n"),
                 "AI agent: inspect cited evidence and repository files, then propose the smallest supported fix.",
                 true,
                 evidenceIds(diagnosis),
@@ -460,7 +460,7 @@ final class McpDoctorRemediationService {
 
                 Deterministic diagnosis:
                 %s
-                """.formatted(DoctorFacade.boundedText(diagnosis));
+                """.replace("\n", "%n").formatted(DoctorFacade.boundedText(diagnosis)).replace("\r\n", "\n");
     }
 
     private static McpCodeBlock locatorBlock(List<String> evidenceIds) {
@@ -496,7 +496,7 @@ final class McpDoctorRemediationService {
                             var target = SHAFT.GUI.Locator.hasAnyTagName().containsText(TARGET_ELEMENT_TEXT).build();
                             %s.element().assertThat(target).isVisible();
                             %s.element().click(target);
-                            """.formatted(driver, driver),
+                            """.replace("\n", "%n").formatted(driver, driver).replace("\r\n", "\n"),
                     "Paste inside the Playwright test method before or at the failing interaction.",
                     ready,
                     evidenceIds,
@@ -512,7 +512,7 @@ final class McpDoctorRemediationService {
                         var target = SHAFT.GUI.Locator.hasAnyTagName().containsText(TARGET_ELEMENT_TEXT).build();
                         %s.element().assertThat(target).isVisible();
                         %s.element().assertThat(target).isEnabled();
-                        """.formatted(driver, driver),
+                        """.replace("\n", "%n").formatted(driver, driver).replace("\r\n", "\n"),
                 "Paste inside the test method before interacting with the target element.",
                 ready,
                 evidenceIds,
@@ -529,7 +529,7 @@ final class McpDoctorRemediationService {
                 """
                         var target = SHAFT.GUI.Locator.hasAnyTagName().containsText(TARGET_ELEMENT_TEXT).build();
                         %s.element().assertThat(target).isVisible();
-                        """.formatted(driver),
+                        """.replace("\n", "%n").formatted(driver).replace("\r\n", "\n"),
                 "Paste inside the test method near the failing step.",
                 ready,
                 evidenceIds,
@@ -588,7 +588,7 @@ final class McpDoctorRemediationService {
                         4. Rerun the smallest affected test and confirm populated Allure result JSON.
 
                         Diagnosis: %s
-                        """.formatted(diagnosis.summary()),
+                        """.replace("\n", "%n").formatted(diagnosis.summary()).replace("\r\n", "\n"),
                 "Use as a review checklist before writing code.",
                 true,
                 evidenceIds,
@@ -620,7 +620,7 @@ final class McpDoctorRemediationService {
 
                         %s
                         %s
-                        """.formatted(locatorLine, evidenceLine),
+                        """.replace("\n", "%n").formatted(locatorLine, evidenceLine).replace("\r\n", "\n"),
                 "Use before editing a Playwright locator, wait, assertion, or test data dependency.",
                 true,
                 evidenceIds,

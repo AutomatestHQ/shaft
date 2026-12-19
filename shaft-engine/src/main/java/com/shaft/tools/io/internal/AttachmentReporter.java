@@ -369,8 +369,8 @@ public class AttachmentReporter {
     }
 
     private static String getAttachmentCase(String attachmentType, String attachmentName) {
-        String type = value(attachmentType).toLowerCase();
-        String name = value(attachmentName).toLowerCase();
+        String type = value(attachmentType).toLowerCase(Locale.ROOT);
+        String name = value(attachmentName).toLowerCase(Locale.ROOT);
         String extensionCase = caseFromExtension(name);
         if (!extensionCase.isBlank()) {
             return extensionCase;
