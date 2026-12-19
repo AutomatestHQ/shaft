@@ -19,12 +19,6 @@ concurrency:
 jobs:
   generate_java_docs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    env:
-      gpg.keyname: ${{ secrets.GPG_KEYNAME }}
-      gpg.passphrase: ${{ secrets.GPG_PASSPHRASE }}
-      MAVEN_USERNAME: ${{ secrets.OSSRH_USERNAME }}
-      MAVEN_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:
@@ -38,11 +32,6 @@ jobs:
           java-version: '25'
           distribution: 'zulu'
           check-latest: true
-          server-id: central
-          server-username: MAVEN_USERNAME
-          server-password: MAVEN_PASSWORD
-          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
-          gpg-passphrase: ${{ secrets.GPG_PASSPHRASE }}
       # cache-maven-repo, not setup-java's `cache: 'maven'` -- one key format
       # with restore-keys across every call site (issues #4440, #4444).
       - name: Cache Maven repository
@@ -60,5 +49,5 @@ jobs:
           javadoc-branch: javadoc
           java-version: 25
           project: maven
-          custom-command: mvn --batch-mode clean install "-DskipTests" "-Dgpg.skip" && mvn --batch-mode javadoc:javadoc && python3 scripts/ci/assemble_javadocs.py
+          custom-command: mvn --batch-mode --no-transfer-progress clean install "-DskipTests" "-Dgpg.skip" && mvn --batch-mode --no-transfer-progress javadoc:javadoc && python3 scripts/ci/assemble_javadocs.py
           javadoc-source-folder: target/javadocs

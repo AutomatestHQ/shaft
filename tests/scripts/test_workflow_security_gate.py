@@ -32,6 +32,59 @@ class WorkflowSecurityGateTest(unittest.TestCase):
         self.assertIn("scripts/ci/workflow_security_gate.py", workflow)
         self.assertIn("needs.workflow-security.result", workflow)
 
+    def test_workflow_security_hardening_invariants(self) -> None:
+        import re
+        import yaml
+
+        wf_dir = ROOT / ".github/workflows"
+        javadocs = (wf_dir / "publishJavaDocs.yml").read_text(encoding="utf-8")
+        for forbidden in ("GPG_KEYNAME", "GPG_PASSPHRASE", "GPG_PRIVATE_KEY", "OSSRH_USERNAME", "OSSRH_PASSWORD",
+                          "gpg-private-key", "server-username", "server-password"):
+            self.assertNotIn(forbidden, javadocs)
+        self.assertEqual(2, javadocs.count("--no-transfer-progress"))
+
+        e2e = yaml.safe_load((wf_dir / "e2eTests.yml").read_text(encoding="utf-8"))
+        for job_name in ("Ubuntu_Database", "Ubuntu_JUnit_E2E"):
+            pg_image = e2e["jobs"][job_name]["services"]["postgres"]["image"]
+            self.assertRegex(pg_image, r"^postgres:\d+\.\d+@sha256:[0-9a-f]{64}$")
+
+        deploy = yaml.safe_load((wf_dir / "deploy-shaft-mcp.yml").read_text(encoding="utf-8"))
+        render_steps = deploy["jobs"]["deploy-render"]["steps"]
+        guard = next(s for s in render_steps if s.get("name") == "Verify trusted upstream run")
+        self.assertEqual("github.event_name == 'workflow_run'", guard["if"])
+        self.assertIn("RUN_EVENT", guard["env"])
+        self.assertIn("RUN_REPO", guard["env"])
+        self.assertIn("release|workflow_dispatch", guard["run"])
+        curl_step = next(s for s in render_steps if s.get("name") == "Trigger Render deployment")
+        self.assertIn("--max-time", curl_step["run"])
+
+        grid = yaml.safe_load((wf_dir / "update-selenium-grid-versions.yml").read_text(encoding="utf-8"))
+        grid_steps = grid["jobs"]["update-versions"]["steps"]
+        fetch_run = next(s for s in grid_steps if s.get("id") == "fetch-reference")["run"]
+        self.assertIn("curl -fsSL --retry 3 --max-time 30", fetch_run)
+        self.assertIn("$RUNNER_TEMP/reference-compose.yml", fetch_run)
+        self.assertNotIn("/tmp/reference-compose.yml", fetch_run)
+        self.assertIn("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$", fetch_run)
+        for step in grid_steps:
+            run_text = step.get("run", "")
+            self.assertIsNone(re.search(r"\$\{\{\s*steps\.", run_text), step.get("name"))
+        update_step = next(s for s in grid_steps if s.get("id") == "update-file")
+        self.assertIn("NEW_CHROME", update_step["env"])
+        self.assertIn("validate_tag NEW_CHROME", update_step["run"])
+
+        local_e2e = yaml.safe_load((wf_dir / "e2eLocalTests.yml").read_text(encoding="utf-8"))
+        edge_setup = next(
+            s for s in local_e2e["jobs"]["Windows_Edge_Cucumber_Local"]["steps"]
+            if s.get("uses") == "./.github/actions/setup-test-env"
+        )
+        self.assertEqual("26", str(edge_setup["with"]["node-version"]))
+
+        pr_gate = (wf_dir / "pr-gate.yml").read_text(encoding="utf-8")
+        self.assertNotIn("shaft-intellij", pr_gate)
+
+        baseline = json.loads((ROOT / ".github/zizmor-baseline.json").read_text(encoding="utf-8"))
+        self.assertFalse(any("unpinned-images" in k or "unpinned-uses" in k or "excessive-permissions" in k for k in baseline))
+
 
 if __name__ == "__main__":
     unittest.main()
