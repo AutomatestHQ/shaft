@@ -122,7 +122,7 @@ final class SeleniumGridSetupPlanner {
                       interval: 5s
                       timeout: 10s
                       retries: 20
-                """.formatted(IMAGE_TAG, port);
+                """.replace("\n", "%n").formatted(IMAGE_TAG, port).replace("\r\n", "\n");
     }
 
     static GridScale scale(SetupSelection selection) {

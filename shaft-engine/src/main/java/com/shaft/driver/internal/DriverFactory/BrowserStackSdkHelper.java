@@ -415,7 +415,7 @@ public class BrowserStackSdkHelper {
         var yaml = new Yaml(dumperOptions);
         var filePath = System.getProperty("user.dir") + File.separator + "browserstack.yml";
 
-        try (var writer = new FileWriter(filePath)) {
+        try (var writer = new FileWriter(filePath, java.nio.charset.StandardCharsets.UTF_8)) {
             yaml.dump(config, writer);
         } catch (IOException e) {
             throw new IllegalStateException("Failed to write browserstack.yml at: " + filePath, e);

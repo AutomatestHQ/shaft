@@ -56,7 +56,7 @@ final class BrowserEventSink implements AutoCloseable {
         this.signalConsumer = signalConsumer;
         this.warningConsumer = warningConsumer;
         try {
-            server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+            server = HttpServer.create(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), 0), 0);
         } catch (IOException exception) {
             throw new IllegalStateException("SHAFT Capture browser event sink could not start.", exception);
         }

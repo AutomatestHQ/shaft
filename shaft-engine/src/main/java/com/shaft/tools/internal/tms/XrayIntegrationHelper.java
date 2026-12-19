@@ -79,7 +79,7 @@ public class XrayIntegrationHelper {
         ReportManager.logDiscrete("Length: " + new File(reportPath).length());
 
         Gson gson = new GsonBuilder().setPrettyPrinting().create();
-        JsonElement je = JsonParser.parseString(new String(Files.readAllBytes(Paths.get(reportPath))));
+        JsonElement je = JsonParser.parseString(new String(Files.readAllBytes(Paths.get(reportPath)), StandardCharsets.UTF_8));
         String prettyJsonString = gson.toJson(je);
 
         try {

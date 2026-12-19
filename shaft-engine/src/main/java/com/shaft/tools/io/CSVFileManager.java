@@ -49,9 +49,9 @@ public class CSVFileManager {
         csvFilePath = JavaHelper.appendTestDataToRelativePath(csvFilePath);
         this.csvFilePath = csvFilePath;
         try {
-            reader = new FileReader(csvFilePath);
+            reader = new FileReader(csvFilePath, java.nio.charset.StandardCharsets.UTF_8);
             records = CSVFormat.DEFAULT.withFirstRecordAsHeader().parse(reader);
-            RowReader = new FileReader(csvFilePath);
+            RowReader = new FileReader(csvFilePath, java.nio.charset.StandardCharsets.UTF_8);
             RowRecords = CSVFormat.DEFAULT.withFirstRecordAsHeader().parse(RowReader);
             ReportManager.logDiscrete("Reading CSV test data from \"" + this.csvFilePath + "\".", Level.DEBUG);
         } catch (IOException | OutOfMemoryError e) {

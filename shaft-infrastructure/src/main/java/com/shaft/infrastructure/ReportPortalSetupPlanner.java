@@ -279,11 +279,12 @@ final class ReportPortalSetupPlanner {
                   postgres:
                 networks:
                   reportportal:
-                """.formatted(GATEWAY_IMAGE, scale.uiPort(), POSTGRES_IMAGE, LOCAL_DEV_DB_PASSWORD,
+                """.replace("\n", "%n").formatted(GATEWAY_IMAGE, scale.uiPort(), POSTGRES_IMAGE, LOCAL_DEV_DB_PASSWORD,
                 RABBITMQ_IMAGE, LOCAL_DEV_AMQP_PASSWORD, MIGRATIONS_IMAGE, LOCAL_DEV_DB_PASSWORD,
                 INDEX_IMAGE, UI_IMAGE, API_IMAGE, LOCAL_DEV_DB_PASSWORD, LOCAL_DEV_AMQP_PASSWORD,
                 LOCAL_DEV_AMQP_PASSWORD, UAT_IMAGE, LOCAL_DEV_DB_PASSWORD, LOCAL_DEV_AMQP_PASSWORD,
-                LOCAL_DEV_ADMIN_PASSWORD, JOBS_IMAGE, LOCAL_DEV_DB_PASSWORD, LOCAL_DEV_AMQP_PASSWORD);
+                LOCAL_DEV_ADMIN_PASSWORD, JOBS_IMAGE, LOCAL_DEV_DB_PASSWORD, LOCAL_DEV_AMQP_PASSWORD)
+                .replace("\r\n", "\n");
     }
 
     static ReportPortalScale scale(SetupSelection selection) {

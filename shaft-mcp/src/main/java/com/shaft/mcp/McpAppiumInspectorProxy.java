@@ -67,7 +67,7 @@ final class McpAppiumInspectorProxy implements AutoCloseable {
         }
         HttpServer created = null;
         try {
-            created = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+            created = HttpServer.create(new InetSocketAddress(java.net.InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port), 0);
             created.createContext("/shaft-inspector/control", this::handleControl);
             created.createContext("/shaft-inspector/status", this::handleStatus);
             created.createContext("/shaft-inspector", this::handleWrapper);

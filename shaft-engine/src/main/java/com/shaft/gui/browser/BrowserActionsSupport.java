@@ -1384,7 +1384,7 @@ final class BrowserActionsSupport {
         ReportManagerHelper.log(logMessage, List.of(Arrays.asList(
                 logMessage,
                 new ScreenshotManager().generateAttachmentFileName("captureSnapshot"),
-                new ByteArrayInputStream(pageSnapshot.getBytes()))),
+                new ByteArrayInputStream(pageSnapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8)))),
                 CheckpointStatus.PASS);
         if (profilerAttachmentStart != 0L) {
             FlakeProfiler.recordEvidenceCapture("report attachment", logMessage,

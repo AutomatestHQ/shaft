@@ -92,7 +92,7 @@ public class JavaHelper {
     }
 
     public static String encodeToBase64String(String text) {
-        return Base64.getUrlEncoder().encodeToString(text.getBytes());
+        return Base64.getUrlEncoder().encodeToString(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /**

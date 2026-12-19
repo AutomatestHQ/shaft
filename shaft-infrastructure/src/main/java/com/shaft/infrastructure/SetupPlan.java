@@ -35,7 +35,11 @@ public record SetupPlan(int schemaVersion, SetupProfile profile, SetupPlatform p
         if (digest == null || digest.isBlank()) throw new IllegalArgumentException("Plan digest must not be blank.");
         String expected = calculateDigest(schemaVersion, profile, platform, architecture, mode, actions,
                 executionPolicyDigest);
-        if (!expected.equals(digest)) throw new IllegalArgumentException("Plan digest does not match its content.");
+        if (!MessageDigest.isEqual(
+                expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                digest.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            throw new IllegalArgumentException("Plan digest does not match its content.");
+        }
     }
 
     /**
