@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SHAFT Shopping Cart Fixture</title>
+</head>
+<body>
+<main id="app">
+    <form id="login-form" onsubmit="return false;">
+        <input name="user-name" type="text" placeholder="Username">
+        <input name="password" type="password" placeholder="Password">
+        <input name="login-button" type="submit" value="Login">
+    </form>
+</main>
+<script>
+    const app = document.getElementById('app');
+
+    function showInventory() {
+        app.innerHTML = `
+            <section id="inventory">
+                <div class="inventory_item_name">Sauce Labs Backpack</div>
+                <button type="button" name="add-to-cart-sauce-labs-backpack">Add to cart</button>
+                <a class="shopping_cart_link" href="#cart">Cart (<span id="cart-count">0</span>)</a>
+            </section>`;
+        document.querySelector('button[name="add-to-cart-sauce-labs-backpack"]').addEventListener('click', () => {
+            document.getElementById('cart-count').textContent = '1';
+            app.dataset.inCart = 'Sauce Labs Backpack';
+        });
+        document.querySelector('a.shopping_cart_link').addEventListener('click', event => {
+            event.preventDefault();
+            showCart();
+        });
+    }
+
+    function showCart() {
+        const item = app.dataset.inCart || '';
+        app.innerHTML = `<section id="cart"><div class="inventory_item_name">${item}</div></section>`;
+    }
+
+    document.querySelector('input[name="login-button"]').addEventListener('click', event => {
+        event.preventDefault();
+        const user = document.querySelector('input[name="user-name"]').value;
+        const pass = document.querySelector('input[name="password"]').value;
+        if (user === 'standard_user' && pass === 'secret_sauce') {
+            showInventory();
+        }
+    });
+</script>
+</body>
+</html>

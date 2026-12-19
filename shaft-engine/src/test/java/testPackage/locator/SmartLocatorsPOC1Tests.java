@@ -26,14 +26,14 @@ public class SmartLocatorsPOC1Tests extends Tests {
     }
 
     public void testSmartLocators3(){
-        driver.get().browser().navigateToURL("http://testphp.vulnweb.com/login.php");
+        driver.get().browser().navigateToURL(TestPageServer.url("smartLoginFixture.html"));
         type("Username", "test");
         type("Password", "test");
         click("login");
     }
 
     public void testSmartLocators4(){
-        driver.get().browser().navigateToURL("http://vbsca.ca/login/login.asp");
+        driver.get().browser().navigateToURL(TestPageServer.url("smartLoginFixture.html"));
         type("Username", "test");
         type("Password", "test");
         click("Login");
@@ -50,7 +50,7 @@ public class SmartLocatorsPOC1Tests extends Tests {
     }
 
     public void testSmartLocators7(){
-        driver.get().browser().navigateToURL("https://duckduckgo.com/");
+        driver.get().browser().navigateToURL(TestPageServer.url("searchFixture.html"));
         type("Search", "Selenium" + Keys.ENTER);
     }
 

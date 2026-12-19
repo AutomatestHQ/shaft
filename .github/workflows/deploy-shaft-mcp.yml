@@ -21,6 +21,24 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
+      - name: Verify trusted upstream run
+        if: github.event_name == 'workflow_run'
+        env:
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          case "${RUN_EVENT}" in
+            release|workflow_dispatch) ;;
+            *)
+              echo "::error::Refusing to deploy: upstream run event=${RUN_EVENT} repo=${RUN_REPO}"
+              exit 1
+              ;;
+          esac
+          if [ "${RUN_REPO}" != "${REPO}" ]; then
+            echo "::error::Refusing to deploy: upstream run event=${RUN_EVENT} repo=${RUN_REPO}"
+            exit 1
+          fi
       - name: Trigger Render deployment
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
@@ -29,7 +47,7 @@ jobs:
             echo "RENDER_DEPLOY_HOOK_URL is not configured; skipping."
             exit 0
           fi
-          curl --fail --show-error --request POST "$RENDER_DEPLOY_HOOK_URL"
+          curl --fail --show-error --max-time 30 --request POST "$RENDER_DEPLOY_HOOK_URL"
 
   deploy-fly:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
@@ -54,7 +72,13 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          case "${RUN_EVENT}" in release|workflow_dispatch) ;; *) RUN_REPO="untrusted-event" ;; esac
+          case "${RUN_EVENT}" in
+            release|workflow_dispatch) ;;
+            *)
+              echo "::error::Refusing to deploy: upstream run event=${RUN_EVENT} repo=${RUN_REPO}"
+              exit 1
+              ;;
+          esac
           if [ "${RUN_REPO}" != "${REPO}" ]; then
             echo "::error::Refusing to deploy: upstream run event=${RUN_EVENT} repo=${RUN_REPO}"
             exit 1

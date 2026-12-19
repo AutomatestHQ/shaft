@@ -16,7 +16,7 @@ public class GUIWizardTests extends Tests {
 
     @Test
     public void test_ClickUsingJavaScript() {
-        driver.get().browser().navigateToURL("https://www.saucedemo.com")
+        driver.get().browser().navigateToURL(TestPageServer.url("shoppingCartFixture.html"))
                 .element().type(emailField, "standard_user")
                 .typeSecure(passwordField, "secret_sauce")
                 .clickUsingJavascript(loginButton)

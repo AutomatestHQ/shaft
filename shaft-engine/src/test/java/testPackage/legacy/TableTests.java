@@ -3,6 +3,7 @@ package testPackage.legacy;
 import org.openqa.selenium.By;
 import org.testng.Assert;
 import org.testng.annotations.Test;
+import testPackage.TestPageServer;
 import testPackage.Tests;
 
 @Test public class TableTests extends Tests {
@@ -12,7 +13,7 @@ import testPackage.Tests;
         var country = "Austria";
         var contactName = "Roland Mendel";
 
-        navigateToW3SchoolsTables();
+        navigateToTablesFixture();
         String contactNameText = getContactNameUsingCompanyAndCountry(company, country);
         Assert.assertEquals(contactNameText, contactName);
     }
@@ -22,13 +23,13 @@ import testPackage.Tests;
         var country = "Germany";
         var contactName = "Maria Anders";
 
-        navigateToW3SchoolsTables();
+        navigateToTablesFixture();
         String contactNameText = getContactNameUsingCompanyAndCountry(company, country);
         Assert.assertEquals(contactNameText, contactName);
     }
 
-    private void navigateToW3SchoolsTables(){
-        driver.get().browser().navigateToURL("https://www.w3schools.com/html/html_tables.asp");
+    private void navigateToTablesFixture(){
+        driver.get().browser().navigateToURL(TestPageServer.url("htmlTablesFixture.html"));
     }
 
     private String getContactNameUsingCompanyAndCountry(String company, String country){

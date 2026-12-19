@@ -324,8 +324,8 @@ jobs:
               - 'tests/scripts/test_dependency_review_changes.py'
               - 'tests/scripts/test_logback_version_alignment.py'
             # Core Java modules with a unit-test leg (issue #3849): shaft-engine and
-            # its downstream Pilot-family modules. shaft-cli/shaft-intellij already have
-            # dedicated legs above and are intentionally not repeated here. shaft-capture
+            # its downstream Pilot-family modules. shaft-cli already has a
+            # dedicated leg above and is intentionally not repeated here. shaft-capture
             # is deliberately NOT listed here even though it has its own unit-test matrix
             # entry below (issue #4280) -- it already has a dedicated `capture` filter
             # above (used by capture-e2e), and the unit-tests job's `if` condition also
@@ -1118,7 +1118,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
-          # Only Maven reactor modules: benchmarks/jmh (standalone) and shaft-intellij (Gradle) are not in the reactor.
+          # Only Maven reactor modules: benchmarks/jmh (standalone) is not in the reactor.
           mods=$(git diff --name-only "$BASE_SHA" HEAD -- '*.java' | grep '/src/main/' | cut -d/ -f1 | sort -u \
             | while read -r m; do grep -q "<module>$m</module>" pom.xml && echo "$m"; done | paste -sd, - || true)
           echo "modules=$mods" >> "$GITHUB_OUTPUT"

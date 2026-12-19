@@ -71,4 +71,4 @@
 - `.github/actions/post-test-report`: uploads E2E coverage, packages Allure artifacts, and derives test verdicts.
 - `.github/actions/notify-codecoverage-failure`: files/updates the consolidated coverage issue.
 
-Before editing workflows: check `workflow_run`/`release` name consumers, keep `pr-gate.yml` path filters aligned with leg inputs, mirror release module lists across `shaft-pilot-release.yml` and `mavenCentral_cd.yml`, and run `py -3 scripts/ci/validate_quality_configuration.py` plus `py -3 scripts/ci/validate_agent_setup.py --skip-external`.
+Before editing workflows: check `workflow_run`/`release` name consumers, keep `pr-gate.yml` path filters aligned with leg inputs, mirror release module lists across `shaft-pilot-release.yml` and `mavenCentral_cd.yml`, and run `py -3 scripts/ci/validate_quality_configuration.py` plus `py -3 scripts/ci/validate_agent_setup.py --skip-external`. When zizmor reports fewer high-severity findings than `.github/zizmor-baseline.json`, ratchet down with `python3 scripts/ci/workflow_security_gate.py --write`.
