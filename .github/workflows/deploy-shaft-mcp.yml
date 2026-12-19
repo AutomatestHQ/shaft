@@ -28,7 +28,13 @@ jobs:
           RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           REPO: ${{ github.repository }}
         run: |
-          case "${RUN_EVENT}" in release|workflow_dispatch) ;; *) RUN_REPO="untrusted-event" ;; esac
+          case "${RUN_EVENT}" in
+            release|workflow_dispatch) ;;
+            *)
+              echo "::error::Refusing to deploy: upstream run event=${RUN_EVENT} repo=${RUN_REPO}"
+              exit 1
+              ;;
+          esac
           if [ "${RUN_REPO}" != "${REPO}" ]; then
             echo "::error::Refusing to deploy: upstream run event=${RUN_EVENT} repo=${RUN_REPO}"
             exit 1
@@ -66,7 +72,13 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          case "${RUN_EVENT}" in release|workflow_dispatch) ;; *) RUN_REPO="untrusted-event" ;; esac
+          case "${RUN_EVENT}" in
+            release|workflow_dispatch) ;;
+            *)
+              echo "::error::Refusing to deploy: upstream run event=${RUN_EVENT} repo=${RUN_REPO}"
+              exit 1
+              ;;
+          esac
           if [ "${RUN_REPO}" != "${REPO}" ]; then
             echo "::error::Refusing to deploy: upstream run event=${RUN_EVENT} repo=${RUN_REPO}"
             exit 1
