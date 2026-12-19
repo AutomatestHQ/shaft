@@ -1,10 +1,10 @@
 {
   "report-aggregate": 0,
-  "shaft-ai": 22,
+  "shaft-ai": 0,
   "shaft-browserstack": 0,
   "shaft-capture": 104,
-  "shaft-capture-proxy": 4,
-  "shaft-cli": 13,
+  "shaft-capture-proxy": 0,
+  "shaft-cli": 2,
   "shaft-dashboard": 0,
   "shaft-dashboard-maven-plugin": 0,
   "shaft-doctor": 99,
@@ -13,9 +13,9 @@
   "shaft-infrastructure": 80,
   "shaft-mcp": 120,
   "shaft-ocr": 0,
-  "shaft-pilot-core": 7,
-  "shaft-sikulix": 2,
+  "shaft-pilot-core": 0,
+  "shaft-sikulix": 0,
   "shaft-ui-match": 0,
-  "shaft-video": 2,
-  "shaft-visual": 8
+  "shaft-video": 0,
+  "shaft-visual": 0
 }

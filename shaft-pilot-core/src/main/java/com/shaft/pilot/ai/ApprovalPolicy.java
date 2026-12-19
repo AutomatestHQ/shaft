@@ -1,6 +1,5 @@
 package com.shaft.pilot.ai;
 
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -32,8 +31,8 @@ public record ApprovalPolicy(
      */
     public ApprovalPolicy {
         allowedEvidenceCategories = allowedEvidenceCategories == null || allowedEvidenceCategories.isEmpty()
-                ? Collections.emptySet()
-                : Collections.unmodifiableSet(EnumSet.copyOf(allowedEvidenceCategories));
+                ? Set.of()
+                : Set.copyOf(EnumSet.copyOf(allowedEvidenceCategories));
     }
 
     /**
@@ -59,6 +58,6 @@ public record ApprovalPolicy(
      * @return deny-all policy
      */
     public static ApprovalPolicy denyAll() {
-        return new ApprovalPolicy(false, false, false, Collections.emptySet());
+        return new ApprovalPolicy(false, false, false, Set.of());
     }
 }

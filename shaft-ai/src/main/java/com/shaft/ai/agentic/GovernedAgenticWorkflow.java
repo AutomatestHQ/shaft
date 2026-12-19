@@ -158,13 +158,11 @@ public final class GovernedAgenticWorkflow {
         commands.add("sanitize_page");
         commands.add("list_flows");
         artifacts.add("plan/" + seed.journeyId() + ".md");
-        String plan = """
-                # Plan for %s
-                1. Open target from journey
-                2. Exercise primary happy path
-                3. Assert expected outcome
-                Page evidence (sanitized): %s
-                """.formatted(seed.journeyId(), summarize(sanitizedPage));
+        String plan = "# Plan for " + seed.journeyId() + "\n"
+                + "1. Open target from journey\n"
+                + "2. Exercise primary happy path\n"
+                + "3. Assert expected outcome\n"
+                + "Page evidence (sanitized): " + summarize(sanitizedPage) + "\n";
         provenance.add(record(AgenticPhase.PLANNER, seed, "planned journey", commands, artifacts, denials));
         return PhaseOutcome.ok(plan);
     }
@@ -208,23 +206,19 @@ public final class GovernedAgenticWorkflow {
         commands.add("render_diff");
         artifacts.add("draft/" + seed.journeyId() + "Test.java.diff");
         String className = toClassName(seed.journeyId());
-        String draft = """
-                package fixtures;
-
-                import com.shaft.driver.SHAFT;
-                import org.testng.annotations.Test;
-
-                public class %s {
-                    @Test
-                    public void %s() {
-                        // Generated from plan (review required; not applied):
-                        // %s
-                        SHAFT.GUI.WebDriver driver = new SHAFT.GUI.WebDriver();
-                        driver.browser().navigateToURL("https://example.invalid/");
-                        driver.quit();
-                    }
-                }
-                """.formatted(className, toMethodName(seed.journeyId()), firstLine(plan));
+        String draft = "package fixtures;\n\n"
+                + "import com.shaft.driver.SHAFT;\n"
+                + "import org.testng.annotations.Test;\n\n"
+                + "public class " + className + " {\n"
+                + "    @Test\n"
+                + "    public void " + toMethodName(seed.journeyId()) + "() {\n"
+                + "        // Generated from plan (review required; not applied):\n"
+                + "        // " + firstLine(plan) + "\n"
+                + "        SHAFT.GUI.WebDriver driver = new SHAFT.GUI.WebDriver();\n"
+                + "        driver.browser().navigateToURL(\"https://example.invalid/\");\n"
+                + "        driver.quit();\n"
+                + "    }\n"
+                + "}\n";
         provenance.add(record(
                 AgenticPhase.GENERATOR,
                 seed,
@@ -372,14 +366,12 @@ public final class GovernedAgenticWorkflow {
         commands.add("write_provenance");
         artifacts.add("proposals/" + seed.journeyId() + ".diff");
         artifacts.add("proposals/" + seed.journeyId() + ".provenance.json");
-        String diff = """
-                --- /dev/null
-                +++ b/%s
-                @@ review-only; not applied @@
-                %s
-                # diagnosis: %s
-                # seed: %s
-                """.formatted(target, draft.indent(1).stripTrailing(), diagnosis, seed.seedHash());
+        String diff = "--- /dev/null\n"
+                + "+++ b/" + target + "\n"
+                + "@@ review-only; not applied @@\n"
+                + draft.indent(1).stripTrailing() + "\n"
+                + "# diagnosis: " + diagnosis + "\n"
+                + "# seed: " + seed.seedHash() + "\n";
         provenance.add(record(
                 AgenticPhase.PROPOSAL,
                 seed,

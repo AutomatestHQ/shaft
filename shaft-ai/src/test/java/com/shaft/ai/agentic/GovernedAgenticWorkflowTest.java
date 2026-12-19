@@ -189,7 +189,15 @@ class GovernedAgenticWorkflowTest {
     void phasePermissionsForceModelAuthorityOffAndBudgetsRejectNegatives() {
         PhasePermissions permissions = new PhasePermissions(
                 Set.of("draft_test"), true, true, true, true, true);
+        PhasePermissions empty = new PhasePermissions(null, false, false, false, false, false);
         assertFalse(permissions.mayApplyModelAuthority());
+        assertTrue(empty.allowedTools().isEmpty());
+        AgenticProposal proposal = new AgenticProposal(
+                " ", null, null, null, null, null, false, null, null);
+        assertAll(
+                () -> assertTrue(proposal.requiresHumanReview()),
+                () -> assertEquals(AgenticProposal.CURRENT_SCHEMA_VERSION, proposal.schemaVersion()),
+                () -> assertEquals(AgenticProposal.Status.STOPPED_FAIL_CLOSED, proposal.status()));
         assertThrows(IllegalArgumentException.class, () -> new PhaseBudget(-1, 0, 0));
         assertEquals(8, PhaseBudget.fixtureDefault().maxSteps());
     }

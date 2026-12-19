@@ -49,17 +49,26 @@ public record AgenticProposal(
     /**
      * Creates an immutable proposal. Human review is always required.
      */
-    public AgenticProposal {
-        schemaVersion = schemaVersion == null || schemaVersion.isBlank()
+    public AgenticProposal(
+            String schemaVersion,
+            String journeyId,
+            String seedHash,
+            Status status,
+            String humanVisibleDiff,
+            String recommendedTargetPath,
+            boolean requiresHumanReview,
+            List<ProvenanceRecord> provenance,
+            List<String> warnings) {
+        this.schemaVersion = schemaVersion == null || schemaVersion.isBlank()
                 ? CURRENT_SCHEMA_VERSION
                 : schemaVersion.trim();
-        journeyId = Objects.requireNonNullElse(journeyId, "");
-        seedHash = Objects.requireNonNullElse(seedHash, "");
-        status = status == null ? Status.STOPPED_FAIL_CLOSED : status;
-        humanVisibleDiff = Objects.requireNonNullElse(humanVisibleDiff, "");
-        recommendedTargetPath = Objects.requireNonNullElse(recommendedTargetPath, "");
-        requiresHumanReview = true;
-        provenance = provenance == null ? List.of() : List.copyOf(provenance);
-        warnings = warnings == null ? List.of() : List.copyOf(warnings);
+        this.journeyId = Objects.requireNonNullElse(journeyId, "");
+        this.seedHash = Objects.requireNonNullElse(seedHash, "");
+        this.status = status == null ? Status.STOPPED_FAIL_CLOSED : status;
+        this.humanVisibleDiff = Objects.requireNonNullElse(humanVisibleDiff, "");
+        this.recommendedTargetPath = Objects.requireNonNullElse(recommendedTargetPath, "");
+        this.requiresHumanReview = true;
+        this.provenance = provenance == null ? List.of() : List.copyOf(provenance);
+        this.warnings = warnings == null ? List.of() : List.copyOf(warnings);
     }
 }

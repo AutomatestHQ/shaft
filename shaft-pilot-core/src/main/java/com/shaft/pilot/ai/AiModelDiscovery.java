@@ -11,7 +11,7 @@ public record AiModelDiscovery(Status status, List<String> models) {
     private static final Pattern BARE_CREDENTIAL_MODEL_ID = Pattern.compile(
             "(?i)^(?:sk(?:-proj)?-|sk_(?:live|test)_|AIza|github_pat_|gh[oprsu]_|glpat-|hf_|npm_|xox[baprs]-|xapp-|xoxc-|xoxa-|rk_(?:live|test)_|pk_(?:live|test)_|whsec_)");
     private static final Pattern ENDPOINT_MODEL_ID = Pattern.compile(
-            "(?i)^(?:localhost|(?:\\d{1,3}\\.){3}\\d{1,3}|[a-z0-9-]+(?:\\.[a-z0-9-]+)*):\\d{1,5}(?:/.*)?$");
+            "(?i)^(?:localhost|(?:\\d{1,3}\\.){3}\\d{1,3}|[a-z0-9-]++(?:\\.[a-z0-9-]++)*+):\\d{1,5}(?:/.*+)?$");
     private static final Pattern AWS_ACCESS_KEY_ID = Pattern.compile("(?:AKIA|ASIA)[A-Z0-9]{16}");
     private static final Pattern BASE64URL_TOKEN = Pattern.compile("(?:[A-Za-z0-9_-]{8,}\\.){2}[A-Za-z0-9_-]{8,}");
     /** Model-discovery outcome without provider response details. */
@@ -19,8 +19,8 @@ public record AiModelDiscovery(Status status, List<String> models) {
 
     public AiModelDiscovery {
         status = status == null ? Status.FAILED : status;
-        models = models == null ? List.of() : models.stream().filter(AiModelDiscovery::isSafeModelId)
-                .map(String::trim).distinct().sorted().toList();
+        models = models == null ? List.of() : List.copyOf(models.stream().filter(AiModelDiscovery::isSafeModelId)
+                .map(String::trim).distinct().sorted().toList());
     }
 
     /**

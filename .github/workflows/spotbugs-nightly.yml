@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     permissions:
+      actions: read
       contents: read
       issues: write
       security-events: write
@@ -75,3 +76,10 @@ jobs:
           else
             gh issue create --repo "$REPO" --label ci-spotbugs --title "SpotBugs findings above baseline on main" --body-file spotbugs.md
           fi
+      - name: Check scheduled workflow staleness
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: python3 scripts/ci/check_scheduled_workflows.py --repo "$REPO" --max-age-days 14 >> "$GITHUB_STEP_SUMMARY"

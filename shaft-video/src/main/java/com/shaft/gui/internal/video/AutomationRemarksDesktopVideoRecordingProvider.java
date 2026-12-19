@@ -83,9 +83,18 @@ public class AutomationRemarksDesktopVideoRecordingProvider implements DesktopVi
     }
 
     @SuppressWarnings("SpellCheckingInspection")
-    private File encodeRecording(String recordingPath) {
+    File encodeRecording(String recordingPath) {
         File source = new File(recordingPath);
-        File target = new File(recordingPath.replace("avi", "mp4"));
+        String lowerPath = recordingPath.toLowerCase(java.util.Locale.ROOT);
+        String targetPath;
+        if (lowerPath.endsWith(".avi")) {
+            targetPath = recordingPath.substring(0, recordingPath.length() - 4) + ".mp4";
+        } else if (lowerPath.endsWith(".mp4")) {
+            targetPath = recordingPath;
+        } else {
+            targetPath = recordingPath + ".mp4";
+        }
+        File target = new File(targetPath);
         try {
             AudioAttributes audio = new AudioAttributes();
             audio.setCodec("libvorbis");

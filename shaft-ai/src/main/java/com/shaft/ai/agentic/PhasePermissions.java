@@ -1,6 +1,5 @@
 package com.shaft.ai.agentic;
 
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Objects;
@@ -27,11 +26,21 @@ public record PhasePermissions(
     /**
      * Creates an immutable permission set. Model authority is always forced off (FR-4).
      */
-    public PhasePermissions {
-        allowedTools = allowedTools == null || allowedTools.isEmpty()
+    public PhasePermissions(
+            Set<String> allowedTools,
+            boolean mayMutateApprovedTests,
+            boolean mayPerformCleanup,
+            boolean mayUseDestructiveBrowser,
+            boolean mayReadCredentials,
+            boolean mayApplyModelAuthority) {
+        this.allowedTools = allowedTools == null || allowedTools.isEmpty()
                 ? Set.of()
-                : Collections.unmodifiableSet(normalize(allowedTools));
-        mayApplyModelAuthority = false;
+                : Set.copyOf(normalize(allowedTools));
+        this.mayMutateApprovedTests = mayMutateApprovedTests;
+        this.mayPerformCleanup = mayPerformCleanup;
+        this.mayUseDestructiveBrowser = mayUseDestructiveBrowser;
+        this.mayReadCredentials = mayReadCredentials;
+        this.mayApplyModelAuthority = false;
     }
 
     private static Set<String> normalize(Set<String> tools) {

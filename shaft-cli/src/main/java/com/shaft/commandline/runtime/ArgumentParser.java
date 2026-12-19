@@ -17,8 +17,8 @@ import java.util.regex.Pattern;
  */
 public final class ArgumentParser {
 
-    private static final Pattern STRICT_JSON_NUM = Pattern.compile("^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$");
-    private static final Pattern STRICT_JSON_INT = Pattern.compile("^-?(?:0|[1-9]\\d*)$");
+    private static final Pattern STRICT_JSON_NUM = Pattern.compile("^-?(?:0|[1-9]\\d*+)(?:\\.\\d++)?(?:[eE][+-]?\\d++)?$");
+    private static final Pattern STRICT_JSON_INT = Pattern.compile("^-?(?:0|[1-9]\\d*+)$");
 
     private ArgumentParser() {
         throw new IllegalStateException("Utility class");
