@@ -44,7 +44,7 @@ public record LocalAgentRequest(
         workingDirectory = workingDirectory == null ? Path.of(".") : workingDirectory;
         command = command == null
                 ? List.of()
-                : command.stream().filter(value -> value != null && !value.isBlank()).map(String::trim).toList();
+                : List.copyOf(command.stream().filter(value -> value != null && !value.isBlank()).map(String::trim).toList());
         environment = environment == null
                 ? Map.of()
                 : Map.copyOf(environment);

@@ -21,9 +21,9 @@ public record RedactionPolicy(
     public RedactionPolicy {
         sensitiveAttributes = sensitiveAttributes == null
                 ? Set.of()
-                : sensitiveAttributes.stream()
+                : Set.copyOf(sensitiveAttributes.stream()
                         .map(value -> value.toLowerCase(Locale.ROOT))
-                        .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet()));
         selectors = selectors == null ? List.of() : List.copyOf(selectors);
         customPatterns = customPatterns == null ? List.of() : List.copyOf(customPatterns);
     }

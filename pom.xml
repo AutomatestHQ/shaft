@@ -1131,8 +1131,9 @@
                                 <param>quarantine</param>
                             </excludedGroups>
                             <!-- PIT must not inherit Surefire/JaCoCo @{argLine}; unresolved
-                                 {argLine} becomes NoSuchFileException (weekly mutation 2026-11-01). -->
-                            <argLine>--enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8</argLine>
+                                 {argLine} becomes NoSuchFileException (weekly mutation 2026-11-01, #8498). -->
+                            <parseSurefireArgLine>false</parseSurefireArgLine>
+                            <argLine>${surefireArgLine}</argLine>
                             <jvmArgs>
                                 <value>--enable-native-access=ALL-UNNAMED</value>
                                 <value>-Dfile.encoding=UTF-8</value>

@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
-import java.lang.reflect.Method;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,14 +35,21 @@ public class DesktopVideoRecordingProviderRegistrationTest {
     }
 
     @Test
-    public void encodeRecordingShouldReturnMp4TargetWhenEncoderCannotReadSource() throws Exception {
+    public void encodeRecordingShouldReturnMp4TargetWhenEncoderCannotReadSource() {
         AutomationRemarksDesktopVideoRecordingProvider provider = new AutomationRemarksDesktopVideoRecordingProvider();
-        Method method = AutomationRemarksDesktopVideoRecordingProvider.class
-                .getDeclaredMethod("encodeRecording", String.class);
-        method.setAccessible(true);
 
-        File target = (File) method.invoke(provider, temp.resolve("missing.avi").toString());
+        File target = provider.encodeRecording(temp.resolve("missing.avi").toString());
 
         assertEquals("missing.mp4", target.getName());
+    }
+
+    @Test
+    public void encodeRecordingShouldReplaceOnlyTrailingAviExtension() {
+        AutomationRemarksDesktopVideoRecordingProvider provider = new AutomationRemarksDesktopVideoRecordingProvider();
+
+        Path nested = temp.resolve("david").resolve("navigation.avi");
+        File target = provider.encodeRecording(nested.toString());
+
+        assertEquals(temp.resolve("david").resolve("navigation.mp4").toFile(), target);
     }
 }
