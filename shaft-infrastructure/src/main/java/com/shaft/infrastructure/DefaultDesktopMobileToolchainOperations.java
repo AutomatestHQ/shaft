@@ -287,7 +287,7 @@ final class DefaultDesktopMobileToolchainOperations implements DesktopMobileTool
             }
         }
         String digest = "sha256:" + VerifiedArtifactStore.digest(staging.resolve("package-lock.json"));
-        if (!java.security.MessageDigest.isEqual(
+        if (expectedLock == null || !java.security.MessageDigest.isEqual(
                 digest.toLowerCase(java.util.Locale.ROOT).getBytes(StandardCharsets.UTF_8),
                 expectedLock.toLowerCase(java.util.Locale.ROOT).getBytes(StandardCharsets.UTF_8))) {
             throw new IOException("Bundled Appium lock does not match the approved plan.");

@@ -299,7 +299,7 @@ public final class SessionManager {
 
     private static boolean canConnect(int port) {
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), port), 500);
+            socket.connect(new InetSocketAddress(java.net.InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port), 500);
             return true;
         } catch (IOException exception) {
             return false;

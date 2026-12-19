@@ -24,7 +24,7 @@ public final class FreePort {
      */
     public static int find() {
         try (ServerSocket socket = new ServerSocket()) {
-            socket.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+            socket.bind(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), 0));
             return socket.getLocalPort();
         } catch (IOException exception) {
             throw new McpException("Failed to allocate a free TCP port: " + exception.getMessage(), exception);
