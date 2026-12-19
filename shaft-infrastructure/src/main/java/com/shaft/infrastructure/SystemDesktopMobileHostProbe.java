@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 /** Command-backed, read-only diagnosis of Xcode/Simulator and Windows desktop prerequisites. */
 final class SystemDesktopMobileHostProbe implements DesktopMobileHostProbe {
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Pattern XCODE_VERSION = Pattern.compile("(?m)^Xcode\\s+([0-9]+(?:\\.[0-9]+)*)");
+    private static final Pattern XCODE_VERSION = Pattern.compile("(?m)^Xcode\\s++([0-9]++(?:\\.[0-9]++)*+)");
     private static final String DEVELOPER_MODE_COMMAND =
             "(Get-ItemPropertyValue -LiteralPath 'HKLM:\\\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock' "
                     + "-Name AllowDevelopmentWithoutDevLicense -ErrorAction Stop)";

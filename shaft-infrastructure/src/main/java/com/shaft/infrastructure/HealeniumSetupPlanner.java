@@ -103,8 +103,8 @@ final class HealeniumSetupPlanner {
                     image: %3$s
                     ports:
                       - "%5$d:8000"
-                """.formatted(POSTGRES_IMAGE, BACKEND_IMAGE, IMITATOR_IMAGE, scale.backendPort(),
-                scale.imitatePort(), LOCAL_DEV_DB_PASSWORD);
+                """.replace("\n", "%n").formatted(POSTGRES_IMAGE, BACKEND_IMAGE, IMITATOR_IMAGE, scale.backendPort(),
+                scale.imitatePort(), LOCAL_DEV_DB_PASSWORD).replace("\r\n", "\n");
     }
 
     static String artifact(HealeniumScale scale) {

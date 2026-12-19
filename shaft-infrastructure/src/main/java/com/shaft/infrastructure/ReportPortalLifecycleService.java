@@ -236,7 +236,7 @@ final class ReportPortalLifecycleService {
     private void requireAvailablePort(int port, String owner) throws IOException {
         try (ServerSocket socket = new ServerSocket()) {
             socket.setReuseAddress(false);
-            socket.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port));
+            socket.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
         } catch (IOException occupied) {
             throw new IOException(owner + " loopback port " + port + " is already occupied.", occupied);
         }

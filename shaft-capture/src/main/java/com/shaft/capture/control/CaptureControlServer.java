@@ -57,7 +57,7 @@ public final class CaptureControlServer implements AutoCloseable {
         this.stoppedCallback = stoppedCallback;
         try {
             server = HttpServer.create(
-                    new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0),
+                    new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
                     0);
         } catch (IOException exception) {
             throw new IllegalStateException("SHAFT Capture loopback control endpoint could not start.", exception);

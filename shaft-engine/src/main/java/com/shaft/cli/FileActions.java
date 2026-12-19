@@ -21,6 +21,7 @@ import java.net.JarURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
@@ -387,7 +388,7 @@ public class FileActions {
      * Writes the given lines to a file in the given folder, creating it when needed.
      */
     public void writeToFile(String fileFolderName, String fileName, List<String> text) {
-        byte[] textToBytes = String.join(System.lineSeparator(), text).getBytes();
+        byte[] textToBytes = String.join(System.lineSeparator(), text).getBytes(StandardCharsets.UTF_8);
         writeToFile(fileFolderName, fileName, textToBytes);
     }
 
@@ -409,7 +410,7 @@ public class FileActions {
      * Writes the given text to the file at the given path, creating it when needed.
      */
     public void writeToFile(String filePath, String text) {
-        byte[] textToBytes = text.getBytes();
+        byte[] textToBytes = text.getBytes(StandardCharsets.UTF_8);
         writeToFile(filePath, textToBytes);
     }
 
@@ -424,7 +425,7 @@ public class FileActions {
      * Writes the given text to a file in the given folder, creating it when needed.
      */
     public void writeToFile(String fileFolderName, String fileName, String text) {
-        byte[] textToBytes = text.getBytes();
+        byte[] textToBytes = text.getBytes(StandardCharsets.UTF_8);
         writeToFile(fileFolderName, fileName, textToBytes);
     }
 

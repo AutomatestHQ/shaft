@@ -73,13 +73,13 @@ final class RestActionsSupport {
         }
         if (actualJsonObject != null) {
             return new ByteArrayInputStream((PRETTY_GSON.toJson(
-                    JsonParser.parseString(actualJsonObject.toString()))).getBytes());
+                    JsonParser.parseString(actualJsonObject.toString()))).getBytes(StandardCharsets.UTF_8));
         }
         if (actualJsonArray != null) {
             return new ByteArrayInputStream((PRETTY_GSON.toJson(
-                    JsonParser.parseString(actualJsonArray.toString()))).getBytes());
+                    JsonParser.parseString(actualJsonArray.toString()))).getBytes(StandardCharsets.UTF_8));
         }
-        return new ByteArrayInputStream(("").getBytes());
+        return new ByteArrayInputStream(("").getBytes(StandardCharsets.UTF_8));
     }
 
     static boolean compareJSONEquals(

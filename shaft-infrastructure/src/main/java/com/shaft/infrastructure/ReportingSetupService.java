@@ -593,11 +593,12 @@ public final class ReportingSetupService {
         try {
             Set<PosixFilePermission> permissions = EnumSet.copyOf(Files.getPosixFilePermissions(file));
             permissions.add(PosixFilePermission.OWNER_EXECUTE);
-            permissions.add(PosixFilePermission.GROUP_EXECUTE);
-            permissions.add(PosixFilePermission.OTHERS_EXECUTE);
+            if (permissions.contains(PosixFilePermission.GROUP_READ)) {
+                permissions.add(PosixFilePermission.GROUP_EXECUTE);
+            }
             Files.setPosixFilePermissions(file, permissions);
         } catch (UnsupportedOperationException ignored) {
-            if (!file.toFile().setExecutable(true, false)) throw new IOException("Cannot mark executable: " + file);
+            if (!file.toFile().setExecutable(true, true)) throw new IOException("Cannot mark executable: " + file);
         }
     }
 

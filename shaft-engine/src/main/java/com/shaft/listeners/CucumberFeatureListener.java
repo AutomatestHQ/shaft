@@ -158,7 +158,7 @@ public class CucumberFeatureListener extends AllureCucumber8Jvm {
 
             @Override
             public InputStream getInputStream() {
-                return new ByteArrayInputStream(FileActions.getInstance(true).readFile(uri.getPath()).getBytes());
+                return new ByteArrayInputStream(FileActions.getInstance(true).readFile(uri.getPath()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
         });
     }

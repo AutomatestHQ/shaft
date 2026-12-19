@@ -269,7 +269,7 @@ public class RestActions {
                     // if it's a string response body
                     return ((ResponseBody<?>) body).asInputStream();
                 } else {
-                    return new ByteArrayInputStream((body.toString()).getBytes());
+                    return new ByteArrayInputStream((body.toString()).getBytes(StandardCharsets.UTF_8));
                 }
             }
         }
@@ -741,7 +741,7 @@ public class RestActions {
         try {
             JsonNode actualRoot = JACKSON_MAPPER.readTree(response.asString());
             JsonNode expectedRoot;
-            try (FileReader expectedReader = new FileReader(referenceJsonFilePath)) {
+            try (FileReader expectedReader = new FileReader(referenceJsonFilePath, StandardCharsets.UTF_8)) {
                 expectedRoot = JACKSON_MAPPER.readTree(expectedReader);
             }
             expectedJSONAttachment = Arrays.asList("File Content", "Expected JSON",
