@@ -85,10 +85,11 @@ public class AutomationRemarksDesktopVideoRecordingProvider implements DesktopVi
     @SuppressWarnings("SpellCheckingInspection")
     File encodeRecording(String recordingPath) {
         File source = new File(recordingPath);
+        String lowerPath = recordingPath.toLowerCase(java.util.Locale.ROOT);
         String targetPath;
-        if (recordingPath.endsWith(".avi")) {
+        if (lowerPath.endsWith(".avi")) {
             targetPath = recordingPath.substring(0, recordingPath.length() - 4) + ".mp4";
-        } else if (recordingPath.endsWith(".mp4")) {
+        } else if (lowerPath.endsWith(".mp4")) {
             targetPath = recordingPath;
         } else {
             targetPath = recordingPath + ".mp4";

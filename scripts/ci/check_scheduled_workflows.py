@@ -24,7 +24,11 @@ WORKFLOWS_DIR = ROOT / ".github" / "workflows"
 def scheduled_workflows(workflows_dir: Path = WORKFLOWS_DIR) -> list[tuple[str, list[str]]]:
     """Return ``(filename, [cron, ...])`` for workflows declaring ``on.schedule``."""
     found: list[tuple[str, list[str]]] = []
-    for path in sorted(workflows_dir.glob("*.yml")):
+    paths = sorted(
+        [*workflows_dir.glob("*.yml"), *workflows_dir.glob("*.yaml")],
+        key=lambda p: p.name,
+    )
+    for path in paths:
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
         if not isinstance(doc, dict):
             continue
@@ -51,7 +55,7 @@ def _default_fetch_latest(repo: str, workflow_file: str) -> dict | None:
             "--limit", "1",
             "--json", "createdAt,conclusion,databaseId",
         ],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, check=True, timeout=30,
     )
     rows = json.loads(proc.stdout or "[]")
     return rows[0] if rows else None
@@ -65,10 +69,21 @@ def evaluate(
     fetch_latest: Callable[[str, str], dict | None] = _default_fetch_latest,
 ) -> tuple[list[dict], bool]:
     ref_now = now or dt.datetime.now(dt.timezone.utc)
+    if ref_now.tzinfo is None:
+        ref_now = ref_now.replace(tzinfo=dt.timezone.utc)
+    max_age = dt.timedelta(days=max_age_days)
     rows: list[dict] = []
     stale_found = False
     for name, crons in workflows:
-        latest = fetch_latest(repo, name)
+        try:
+            latest = fetch_latest(repo, name)
+        except (subprocess.SubprocessError, json.JSONDecodeError, OSError):
+            rows.append({
+                "workflow": name, "crons": crons, "last_run": "error",
+                "age_days": None, "conclusion": "error", "stale": True,
+            })
+            stale_found = True
+            continue
         if not latest or not latest.get("createdAt"):
             rows.append({
                 "workflow": name, "crons": crons, "last_run": "never",
@@ -77,8 +92,11 @@ def evaluate(
             stale_found = True
             continue
         created = dt.datetime.fromisoformat(str(latest["createdAt"]).replace("Z", "+00:00"))
-        age_days = max(0, int((ref_now - created).total_seconds() // 86400))
-        is_stale = age_days > max_age_days
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=dt.timezone.utc)
+        elapsed = ref_now - created
+        age_days = max(0, int(elapsed.total_seconds() // 86400))
+        is_stale = elapsed > max_age
         stale_found = stale_found or is_stale
         rows.append({
             "workflow": name,
@@ -117,6 +135,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     now = dt.datetime.fromisoformat(args.now.replace("Z", "+00:00")) if args.now else None
     workflows = scheduled_workflows(args.workflows_dir)
+    if not workflows:
+        sys.stderr.write(f"warning: no scheduled workflows found in {args.workflows_dir}\n")
     rows, stale_found = evaluate(workflows, args.repo, max_age_days=args.max_age_days, now=now)
     sys.stdout.write(format_markdown(rows, args.max_age_days))
     return 2 if stale_found else 0

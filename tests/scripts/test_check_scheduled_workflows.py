@@ -23,8 +23,40 @@ class CheckScheduledWorkflowsTest(unittest.TestCase):
                 "name: Weekly\non:\n  schedule:\n    - cron: '41 2 * * 0'\n  workflow_dispatch:\n",
                 encoding="utf-8",
             )
+            (d / "weekly2.yaml").write_text(
+                "name: Weekly2\non:\n  schedule:\n    - cron: '0 8 * * 1'\n",
+                encoding="utf-8",
+            )
             (d / "manual.yml").write_text("name: Manual\non:\n  workflow_dispatch:\n", encoding="utf-8")
-            self.assertEqual([("weekly.yml", ["41 2 * * 0"])], checker.scheduled_workflows(d))
+            self.assertEqual(
+                [("weekly.yml", ["41 2 * * 0"]), ("weekly2.yaml", ["0 8 * * 1"])],
+                checker.scheduled_workflows(d),
+            )
+
+    def test_handles_fetch_errors_strict_boundary_naive_now_and_in_progress(self) -> None:
+        import subprocess
+        naive_now = dt.datetime(2026, 12, 19, 20, 0)
+        def fake_fetch(_repo: str, wf: str):
+            if wf == "err.yml":
+                raise subprocess.CalledProcessError(1, "gh")
+            if wf == "border_stale.yml":
+                return {"createdAt": "2026-12-05T19:59:59Z", "conclusion": None}
+            return {"createdAt": "2026-12-05T20:00:00Z", "conclusion": "success"}
+
+        rows, stale_found = checker.evaluate(
+            [("err.yml", ["0 1 * * *"]), ("border_stale.yml", ["0 1 * * *"]), ("exact_ok.yml", ["0 1 * * *"])],
+            "AutomatestHQ/shaft",
+            max_age_days=14,
+            now=naive_now,
+            fetch_latest=fake_fetch,
+        )
+        self.assertTrue(stale_found)
+        by_name = {r["workflow"]: r for r in rows}
+        self.assertTrue(by_name["err.yml"]["stale"])
+        self.assertEqual("error", by_name["err.yml"]["conclusion"])
+        self.assertTrue(by_name["border_stale.yml"]["stale"])
+        self.assertEqual("in_progress", by_name["border_stale.yml"]["conclusion"])
+        self.assertFalse(by_name["exact_ok.yml"]["stale"])
 
     def test_flags_stale_and_never_run_workflows_and_accepts_fresh(self) -> None:
         now = dt.datetime(2026, 12, 19, 20, 0, tzinfo=dt.timezone.utc)
