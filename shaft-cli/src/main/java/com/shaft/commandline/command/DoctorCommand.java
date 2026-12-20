@@ -117,7 +117,7 @@ public final class DoctorCommand implements Callable<Integer> {
                 spec.commandLine().getOut(), spec.commandLine().getErr());
     }
 
-    static String closestAction(String raw) {
+    static @Nullable String closestAction(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
