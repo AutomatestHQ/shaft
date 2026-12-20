@@ -45,7 +45,22 @@ jobs:
       - name: Mutation coverage
         env:
           MODULE: ${{ matrix.module }}
-        run: mvn --batch-mode --no-transfer-progress -Ppitest -pl "$MODULE" org.pitest:pitest-maven:mutationCoverage
+        run: |
+          PIT_ARGS=()
+          case "$MODULE" in
+            shaft-engine)
+              # 1602 test classes exhaust runner RAM under 4 concurrent minions (#8498).
+              PIT_ARGS+=("-Dpitest.threads=2" "-Dpitest.maxHeap=4g")
+              ;;
+            shaft-cli)
+              # Exclude subprocess/daemon-spawning tests that leak orphan JVMs and hit TIMED_OUT under PIT (#8498).
+              PIT_ARGS+=(
+                "-Dpitest.threads=2"
+                "-DexcludedTestClasses=com.shaft.commandline.session.SessionManagerTest,com.shaft.commandline.ShaftCliLiveE2ETest,com.shaft.commandline.mcp.ShaftCliEndToEndStdioIT"
+              )
+              ;;
+          esac
+          mvn --batch-mode --no-transfer-progress -Ppitest -pl "$MODULE" org.pitest:pitest-maven:mutationCoverage "${PIT_ARGS[@]}"
       - name: Summary
         if: always()
         run: python3 scripts/ci/pit_diff_scope.py summary . | tee -a "$GITHUB_STEP_SUMMARY"

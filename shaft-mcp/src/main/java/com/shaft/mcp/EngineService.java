@@ -1,5 +1,6 @@
 package com.shaft.mcp;
 
+import com.shaft.driver.BrowserLiveAttachFacade;
 import com.shaft.driver.SHAFT;
 import com.shaft.properties.PropertyCatalog;
 import com.shaft.tools.io.EngineReportingFacade;
@@ -13,8 +14,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Optional;
 
 @Service
 public class EngineService {
@@ -113,18 +117,38 @@ public class EngineService {
             @ToolParam(required = false, description = "enable W3C BiDi when supported (default true)") @Nullable Boolean bidi,
             @ToolParam(required = false, description = "record video frames for this session (default false)") @Nullable Boolean recordVideo,
             @ToolParam(required = false, description = "visible cursor, click ripples, and timing JSON for recorded demos") @Nullable Boolean demoOverlay,
-            @ToolParam(required = false, description = "named session ID (defaults to 'default')") @Nullable String sessionId) {
+            @ToolParam(required = false, description = "named session ID (defaults to 'default')") @Nullable String sessionId,
+            @ToolParam(required = false, description = "optional live browser attach settings (CHROME_AUTO_CONNECT DevToolsActivePort WS, CDP_ENDPOINT, or PERSISTENT_PROFILE)") @Nullable McpLiveAttachOptions liveAttachOptions) {
         McpSessionRegistry.runInScope(sessionId, false, () -> {
             McpSessionContext session = McpSessionRegistry.currentSession();
             boolean resolvedHeadless = headless != null ? headless : PropertyCatalog.webHeadlessExecution();
             configureSessionDefaults(session, targetBrowser, resolvedHeadless, viewport, colorScheme, locale,
                     timezoneId, bidi, recordVideo, demoOverlay);
             dispatchInitialize(session, targetBrowser, engine, mobileOptions, headless, resolvedHeadless, recordVideo,
-                    demoOverlay);
+                    demoOverlay, liveAttachOptions);
         });
     }
 
-    /** Java-caller 11-argument convenience overload defaulting {@code demoOverlay} to {@code null}. */
+    /** Java-caller 12-argument convenience overload defaulting {@code liveAttachOptions} to {@code null}. */
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    public void initializeDriver(
+            @Nullable BrowserType targetBrowser,
+            @Nullable ActiveEngine engine,
+            @Nullable McpMobileInitOptions mobileOptions,
+            @Nullable Boolean headless,
+            @Nullable String viewport,
+            @Nullable String colorScheme,
+            @Nullable String locale,
+            @Nullable String timezoneId,
+            @Nullable Boolean bidi,
+            @Nullable Boolean recordVideo,
+            @Nullable Boolean demoOverlay,
+            @Nullable String sessionId) {
+        initializeDriver(targetBrowser, engine, mobileOptions, headless, viewport, colorScheme, locale, timezoneId,
+                bidi, recordVideo, demoOverlay, sessionId, null);
+    }
+
+    /** Java-caller 11-argument convenience overload defaulting {@code demoOverlay} and {@code liveAttachOptions} to {@code null}. */
     @SuppressWarnings("PMD.ExcessiveParameterList")
     public void initializeDriver(
             @Nullable BrowserType targetBrowser,
@@ -139,7 +163,7 @@ public class EngineService {
             @Nullable Boolean recordVideo,
             @Nullable String sessionId) {
         initializeDriver(targetBrowser, engine, mobileOptions, headless, viewport, colorScheme, locale, timezoneId,
-                bidi, recordVideo, null, sessionId);
+                bidi, recordVideo, null, sessionId, null);
     }
 
     private static void configureSessionDefaults(
@@ -166,10 +190,18 @@ public class EngineService {
     private void dispatchInitialize(
             McpSessionContext session, @Nullable BrowserType targetBrowser, @Nullable ActiveEngine engine,
             @Nullable McpMobileInitOptions mobileOptions, @Nullable Boolean headless, boolean resolvedHeadless,
-            @Nullable Boolean recordVideo, @Nullable Boolean demoOverlay) {
+            @Nullable Boolean recordVideo, @Nullable Boolean demoOverlay,
+            @Nullable McpLiveAttachOptions liveAttachOptions) {
         ActiveEngine resolvedEngine = engine == null ? ActiveEngine.WEB : engine;
         if (resolvedEngine == ActiveEngine.MOBILE_NATIVE || resolvedEngine == ActiveEngine.MOBILE_WEB) {
             launchMobileSession(resolvedEngine, mobileOptions, headless);
+            return;
+        }
+        ResolvedLiveAttach liveAttach = resolveAndPersistLiveAttach(session, resolvedEngine, liveAttachOptions);
+        if (liveAttach != null && liveAttach.mode().isLive()) {
+            McpEngineSessionState.setActiveEngine(resolvedEngine);
+            logger.info("Live browser attach descriptor persisted (engine: {}, mode: {}, sessionId: {})",
+                    resolvedEngine.name(), liveAttach.mode().name(), session.sessionId);
             return;
         }
         if (resolvedEngine == ActiveEngine.PLAYWRIGHT) {
@@ -187,6 +219,89 @@ public class EngineService {
             return;
         }
         launchWebSession(session, targetBrowser, resolvedHeadless, recordVideo);
+    }
+
+    private record ResolvedLiveAttach(
+            BrowserLiveAttachFacade.AttachMode mode,
+            @Nullable String cdpWsEndpoint,
+            @Nullable Path persistentProfileDir,
+            int attachConsentTimeoutMs) {
+    }
+
+    private static @Nullable ResolvedLiveAttach resolveAndPersistLiveAttach(
+            McpSessionContext session, ActiveEngine resolvedEngine, @Nullable McpLiveAttachOptions live) {
+        if (live == null) {
+            return null;
+        }
+        int timeoutMs = live.attachConsentTimeoutMs() == null
+                ? BrowserLiveAttachFacade.DEFAULT_ATTACH_CONSENT_TIMEOUT_MS
+                : BrowserLiveAttachFacade.validateAttachConsentTimeoutMs(live.attachConsentTimeoutMs());
+        String rawMode = live.attachMode();
+        if (rawMode == null || rawMode.isBlank()) {
+            return null;
+        }
+        BrowserLiveAttachFacade.AttachMode mode = parseAttachMode(rawMode);
+        if (mode == BrowserLiveAttachFacade.AttachMode.LAUNCH) {
+            return null;
+        }
+        try {
+            return switch (mode) {
+                case LIVE_CHROME_AUTO_CONNECT -> persistAutoConnect(session, resolvedEngine, live, timeoutMs);
+                case LIVE_CDP_ENDPOINT -> persistCdpEndpoint(session, resolvedEngine, live, timeoutMs);
+                case PERSISTENT_PROFILE -> persistProfile(session, resolvedEngine, live, timeoutMs);
+                case LAUNCH -> null;
+            };
+        } catch (IOException ioEx) {
+            throw new IllegalStateException("Failed to resolve live browser attach settings: " + ioEx.getMessage(), ioEx);
+        }
+    }
+
+    private static BrowserLiveAttachFacade.AttachMode parseAttachMode(String rawMode) {
+        try {
+            return BrowserLiveAttachFacade.AttachMode.valueOf(rawMode.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(
+                    "Unsupported attachMode: " + rawMode
+                            + ". Use LAUNCH, LIVE_CHROME_AUTO_CONNECT, LIVE_CDP_ENDPOINT, or PERSISTENT_PROFILE.",
+                    ex);
+        }
+    }
+
+    private static ResolvedLiveAttach persistAutoConnect(
+            McpSessionContext session, ActiveEngine resolvedEngine, McpLiveAttachOptions live, int timeoutMs)
+            throws IOException {
+        Optional<BrowserLiveAttachFacade.DevToolsActivePort> activePort =
+                BrowserLiveAttachFacade.discoverDevToolsActivePort(live.userDataDir());
+        if (activePort.isEmpty()) {
+            throw new IllegalStateException(
+                    "DevToolsActivePort file not found; enable remote debugging or supply liveAttachOptions.userDataDir.");
+        }
+        String wsUrl = activePort.get().webSocketUrl();
+        McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
+                session.sessionId, resolvedEngine.name(), McpSessionRegistry.ATTACH_MODE_LIVE,
+                null, null, wsUrl, null, null, System.currentTimeMillis()));
+        return new ResolvedLiveAttach(BrowserLiveAttachFacade.AttachMode.LIVE_CHROME_AUTO_CONNECT, wsUrl, null, timeoutMs);
+    }
+
+    private static ResolvedLiveAttach persistCdpEndpoint(
+            McpSessionContext session, ActiveEngine resolvedEngine, McpLiveAttachOptions live, int timeoutMs) {
+        URI endpoint = BrowserLiveAttachFacade.validateCdpEndpoint(
+                live.cdpEndpoint(), Boolean.TRUE.equals(live.allowNonLoopbackCdp()));
+        String wsUrl = endpoint.toString();
+        McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
+                session.sessionId, resolvedEngine.name(), McpSessionRegistry.ATTACH_MODE_LIVE,
+                null, null, wsUrl, null, null, System.currentTimeMillis()));
+        return new ResolvedLiveAttach(BrowserLiveAttachFacade.AttachMode.LIVE_CDP_ENDPOINT, wsUrl, null, timeoutMs);
+    }
+
+    private static ResolvedLiveAttach persistProfile(
+            McpSessionContext session, ActiveEngine resolvedEngine, McpLiveAttachOptions live, int timeoutMs)
+            throws IOException {
+        Path profileDir = BrowserLiveAttachFacade.resolvePersistentProfileDir(live.profileName());
+        McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
+                session.sessionId, resolvedEngine.name(), BrowserLiveAttachFacade.AttachMode.PERSISTENT_PROFILE.name(),
+                null, null, null, null, null, System.currentTimeMillis()));
+        return new ResolvedLiveAttach(BrowserLiveAttachFacade.AttachMode.PERSISTENT_PROFILE, null, profileDir, timeoutMs);
     }
 
     private void launchMobileSession(ActiveEngine resolvedEngine, @Nullable McpMobileInitOptions mobileOptions, @Nullable Boolean headless) {
@@ -296,6 +411,16 @@ public class EngineService {
     public void quitDriver() {
         McpSessionRegistry.runInScope(null, false, () -> {
             McpSessionContext session = McpSessionRegistry.currentSession();
+            if (session.isLiveAttach() || McpEngineSessionState.isLiveAttachedWebDriver(session.webDriver())) {
+                // Detach in-memory handle without quitting the user's browser; preserve descriptor for rehydrate.
+                session.setWebDriver(null);
+                session.setPlaywrightDriver(null);
+                session.setDetachedPlaywrightSession(null);
+                McpEngineSessionState.setActiveEngine(ActiveEngine.NONE);
+                logger.info("Detached live-attached session without quitting external browser (sessionId: {})",
+                        session.sessionId);
+                return;
+            }
             if (session.activeEngine() == ActiveEngine.PLAYWRIGHT) {
                 playwrightService.quit();
                 return;
@@ -412,8 +537,8 @@ public class EngineService {
         }
     }
 
-    /** Lists, creates, selects, closes, or prunes concurrent named MCP automation sessions. */
-    @Tool(name = "driver_session_manage", description = "lists, creates, inspects, closes, or prunes concurrent named MCP automation sessions")
+    /** Lists, creates, selects, closes, prunes, or rehydrates concurrent named MCP automation sessions. */
+    @Tool(name = "driver_session_manage", description = "lists, creates, inspects, closes, prunes, or rehydrates concurrent named MCP automation sessions")
     public java.util.Map<String, Object> manageSessions(
             String action,
             @ToolParam(required = false, description = "target session ID") String sessionId,
@@ -431,8 +556,25 @@ public class EngineService {
             case "prune" -> java.util.Map.of(
                     "prunedCount", McpSessionRegistry.pruneExpired(),
                     "sessions", McpSessionRegistry.listSessions());
+            case "rehydrate" -> {
+                String targetId = (sessionId == null || sessionId.isBlank())
+                        ? McpSessionRegistry.DEFAULT_SESSION_ID
+                        : sessionId.trim();
+                McpSessionContext rehydrated = McpSessionRegistry.rehydrateSession(targetId);
+                if (rehydrated == null) {
+                    yield java.util.Map.of("sessionId", targetId, "rehydrated", false);
+                }
+                java.util.Map<String, Object> summary = summarizeManagedSession(rehydrated, idleTtlSeconds, false);
+                summary.put("rehydrated", true);
+                McpSessionRegistry.ActiveDriverDescriptor descriptor = rehydrated.activeDriverDescriptor();
+                if (descriptor != null) {
+                    summary.put("attachMode", descriptor.attachMode());
+                }
+                yield summary;
+            }
             default -> throw new IllegalArgumentException(
-                    "Unsupported driver_session_manage action: " + action + ". Use list, create, select, close, or prune.");
+                    "Unsupported driver_session_manage action: " + action
+                            + ". Use list, create, select, close, prune, or rehydrate.");
         };
     }
 

@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "bytes": 13580,
+      "bytes": 13784,
       "hopDistance": 1,
       "keywords": [
         "cli",
@@ -10,7 +10,7 @@
         "digest"
       ],
       "path": "cache/cli-commands.digest.json",
-      "sha256": "cd53601bb88ae4412ee20098a4f3a6c9fa9bcd3c18572e3b52ae73fcbec94da6",
+      "sha256": "f5de50e806cb81d007ffba51239990d43889482d50cef622431c106448be5264",
       "tier": "L2"
     },
     {
@@ -27,7 +27,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 13140,
+      "bytes": 13566,
       "hopDistance": 1,
       "keywords": [
         "mcp",
@@ -37,7 +37,7 @@
         "digest"
       ],
       "path": "cache/mcp-tool-schemas.digest.json",
-      "sha256": "a6f28fb32c5f9661143a0f6c1c38ceffe38a8024976a9a223d8832923553eaf5",
+      "sha256": "c832bb2633b21603b98335f146a9abfc594ac958213be09be2e16d9d81b2d731",
       "tier": "L2"
     },
     {
@@ -65,18 +65,18 @@
         "these"
       ],
       "path": "shaft-developer/references/cli-cache.md",
-      "sha256": "cc787a2cc2a97ec05038451ab335f071d696411c0a3f988db8837c43d4437ec0",
+      "sha256": "3e081e079f91097a74ea2aa15b54bd02d4f31536161ddc1a9a470a0b147a102a",
       "tier": "L2"
     },
     {
-      "bytes": 1193,
+      "bytes": 1194,
       "hopDistance": 1,
       "keywords": [
         "mcp",
         "cache"
       ],
       "path": "shaft-developer/references/mcp-cache.md",
-      "sha256": "73fd0007a79984782625c00be17ff88658041777233138473ed6ea1d5258b202",
+      "sha256": "ebf93e40a52ec1ca62de3e7094bbd5bc9fd22fb3918f2031c93ca8f34e4983e5",
       "tier": "L2"
     },
     {
@@ -135,7 +135,7 @@
         "tools"
       ],
       "path": "shaft-developer/references/shaft-mcp-tools.md",
-      "sha256": "5b449b7105ed820bb96b4f859860a501d1bfdd86b2cb1963eaf814ea445e219c",
+      "sha256": "fb01aee6e0e4f62cf30142af8c30d28d5b0e39b9c765bbfd16598ff11ada2946",
       "tier": "L2"
     },
     {
@@ -724,7 +724,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 7022,
+      "bytes": 7844,
       "hopDistance": 2,
       "keywords": [
         "tools",
@@ -736,7 +736,7 @@
         "database"
       ],
       "path": "shaft-developer/references/tools/tools-api-db-cli.md",
-      "sha256": "2a105d858dcc6bbb40333c2eddeee47272bd7e2226e659292a7fe6aac5daba96",
+      "sha256": "fcfe92195017340a07b8c24aab451b53dcff8bbd30cd151c0fca471775e85a2a",
       "tier": "L2"
     },
     {
@@ -772,7 +772,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 10072,
+      "bytes": 10399,
       "hopDistance": 2,
       "keywords": [
         "tools",
@@ -784,7 +784,7 @@
         "browserservice"
       ],
       "path": "shaft-developer/references/tools/tools-web-desktop.md",
-      "sha256": "4810c69c1785926a9a230fbd3c731812a89a2978fc36ebaa638da34df142aae1",
+      "sha256": "02cb9f12fb74cde37a6880bca96de3f09c6c50245efbbfb321fad6e29fb162f6",
       "tier": "L2"
     },
     {

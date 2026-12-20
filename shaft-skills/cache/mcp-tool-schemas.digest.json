@@ -1,5 +1,5 @@
 {
-  "digestSha256": "e4c5b17a34c6208d9934583705ff45595c5370784206d7c48cf04f18a9f3c3c5",
+  "digestSha256": "29433d7b33e4af79a5c43e696c66462c57dde22590a3babfad4dc36c83a90684",
   "presets": {
     "api-db": [
       "api",
@@ -69,13 +69,13 @@
     "VisualMcpService": "visual"
   },
   "sourceSchemaSha256": "1697d415bc7aed7f4b0915e47e8dfc5ec95f8b374f716eefdb918db04bd9b7d1",
-  "statelessCount": 20,
+  "statelessCount": 22,
   "tier3DeltaProtocol": {
     "elementRefPrefix": "@e",
     "etagHeader": "x-shaft-snapshot-etag",
     "unchangedField": "unchanged"
   },
-  "toolCount": 208,
+  "toolCount": 215,
   "tools": {
     "allure_generate_report": "(allureResultPaths?,+2?)",
     "allure_inspect_evidence": "(allureResultsPath?,+3?)",
@@ -162,7 +162,9 @@
     "desktop_screenshot": "(outputPath?,sessionId?)",
     "desktop_session_start": "(applicationOrTitle?,+3?)",
     "desktop_type": "(text*,sessionId?)",
+    "desktop_visual_action": "(action*,monitorId?,+9?)",
     "desktop_visual_click": "(templateImagePath*)",
+    "desktop_window_focus": "(applicationName?,+3?)",
     "desktop_windows": "(sessionId?)",
     "doctor_analyze_failed_allure": "(allowLocalAi?,+12?)",
     "doctor_analyze_trace": "(tracePath*,backend?)",
@@ -173,7 +175,7 @@
     "doctor_propose_fix": "(allowedPaths*,baseSha*,diagnosisPath*,repositoryRoot*,evidenceBundlePath?,+6?)",
     "doctor_propose_healed_locator": "(healingReportPath*,repositoryRoot*,sourcePath*,outputDirectory?,sourcePatchConsent?)",
     "doctor_suggest_fix": "(jsonReportPath*,allowLocalAi?,+6?)",
-    "driver_initialize": "(bidi?,+11?)",
+    "driver_initialize": "(bidi?,+12?)",
     "driver_quit": "()",
     "driver_session_manage": "(action*,idleTtlSeconds?,sessionId?)",
     "driver_switch_display_mode": "(executionMode*,sessionId?)",
@@ -262,6 +264,7 @@
     "setup_status": "(request*)",
     "setup_stop": "(acceptedLicenses?,+4?)",
     "setup_verify": "(request*)",
+    "sftp_transfer": "(direction*,localPath*,remotePath*,sshSessionId*)",
     "shaft_call_tool": "(name*,arguments?)",
     "shaft_coding_partner_diff": "(codeBlocks*,repositoryPath*,targetSourcePath*,insertionAnchor?)",
     "shaft_coding_partner_plan": "(repositoryPath*,artifactPaths?,+5?)",
@@ -273,6 +276,10 @@
     "shaft_project_init_agents": "(loop?,+2?)",
     "shaft_project_init_ci": "(browsers?,+5?)",
     "shaft_project_upgrade": "(allowAiRepair?,+8?)",
+    "ssh_connect": "(host*,username*,alias?,+4?)",
+    "ssh_disconnect": "(sshSessionId*)",
+    "ssh_exec": "(command*,sshSessionId*,timeoutSeconds?)",
+    "ssh_port_forward": "(direction*,localPort*,remoteHost*,remotePort*,sshSessionId*)",
     "terminal_exec": "(command*,remoteTarget?,+3?)",
     "test_automation_scenarios": "(area?,+2?)",
     "test_code_guardrails_check": "(language*,code?,path?)",

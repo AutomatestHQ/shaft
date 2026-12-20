@@ -144,12 +144,14 @@
       "subcommands": [
         "start",
         "windows",
+        "focus",
         "inspect",
         "click",
         "type",
         "hotkey",
         "ocr",
         "match",
+        "visual",
         "screenshot"
       ],
       "supportsSession": true,
@@ -415,7 +417,12 @@
       "name": "terminal",
       "subcommands": [
         "exec",
-        "run"
+        "run",
+        "ssh-connect",
+        "ssh-exec",
+        "sftp-transfer",
+        "ssh-port-forward",
+        "ssh-disconnect"
       ],
       "supportsSession": false,
       "supportsStateless": true
@@ -470,14 +477,16 @@
       "supportsStateless": true
     }
   ],
-  "digestSha256": "12eb3c81771b0e71e169db36ed3b220f18b854716dd8a5ce8e6efdfd71ebb9bf",
+  "digestSha256": "e99cdc4bb73496ed265d763e6b8b05320e9bb1bfe42cccb42e01611636f6fc6c",
   "displayModes": [
     "headless",
     "headed"
   ],
   "inProcessStatelessTools": [
+    "api_assert_schema",
     "api_compare_json",
     "api_graphql",
+    "api_grpc_unary",
     "api_request",
     "api_sse_sample",
     "db_assert_query",

@@ -44,7 +44,7 @@ public final class ToolInvoker {
             InProcessStatelessEngine.ExecutionResult res;
             try {
                 res = InProcessStatelessEngine.execute(toolName, arguments);
-            } catch (McpException | JacksonException ex) {
+            } catch (McpException | JacksonException | IllegalArgumentException ex) {
                 res = InProcessStatelessEngine.ExecutionResult.usageError(
                         ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
             }

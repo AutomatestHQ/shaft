@@ -1,6 +1,11 @@
 package com.shaft.mcp;
 
+import com.jcraft.jsch.Session;
+import com.shaft.cli.SshCommandResult;
+import com.shaft.cli.SshConnectionOptions;
+import com.shaft.cli.TerminalActions;
 import com.shaft.tools.io.PdfFileManager;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Service;
@@ -13,9 +18,19 @@ import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -25,12 +40,22 @@ import java.util.regex.Pattern;
 @Service
 public class TerminalFileMcpService {
     private static final int MAX_OUTPUT_CHARS = 16_000;
+    private static final int DEFAULT_SSH_PORT = 22;
+    private static final int MIN_PORT = 1;
+    private static final int MAX_PORT = 65_535;
     private static final Pattern SECRET_PATTERN = Pattern.compile(
             "(?i)(password|passwd|token|secret|api[-_]?key|access[-_]?token|authorization)\\s*[=:]\\s*(?!Bearer\\s+\\*\\*\\*)\\S+");
     private static final Pattern BEARER_PATTERN = Pattern.compile("(?i)authorization\\s*:\\s*bearer\\s+\\S+");
+    private static final Pattern SAFE_HOST_PATTERN = Pattern.compile("[A-Za-z0-9._:\\[\\]-]+");
+    private static final Pattern SAFE_USERNAME_PATTERN = Pattern.compile("[A-Za-z0-9._-]+");
+    private static final Pattern SAFE_ENV_VAR_PATTERN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+    private static final Pattern FORBIDDEN_PATH_META_PATTERN = Pattern.compile("[\\u0000\\r\\n;|`$]");
 
     private final McpWorkspacePolicy workspacePolicy;
     private final McpProcessRunner processRunner;
+    private final Function<SshConnectionOptions, TerminalActions> sshSessionFactory;
+    private final Function<String, @Nullable String> envLookup;
+    private final Supplier<@Nullable Path> defaultKnownHostsSupplier;
 
     /** Creates a {@link TerminalFileMcpService} using the active workspace policy and system process runner. */
     public TerminalFileMcpService() {
@@ -38,8 +63,21 @@ public class TerminalFileMcpService {
     }
 
     TerminalFileMcpService(McpWorkspacePolicy workspacePolicy, McpProcessRunner processRunner) {
+        this(workspacePolicy, processRunner, TerminalActions::getRemoteInstance, System::getenv,
+                TerminalFileMcpService::defaultKnownHostsPath);
+    }
+
+    TerminalFileMcpService(
+            McpWorkspacePolicy workspacePolicy,
+            McpProcessRunner processRunner,
+            Function<SshConnectionOptions, TerminalActions> sshSessionFactory,
+            Function<String, @Nullable String> envLookup,
+            Supplier<@Nullable Path> defaultKnownHostsSupplier) {
         this.workspacePolicy = workspacePolicy;
         this.processRunner = processRunner;
+        this.sshSessionFactory = sshSessionFactory;
+        this.envLookup = envLookup;
+        this.defaultKnownHostsSupplier = defaultKnownHostsSupplier;
     }
 
     /** Executes a bounded local, Docker, or SSH shell command inside the workspace with secret redaction. */
@@ -144,6 +182,331 @@ public class TerminalFileMcpService {
             return Map.of("passed", false, "condition", cond, "path", target.toString(), "reason", "File does not exist");
         }
         return assertExistingFileContent(target, cond, condition, expected);
+    }
+
+    /** Opens and stores a stateful reusable SSH session in the active MCP session context. */
+    @Tool(name = "ssh_connect", description = "opens a stateful reusable SSH session stored in the active MCP session using a workspace key or password env var")
+    public Map<String, Object> sshConnect(
+            String host,
+            @ToolParam(required = false, description = "SSH port (1-65535, default 22)") @Nullable Integer port,
+            String username,
+            @ToolParam(required = false, description = "workspace-relative or governed path to the SSH private key file") @Nullable String privateKeyPath,
+            @ToolParam(required = false, description = "environment variable name holding the SSH password (never pass raw passwords)") @Nullable String passwordEnvVar,
+            @ToolParam(required = false, description = "optional alias used as sshSessionId ([A-Za-z0-9._-]+)") @Nullable String alias,
+            @ToolParam(required = false, description = "verify server host key against known_hosts (default false; requires ~/.ssh/known_hosts when true)") @Nullable Boolean strictHostKeyChecking) {
+        String safeHost = validateSshHost(host, "host");
+        int resolvedPort = port == null ? DEFAULT_SSH_PORT : validatePort(port, false, "port");
+        String safeUser = validateSshUsername(username);
+        String sshSessionId = (alias == null || alias.isBlank())
+                ? "ssh-" + UUID.randomUUID()
+                : McpSessionRegistry.validateSessionId(alias);
+        boolean strict = Boolean.TRUE.equals(strictHostKeyChecking);
+
+        SshConnectionOptions.Builder optionsBuilder = SshConnectionOptions.builder()
+                .host(safeHost)
+                .port(resolvedPort)
+                .username(safeUser)
+                .strictHostKeyChecking(strict);
+
+        boolean hasKey = privateKeyPath != null && !privateKeyPath.isBlank();
+        boolean hasPasswordEnv = passwordEnvVar != null && !passwordEnvVar.isBlank();
+        if (!hasKey && !hasPasswordEnv) {
+            throw new IllegalArgumentException("Either privateKeyPath or passwordEnvVar is required.");
+        }
+        if (hasKey) {
+            optionsBuilder.privateKey(resolvePrivateKeyPath(privateKeyPath));
+        }
+        if (hasPasswordEnv) {
+            String envName = validateEnvVarName(passwordEnvVar);
+            String password = envLookup.apply(envName);
+            if (password == null || password.isBlank()) {
+                throw new IllegalArgumentException("Environment variable '" + envName + "' is not set or blank.");
+            }
+            optionsBuilder.password(password);
+        }
+        if (strict) {
+            Path knownHosts = defaultKnownHostsSupplier.get();
+            if (knownHosts == null || !Files.isRegularFile(knownHosts)) {
+                throw new IllegalArgumentException("strictHostKeyChecking=true requires an existing known_hosts file.");
+            }
+            optionsBuilder.knownHosts(knownHosts);
+        }
+
+        SshConnectionOptions options = optionsBuilder.build();
+        TerminalActions terminal = null;
+        try {
+            terminal = sshSessionFactory.apply(options);
+            Session jschSession = terminal.getJschSession();
+            if (jschSession == null || !jschSession.isConnected()) {
+                throw new IllegalStateException("SSH session failed to establish an active connection.");
+            }
+            String aliasValue = (alias == null || alias.isBlank()) ? "" : sshSessionId;
+            String authMethod = (hasKey && hasPasswordEnv)
+                    ? "private_key+password_env"
+                    : (hasKey ? "private_key" : "password_env");
+            McpSessionContext.SshSessionHandle handle = new McpSessionContext.SshSessionHandle(
+                    sshSessionId, safeHost, resolvedPort, safeUser, aliasValue, strict, terminal);
+            McpSessionRegistry.currentSession().putSshSession(handle);
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("sshSessionId", sshSessionId);
+            result.put("host", safeHost);
+            result.put("port", resolvedPort);
+            result.put("username", safeUser);
+            result.put("alias", aliasValue);
+            result.put("strictHostKeyChecking", strict);
+            result.put("authMethod", authMethod);
+            result.put("connected", true);
+            result.put("sessionId", McpSessionRegistry.currentSessionId());
+            return result;
+        } catch (RuntimeException ex) {
+            if (terminal != null) {
+                try {
+                    terminal.quit();
+                } catch (RuntimeException ignored) {
+                    // Best-effort cleanup after failed connect.
+                }
+            }
+            throw new IllegalStateException("Failed to open SSH session: " + redactSecrets(ex.getMessage()), ex);
+        }
+    }
+
+    /** Executes a bounded command on an active stateful SSH session with timeout and secret redaction. */
+    @Tool(name = "ssh_exec", description = "executes a bounded command on an active stateful SSH session with timeout enforcement and secret redaction")
+    public Map<String, Object> sshExec(
+            String sshSessionId,
+            String command,
+            @ToolParam(required = false, description = "timeout in seconds (default 30, max 300)") @Nullable Integer timeoutSeconds) {
+        if (command == null || command.isBlank()) {
+            throw new IllegalArgumentException("command must not be blank.");
+        }
+        McpSessionContext.SshSessionHandle handle = requireSshSession(sshSessionId);
+        int timeout = Math.max(1, Math.min(timeoutSeconds == null ? 30 : timeoutSeconds, 300));
+        ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "shaft-mcp-ssh-exec");
+            thread.setDaemon(true);
+            return thread;
+        });
+        Future<SshCommandResult> future = executor.submit(() -> handle.terminal().performSshCommand(command));
+        try {
+            SshCommandResult res = future.get(timeout, TimeUnit.SECONDS);
+            if (res == null) {
+                throw new IllegalStateException("SSH command returned no result.");
+            }
+            String rawStdout = res.stdout() == null ? "" : res.stdout();
+            String rawStderr = res.stderr() == null ? "" : res.stderr();
+            boolean truncated = rawStdout.length() > MAX_OUTPUT_CHARS || rawStderr.length() > MAX_OUTPUT_CHARS;
+            return Map.of(
+                    "sshSessionId", handle.sshSessionId(),
+                    "exitCode", res.exitCode(),
+                    "timedOut", false,
+                    "durationMillis", res.durationMillis(),
+                    "stdout", trim(redactSecrets(rawStdout), MAX_OUTPUT_CHARS),
+                    "stderr", trim(redactSecrets(rawStderr), MAX_OUTPUT_CHARS),
+                    "truncated", truncated);
+        } catch (TimeoutException ignored) {
+            future.cancel(true);
+            return Map.of(
+                    "sshSessionId", handle.sshSessionId(),
+                    "exitCode", -1,
+                    "timedOut", true,
+                    "durationMillis", timeout * 1000L,
+                    "stdout", "",
+                    "stderr", "SSH command timed out after " + timeout + "s",
+                    "truncated", false);
+        } catch (InterruptedException ex) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("SSH command interrupted.", ex);
+        } catch (ExecutionException ex) {
+            Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+            throw new IllegalStateException("SSH command failed: " + redactSecrets(cause.getMessage()), cause);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** Uploads or downloads a file over SFTP on an active SSH session while enforcing workspace policy on localPath. */
+    @Tool(name = "sftp_transfer", description = "uploads or downloads a file over SFTP on an active SSH session with workspace path enforcement on localPath")
+    public Map<String, Object> sftpTransfer(
+            String sshSessionId,
+            @ToolParam(description = "direction: upload or download") String direction,
+            @ToolParam(description = "governed workspace path for the local source (upload) or destination (download)") String localPath,
+            @ToolParam(description = "remote file path on the SSH host") String remotePath) {
+        McpSessionContext.SshSessionHandle handle = requireSshSession(sshSessionId);
+        String resolvedDirection = direction == null ? "" : direction.trim().toLowerCase(Locale.ROOT);
+        String safeRemote = validateRemotePath(remotePath);
+        try {
+            return switch (resolvedDirection) {
+                case "upload" -> {
+                    Path resolvedLocal = workspacePolicy.existing(localPath, "sftp_transfer localPath");
+                    if (!Files.isRegularFile(resolvedLocal)) {
+                        throw new IllegalArgumentException("sftp_transfer localPath must be a regular file.");
+                    }
+                    String remoteResult = handle.terminal().uploadFile(resolvedLocal.toString(), safeRemote);
+                    yield Map.of(
+                            "sshSessionId", handle.sshSessionId(),
+                            "direction", "upload",
+                            "localPath", resolvedLocal.toString(),
+                            "remotePath", remoteResult == null ? safeRemote : remoteResult,
+                            "transferred", true);
+                }
+                case "download" -> {
+                    Path resolvedLocal = workspacePolicy.output(localPath, "sftp_transfer localPath");
+                    if (resolvedLocal.getParent() != null) {
+                        Files.createDirectories(resolvedLocal.getParent());
+                    }
+                    String localResult = handle.terminal().downloadFile(safeRemote, resolvedLocal.toString());
+                    yield Map.of(
+                            "sshSessionId", handle.sshSessionId(),
+                            "direction", "download",
+                            "localPath", localResult == null ? resolvedLocal.toString() : localResult,
+                            "remotePath", safeRemote,
+                            "transferred", true);
+                }
+                default -> throw new IllegalArgumentException(
+                        "Unsupported sftp_transfer direction: " + direction + ". Use upload or download.");
+            };
+        } catch (IOException ex) {
+            throw new IllegalStateException("SFTP transfer failed: " + redactSecrets(ex.getMessage()), ex);
+        }
+    }
+
+    /** Creates a local or remote SSH port forward on an active SSH session. */
+    @Tool(name = "ssh_port_forward", description = "creates a local or remote port forward on an active stateful SSH session")
+    public Map<String, Object> sshPortForward(
+            String sshSessionId,
+            @ToolParam(description = "direction: local or remote") String direction,
+            @ToolParam(description = "local port (0-65535 for local forward where 0 is ephemeral; 1-65535 for remote forward)") int localPort,
+            @ToolParam(description = "target host (remote host for local forward, local host for remote forward)") String remoteHost,
+            @ToolParam(description = "remote port (1-65535)") int remotePort) {
+        McpSessionContext.SshSessionHandle handle = requireSshSession(sshSessionId);
+        String resolvedDirection = direction == null ? "" : direction.trim().toLowerCase(Locale.ROOT);
+        String safeHost = validateSshHost(remoteHost, "remoteHost");
+        int validRemotePort = validatePort(remotePort, false, "remotePort");
+        return switch (resolvedDirection) {
+            case "local" -> {
+                int validLocalPort = validatePort(localPort, true, "localPort");
+                String bound = handle.terminal().forwardLocalPort(validLocalPort, safeHost, validRemotePort);
+                yield Map.of(
+                        "sshSessionId", handle.sshSessionId(),
+                        "direction", "local",
+                        "localPort", validLocalPort,
+                        "remoteHost", safeHost,
+                        "remotePort", validRemotePort,
+                        "boundPort", bound == null ? "" : bound);
+            }
+            case "remote" -> {
+                int validLocalPort = validatePort(localPort, false, "localPort");
+                String bound = handle.terminal().forwardRemotePort(validRemotePort, safeHost, validLocalPort);
+                yield Map.of(
+                        "sshSessionId", handle.sshSessionId(),
+                        "direction", "remote",
+                        "localPort", validLocalPort,
+                        "remoteHost", safeHost,
+                        "remotePort", validRemotePort,
+                        "boundPort", bound == null ? "" : bound);
+            }
+            default -> throw new IllegalArgumentException(
+                    "Unsupported ssh_port_forward direction: " + direction + ". Use local or remote.");
+        };
+    }
+
+    /** Clears active port forwards, disconnects the SSH session, and removes it from the MCP session context. */
+    @Tool(name = "ssh_disconnect", description = "clears port forwards, disconnects an active SSH session, and removes it from the MCP session context")
+    public Map<String, Object> sshDisconnect(String sshSessionId) {
+        String safeId = McpSessionRegistry.validateSessionId(sshSessionId);
+        McpSessionContext session = McpSessionRegistry.currentSession();
+        McpSessionContext.SshSessionHandle removed = session.removeSshSession(safeId);
+        return Map.of(
+                "sshSessionId", safeId,
+                "disconnected", removed != null,
+                "activeSshSessions", session.sshSessionIds());
+    }
+
+    private static McpSessionContext.SshSessionHandle requireSshSession(@Nullable String sshSessionId) {
+        String safeId = McpSessionRegistry.validateSessionId(sshSessionId);
+        McpSessionContext.SshSessionHandle handle = McpSessionRegistry.currentSession().sshSession(safeId);
+        if (handle == null) {
+            throw new IllegalArgumentException("SSH session not found in current MCP session: " + safeId);
+        }
+        return handle;
+    }
+
+    private Path resolvePrivateKeyPath(String privateKeyPath) {
+        String trimmed = privateKeyPath.trim();
+        if (FORBIDDEN_PATH_META_PATTERN.matcher(trimmed).find()) {
+            throw new IllegalArgumentException("Invalid SSH privateKeyPath (contains forbidden characters).");
+        }
+        Path resolved = workspacePolicy.existing(trimmed, "SSH privateKeyPath");
+        if (!Files.isRegularFile(resolved)) {
+            throw new IllegalArgumentException("SSH privateKeyPath must be a regular file.");
+        }
+        return resolved;
+    }
+
+    private static String validateSshHost(@Nullable String host, String label) {
+        if (host == null || host.isBlank()) {
+            throw new IllegalArgumentException(label + " must not be blank.");
+        }
+        String trimmed = host.trim();
+        if (trimmed.startsWith("-") || trimmed.contains("..") || !SAFE_HOST_PATTERN.matcher(trimmed).matches()) {
+            throw new IllegalArgumentException(
+                    "Invalid " + label + " (must not start with '-', contain '..', spaces, or shell metacharacters).");
+        }
+        return trimmed;
+    }
+
+    private static String validateSshUsername(@Nullable String username) {
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("username must not be blank.");
+        }
+        String trimmed = username.trim();
+        if (trimmed.startsWith("-") || trimmed.contains("..") || !SAFE_USERNAME_PATTERN.matcher(trimmed).matches()) {
+            throw new IllegalArgumentException(
+                    "Invalid username (must match [A-Za-z0-9._-]+ and not start with '-' or contain '..').");
+        }
+        return trimmed;
+    }
+
+    private static String validateEnvVarName(@Nullable String envVarName) {
+        if (envVarName == null || envVarName.isBlank()) {
+            throw new IllegalArgumentException("passwordEnvVar must not be blank.");
+        }
+        String trimmed = envVarName.trim();
+        if (!SAFE_ENV_VAR_PATTERN.matcher(trimmed).matches()) {
+            throw new IllegalArgumentException(
+                    "Invalid passwordEnvVar name (must match [A-Za-z_][A-Za-z0-9_]*).");
+        }
+        return trimmed;
+    }
+
+    private static int validatePort(int port, boolean allowEphemeralZero, String label) {
+        int min = allowEphemeralZero ? 0 : MIN_PORT;
+        if (port < min || port > MAX_PORT) {
+            throw new IllegalArgumentException(label + " must be in range " + min + ".." + MAX_PORT + ".");
+        }
+        return port;
+    }
+
+    private static String validateRemotePath(@Nullable String remotePath) {
+        if (remotePath == null || remotePath.isBlank()) {
+            throw new IllegalArgumentException("remotePath must not be blank.");
+        }
+        String trimmed = remotePath.trim();
+        if (FORBIDDEN_PATH_META_PATTERN.matcher(trimmed).find()) {
+            throw new IllegalArgumentException("Invalid remotePath (contains forbidden characters).");
+        }
+        for (String segment : trimmed.split("[/\\\\]")) {
+            if ("..".equals(segment)) {
+                throw new IllegalArgumentException("Invalid remotePath (path traversal '..' is not allowed).");
+            }
+        }
+        return trimmed;
+    }
+
+    private static @Nullable Path defaultKnownHostsPath() {
+        Path path = Path.of(System.getProperty("user.home", "."), ".ssh", "known_hosts");
+        return Files.isRegularFile(path) ? path : null;
     }
 
     private static Map<String, Object> assertExistingFileContent(

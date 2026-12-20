@@ -268,6 +268,32 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>shaft-sikulix</artifactId>
+            <version>${project.version}</version>
+            <exclusions>
+                <!-- Use shaft-mcp's direct shaft-engine entry above so SLF4J/log4j and
+                     #7483 networknt 3.0.9 isolation exclusions are never bypassed. -->
+                <exclusion>
+                    <groupId>${project.groupId}</groupId>
+                    <artifactId>shaft-engine</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>shaft-ocr</artifactId>
+            <version>${project.version}</version>
+            <exclusions>
+                <!-- Use shaft-mcp's direct shaft-engine entry above so SLF4J/log4j and
+                     #7483 networknt 3.0.9 isolation exclusions are never bypassed. -->
+                <exclusion>
+                    <groupId>${project.groupId}</groupId>
+                    <artifactId>shaft-engine</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>

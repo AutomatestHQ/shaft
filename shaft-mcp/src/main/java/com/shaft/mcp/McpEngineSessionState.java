@@ -1,5 +1,6 @@
 package com.shaft.mcp;
 
+import com.shaft.driver.BrowserLiveAttachFacade;
 import com.shaft.driver.SHAFT;
 import com.shaft.gui.driver.DriverContract;
 import com.shaft.gui.driver.ElementActionsContract;
@@ -183,6 +184,17 @@ class McpEngineSessionState {
         logger.info("Driver initialized successfully: {} (session: {})", sessionName, session.sessionId);
     }
 
+    static boolean isLiveAttachedWebDriver(SHAFT.GUI.@Nullable WebDriver driver) {
+        if (driver == null) {
+            return false;
+        }
+        try {
+            return BrowserLiveAttachFacade.isLiveAttached(driver.getDriver());
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     void quitWebDriver() {
         McpSessionContext session = McpSessionRegistry.currentSession();
         try {
@@ -190,6 +202,11 @@ class McpEngineSessionState {
             SHAFT.GUI.WebDriver current = session.webDriver();
             if (current == null) {
                 setActiveEngine(ActiveEngine.NONE);
+                return;
+            }
+            if (session.isLiveAttach() || isLiveAttachedWebDriver(current)) {
+                session.setWebDriver(null);
+                logger.info("Detached live-attached WebDriver without quitting browser for session {}", session.sessionId);
                 return;
             }
             current.quit();

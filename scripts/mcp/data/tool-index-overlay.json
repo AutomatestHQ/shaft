@@ -511,8 +511,20 @@
       "mutation": true,
       "sensitive": true
     },
+    "desktop_visual_action": {
+      "cliCommand": "desktop visual",
+      "mutation": true,
+      "mutability": "MUTATING_LOCAL",
+      "sensitive": false
+    },
     "desktop_visual_click": {
       "mutation": true,
+      "sensitive": false
+    },
+    "desktop_window_focus": {
+      "cliCommand": "desktop focus",
+      "mutation": true,
+      "mutability": "MUTATING_LOCAL",
       "sensitive": false
     },
     "desktop_windows": {
@@ -1286,6 +1298,12 @@
       "mutation": false,
       "sensitive": false
     },
+    "sftp_transfer": {
+      "cliCommand": "terminal sftp-transfer",
+      "mutation": true,
+      "mutability": "MUTATING_EXTERNAL",
+      "sensitive": true
+    },
     "shaft_call_tool": {
       "mutation": true,
       "sensitive": false,
@@ -1452,6 +1470,30 @@
         },
         "response": "recorded live 2026-07-21 via ShaftAssistantPanelLive*ToolE2ETest (see shaft-skills Example calls)"
       }
+    },
+    "ssh_connect": {
+      "cliCommand": "terminal ssh-connect",
+      "mutation": true,
+      "mutability": "MUTATING_EXTERNAL",
+      "sensitive": true
+    },
+    "ssh_disconnect": {
+      "cliCommand": "terminal ssh-disconnect",
+      "mutation": true,
+      "mutability": "MUTATING_EXTERNAL",
+      "sensitive": false
+    },
+    "ssh_exec": {
+      "cliCommand": "terminal ssh-exec",
+      "mutation": true,
+      "mutability": "SHELL_EXEC",
+      "sensitive": true
+    },
+    "ssh_port_forward": {
+      "cliCommand": "terminal ssh-port-forward",
+      "mutation": true,
+      "mutability": "MUTATING_EXTERNAL",
+      "sensitive": true
     },
     "terminal_exec": {
       "mutation": true,

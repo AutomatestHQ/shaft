@@ -195,7 +195,9 @@ public class DriverFactoryHelper {
         StringBuilder details = new StringBuilder();
         for (WebDriver leakedDriver : leaked) {
             details.append(leakedDriver.getClass().getSimpleName()).append(System.lineSeparator());
-            if (quit) {
+            boolean liveAttached = BrowserLiveAttachResolver.isLiveAttached(leakedDriver);
+            BrowserLiveAttachResolver.clearAttachMode(leakedDriver);
+            if (quit && !liveAttached) {
                 try {
                     leakedDriver.quit();
                 } catch (Exception e) {
@@ -556,6 +558,7 @@ public class DriverFactoryHelper {
     @Step("Close Driver Session")
     public void closeDriver(WebDriver driver) {
         if (driver != null) {
+            boolean liveAttached = BrowserLiveAttachResolver.isLiveAttached(driver);
             MobileEvidenceState.closeAndRemove(driver);
             com.shaft.gui.internal.image.SecretScreenMask.forget(driver);
             if (Properties.visuals.videoParamsScope().equals("DriverSession")) {
@@ -566,8 +569,10 @@ public class DriverFactoryHelper {
                 if (browserNetworkInterceptor != null && browserNetworkInterceptor.owns(driver)) {
                     closeBrowserNetworkInterceptor();
                 }
-                //if dockerized wdm.quit the relevant one
-                if (Properties.platform.executionAddress().toLowerCase(Locale.ROOT).contains("dockerized")) {
+                if (liveAttached) {
+                    ReportManager.logDiscrete("Detaching live-attached WebDriver session without closing the browser.");
+                } else if (Properties.platform.executionAddress().toLowerCase(Locale.ROOT).contains("dockerized")) {
+                    //if dockerized wdm.quit the relevant one
                     var pathToRecording = webDriverManager.get().getDockerRecordingPath(driver);
                     webDriverManager.get().quit(driver);
                     RecordManager.attachVideoRecording(pathToRecording);
@@ -588,6 +593,7 @@ public class DriverFactoryHelper {
             } catch (Exception e) {
                 ReportManagerHelper.logDiscrete(e);
             } finally {
+                BrowserLiveAttachResolver.clearAttachMode(driver);
                 liveDrivers.remove(driver);
                 if (browserNetworkInterceptor != null && browserNetworkInterceptor.owns(driver)) {
                     closeBrowserNetworkInterceptor();
@@ -597,7 +603,9 @@ public class DriverFactoryHelper {
                 releaseRemoteGridPreflightPermit();
                 releaseManagedAndroidSession();
                 clearThreadLocalDriverState();
-                ReportManager.log("Closed the WebDriver session.");
+                ReportManager.log(liveAttached
+                        ? "Detached from the live WebDriver session."
+                        : "Closed the WebDriver session.");
             }
         } else {
             releaseRemoteGridPreflightPermit();
@@ -788,12 +796,15 @@ public class DriverFactoryHelper {
 
     void quitAndClearLocalDriver() {
         try {
-            if (driver != null) {
+            if (driver != null && !BrowserLiveAttachResolver.isLiveAttached(driver)) {
                 driver.quit();
             }
         } catch (Throwable throwable) {
             ReportManagerHelper.logDiscrete(throwable, Level.DEBUG);
         } finally {
+            if (driver != null) {
+                BrowserLiveAttachResolver.clearAttachMode(driver);
+            }
             setDriver(null);
         }
     }

@@ -1882,6 +1882,56 @@
     "required" : [ "text" ],
     "type" : "object"
   },
+  "desktop_visual_action" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "action" : {
+        "type" : "string"
+      },
+      "monitorId" : {
+        "description" : "optional zero-based monitor ID",
+        "type" : "integer"
+      },
+      "ocrText" : {
+        "description" : "optional OCR text target",
+        "type" : "string"
+      },
+      "region" : {
+        "description" : "optional region formatted as x,y,width,height",
+        "type" : "string"
+      },
+      "secureText" : {
+        "description" : "sensitive text to type for type_secure (never returned or logged)",
+        "type" : "string"
+      },
+      "sessionId" : {
+        "description" : "named session ID",
+        "type" : "string"
+      },
+      "similarityThreshold" : {
+        "description" : "template similarity threshold in (0.0, 1.0]",
+        "type" : "number"
+      },
+      "targetTemplatePath" : {
+        "description" : "target template path for drag_and_drop",
+        "type" : "string"
+      },
+      "templateBase64" : {
+        "description" : "optional base64-encoded PNG template (<= 10 MiB)",
+        "type" : "string"
+      },
+      "templatePath" : {
+        "description" : "workspace template image path",
+        "type" : "string"
+      },
+      "textToType" : {
+        "description" : "text to type for type/type_append",
+        "type" : "string"
+      }
+    },
+    "required" : [ "action" ],
+    "type" : "object"
+  },
   "desktop_visual_click" : {
     "additionalProperties" : false,
     "properties" : {
@@ -1890,6 +1940,29 @@
       }
     },
     "required" : [ "templateImagePath" ],
+    "type" : "object"
+  },
+  "desktop_window_focus" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "applicationName" : {
+        "description" : "application name or executable",
+        "type" : "string"
+      },
+      "pid" : {
+        "description" : "optional process ID",
+        "type" : "integer"
+      },
+      "sessionId" : {
+        "description" : "named session ID",
+        "type" : "string"
+      },
+      "windowTitleRegex" : {
+        "description" : "optional window title regex",
+        "type" : "string"
+      }
+    },
+    "required" : [ ],
     "type" : "object"
   },
   "desktop_windows" : {
@@ -2182,6 +2255,38 @@
       "headless" : {
         "description" : "explicit headless mode; defaults to configured headlessExecution property",
         "type" : "boolean"
+      },
+      "liveAttachOptions" : {
+        "additionalProperties" : false,
+        "description" : "optional live browser attach settings (CHROME_AUTO_CONNECT DevToolsActivePort WS, CDP_ENDPOINT, or PERSISTENT_PROFILE)",
+        "properties" : {
+          "allowNonLoopbackCdp" : {
+            "description" : "allow non-loopback CDP endpoints (default false)",
+            "type" : "boolean"
+          },
+          "attachConsentTimeoutMs" : {
+            "description" : "timeout in ms waiting for interactive attach consent",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attachMode" : {
+            "description" : "LAUNCH, LIVE_CHROME_AUTO_CONNECT, LIVE_CDP_ENDPOINT, or PERSISTENT_PROFILE",
+            "type" : "string"
+          },
+          "cdpEndpoint" : {
+            "description" : "explicit CDP endpoint URI for LIVE_CDP_ENDPOINT",
+            "type" : "string"
+          },
+          "profileName" : {
+            "description" : "persistent profile name for PERSISTENT_PROFILE",
+            "type" : "string"
+          },
+          "userDataDir" : {
+            "description" : "optional Chromium user data directory for DevToolsActivePort discovery",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
       },
       "locale" : {
         "description" : "optional locale tag such as en-US",
@@ -4262,6 +4367,28 @@
     "required" : [ "request" ],
     "type" : "object"
   },
+  "sftp_transfer" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "direction" : {
+        "description" : "direction: upload or download",
+        "type" : "string"
+      },
+      "localPath" : {
+        "description" : "governed workspace path for the local source (upload) or destination (download)",
+        "type" : "string"
+      },
+      "remotePath" : {
+        "description" : "remote file path on the SSH host",
+        "type" : "string"
+      },
+      "sshSessionId" : {
+        "type" : "string"
+      }
+    },
+    "required" : [ "sshSessionId", "direction", "localPath", "remotePath" ],
+    "type" : "object"
+  },
   "shaft_call_tool" : {
     "additionalProperties" : false,
     "properties" : {
@@ -4529,6 +4656,92 @@
       }
     },
     "required" : [ ],
+    "type" : "object"
+  },
+  "ssh_connect" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "alias" : {
+        "description" : "optional alias used as sshSessionId ([A-Za-z0-9._-]+)",
+        "type" : "string"
+      },
+      "host" : {
+        "type" : "string"
+      },
+      "passwordEnvVar" : {
+        "description" : "environment variable name holding the SSH password (never pass raw passwords)",
+        "type" : "string"
+      },
+      "port" : {
+        "description" : "SSH port (1-65535, default 22)",
+        "type" : "integer"
+      },
+      "privateKeyPath" : {
+        "description" : "workspace-relative or governed path to the SSH private key file",
+        "type" : "string"
+      },
+      "strictHostKeyChecking" : {
+        "description" : "verify server host key against known_hosts (default false; requires ~/.ssh/known_hosts when true)",
+        "type" : "boolean"
+      },
+      "username" : {
+        "type" : "string"
+      }
+    },
+    "required" : [ "host", "username" ],
+    "type" : "object"
+  },
+  "ssh_disconnect" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "sshSessionId" : {
+        "type" : "string"
+      }
+    },
+    "required" : [ "sshSessionId" ],
+    "type" : "object"
+  },
+  "ssh_exec" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "command" : {
+        "type" : "string"
+      },
+      "sshSessionId" : {
+        "type" : "string"
+      },
+      "timeoutSeconds" : {
+        "description" : "timeout in seconds (default 30, max 300)",
+        "type" : "integer"
+      }
+    },
+    "required" : [ "sshSessionId", "command" ],
+    "type" : "object"
+  },
+  "ssh_port_forward" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "direction" : {
+        "description" : "direction: local or remote",
+        "type" : "string"
+      },
+      "localPort" : {
+        "description" : "local port (0-65535 for local forward where 0 is ephemeral; 1-65535 for remote forward)",
+        "type" : "integer"
+      },
+      "remoteHost" : {
+        "description" : "target host (remote host for local forward, local host for remote forward)",
+        "type" : "string"
+      },
+      "remotePort" : {
+        "description" : "remote port (1-65535)",
+        "type" : "integer"
+      },
+      "sshSessionId" : {
+        "type" : "string"
+      }
+    },
+    "required" : [ "sshSessionId", "direction", "localPort", "remoteHost", "remotePort" ],
     "type" : "object"
   },
   "terminal_exec" : {

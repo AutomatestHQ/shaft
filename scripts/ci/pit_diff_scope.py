@@ -54,8 +54,14 @@ def scope(paths: list[str], max_modules: int = MAX_MODULES, max_classes: int = M
 def summarize(reports: list[Path]) -> str:
     counts: dict[str, int] = {}
     survivors: list[str] = []
+    warnings: list[str] = []
     for report in reports:
-        for mutation in ET.parse(report).getroot().iter("mutation"):  # nosec B314 - trusted local build output
+        try:
+            root = ET.parse(report).getroot()  # nosec B314 - trusted local build output
+        except ET.ParseError as exc:
+            warnings.append(f"> Warning: skipped truncated or incomplete PIT report `{report}` ({exc}).")
+            continue
+        for mutation in root.iter("mutation"):
             status = mutation.get("status", "UNKNOWN")
             counts[status] = counts.get(status, 0) + 1
             if status == "SURVIVED" and len(survivors) < 10:
@@ -63,9 +69,10 @@ def summarize(reports: list[Path]) -> str:
                                  f"{mutation.findtext('description')}")
     total = sum(counts.values())
     if total == 0:
-        return "### Mutation testing (report-only)\nNo mutations generated for the changed classes.\n"
+        lines = ["### Mutation testing (report-only)", *warnings, "No mutations generated for the changed classes."]
+        return "\n".join(lines) + "\n"
     detected = counts.get("KILLED", 0) + counts.get("TIMED_OUT", 0) + counts.get("MEMORY_ERROR", 0)
-    lines = ["### Mutation testing (report-only)",
+    lines = ["### Mutation testing (report-only)", *warnings,
              f"Mutation score: **{100 * detected // total}%** ({detected}/{total} detected)",
              "| status | count |", "|---|---|"]
     lines += [f"| {k} | {v} |" for k, v in sorted(counts.items())]

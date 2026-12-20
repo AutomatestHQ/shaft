@@ -63,6 +63,37 @@ class SummaryTest(unittest.TestCase):
     def test_no_reports_is_explicit(self) -> None:
         self.assertIn("No mutations generated", pit.summarize([]))
 
+    def test_truncated_or_empty_report_warns_without_crashing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp, "bad", "target", "pit-reports", "mutations.xml")
+            bad.parent.mkdir(parents=True)
+            bad.write_text("<mutations><mutation status=\"KILLED\">", encoding="utf-8")
+            empty = Path(tmp, "empty", "target", "pit-reports", "mutations.xml")
+            empty.parent.mkdir(parents=True)
+            empty.write_text("", encoding="utf-8")
+            text = pit.summarize([bad, empty])
+        self.assertIn("skipped truncated or incomplete PIT report", text)
+        self.assertIn("No mutations generated", text)
+        self.assertIn(str(bad), text)
+        self.assertIn(str(empty), text)
+
+    def test_truncated_report_preserves_valid_sibling_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp, "shaft-cli", "target", "pit-reports", "mutations.xml")
+            bad.parent.mkdir(parents=True)
+            bad.write_text("<mutations><mutation>", encoding="utf-8")
+            good = Path(tmp, "shaft-mcp", "target", "pit-reports", "mutations.xml")
+            good.parent.mkdir(parents=True)
+            good.write_text(REPORT, encoding="utf-8")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = pit.main(["summary", tmp])
+        self.assertEqual(0, rc)
+        text = out.getvalue()
+        self.assertIn("skipped truncated or incomplete PIT report", text)
+        self.assertIn(str(bad), text)
+        self.assertIn("Mutation score: **50%** (2/4 detected)", text)
+
 
 
 class ReactorFilterTest(unittest.TestCase):

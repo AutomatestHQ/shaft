@@ -58,13 +58,23 @@ class MergeToolIndexTest(unittest.TestCase):
 
         document = MODULE.merge(mechanical, overlay)
 
-        self.assertEqual("1.0", document["schemaVersion"])
+        self.assertEqual("1.1", document["schemaVersion"])
         self.assertEqual(1, len(document["tools"]))
         tool = document["tools"][0]
         self.assertEqual("element_click", tool["name"])
         self.assertEqual("ElementService", tool["service"])
         self.assertEqual("clicks an element", tool["description"])
         self.assertTrue(tool["mutation"])
+        self.assertEqual("MUTATING_LOCAL", tool["mutability"])
+        self.assertEqual(
+            {
+                "readOnlyHint": False,
+                "destructiveHint": False,
+                "idempotentHint": False,
+                "openWorldHint": False,
+            },
+            tool["annotations"],
+        )
         self.assertFalse(tool["sensitive"])
         self.assertEqual(["click the button"], tool["intentKeywords"])
         self.assertIsNone(tool["slashAlias"])
@@ -118,6 +128,36 @@ class MergeToolIndexTest(unittest.TestCase):
         with self.assertRaises(MODULE.ToolIndexMergeError) as raised:
             MODULE.merge(mechanical, overlay)
         self.assertIn("ghost_tool_that_was_deleted", str(raised.exception))
+
+    def test_mutability_classification_and_explicit_validation(self):
+        mechanical = _mechanical([
+            {"name": "browser_aria_snapshot", "service": "BrowserService", "description": "s", "params": []},
+            {"name": "terminal_exec", "service": "TerminalFileMcpService", "description": "t", "params": []},
+            {"name": "api_request", "service": "ApiMcpService", "description": "a", "params": []},
+            {"name": "ssh_connect", "service": "TerminalFileMcpService", "description": "c", "params": []},
+        ])
+        overlay = _overlay({
+            "browser_aria_snapshot": {"mutation": False, "sensitive": False},
+            "terminal_exec": {"mutation": True, "sensitive": True},
+            "api_request": {"mutation": True, "sensitive": True},
+            "ssh_connect": {"mutation": True, "sensitive": True},
+        })
+        tools = {t["name"]: t for t in MODULE.merge(mechanical, overlay)["tools"]}
+        self.assertEqual("READ_ONLY", tools["browser_aria_snapshot"]["mutability"])
+        self.assertTrue(tools["browser_aria_snapshot"]["annotations"]["readOnlyHint"])
+        self.assertEqual("SHELL_EXEC", tools["terminal_exec"]["mutability"])
+        self.assertTrue(tools["terminal_exec"]["annotations"]["destructiveHint"])
+        self.assertEqual("MUTATING_EXTERNAL", tools["api_request"]["mutability"])
+        self.assertEqual("MUTATING_EXTERNAL", tools["ssh_connect"]["mutability"])
+
+        bad = _overlay({
+            "browser_aria_snapshot": {"mutation": False, "sensitive": False, "mutability": "UNKNOWN"},
+            "terminal_exec": {"mutation": True, "sensitive": True},
+            "api_request": {"mutation": True, "sensitive": True},
+            "ssh_connect": {"mutation": True, "sensitive": True},
+        })
+        with self.assertRaises(MODULE.ToolIndexMergeError):
+            MODULE.merge(mechanical, bad)
 
 
 class GenerateToolIndexCheckModeTest(unittest.TestCase):
