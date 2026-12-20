@@ -1,5 +1,8 @@
 package com.shaft.commandline.runtime;
 
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
 import com.shaft.api.GraphQlRequestBuilder;
 import com.shaft.api.RequestBuilder;
 import com.shaft.api.SseEvent;
@@ -21,6 +24,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,8 +43,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -46,67 +52,78 @@ import java.util.regex.Pattern;
  * tools_search) that bypasses spawning a Spring Boot child JVM for sub-second CLI turnaround.
  */
 public final class InProcessStatelessEngine {
-    private static final Set<String> SUPPORTED_TOOLS = Set.of(
-            "api_request",
-            "api_graphql",
-            "api_compare_json",
-            "api_sse_sample",
-            "db_query",
-            "db_assert_query",
-            "file_read",
-            "file_write",
-            "file_assert",
-            "terminal_exec",
-            "tools_search",
-            "properties_list",
-            "properties_validate",
-            "properties_effective",
-            "properties_profiles",
-            "properties_init_secrets",
-            "visual_baselines_list",
-            "visual_baselines_resolve",
-            "test_code_guardrails_check",
-            "shaft_project_init_ci");
+    private static final Map<String, Function<ObjectNode, ExecutionResult>> TOOL_HANDLERS = Map.ofEntries(
+            Map.entry("api_request", InProcessStatelessEngine::apiRequest),
+            Map.entry("api_graphql", InProcessStatelessEngine::apiGraphql),
+            Map.entry("api_grpc_unary", InProcessStatelessEngine::apiGrpcUnary),
+            Map.entry("api_compare_json", InProcessStatelessEngine::apiCompareJson),
+            Map.entry("api_assert_schema", InProcessStatelessEngine::apiAssertSchema),
+            Map.entry("api_sse_sample", InProcessStatelessEngine::apiSseSample),
+            Map.entry("db_query", args -> dbQuery(args, false)),
+            Map.entry("db_assert_query", args -> dbQuery(args, true)),
+            Map.entry("file_read", InProcessStatelessEngine::fileRead),
+            Map.entry("file_write", InProcessStatelessEngine::fileWrite),
+            Map.entry("file_assert", InProcessStatelessEngine::fileAssert),
+            Map.entry("terminal_exec", InProcessStatelessEngine::terminalExec),
+            Map.entry("tools_search", InProcessStatelessEngine::toolsSearch),
+            Map.entry("properties_list", InProcessStatelessEngine::propertiesList),
+            Map.entry("properties_validate", InProcessStatelessEngine::propertiesValidate),
+            Map.entry("properties_effective", InProcessStatelessEngine::propertiesEffective),
+            Map.entry("properties_profiles", InProcessStatelessEngine::propertiesProfiles),
+            Map.entry("properties_init_secrets", InProcessStatelessEngine::propertiesInitSecrets),
+            Map.entry("visual_baselines_list", InProcessStatelessEngine::visualBaselinesList),
+            Map.entry("visual_baselines_resolve", InProcessStatelessEngine::visualBaselinesResolve),
+            Map.entry("test_code_guardrails_check", InProcessStatelessEngine::testCodeGuardrailsCheck),
+            Map.entry("shaft_project_init_ci", InProcessStatelessEngine::projectInitCi));
 
     private static final Pattern SECRET_PATTERN = Pattern.compile(
             "(?i)(password|passwd|token|secret|api[-_]?key|access[-_]?token|authorization)\\s*[=:]\\s*(?!Bearer\\s+\\*\\*\\*)\\S+");
     private static final Pattern BEARER_PATTERN = Pattern.compile("(?i)authorization\\s*:\\s*bearer\\s+\\S+");
     private static final Pattern SENSITIVE_HEADER = Pattern.compile("(?i).*(authorization|cookie|token|secret|passwd|password|api[-_.]?key).*");
+    private static final int MAX_BODY_CHARS = 16_000;
+    private static final com.fasterxml.jackson.databind.ObjectMapper SCHEMA_MAPPER =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+    private static final String SUPPORTED_DIALECTS =
+            "MY_SQL, SQL_SERVER, POSTGRES_SQL, ORACLE, ORACLE_SERVICE_NAME, IBM_DB2, SQLITE, H2";
+    private static final DialectSpec MY_SQL_SPEC = hostSpec("3306", "jdbc:mysql://", "/");
+    private static final DialectSpec POSTGRES_SPEC = hostSpec("5432", "jdbc:postgresql://", "/");
+    private static final DialectSpec SQL_SERVER_SPEC = hostSpec("1433", "jdbc:sqlserver://", ";databaseName=");
+    private static final DialectSpec ORACLE_SPEC = hostSpec("1521", "jdbc:oracle:thin:@", ":");
+    private static final DialectSpec ORACLE_SERVICE_SPEC = hostSpec("1521", "jdbc:oracle:thin:@//", "/");
+    private static final DialectSpec DB2_SPEC = hostSpec("50000", "jdbc:db2://", "/");
+    private static final DialectSpec SQLITE_SPEC = embeddedSpec("jdbc:sqlite:", "");
+    private static final DialectSpec H2_SPEC = embeddedSpec("jdbc:h2:mem:", ";DB_CLOSE_DELAY=-1");
+    private static final Map<String, DialectSpec> JDBC_DIALECTS = Map.ofEntries(
+            Map.entry("MY_SQL", MY_SQL_SPEC),
+            Map.entry("MYSQL", MY_SQL_SPEC),
+            Map.entry("POSTGRES_SQL", POSTGRES_SPEC),
+            Map.entry("POSTGRESQL", POSTGRES_SPEC),
+            Map.entry("POSTGRES", POSTGRES_SPEC),
+            Map.entry("SQL_SERVER", SQL_SERVER_SPEC),
+            Map.entry("SQLSERVER", SQL_SERVER_SPEC),
+            Map.entry("MSSQL", SQL_SERVER_SPEC),
+            Map.entry("ORACLE", ORACLE_SPEC),
+            Map.entry("ORACLE_SERVICE_NAME", ORACLE_SERVICE_SPEC),
+            Map.entry("IBM_DB2", DB2_SPEC),
+            Map.entry("DB2", DB2_SPEC),
+            Map.entry("SQLITE", SQLITE_SPEC),
+            Map.entry("H2", H2_SPEC));
 
     private InProcessStatelessEngine() {
     }
 
     /** Returns {@code true} if {@code toolName} is supported in-process without booting an MCP server. */
     public static boolean supports(String toolName) {
-        return toolName != null && SUPPORTED_TOOLS.contains(toolName);
+        return toolName != null && TOOL_HANDLERS.containsKey(toolName);
     }
 
     /** Executes the given stateless tool in-process using the supplied JSON arguments. */
     public static ExecutionResult execute(String toolName, ObjectNode args) {
-        ObjectNode safeArgs = args == null ? Json.newObject() : args;
-        return switch (toolName) {
-            case "api_request" -> apiRequest(safeArgs);
-            case "api_graphql" -> apiGraphql(safeArgs);
-            case "api_compare_json" -> apiCompareJson(safeArgs);
-            case "api_sse_sample" -> apiSseSample(safeArgs);
-            case "db_query" -> dbQuery(safeArgs, false);
-            case "db_assert_query" -> dbQuery(safeArgs, true);
-            case "file_read" -> fileRead(safeArgs);
-            case "file_write" -> fileWrite(safeArgs);
-            case "file_assert" -> fileAssert(safeArgs);
-            case "terminal_exec" -> terminalExec(safeArgs);
-            case "tools_search" -> toolsSearch(safeArgs);
-            case "properties_list" -> propertiesList(safeArgs);
-            case "properties_validate" -> propertiesValidate(safeArgs);
-            case "properties_effective" -> propertiesEffective(safeArgs);
-            case "properties_profiles" -> propertiesProfiles(safeArgs);
-            case "properties_init_secrets" -> propertiesInitSecrets(safeArgs);
-            case "visual_baselines_list" -> visualBaselinesList(safeArgs);
-            case "visual_baselines_resolve" -> visualBaselinesResolve(safeArgs);
-            case "test_code_guardrails_check" -> testCodeGuardrailsCheck(safeArgs);
-            case "shaft_project_init_ci" -> projectInitCi(safeArgs);
-            default -> throw new McpException("Unsupported in-process stateless tool: " + toolName);
-        };
+        Function<ObjectNode, ExecutionResult> handler = toolName == null ? null : TOOL_HANDLERS.get(toolName);
+        if (handler == null) {
+            throw new McpException("Unsupported in-process stateless tool: " + toolName);
+        }
+        return handler.apply(args == null ? Json.newObject() : args);
     }
 
     private static ExecutionResult apiRequest(ObjectNode args) {
@@ -322,6 +339,159 @@ public final class InProcessStatelessEngine {
         out.put("statusCode", resp.getStatusCode());
         out.put("body", resp.getBody() == null ? "" : resp.getBody().asString());
         return ExecutionResult.ok(out);
+    }
+
+    private static ExecutionResult apiGrpcUnary(ObjectNode args) {
+        String trimmedTarget = requireGrpcTarget(args);
+        URI uri = parseGrpcUri(trimmedTarget);
+        String probeError = probeTcpPort(stripIpv6Brackets(uri.getHost()), resolveGrpcPort(uri));
+        boolean reachable = probeError == null;
+        String resolvedMethod = optText(args, "methodPath", "").trim();
+        ObjectNode out = buildGrpcOutput(trimmedTarget, resolvedMethod, reachable, probeError);
+        if (isHttpTarget(trimmedTarget)) {
+            out.set("response", invokeGrpcHttp(args, trimmedTarget, resolvedMethod));
+        } else {
+            out.put("note", grpcRawNote(reachable));
+        }
+        return ExecutionResult.ok(out);
+    }
+
+    private static String requireGrpcTarget(ObjectNode args) {
+        String rawTarget = optText(args, "target", "");
+        if (rawTarget.isBlank()) {
+            throw new IllegalArgumentException("gRPC target (host:port or https://host:port) must not be blank.");
+        }
+        return rawTarget.trim();
+    }
+
+    private static boolean isHttpTarget(String target) {
+        return target.startsWith("http://") || target.startsWith("https://");
+    }
+
+    private static int resolveGrpcPort(URI uri) {
+        if (uri.getPort() > 0) {
+            return uri.getPort();
+        }
+        return "http".equalsIgnoreCase(uri.getScheme()) ? 80 : 443;
+    }
+
+    private static ObjectNode buildGrpcOutput(
+            String trimmedTarget, String resolvedMethod, boolean reachable, @Nullable String probeError) {
+        ObjectNode out = Json.newObject()
+                .put("target", trimmedTarget)
+                .put("methodPath", resolvedMethod)
+                .put("channelReachable", reachable);
+        if (probeError != null && !probeError.isBlank()) {
+            out.put("probeError", probeError);
+        }
+        return out;
+    }
+
+    private static ObjectNode invokeGrpcHttp(ObjectNode args, String target, String methodPath) {
+        String requestJson = optText(args, "requestJson", "");
+        SHAFT.API client = new SHAFT.API(target);
+        RequestBuilder req = client.post(methodPath)
+                .setContentType(ContentType.JSON)
+                .setRequestBody(requestJson.isBlank() ? "{}" : requestJson);
+        parseMapArg(args.get("headersJson")).forEach(req::addHeader);
+        req.performRequest();
+        return summarizeGrpcResponse("grpc-http", client.getResponse());
+    }
+
+    private static String grpcRawNote(boolean reachable) {
+        return reachable
+                ? "Raw TCP/HTTP2 gRPC socket reachable; supply an HTTP/2/gRPC-JSON transcode URL (https://...) or generated stub for binary protobuf framing."
+                : "gRPC endpoint unreachable from local host.";
+    }
+
+    private static URI parseGrpcUri(String trimmedTarget) {
+        String withScheme = isHttpTarget(trimmedTarget) ? trimmedTarget : "https://" + trimmedTarget;
+        URI uri = URI.create(withScheme);
+        if (uri.getHost() == null || uri.getHost().isBlank()) {
+            throw new IllegalArgumentException("Unable to parse hostname from gRPC target: " + trimmedTarget);
+        }
+        return uri;
+    }
+
+    private static String stripIpv6Brackets(String hostname) {
+        if (hostname.startsWith("[") && hostname.endsWith("]") && hostname.length() > 2) {
+            return hostname.substring(1, hostname.length() - 1);
+        }
+        return hostname;
+    }
+
+    private static @Nullable String probeTcpPort(String hostname, int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(hostname, port), 3000);
+            return null;
+        } catch (Exception ex) {
+            return ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+        }
+    }
+
+    private static ObjectNode summarizeGrpcResponse(String sessionId, @Nullable Response response) {
+        ObjectNode out = Json.newObject().put("sessionId", sessionId);
+        if (response == null) {
+            out.put("statusCode", 0).put("responseTimeMs", 0L);
+            out.putObject("headers");
+            return out.put("body", "").put("truncated", false);
+        }
+        ObjectNode headers = out.put("statusCode", response.getStatusCode())
+                .put("responseTimeMs", response.getTime())
+                .putObject("headers");
+        if (response.getHeaders() != null) {
+            response.getHeaders().forEach(h -> {
+                String name = h.getName() == null ? "" : h.getName();
+                String val = h.getValue() == null ? "" : h.getValue();
+                headers.put(name, SENSITIVE_HEADER.matcher(name).matches() ? "***" : val);
+            });
+        }
+        String rawBody = extractBody(response);
+        String body = rawBody.length() <= MAX_BODY_CHARS ? rawBody : rawBody.substring(0, MAX_BODY_CHARS);
+        return out.put("body", body).put("truncated", rawBody.length() > MAX_BODY_CHARS);
+    }
+
+    private static ExecutionResult apiAssertSchema(ObjectNode args) {
+        String rawPayload = resolveJsonText(optText(args, "payloadJson", ""), optText(args, "payloadPath", ""), "payload");
+        String rawSchema = resolveJsonText(optText(args, "schemaJson", ""), optText(args, "schemaPath", ""), "schema");
+        com.fasterxml.jackson.databind.JsonNode payloadNode;
+        com.fasterxml.jackson.databind.JsonNode schemaNode;
+        try {
+            payloadNode = SCHEMA_MAPPER.readTree(rawPayload);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            return ExecutionResult.usageError("Invalid payload JSON: " + ex.getOriginalMessage());
+        }
+        try {
+            schemaNode = SCHEMA_MAPPER.readTree(rawSchema);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            return ExecutionResult.usageError("Invalid schema JSON: " + ex.getOriginalMessage());
+        }
+        SchemaRegistry registry = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
+        Schema schema = registry.getSchema(schemaNode);
+        List<com.networknt.schema.Error> errors = schema.validate(payloadNode);
+        ObjectNode out = Json.newObject()
+                .put("valid", errors.isEmpty())
+                .put("errorCount", errors.size());
+        ArrayNode messages = out.putArray("errors");
+        for (com.networknt.schema.Error err : errors) {
+            messages.add(err.getInstanceLocation() + ": " + err.getMessage());
+        }
+        return errors.isEmpty() ? ExecutionResult.ok(out) : ExecutionResult.assertionFailure(out);
+    }
+
+    private static String resolveJsonText(String inlineJson, String relativePath, String label) {
+        if (!inlineJson.isBlank()) {
+            return inlineJson;
+        }
+        if (relativePath.isBlank()) {
+            throw new IllegalArgumentException(label + "Json or " + label + "Path must be provided.");
+        }
+        Path path = resolveWorkspacePath(relativePath);
+        try {
+            return Files.readString(path, StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new IllegalArgumentException("Unable to read " + label + " file inside workspace.", ex);
+        }
     }
 
     private static ExecutionResult apiCompareJson(ObjectNode args) {
@@ -674,23 +844,44 @@ public final class InProcessStatelessEngine {
         return ExecutionResult.ok((ObjectNode) Json.MAPPER.valueToTree(result));
     }
 
-    private static String resolveJdbcUrl(ObjectNode args) {
+    private record DialectSpec(String defaultPort, String prefix, String separator, String suffix, boolean embedded) {
+        String format(String host, String port, String db) {
+            if (embedded) {
+                return db.startsWith("jdbc:") ? db : prefix + db + suffix;
+            }
+            return prefix + host + ":" + (port.isBlank() ? defaultPort : port) + separator + db;
+        }
+    }
+
+    private static DialectSpec hostSpec(String defaultPort, String prefix, String separator) {
+        return new DialectSpec(defaultPort, prefix, separator, "", false);
+    }
+
+    private static DialectSpec embeddedSpec(String prefix, String suffix) {
+        return new DialectSpec("", prefix, "", suffix, true);
+    }
+
+    static String resolveJdbcUrl(ObjectNode args) {
         String direct = optText(args, "jdbcUrl", "");
         if (!direct.isBlank()) {
             return direct;
         }
-        String dialect = optText(args, "dialect", "H2").toUpperCase(Locale.ROOT);
-        String host = optText(args, "host", "localhost");
-        String port = optText(args, "port", "");
-        String db = optText(args, "databaseName", "test");
-        return switch (dialect) {
-            case "POSTGRES_SQL", "POSTGRESQL", "POSTGRES" ->
-                    "jdbc:postgresql://" + host + ":" + (port.isBlank() ? "5432" : port) + "/" + db;
-            case "MY_SQL", "MYSQL" ->
-                    "jdbc:mysql://" + host + ":" + (port.isBlank() ? "3306" : port) + "/" + db;
-            case "SQLITE" -> db.startsWith("jdbc:") ? db : "jdbc:sqlite:" + db;
-            default -> db.startsWith("jdbc:") ? db : "jdbc:h2:mem:" + db + ";DB_CLOSE_DELAY=-1";
-        };
+        String rawDialect = optText(args, "dialect", "");
+        String dialect = rawDialect.isBlank() ? "H2" : rawDialect.trim().toUpperCase(Locale.ROOT).replace("-", "_");
+        DialectSpec spec = JDBC_DIALECTS.get(dialect);
+        if (spec == null) {
+            throw new IllegalArgumentException(
+                    "Unsupported database dialect '" + rawDialect + "'. Supported dialects: " + SUPPORTED_DIALECTS + ".");
+        }
+        String host = optTextOrDefault(args, "host", "localhost");
+        String port = optText(args, "port", "").trim();
+        String db = optTextOrDefault(args, "databaseName", "test");
+        return spec.format(host, port, db);
+    }
+
+    private static String optTextOrDefault(ObjectNode args, String field, String fallback) {
+        String value = optText(args, field, "");
+        return value.isBlank() ? fallback : value.trim();
     }
 
     private static Path resolveWorkspacePath(String raw) {

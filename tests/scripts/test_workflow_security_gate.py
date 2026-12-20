@@ -52,6 +52,11 @@ class WorkflowSecurityGateTest(unittest.TestCase):
             self.assertRegex(pg_image, r"^postgres:\d+\.\d+@sha256:[0-9a-f]{64}$")
 
         deploy = yaml.safe_load((wf_dir / "deploy-shaft-mcp.yml").read_text(encoding="utf-8"))
+        for job_name in ("deploy-render", "deploy-fly", "smithery"):
+            job_if = deploy["jobs"][job_name]["if"]
+            self.assertIn("github.event.workflow_run.conclusion == 'success'", job_if, job_name)
+            self.assertIn("github.event.workflow_run.event != 'release'", job_if, job_name)
+            self.assertIn("!contains(github.event.workflow_run.head_branch, '-')", job_if, job_name)
         render_steps = deploy["jobs"]["deploy-render"]["steps"]
         guard = next(s for s in render_steps if s.get("name") == "Verify trusted upstream run")
         self.assertEqual("github.event_name == 'workflow_run'", guard["if"])
@@ -61,6 +66,13 @@ class WorkflowSecurityGateTest(unittest.TestCase):
         self.assertIn("exit 1", guard["run"])
         curl_step = next(s for s in render_steps if s.get("name") == "Trigger Render deployment")
         self.assertIn("--max-time", curl_step["run"])
+        fly_steps = deploy["jobs"]["deploy-fly"]["steps"]
+        fly_guard = next(s for s in fly_steps if s.get("name") == "Switch to the released commit")
+        self.assertEqual("github.event_name == 'workflow_run'", fly_guard["if"])
+        for env_key in ("RUN_EVENT", "RUN_REPO", "REPO"):
+            self.assertIn(env_key, fly_guard["env"])
+        self.assertIn("release|workflow_dispatch", fly_guard["run"])
+        self.assertIn("exit 1", fly_guard["run"])
 
         grid = yaml.safe_load((wf_dir / "update-selenium-grid-versions.yml").read_text(encoding="utf-8"))
         grid_steps = grid["jobs"]["update-versions"]["steps"]
@@ -70,6 +82,10 @@ class WorkflowSecurityGateTest(unittest.TestCase):
         self.assertNotIn("/tmp/reference-compose.yml", fetch_run)
         self.assertIn("^[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]{8}$", fetch_run)
         self.assertIn("reject_prerelease", fetch_run)
+        check_current_run = next(s for s in grid_steps if s.get("id") == "check-current")["run"]
+        self.assertIn("set -euo pipefail", check_current_run)
+        self.assertIn('>> "$GITHUB_OUTPUT"', check_current_run)
+        self.assertNotIn(">> $GITHUB_OUTPUT", check_current_run)
         for step in grid_steps:
             run_text = step.get("run", "")
             self.assertIsNone(re.search(r"\$\{\{\s*steps\.", run_text), step.get("name"))
@@ -77,24 +93,81 @@ class WorkflowSecurityGateTest(unittest.TestCase):
         self.assertIn("NEW_CHROME", update_step["env"])
         self.assertIn("validate_tag NEW_CHROME", update_step["run"])
         self.assertIn("sed -i -E", update_step["run"])
+        self.assertNotIn(r"\1${NEW_", update_step["run"])
+        pr_step = next(s for s in grid_steps if s.get("name") == "Create Pull Request")
+        self.assertIn("no nightly/beta/dev/alpha/rc/preview builds", pr_step["with"]["body"])
 
-        # Behavioral check on extracted validate_tag bash function
-        fn_block = re.search(r"(validate_tag\(\) \{[\s\S]*?\n\})", fetch_run)
-        self.assertIsNotNone(fn_block)
-        fn_src = fn_block.group(1)
+        # Behavioral check on extracted sanitize_tag + validate_tag + reject_prerelease bash functions
+        fetch_helpers = re.search(r"(sanitize_tag\(\) \{[\s\S]*?\n\})", fetch_run)
+        self.assertIsNotNone(fetch_helpers)
+        fetch_sanitize = fetch_helpers.group(1)
+        fetch_reject = re.search(r"(reject_prerelease\(\) \{[\s\S]*?\n\})", fetch_run).group(1)
+        fetch_validate = re.search(r"(validate_tag\(\) \{[\s\S]*?\n\})", fetch_run).group(1)
+        update_sanitize = re.search(r"(sanitize_tag\(\) \{[\s\S]*?\n\})", update_step["run"]).group(1)
+        update_validate = re.search(r"(validate_tag\(\) \{[\s\S]*?\n\})", update_step["run"]).group(1)
+        for label, helper_src in (
+            ("fetch-reference", fetch_sanitize + "\n" + fetch_validate),
+            ("update-file", update_sanitize + "\n" + update_validate),
+        ):
+            for tag, expected_rc in (
+                ("4.55.0-20261212", 0),
+                ("", 1),
+                ("4.55.0", 1),
+                ("4.55.0-rc1", 1),
+                ("4.55.0-20261212-beta", 1),
+                ("4.55.0-20261212\n4.56.0-20261219", 1),
+                ("4.55.0\n::add-mask::injected", 1),
+            ):
+                proc = subprocess.run(  # nosec B603 B607 - fixed bash invocation on repo workflow snippet
+                    ["bash", "-c", helper_src + '\nvalidate_tag TEST "$1"', "_", tag],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(expected_rc, proc.returncode, f"{label} tag={tag!r} stderr={proc.stderr}")
+                if expected_rc == 1:
+                    self.assertNotIn("::add-mask::", proc.stdout + proc.stderr)
+                    self.assertEqual(1, len((proc.stdout + proc.stderr).strip().splitlines()))
+
         for tag, expected_rc in (
             ("4.55.0-20261212", 0),
-            ("", 1),
-            ("4.55.0", 1),
-            ("4.55.0-rc1", 1),
-            ("4.55.0-20261212-beta", 1),
-            ("4.55.0-20261212\n4.56.0-20261219", 1),
+            ("4.55.0-nightly", 1),
+            ("4.55.0-BETA1", 1),
+            ("4.55.0-dev", 1),
+            ("4.55.0-alpha.1", 1),
+            ("4.55.0-rc2", 1),
+            ("4.55.0-preview", 1),
+            ("4.55.0-beta\n::add-mask::injected", 1),
         ):
             proc = subprocess.run(  # nosec B603 B607 - fixed bash invocation on repo workflow snippet
-                ["bash", "-c", fn_src + '\nvalidate_tag TEST "$1"', "_", tag],
+                ["bash", "-c", fetch_sanitize + "\n" + fetch_reject + '\nreject_prerelease TEST "$1"', "_", tag],
                 capture_output=True, text=True, check=False,
             )
-            self.assertEqual(expected_rc, proc.returncode, f"tag={tag!r} stderr={proc.stderr}")
+            self.assertEqual(expected_rc, proc.returncode, f"prerelease tag={tag!r} stderr={proc.stderr}")
+            if expected_rc == 1:
+                self.assertNotIn("::add-mask::", proc.stdout + proc.stderr)
+                self.assertEqual(1, len((proc.stdout + proc.stderr).strip().splitlines()))
+
+        import tempfile
+        sed_line = next(line.strip() for line in update_step["run"].splitlines() if "selenium/node-chrome:" in line and "sed -i -E" in line)
+        with tempfile.TemporaryDirectory() as tmp:
+            compose = Path(tmp) / "selenium4.yml"
+            compose.write_text(
+                "image: selenium/node-chrome:4.55.0-20261212\n"
+                "image: selenium/node-chrome:4.55.0-202612120\n"
+                "image: selenium/node-edge:4.55.0-20261212\n",
+                encoding="utf-8",
+            )
+            cmd = sed_line.replace("shaft-engine/src/main/resources/docker-compose/selenium4.yml", str(compose))
+            proc = subprocess.run(  # nosec B603 B607 - fixed bash invocation on repo workflow snippet
+                ["bash", "-c", f'CURRENT_CHROME=4.55.0-20261212; NEW_CHROME=4.56.0-20261219; CURRENT_ESC="${{CURRENT_CHROME//./\\\\.}}"; {cmd}'],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(0, proc.returncode, proc.stderr)
+            self.assertEqual(
+                "image: selenium/node-chrome:4.56.0-20261219\n"
+                "image: selenium/node-chrome:4.55.0-202612120\n"
+                "image: selenium/node-edge:4.55.0-20261212\n",
+                compose.read_text(encoding="utf-8"),
+            )
 
         local_e2e = yaml.safe_load((wf_dir / "e2eLocalTests.yml").read_text(encoding="utf-8"))
         edge_setup = next(

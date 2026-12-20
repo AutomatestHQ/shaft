@@ -57,7 +57,10 @@ final class McpSessionContext implements AutoCloseable {
     private final Map<String, String> apiCookies = new LinkedHashMap<>();
 
     private final Map<String, JdbcConnectionHandle> dbConnections = new ConcurrentHashMap<>();
+    private final Map<String, SshSessionHandle> sshSessions = new ConcurrentHashMap<>();
     private final Map<String, ElementRefEntry> elementRefs = new ConcurrentHashMap<>();
+    private volatile McpSessionRegistry.@Nullable ActiveDriverDescriptor activeDriverDescriptor;
+    private volatile @Nullable String focusedRegion;
     private volatile String lastAriaSnapshotHash = "";
     private volatile String lastAriaSnapshotText = "";
 
@@ -360,6 +363,64 @@ final class McpSessionContext implements AutoCloseable {
         return new ArrayList<>(dbConnections.keySet());
     }
 
+    McpSessionRegistry.@Nullable ActiveDriverDescriptor activeDriverDescriptor() {
+        return activeDriverDescriptor;
+    }
+
+    void setActiveDriverDescriptor(McpSessionRegistry.@Nullable ActiveDriverDescriptor descriptor) {
+        this.activeDriverDescriptor = descriptor;
+        touch();
+    }
+
+    boolean isLiveAttach() {
+        McpSessionRegistry.ActiveDriverDescriptor descriptor = this.activeDriverDescriptor;
+        return descriptor != null && descriptor.isLive();
+    }
+
+    boolean shouldDetachOnClose() {
+        return isLiveAttach() || McpEngineSessionState.isLiveAttachedWebDriver(this.webDriver);
+    }
+
+    @Nullable String focusedRegion() {
+        return focusedRegion;
+    }
+
+    void setFocusedRegion(@Nullable String focusedRegion) {
+        this.focusedRegion = focusedRegion;
+    }
+
+    void putSshSession(SshSessionHandle handle) {
+        SshSessionHandle previous = sshSessions.put(handle.sshSessionId(), handle);
+        if (previous != null && !java.util.Objects.equals(previous, handle)) {
+            previous.closeQuietly();
+        }
+        touch();
+    }
+
+    @Nullable SshSessionHandle sshSession(@Nullable String sshSessionId) {
+        if (sshSessionId == null || sshSessionId.isBlank()) {
+            return null;
+        }
+        return sshSessions.get(sshSessionId.trim());
+    }
+
+    @Nullable SshSessionHandle removeSshSession(@Nullable String sshSessionId) {
+        if (sshSessionId == null || sshSessionId.isBlank()) {
+            return null;
+        }
+        SshSessionHandle handle = sshSessions.remove(sshSessionId.trim());
+        if (handle != null) {
+            handle.closeQuietly();
+        }
+        return handle;
+    }
+
+    List<String> sshSessionIds() {
+        List<String> ids = new ArrayList<>(sshSessions.keySet());
+        ids.sort(String::compareTo);
+        return ids;
+    }
+
     void replaceElementRefs(Map<String, ElementRefEntry> refs, String hash, String rawSnapshot) {
         elementRefs.clear();
         if (refs != null) {
@@ -392,44 +453,101 @@ final class McpSessionContext implements AutoCloseable {
 
     @Override
     public void close() {
+        boolean liveAttach = shouldDetachOnClose();
+        closeOrDetachDrivers(liveAttach);
+        synchronized (threadLocalProperties) {
+            threadLocalProperties.clear();
+        }
+        stopXvfb();
+        closeDbConnections();
+        closeSshHandles();
+        elementRefs.clear();
+        focusedRegion = null;
+        clearDemoTimings();
+        demoOverlay = false;
+        cleanupDescriptorIfOwned(liveAttach);
+        activeEngine = ActiveEngine.NONE;
+    }
+
+    private void closeOrDetachDrivers(boolean liveAttach) {
         SHAFT.GUI.WebDriver wd = this.webDriver;
         this.webDriver = null;
-        if (wd != null) {
+        closeWebDriverQuietly(wd, liveAttach);
+        SHAFT.GUI.Playwright pw = this.playwrightDriver;
+        this.playwrightDriver = null;
+        closePlaywrightQuietly(pw, liveAttach);
+        PlaywrightSessionFacade.SessionHandle detached = this.detachedPlaywrightSession;
+        this.detachedPlaywrightSession = null;
+        closeDetachedPlaywrightQuietly(detached, liveAttach);
+    }
+
+    private static void closeWebDriverQuietly(SHAFT.GUI.@Nullable WebDriver wd, boolean liveAttach) {
+        if (wd != null && !liveAttach) {
             try {
                 wd.quit();
             } catch (RuntimeException ignored) {
                 // Best-effort cleanup during teardown/reaping.
             }
         }
-        SHAFT.GUI.Playwright pw = this.playwrightDriver;
-        this.playwrightDriver = null;
-        if (pw != null) {
+    }
+
+    private static void closePlaywrightQuietly(SHAFT.GUI.@Nullable Playwright pw, boolean liveAttach) {
+        if (pw != null && !liveAttach) {
             try {
                 pw.quit();
             } catch (RuntimeException ignored) {
                 // Best-effort cleanup during teardown/reaping.
             }
         }
-        PlaywrightSessionFacade.SessionHandle detached = this.detachedPlaywrightSession;
-        this.detachedPlaywrightSession = null;
-        if (detached != null) {
+    }
+
+    private static void closeDetachedPlaywrightQuietly(
+            PlaywrightSessionFacade.@Nullable SessionHandle detached, boolean liveAttach) {
+        if (detached != null && !liveAttach) {
             try {
                 detached.close();
             } catch (RuntimeException ignored) {
                 // Best-effort cleanup during teardown/reaping.
             }
         }
-        synchronized (threadLocalProperties) {
-            threadLocalProperties.clear();
-        }
-        stopXvfb();
+    }
+
+    private void closeDbConnections() {
         for (String id : List.copyOf(dbConnections.keySet())) {
             removeDbConnection(id);
         }
-        elementRefs.clear();
-        clearDemoTimings();
-        demoOverlay = false;
-        activeEngine = ActiveEngine.NONE;
+    }
+
+    private void closeSshHandles() {
+        for (String id : List.copyOf(sshSessions.keySet())) {
+            removeSshSession(id);
+        }
+    }
+
+    private void cleanupDescriptorIfOwned(boolean liveAttach) {
+        if (!liveAttach) {
+            activeDriverDescriptor = null;
+        }
+    }
+
+    record SshSessionHandle(
+            String sshSessionId,
+            String host,
+            int port,
+            String username,
+            String alias,
+            boolean strictHostKeyChecking,
+            com.shaft.cli.TerminalActions terminal) {
+
+        void closeQuietly() {
+            if (terminal != null) {
+                try {
+                    terminal.quit();
+                } catch (RuntimeException ignored) {
+                    // Best-effort cleanup during teardown/reaping.
+                }
+            }
+        }
     }
 
     record ElementRefEntry(String ref, String role, String name, String cssSelector, String xpath, String strategy, String value) {

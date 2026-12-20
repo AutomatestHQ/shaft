@@ -1091,6 +1091,10 @@
             <id>pitest</id>
             <properties>
                 <pitest.targetClasses>com.shaft.*</pitest.targetClasses>
+                <pitest.threads>4</pitest.threads>
+                <pitest.timeoutConstant>4000</pitest.timeoutConstant>
+                <pitest.timeoutFactor>1.25</pitest.timeoutFactor>
+                <pitest.maxHeap>3g</pitest.maxHeap>
             </properties>
             <build>
                 <plugins>
@@ -1117,11 +1121,13 @@
                             <outputFormats>
                                 <param>XML</param>
                             </outputFormats>
+                            <exportLineCoverage>false</exportLineCoverage>
                             <timestampedReports>false</timestampedReports>
                             <failWhenNoMutations>false</failWhenNoMutations>
                             <skipFailingTests>true</skipFailingTests>
-                            <threads>4</threads>
-                            <timeoutConstant>4000</timeoutConstant>
+                            <threads>${pitest.threads}</threads>
+                            <timeoutConstant>${pitest.timeoutConstant}</timeoutConstant>
+                            <timeoutFactor>${pitest.timeoutFactor}</timeoutFactor>
                             <!-- Same exclusions as surefire.excludedGroups, one tag per param. -->
                             <excludedGroups>
                                 <param>allure3-visual-demo</param>
@@ -1137,6 +1143,8 @@
                             <jvmArgs>
                                 <value>--enable-native-access=ALL-UNNAMED</value>
                                 <value>-Dfile.encoding=UTF-8</value>
+                                <value>-Xmx${pitest.maxHeap}</value>
+                                <value>-XX:+ExitOnOutOfMemoryError</value>
                             </jvmArgs>
                         </configuration>
                     </plugin>

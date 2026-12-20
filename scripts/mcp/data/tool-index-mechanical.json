@@ -2001,6 +2001,66 @@
       "description" : null
     } ]
   }, {
+    "name" : "desktop_visual_action",
+    "service" : "DesktopMcpService",
+    "description" : "performs a SikuliX/OculiX visual or OCR desktop action with HiDPI coordinate normalization",
+    "params" : [ {
+      "name" : "action",
+      "type" : "string",
+      "required" : true,
+      "description" : null
+    }, {
+      "name" : "monitorId",
+      "type" : "integer",
+      "required" : false,
+      "description" : "optional zero-based monitor ID"
+    }, {
+      "name" : "ocrText",
+      "type" : "string",
+      "required" : false,
+      "description" : "optional OCR text target"
+    }, {
+      "name" : "region",
+      "type" : "string",
+      "required" : false,
+      "description" : "optional region formatted as x,y,width,height"
+    }, {
+      "name" : "secureText",
+      "type" : "string",
+      "required" : false,
+      "description" : "sensitive text to type for type_secure (never returned or logged)"
+    }, {
+      "name" : "sessionId",
+      "type" : "string",
+      "required" : false,
+      "description" : "named session ID"
+    }, {
+      "name" : "similarityThreshold",
+      "type" : "number",
+      "required" : false,
+      "description" : "template similarity threshold in (0.0, 1.0]"
+    }, {
+      "name" : "targetTemplatePath",
+      "type" : "string",
+      "required" : false,
+      "description" : "target template path for drag_and_drop"
+    }, {
+      "name" : "templateBase64",
+      "type" : "string",
+      "required" : false,
+      "description" : "optional base64-encoded PNG template (<= 10 MiB)"
+    }, {
+      "name" : "templatePath",
+      "type" : "string",
+      "required" : false,
+      "description" : "workspace template image path"
+    }, {
+      "name" : "textToType",
+      "type" : "string",
+      "required" : false,
+      "description" : "text to type for type/type_append"
+    } ]
+  }, {
     "name" : "desktop_visual_click",
     "service" : "DesktopMcpService",
     "description" : "clicks a desktop UI region matching a workspace template image via SHAFT.SikuliX when installed",
@@ -2009,6 +2069,31 @@
       "type" : "string",
       "required" : true,
       "description" : null
+    } ]
+  }, {
+    "name" : "desktop_window_focus",
+    "service" : "DesktopMcpService",
+    "description" : "focuses a desktop application window and scopes subsequent visual and OCR operations to its region",
+    "params" : [ {
+      "name" : "applicationName",
+      "type" : "string",
+      "required" : false,
+      "description" : "application name or executable"
+    }, {
+      "name" : "pid",
+      "type" : "integer",
+      "required" : false,
+      "description" : "optional process ID"
+    }, {
+      "name" : "sessionId",
+      "type" : "string",
+      "required" : false,
+      "description" : "named session ID"
+    }, {
+      "name" : "windowTitleRegex",
+      "type" : "string",
+      "required" : false,
+      "description" : "optional window title regex"
     } ]
   }, {
     "name" : "desktop_windows",
@@ -2340,6 +2425,11 @@
       "required" : false,
       "description" : "explicit headless mode; defaults to configured headlessExecution property"
     }, {
+      "name" : "liveAttachOptions",
+      "type" : "object",
+      "required" : false,
+      "description" : "optional live browser attach settings (CHROME_AUTO_CONNECT DevToolsActivePort WS, CDP_ENDPOINT, or PERSISTENT_PROFILE)"
+    }, {
       "name" : "locale",
       "type" : "string",
       "required" : false,
@@ -2383,7 +2473,7 @@
   }, {
     "name" : "driver_session_manage",
     "service" : "EngineService",
-    "description" : "lists, creates, inspects, closes, or prunes concurrent named MCP automation sessions",
+    "description" : "lists, creates, inspects, closes, prunes, or rehydrates concurrent named MCP automation sessions",
     "params" : [ {
       "name" : "action",
       "type" : "string",
@@ -4281,6 +4371,31 @@
       "description" : "setup profile, paths, policy, and components"
     } ]
   }, {
+    "name" : "sftp_transfer",
+    "service" : "TerminalFileMcpService",
+    "description" : "uploads or downloads a file over SFTP on an active SSH session with workspace path enforcement on localPath",
+    "params" : [ {
+      "name" : "direction",
+      "type" : "string",
+      "required" : true,
+      "description" : "direction: upload or download"
+    }, {
+      "name" : "localPath",
+      "type" : "string",
+      "required" : true,
+      "description" : "governed workspace path for the local source (upload) or destination (download)"
+    }, {
+      "name" : "remotePath",
+      "type" : "string",
+      "required" : true,
+      "description" : "remote file path on the SSH host"
+    }, {
+      "name" : "sshSessionId",
+      "type" : "string",
+      "required" : true,
+      "description" : null
+    } ]
+  }, {
     "name" : "shaft_call_tool",
     "service" : "GatewayMcpService",
     "description" : "Validates args and runs any SHAFT MCP tool.",
@@ -4574,6 +4689,106 @@
       "type" : "string",
       "required" : false,
       "description" : "basic, session, or full (default basic)"
+    } ]
+  }, {
+    "name" : "ssh_connect",
+    "service" : "TerminalFileMcpService",
+    "description" : "opens a stateful reusable SSH session stored in the active MCP session using a workspace key or password env var",
+    "params" : [ {
+      "name" : "alias",
+      "type" : "string",
+      "required" : false,
+      "description" : "optional alias used as sshSessionId ([A-Za-z0-9._-]+)"
+    }, {
+      "name" : "host",
+      "type" : "string",
+      "required" : true,
+      "description" : null
+    }, {
+      "name" : "passwordEnvVar",
+      "type" : "string",
+      "required" : false,
+      "description" : "environment variable name holding the SSH password (never pass raw passwords)"
+    }, {
+      "name" : "port",
+      "type" : "integer",
+      "required" : false,
+      "description" : "SSH port (1-65535, default 22)"
+    }, {
+      "name" : "privateKeyPath",
+      "type" : "string",
+      "required" : false,
+      "description" : "workspace-relative or governed path to the SSH private key file"
+    }, {
+      "name" : "strictHostKeyChecking",
+      "type" : "boolean",
+      "required" : false,
+      "description" : "verify server host key against known_hosts (default false; requires ~/.ssh/known_hosts when true)"
+    }, {
+      "name" : "username",
+      "type" : "string",
+      "required" : true,
+      "description" : null
+    } ]
+  }, {
+    "name" : "ssh_disconnect",
+    "service" : "TerminalFileMcpService",
+    "description" : "clears port forwards, disconnects an active SSH session, and removes it from the MCP session context",
+    "params" : [ {
+      "name" : "sshSessionId",
+      "type" : "string",
+      "required" : true,
+      "description" : null
+    } ]
+  }, {
+    "name" : "ssh_exec",
+    "service" : "TerminalFileMcpService",
+    "description" : "executes a bounded command on an active stateful SSH session with timeout enforcement and secret redaction",
+    "params" : [ {
+      "name" : "command",
+      "type" : "string",
+      "required" : true,
+      "description" : null
+    }, {
+      "name" : "sshSessionId",
+      "type" : "string",
+      "required" : true,
+      "description" : null
+    }, {
+      "name" : "timeoutSeconds",
+      "type" : "integer",
+      "required" : false,
+      "description" : "timeout in seconds (default 30, max 300)"
+    } ]
+  }, {
+    "name" : "ssh_port_forward",
+    "service" : "TerminalFileMcpService",
+    "description" : "creates a local or remote port forward on an active stateful SSH session",
+    "params" : [ {
+      "name" : "direction",
+      "type" : "string",
+      "required" : true,
+      "description" : "direction: local or remote"
+    }, {
+      "name" : "localPort",
+      "type" : "integer",
+      "required" : true,
+      "description" : "local port (0-65535 for local forward where 0 is ephemeral; 1-65535 for remote forward)"
+    }, {
+      "name" : "remoteHost",
+      "type" : "string",
+      "required" : true,
+      "description" : "target host (remote host for local forward, local host for remote forward)"
+    }, {
+      "name" : "remotePort",
+      "type" : "integer",
+      "required" : true,
+      "description" : "remote port (1-65535)"
+    }, {
+      "name" : "sshSessionId",
+      "type" : "string",
+      "required" : true,
+      "description" : null
     } ]
   }, {
     "name" : "terminal_exec",

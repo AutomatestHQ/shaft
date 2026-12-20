@@ -247,6 +247,8 @@ SKILL_STOP_WORDS = frozenset({
 })
 
 _SUPPORTED_TOOLS_BLOCK_RE = re.compile(r"SUPPORTED_TOOLS\s*=\s*Set\.of\((.*?)\);", re.DOTALL)
+_TOOL_HANDLERS_BLOCK_RE = re.compile(r"TOOL_HANDLERS\s*=\s*Map\.ofEntries\((.*?)\);", re.DOTALL)
+_TOOL_HANDLER_KEY_RE = re.compile(r'Map\.entry\(\s*"([^"]+)"')
 _COMMAND_ANNOTATION_RE = re.compile(r"@Command\((.*?)\)\s*(?:(public)\s+)?(?:static\s+|final\s+)*class\s+(\w+)", re.DOTALL)
 _COMMAND_NAME_ATTR_RE = re.compile(r'\bname\s*=\s*"([^"]+)"')
 _COMMAND_SUBS_ATTR_RE = re.compile(r"\bsubcommands\s*=\s*\{([^}]*)\}")
@@ -356,7 +358,7 @@ def render_cli(index: dict[str, Any]) -> str:
 
 
 def extract_stateless_tools(root: Path = REPO_ROOT) -> frozenset[str]:
-    """Parse SUPPORTED_TOOLS directly from InProcessStatelessEngine.java."""
+    """Parse SUPPORTED_TOOLS or TOOL_HANDLERS keys directly from InProcessStatelessEngine.java."""
     engine_path = root / IN_PROCESS_STATELESS_ENGINE_REL
     if not engine_path.is_file():
         engine_path = REPO_ROOT / IN_PROCESS_STATELESS_ENGINE_REL
@@ -364,9 +366,13 @@ def extract_stateless_tools(root: Path = REPO_ROOT) -> frozenset[str]:
         raise CacheError(f"missing {IN_PROCESS_STATELESS_ENGINE_REL}")
     text = engine_path.read_text(encoding="utf-8")
     match = _SUPPORTED_TOOLS_BLOCK_RE.search(text)
-    if not match:
-        raise CacheError(f"cannot parse SUPPORTED_TOOLS from {engine_path}")
-    tools = frozenset(_QUOTED_STRING_RE.findall(match.group(1)))
+    if match:
+        tools = frozenset(_QUOTED_STRING_RE.findall(match.group(1)))
+    else:
+        handler_match = _TOOL_HANDLERS_BLOCK_RE.search(text)
+        if not handler_match:
+            raise CacheError(f"cannot parse SUPPORTED_TOOLS from {engine_path}")
+        tools = frozenset(_TOOL_HANDLER_KEY_RE.findall(handler_match.group(1)))
     if not tools:
         raise CacheError(f"SUPPORTED_TOOLS in {engine_path} is empty")
     return tools

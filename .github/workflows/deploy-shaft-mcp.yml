@@ -17,7 +17,11 @@ concurrency:
 
 jobs:
   deploy-render:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.conclusion == 'success'
+          && (github.event.workflow_run.event != 'release'
+              || !contains(github.event.workflow_run.head_branch, '-')))
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
@@ -50,7 +54,11 @@ jobs:
           curl --fail --show-error --max-time 30 --request POST "$RENDER_DEPLOY_HOOK_URL"
 
   deploy-fly:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.conclusion == 'success'
+          && (github.event.workflow_run.event != 'release'
+              || !contains(github.event.workflow_run.head_branch, '-')))
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
@@ -102,7 +110,11 @@ jobs:
           flyctl deploy --remote-only --config shaft-mcp/fly.toml
 
   smithery:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.conclusion == 'success'
+          && (github.event.workflow_run.event != 'release'
+              || !contains(github.event.workflow_run.head_branch, '-')))
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:

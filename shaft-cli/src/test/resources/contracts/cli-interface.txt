@@ -22,16 +22,22 @@ shaft-cli api
   param 0 ACTION arity=1 required
   param 1..* key=value arity=0..1
 shaft-cli browser
+  option --allow-non-loopback-cdp arity=0
   option --args arity=1
+  option --attach-auto arity=0
+  option --attach-consent-timeout-ms arity=1
   option --auto-session arity=0
+  option --cdp-url arity=1
   option --compact arity=0
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --profile arity=1
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
   option --stdio-ok arity=0
+  option --user-data-dir arity=1
   option -V,--version arity=0
   option -h,--help arity=0
   param 0 ACTION arity=1 required
@@ -629,6 +635,7 @@ shaft-cli terminal
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --password-env-var arity=1
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0

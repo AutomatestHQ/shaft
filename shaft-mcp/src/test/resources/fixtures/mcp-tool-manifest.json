@@ -511,7 +511,19 @@
       "deprecated": false
     },
     {
+      "name": "desktop_visual_action",
+      "mutation": true,
+      "sensitive": true,
+      "deprecated": false
+    },
+    {
       "name": "desktop_visual_click",
+      "mutation": true,
+      "sensitive": false,
+      "deprecated": false
+    },
+    {
+      "name": "desktop_window_focus",
       "mutation": true,
       "sensitive": false,
       "deprecated": false
@@ -1168,6 +1180,12 @@
       "deprecated": false
     },
     {
+      "name": "sftp_transfer",
+      "mutation": true,
+      "sensitive": true,
+      "deprecated": false
+    },
+    {
       "name": "shaft_guide_search",
       "mutation": false,
       "sensitive": false,
@@ -1219,6 +1237,30 @@
         "upgrade shaft project",
         "upgrade this shaft project"
       ]
+    },
+    {
+      "name": "ssh_connect",
+      "mutation": true,
+      "sensitive": true,
+      "deprecated": false
+    },
+    {
+      "name": "ssh_disconnect",
+      "mutation": true,
+      "sensitive": false,
+      "deprecated": false
+    },
+    {
+      "name": "ssh_exec",
+      "mutation": true,
+      "sensitive": true,
+      "deprecated": false
+    },
+    {
+      "name": "ssh_port_forward",
+      "mutation": true,
+      "sensitive": true,
+      "deprecated": false
     },
     {
       "name": "terminal_exec",

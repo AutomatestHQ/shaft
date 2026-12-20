@@ -67,6 +67,11 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>shaft-sikulix</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.jspecify</groupId>
             <artifactId>jspecify</artifactId>
         </dependency>
@@ -173,6 +178,14 @@
                                         <exclude>META-INF/maven/**/plugin-help.xml</exclude>
                                         <exclude>module-info.class</exclude>
                                         <exclude>META-INF/versions/**/module-info.class</exclude>
+                                    </excludes>
+                                </filter>
+                                <!-- oculixapi:4.0.0 bundles an older copy of com.jcraft.jsch.* (151 overlapping classes
+                                     plus 12 legacy HMAC/ASN1 classes) that collides with com.github.mwiede:jsch:2.28.9. -->
+                                <filter>
+                                    <artifact>io.github.oculix-org:oculixapi</artifact>
+                                    <excludes>
+                                        <exclude>com/jcraft/jsch/**</exclude>
                                     </excludes>
                                 </filter>
                             </filters>

@@ -13,6 +13,7 @@ re-notifies per upload, so a state must settle before it counts.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import sys
@@ -26,29 +27,64 @@ def _wanted(name: str) -> bool:
     return any(name == c or name.startswith(c + "/") for c in CONTEXTS)
 
 
-def latest_states(check_runs: list[dict], statuses: list[dict]) -> dict[str, str]:
-    """Newest state per Codecov context.
+def _parse_ts(raw: object) -> datetime | None:
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
 
-    The Codecov GitHub App reports check runs; the legacy integration posts
-    commit statuses. Both are read; check runs win. Values use the status
-    vocabulary: success, failure, error, pending.
+
+def _record_state(
+    states: dict[str, tuple[str, datetime | None, int]],
+    context: str,
+    state: str,
+    timestamp: datetime | None,
+    source_rank: int,
+) -> None:
+    existing = states.get(context)
+    if existing is None:
+        states[context] = (state, timestamp, source_rank)
+        return
+    _, old_ts, old_rank = existing
+    if timestamp is not None and old_ts is not None:
+        if timestamp > old_ts or (timestamp == old_ts and source_rank >= old_rank):
+            states[context] = (state, timestamp, source_rank)
+    elif source_rank > old_rank or (source_rank == old_rank and timestamp is not None and old_ts is None):
+        states[context] = (state, timestamp, source_rank)
+
+
+def latest_states(check_runs: list[dict], statuses: list[dict]) -> dict[str, str]:
+    """Newest state per Codecov context across check runs and commit statuses.
+
+    Both sources are compared by timestamp when present so a stale check run
+    from an earlier upload cannot override a newer commit status (or vice
+    versa). When timestamps are absent or equal, check runs take precedence.
     """
-    states: dict[str, str] = {}
+    ranked: dict[str, tuple[str, datetime | None, int]] = {}
     for status in statuses:  # API lists newest first
         context = status.get("context", "")
-        if _wanted(context) and context not in states:
-            states[context] = status.get("state", "")
+        if _wanted(context):
+            ts = _parse_ts(status.get("updated_at") or status.get("created_at"))
+            if context not in ranked or (ts is not None and (ranked[context][1] is None or ts > ranked[context][1])):
+                _record_state(ranked, context, status.get("state", ""), ts, 0)
     for run in check_runs:
         name = run.get("name", "")
         if not _wanted(name):
             continue
         if run.get("status") != "completed":
-            states[name] = "pending"
+            state = "pending"
+            ts = _parse_ts(run.get("started_at"))
         elif run.get("conclusion") in ("success", "neutral", "skipped"):
-            states[name] = "success"
+            state = "success"
+            ts = _parse_ts(run.get("completed_at") or run.get("started_at"))
         else:
-            states[name] = "failure"
-    return states
+            state = "failure"
+            ts = _parse_ts(run.get("completed_at") or run.get("started_at"))
+        _record_state(ranked, name, state, ts, 1)
+    return {context: entry[0] for context, entry in ranked.items()}
 
 
 def verdict(states: dict[str, str]) -> tuple[str, list[str]]:

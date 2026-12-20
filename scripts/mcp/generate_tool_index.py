@@ -25,8 +25,96 @@ DEFAULT_OUTPUT_PATH = RESOURCE_DIR / "tool-index.json"
 GENERATOR_RELATIVE_PATH = "scripts/mcp/generate_tool_index.py"
 
 
+SCHEMA_VERSION = "1.1"
+VALID_MUTABILITY = ("READ_ONLY", "MUTATING_LOCAL", "MUTATING_EXTERNAL", "SHELL_EXEC")
+SHELL_EXEC_TOOLS = frozenset({"terminal_exec", "ssh_exec"})
+MUTATING_EXTERNAL_TOOLS = frozenset({
+    "api_request",
+    "api_graphql",
+    "api_grpc_unary",
+    "db_execute",
+    "sftp_transfer",
+    "ssh_connect",
+    "ssh_port_forward",
+    "ssh_disconnect",
+})
+ANNOTATIONS_BY_MUTABILITY = {
+    "READ_ONLY": {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
+    "MUTATING_LOCAL": {
+        "readOnlyHint": False,
+        "destructiveHint": False,
+        "idempotentHint": False,
+        "openWorldHint": False,
+    },
+    "MUTATING_EXTERNAL": {
+        "readOnlyHint": False,
+        "destructiveHint": True,
+        "idempotentHint": False,
+        "openWorldHint": True,
+    },
+    "SHELL_EXEC": {
+        "readOnlyHint": False,
+        "destructiveHint": True,
+        "idempotentHint": False,
+        "openWorldHint": True,
+    },
+}
+
+
 class ToolIndexMergeError(RuntimeError):
     """Raised when the mechanical dump and curated overlay inputs disagree or collide."""
+
+
+def _resolve_mutability(name: str, curated: dict) -> str:
+    explicit = curated.get("mutability")
+    if explicit is not None:
+        if explicit not in VALID_MUTABILITY:
+            raise ToolIndexMergeError(
+                f"invalid mutability {explicit!r} for tool {name!r}; expected one of {VALID_MUTABILITY}"
+            )
+        return explicit
+    if name in SHELL_EXEC_TOOLS:
+        return "SHELL_EXEC"
+    if name in MUTATING_EXTERNAL_TOOLS:
+        return "MUTATING_EXTERNAL"
+    if not curated["mutation"]:
+        return "READ_ONLY"
+    if name.startswith(("api_", "db_", "ssh_")):
+        return "MUTATING_EXTERNAL"
+    return "MUTATING_LOCAL"
+
+
+def _resolve_annotations(name: str, mutability: str, curated: dict) -> dict[str, bool]:
+    explicit = curated.get("annotations")
+    shorthand_open_world = curated.get("openWorldHint")
+    if shorthand_open_world is not None and not isinstance(shorthand_open_world, bool):
+        raise ToolIndexMergeError(
+            f"invalid openWorldHint {shorthand_open_world!r} for tool {name!r}; expected boolean"
+        )
+    if explicit is None:
+        resolved = dict(ANNOTATIONS_BY_MUTABILITY[mutability])
+        if shorthand_open_world is not None:
+            resolved["openWorldHint"] = shorthand_open_world
+        return resolved
+    required = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
+    if (
+        not isinstance(explicit, dict)
+        or set(explicit.keys()) != set(required)
+        or not all(isinstance(explicit[k], bool) for k in required)
+    ):
+        raise ToolIndexMergeError(
+            f"invalid annotations for tool {name!r}; expected boolean keys {required}"
+        )
+    if shorthand_open_world is not None:
+        raise ToolIndexMergeError(
+            f"tool {name!r} specifies both 'annotations' and shorthand 'openWorldHint'"
+        )
+    return {key: explicit[key] for key in required}
 
 
 def _merge_param(param: dict, curated_defaults: dict) -> dict:
@@ -101,14 +189,19 @@ def merge(mechanical: dict, overlay: dict) -> dict:
 
     merged_tools = []
     for tool in mechanical_tools:
-        curated = overlay_tools[tool["name"]]
+        name = tool["name"]
+        curated = overlay_tools[name]
         curated_defaults = curated.get("paramDefaults", {})
+        mutability = _resolve_mutability(name, curated)
+        annotations = _resolve_annotations(name, mutability, curated)
         merged_tools.append({
-            "name": tool["name"],
+            "name": name,
             "service": tool["service"],
             "description": tool["description"],
             "params": [_merge_param(param, curated_defaults) for param in tool["params"]],
             "mutation": curated["mutation"],
+            "mutability": mutability,
+            "annotations": annotations,
             "sensitive": curated["sensitive"],
             "intentKeywords": curated.get("intentKeywords", []),
             "slashAlias": curated.get("slashAlias"),
@@ -116,7 +209,7 @@ def merge(mechanical: dict, overlay: dict) -> dict:
             "example": curated.get("example"),
         })
 
-    return {"schemaVersion": "1.0", "tools": merged_tools}
+    return {"schemaVersion": SCHEMA_VERSION, "tools": merged_tools}
 
 
 def render(document: dict) -> str:
