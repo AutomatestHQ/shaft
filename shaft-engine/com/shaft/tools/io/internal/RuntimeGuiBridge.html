@@ -63,6 +63,11 @@
 <li><a href="#maximizeWindow(java.lang.Object)" tabindex="0">maximizeWindow(Object)</a></li>
 <li><a href="#registerLighthouseGenerator(java.util.function.Consumer)" tabindex="0">registerLighthouseGenerator(Consumer)</a></li>
 <li><a href="#generateLighthouseReport(org.openqa.selenium.WebDriver)" tabindex="0">generateLighthouseReport(WebDriver)</a></li>
+<li><a href="#registerFluentWaitFactory(java.util.function.BiFunction)" tabindex="0">registerFluentWaitFactory(BiFunction)</a></li>
+<li><a href="#fluentWait(org.openqa.selenium.WebDriver,boolean)" tabindex="0">fluentWait(WebDriver, boolean)</a></li>
+<li><a href="#databaseQueryTimeout()" tabindex="0">databaseQueryTimeout()</a></li>
+<li><a href="#databaseLoginTimeout()" tabindex="0">databaseLoginTimeout()</a></li>
+<li><a href="#databaseNetworkTimeout()" tabindex="0">databaseNetworkTimeout()</a></li>
 <li><a href="#activeDriver()" tabindex="0">activeDriver()</a></li>
 <li><a href="#isMobileNativeExecution()" tabindex="0">isMobileNativeExecution()</a></li>
 <li><a href="#isMobileWebExecution()" tabindex="0">isMobileWebExecution()</a></li>
@@ -139,12 +144,33 @@ importing <code>com.shaft.driver.*</code> or <code>com.shaft.gui.*</code>.</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static org.openqa.selenium.Capabilities</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#capabilities(org.openqa.selenium.WebDriver)" class="member-name-link">capabilities</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#drainBidiConsole(org.openqa.selenium.WebDriver)" class="member-name-link">drainBidiConsole</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Optional.html" title="class or interface in java.util" class="external-link">Optional</a><wbr>&lt;<a href="RuntimeGuiBridge.EmulatedDeviceSnapshot.html" title="class in com.shaft.tools.io.internal">RuntimeGuiBridge.EmulatedDeviceSnapshot</a>&gt;</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#emulatedDeviceProfile(java.lang.String)" class="member-name-link">emulatedDeviceProfile</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;deviceName)</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#databaseLoginTimeout()" class="member-name-link">databaseLoginTimeout</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the configured JDBC login timeout in seconds without coupling <code>db</code> to <code>properties</code>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#databaseNetworkTimeout()" class="member-name-link">databaseNetworkTimeout</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the configured JDBC network timeout in minutes without coupling <code>db</code> to <code>properties</code>.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#databaseQueryTimeout()" class="member-name-link">databaseQueryTimeout</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the configured JDBC query timeout in seconds without coupling <code>db</code> to <code>properties</code>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#drainBidiConsole(org.openqa.selenium.WebDriver)" class="member-name-link">drainBidiConsole</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Optional.html" title="class or interface in java.util" class="external-link">Optional</a><wbr>&lt;<a href="RuntimeGuiBridge.EmulatedDeviceSnapshot.html" title="class in com.shaft.tools.io.internal">RuntimeGuiBridge.EmulatedDeviceSnapshot</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#emulatedDeviceProfile(java.lang.String)" class="member-name-link">emulatedDeviceProfile</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;deviceName)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static org.openqa.selenium.support.ui.FluentWait<wbr>&lt;org.openqa.selenium.WebDriver&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#fluentWait(org.openqa.selenium.WebDriver,boolean)" class="member-name-link">fluentWait</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver,
+ boolean&nbsp;isValidToCheckForVisibility)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Creates a <code>FluentWait</code> bound to <code>driver</code> via the registered <code>SynchronizationManager</code> factory.</div>
+</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#generateLighthouseReport(org.openqa.selenium.WebDriver)" class="member-name-link">generateLighthouseReport</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
@@ -214,43 +240,48 @@ importing <code>com.shaft.driver.*</code> or <code>com.shaft.gui.*</code>.</div>
 <div class="block">Registers emulated device profile lookup.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerLegacyConsoleRetainer(java.util.function.BiConsumer)" class="member-name-link">registerLegacyConsoleRetainer</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/BiConsumer.html" title="class or interface in java.util.function" class="external-link">BiConsumer</a>&lt;org.openqa.selenium.WebDriver, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;?&gt;&gt;&nbsp;retainLegacy)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerFluentWaitFactory(java.util.function.BiFunction)" class="member-name-link">registerFluentWaitFactory</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/BiFunction.html" title="class or interface in java.util.function" class="external-link">BiFunction</a>&lt;org.openqa.selenium.WebDriver, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Boolean.html" title="class or interface in java.lang" class="external-link">Boolean</a>, org.openqa.selenium.support.ui.FluentWait&lt;org.openqa.selenium.WebDriver&gt;&gt;&nbsp;factory)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Registers a factory for creating configured <code>FluentWait</code> instances without coupling <code>validation</code> to <code>driver</code>.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerLegacyConsoleRetainer(java.util.function.BiConsumer)" class="member-name-link">registerLegacyConsoleRetainer</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/BiConsumer.html" title="class or interface in java.util.function" class="external-link">BiConsumer</a>&lt;org.openqa.selenium.WebDriver, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;?&gt;&gt;&nbsp;retainLegacy)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Registers legacy console snapshot retainer callback.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerLighthouseGenerator(java.util.function.Consumer)" class="member-name-link">registerLighthouseGenerator</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Consumer.html" title="class or interface in java.util.function" class="external-link">Consumer</a>&lt;org.openqa.selenium.WebDriver&gt;&nbsp;generator)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerLighthouseGenerator(java.util.function.Consumer)" class="member-name-link">registerLighthouseGenerator</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Consumer.html" title="class or interface in java.util.function" class="external-link">Consumer</a>&lt;org.openqa.selenium.WebDriver&gt;&nbsp;generator)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Registers the performance Lighthouse generator without coupling <code>gui</code> to <code>performance</code>.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerLocatorHealthAccess(java.util.function.BooleanSupplier,java.util.function.Supplier)" class="member-name-link">registerLocatorHealthAccess</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/BooleanSupplier.html" title="class or interface in java.util.function" class="external-link">BooleanSupplier</a>&nbsp;enabled,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerLocatorHealthAccess(java.util.function.BooleanSupplier,java.util.function.Supplier)" class="member-name-link">registerLocatorHealthAccess</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/BooleanSupplier.html" title="class or interface in java.util.function" class="external-link">BooleanSupplier</a>&nbsp;enabled,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Supplier.html" title="class or interface in java.util.function" class="external-link">Supplier</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;summaryJson)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Registers locator health summary callbacks.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerPlaywrightAccess(com.shaft.tools.io.internal.RuntimeGuiBridge.PlaywrightAccess)" class="member-name-link">registerPlaywrightAccess</a><wbr>(<a href="RuntimeGuiBridge.PlaywrightAccess.html" title="interface in com.shaft.tools.io.internal">RuntimeGuiBridge.PlaywrightAccess</a>&nbsp;access)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerPlaywrightAccess(com.shaft.tools.io.internal.RuntimeGuiBridge.PlaywrightAccess)" class="member-name-link">registerPlaywrightAccess</a><wbr>(<a href="RuntimeGuiBridge.PlaywrightAccess.html" title="interface in com.shaft.tools.io.internal">RuntimeGuiBridge.PlaywrightAccess</a>&nbsp;access)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Registers Playwright session/trace access.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerWebDriverBackendLookup(java.util.function.Function)" class="member-name-link">registerWebDriverBackendLookup</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Function.html" title="class or interface in java.util.function" class="external-link">Function</a>&lt;org.openqa.selenium.WebDriver, <a href="../../../gui/capabilities/AutomationBackend.html" title="enum class in com.shaft.gui.capabilities">AutomationBackend</a>&gt;&nbsp;backend)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerWebDriverBackendLookup(java.util.function.Function)" class="member-name-link">registerWebDriverBackendLookup</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Function.html" title="class or interface in java.util.function" class="external-link">Function</a>&lt;org.openqa.selenium.WebDriver, <a href="../../../gui/capabilities/AutomationBackend.html" title="enum class in com.shaft.gui.capabilities">AutomationBackend</a>&gt;&nbsp;backend)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Registers WebDriver automation backend resolver.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerWindowMaximizer(java.util.function.Consumer)" class="member-name-link">registerWindowMaximizer</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Consumer.html" title="class or interface in java.util.function" class="external-link">Consumer</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;maximizer)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#registerWindowMaximizer(java.util.function.Consumer)" class="member-name-link">registerWindowMaximizer</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Consumer.html" title="class or interface in java.util.function" class="external-link">Consumer</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;maximizer)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Registers browser window maximizer callback without coupling <code>driver</code> to <code>browser</code>.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#retainLegacyConsole(org.openqa.selenium.WebDriver,java.util.List)" class="member-name-link">retainLegacyConsole</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#retainLegacyConsole(org.openqa.selenium.WebDriver,java.util.List)" class="member-name-link">retainLegacyConsole</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;?&gt;&nbsp;retained)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="../../../gui/capabilities/AutomationBackend.html" title="enum class in com.shaft.gui.capabilities">AutomationBackend</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#webDriverBackend(org.openqa.selenium.WebDriver)" class="member-name-link">webDriverBackend</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="../../../gui/capabilities/AutomationBackend.html" title="enum class in com.shaft.gui.capabilities">AutomationBackend</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#webDriverBackend(org.openqa.selenium.WebDriver)" class="member-name-link">webDriverBackend</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
 </div>
 </div>
 </div>
@@ -402,6 +433,52 @@ importing <code>com.shaft.driver.*</code> or <code>com.shaft.gui.*</code>.</div>
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">generateLighthouseReport</span><wbr><span class="parameters">(@Nullable
  org.openqa.selenium.WebDriver&nbsp;driver)</span></div>
 <div class="block">Runs Lighthouse report generation for the active driver.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="registerFluentWaitFactory(java.util.function.BiFunction)">
+<h3>registerFluentWaitFactory</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">registerFluentWaitFactory</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/BiFunction.html" title="class or interface in java.util.function" class="external-link">BiFunction</a>&lt;org.openqa.selenium.WebDriver, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Boolean.html" title="class or interface in java.lang" class="external-link">Boolean</a>, org.openqa.selenium.support.ui.FluentWait&lt;org.openqa.selenium.WebDriver&gt;&gt;&nbsp;factory)</span></div>
+<div class="block">Registers a factory for creating configured <code>FluentWait</code> instances without coupling <code>validation</code> to <code>driver</code>.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="fluentWait(org.openqa.selenium.WebDriver,boolean)">
+<h3>fluentWait</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">org.openqa.selenium.support.ui.FluentWait&lt;org.openqa.selenium.WebDriver&gt;</span>&nbsp;<span class="element-name">fluentWait</span><wbr><span class="parameters">(org.openqa.selenium.WebDriver&nbsp;driver,
+ boolean&nbsp;isValidToCheckForVisibility)</span></div>
+<div class="block">Creates a <code>FluentWait</code> bound to <code>driver</code> via the registered <code>SynchronizationManager</code> factory.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="databaseQueryTimeout()">
+<h3>databaseQueryTimeout</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">databaseQueryTimeout</span>()</div>
+<div class="block">Returns the configured JDBC query timeout in seconds without coupling <code>db</code> to <code>properties</code>.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="databaseLoginTimeout()">
+<h3>databaseLoginTimeout</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">databaseLoginTimeout</span>()</div>
+<div class="block">Returns the configured JDBC login timeout in seconds without coupling <code>db</code> to <code>properties</code>.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="databaseNetworkTimeout()">
+<h3>databaseNetworkTimeout</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">databaseNetworkTimeout</span>()</div>
+<div class="block">Returns the configured JDBC network timeout in minutes without coupling <code>db</code> to <code>properties</code>.</div>
 </div>
 </section>
 </li>
