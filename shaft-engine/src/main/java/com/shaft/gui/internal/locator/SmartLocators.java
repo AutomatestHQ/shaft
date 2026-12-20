@@ -7,6 +7,7 @@ import org.openqa.selenium.support.locators.RelativeLocator;
 import org.openqa.selenium.support.pagefactory.ByAll;
 
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 
@@ -113,9 +114,9 @@ public class SmartLocators {
     private static By xpathBuilder(@NonNull PathStrategy strategy, @NonNull String elementName) {
         var potentialFieldNames = new String[]{
                 elementName,
-                elementName.toLowerCase(),
-                elementName.toUpperCase(),
-                elementName.toLowerCase().replace(elementName.charAt(0), Character.toUpperCase(elementName.charAt(0)))
+                elementName.toLowerCase(Locale.ROOT),
+                elementName.toUpperCase(Locale.ROOT),
+                elementName.toLowerCase(Locale.ROOT).replace(elementName.charAt(0), Character.toUpperCase(elementName.charAt(0)))
         };
         if (strategy == PathStrategy.INPUT_RELATIVE_STRAIGHT_RIGHT_OF_CONTAINS_TEXT) {
             String xpath = joinXpathClauses(potentialFieldNames, "//*[contains(text(),", ")]");

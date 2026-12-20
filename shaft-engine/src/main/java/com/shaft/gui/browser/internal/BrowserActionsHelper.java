@@ -359,7 +359,7 @@ public class BrowserActionsHelper {
                 return;
             }
             // upgrading to w3c compliant browsing context for navigation
-            new BrowsingContext(driver, driver.getWindowHandle()).navigate(internalURL, ReadinessState.valueOf(com.shaft.properties.internal.Properties.web.readinessState().trim().toUpperCase()));
+            new BrowsingContext(driver, driver.getWindowHandle()).navigate(internalURL, ReadinessState.valueOf(com.shaft.properties.internal.Properties.web.readinessState().trim().toUpperCase(Locale.ROOT)));
         } catch (TimeoutException | java.lang.IllegalArgumentException |
                  org.openqa.selenium.bidi.BiDiException illegalArgumentException) {
             // Caused by: java.lang.IllegalArgumentException: WebDriver instance must support BiDi protocol

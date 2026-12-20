@@ -22,6 +22,8 @@ import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -220,7 +222,7 @@ public class ShaftRestAssuredFilter implements Filter {
     }
 
     private static boolean isSensitiveKey(String key) {
-        String normalizedKey = key == null ? "" : key.toLowerCase();
+        String normalizedKey = key == null ? "" : key.toLowerCase(Locale.ROOT);
         return normalizedKey.contains("authorization")
                 || normalizedKey.contains("cookie")
                 || normalizedKey.contains("password")
@@ -312,7 +314,7 @@ public class ShaftRestAssuredFilter implements Filter {
      */
     public String detectContentType(String body, String declaredContentType) {
         if (declaredContentType != null && !declaredContentType.isEmpty()) {
-            String lower = declaredContentType.toLowerCase();
+            String lower = declaredContentType.toLowerCase(Locale.ROOT);
             if (lower.contains("json")) return "application/json";
             if (lower.contains("xml")) return "text/xml";
             if (lower.contains("csv")) return "text/csv";
@@ -344,7 +346,7 @@ public class ShaftRestAssuredFilter implements Filter {
      */
     public boolean isBinaryContentType(String contentType) {
         if (contentType == null || contentType.isEmpty()) return false;
-        String lower = contentType.toLowerCase();
+        String lower = contentType.toLowerCase(Locale.ROOT);
         return lower.startsWith("image/")
                 || lower.startsWith("audio/")
                 || lower.startsWith("video/")
@@ -448,25 +450,40 @@ public class ShaftRestAssuredFilter implements Filter {
      */
     public String getFileExtension(String contentType) {
         if (contentType == null) return ".txt";
-        String lower = contentType.toLowerCase();
-        if (lower.contains("json")) return ".json";
-        if (lower.contains("xml")) return ".xml";
-        if (lower.contains("csv")) return ".csv";
-        if (lower.contains("html")) return ".html";
-        if (lower.startsWith("image/png")) return ".png";
-        if (lower.startsWith("image/gif")) return ".gif";
-        if (lower.startsWith("image/jpeg") || lower.startsWith("image/jpg")) return ".jpg";
-        if (lower.startsWith("image/")) return ".png";
-        if (lower.startsWith("video/mp4")) return ".mp4";
-        if (lower.startsWith("video/")) return ".mp4";
-        if (lower.contains("pdf")) return ".pdf";
-        if (lower.contains("zip")) return ".zip";
-        if (lower.contains("octet-stream")) return ".bin";
-        if (lower.contains("vnd.openxmlformats-officedocument.spreadsheetml")) return ".xlsx";
-        if (lower.contains("vnd.openxmlformats-officedocument.wordprocessingml")) return ".docx";
-        if (lower.contains("vnd.openxmlformats-officedocument.presentationml")) return ".pptx";
+        String lower = contentType.toLowerCase(Locale.ROOT);
+        for (ExtensionRule rule : CONTENT_TYPE_EXTENSIONS) {
+            if (rule.matches(lower)) return rule.extension();
+        }
         return ".txt";
     }
+
+    private record ExtensionRule(boolean prefix, String extension, List<String> tokens) {
+        boolean matches(String lower) {
+            for (String token : tokens) {
+                if (prefix ? lower.startsWith(token) : lower.contains(token)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private static final List<ExtensionRule> CONTENT_TYPE_EXTENSIONS = List.of(
+            new ExtensionRule(false, ".json", List.of("json")),
+            new ExtensionRule(false, ".xml", List.of("xml")),
+            new ExtensionRule(false, ".csv", List.of("csv")),
+            new ExtensionRule(false, ".html", List.of("html")),
+            new ExtensionRule(true, ".png", List.of("image/png")),
+            new ExtensionRule(true, ".gif", List.of("image/gif")),
+            new ExtensionRule(true, ".jpg", List.of("image/jpeg", "image/jpg")),
+            new ExtensionRule(true, ".png", List.of("image/")),
+            new ExtensionRule(true, ".mp4", List.of("video/mp4", "video/")),
+            new ExtensionRule(false, ".pdf", List.of("pdf")),
+            new ExtensionRule(false, ".zip", List.of("zip")),
+            new ExtensionRule(false, ".bin", List.of("octet-stream")),
+            new ExtensionRule(false, ".xlsx", List.of("vnd.openxmlformats-officedocument.spreadsheetml")),
+            new ExtensionRule(false, ".docx", List.of("vnd.openxmlformats-officedocument.wordprocessingml")),
+            new ExtensionRule(false, ".pptx", List.of("vnd.openxmlformats-officedocument.presentationml")));
 
     private record ApiEvidenceLabels(String method, String path) {
         String requestTarget() {

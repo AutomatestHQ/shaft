@@ -265,7 +265,7 @@ public class RestActions {
                 oos.close();
                 return new ByteArrayInputStream(byteArrayOutputStream.toByteArray());
             } catch (IOException ioe) {
-                if (body.getClass().getName().toLowerCase().contains("restassured")) {
+                if (body.getClass().getName().toLowerCase(Locale.ROOT).contains("restassured")) {
                     // if it's a string response body
                     return ((ResponseBody<?>) body).asInputStream();
                 } else {

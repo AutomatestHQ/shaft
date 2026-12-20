@@ -1349,7 +1349,7 @@ final class BrowserActionsSupport {
     }
 
     static void captureScreenshot(DriverFactoryHelper helper, Screenshots type) {
-        var logText = "Capture " + type.name().toLowerCase() + " screenshot";
+        var logText = "Capture " + type.name().toLowerCase(Locale.ROOT) + " screenshot";
         var screenshotManager = new ScreenshotManager();
         long profilerScreenshotStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
         byte[] screenshot = screenshotManager.takeScreenshot(helper.getDriver(), null);

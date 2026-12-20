@@ -1,18 +1,22 @@
 package com.shaft.validation.internal;
 
+import com.shaft.gui.browser.BrowserActions;
 import com.shaft.tools.internal.support.JavaHelper;
 import com.shaft.tools.io.ReportManager;
 import com.shaft.tools.io.internal.AssertionEvidenceReporter;
 import com.shaft.tools.io.internal.FlakeProfiler;
 import com.shaft.tools.io.internal.ReportManagerHelper;
 import org.openqa.selenium.By;
+import org.openqa.selenium.WebDriver;
 
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 
 /**
  * Package-private assertion formatting and trace/attachment metadata helpers extracted from
@@ -120,7 +124,7 @@ final class ValidationsHelperSupport {
             Object expected,
             Object actual) {
         Map<String, String> metadata = new LinkedHashMap<>();
-        metadata.put("checkpointType", checkpointType.name().toLowerCase());
+        metadata.put("checkpointType", checkpointType.name().toLowerCase(Locale.ROOT));
         metadata.put("expected", truncateForTrace(expected));
         metadata.put("actual", truncateForTrace(actual));
         if (locator != null) {
@@ -149,6 +153,56 @@ final class ValidationsHelperSupport {
             summaries.add(description + (name.isBlank() ? "" : " - " + name) + payloadSize(payload));
         }
         return summaries;
+    }
+
+    private static final Map<String, BiFunction<ValidationsHelper, WebDriver, String>> BROWSER_ATTRIBUTE_READERS =
+            Map.ofEntries(
+                    Map.entry("currenturl", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
+                    Map.entry("pageurl", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
+                    Map.entry("windowurl", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
+                    Map.entry("url", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
+                    Map.entry("pagesource", (h, d) -> new BrowserActions(d, true).getPageSource()),
+                    Map.entry("windowsource", (h, d) -> new BrowserActions(d, true).getPageSource()),
+                    Map.entry("source", (h, d) -> new BrowserActions(d, true).getPageSource()),
+                    Map.entry("title", (h, d) -> new BrowserActions(d, true).getCurrentWindowTitle()),
+                    Map.entry("windowtitle", (h, d) -> new BrowserActions(d, true).getCurrentWindowTitle()),
+                    Map.entry("pagetitle", (h, d) -> new BrowserActions(d, true).getCurrentWindowTitle()),
+                    Map.entry("alerttext", (h, d) -> new BrowserActions(d, true).getAlertText()),
+                    Map.entry("alert", (h, d) -> new BrowserActions(d, true).getAlertText()),
+                    Map.entry("dialogtext", (h, d) -> new BrowserActions(d, true).getAlertText()),
+                    Map.entry("text", ValidationsHelper::getPageText),
+                    Map.entry("pagetext", ValidationsHelper::getPageText),
+                    Map.entry("windowtext", ValidationsHelper::getPageText),
+                    Map.entry("textdirection", ValidationsHelper::getPageTextDirection),
+                    Map.entry("pagedirection", ValidationsHelper::getPageTextDirection),
+                    Map.entry("windowdirection", ValidationsHelper::getPageTextDirection),
+                    Map.entry("textalignment", ValidationsHelper::getPageTextAlignmentDirection),
+                    Map.entry("pagealignment", ValidationsHelper::getPageTextAlignmentDirection),
+                    Map.entry("windowalignment", ValidationsHelper::getPageTextAlignmentDirection),
+                    Map.entry("textorientation", ValidationsHelper::getPageTextOrientationDirection),
+                    Map.entry("pageorientation", ValidationsHelper::getPageTextOrientationDirection),
+                    Map.entry("windoworientation", ValidationsHelper::getPageTextOrientationDirection),
+                    Map.entry("textdisplaystyle", ValidationsHelper::getPageTextDisplayStyleDirection),
+                    Map.entry("pagedisplaystyle", ValidationsHelper::getPageTextDisplayStyleDirection),
+                    Map.entry("windowdisplaystyle", ValidationsHelper::getPageTextDisplayStyleDirection),
+                    Map.entry("windowhandle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
+                    Map.entry("pagehandle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
+                    Map.entry("pagehndle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
+                    Map.entry("handle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
+                    Map.entry("windowposition", (h, d) -> new BrowserActions(d, true).getWindowPosition()),
+                    Map.entry("pageposition", (h, d) -> new BrowserActions(d, true).getWindowPosition()),
+                    Map.entry("position", (h, d) -> new BrowserActions(d, true).getWindowPosition()),
+                    Map.entry("windowsize", (h, d) -> new BrowserActions(d, true).getWindowSize()),
+                    Map.entry("pagesize", (h, d) -> new BrowserActions(d, true).getWindowSize()),
+                    Map.entry("size", (h, d) -> new BrowserActions(d, true).getWindowSize()),
+                    Map.entry("browsingcontextcount", (h, d) -> String.valueOf(d.getWindowHandles().size())),
+                    Map.entry("windowcount", (h, d) -> String.valueOf(d.getWindowHandles().size())),
+                    Map.entry("pagecount", (h, d) -> String.valueOf(d.getWindowHandles().size())));
+
+    static String readBrowserAttribute(ValidationsHelper helper, WebDriver driver, String attribute) {
+        BiFunction<ValidationsHelper, WebDriver, String> reader =
+                BROWSER_ATTRIBUTE_READERS.get(attribute.toLowerCase(Locale.ROOT));
+        return reader == null ? "" : reader.apply(helper, driver);
     }
 
     private static String payloadSize(Object payload) {

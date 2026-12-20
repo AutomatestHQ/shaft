@@ -93,7 +93,7 @@ public final class PropertyFileManager {
             return;
         }
         String appPath = caps.get("mobile_app");
-        if (appPath == null || appPath.isBlank() || !appPath.toLowerCase().endsWith(".apk")) {
+        if (appPath == null || appPath.isBlank() || !appPath.toLowerCase(Locale.ROOT).endsWith(".apk")) {
             return;
         }
         String pkg = Optional.ofNullable(caps.get("mobile_appPackage")).orElse("").trim();

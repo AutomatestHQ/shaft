@@ -6,6 +6,7 @@ import tools.jackson.databind.node.NullNode;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,7 +38,7 @@ final class ModelSupport {
             return Map.of();
         }
         Map<String, String> copy = new TreeMap<>();
-        values.forEach((key, value) -> copy.put(text(key).toLowerCase(), Objects.requireNonNullElse(value, "")));
+        values.forEach((key, value) -> copy.put(text(key).toLowerCase(Locale.ROOT), Objects.requireNonNullElse(value, "")));
         return Map.copyOf(copy);
     }
 

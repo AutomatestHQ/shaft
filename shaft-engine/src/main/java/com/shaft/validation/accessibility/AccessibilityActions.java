@@ -9,6 +9,7 @@ import org.apache.logging.log4j.Logger;
 import org.openqa.selenium.WebDriver;
 
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -434,7 +435,7 @@ public class AccessibilityActions {
         // Use saved result for better reporting
         AccessibilityHelper.AccessibilityResult result = analyzeAndReturn(pageName, false);
         boolean noViolations = result.getViolations().stream()
-                .noneMatch(rule -> impacts.contains(rule.getImpact().toLowerCase()));
+                .noneMatch(rule -> impacts.contains(rule.getImpact().toLowerCase(Locale.ROOT)));
 
         attachFilteredReportToAllure(pageName, result, rawDriver());
 

@@ -1,11 +1,12 @@
 package com.shaft.infrastructure;
 
 import java.nio.file.Path;
+import java.util.Locale;
 
 /** Exact SHAFT-owned paths used by the managed iOS/Windows Appium runtime. */
 record DesktopMobileRuntimeLayout(Path nodeExecutable, Path appiumEntryPoint, Path appiumHome, Path appiumLog) {
     static DesktopMobileRuntimeLayout resolve(ShaftCachePaths paths, SetupPlan plan) {
-        String platformKey = plan.platform().name().toLowerCase() + '-' + plan.architecture().artifactName();
+        String platformKey = plan.platform().name().toLowerCase(Locale.ROOT) + '-' + plan.architecture().artifactName();
         Path nodeRoot = paths.tools().resolve("node").resolve(ReportingSetupPlanner.NODE_VERSION)
                 .resolve(platformKey);
         Path node = plan.platform() == SetupPlatform.WINDOWS ? nodeRoot.resolve("node.exe")

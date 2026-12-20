@@ -264,8 +264,8 @@ public final class ProjectPatternRuleLoader {
     private static boolean isDeleteDirective(JsonNode entry) {
         for (String key : DELETE_KEYS) {
             JsonNode value = entry.get(key);
-            if (value != null && (value.isBoolean() && value.booleanValue()
-                    || value.isValueNode() && "true".equalsIgnoreCase(value.asText()))) {
+            if (value != null && ((value.isBoolean() && value.booleanValue())
+                    || (value.isValueNode() && "true".equalsIgnoreCase(value.asText())))) {
                 return true;
             }
         }

@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Calendar;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -368,35 +369,47 @@ public class AttachmentReporter {
         return ALLURE_HTML_FIT_STYLE + html;
     }
 
+    private record AttachmentCaseRule(String label, boolean wordMatch, List<String> terms) {
+        boolean matches(String combined) {
+            String[] values = terms.toArray(String[]::new);
+            return wordMatch ? containsWord(combined, values) : containsAny(combined, values);
+        }
+    }
+
+    private static final List<AttachmentCaseRule> ATTACHMENT_CASE_RULES = List.of(
+            new AttachmentCaseRule("screenshot", false, List.of("screenshot", "png", "image/png", "playwright screenshot")),
+            new AttachmentCaseRule("jpeg", false, List.of("jpeg", "jpg", "image/jpeg")),
+            new AttachmentCaseRule("gif", false, List.of("gif", "animated gif", "image/gif")),
+            new AttachmentCaseRule("recording", false, List.of("recording", "video", "mp4", "video/mp4")),
+            new AttachmentCaseRule("har", false, List.of("har", "network.har")),
+            new AttachmentCaseRule("json", false, List.of("json", "application/json")),
+            new AttachmentCaseRule("xml", false, List.of("xml", "text/xml", "application/xml")),
+            new AttachmentCaseRule("csv", false, List.of("csv", "text/csv")),
+            new AttachmentCaseRule("yaml", false, List.of("yaml", "yml", "application/yaml")),
+            new AttachmentCaseRule("markdown", false, List.of("markdown", "text/markdown")),
+            new AttachmentCaseRule("pdf", false, List.of("pdf", "application/pdf")),
+            new AttachmentCaseRule("excel", false, List.of("excel", "xlsx")),
+            new AttachmentCaseRule("docx", false, List.of("docx")),
+            new AttachmentCaseRule("pptx", false, List.of("pptx")),
+            new AttachmentCaseRule("html", false, List.of("html", "text/html")),
+            new AttachmentCaseRule("page snapshot", false, List.of("page snapshot", "mhtml")),
+            new AttachmentCaseRule("link", false, List.of("link", "uri", "text/uri-list")),
+            new AttachmentCaseRule("engine logs", false, List.of("engine logs")),
+            new AttachmentCaseRule("zip", false, List.of("zip", "trace", "diagnostics", "application/zip")),
+            new AttachmentCaseRule("binary", true, List.of("octet-stream", "binary")),
+            new AttachmentCaseRule("properties", false, List.of("properties")));
+
     private static String getAttachmentCase(String attachmentType, String attachmentName) {
-        String type = value(attachmentType).toLowerCase();
-        String name = value(attachmentName).toLowerCase();
+        String type = value(attachmentType).toLowerCase(Locale.ROOT);
+        String name = value(attachmentName).toLowerCase(Locale.ROOT);
         String extensionCase = caseFromExtension(name);
         if (!extensionCase.isBlank()) {
             return extensionCase;
         }
         String combined = type + " " + name;
-        if (containsAny(combined, "screenshot", "png", "image/png", "playwright screenshot")) return "screenshot";
-        if (containsAny(combined, "jpeg", "jpg", "image/jpeg")) return "jpeg";
-        if (containsAny(combined, "gif", "animated gif", "image/gif")) return "gif";
-        if (containsAny(combined, "recording", "video", "mp4", "video/mp4")) return "recording";
-        if (containsAny(combined, "har", "network.har")) return "har";
-        if (containsAny(combined, "json", "application/json")) return "json";
-        if (containsAny(combined, "xml", "text/xml", "application/xml")) return "xml";
-        if (containsAny(combined, "csv", "text/csv")) return "csv";
-        if (containsAny(combined, "yaml", "yml", "application/yaml")) return "yaml";
-        if (containsAny(combined, "markdown", "text/markdown")) return "markdown";
-        if (containsAny(combined, "pdf", "application/pdf")) return "pdf";
-        if (containsAny(combined, "excel", "xlsx")) return "excel";
-        if (containsAny(combined, "docx")) return "docx";
-        if (containsAny(combined, "pptx")) return "pptx";
-        if (containsAny(combined, "html", "text/html")) return "html";
-        if (containsAny(combined, "page snapshot", "mhtml")) return "page snapshot";
-        if (containsAny(combined, "link", "uri", "text/uri-list")) return "link";
-        if (containsAny(combined, "engine logs")) return "engine logs";
-        if (containsAny(combined, "zip", "trace", "diagnostics", "application/zip")) return "zip";
-        if (containsWord(combined, "octet-stream", "binary")) return "binary";
-        if (containsAny(combined, "properties")) return "properties";
+        for (AttachmentCaseRule rule : ATTACHMENT_CASE_RULES) {
+            if (rule.matches(combined)) return rule.label();
+        }
         return "default";
     }
 

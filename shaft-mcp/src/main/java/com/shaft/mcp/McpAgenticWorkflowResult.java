@@ -37,18 +37,31 @@ public record McpAgenticWorkflowResult(
     /**
      * Creates an immutable MCP result.
      */
-    public McpAgenticWorkflowResult {
-        schemaVersion = schemaVersion == null || schemaVersion.isBlank()
+    public McpAgenticWorkflowResult(
+            String schemaVersion,
+            String journeyId,
+            String seedHash,
+            String status,
+            String humanVisibleDiff,
+            String recommendedTargetPath,
+            boolean requiresHumanReview,
+            List<String> provenanceEntries,
+            List<String> warnings) {
+        this.schemaVersion = schemaVersion == null || schemaVersion.isBlank()
                 ? CURRENT_SCHEMA_VERSION
                 : schemaVersion.trim();
-        journeyId = journeyId == null ? "" : journeyId;
-        seedHash = seedHash == null ? "" : seedHash;
-        status = status == null ? AgenticProposal.Status.STOPPED_FAIL_CLOSED.name() : status;
-        humanVisibleDiff = humanVisibleDiff == null ? "" : humanVisibleDiff;
-        recommendedTargetPath = recommendedTargetPath == null ? "" : recommendedTargetPath;
-        requiresHumanReview = true;
-        provenanceEntries = provenanceEntries == null ? List.of() : List.copyOf(provenanceEntries);
-        warnings = warnings == null ? List.of() : List.copyOf(warnings);
+        this.journeyId = valueOrEmpty(journeyId);
+        this.seedHash = valueOrEmpty(seedHash);
+        this.status = status == null ? AgenticProposal.Status.STOPPED_FAIL_CLOSED.name() : status;
+        this.humanVisibleDiff = valueOrEmpty(humanVisibleDiff);
+        this.recommendedTargetPath = valueOrEmpty(recommendedTargetPath);
+        this.requiresHumanReview = true;
+        this.provenanceEntries = provenanceEntries == null ? List.of() : List.copyOf(provenanceEntries);
+        this.warnings = warnings == null ? List.of() : List.copyOf(warnings);
+    }
+
+    private static String valueOrEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     /**

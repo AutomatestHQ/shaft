@@ -305,7 +305,7 @@ public class ElementActionsHelper {
     }
 
     private boolean isValidToCheckForVisibility(By elementLocator, boolean checkForVisibility) {
-        var locatorString = JavaHelper.formatLocatorToString(elementLocator).toLowerCase();
+        var locatorString = JavaHelper.formatLocatorToString(elementLocator).toLowerCase(Locale.ROOT);
         return checkForVisibility && !locatorString.contains("type='file'") && !locatorString.contains("type=\"file\"") && !locatorString.contains("frame") && !elementLocator.equals(By.tagName("html"));
     }
 
@@ -1298,15 +1298,15 @@ public class ElementActionsHelper {
 
     private String getPreposition(String actionName) {
         var preposition = " ";
-        if (actionName.toLowerCase().contains("type") || actionName.toLowerCase().contains("setproperty value using javascript")) {
+        if (actionName.toLowerCase(Locale.ROOT).contains("type") || actionName.toLowerCase(Locale.ROOT).contains("setproperty value using javascript")) {
             preposition = " into ";
-        } else if (actionName.toLowerCase().contains("get") || actionName.toLowerCase().contains("select")) {
+        } else if (actionName.toLowerCase(Locale.ROOT).contains("get") || actionName.toLowerCase(Locale.ROOT).contains("select")) {
             preposition = " from ";
-        } else if (actionName.toLowerCase().contains("clipboard")) {
+        } else if (actionName.toLowerCase(Locale.ROOT).contains("clipboard")) {
             preposition = " on ";
-        } else if (actionName.toLowerCase().contains("drag and drop") || actionName.toLowerCase().contains("key press") || actionName.toLowerCase().contains("wait") || actionName.toLowerCase().contains("submit") || actionName.toLowerCase().contains("switch")) {
+        } else if (actionName.toLowerCase(Locale.ROOT).contains("drag and drop") || actionName.toLowerCase(Locale.ROOT).contains("key press") || actionName.toLowerCase(Locale.ROOT).contains("wait") || actionName.toLowerCase(Locale.ROOT).contains("submit") || actionName.toLowerCase(Locale.ROOT).contains("switch")) {
             preposition = " against ";
-        } else if (actionName.toLowerCase().contains("hover")) {
+        } else if (actionName.toLowerCase(Locale.ROOT).contains("hover")) {
             preposition = " over ";
         }
         return preposition;

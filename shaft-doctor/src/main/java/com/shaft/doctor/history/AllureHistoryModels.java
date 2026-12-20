@@ -50,16 +50,36 @@ public final class AllureHistoryModels {
             List<TestHistorySeries> tests,
             List<RetryGroup> retries,
             List<String> warnings) {
-        public HistoryView {
-            schemaVersion = blankToDefault(schemaVersion, "1.0");
-            emptyMessage = emptyMessage == null ? "" : emptyMessage;
-            historyPath = historyPath == null ? "" : historyPath;
-            doctorReportPath = doctorReportPath == null ? "" : doctorReportPath;
-            allureResultsPath = allureResultsPath == null ? "" : allureResultsPath;
-            tests = List.copyOf(tests == null ? List.of() : tests);
-            retries = List.copyOf(retries == null ? List.of() : retries);
-            warnings = List.copyOf(warnings == null ? List.of() : warnings);
-            allureResultsRootReplaced = false;
+        /**
+         * Creates a normalized history view with {@code allureResultsRootReplaced} forced to {@code false}.
+         */
+        public HistoryView(
+                String schemaVersion,
+                boolean empty,
+                String emptyMessage,
+                String historyPath,
+                String doctorReportPath,
+                String allureResultsPath,
+                boolean allureResultsRootReplaced,
+                boolean accumulateHistoryHonored,
+                int limitPerHistoryId,
+                int launchCount,
+                List<TestHistorySeries> tests,
+                List<RetryGroup> retries,
+                List<String> warnings) {
+            this.schemaVersion = blankToDefault(schemaVersion, "1.0");
+            this.empty = empty;
+            this.emptyMessage = emptyMessage == null ? "" : emptyMessage;
+            this.historyPath = historyPath == null ? "" : historyPath;
+            this.doctorReportPath = doctorReportPath == null ? "" : doctorReportPath;
+            this.allureResultsPath = allureResultsPath == null ? "" : allureResultsPath;
+            this.allureResultsRootReplaced = false;
+            this.accumulateHistoryHonored = accumulateHistoryHonored;
+            this.limitPerHistoryId = limitPerHistoryId;
+            this.launchCount = launchCount;
+            this.tests = List.copyOf(tests == null ? List.of() : tests);
+            this.retries = List.copyOf(retries == null ? List.of() : retries);
+            this.warnings = List.copyOf(warnings == null ? List.of() : warnings);
         }
     }
 

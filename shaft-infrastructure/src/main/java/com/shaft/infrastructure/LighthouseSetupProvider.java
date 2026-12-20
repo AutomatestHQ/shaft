@@ -2,6 +2,7 @@ package com.shaft.infrastructure;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
 final class LighthouseSetupProvider implements SetupProvider {
     @Override
@@ -40,7 +41,7 @@ final class LighthouseSetupProvider implements SetupProvider {
                 (command, log, timeout) -> ReportingSetupService.runProcess(command, log, timeout,
                         options.paths().cacheRoot(), options.paths().tools().resolve("node")
                                 .resolve(ReportingSetupPlanner.NODE_VERSION)
-                                .resolve(platform.name().toLowerCase() + '-' + architecture.artifactName())),
+                                .resolve(platform.name().toLowerCase(Locale.ROOT) + '-' + architecture.artifactName())),
                 options.offline());
     }
 

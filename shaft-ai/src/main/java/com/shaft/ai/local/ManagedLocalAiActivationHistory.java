@@ -134,7 +134,7 @@ final class ManagedLocalAiActivationHistory {
         }
         History history = parse(value);
         if (references(history.active(), installationId)
-                || history.previous() != null && references(history.previous(), installationId)) {
+                || (history.previous() != null && references(history.previous(), installationId))) {
             clearLocked(cache);
         }
     }
@@ -424,42 +424,89 @@ final class ManagedLocalAiActivationHistory {
                       boolean modelAutomatic, boolean modelFirstPartyQuantization, double modelMinimumRamGb,
                       int modelMinimumCpuCount, double modelMinimumFreeDiskGb) {
         Activation {
-            portable(runtimeVersion, "runtimeVersion");
-            portable(runtimeFile, "runtimeFile");
-            portable(runtimeExecutable, "runtimeExecutable");
-            portable(modelArtifactId, "modelArtifactId");
-            portable(modelFile, "modelFile");
-            bounded(modelName, "modelName", 200);
-            if (runtimeId == null || !PORTABLE_NAME.matcher(runtimeId).matches()
-                    || !PLATFORMS.contains(runtimePlatform) || !LICENSES.contains(runtimeLicense)
-                    || runtimeSha256 == null || !runtimeSha256.matches("[0-9a-f]{64}")
-                    || runtimeArtifactBytes <= 0 || modelId == null || !PORTABLE_NAME.matcher(modelId).matches()
-                    || !validAbi(runtimePlatform, runtimeAbi, runtimeMinimumAbiVersion)
-                    || !TIERS.contains(modelTier) || !LICENSES.contains(modelLicense)
-                    || modelSource == null || !modelSource.matches("[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
-                    || modelRevision == null || !modelRevision.matches("[0-9a-f]{40}")
-                    || modelSha256 == null || !modelSha256.matches("[0-9a-f]{64}") || modelArtifactBytes <= 0
-                    || modelAutomatic && !modelFirstPartyQuantization || !Double.isFinite(modelMinimumRamGb)
-                    || modelMinimumRamGb <= 0 || modelMinimumCpuCount <= 0
-                    || !Double.isFinite(modelMinimumFreeDiskGb) || modelMinimumFreeDiskGb <= 0) {
-                throw invalid("activation fields are invalid");
-            }
-            String expectedRuntimeId = "llama.cpp-" + runtimeVersion + "-" + runtimePlatform + "-"
-                    + runtimeSha256;
-            String expectedModelId = "model-" + modelArtifactId + "-" + modelRevision + "-" + modelSha256;
-            if (!runtimeId.equals(expectedRuntimeId) || !modelId.equals(expectedModelId)) {
-                throw invalid("installation identities do not match artifact metadata");
-            }
-            URI runtime = https(runtimeUrl, "runtimeUrl");
-            URI model = https(modelUrl, "modelUrl");
-            if (!"github.com".equalsIgnoreCase(runtime.getHost())
-                    || !runtime.getPath().equals("/ggml-org/llama.cpp/releases/download/" + runtimeVersion + "/"
-                    + runtimeFile) || runtime.getQuery() != null || runtime.getFragment() != null
-                    || !"huggingface.co".equalsIgnoreCase(model.getHost())
-                    || !model.getPath().equals("/" + modelSource + "/resolve/" + modelRevision + "/" + modelFile)
-                    || model.getQuery() != null || model.getFragment() != null) {
-                throw invalid("artifact provenance is not trusted");
-            }
+            validatePortableFields(runtimeVersion, runtimeFile, runtimeExecutable,
+                    modelArtifactId, modelFile, modelName);
+            validateRuntimeFields(runtimeId, runtimePlatform, runtimeAbi,
+                    runtimeMinimumAbiVersion, runtimeLicense, runtimeSha256, runtimeArtifactBytes);
+            validateModelFields(modelId, modelTier, modelLicense, modelSource,
+                    modelRevision, modelSha256, modelArtifactBytes);
+            validateModelLimits(modelAutomatic, modelFirstPartyQuantization,
+                    modelMinimumRamGb, modelMinimumCpuCount, modelMinimumFreeDiskGb);
+            validateIdentities(runtimeId, runtimeVersion, runtimePlatform, runtimeSha256,
+                    modelId, modelArtifactId, modelRevision, modelSha256);
+            validateProvenance(runtimeUrl, runtimeVersion, runtimeFile,
+                    modelUrl, modelSource, modelRevision, modelFile);
+        }
+    }
+
+    private static void validatePortableFields(String runtimeVersion, String runtimeFile,
+                                               String runtimeExecutable, String modelArtifactId,
+                                               String modelFile, String modelName) {
+        portable(runtimeVersion, "runtimeVersion");
+        portable(runtimeFile, "runtimeFile");
+        portable(runtimeExecutable, "runtimeExecutable");
+        portable(modelArtifactId, "modelArtifactId");
+        portable(modelFile, "modelFile");
+        bounded(modelName, "modelName", 200);
+    }
+
+    private static void validateRuntimeFields(String runtimeId, String runtimePlatform, String runtimeAbi,
+                                              String runtimeMinimumAbiVersion, String runtimeLicense,
+                                              String runtimeSha256, long runtimeArtifactBytes) {
+        if (runtimeId == null || !PORTABLE_NAME.matcher(runtimeId).matches()
+                || !PLATFORMS.contains(runtimePlatform) || !LICENSES.contains(runtimeLicense)
+                || runtimeSha256 == null || !runtimeSha256.matches("[0-9a-f]{64}")
+                || runtimeArtifactBytes <= 0
+                || !validAbi(runtimePlatform, runtimeAbi, runtimeMinimumAbiVersion)) {
+            throw invalid("activation fields are invalid");
+        }
+    }
+
+    private static void validateModelFields(String modelId, String modelTier, String modelLicense,
+                                            String modelSource, String modelRevision,
+                                            String modelSha256, long modelArtifactBytes) {
+        if (modelId == null || !PORTABLE_NAME.matcher(modelId).matches()
+                || !TIERS.contains(modelTier) || !LICENSES.contains(modelLicense)
+                || modelSource == null || !modelSource.matches("[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
+                || modelRevision == null || !modelRevision.matches("[0-9a-f]{40}")
+                || modelSha256 == null || !modelSha256.matches("[0-9a-f]{64}")
+                || modelArtifactBytes <= 0) {
+            throw invalid("activation fields are invalid");
+        }
+    }
+
+    private static void validateModelLimits(boolean modelAutomatic, boolean modelFirstPartyQuantization,
+                                            double modelMinimumRamGb, int modelMinimumCpuCount,
+                                            double modelMinimumFreeDiskGb) {
+        if ((modelAutomatic && !modelFirstPartyQuantization) || !Double.isFinite(modelMinimumRamGb)
+                || modelMinimumRamGb <= 0 || modelMinimumCpuCount <= 0
+                || !Double.isFinite(modelMinimumFreeDiskGb) || modelMinimumFreeDiskGb <= 0) {
+            throw invalid("activation fields are invalid");
+        }
+    }
+
+    private static void validateIdentities(String runtimeId, String runtimeVersion, String runtimePlatform,
+                                           String runtimeSha256, String modelId, String modelArtifactId,
+                                           String modelRevision, String modelSha256) {
+        String expectedRuntimeId = "llama.cpp-" + runtimeVersion + "-" + runtimePlatform + "-" + runtimeSha256;
+        String expectedModelId = "model-" + modelArtifactId + "-" + modelRevision + "-" + modelSha256;
+        if (!runtimeId.equals(expectedRuntimeId) || !modelId.equals(expectedModelId)) {
+            throw invalid("installation identities do not match artifact metadata");
+        }
+    }
+
+    private static void validateProvenance(String runtimeUrl, String runtimeVersion, String runtimeFile,
+                                           String modelUrl, String modelSource, String modelRevision,
+                                           String modelFile) {
+        URI runtime = https(runtimeUrl, "runtimeUrl");
+        URI model = https(modelUrl, "modelUrl");
+        if (!"github.com".equalsIgnoreCase(runtime.getHost())
+                || !runtime.getPath().equals("/ggml-org/llama.cpp/releases/download/" + runtimeVersion + "/" + runtimeFile)
+                || runtime.getQuery() != null || runtime.getFragment() != null
+                || !"huggingface.co".equalsIgnoreCase(model.getHost())
+                || !model.getPath().equals("/" + modelSource + "/resolve/" + modelRevision + "/" + modelFile)
+                || model.getQuery() != null || model.getFragment() != null) {
+            throw invalid("artifact provenance is not trusted");
         }
     }
 

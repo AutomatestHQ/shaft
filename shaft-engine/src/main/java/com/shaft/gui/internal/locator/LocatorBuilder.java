@@ -8,6 +8,7 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.support.locators.RelativeLocator;
 
 import java.util.ArrayList;
+import java.util.Locale;
 
 public class LocatorBuilder {
     private static final ThreadLocal<Locators> mode = new ThreadLocal<>();
@@ -197,7 +198,7 @@ public class LocatorBuilder {
     }
 
     public ShaftLocator buildPortable() {
-        boolean isShadowElement = parameters.stream().anyMatch(parameter -> parameter.toLowerCase().contains("shadow"));
+        boolean isShadowElement = parameters.stream().anyMatch(parameter -> parameter.toLowerCase(Locale.ROOT).contains("shadow"));
         ShaftLocator locator;
         if (mode.get() == Locators.CSS || isShadowElement) {
             locator = ShaftLocator.css(buildSelectorExpression());

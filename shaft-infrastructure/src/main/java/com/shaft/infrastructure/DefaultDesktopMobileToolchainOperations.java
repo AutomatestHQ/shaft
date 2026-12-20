@@ -10,6 +10,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -301,7 +302,7 @@ final class DefaultDesktopMobileToolchainOperations implements DesktopMobileTool
 
     private Path nodeRoot() {
         return paths.tools().resolve("node").resolve(ReportingSetupPlanner.NODE_VERSION)
-                .resolve(platform.name().toLowerCase() + '-' + architecture.artifactName());
+                .resolve(platform.name().toLowerCase(Locale.ROOT) + '-' + architecture.artifactName());
     }
 
     private Path nodeExecutable() {

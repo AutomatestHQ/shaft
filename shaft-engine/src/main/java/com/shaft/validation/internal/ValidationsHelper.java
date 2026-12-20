@@ -518,27 +518,7 @@ public class ValidationsHelper {
 
         try {
             new SynchronizationManager(driver).fluentWait(false).until(f -> {
-                actual.set(switch (attribute.toLowerCase()) {
-                    case "currenturl", "pageurl", "windowurl", "url" ->
-                            new BrowserActions(driver, true).getCurrentURL();
-                    case "pagesource", "windowsource", "source" -> new BrowserActions(driver, true).getPageSource();
-                    case "title", "windowtitle", "pagetitle" ->
-                            new BrowserActions(driver, true).getCurrentWindowTitle();
-                    case "alerttext", "alert", "dialogtext" -> new BrowserActions(driver, true).getAlertText();
-                    case "text", "pagetext", "windowtext" -> getPageText(driver);
-                    case "textdirection", "pagedirection", "windowdirection" -> getPageTextDirection(driver);
-                    case "textalignment", "pagealignment", "windowalignment" -> getPageTextAlignmentDirection(driver);
-                    case "textorientation", "pageorientation", "windoworientation" -> getPageTextOrientationDirection(driver);
-                    case "textdisplaystyle", "pagedisplaystyle", "windowdisplaystyle" -> getPageTextDisplayStyleDirection(driver);
-                    case "windowhandle", "pagehandle", "pagehndle", "handle" ->
-                            new BrowserActions(driver, true).getWindowHandle();
-                    case "windowposition", "pageposition", "position" ->
-                            new BrowserActions(driver, true).getWindowPosition();
-                    case "windowsize", "pagesize", "size" -> new BrowserActions(driver, true).getWindowSize();
-                    case "browsingcontextcount", "windowcount", "pagecount" ->
-                            String.valueOf(driver.getWindowHandles().size());
-                    default -> "";
-                });
+                actual.set(ValidationsHelperSupport.readBrowserAttribute(this, driver, attribute));
                 validationState.set(performValidation(expected, actual.get(), comparisonType, validationType));
                 return validationState.get();
             });
@@ -557,7 +537,7 @@ public class ValidationsHelper {
     }
 
     private Object reportedBrowserValue(String attribute, Object value) {
-        if (!List.of("pagesource", "windowsource", "source").contains(attribute.toLowerCase())) {
+        if (!List.of("pagesource", "windowsource", "source").contains(attribute.toLowerCase(Locale.ROOT))) {
             return value;
         }
         return value == null ? null : "page source payload (" + String.valueOf(value).length() + " characters)";
@@ -598,7 +578,7 @@ public class ValidationsHelper {
         try {
             new SynchronizationManager(driver).fluentWait(false).until(f -> {
                 SilentElementReader elementReader = new SilentElementReader(driver);
-                actual.set(switch (attribute.toLowerCase()) {
+                actual.set(switch (attribute.toLowerCase(Locale.ROOT)) {
                     case "text" -> elementReader.readText(locator);
                     case "texttrimmed", "trimmedtext" -> elementReader.readText(locator).trim();
                     case "selectedtext" -> elementReader.readSelectedText(locator);
@@ -630,7 +610,7 @@ public class ValidationsHelper {
         try {
             new SynchronizationManager(driver).fluentWait(false).until(f -> {
                 SilentElementReader elementReader = new SilentElementReader(driver);
-                actual.set(switch (attribute.toLowerCase()) {
+                actual.set(switch (attribute.toLowerCase(Locale.ROOT)) {
                     case "text" -> elementReader.readText(locator);
                     case "texttrimmed", "trimmedtext" -> elementReader.readText(locator).trim();
                     case "selectedtext" -> elementReader.readSelectedText(locator);
@@ -1098,13 +1078,13 @@ public class ValidationsHelper {
         }
     }
 
-    private String getPageText(WebDriver driver) {
+    String getPageText(WebDriver driver) {
         // Fallback order keeps behavior stable across DOM variants:
         // body.innerText -> documentElement.innerText -> empty string.
         return executeJavascript(driver, "return (document.body && document.body.innerText) || document.documentElement.innerText || '';");
     }
 
-    private String getPageTextDirection(WebDriver driver) {
+    String getPageTextDirection(WebDriver driver) {
         // Direction cascade:
         // documentElement dir attribute -> body dir attribute -> body computed direction
         // -> documentElement computed direction -> default ltr.
@@ -1113,21 +1093,21 @@ public class ValidationsHelper {
                         "const dir=(doc.getAttribute('dir')|| (body?body.getAttribute('dir'):'') || (bodyStyle?bodyStyle.direction:'') || getComputedStyle(doc).direction || 'ltr'); return dir;"));
     }
 
-    private String getPageTextAlignmentDirection(WebDriver driver) {
+    String getPageTextAlignmentDirection(WebDriver driver) {
         return normalizeDirection(executeJavascript(driver,
                 "const body=document.body; const doc=document.documentElement; const style=body?window.getComputedStyle(body):window.getComputedStyle(doc); " +
                         "const align=(style.textAlign || '').toLowerCase(); if(align==='right'||align==='end'){return 'rtl';} if(align==='left'||align==='start'){return 'ltr';} " +
                         "const dir=(doc.getAttribute('dir')|| (body?body.getAttribute('dir'):'') || style.direction || 'ltr'); return dir;"));
     }
 
-    private String getPageTextOrientationDirection(WebDriver driver) {
+    String getPageTextOrientationDirection(WebDriver driver) {
         return normalizeDirection(executeJavascript(driver,
                 "const body=document.body; const doc=document.documentElement; const style=body?window.getComputedStyle(body):window.getComputedStyle(doc); " +
                         "const writingMode=(style.writingMode||'').toLowerCase(); if(writingMode.includes('rl')){return 'rtl';} if(writingMode.includes('lr')){return 'ltr';} " +
                         "const dir=(doc.getAttribute('dir')|| (body?body.getAttribute('dir'):'') || style.direction || 'ltr'); return dir;"));
     }
 
-    private String getPageTextDisplayStyleDirection(WebDriver driver) {
+    String getPageTextDisplayStyleDirection(WebDriver driver) {
         return normalizeDirection(executeJavascript(driver,
                 "const body=document.body; const doc=document.documentElement; const style=body?window.getComputedStyle(body):window.getComputedStyle(doc); " +
                         "const dir=(doc.getAttribute('dir')|| (body?body.getAttribute('dir'):'') || style.direction || 'ltr'); return dir;"));
@@ -1357,7 +1337,7 @@ public class ValidationsHelper {
     // (!validationState) bypassed the property entirely, attaching page source on every
     // failure regardless of the configured value.
     private static boolean shouldCapturePageSourceSnapshot(boolean validationState) {
-        var whenToTakePageSourceSnapshot = Properties.visuals.whenToTakePageSourceSnapshot().toLowerCase();
+        var whenToTakePageSourceSnapshot = Properties.visuals.whenToTakePageSourceSnapshot().toLowerCase(Locale.ROOT);
         return switch (whenToTakePageSourceSnapshot) {
             case "never" -> false;
             case "always", "validationpointsonly" -> true;

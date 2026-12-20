@@ -305,9 +305,9 @@ public class BrowserStackSdkHelper {
             // Desktop web execution
             var os = com.shaft.properties.internal.Properties.platform.targetPlatform();
             if (os != null && !os.isEmpty()) {
-                if (os.toLowerCase().contains("mac")) {
+                if (os.toLowerCase(Locale.ROOT).contains("mac")) {
                     platform.put("os", "OS X");
-                } else if (os.toLowerCase().contains("windows")) {
+                } else if (os.toLowerCase(Locale.ROOT).contains("windows")) {
                     platform.put("os", "Windows");
                 } else {
                     platform.put("os", os);

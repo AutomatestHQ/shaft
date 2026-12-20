@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
@@ -300,7 +301,7 @@ final class LighthouseSetupService {
 
     private Path nodeRoot() {
         return paths.tools().resolve("node").resolve(ReportingSetupPlanner.NODE_VERSION)
-                .resolve(platform.name().toLowerCase() + '-' + architecture.artifactName());
+                .resolve(platform.name().toLowerCase(Locale.ROOT) + '-' + architecture.artifactName());
     }
 
     private Path nodeExecutable() {

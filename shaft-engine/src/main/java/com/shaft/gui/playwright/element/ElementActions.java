@@ -36,6 +36,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -724,7 +725,7 @@ public class ElementActions implements com.shaft.gui.driver.ElementActionsContra
     }
 
     private ElementActions ocrPointerAction(OcrTarget target, OcrPointerGesture gesture) {
-        return timed("playwright.element.ocr." + gesture.name().toLowerCase(), null, () -> {
+        return timed("playwright.element.ocr." + gesture.name().toLowerCase(Locale.ROOT), null, () -> {
             byte[] screenshot = session.page().screenshot();
             java.awt.image.BufferedImage image;
             try {

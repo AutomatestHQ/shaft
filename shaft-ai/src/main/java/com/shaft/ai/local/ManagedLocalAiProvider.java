@@ -68,8 +68,8 @@ public final class ManagedLocalAiProvider implements AiProvider {
         try {
             ManagedLocalAiSnapshot snapshot = lifecycle.inspect();
             if (lifecycle.executable() && (snapshot.state() == ManagedLocalAiSnapshot.State.READY
-                    || snapshot.state() == ManagedLocalAiSnapshot.State.NOT_PROVISIONED
-                    && snapshot.transparentProvisioning())) {
+                    || (snapshot.state() == ManagedLocalAiSnapshot.State.NOT_PROVISIONED
+                    && snapshot.transparentProvisioning()))) {
                 return AiProviderAvailability.ready();
             }
             return AiProviderAvailability.unavailable(snapshot.action());

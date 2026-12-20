@@ -303,7 +303,7 @@ final class ManagedLocalAiCache {
             boolean sourceExists = Files.exists(entry.installation().root(), LinkOption.NOFOLLOW_LINKS);
             boolean trashExists = Files.exists(entry.trash(), LinkOption.NOFOLLOW_LINKS);
             boolean stillOwned = owned.containsKey(entry.installation().id());
-            if (sourceExists && trashExists || stillOwned && (sourceExists || !trashExists)) {
+            if ((sourceExists && trashExists) || (stillOwned && (sourceExists || !trashExists))) {
                 throw new IllegalStateException("Committed cache batch has an invalid staged installation.");
             }
             ManagedLocalAiActivationHistory.clearIfReferencesLocked(root, entry.installation().id());
@@ -709,6 +709,20 @@ final class ManagedLocalAiCache {
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
+        JsonNode value = readTransactionJson(path);
+        String operation = requiredText(value, "operation");
+        String id = requiredText(value, "id");
+        validateId(id);
+        String source = requiredText(value, "source");
+        String target = requiredText(value, "target");
+        contained(cache, source);
+        contained(cache, target);
+        List<OwnedFile> files = readOwnedFiles(cache, value.path("files"));
+        validateTransactionInventory(operation, files);
+        return new Transaction(operation, id, source, target, List.copyOf(files));
+    }
+
+    private static JsonNode readTransactionJson(Path path) throws IOException {
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalStateException("Cache transaction journal is not a regular file.");
         }
@@ -717,15 +731,12 @@ final class ManagedLocalAiCache {
                 || value.path("schemaVersion").asInt(-1) != 1 || !value.path("files").isArray()) {
             throw new IllegalStateException("Cache transaction journal is invalid.");
         }
-        String operation = requiredText(value, "operation");
-        String id = requiredText(value, "id");
-        validateId(id);
-        String source = requiredText(value, "source");
-        String target = requiredText(value, "target");
-        contained(cache, source);
-        contained(cache, target);
+        return value;
+    }
+
+    private static List<OwnedFile> readOwnedFiles(Path cache, JsonNode entries) throws IOException {
         List<OwnedFile> files = new ArrayList<>();
-        for (JsonNode file : value.path("files")) {
+        for (JsonNode file : entries) {
             if (!file.isObject() || file.size() != 3 || !file.path("size").isIntegralNumber()) {
                 throw new IllegalStateException("Cache transaction file entry is invalid.");
             }
@@ -738,10 +749,13 @@ final class ManagedLocalAiCache {
             }
             files.add(new OwnedFile(filePath, size, digest));
         }
-        if ("CLEAN".equals(operation) && files.isEmpty() || "ADOPT".equals(operation) && !files.isEmpty()) {
+        return files;
+    }
+
+    private static void validateTransactionInventory(String operation, List<OwnedFile> files) {
+        if (("CLEAN".equals(operation) && files.isEmpty()) || ("ADOPT".equals(operation) && !files.isEmpty())) {
             throw new IllegalStateException("Cache transaction file inventory is invalid.");
         }
-        return new Transaction(operation, id, source, target, List.copyOf(files));
     }
 
     private static void clearTransaction(Path cache) throws IOException {

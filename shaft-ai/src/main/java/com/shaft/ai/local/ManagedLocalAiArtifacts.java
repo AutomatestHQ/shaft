@@ -395,7 +395,7 @@ final class ManagedLocalAiArtifacts {
         }
         if (entry instanceof ZipArchiveEntry zip) {
             int type = zip.getUnixMode() & UnixStat.FILE_TYPE_FLAG;
-            if (zip.isUnixSymlink() || type != 0 && type != UnixStat.FILE_FLAG && type != UnixStat.DIR_FLAG) {
+            if (zip.isUnixSymlink() || (type != 0 && type != UnixStat.FILE_FLAG && type != UnixStat.DIR_FLAG)) {
                 throw new IllegalArgumentException("Archive links and device members are not supported.");
             }
         }

@@ -1,6 +1,7 @@
 package com.shaft.driver;
 
 import com.shaft.properties.internal.Properties;
+import java.util.Locale;
 import com.shaft.api.RestActions;
 import com.shaft.cli.TerminalActions;
 import com.shaft.db.DatabaseActions;
@@ -141,9 +142,9 @@ public class DriverFactory {
     public DriverFactoryHelper getHelper() {
         if (helper == null) {
             readLastMinuteUpdatedProperties();
-            if (Properties.platform.executionAddress().toLowerCase().contains("browserstack")) {
+            if (Properties.platform.executionAddress().toLowerCase(Locale.ROOT).contains("browserstack")) {
                 return getHelper(DriverType.BROWSERSTACK, new MutableCapabilities());
-            } else if (Properties.platform.executionAddress().toLowerCase().contains("lambdatest")) {
+            } else if (Properties.platform.executionAddress().toLowerCase(Locale.ROOT).contains("lambdatest")) {
                 return getHelper(DriverType.LAMBDATEST, new MutableCapabilities());
             } else {
                 var helper = new DriverFactoryHelper();

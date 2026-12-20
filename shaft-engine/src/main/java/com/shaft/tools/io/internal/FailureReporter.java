@@ -4,6 +4,7 @@ import com.google.common.base.Throwables;
 import com.shaft.tools.internal.support.JavaHelper;
 
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Arrays;
 import java.util.List;
 
@@ -17,7 +18,7 @@ public class FailureReporter {
             String actionName = "fail";
             for (StackTraceElement stackTraceElement : Arrays.stream(Thread.currentThread().getStackTrace()).toList()) {
                 var methodName = stackTraceElement.getMethodName();
-                if (!methodName.toLowerCase().contains("fail")) {
+                if (!methodName.toLowerCase(Locale.ROOT).contains("fail")) {
                     actionName = methodName;
                     break;
                 }

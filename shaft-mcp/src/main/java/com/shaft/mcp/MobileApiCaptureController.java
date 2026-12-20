@@ -51,6 +51,7 @@ final class MobileApiCaptureController {
     private final AtomicLong transactionCount = new AtomicLong();
     private final Supplier<CaptureCertificateAuthority> certificateAuthorityFactory;
 
+    private volatile SessionSnapshot sessionSnapshot;
     private CaptureCertificateAuthority certificateAuthority;
     private ApiCaptureProxyServer proxy;
     private CaptureSessionStore store;
@@ -106,11 +107,13 @@ final class MobileApiCaptureController {
                     null,
                     new BrowserMetadata("mobile", "", platform, deviceLabel, Map.of()),
                     List.of(), List.of(), List.of(), null, Map.of()));
+            sessionSnapshot = new SessionSnapshot(sessionId, bodiesDirectory, store);
 
             proxy = new ApiCaptureProxyServer(certificateAuthority, 0, this::acceptTransaction, warnings::add);
             warnings.addAll(MobilePairingGuidance.forPlatform(platform, proxy.port()));
             active = true;
         } catch (RuntimeException | java.io.IOException failure) {
+            sessionSnapshot = null;
             active = false;
             warnings.add("Mobile API capture could not start: " + safeMessage(failure));
         }
@@ -188,6 +191,7 @@ final class MobileApiCaptureController {
             if (proxy != null) {
                 proxy.stop();
             }
+            sessionSnapshot = null;
             if (store != null) {
                 if (discard) {
                     store.markIncomplete(Instant.now());
@@ -198,6 +202,7 @@ final class MobileApiCaptureController {
         } catch (RuntimeException failure) {
             warnings.add("Mobile API capture could not stop cleanly: " + safeMessage(failure));
         } finally {
+            sessionSnapshot = null;
             active = false;
         }
         return status();
@@ -215,26 +220,33 @@ final class MobileApiCaptureController {
         }
     }
 
+    private record SessionSnapshot(String sessionId, Path bodiesDirectory, CaptureSessionStore store) {
+    }
+
     void acceptTransaction(ProxyTransaction transaction) {
+        SessionSnapshot snapshot = sessionSnapshot;
+        if (snapshot == null) {
+            return;
+        }
         try {
             Map<String, String> requestHeaders = secretHeaderReplacer.replaceSecrets(
-                    transaction.requestHeaders(), sessionId);
+                    transaction.requestHeaders(), snapshot.sessionId());
             Map<String, String> responseHeaders = secretHeaderReplacer.replaceSecrets(
-                    transaction.responseHeaders(), sessionId);
+                    transaction.responseHeaders(), snapshot.sessionId());
 
             BodyRef requestBodyRef = bodyStore.store(
-                    transaction.requestBody(), contentTypeOf(requestHeaders), bodiesDirectory);
+                    transaction.requestBody(), contentTypeOf(requestHeaders), snapshot.bodiesDirectory());
             HttpRequestRecord request = new HttpRequestRecord(
                     transaction.method(), transaction.url(), requestHeaders, requestBodyRef);
 
             HttpResponseRecord response = null;
             if (transaction.statusCode() > 0) {
                 BodyRef responseBodyRef = bodyStore.store(
-                        transaction.responseBody(), contentTypeOf(responseHeaders), bodiesDirectory);
+                        transaction.responseBody(), contentTypeOf(responseHeaders), snapshot.bodiesDirectory());
                 response = new HttpResponseRecord(transaction.statusCode(), responseHeaders, responseBodyRef);
             }
 
-            long sequence = store.nextSequence();
+            long sequence = snapshot.store().nextSequence();
             EventContext context = new EventContext(
                     sequence, Instant.now(), new PageContext("", "", "mobile-api-capture", List.of(), 0, 0),
                     EventContext.ReplayStatus.NOT_REPLAYED, List.of(), Map.of());
@@ -248,7 +260,7 @@ final class MobileApiCaptureController {
                     response == null ? "No response received" : "",
                     "",
                     null);
-            store.append(event);
+            snapshot.store().append(event);
             transactionCount.incrementAndGet();
         } catch (RuntimeException failure) {
             warnings.add("A mobile API transaction could not be recorded: " + safeMessage(failure));

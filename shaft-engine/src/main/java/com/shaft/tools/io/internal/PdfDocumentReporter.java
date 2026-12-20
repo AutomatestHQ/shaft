@@ -1,6 +1,7 @@
 package com.shaft.tools.io.internal;
 
 import com.shaft.tools.io.pdf.PdfDocumentResult;
+import java.util.Locale;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -46,7 +47,7 @@ final class PdfDocumentReporter {
                 continue;
             }
             try (var input = Files.newInputStream(export.output())) {
-                ReportManagerHelper.attach(export.format().name().toLowerCase(), export.output().getFileName().toString(), input);
+                ReportManagerHelper.attach(export.format().name().toLowerCase(Locale.ROOT), export.output().getFileName().toString(), input);
             } catch (IOException exception) {
                 throw new IllegalStateException("Could not attach PDF OCR export '" + export.output() + "'.", exception);
             }

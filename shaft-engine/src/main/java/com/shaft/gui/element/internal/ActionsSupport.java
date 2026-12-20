@@ -823,7 +823,7 @@ final class ActionsSupport {
         StringBuilder stepName = new StringBuilder(createStepName(action, elementName, context));
         String traceMessage = createTraceMessage(action, elementName, context);
         if (!status.equals(Status.PASSED)) {
-            stepName.append(" is ").append(status.name().toLowerCase());
+            stepName.append(" is ").append(status.name().toLowerCase(Locale.ROOT));
         }
         if (elementActionsHelper.isSilent()) {
             reportSilentAction(driverFactoryHelper, event, stepName, traceMessage, action, elementName,
@@ -961,7 +961,7 @@ final class ActionsSupport {
     private static Map<String, String> traceMetadata(DriverFactoryHelper driverFactoryHelper, String elementName,
                                                      ActionReportContext context, Status status) {
         Map<String, String> metadata = new LinkedHashMap<>();
-        metadata.put("allureStatus", status.name().toLowerCase());
+        metadata.put("allureStatus", status.name().toLowerCase(Locale.ROOT));
         if (elementName != null && !elementName.isBlank()) {
             metadata.put("elementName", elementName);
         }

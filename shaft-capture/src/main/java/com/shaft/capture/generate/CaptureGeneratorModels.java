@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
 final class CaptureGeneratorModels {
     static final Pattern JAVA_IDENTIFIER = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*");
     static final Pattern JAVA_PACKAGE = Pattern.compile(
-            "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*");
+            "[A-Za-z_$][A-Za-z0-9_$]*+(\\.[A-Za-z_$][A-Za-z0-9_$]*+)*+");
     static final ObjectMapper JSON = JsonMapper.builder()
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .build();

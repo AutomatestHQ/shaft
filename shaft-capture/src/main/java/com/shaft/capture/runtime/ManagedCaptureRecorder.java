@@ -255,7 +255,7 @@ class ManagedCaptureRecorder {
         return new CaptureStatus(
                 state,
                 sessionId,
-                request.browser().name().toLowerCase(),
+                request.browser().name().toLowerCase(Locale.ROOT),
                 currentUrl,
                 eventCount,
                 readiness.state(),
@@ -573,7 +573,7 @@ class ManagedCaptureRecorder {
                 .executionAddress("local")
                 .enableBiDi(true);
         SHAFT.Properties.web.set()
-                .targetBrowserName(request.browser().name().toLowerCase())
+                .targetBrowserName(request.browser().name().toLowerCase(Locale.ROOT))
                 .headlessExecution(request.headless())
                 .incognitoMode(false);
         if (!request.options().saveHarPath().isBlank()) {
@@ -1258,7 +1258,7 @@ class ManagedCaptureRecorder {
 
     private BrowserMetadata browserMetadata(WebDriver activeDriver) {
         Map<String, String> safeCapabilities = new LinkedHashMap<>();
-        String browserName = request.browser().name().toLowerCase();
+        String browserName = request.browser().name().toLowerCase(Locale.ROOT);
         String browserVersion = "";
         String platform = "";
         if (activeDriver instanceof HasCapabilities hasCapabilities) {

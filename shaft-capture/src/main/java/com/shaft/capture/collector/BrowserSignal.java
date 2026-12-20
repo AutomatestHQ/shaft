@@ -7,6 +7,7 @@ import com.shaft.capture.format.CaptureFormatException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 
@@ -33,7 +34,7 @@ public record BrowserSignal(
      * Creates an immutable signal.
      */
     public BrowserSignal {
-        kind = kind == null ? "" : kind.trim().toLowerCase();
+        kind = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
         timestamp = timestamp == null ? Instant.now() : timestamp;
         browsingContextId = browsingContextId == null ? "" : browsingContextId;
         page = copy(page);

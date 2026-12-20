@@ -42,6 +42,7 @@ import org.openqa.selenium.support.ui.Select;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -802,7 +803,7 @@ final class ActionsDispatchHelper {
         if (locator == null) {
             return false;
         }
-        var locatorString = JavaHelper.formatLocatorToString(locator).toLowerCase();
+        var locatorString = JavaHelper.formatLocatorToString(locator).toLowerCase(Locale.ROOT);
         return locatorString.contains("type='file'") || locatorString.contains("type=\"file\"");
     }
 

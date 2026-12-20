@@ -124,4 +124,15 @@ class AllureHistoryIngestorTest {
                 "l1", "Nightly", 10L, "passed", "", 5L, "HISTORY");
         assertEquals("", legacy.commitSha());
     }
+
+    @Test
+    void historyViewCanonicalConstructorForcesAllureResultsRootReplacedFalse() {
+        AllureHistoryModels.HistoryView view = new AllureHistoryModels.HistoryView(
+                "", true, null, null, null, null, true, false, 5, 0, null, null, null);
+        assertEquals("1.0", view.schemaVersion());
+        assertFalse(view.allureResultsRootReplaced());
+        assertEquals(List.of(), view.tests());
+        assertEquals(List.of(), view.retries());
+        assertEquals(List.of(), view.warnings());
+    }
 }

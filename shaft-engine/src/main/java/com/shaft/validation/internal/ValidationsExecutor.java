@@ -18,6 +18,7 @@ import org.openqa.selenium.WebDriver;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -280,7 +281,7 @@ public class ValidationsExecutor {
         if ("browserAttributeEquals".equals(validationMethod)
                 && browserAttribute != null
                 && List.of("pagesource", "windowsource", "source")
-                .contains(browserAttribute.toLowerCase())) {
+                .contains(browserAttribute.toLowerCase(Locale.ROOT))) {
             return "the browser page source payload matches the requested comparison.";
         }
         return reportMessageBuilder.toString();

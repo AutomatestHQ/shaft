@@ -12,6 +12,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.time.Duration;
 
 /** Download cache that publishes an artifact only after its approved SHA-256 matches. */
@@ -55,7 +56,7 @@ public final class VerifiedArtifactStore {
 
     private Path fetchInternal(SetupAction action, boolean offline, Duration timeout) throws IOException {
         requireUnlinkedAncestors(downloads);
-        String expected = action.checksum().substring("sha256:".length()).toLowerCase();
+        String expected = action.checksum().substring("sha256:".length()).toLowerCase(Locale.ROOT);
         String sourcePath = action.source().getPath();
         String sourceName = sourcePath.substring(sourcePath.lastIndexOf('/') + 1);
         if (sourceName.isBlank()) throw new IOException("Artifact source has no file name: " + action.source());

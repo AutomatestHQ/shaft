@@ -406,8 +406,8 @@ public class DriverFactoryHelper {
     private static DriverType getDriverTypeFromName(String driverName) {
         int values = DriverType.values().length;
         for (var i = 0; i < values; i++) {
-            var expectedName = driverName.trim().toLowerCase();
-            var supportedName = Arrays.asList(DriverType.values()).get(i).getValue().toLowerCase();
+            var expectedName = driverName.trim().toLowerCase(Locale.ROOT);
+            var supportedName = Arrays.asList(DriverType.values()).get(i).getValue().toLowerCase(Locale.ROOT);
 
             if (expectedName.contains(supportedName) || supportedName.contains(expectedName)) {
                 return Arrays.asList(DriverType.values()).get(i);
@@ -567,7 +567,7 @@ public class DriverFactoryHelper {
                     closeBrowserNetworkInterceptor();
                 }
                 //if dockerized wdm.quit the relevant one
-                if (Properties.platform.executionAddress().toLowerCase().contains("dockerized")) {
+                if (Properties.platform.executionAddress().toLowerCase(Locale.ROOT).contains("dockerized")) {
                     var pathToRecording = webDriverManager.get().getDockerRecordingPath(driver);
                     webDriverManager.get().quit(driver);
                     RecordManager.attachVideoRecording(pathToRecording);
@@ -1273,10 +1273,10 @@ public class DriverFactoryHelper {
                     : new Dimension(Properties.web.browserWindowWidth(), Properties.web.browserWindowHeight());
             driver.manage().window().setSize(targetSize);
         }
-        var targetBrowserName = Properties.web.targetBrowserName().toLowerCase();
+        var targetBrowserName = Properties.web.targetBrowserName().toLowerCase(Locale.ROOT);
         if (Properties.flags.autoMaximizeBrowserWindow()
-                && (targetBrowserName.contains(Browser.SAFARI.browserName().toLowerCase())
-                || targetBrowserName.contains(Browser.FIREFOX.browserName().toLowerCase()))) {
+                && (targetBrowserName.contains(Browser.SAFARI.browserName().toLowerCase(Locale.ROOT))
+                || targetBrowserName.contains(Browser.FIREFOX.browserName().toLowerCase(Locale.ROOT)))) {
             RuntimeGuiBridge.maximizeWindow(this);
         }
         loadInitialStorageState();

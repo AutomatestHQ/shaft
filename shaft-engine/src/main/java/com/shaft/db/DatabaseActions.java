@@ -11,6 +11,7 @@ import javax.sql.rowset.CachedRowSet;
 import javax.sql.rowset.RowSetProvider;
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -324,7 +325,7 @@ public class DatabaseActions {
 
     private static String reportActionResult(String actionName, String testData, String queryResult,
                                              Boolean passFailStatus, Exception... rootCauseException) {
-        actionName = actionName.substring(0, 1).toUpperCase() + actionName.substring(1);
+        actionName = actionName.substring(0, 1).toUpperCase(Locale.ROOT) + actionName.substring(1);
         String message;
         if (Boolean.TRUE.equals(passFailStatus)) {
             message = "Database action \"" + actionName + "\" completed.";

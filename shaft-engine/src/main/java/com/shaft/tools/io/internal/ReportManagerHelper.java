@@ -433,7 +433,7 @@ public class ReportManagerHelper {
     public static void logConfigurationMethodInformation(String className, String testMethodName, String configurationMethodType) {
         // In TestNG Reporter, this log entry is logged at the end of the previous test
         // (or null for the first test)
-        createImportantReportEntry("⚙ Starting " + JavaHelper.convertToSentenceCase(configurationMethodType).toLowerCase() + " configuration\n'"
+        createImportantReportEntry("⚙ Starting " + JavaHelper.convertToSentenceCase(configurationMethodType).toLowerCase(Locale.ROOT) + " configuration\n'"
                 + className + "." + testMethodName + "'");
     }
 
@@ -585,14 +585,14 @@ public class ReportManagerHelper {
     public static void logFinishedTestInformation(String className, String testMethodName, String testDescription, String testStatus, Throwable failureReason) {
         StringBuilder reportMessage = new StringBuilder();
 
-        String statusIndicator = switch (testStatus.toUpperCase()) {
+        String statusIndicator = switch (testStatus.toUpperCase(Locale.ROOT)) {
             case "PASSED" -> "✓";
             case "FAILED", "FAILED (RETRIED)" -> "✗";
             case "SKIPPED" -> "⊘";
             default -> "●";
         };
 
-        Level logLevel = switch (testStatus.toUpperCase()) {
+        Level logLevel = switch (testStatus.toUpperCase(Locale.ROOT)) {
             case "FAILED", "FAILED (RETRIED)" -> Level.ERROR;
             case "SKIPPED" -> Level.WARN;
             default -> Level.INFO;
@@ -895,7 +895,7 @@ public class ReportManagerHelper {
         StringBuilder sanitized = null;
         for (int i = 0; i < text.length(); i++) {
             char character = text.charAt(i);
-            boolean isUnsafeControlCharacter = character < 0x20 && character != '\t' && character != '\n' && character != '\r'
+            boolean isUnsafeControlCharacter = (character < 0x20 && character != '\t' && character != '\n' && character != '\r')
                     || character == 0x7F;
             if (isUnsafeControlCharacter) {
                 if (sanitized == null) {
@@ -1201,9 +1201,9 @@ public class ReportManagerHelper {
         createLogEntry("Attached report artifact '" + attachmentType + " - " + attachmentName + "'.", Level.DEBUG);
         if (debugMode
                 && !attachmentType.equalsIgnoreCase("Selenium WebDriver Logs")
-                && !attachmentType.toLowerCase().contains("screenshot")
-                && !attachmentType.toLowerCase().contains("recording") && !attachmentType.toLowerCase().contains("gif")
-                && !attachmentType.toLowerCase().contains("engine logs")) {
+                && !attachmentType.toLowerCase(Locale.ROOT).contains("screenshot")
+                && !attachmentType.toLowerCase(Locale.ROOT).contains("recording") && !attachmentType.toLowerCase(Locale.ROOT).contains("gif")
+                && !attachmentType.toLowerCase(Locale.ROOT).contains("engine logs")) {
             String timestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now());
 
             byte[] contentBytes = attachmentContent.toByteArray();
@@ -1341,7 +1341,7 @@ public class ReportManagerHelper {
     public static void attach(List<List<Object>> attachments) {
         if (attachments != null && !attachments.isEmpty()) {
             attachments.forEach(attachment -> {
-                if (attachment != null && !attachment.isEmpty() && attachment.get(2)!=null && attachment.get(2).getClass().toString().toLowerCase().contains("string")
+                if (attachment != null && !attachment.isEmpty() && attachment.get(2)!=null && attachment.get(2).getClass().toString().toLowerCase(Locale.ROOT).contains("string")
                         && !attachment.get(2).getClass().toString().contains("StringInputStream")) {
                     if (!attachment.get(2).toString().isEmpty()) {
                         attach(attachment.get(0).toString(), attachment.get(1).toString(),

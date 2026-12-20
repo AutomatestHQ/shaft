@@ -204,7 +204,7 @@ final class DriverFactoryHelperSupport {
     }
 
     static String formatLocalDriverStartLog(DriverType driverType) {
-        String targetPlatform = Properties.platform.targetPlatform().toLowerCase();
+        String targetPlatform = Properties.platform.targetPlatform().toLowerCase(Locale.ROOT);
         String initialLog = "Starting local WebDriver session: \"" + targetPlatform + " | "
                 + JavaHelper.convertToSentenceCase(driverType.getValue()) + "\"";
         if (Properties.web.headlessExecution()) {

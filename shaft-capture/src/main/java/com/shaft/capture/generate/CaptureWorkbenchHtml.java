@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.List;
 
 /**
@@ -192,7 +193,7 @@ final class CaptureWorkbenchHtml {
                   </script>
                 </body>
                 </html>
-                """.formatted(
+                """.replace("\n", "%n").formatted(
                 escape(report.sessionId()),
                 review.readinessScore(),
                 escape(report.status().name()),
@@ -206,7 +207,7 @@ final class CaptureWorkbenchHtml {
                 escape(sourcePath == null ? "" : sourcePath.toString()),
                 escape(String.join("\n", review.suggestions())),
                 rows,
-                javascriptString(sourcePath == null ? "" : sourcePath.toString()));
+                javascriptString(sourcePath == null ? "" : sourcePath.toString())).replace("\r\n", "\n");
     }
 
     private static String reviewSummary(CaptureGenerationReport report, CaptureReview review) {
@@ -232,7 +233,7 @@ final class CaptureWorkbenchHtml {
         if (!report.requiredUserInputs().isEmpty()) {
             summary.append(", setup");
         }
-        if (report.readinessWarnings().stream().anyMatch(warning -> warning.toLowerCase().contains("assertion"))) {
+        if (report.readinessWarnings().stream().anyMatch(warning -> warning.toLowerCase(Locale.ROOT).contains("assertion"))) {
             summary.append(", assertion suggestions");
         }
         if (!report.controlFlowSuggestions().isEmpty()) {
@@ -351,7 +352,7 @@ final class CaptureWorkbenchHtml {
                 capture generate --session <capture.json> --target-source "%s" --insert-after <method>
                 MCP capture_start codegenOptions: {"targetUrl":"https://example.com","loadStoragePath":"${shaft.storageStatePath}","saveStoragePath":"target/shaft-browser/storage-state.json","userDataDirectory":"target/shaft-browser/profile"}
                 MCP code blocks: use sourcePath %s from session %s
-                """.formatted(source, source, report.sessionId()).stripIndent();
+                """.replace("\n", "%n").formatted(source, source, report.sessionId()).replace("\r\n", "\n").stripIndent();
     }
 
     private static void appendList(StringBuilder target, String label, List<String> values) {

@@ -207,7 +207,7 @@ final class MobileEvidenceArchiveWriter {
             if (sources != 1) {
                 throw new IllegalArgumentException("Mobile evidence entries require one content source.");
             }
-            if (size < 0 || content != null && size != content.length) {
+            if (size < 0 || (content != null && size != content.length)) {
                 throw new IllegalArgumentException("Mobile evidence entry size must match its content.");
             }
             content = content == null ? null : Arrays.copyOf(content, content.length);
