@@ -69,6 +69,11 @@
 <li><a href="#clearAttachMode(org.openqa.selenium.WebDriver)" tabindex="0">clearAttachMode(WebDriver)</a></li>
 <li><a href="#withPersistentUserDataDir(java.nio.file.Path,java.lang.Runnable)" tabindex="0">withPersistentUserDataDir(Path, Runnable)</a></li>
 <li><a href="#currentPersistentUserDataDir()" tabindex="0">currentPersistentUserDataDir()</a></li>
+<li><a href="#withLiveCdp(com.shaft.driver.internal.DriverFactory.BrowserLiveAttachResolver.AttachMode,java.lang.String,java.lang.Runnable)" tabindex="0">withLiveCdp(BrowserLiveAttachResolver.AttachMode, String, Runnable)</a></li>
+<li><a href="#currentLiveCdpTarget()" tabindex="0">currentLiveCdpTarget()</a></li>
+<li><a href="#currentLiveCdpEndpoint()" tabindex="0">currentLiveCdpEndpoint()</a></li>
+<li><a href="#currentLiveDebuggerAddress()" tabindex="0">currentLiveDebuggerAddress()</a></li>
+<li><a href="#currentLiveAttachMode()" tabindex="0">currentLiveAttachMode()</a></li>
 </ol>
 </li>
 </ol>
@@ -111,6 +116,11 @@ lifecycle state for WebDriver sessions without probing <code>/json/version</code
 <div class="col-last odd-row-color">
 <div class="block">Parsed contents of a Chromium <code>DevToolsActivePort</code> file.</div>
 </div>
+<div class="col-first even-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="BrowserLiveAttachResolver.LiveCdpTarget.html" class="type-name-link" title="class in com.shaft.driver.internal.DriverFactory">BrowserLiveAttachResolver.LiveCdpTarget</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Thread-local live CDP attachment used while SHAFT connects to an operator-owned browser.</div>
+</div>
 </div>
 </section>
 </li>
@@ -151,6 +161,26 @@ lifecycle state for WebDriver sessions without probing <code>/json/version</code
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#clearAttachMode(org.openqa.selenium.WebDriver)" class="member-name-link">clearAttachMode</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Removes any tracked attachment mode entry for <code>driver</code>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="BrowserLiveAttachResolver.AttachMode.html" title="enum class in com.shaft.driver.internal.DriverFactory">BrowserLiveAttachResolver.AttachMode</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#currentLiveAttachMode()" class="member-name-link">currentLiveAttachMode</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the current live attach mode, or <a href="BrowserLiveAttachResolver.AttachMode.html#LAUNCH"><code>BrowserLiveAttachResolver.AttachMode.LAUNCH</code></a> when unset.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#currentLiveCdpEndpoint()" class="member-name-link">currentLiveCdpEndpoint</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the current live CDP endpoint, or <code>null</code> when unset.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="BrowserLiveAttachResolver.LiveCdpTarget.html" title="class in com.shaft.driver.internal.DriverFactory">BrowserLiveAttachResolver.LiveCdpTarget</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#currentLiveCdpTarget()" class="member-name-link">currentLiveCdpTarget</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the current thread live CDP target, or <code>null</code> when SHAFT owns the browser.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#currentLiveDebuggerAddress()" class="member-name-link">currentLiveDebuggerAddress</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the current Selenium <code>debuggerAddress</code>, or <code>null</code> when unset.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#currentPersistentUserDataDir()" class="member-name-link">currentPersistentUserDataDir</a>()</code></div>
@@ -215,9 +245,17 @@ without probing <code>/json/version</code>.</div>
 <code>https</code> schemes with a non-empty host.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#withPersistentUserDataDir(java.nio.file.Path,java.lang.Runnable)" class="member-name-link">withPersistentUserDataDir</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;userDataDir,
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#withLiveCdp(com.shaft.driver.internal.DriverFactory.BrowserLiveAttachResolver.AttachMode,java.lang.String,java.lang.Runnable)" class="member-name-link">withLiveCdp</a><wbr>(<a href="BrowserLiveAttachResolver.AttachMode.html" title="enum class in com.shaft.driver.internal.DriverFactory">BrowserLiveAttachResolver.AttachMode</a>&nbsp;mode,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;cdpEndpoint,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Runnable.html" title="class or interface in java.lang" class="external-link">Runnable</a>&nbsp;action)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Runs <code>action</code> with a thread-local live CDP endpoint so Playwright <code>connectOverCDP</code>
+and Selenium <code>debuggerAddress</code> attach without launching a new browser process.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#withPersistentUserDataDir(java.nio.file.Path,java.lang.Runnable)" class="member-name-link">withPersistentUserDataDir</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;userDataDir,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Runnable.html" title="class or interface in java.lang" class="external-link">Runnable</a>&nbsp;action)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Runs <code>action</code> with a thread-local Chromium <code>--user-data-dir</code> override so
 concurrent session launches never race on a JVM-global system property.</div>
 </div>
@@ -495,6 +533,54 @@ concurrent session launches never race on a JVM-global system property.</div>
 <dt>Returns:</dt>
 <dd>the override path or <code>null</code> when unset</dd>
 </dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="withLiveCdp(com.shaft.driver.internal.DriverFactory.BrowserLiveAttachResolver.AttachMode,java.lang.String,java.lang.Runnable)">
+<h3>withLiveCdp</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">withLiveCdp</span><wbr><span class="parameters">(<a href="BrowserLiveAttachResolver.AttachMode.html" title="enum class in com.shaft.driver.internal.DriverFactory">BrowserLiveAttachResolver.AttachMode</a>&nbsp;mode,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;cdpEndpoint,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Runnable.html" title="class or interface in java.lang" class="external-link">Runnable</a>&nbsp;action)</span></div>
+<div class="block">Runs <code>action</code> with a thread-local live CDP endpoint so Playwright <code>connectOverCDP</code>
+and Selenium <code>debuggerAddress</code> attach without launching a new browser process.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="currentLiveCdpTarget()">
+<h3>currentLiveCdpTarget</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="BrowserLiveAttachResolver.LiveCdpTarget.html" title="class in com.shaft.driver.internal.DriverFactory">BrowserLiveAttachResolver.LiveCdpTarget</a></span>&nbsp;<span class="element-name">currentLiveCdpTarget</span>()</div>
+<div class="block">Returns the current thread live CDP target, or <code>null</code> when SHAFT owns the browser.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="currentLiveCdpEndpoint()">
+<h3>currentLiveCdpEndpoint</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">currentLiveCdpEndpoint</span>()</div>
+<div class="block">Returns the current live CDP endpoint, or <code>null</code> when unset.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="currentLiveDebuggerAddress()">
+<h3>currentLiveDebuggerAddress</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">currentLiveDebuggerAddress</span>()</div>
+<div class="block">Returns the current Selenium <code>debuggerAddress</code>, or <code>null</code> when unset.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="currentLiveAttachMode()">
+<h3>currentLiveAttachMode</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="BrowserLiveAttachResolver.AttachMode.html" title="enum class in com.shaft.driver.internal.DriverFactory">BrowserLiveAttachResolver.AttachMode</a></span>&nbsp;<span class="element-name">currentLiveAttachMode</span>()</div>
+<div class="block">Returns the current live attach mode, or <a href="BrowserLiveAttachResolver.AttachMode.html#LAUNCH"><code>BrowserLiveAttachResolver.AttachMode.LAUNCH</code></a> when unset.</div>
 </div>
 </section>
 </li>

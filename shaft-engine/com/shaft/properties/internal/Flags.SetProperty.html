@@ -77,6 +77,8 @@
 <li><a href="#disableSslCertificateCheck(boolean)" tabindex="0">disableSslCertificateCheck(boolean)</a></li>
 <li><a href="#circuitBreakerMaxConsecutiveSameCause(int)" tabindex="0">circuitBreakerMaxConsecutiveSameCause(int)</a></li>
 <li><a href="#telemetryEnabled(boolean)" tabindex="0">telemetryEnabled(boolean)</a></li>
+<li><a href="#chaosHubAguiEnabled(boolean)" tabindex="0">chaosHubAguiEnabled(boolean)</a></li>
+<li><a href="#chaosHubAguiEndpoint(java.lang.String)" tabindex="0">chaosHubAguiEndpoint(String)</a></li>
 </ol>
 </li>
 </ol>
@@ -142,6 +144,16 @@ implements <a href="EngineProperties.SetProperty.html" title="interface in com.s
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#autoMaximizeBrowserWindow(boolean)" class="member-name-link">autoMaximizeBrowserWindow</a><wbr>(boolean&nbsp;value)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>autoMaximizeBrowserWindow</code> property at runtime.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Flags.SetProperty.html" title="class in com.shaft.properties.internal">Flags.SetProperty</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#chaosHubAguiEnabled(boolean)" class="member-name-link">chaosHubAguiEnabled</a><wbr>(boolean&nbsp;value)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Overrides the <code>chaoshub.agui.enabled</code> property at runtime.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Flags.SetProperty.html" title="class in com.shaft.properties.internal">Flags.SetProperty</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#chaosHubAguiEndpoint(java.lang.String)" class="member-name-link">chaosHubAguiEndpoint</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Overrides the <code>chaoshub.agui.endpoint</code> property at runtime.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Flags.SetProperty.html" title="class in com.shaft.properties.internal">Flags.SetProperty</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#circuitBreakerMaxConsecutiveSameCause(int)" class="member-name-link">circuitBreakerMaxConsecutiveSameCause</a><wbr>(int&nbsp;value)</code></div>
@@ -724,6 +736,36 @@ for SHAFT usage analytics.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>value</code> - the new value of <code>telemetry.enabled</code></dd>
+<dt>Returns:</dt>
+<dd>this <a href="Flags.SetProperty.html" title="class in com.shaft.properties.internal"><code>Flags.SetProperty</code></a> instance for chaining</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="chaosHubAguiEnabled(boolean)">
+<h3>chaosHubAguiEnabled</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="Flags.SetProperty.html" title="class in com.shaft.properties.internal">Flags.SetProperty</a></span>&nbsp;<span class="element-name">chaosHubAguiEnabled</span><wbr><span class="parameters">(boolean&nbsp;value)</span></div>
+<div class="block">Overrides the <code>chaoshub.agui.enabled</code> property at runtime.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>value</code> - the new value of <code>chaoshub.agui.enabled</code></dd>
+<dt>Returns:</dt>
+<dd>this <a href="Flags.SetProperty.html" title="class in com.shaft.properties.internal"><code>Flags.SetProperty</code></a> instance for chaining</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="chaosHubAguiEndpoint(java.lang.String)">
+<h3>chaosHubAguiEndpoint</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="Flags.SetProperty.html" title="class in com.shaft.properties.internal">Flags.SetProperty</a></span>&nbsp;<span class="element-name">chaosHubAguiEndpoint</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</span></div>
+<div class="block">Overrides the <code>chaoshub.agui.endpoint</code> property at runtime.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>value</code> - the new value of <code>chaoshub.agui.endpoint</code></dd>
 <dt>Returns:</dt>
 <dd>this <a href="Flags.SetProperty.html" title="class in com.shaft.properties.internal"><code>Flags.SetProperty</code></a> instance for chaining</dd>
 </dl>

@@ -65,6 +65,10 @@
 <li><a href="#clearAttachMode(org.openqa.selenium.WebDriver)" tabindex="0">clearAttachMode(WebDriver)</a></li>
 <li><a href="#withPersistentUserDataDir(java.nio.file.Path,java.lang.Runnable)" tabindex="0">withPersistentUserDataDir(Path, Runnable)</a></li>
 <li><a href="#currentPersistentUserDataDir()" tabindex="0">currentPersistentUserDataDir()</a></li>
+<li><a href="#withLiveCdp(com.shaft.driver.BrowserLiveAttachFacade.AttachMode,java.lang.String,java.lang.Runnable)" tabindex="0">withLiveCdp(BrowserLiveAttachFacade.AttachMode, String, Runnable)</a></li>
+<li><a href="#currentLiveCdpEndpoint()" tabindex="0">currentLiveCdpEndpoint()</a></li>
+<li><a href="#currentLiveDebuggerAddress()" tabindex="0">currentLiveDebuggerAddress()</a></li>
+<li><a href="#currentLiveAttachMode()" tabindex="0">currentLiveAttachMode()</a></li>
 </ol>
 </li>
 </ol>
@@ -143,47 +147,69 @@
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Clears recorded attachment metadata for <code>driver</code>.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#currentPersistentUserDataDir()" class="member-name-link">currentPersistentUserDataDir</a>()</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="BrowserLiveAttachFacade.AttachMode.html" title="enum class in com.shaft.driver">BrowserLiveAttachFacade.AttachMode</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#currentLiveAttachMode()" class="member-name-link">currentLiveAttachMode</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the current live attach mode, or <a href="BrowserLiveAttachFacade.AttachMode.html#LAUNCH"><code>BrowserLiveAttachFacade.AttachMode.LAUNCH</code></a> when unset.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#currentLiveCdpEndpoint()" class="member-name-link">currentLiveCdpEndpoint</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the current live CDP endpoint, or <code>null</code> when SHAFT owns the browser process.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#currentLiveDebuggerAddress()" class="member-name-link">currentLiveDebuggerAddress</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the current Selenium <code>debuggerAddress</code> (<code>host:port</code>), or <code>null</code>.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#currentPersistentUserDataDir()" class="member-name-link">currentPersistentUserDataDir</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns the current thread's persistent Chromium <code>--user-data-dir</code> override, if any.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Optional.html" title="class or interface in java.util" class="external-link">Optional</a><wbr>&lt;<a href="BrowserLiveAttachFacade.DevToolsActivePort.html" title="class in com.shaft.driver">BrowserLiveAttachFacade.DevToolsActivePort</a>&gt;</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#discoverDevToolsActivePort(java.lang.String)" class="member-name-link">discoverDevToolsActivePort</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userDataDir)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Optional.html" title="class or interface in java.util" class="external-link">Optional</a><wbr>&lt;<a href="BrowserLiveAttachFacade.DevToolsActivePort.html" title="class in com.shaft.driver">BrowserLiveAttachFacade.DevToolsActivePort</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#discoverDevToolsActivePort(java.lang.String)" class="member-name-link">discoverDevToolsActivePort</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userDataDir)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Discovers and parses <code>DevToolsActivePort</code> without probing <code>/json/version</code>.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="BrowserLiveAttachFacade.AttachMode.html" title="enum class in com.shaft.driver">BrowserLiveAttachFacade.AttachMode</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#getAttachMode(org.openqa.selenium.WebDriver)" class="member-name-link">getAttachMode</a><wbr>(@Nullable org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="BrowserLiveAttachFacade.AttachMode.html" title="enum class in com.shaft.driver">BrowserLiveAttachFacade.AttachMode</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#getAttachMode(org.openqa.selenium.WebDriver)" class="member-name-link">getAttachMode</a><wbr>(@Nullable org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns the recorded attachment mode for a <code>WebDriver</code> instance.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isLiveAttached(org.openqa.selenium.WebDriver)" class="member-name-link">isLiveAttached</a><wbr>(@Nullable org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isLiveAttached(org.openqa.selenium.WebDriver)" class="member-name-link">isLiveAttached</a><wbr>(@Nullable org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns <code>true</code> when <code>driver</code> is marked as live-attached (detach-only teardown).</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#markAttachMode(org.openqa.selenium.WebDriver,com.shaft.driver.BrowserLiveAttachFacade.AttachMode)" class="member-name-link">markAttachMode</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#markAttachMode(org.openqa.selenium.WebDriver,com.shaft.driver.BrowserLiveAttachFacade.AttachMode)" class="member-name-link">markAttachMode</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver,
  @Nullable <a href="BrowserLiveAttachFacade.AttachMode.html" title="enum class in com.shaft.driver">BrowserLiveAttachFacade.AttachMode</a>&nbsp;mode)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Marks the attachment mode for a live or owned <code>WebDriver</code> instance.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#resolvePersistentProfileDir(java.lang.String)" class="member-name-link">resolvePersistentProfileDir</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;profileName)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#resolvePersistentProfileDir(java.lang.String)" class="member-name-link">resolvePersistentProfileDir</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;profileName)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Resolves and creates an isolated <code>0700</code> persistent browser profile directory.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateAttachConsentTimeoutMs(int)" class="member-name-link">validateAttachConsentTimeoutMs</a><wbr>(int&nbsp;timeoutMs)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateAttachConsentTimeoutMs(int)" class="member-name-link">validateAttachConsentTimeoutMs</a><wbr>(int&nbsp;timeoutMs)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Validates an attach-consent timeout in milliseconds.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/net/URI.html" title="class or interface in java.net" class="external-link">URI</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateCdpEndpoint(java.lang.String,boolean)" class="member-name-link">validateCdpEndpoint</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;endpoint,
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/net/URI.html" title="class or interface in java.net" class="external-link">URI</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateCdpEndpoint(java.lang.String,boolean)" class="member-name-link">validateCdpEndpoint</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;endpoint,
  boolean&nbsp;allowNonLoopback)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Validates an explicit CDP endpoint URI, blocking non-loopback hosts unless opted in.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#withLiveCdp(com.shaft.driver.BrowserLiveAttachFacade.AttachMode,java.lang.String,java.lang.Runnable)" class="member-name-link">withLiveCdp</a><wbr>(<a href="BrowserLiveAttachFacade.AttachMode.html" title="enum class in com.shaft.driver">BrowserLiveAttachFacade.AttachMode</a>&nbsp;mode,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;cdpEndpoint,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Runnable.html" title="class or interface in java.lang" class="external-link">Runnable</a>&nbsp;action)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Runs <code>action</code> with a thread-local live CDP endpoint for Playwright/Selenium attach.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#withPersistentUserDataDir(java.nio.file.Path,java.lang.Runnable)" class="member-name-link">withPersistentUserDataDir</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;userDataDir,
@@ -333,6 +359,44 @@
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></span>&nbsp;<span class="element-name">currentPersistentUserDataDir</span>()</div>
 <div class="block">Returns the current thread's persistent Chromium <code>--user-data-dir</code> override, if any.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="withLiveCdp(com.shaft.driver.BrowserLiveAttachFacade.AttachMode,java.lang.String,java.lang.Runnable)">
+<h3>withLiveCdp</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">withLiveCdp</span><wbr><span class="parameters">(<a href="BrowserLiveAttachFacade.AttachMode.html" title="enum class in com.shaft.driver">BrowserLiveAttachFacade.AttachMode</a>&nbsp;mode,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;cdpEndpoint,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Runnable.html" title="class or interface in java.lang" class="external-link">Runnable</a>&nbsp;action)</span></div>
+<div class="block">Runs <code>action</code> with a thread-local live CDP endpoint for Playwright/Selenium attach.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="currentLiveCdpEndpoint()">
+<h3>currentLiveCdpEndpoint</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">currentLiveCdpEndpoint</span>()</div>
+<div class="block">Returns the current live CDP endpoint, or <code>null</code> when SHAFT owns the browser process.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="currentLiveDebuggerAddress()">
+<h3>currentLiveDebuggerAddress</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">currentLiveDebuggerAddress</span>()</div>
+<div class="block">Returns the current Selenium <code>debuggerAddress</code> (<code>host:port</code>), or <code>null</code>.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="currentLiveAttachMode()">
+<h3>currentLiveAttachMode</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="BrowserLiveAttachFacade.AttachMode.html" title="enum class in com.shaft.driver">BrowserLiveAttachFacade.AttachMode</a></span>&nbsp;<span class="element-name">currentLiveAttachMode</span>()</div>
+<div class="block">Returns the current live attach mode, or <a href="BrowserLiveAttachFacade.AttachMode.html#LAUNCH"><code>BrowserLiveAttachFacade.AttachMode.LAUNCH</code></a> when unset.</div>
 </div>
 </section>
 </li>

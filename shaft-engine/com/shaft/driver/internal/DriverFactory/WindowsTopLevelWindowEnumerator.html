@@ -58,6 +58,7 @@
 <li><a href="#classifyUipi(boolean)" tabindex="0">classifyUipi(boolean)</a></li>
 <li><a href="#formatHwndHex(long)" tabindex="0">formatHwndHex(long)</a></li>
 <li><a href="#normalizeHwndHex(java.lang.String)" tabindex="0">normalizeHwndHex(String)</a></li>
+<li><a href="#inspectProcessName(int)" tabindex="0">inspectProcessName(int)</a></li>
 <li><a href="#enumerateTopLevelWindows()" tabindex="0">enumerateTopLevelWindows()</a></li>
 </ol>
 </li>
@@ -143,8 +144,13 @@
 <div class="block">Formats a non-zero positive native HWND handle as an uppercase <code>0x...</code> hexadecimal string.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#normalizeHwndHex(java.lang.String)" class="member-name-link">normalizeHwndHex</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appTopLevelWindow)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#inspectProcessName(int)" class="member-name-link">inspectProcessName</a><wbr>(int&nbsp;pid)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Inspects a Windows process by PID.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#normalizeHwndHex(java.lang.String)" class="member-name-link">normalizeHwndHex</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appTopLevelWindow)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Validates and normalizes an <code>appTopLevelWindow</code> hexadecimal handle string.</div>
 </div>
 </div>
@@ -234,6 +240,22 @@
 <dd>normalized uppercase <code>0x...</code> handle string</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IllegalArgumentException.html" title="class or interface in java.lang" class="external-link">IllegalArgumentException</a></code> - if the string is blank, malformed, zero, or has its sign bit set</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="inspectProcessName(int)">
+<h3>inspectProcessName</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">inspectProcessName</span><wbr><span class="parameters">(int&nbsp;pid)</span></div>
+<div class="block">Inspects a Windows process by PID. Returns an empty name on non-Windows hosts, when
+<code>pid</code> is zero, or when native query fails.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>pid</code> - process identifier; <code>0</code> is treated as unknown</dd>
+<dt>Returns:</dt>
+<dd>process executable base name, or <code>""</code> when unavailable</dd>
 </dl>
 </div>
 </section>

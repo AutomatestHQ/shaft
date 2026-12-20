@@ -77,6 +77,8 @@
 <li><a href="#iosObserveBlankHittableTapEffect()" tabindex="0">iosObserveBlankHittableTapEffect()</a></li>
 <li><a href="#disableSslCertificateCheck()" tabindex="0">disableSslCertificateCheck()</a></li>
 <li><a href="#telemetryEnabled()" tabindex="0">telemetryEnabled()</a></li>
+<li><a href="#chaosHubAguiEnabled()" tabindex="0">chaosHubAguiEnabled()</a></li>
+<li><a href="#chaosHubAguiEndpoint()" tabindex="0">chaosHubAguiEndpoint()</a></li>
 <li><a href="#set()" tabindex="0">set()</a></li>
 <li><a href="#setForCurrentThread()" tabindex="0">setForCurrentThread()</a></li>
 </ol>
@@ -161,6 +163,16 @@ Controls options such as automatic scrolling, click method selection, and W3C co
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#autoMaximizeBrowserWindow()" class="member-name-link">autoMaximizeBrowserWindow</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Automatically maximize browser window on launch.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#chaosHubAguiEnabled()" class="member-name-link">chaosHubAguiEnabled</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Opt-in ChaosHub AG-UI 1.0 telemetry emitter.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#chaosHubAguiEndpoint()" class="member-name-link">chaosHubAguiEndpoint</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">ChaosHub AG-UI sink URL used only when <code>chaoshub.agui.enabled=true</code>.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#circuitBreakerMaxConsecutiveSameCause()" class="member-name-link">circuitBreakerMaxConsecutiveSameCause</a>()</code></div>
@@ -795,6 +807,41 @@ when the page is unchanged (#7706). Default off until false-positive rate is mea
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>the configured value of <code>telemetry.enabled</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="chaosHubAguiEnabled()">
+<h3>chaosHubAguiEnabled</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("chaoshub.agui.enabled")
+@DefaultValue("false")
+</span><span class="return-type">boolean</span>&nbsp;<span class="element-name">chaosHubAguiEnabled</span>()</div>
+<div class="block">Opt-in ChaosHub AG-UI 1.0 telemetry emitter. When false, SHAFT allocates no AG-UI threads,
+buffers, or sockets.
+
+<p>Default: <code>false</code>. Possible values: true, false.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the configured value of <code>chaoshub.agui.enabled</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="chaosHubAguiEndpoint()">
+<h3>chaosHubAguiEndpoint</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("chaoshub.agui.endpoint")
+@DefaultValue("")
+</span><span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">chaosHubAguiEndpoint</span>()</div>
+<div class="block">ChaosHub AG-UI sink URL used only when <code>chaoshub.agui.enabled=true</code>.
+
+<p>Default: . Possible values: HTTP(S) URL.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the configured value of <code>chaoshub.agui.endpoint</code></dd>
 </dl>
 </div>
 </section>
