@@ -138,7 +138,7 @@ public final class CaptureCli {
         files.writeStatus(new CaptureStatus(
                 CaptureStatus.State.STARTING,
                 "",
-                browser.name().toLowerCase(),
+                browser.name().toLowerCase(Locale.ROOT),
                 safeUrl,
                 0,
                 List.of(),

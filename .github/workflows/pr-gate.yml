@@ -450,6 +450,8 @@ jobs:
               - '.github/errorprone-baseline.json'
               - 'scripts/ci/workflow_security_gate.py'
               - 'tests/scripts/test_workflow_security_gate.py'
+              - 'scripts/ci/check_scheduled_workflows.py'
+              - 'tests/scripts/test_check_scheduled_workflows.py'
               - '.github/zizmor-baseline.json'
               - 'scripts/ci/codecov_status_gate.py'
               - 'tests/scripts/test_codecov_status_gate.py'
@@ -1292,6 +1294,7 @@ jobs:
           tests.scripts.test_archify_ratchet
           tests.scripts.test_spotbugs_trend
           tests.scripts.test_workflow_security_gate
+          tests.scripts.test_check_scheduled_workflows
           tests.scripts.test_pr_gate_time_to_merge
           tests.scripts.test_merge_group_same_tree
           tests.scripts.test_pr_time_to_merge_report

@@ -46,38 +46,54 @@ final class ManagedLocalAiHardware {
     }
 
     static Selection select(ManagedLocalAiManifest manifest, Profile profile, String requestedModelId) {
-        if (requestedModelId != null && manifest.models().stream()
-                .noneMatch(model -> model.id().equals(requestedModelId))) {
-            throw new IllegalArgumentException("Unknown managed local AI model: " + requestedModelId);
-        }
+        validateRequestedModel(manifest, requestedModelId);
         Map<String, ModelEvaluation> evaluations = new LinkedHashMap<>();
         ManagedLocalAiManifest.ModelManifest selected = null;
         for (ManagedLocalAiManifest.ModelManifest model : manifest.models()) {
-            List<String> reasons = new ArrayList<>();
-            boolean requested = requestedModelId != null && requestedModelId.equals(model.id());
-            if (!profile.runtimeCompatible()) {
-                reasons.add("UNSUPPORTED_RUNTIME");
-            }
-            if (profile.effectiveMemoryBytes() < gibibytes(model.minimumRamGb())) {
-                reasons.add("INSUFFICIENT_MEMORY");
-            }
-            if (profile.cpuCount() < model.minimumCpuCount()) {
-                reasons.add("INSUFFICIENT_CPU");
-            }
-            long requiredDisk = requiredDiskBytes(manifest, profile, model);
-            if (profile.freeDiskBytes() < requiredDisk) {
-                reasons.add("INSUFFICIENT_DISK");
-            }
-            if (requestedModelId == null && (!model.automatic() || !model.firstPartyQuantization())) {
-                reasons.add("MANUAL_ONLY");
-            }
-            boolean eligible = reasons.isEmpty();
-            evaluations.put(model.id(), new ModelEvaluation(eligible, List.copyOf(reasons), requiredDisk));
-            if (eligible && (requested || (requestedModelId == null && better(model, selected)))) {
+            ModelEvaluation evaluation = evaluateModel(manifest, profile, model, requestedModelId);
+            evaluations.put(model.id(), evaluation);
+            if (isCandidateBetter(model, selected, evaluation.eligible(), requestedModelId)) {
                 selected = model;
             }
         }
         return new Selection(selected == null ? null : selected.id(), Map.copyOf(evaluations));
+    }
+
+    private static void validateRequestedModel(ManagedLocalAiManifest manifest, String requestedModelId) {
+        if (requestedModelId != null && manifest.models().stream()
+                .noneMatch(model -> model.id().equals(requestedModelId))) {
+            throw new IllegalArgumentException("Unknown managed local AI model: " + requestedModelId);
+        }
+    }
+
+    private static ModelEvaluation evaluateModel(ManagedLocalAiManifest manifest, Profile profile,
+                                                 ManagedLocalAiManifest.ModelManifest model,
+                                                 String requestedModelId) {
+        List<String> reasons = new ArrayList<>();
+        if (!profile.runtimeCompatible()) {
+            reasons.add("UNSUPPORTED_RUNTIME");
+        }
+        if (profile.effectiveMemoryBytes() < gibibytes(model.minimumRamGb())) {
+            reasons.add("INSUFFICIENT_MEMORY");
+        }
+        if (profile.cpuCount() < model.minimumCpuCount()) {
+            reasons.add("INSUFFICIENT_CPU");
+        }
+        long requiredDisk = requiredDiskBytes(manifest, profile, model);
+        if (profile.freeDiskBytes() < requiredDisk) {
+            reasons.add("INSUFFICIENT_DISK");
+        }
+        if (requestedModelId == null && (!model.automatic() || !model.firstPartyQuantization())) {
+            reasons.add("MANUAL_ONLY");
+        }
+        return new ModelEvaluation(reasons.isEmpty(), List.copyOf(reasons), requiredDisk);
+    }
+
+    private static boolean isCandidateBetter(ManagedLocalAiManifest.ModelManifest model,
+                                             ManagedLocalAiManifest.ModelManifest selected,
+                                             boolean eligible, String requestedModelId) {
+        boolean requested = requestedModelId != null && requestedModelId.equals(model.id());
+        return eligible && (requested || (requestedModelId == null && better(model, selected)));
     }
 
     static long requiredDiskBytes(ManagedLocalAiManifest manifest, Profile profile,

@@ -9,7 +9,9 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * Cucumber step definitions for element-level interactions.
@@ -36,60 +38,56 @@ public class ElementSteps {
      * @param locatorValue locator expression/value
      * @return resolved {@link By}
      */
+    private static final Map<String, Function<String, By>> LOCATOR_BUILDERS = Map.ofEntries(
+            Map.entry("id", By::id),
+            Map.entry("tagname", By::tagName),
+            Map.entry("tag_name", By::tagName),
+            Map.entry("tag name", By::tagName),
+            Map.entry("classname", By::className),
+            Map.entry("class_name", By::className),
+            Map.entry("class name", By::className),
+            Map.entry("name", By::name),
+            Map.entry("linktext", By::linkText),
+            Map.entry("link_text", By::linkText),
+            Map.entry("link text", By::linkText),
+            Map.entry("partiallinktext", By::partialLinkText),
+            Map.entry("partial_link_text", By::partialLinkText),
+            Map.entry("partial link text", By::partialLinkText),
+            Map.entry("cssselector", By::cssSelector),
+            Map.entry("css", By::cssSelector),
+            Map.entry("selector", By::cssSelector),
+            Map.entry("css_selector", By::cssSelector),
+            Map.entry("css selector", By::cssSelector),
+            Map.entry("accessibilityid", AppiumBy::accessibilityId),
+            Map.entry("accessibility_id", AppiumBy::accessibilityId),
+            Map.entry("accessibility id", AppiumBy::accessibilityId),
+            Map.entry("androiduiautomator", AppiumBy::androidUIAutomator),
+            Map.entry("android_uiautomator", AppiumBy::androidUIAutomator),
+            Map.entry("android uiautomator", AppiumBy::androidUIAutomator),
+            Map.entry("iospredicatestring", AppiumBy::iOSNsPredicateString),
+            Map.entry("ios_predicate_string", AppiumBy::iOSNsPredicateString),
+            Map.entry("ios predicate string", AppiumBy::iOSNsPredicateString),
+            Map.entry("iosclasschain", AppiumBy::iOSClassChain),
+            Map.entry("ios_class_chain", AppiumBy::iOSClassChain),
+            Map.entry("ios class chain", AppiumBy::iOSClassChain),
+            Map.entry("flutterkey", AppiumBy::flutterKey),
+            Map.entry("flutter_key", AppiumBy::flutterKey),
+            Map.entry("flutter key", AppiumBy::flutterKey),
+            Map.entry("fluttertext", AppiumBy::flutterText),
+            Map.entry("flutter_text", AppiumBy::flutterText),
+            Map.entry("flutter text", AppiumBy::flutterText),
+            Map.entry("fluttertextcontaining", AppiumBy::flutterTextContaining),
+            Map.entry("flutter_text_containing", AppiumBy::flutterTextContaining),
+            Map.entry("flutter text containing", AppiumBy::flutterTextContaining),
+            Map.entry("fluttertype", AppiumBy::flutterType),
+            Map.entry("flutter_type", AppiumBy::flutterType),
+            Map.entry("flutter type", AppiumBy::flutterType),
+            Map.entry("fluttersemanticslabel", AppiumBy::flutterSemanticsLabel),
+            Map.entry("flutter_semantics_label", AppiumBy::flutterSemanticsLabel),
+            Map.entry("flutter semantics label", AppiumBy::flutterSemanticsLabel));
+
     protected static By getLocatorFromTypeAndValue(String locatorType, String locatorValue) {
-        switch (locatorType.toLowerCase(Locale.ROOT)) {
-            case "id" -> {
-                return By.id(locatorValue);
-            }
-            case "tagname", "tag_name", "tag name" -> {
-                return By.tagName(locatorValue);
-            }
-            case "classname", "class_name", "class name" -> {
-                return By.className(locatorValue);
-            }
-            case "name" -> {
-                return By.name(locatorValue);
-            }
-            case "linktext", "link_text", "link text" -> {
-                return By.linkText(locatorValue);
-            }
-            case "partiallinktext", "partial_link_text", "partial link text" -> {
-                return By.partialLinkText(locatorValue);
-            }
-            case "cssselector", "css", "selector", "css_selector", "css selector" -> {
-                return By.cssSelector(locatorValue);
-            }
-            case "accessibilityid", "accessibility_id", "accessibility id" -> {
-                return AppiumBy.accessibilityId(locatorValue);
-            }
-            case "androiduiautomator", "android_uiautomator", "android uiautomator" -> {
-                return AppiumBy.androidUIAutomator(locatorValue);
-            }
-            case "iospredicatestring", "ios_predicate_string", "ios predicate string" -> {
-                return AppiumBy.iOSNsPredicateString(locatorValue);
-            }
-            case "iosclasschain", "ios_class_chain", "ios class chain" -> {
-                return AppiumBy.iOSClassChain(locatorValue);
-            }
-            case "flutterkey", "flutter_key", "flutter key" -> {
-                return AppiumBy.flutterKey(locatorValue);
-            }
-            case "fluttertext", "flutter_text", "flutter text" -> {
-                return AppiumBy.flutterText(locatorValue);
-            }
-            case "fluttertextcontaining", "flutter_text_containing", "flutter text containing" -> {
-                return AppiumBy.flutterTextContaining(locatorValue);
-            }
-            case "fluttertype", "flutter_type", "flutter type" -> {
-                return AppiumBy.flutterType(locatorValue);
-            }
-            case "fluttersemanticslabel", "flutter_semantics_label", "flutter semantics label" -> {
-                return AppiumBy.flutterSemanticsLabel(locatorValue);
-            }
-            default -> {
-                return By.xpath(locatorValue);
-            }
-        }
+        return LOCATOR_BUILDERS.getOrDefault(locatorType.toLowerCase(Locale.ROOT), By::xpath).apply(locatorValue);
     }
 
     /**

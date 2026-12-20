@@ -51,6 +51,7 @@ final class MobileApiCaptureController {
     private final AtomicLong transactionCount = new AtomicLong();
     private final Supplier<CaptureCertificateAuthority> certificateAuthorityFactory;
 
+    private volatile SessionSnapshot sessionSnapshot;
     private CaptureCertificateAuthority certificateAuthority;
     private ApiCaptureProxyServer proxy;
     private CaptureSessionStore store;
@@ -106,11 +107,13 @@ final class MobileApiCaptureController {
                     null,
                     new BrowserMetadata("mobile", "", platform, deviceLabel, Map.of()),
                     List.of(), List.of(), List.of(), null, Map.of()));
+            sessionSnapshot = new SessionSnapshot(sessionId, bodiesDirectory, store);
 
             proxy = new ApiCaptureProxyServer(certificateAuthority, 0, this::acceptTransaction, warnings::add);
             warnings.addAll(MobilePairingGuidance.forPlatform(platform, proxy.port()));
             active = true;
         } catch (RuntimeException | java.io.IOException failure) {
+            sessionSnapshot = null;
             active = false;
             warnings.add("Mobile API capture could not start: " + safeMessage(failure));
         }
@@ -188,6 +191,7 @@ final class MobileApiCaptureController {
             if (proxy != null) {
                 proxy.stop();
             }
+            sessionSnapshot = null;
             if (store != null) {
                 if (discard) {
                     store.markIncomplete(Instant.now());
@@ -218,13 +222,12 @@ final class MobileApiCaptureController {
     private record SessionSnapshot(String sessionId, Path bodiesDirectory, CaptureSessionStore store) {
     }
 
-    private synchronized SessionSnapshot snapshot() {
-        return new SessionSnapshot(sessionId, bodiesDirectory, store);
-    }
-
     void acceptTransaction(ProxyTransaction transaction) {
+        SessionSnapshot snapshot = sessionSnapshot;
+        if (snapshot == null) {
+            return;
+        }
         try {
-            SessionSnapshot snapshot = snapshot();
             Map<String, String> requestHeaders = secretHeaderReplacer.replaceSecrets(
                     transaction.requestHeaders(), snapshot.sessionId());
             Map<String, String> responseHeaders = secretHeaderReplacer.replaceSecrets(

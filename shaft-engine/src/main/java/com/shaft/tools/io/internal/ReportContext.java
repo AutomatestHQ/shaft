@@ -234,32 +234,33 @@ public final class ReportContext {
             long sizeBytes) {
     }
 
+    private record PurposeRule(String purpose, List<String> terms) {
+        boolean matches(String text) {
+            for (String term : terms) {
+                if (text.contains(term)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private static final List<PurposeRule> PURPOSE_RULES = List.of(
+            new PurposeRule("screenshot", List.of("screenshot", "image/png", "image/jpeg")),
+            new PurposeRule("video", List.of("video", "recording", "image/gif", "video/")),
+            new PurposeRule("page-snapshot", List.of("page snapshot", ".mhtml")),
+            new PurposeRule("trace-or-bundle", List.of("trace", "diagnostics", ".zip")),
+            new PurposeRule("api", List.of("response", "request", "api ")),
+            new PurposeRule("accessibility", List.of("accessibility")),
+            new PurposeRule("performance", List.of("performance")),
+            new PurposeRule("log", List.of("log")));
+
     private static String inferAttachmentPurpose(String description, String contentType, String fileExtension) {
         String text = (value(description) + " " + value(contentType) + " " + value(fileExtension)).toLowerCase(Locale.ROOT);
-        if (text.contains("screenshot") || text.contains("image/png") || text.contains("image/jpeg")) {
-            return "screenshot";
-        }
-        if (text.contains("video") || text.contains("recording") || text.contains("image/gif")
-                || text.contains("video/")) {
-            return "video";
-        }
-        if (text.contains("page snapshot") || text.contains(".mhtml")) {
-            return "page-snapshot";
-        }
-        if (text.contains("trace") || text.contains("diagnostics") || text.contains(".zip")) {
-            return "trace-or-bundle";
-        }
-        if (text.contains("response") || text.contains("request") || text.contains("api ")) {
-            return "api";
-        }
-        if (text.contains("accessibility")) {
-            return "accessibility";
-        }
-        if (text.contains("performance")) {
-            return "performance";
-        }
-        if (text.contains("log")) {
-            return "log";
+        for (PurposeRule rule : PURPOSE_RULES) {
+            if (rule.matches(text)) {
+                return rule.purpose();
+            }
         }
         return "general";
     }

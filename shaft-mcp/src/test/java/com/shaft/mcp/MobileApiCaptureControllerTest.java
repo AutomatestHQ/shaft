@@ -194,6 +194,17 @@ class MobileApiCaptureControllerTest {
         assertEquals(CaptureReadiness.State.BLOCKED, stopped.readiness());
     }
 
+    @Test
+    void acceptTransactionBeforeStartIsSafeNoOp() {
+        MobileApiCaptureController controller = new MobileApiCaptureController(
+                () -> new CaptureCertificateAuthority(tempDir.resolve("capture-ca")));
+        controller.acceptTransaction(new ProxyTransaction(
+                "GET", "https://api.example.test/pre-start", Map.of(), new byte[0],
+                200, Map.of(), new byte[0]));
+        assertEquals(0, controller.status().transactionCount());
+        assertTrue(controller.status().warnings().isEmpty());
+    }
+
     private static String sessionFileText(Path path) {
         try {
             return java.nio.file.Files.readString(path);

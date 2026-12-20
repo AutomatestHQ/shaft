@@ -50,6 +50,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchema;
@@ -518,27 +519,7 @@ public class ValidationsHelper {
 
         try {
             new SynchronizationManager(driver).fluentWait(false).until(f -> {
-                actual.set(switch (attribute.toLowerCase(Locale.ROOT)) {
-                    case "currenturl", "pageurl", "windowurl", "url" ->
-                            new BrowserActions(driver, true).getCurrentURL();
-                    case "pagesource", "windowsource", "source" -> new BrowserActions(driver, true).getPageSource();
-                    case "title", "windowtitle", "pagetitle" ->
-                            new BrowserActions(driver, true).getCurrentWindowTitle();
-                    case "alerttext", "alert", "dialogtext" -> new BrowserActions(driver, true).getAlertText();
-                    case "text", "pagetext", "windowtext" -> getPageText(driver);
-                    case "textdirection", "pagedirection", "windowdirection" -> getPageTextDirection(driver);
-                    case "textalignment", "pagealignment", "windowalignment" -> getPageTextAlignmentDirection(driver);
-                    case "textorientation", "pageorientation", "windoworientation" -> getPageTextOrientationDirection(driver);
-                    case "textdisplaystyle", "pagedisplaystyle", "windowdisplaystyle" -> getPageTextDisplayStyleDirection(driver);
-                    case "windowhandle", "pagehandle", "pagehndle", "handle" ->
-                            new BrowserActions(driver, true).getWindowHandle();
-                    case "windowposition", "pageposition", "position" ->
-                            new BrowserActions(driver, true).getWindowPosition();
-                    case "windowsize", "pagesize", "size" -> new BrowserActions(driver, true).getWindowSize();
-                    case "browsingcontextcount", "windowcount", "pagecount" ->
-                            String.valueOf(driver.getWindowHandles().size());
-                    default -> "";
-                });
+                actual.set(readBrowserAttribute(driver, attribute));
                 validationState.set(performValidation(expected, actual.get(), comparisonType, validationType));
                 return validationState.get();
             });
@@ -554,6 +535,56 @@ public class ValidationsHelper {
         parameters.putAll(setCommonParameters(reportedExpected, reportedActual, comparisonTypeStr));
         updateAllureParameters(parameters);
         reportValidationState(validationState.get(), reportedExpected, reportedActual, driver, null, null);
+    }
+
+    private static final Map<String, BiFunction<ValidationsHelper, WebDriver, String>> BROWSER_ATTRIBUTE_READERS =
+            Map.ofEntries(
+                    Map.entry("currenturl", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
+                    Map.entry("pageurl", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
+                    Map.entry("windowurl", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
+                    Map.entry("url", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
+                    Map.entry("pagesource", (h, d) -> new BrowserActions(d, true).getPageSource()),
+                    Map.entry("windowsource", (h, d) -> new BrowserActions(d, true).getPageSource()),
+                    Map.entry("source", (h, d) -> new BrowserActions(d, true).getPageSource()),
+                    Map.entry("title", (h, d) -> new BrowserActions(d, true).getCurrentWindowTitle()),
+                    Map.entry("windowtitle", (h, d) -> new BrowserActions(d, true).getCurrentWindowTitle()),
+                    Map.entry("pagetitle", (h, d) -> new BrowserActions(d, true).getCurrentWindowTitle()),
+                    Map.entry("alerttext", (h, d) -> new BrowserActions(d, true).getAlertText()),
+                    Map.entry("alert", (h, d) -> new BrowserActions(d, true).getAlertText()),
+                    Map.entry("dialogtext", (h, d) -> new BrowserActions(d, true).getAlertText()),
+                    Map.entry("text", ValidationsHelper::getPageText),
+                    Map.entry("pagetext", ValidationsHelper::getPageText),
+                    Map.entry("windowtext", ValidationsHelper::getPageText),
+                    Map.entry("textdirection", ValidationsHelper::getPageTextDirection),
+                    Map.entry("pagedirection", ValidationsHelper::getPageTextDirection),
+                    Map.entry("windowdirection", ValidationsHelper::getPageTextDirection),
+                    Map.entry("textalignment", ValidationsHelper::getPageTextAlignmentDirection),
+                    Map.entry("pagealignment", ValidationsHelper::getPageTextAlignmentDirection),
+                    Map.entry("windowalignment", ValidationsHelper::getPageTextAlignmentDirection),
+                    Map.entry("textorientation", ValidationsHelper::getPageTextOrientationDirection),
+                    Map.entry("pageorientation", ValidationsHelper::getPageTextOrientationDirection),
+                    Map.entry("windoworientation", ValidationsHelper::getPageTextOrientationDirection),
+                    Map.entry("textdisplaystyle", ValidationsHelper::getPageTextDisplayStyleDirection),
+                    Map.entry("pagedisplaystyle", ValidationsHelper::getPageTextDisplayStyleDirection),
+                    Map.entry("windowdisplaystyle", ValidationsHelper::getPageTextDisplayStyleDirection),
+                    Map.entry("windowhandle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
+                    Map.entry("pagehandle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
+                    Map.entry("pagehndle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
+                    Map.entry("handle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
+                    Map.entry("windowposition", (h, d) -> new BrowserActions(d, true).getWindowPosition()),
+                    Map.entry("pageposition", (h, d) -> new BrowserActions(d, true).getWindowPosition()),
+                    Map.entry("position", (h, d) -> new BrowserActions(d, true).getWindowPosition()),
+                    Map.entry("windowsize", (h, d) -> new BrowserActions(d, true).getWindowSize()),
+                    Map.entry("pagesize", (h, d) -> new BrowserActions(d, true).getWindowSize()),
+                    Map.entry("size", (h, d) -> new BrowserActions(d, true).getWindowSize()),
+                    Map.entry("browsingcontextcount", (h, d) -> String.valueOf(d.getWindowHandles().size())),
+                    Map.entry("windowcount", (h, d) -> String.valueOf(d.getWindowHandles().size())),
+                    Map.entry("pagecount", (h, d) -> String.valueOf(d.getWindowHandles().size())));
+
+    private String readBrowserAttribute(WebDriver driver, String attribute) {
+        BiFunction<ValidationsHelper, WebDriver, String> reader =
+                BROWSER_ATTRIBUTE_READERS.get(attribute.toLowerCase(Locale.ROOT));
+        return reader == null ? "" : reader.apply(this, driver);
     }
 
     private Object reportedBrowserValue(String attribute, Object value) {

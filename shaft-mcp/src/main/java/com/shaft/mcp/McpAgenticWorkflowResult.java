@@ -56,16 +56,12 @@ public record McpAgenticWorkflowResult(
         this.humanVisibleDiff = valueOrEmpty(humanVisibleDiff);
         this.recommendedTargetPath = valueOrEmpty(recommendedTargetPath);
         this.requiresHumanReview = true;
-        this.provenanceEntries = copyOrEmpty(provenanceEntries);
-        this.warnings = copyOrEmpty(warnings);
+        this.provenanceEntries = provenanceEntries == null ? List.of() : List.copyOf(provenanceEntries);
+        this.warnings = warnings == null ? List.of() : List.copyOf(warnings);
     }
 
     private static String valueOrEmpty(String value) {
         return value == null ? "" : value;
-    }
-
-    private static List<String> copyOrEmpty(List<String> values) {
-        return values == null ? List.of() : List.copyOf(values);
     }
 
     /**
