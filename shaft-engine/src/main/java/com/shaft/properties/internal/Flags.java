@@ -358,6 +358,29 @@ public interface Flags extends EngineProperties<Flags> {
     boolean telemetryEnabled();
 
     /**
+     * Opt-in ChaosHub AG-UI 1.0 telemetry emitter. When false, SHAFT allocates no AG-UI threads,
+     * buffers, or sockets.
+     *
+     * <p>Default: {@code false}. Possible values: true, false.
+     *
+     * @return the configured value of {@code chaoshub.agui.enabled}
+     */
+    @Key("chaoshub.agui.enabled")
+    @DefaultValue("false")
+    boolean chaosHubAguiEnabled();
+
+    /**
+     * ChaosHub AG-UI sink URL used only when {@code chaoshub.agui.enabled=true}.
+     *
+     * <p>Default: {@code }. Possible values: HTTP(S) URL.
+     *
+     * @return the configured value of {@code chaoshub.agui.endpoint}
+     */
+    @Key("chaoshub.agui.endpoint")
+    @DefaultValue("")
+    String chaosHubAguiEndpoint();
+
+    /**
      * Starts a fluent, engine-global override of these flags. The new values are visible to every
      * thread. Use {@link #setForCurrentThread()} in tests that run in parallel.
      *
@@ -730,6 +753,28 @@ public interface Flags extends EngineProperties<Flags> {
          */
         public SetProperty telemetryEnabled(boolean value) {
             setProperty("telemetry.enabled", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides the {@code chaoshub.agui.enabled} property at runtime.
+         *
+         * @param value the new value of {@code chaoshub.agui.enabled}
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty chaosHubAguiEnabled(boolean value) {
+            setProperty("chaoshub.agui.enabled", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides the {@code chaoshub.agui.endpoint} property at runtime.
+         *
+         * @param value the new value of {@code chaoshub.agui.endpoint}
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty chaosHubAguiEndpoint(String value) {
+            setProperty("chaoshub.agui.endpoint", value == null ? "" : value);
             return this;
         }
 

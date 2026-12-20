@@ -152,11 +152,38 @@ final class MobilePreflight {
         String effectiveUdid = resolveEffectiveAndroidUdid(trimmedUdid, avdName, deviceName, devices.get(), runner);
         if (!connectedDevice(devices.get(), effectiveUdid)) {
             throw fail("Appium /status is ready but no Android device is connected"
-                    + deviceLabelSuffix(effectiveUdid) + ".");
+                    + deviceLabelSuffix(effectiveUdid) + androidProvenanceSuffix() + ".");
         }
         diagnoseAndHealAvdTargetZero(avdName, deviceName);
         verifyAndroidBootAndDns(adbPrefix(effectiveUdid), effectiveUdid, resolveHosts, runner);
         return new Resolution(effectiveUdid, "", "");
+    }
+
+    private static String androidProvenanceSuffix() {
+        String targetOs = "";
+        try {
+            targetOs = com.shaft.properties.internal.Properties.platform.targetPlatform();
+        } catch (RuntimeException ignored) {
+            targetOs = "";
+        }
+        boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
+        boolean iosHints = false;
+        try {
+            String bundleId = com.shaft.properties.internal.Properties.mobile.bundleId();
+            String app = com.shaft.properties.internal.Properties.mobile.app();
+            iosHints = (bundleId != null && !bundleId.isBlank())
+                    || MobilePlatformResolver.isIosAppReference(app);
+        } catch (RuntimeException ignored) {
+            iosHints = false;
+        }
+        StringBuilder suffix = new StringBuilder();
+        if (targetOs != null && !targetOs.isBlank()) {
+            suffix.append(" (resolved from targetOperatingSystem=").append(targetOs.trim()).append(')');
+        }
+        if (mac || iosHints) {
+            suffix.append(". If this is an iOS Simulator run, set targetOperatingSystem=IOS and mobile_automationName=XCUITest, then blank leftover Android keys");
+        }
+        return suffix.toString();
     }
 
     private static boolean isIosTarget(String platformName, String appPath) {

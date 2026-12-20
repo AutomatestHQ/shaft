@@ -1,5 +1,7 @@
 package com.shaft.driver.internal.DriverFactory;
 
+import com.shaft.driver.SHAFT;
+import com.shaft.properties.internal.Properties;
 import org.openqa.selenium.SessionNotCreatedException;
 import org.testng.Assert;
 import org.testng.annotations.Test;
@@ -46,6 +48,43 @@ public class MobilePreflightUnitTest {
                                 ? "List of devices attached\n" : "1")));
         Assert.assertTrue(e.getMessage().contains("no Android device is connected"), e.getMessage());
         Assert.assertFalse(e.getMessage().contains("ready=false"), e.getMessage());
+    }
+
+    @Test
+    public void noAndroidDeviceMessageIncludesPlatformProvenanceAndIosRemediation() {
+        Properties.clearForCurrentThread();
+        SHAFT.Properties.platform.set().targetPlatform("ANDROID");
+        SHAFT.Properties.mobile.set().bundleId("com.example.ios");
+        try {
+            var e = Assert.expectThrows(SessionNotCreatedException.class,
+                    () -> MobilePreflight.check(LOCAL, "", "", READY,
+                            cmd -> Optional.of("devices".equals(cmd[cmd.length - 1])
+                                    ? "List of devices attached\n" : "1")));
+            Assert.assertTrue(e.getMessage().contains("no Android device is connected"), e.getMessage());
+            Assert.assertTrue(e.getMessage().contains("targetOperatingSystem=ANDROID"), e.getMessage());
+            Assert.assertTrue(e.getMessage().contains("targetOperatingSystem=IOS"), e.getMessage());
+            Assert.assertTrue(e.getMessage().contains("mobile_automationName=XCUITest"), e.getMessage());
+        } finally {
+            Properties.clearForCurrentThread();
+        }
+    }
+
+    @Test
+    public void iosPlatformNameRoutesToIosPreflightEvenWithLeftoverAndroidProperties() {
+        Properties.clearForCurrentThread();
+        SHAFT.Properties.platform.set().targetPlatform("IOS");
+        SHAFT.Properties.mobile.set().appPackage("com.example.android").app("target/apps/MyApp.app");
+        try {
+            MobilePreflight.check("http://127.0.0.1:4723", "iOS", "", "iPhone 16", "", "", "target/apps/MyApp.app", "",
+                    READY, cmd -> Optional.of("/Library/Developer/CommandLineTools\n"));
+            Assert.fail("Expected iOS preflight to reject CommandLineTools rather than Android adb");
+        } catch (SessionNotCreatedException e) {
+            Assert.assertTrue(e.getMessage().contains("CommandLineTools") || e.getMessage().contains("iOS")
+                    || e.getMessage().contains("Xcode") || e.getMessage().contains("simulator"), e.getMessage());
+            Assert.assertFalse(e.getMessage().contains("no Android device is connected"), e.getMessage());
+        } finally {
+            Properties.clearForCurrentThread();
+        }
     }
 
     @Test

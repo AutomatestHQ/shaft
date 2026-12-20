@@ -746,6 +746,7 @@ public class DriverFactoryHelper {
             case IE -> setDriver(new InternetExplorerDriver(optionsManager.getIeOptions()));
             case CHROME -> {
                 setDriver(new ChromeDriver(optionsManager.getChOptions()));
+                markLiveAttachIfConfigured();
                 disableCacheEdgeAndChrome();
             }
             case EDGE -> {
@@ -753,10 +754,18 @@ public class DriverFactoryHelper {
                 // This ensures Selenium Manager uses the correct download URL for EdgeDriver.
                 ThreadLocalPropertiesManager.setGlobalProperty("SE_DRIVER_MIRROR_URL", "https://msedgedriver.microsoft.com");
                 setDriver(new EdgeDriver(optionsManager.getEdOptions()));
+                markLiveAttachIfConfigured();
                 disableCacheEdgeAndChrome();
             }
             case SAFARI -> setDriver(new SafariDriver(optionsManager.getSfOptions()));
             default -> failAction("Unsupported Driver Type \"" + JavaHelper.convertToSentenceCase(driverType.getValue()) + "\".");
+        }
+    }
+
+    private void markLiveAttachIfConfigured() {
+        BrowserLiveAttachResolver.AttachMode mode = BrowserLiveAttachResolver.currentLiveAttachMode();
+        if (mode != null && mode.isLive() && this.driver != null) {
+            BrowserLiveAttachResolver.markAttachMode(this.driver, mode);
         }
     }
 

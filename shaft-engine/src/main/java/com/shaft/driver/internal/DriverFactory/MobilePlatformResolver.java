@@ -112,8 +112,14 @@ public final class MobilePlatformResolver {
         if (targetOs == MobilePlatform.IOS) {
             return MobilePlatform.IOS;
         }
+        if (hasIosHint && hasAndroidHint) {
+            throw mixedHintFailure(targetOs, hasIosHint, hasAndroidHint);
+        }
+        if (targetOs == MobilePlatform.ANDROID && hasIosHint) {
+            throw mixedHintFailure(targetOs, hasIosHint, hasAndroidHint);
+        }
         if (targetOs == MobilePlatform.ANDROID) {
-            return (!hasAndroidHint && hasIosHint) ? MobilePlatform.IOS : MobilePlatform.ANDROID;
+            return MobilePlatform.ANDROID;
         }
         if (hasIosHint && !hasAndroidHint) {
             return MobilePlatform.IOS;
@@ -284,6 +290,18 @@ public final class MobilePlatformResolver {
         }
         String app = firstNonBlankCap(capabilities, "appium:app", "app");
         return ios ? isIosAppReference(app) : isAndroidAppReference(app);
+    }
+
+    private static IllegalArgumentException mixedHintFailure(
+            MobilePlatform targetOs, boolean hasIosHint, boolean hasAndroidHint) {
+        String target = targetOs == MobilePlatform.NONE ? "unset" : targetOs.name();
+        return new IllegalArgumentException(
+                "Preflight: Conflicting mobile platform hints"
+                        + " (targetOperatingSystem=" + target
+                        + ", iosHint=" + hasIosHint
+                        + ", androidHint=" + hasAndroidHint
+                        + "). Set targetOperatingSystem=IOS or blank conflicting Android keys"
+                        + " (mobile_appPackage, mobile_appActivity, mobile_avd, .apk/.aab).");
     }
 
     private static boolean hasPropertyIosHint() {

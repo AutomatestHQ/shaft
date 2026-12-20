@@ -13,9 +13,16 @@ package com.shaft.commandline.mcp;
  * Per the SSE spec, multiple {@code data:} lines within one event are joined with newlines.
  */
 public final class SseParser {
+    /** ChaosHub AG-UI 1.0 run stream path used by SHAFT Pulse live cards. */
+    public static final String CHAOSHUB_AGUI_STREAM_PATH = "/api/v1/agui/runs/%s/stream";
 
     private SseParser() {
         throw new IllegalStateException("Utility class");
+    }
+
+    /** Returns the ChaosHub AG-UI stream path for {@code runId}. */
+    public static String chaosHubAguiStreamPath(String runId) {
+        return CHAOSHUB_AGUI_STREAM_PATH.formatted(runId == null ? "" : runId);
     }
 
     /**

@@ -109,6 +109,25 @@ public final class WindowsTopLevelWindowEnumerator {
     }
 
     /**
+     * Inspects a Windows process by PID. Returns an empty name on non-Windows hosts, when
+     * {@code pid} is zero, or when native query fails.
+     *
+     * @param pid process identifier; {@code 0} is treated as unknown
+     * @return process executable base name, or {@code ""} when unavailable
+     */
+    public static String inspectProcessName(int pid) {
+        String osName = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (!osName.contains("win") || pid == 0) {
+            return "";
+        }
+        try {
+            return Win32Bridge.inspectProcess(pid).processName();
+        } catch (LinkageError | RuntimeException ignored) {
+            return "";
+        }
+    }
+
+    /**
      * Enumerates visible top-level desktop windows on Windows hosts.
      *
      * @return list of discovered windows, or an empty list on non-Windows hosts or on native/security failure

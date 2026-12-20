@@ -27,6 +27,7 @@ public final class LocalApiServer implements AutoCloseable {
             registerJsonResponse(server, "/todos", "todos.json");
             registerJsonResponse(server, "/users", "users.json");
             registerJsonResponse(server, "/us/90210", "zip-90210.json");
+            registerDelayedJsonResponse(server, "/slow/90210", "zip-90210.json", 25);
             registerCreateUserResponse(server, "/api/users");
             server.start();
             return new LocalApiServer(server);
@@ -48,6 +49,23 @@ public final class LocalApiServer implements AutoCloseable {
         server.createContext(path, exchange -> {
             if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
                 sendResponse(exchange, 405, "{\"error\":\"method not allowed\"}");
+                return;
+            }
+            sendResponse(exchange, 200, readFixture(fixtureName));
+        });
+    }
+
+    private static void registerDelayedJsonResponse(HttpServer server, String path, String fixtureName, long delayMillis) {
+        server.createContext(path, exchange -> {
+            if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+                sendResponse(exchange, 405, "{\"error\":\"method not allowed\"}");
+                return;
+            }
+            try {
+                Thread.sleep(delayMillis);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                sendResponse(exchange, 500, "{\"error\":\"interrupted\"}");
                 return;
             }
             sendResponse(exchange, 200, readFixture(fixtureName));

@@ -203,9 +203,15 @@ public class EngineService {
             McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
                     session.sessionId, resolvedEngine.name(), McpSessionRegistry.ATTACH_MODE_LIVE,
                     null, null, liveAttach.cdpWsEndpoint(), null, null, System.currentTimeMillis()));
-            McpEngineSessionState.setActiveEngine(ActiveEngine.NONE);
-            logger.info("Live browser attach descriptor staged for live CDP attach; no local browser launched "
-                    + "(engine: {}, mode: {}, sessionId: {})",
+            session.setActiveDriverDescriptor(McpSessionRegistry.loadDriverDescriptor(session.sessionId));
+            if (resolvedEngine != ActiveEngine.PLAYWRIGHT && resolvedEngine != ActiveEngine.WEB) {
+                throw new IllegalArgumentException(
+                        "LIVE_CHROME_AUTO_CONNECT and LIVE_CDP_ENDPOINT support WEB or PLAYWRIGHT engines, not "
+                                + resolvedEngine + ".");
+            }
+            BrowserLiveAttachFacade.withLiveCdp(liveAttach.mode(), liveAttach.cdpWsEndpoint(), () ->
+                    launchByEngine(session, resolvedEngine, targetBrowser, resolvedHeadless, recordVideo, demoOverlay));
+            logger.info("Attached to live browser over CDP (engine: {}, mode: {}, sessionId: {})",
                     resolvedEngine.name(), liveAttach.mode().name(), session.sessionId);
             return;
         }

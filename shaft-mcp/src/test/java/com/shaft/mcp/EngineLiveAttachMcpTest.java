@@ -74,10 +74,10 @@ class EngineLiveAttachMcpTest {
                 BrowserType.CHROME, ActiveEngine.PLAYWRIGHT, null, true,
                 null, null, null, null, true, false, false, sessionId, opts);
 
-        verifyNoInteractions(pw);
+        verify(pw).initialize("CHROME", true);
         McpSessionContext stagedCtx = McpSessionRegistry.existingSession(sessionId);
         assertNotNull(stagedCtx);
-        assertEquals(ActiveEngine.NONE, stagedCtx.activeEngine());
+        assertTrue(stagedCtx.isLiveAttach());
         McpSessionRegistry.ActiveDriverDescriptor desc = McpSessionRegistry.loadDriverDescriptor(sessionId);
         assertNotNull(desc);
         assertEquals("LIVE", desc.attachMode());
@@ -134,6 +134,7 @@ class EngineLiveAttachMcpTest {
         assertNotNull(remoteDesc);
         assertEquals("LIVE", remoteDesc.attachMode());
         assertEquals("wss://example.com:9222/devtools/browser/1", remoteDesc.cdpWsEndpoint());
+        verify(pw).initialize("CHROME", true);
 
         // Path traversal in profileName rejected.
         assertThrows(IllegalArgumentException.class, () -> engine.initializeDriver(

@@ -698,6 +698,11 @@ public class OptionsManager {
             options.setCapability(CapabilityType.PLATFORM_NAME, Properties.platform.targetPlatform());
         }
         applyChromiumLaunchFlags(options);
+        String liveDebuggerAddress =
+                com.shaft.driver.internal.DriverFactory.BrowserLiveAttachResolver.currentLiveDebuggerAddress();
+        if (liveDebuggerAddress != null && !liveDebuggerAddress.isBlank()) {
+            options.setExperimentalOption("debuggerAddress", liveDebuggerAddress);
+        }
         java.nio.file.Path threadProfileDir =
                 com.shaft.driver.internal.DriverFactory.BrowserLiveAttachResolver.currentPersistentUserDataDir();
         if (threadProfileDir != null) {

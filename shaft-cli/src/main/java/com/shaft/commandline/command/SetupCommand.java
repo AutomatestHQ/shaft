@@ -77,7 +77,7 @@ public final class SetupCommand implements Runnable {
     }
 
     @Command(name = "doctor", mixinStandardHelpOptions = true,
-            description = "Diagnose host support and reporting prerequisites.")
+            description = "Diagnose host support and reporting prerequisites. For failure triage/repair use `shaft doctor --help`.")
     static final class Doctor extends ReadinessCommand { }
 
     @Command(name = "status", mixinStandardHelpOptions = true,

@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "bytes": 13784,
+      "bytes": 13903,
       "hopDistance": 1,
       "keywords": [
         "cli",
@@ -10,7 +10,7 @@
         "digest"
       ],
       "path": "cache/cli-commands.digest.json",
-      "sha256": "f5de50e806cb81d007ffba51239990d43889482d50cef622431c106448be5264",
+      "sha256": "26c84358815bbcb2f7ab7b81bbdec01630268e7f4f28efc2bbb4d5762ee1a79c",
       "tier": "L2"
     },
     {
@@ -41,7 +41,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 17940,
+      "bytes": 17996,
       "hopDistance": 1,
       "keywords": [
         "properties",
@@ -49,7 +49,7 @@
         "digest"
       ],
       "path": "cache/properties.digest.json",
-      "sha256": "556555573ae1984408c5df657a629edc7da730fe3891cb09999ed33f08c6ad62",
+      "sha256": "7dcc821855d97957555c26241472a81b6f8818e4274acda8799f177c135cb478",
       "tier": "L2"
     },
     {

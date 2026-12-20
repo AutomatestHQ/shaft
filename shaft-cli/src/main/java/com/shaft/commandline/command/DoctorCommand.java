@@ -29,10 +29,10 @@ import java.util.concurrent.Callable;
  * Curated doctor shortcuts across trace analysis, Allure failure triage, fix suggestions, and labels (#8339).
  */
 @Command(mixinStandardHelpOptions = true,
-        name = "doctor", description = "Doctor shortcuts: analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label.")
+        name = "doctor", description = "Failure triage/repair/env preflight: analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | propose-fix | publish-draft-pr. For local infrastructure readiness use `shaft setup doctor`.")
 public final class DoctorCommand implements Callable<Integer> {
 
-    private static final Map<String, String> ACTIONS = Map.of(
+    static final Map<String, String> ACTIONS = Map.of(
             "analyze", "doctor_analyze_trace",
             "analyze-trace", "doctor_analyze_trace",
             "analyze-allure", "doctor_analyze_failed_allure",
@@ -41,7 +41,10 @@ public final class DoctorCommand implements Callable<Integer> {
             "cause-label", "doctor_cause_label",
             "env", "doctor_env_preflight");
 
-    @Parameters(index = "0", paramLabel = "ACTION", description = "analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label")
+    static final String DOCUMENTED_ACTIONS =
+            "analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | propose-fix | publish-draft-pr";
+
+    @Parameters(index = "0", paramLabel = "ACTION", description = "analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | propose-fix | publish-draft-pr")
     private String action = "";
 
     @Parameters(index = "1..*", paramLabel = "key=value", description = "Path, results directory, or key=value pairs.")
@@ -91,6 +94,11 @@ public final class DoctorCommand implements Callable<Integer> {
     private int invokeMcpDoctor(String normalized) {
         String tool = AliasSupport.resolve(ACTIONS, normalized, "doctor", spec.commandLine().getErr());
         if (tool == null) {
+            String suggestion = closestAction(normalized);
+            if (suggestion != null) {
+                spec.commandLine().getErr().println("Did you mean `" + suggestion + "`?");
+            }
+            spec.commandLine().getErr().println("Doctor CLI actions also include propose-fix and publish-draft-pr.");
             return 2;
         }
         List<String> forwarded = new ArrayList<>(keyValues);
@@ -106,6 +114,49 @@ public final class DoctorCommand implements Callable<Integer> {
         }
         return ToolInvoker.invoke(factory, tool, options, forwarded, false,
                 spec.commandLine().getOut(), spec.commandLine().getErr());
+    }
+
+    static String closestAction(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String needle = raw.trim().toLowerCase(Locale.ROOT);
+        String best = null;
+        int bestDistance = Integer.MAX_VALUE;
+        for (String candidate : documentedActionNames()) {
+            int distance = levenshtein(needle, candidate);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = candidate;
+            }
+        }
+        return bestDistance <= 2 ? best : null;
+    }
+
+    static java.util.List<String> documentedActionNames() {
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>(ACTIONS.keySet());
+        names.add("propose-fix");
+        names.add("publish-draft-pr");
+        return java.util.List.copyOf(names);
+    }
+
+    private static int levenshtein(String left, String right) {
+        int[] previous = new int[right.length() + 1];
+        int[] current = new int[right.length() + 1];
+        for (int j = 0; j <= right.length(); j++) {
+            previous[j] = j;
+        }
+        for (int i = 1; i <= left.length(); i++) {
+            current[0] = i;
+            for (int j = 1; j <= right.length(); j++) {
+                int cost = left.charAt(i - 1) == right.charAt(j - 1) ? 0 : 1;
+                current[j] = Math.min(Math.min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
+            }
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        return previous[right.length()];
     }
 
     private int invokeDoctorCli(String sub) {

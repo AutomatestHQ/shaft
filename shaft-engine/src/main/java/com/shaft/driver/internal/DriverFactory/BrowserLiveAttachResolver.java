@@ -51,6 +51,17 @@ public final class BrowserLiveAttachResolver {
     private static final Map<WebDriver, AttachMode> DRIVER_ATTACH_MODES =
             Collections.synchronizedMap(new IdentityHashMap<>());
     private static final ThreadLocal<Path> PERSISTENT_USER_DATA_DIR = new ThreadLocal<>();
+    private static final ThreadLocal<LiveCdpTarget> LIVE_CDP_TARGET = new ThreadLocal<>();
+
+    /**
+     * Thread-local live CDP attachment used while SHAFT connects to an operator-owned browser.
+     *
+     * @param mode              live attach mode
+     * @param cdpEndpoint       validated CDP WebSocket or HTTP endpoint
+     * @param debuggerAddress   Selenium {@code debuggerAddress} {@code host:port}
+     */
+    public record LiveCdpTarget(AttachMode mode, String cdpEndpoint, String debuggerAddress) {
+    }
 
     private BrowserLiveAttachResolver() {
     }
@@ -507,6 +518,67 @@ public final class BrowserLiveAttachResolver {
      */
     public static Path currentPersistentUserDataDir() {
         return PERSISTENT_USER_DATA_DIR.get();
+    }
+
+    /**
+     * Runs {@code action} with a thread-local live CDP endpoint so Playwright {@code connectOverCDP}
+     * and Selenium {@code debuggerAddress} attach without launching a new browser process.
+     */
+    public static void withLiveCdp(AttachMode mode, String cdpEndpoint, Runnable action) {
+        Objects.requireNonNull(mode, "mode must not be null");
+        Objects.requireNonNull(cdpEndpoint, "cdpEndpoint must not be null");
+        Objects.requireNonNull(action, "action must not be null");
+        if (!mode.isLive()) {
+            throw new IllegalArgumentException("withLiveCdp requires a live attach mode, got: " + mode);
+        }
+        LiveCdpTarget previous = LIVE_CDP_TARGET.get();
+        LIVE_CDP_TARGET.set(new LiveCdpTarget(mode, cdpEndpoint.trim(), debuggerAddressFromEndpoint(cdpEndpoint)));
+        try {
+            action.run();
+        } finally {
+            if (previous == null) {
+                LIVE_CDP_TARGET.remove();
+            } else {
+                LIVE_CDP_TARGET.set(previous);
+            }
+        }
+    }
+
+    /** Returns the current thread live CDP target, or {@code null} when SHAFT owns the browser. */
+    public static LiveCdpTarget currentLiveCdpTarget() {
+        return LIVE_CDP_TARGET.get();
+    }
+
+    /** Returns the current live CDP endpoint, or {@code null} when unset. */
+    public static String currentLiveCdpEndpoint() {
+        LiveCdpTarget target = LIVE_CDP_TARGET.get();
+        return target == null ? null : target.cdpEndpoint();
+    }
+
+    /** Returns the current Selenium {@code debuggerAddress}, or {@code null} when unset. */
+    public static String currentLiveDebuggerAddress() {
+        LiveCdpTarget target = LIVE_CDP_TARGET.get();
+        return target == null ? null : target.debuggerAddress();
+    }
+
+    /** Returns the current live attach mode, or {@link AttachMode#LAUNCH} when unset. */
+    public static AttachMode currentLiveAttachMode() {
+        LiveCdpTarget target = LIVE_CDP_TARGET.get();
+        return target == null ? AttachMode.LAUNCH : target.mode();
+    }
+
+    static String debuggerAddressFromEndpoint(String endpoint) {
+        URI uri = URI.create(endpoint.trim());
+        String host = uri.getHost();
+        if (host == null || host.isBlank()) {
+            throw new IllegalArgumentException("CDP endpoint must include a host: " + endpoint);
+        }
+        int port = uri.getPort();
+        if (port < 0) {
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            port = ("wss".equals(scheme) || "https".equals(scheme)) ? 443 : 80;
+        }
+        return host + ":" + port;
     }
 
     private static boolean isLoopbackIpv4(Matcher matcher) {

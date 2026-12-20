@@ -43,7 +43,7 @@
     },
     {
       "name": "doctor",
-      "description": "Doctor shortcuts: analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label."
+      "description": "Failure triage/repair/env preflight: analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | propose-fix | publish-draft-pr. For local infrastructure readiness use `shaft setup doctor`."
     },
     {
       "name": "element",
