@@ -25,11 +25,14 @@ class MobileLiveAttachFacadeTest {
                 "LAUNCH", null, null, null, null, null, null, null, null);
         MobileLiveAttachFacade.LiveAttachOptions blank = new MobileLiveAttachFacade.LiveAttachOptions(
                 null, null, null, null, null, null, null, null, null);
+        MobileLiveAttachFacade.LiveAttachOptions whitespace = new MobileLiveAttachFacade.LiveAttachOptions(
+                "   ", null, null, null, null, null, null, null, null);
 
         assertTrue(outer.isLive());
         assertTrue(inner.isLive());
         assertFalse(launch.isLive());
         assertFalse(blank.isLive());
+        assertFalse(whitespace.isLive());
 
         assertNull(MobileLiveAttachFacade.currentLiveAttachOptions());
         MobileLiveAttachFacade.withLiveAttachOptions(outer, () -> {
@@ -102,6 +105,34 @@ class MobileLiveAttachFacadeTest {
         assertEquals("0x12", blankPlatformDesktop.getCapability("appium:appTopLevelWindow"));
         assertEquals(false, blankPlatformDesktop.getCapability("appium:skipAppKill"));
 
+        MutableCapabilities emptyDesktop = MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                new MutableCapabilities(),
+                "linux",
+                new MobileLiveAttachFacade.LiveAttachOptions(
+                        "LAUNCH", null, null, null, null, null, null, null, null));
+        assertNull(emptyDesktop.getCapability("appium:appTopLevelWindow"));
+        assertNull(emptyDesktop.getCapability("appium:skipAppKill"));
+
+        MutableCapabilities androidLaunch = MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                new MutableCapabilities(),
+                "android",
+                new MobileLiveAttachFacade.LiveAttachOptions(
+                        "LAUNCH", null, null, 1, null, 65_535, 0, null, null));
+        assertNull(androidLaunch.getCapability("appium:dontStopAppOnReset"));
+        assertNull(androidLaunch.getCapability("appium:noReset"));
+        assertEquals(1, androidLaunch.getCapability("appium:systemPort"));
+        assertEquals(65_535, androidLaunch.getCapability("appium:chromedriverPort"));
+        assertEquals(0, androidLaunch.getCapability("appium:displayId"));
+
+        MutableCapabilities iosBlankWda = MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                new MutableCapabilities(),
+                "ios",
+                new MobileLiveAttachFacade.LiveAttachOptions(
+                        "LAUNCH", "   ", null, null, null, null, null, null, null));
+        assertNull(iosBlankWda.getCapability("appium:webDriverAgentUrl"));
+        assertNull(iosBlankWda.getCapability("appium:usePreinstalledWDA"));
+        assertNull(iosBlankWda.getCapability("appium:wdaLocalPort"));
+
         assertThrows(IllegalArgumentException.class, () ->
                 MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
                         new MutableCapabilities(),
@@ -113,7 +144,7 @@ class MobileLiveAttachFacadeTest {
                         new MutableCapabilities(),
                         "android",
                         new MobileLiveAttachFacade.LiveAttachOptions(
-                                "LIVE", null, null, null, null, 70_000, null, null, null)));
+                                "LIVE", null, null, null, null, 65_536, null, null, null)));
         assertThrows(IllegalArgumentException.class, () ->
                 MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
                         new MutableCapabilities(),
@@ -126,6 +157,18 @@ class MobileLiveAttachFacadeTest {
                         "ios",
                         new MobileLiveAttachFacade.LiveAttachOptions(
                                 "LIVE", "ftp://127.0.0.1:8100", null, null, null, null, null, null, null)));
+        assertThrows(IllegalArgumentException.class, () ->
+                MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                        new MutableCapabilities(),
+                        "ios",
+                        new MobileLiveAttachFacade.LiveAttachOptions(
+                                "LIVE", "//127.0.0.1:8100", null, null, null, null, null, null, null)));
+        assertThrows(IllegalArgumentException.class, () ->
+                MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                        new MutableCapabilities(),
+                        "ios",
+                        new MobileLiveAttachFacade.LiveAttachOptions(
+                                "LIVE", "http:///path", null, null, null, null, null, null, null)));
         assertThrows(IllegalArgumentException.class, () ->
                 MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
                         new MutableCapabilities(),

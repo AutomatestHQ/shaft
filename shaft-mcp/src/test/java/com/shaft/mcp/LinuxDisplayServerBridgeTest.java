@@ -467,4 +467,400 @@ class LinuxDisplayServerBridgeTest {
             McpSessionRegistry.closeSession("wl-sess-xvfb");
         }
     }
+
+    private static McpProcessRunner throwingRunner(RuntimeException ex) {
+        return new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                throw ex;
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+    }
+
+    private static LinuxDisplayServerBridge.PortalProvider stubPortal(
+            Optional<String> handle, Optional<String> restoreToken, byte @Nullable [] frame,
+            boolean sendOk, String diag) {
+        return new LinuxDisplayServerBridge.PortalProvider() {
+            @Override public boolean isWayland() { return true; }
+            @Override public Optional<String> createScreenCastSession(@Nullable String rt) { return handle; }
+            @Override public Optional<String> currentRestoreToken() { return restoreToken; }
+            @Override public byte[] captureFramePng(String sessionHandle) { return frame; }
+            @Override public boolean sendInput(String action, Map<String, Object> payload) { return sendOk; }
+            @Override public String lastDiagnostic() { return diag; }
+        };
+    }
+
+    @Test
+    void defaultConstructorAndPortalProviderDefaultMethodsWork() {
+        LinuxDisplayServerBridge bridge = new LinuxDisplayServerBridge();
+        assertEquals("", bridge.lastDiagnostic());
+        assertThrows(NullPointerException.class, () -> bridge.dispatchType(null, null));
+
+        LinuxDisplayServerBridge.PortalProvider defaults = new LinuxDisplayServerBridge.PortalProvider() {
+            @Override public boolean isWayland() { return true; }
+            @Override public Optional<String> createScreenCastSession(@Nullable String rt) { return Optional.empty(); }
+            @Override public byte[] captureFramePng(String sessionHandle) { return new byte[0]; }
+            @Override public boolean sendInput(String action, Map<String, Object> payload) { return false; }
+        };
+        assertTrue(defaults.currentRestoreToken().isEmpty());
+        assertEquals("", defaults.lastDiagnostic());
+    }
+
+    @Test
+    void x11CaptureAndCommandsRecordDiagnosticsOnFailureAndException(@TempDir Path tempDir) {
+        List<List<String>> cmds = new ArrayList<>();
+        LinuxDisplayServerBridge failBridge = new LinuxDisplayServerBridge(
+                recordingRunner(cmds, 2, ""), tempDir, Map.of("XDG_SESSION_TYPE", "x11"), tempDir.resolve("tok"));
+        assertEquals(0, failBridge.captureX11Png(":99").length);
+        assertTrue(failBridge.lastDiagnostic().contains("exit 2"));
+        assertEquals(0, failBridge.captureX11Png(null).length);
+        assertTrue(failBridge.lastDiagnostic().contains("exit 2"));
+        var failClick = failBridge.dispatchX11Click(1, 2, "");
+        assertFalse(failClick.ok());
+        assertTrue(failClick.diagnostic().contains("exit 2"));
+        var failType = failBridge.dispatchX11Type("secret", null);
+        assertFalse(failType.ok());
+        assertFalse(failType.diagnostic().contains("secret"));
+
+        LinuxDisplayServerBridge boomBridge = new LinuxDisplayServerBridge(
+                throwingRunner(new IllegalStateException("no binary")),
+                tempDir, Map.of("XDG_SESSION_TYPE", "x11"), tempDir.resolve("tok"));
+        assertEquals(0, boomBridge.captureX11Png(":99").length);
+        assertTrue(boomBridge.lastDiagnostic().contains("unavailable"));
+        var boomHotkey = boomBridge.dispatchX11Hotkey("CTRL+C", ":99");
+        assertFalse(boomHotkey.ok());
+        assertTrue(boomHotkey.diagnostic().contains("IllegalStateException"));
+    }
+
+    @Test
+    void waylandCaptureAndDispatchHandleBlankAndNonBlankProviderDiagnostics(@TempDir Path tempDir) {
+        Path tok = tempDir.resolve("nested/tok");
+        var emptyHandleBlankDiag = new LinuxDisplayServerBridge(
+                recordingRunner(new ArrayList<>(), 0, ""), tempDir, null, tok,
+                stubPortal(Optional.empty(), Optional.empty(), new byte[0], false, ""));
+        assertEquals(0, emptyHandleBlankDiag.captureScreenshotPng(null).length);
+        assertTrue(emptyHandleBlankDiag.lastDiagnostic().contains("could not be established"));
+        assertTrue(emptyHandleBlankDiag.dispatchHotkey("CTRL+C", null).diagnostic().contains("Wayland hotkey"));
+
+        var blankHandleWithDiag = new LinuxDisplayServerBridge(
+                recordingRunner(new ArrayList<>(), 0, ""), tempDir, Map.of(), tok,
+                stubPortal(Optional.of("   "), Optional.empty(), new byte[0], false, "portal denied"));
+        assertEquals(0, blankHandleWithDiag.captureScreenshotPng(null).length);
+        assertEquals("portal denied", blankHandleWithDiag.lastDiagnostic());
+        assertEquals("portal denied", blankHandleWithDiag.dispatchClick(1, 2, null).diagnostic());
+
+        var emptyFrameBlankDiag = new LinuxDisplayServerBridge(
+                recordingRunner(new ArrayList<>(), 0, ""), tempDir, Map.of(), tok,
+                stubPortal(Optional.of("/s/1"), Optional.of("bad'token"), new byte[0], false, ""));
+        assertEquals(0, emptyFrameBlankDiag.captureScreenshotPng(null).length);
+        assertTrue(emptyFrameBlankDiag.lastDiagnostic().contains("no image bytes"));
+
+        var nullFrameWithDiag = new LinuxDisplayServerBridge(
+                recordingRunner(new ArrayList<>(), 0, ""), tempDir, Map.of(), tok,
+                stubPortal(Optional.of("/s/1"), Optional.of("   "), null, false, "pipewire error"));
+        assertEquals(0, nullFrameWithDiag.captureScreenshotPng(null).length);
+        assertEquals("pipewire error", nullFrameWithDiag.lastDiagnostic());
+    }
+
+    @Test
+    void restoreTokenEnvOptionsAndChordTranslatorsCoverEdgeCases(@TempDir Path tempDir) throws Exception {
+        Path nested = tempDir.resolve("a/b/restore-token");
+        LinuxDisplayServerBridge.saveRestoreToken(nested, "tok_123:a.b-c");
+        assertEquals("tok_123:a.b-c", LinuxDisplayServerBridge.loadRestoreToken(nested));
+        assertNull(LinuxDisplayServerBridge.loadRestoreToken(tempDir.resolve("missing")));
+        assertNull(LinuxDisplayServerBridge.loadRestoreToken(tempDir));
+        assertThrows(IllegalArgumentException.class,
+                () -> LinuxDisplayServerBridge.saveRestoreToken(nested, null));
+
+        assertFalse(LinuxDisplayServerBridge.buildSessionOptions("h1", "   ").contains("restore_token"));
+        assertThrows(IllegalArgumentException.class,
+                () -> LinuxDisplayServerBridge.escapeGVariantString("x\u007Fy"));
+
+        assertFalse(LinuxDisplayServerBridge.isWaylandEnvironment(Map.of()));
+        assertFalse(LinuxDisplayServerBridge.isWaylandEnvironment(Map.of("XDG_SESSION_TYPE", "  ", "WAYLAND_DISPLAY", "  ")));
+        assertTrue(LinuxDisplayServerBridge.isWaylandEnvironment(Map.of("XDG_SESSION_TYPE", "wayland")));
+        assertTrue(LinuxDisplayServerBridge.isWaylandEnvironment(Map.of("XDG_SESSION_TYPE", "x11", "WAYLAND_DISPLAY", "wayland-0")));
+
+        assertEquals("Control_L+Control_L+Alt_L+Shift_L+Super_L+Super_L+Super_L+Super_L+a+Return",
+                LinuxDisplayServerBridge.formatXdotoolChord("ctrl+control+alt+shift+meta+super+win+cmd++A+Return"));
+
+        assertTrue(LinuxDisplayServerBridge.translateYdotoolKeyArgs(null).isEmpty());
+        assertTrue(LinuxDisplayServerBridge.translateYdotoolKeyArgs("   ").isEmpty());
+        assertTrue(LinuxDisplayServerBridge.translateYdotoolKeyArgs("CTRL+NOPE").isEmpty());
+        assertEquals(Optional.of(List.of("29:1", "13:1", "13:0", "29:0")),
+                LinuxDisplayServerBridge.translateYdotoolKeyArgs("CTRL++"));
+        assertEquals(Optional.of(List.of("13:1", "13:0")),
+                LinuxDisplayServerBridge.translateYdotoolKeyArgs("++"));
+        assertEquals(Optional.of(List.of("29:1", "30:1", "30:0", "29:0")),
+                LinuxDisplayServerBridge.translateYdotoolKeyArgs("CTRL+ +A"));
+    }
+
+    @Test
+    void systemPortalProviderHandlesExitErrorsBlankStdoutUnrecognizedAndGrimSuccess(@TempDir Path tempDir) {
+        AtomicReference<McpProcessRunner.ProcessResult> gdbusRes = new AtomicReference<>(
+                new McpProcessRunner.ProcessResult(1, "", "denied", false));
+        AtomicReference<Integer> moveExit = new AtomicReference<>(0);
+        AtomicReference<Integer> clickExit = new AtomicReference<>(0);
+        AtomicReference<Integer> grimExit = new AtomicReference<>(0);
+        McpProcessRunner runner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                String bin = command.isEmpty() ? "" : command.getFirst();
+                if ("gdbus".equals(bin)) {
+                    return gdbusRes.get();
+                }
+                if ("grim".equals(bin)) {
+                    if (grimExit.get() == 0) {
+                        writeFakePng(Path.of(command.getLast()));
+                    }
+                    return new ProcessResult(grimExit.get(), "", "", false);
+                }
+                if ("ydotool".equals(bin) && command.contains("mousemove")) {
+                    return new ProcessResult(moveExit.get(), "", "", false);
+                }
+                if ("ydotool".equals(bin) && command.contains("click")) {
+                    return new ProcessResult(clickExit.get(), "", "", false);
+                }
+                return new ProcessResult(0, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+
+        var provider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                runner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"));
+
+        assertTrue(provider.createScreenCastSession(null).isEmpty());
+        assertTrue(provider.lastDiagnostic().contains("exit 1"));
+
+        gdbusRes.set(new McpProcessRunner.ProcessResult(0, "   ", "", false));
+        assertTrue(provider.createScreenCastSession(null).isEmpty());
+
+        gdbusRes.set(new McpProcessRunner.ProcessResult(0, "unexpected output", "", false));
+        assertTrue(provider.createScreenCastSession(null).isEmpty());
+        assertTrue(provider.lastDiagnostic().contains("did not return an active Session handle"));
+
+        gdbusRes.set(new McpProcessRunner.ProcessResult(0, "(objectpath '/org/freedesktop/portal/desktop/session/s2',)", "", false));
+        assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/s2"), provider.createScreenCastSession(null));
+        assertTrue(provider.currentRestoreToken().isEmpty());
+
+        assertEquals(0, provider.captureFramePng(null).length);
+        assertTrue(provider.lastDiagnostic().contains("missing"));
+        assertEquals(0, provider.captureFramePng("  ").length);
+        assertEquals(4, provider.captureFramePng("/s/2").length);
+        grimExit.set(1);
+        assertEquals(0, provider.captureFramePng("/s/2").length);
+
+        assertFalse(provider.sendInput("click", Map.of("x", 10)));
+        moveExit.set(1);
+        assertFalse(provider.sendInput("click", Map.of("x", 10, "y", 20)));
+        moveExit.set(0);
+        clickExit.set(1);
+        assertFalse(provider.sendInput("click", Map.of("x", 10, "y", 20)));
+        clickExit.set(0);
+        assertTrue(provider.sendInput("click", Map.of("x", 10, "y", 20)));
+        assertTrue(provider.sendInput("type", Map.of("text", "hi")));
+        assertFalse(provider.sendInput("type", Map.of()));
+        assertFalse(provider.sendInput("hotkey", Map.of()));
+
+        var boomProvider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                throwingRunner(new IllegalStateException("missing gdbus")), tempDir, Map.of("XDG_SESSION_TYPE", "wayland"));
+        assertTrue(boomProvider.createScreenCastSession(null).isEmpty());
+        assertTrue(boomProvider.lastDiagnostic().contains("exit -1"));
+    }
+
+    @Test
+    void desktopOsInputBridgeCoversOsChecksAtspiParsingAndXdotoolFallback(@TempDir Path tempDir) {
+        assertTrue(DesktopOsInputBridge.isLinux("linux"));
+        assertFalse(DesktopOsInputBridge.isLinux("windows"));
+        assertTrue(DesktopOsInputBridge.isMac("mac os x"));
+        assertTrue(DesktopOsInputBridge.isMac("darwin"));
+        assertFalse(DesktopOsInputBridge.isMac("linux"));
+        assertFalse(DesktopOsInputBridge.isWindows("darwin"));
+        assertTrue(DesktopOsInputBridge.isWindows("windows 10"));
+        assertFalse(DesktopOsInputBridge.hasXvfbDisplay(null));
+        assertFalse(DesktopOsInputBridge.hasXvfbDisplay("  "));
+        assertTrue(DesktopOsInputBridge.hasXvfbDisplay(":99"));
+        assertEquals("Unsupported operating system: unknown.", DesktopOsInputBridge.unsupportedOsDiagnostic(null));
+        assertEquals("Unsupported operating system: unknown.", DesktopOsInputBridge.unsupportedOsDiagnostic("  "));
+        assertEquals("Unsupported operating system: FreeBSD.", DesktopOsInputBridge.unsupportedOsDiagnostic("FreeBSD"));
+
+        assertTrue(DesktopOsInputBridge.parseAtspiChildren(null).isEmpty());
+        assertTrue(DesktopOsInputBridge.parseAtspiChildren(" ").isEmpty());
+        var parsedChildren = DesktopOsInputBridge.parseAtspiChildren(
+                "([(objectpath 'relative/path'), ('', objectpath '/org/a11y/1')],)");
+        assertEquals(1, parsedChildren.size());
+        assertEquals("org.a11y.atspi.Registry", parsedChildren.getFirst()[0]);
+        assertEquals("/org/a11y/1", parsedChildren.getFirst()[1]);
+
+        assertEquals("", DesktopOsInputBridge.parseDbusPropertyString(null));
+        assertEquals("", DesktopOsInputBridge.parseDbusPropertyString(" "));
+        assertEquals("", DesktopOsInputBridge.parseDbusPropertyString("objectpath '/x'"));
+        assertEquals("", DesktopOsInputBridge.parseDbusPropertyString("(['a'])"));
+        assertEquals("Double Title", DesktopOsInputBridge.parseDbusPropertyString("(<\"Double Title\">,)"));
+        assertEquals("Single Title", DesktopOsInputBridge.parseDbusPropertyString("('Single Title')"));
+        assertEquals("", DesktopOsInputBridge.parseDbusPropertyString("plain text"));
+
+        McpProcessRunner xdotFallback = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> cmd, Path wd, Map<String, String> env, Duration timeout) {
+                if ("xdotool".equals(cmd.getFirst())) {
+                    return new ProcessResult(0, "12345\n  \n", "", false);
+                }
+                return new ProcessResult(1, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> cmd, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+        List<String> wins = new ArrayList<>();
+        var bridge = new DesktopOsInputBridge(McpWorkspacePolicy.of(tempDir), xdotFallback, List::of);
+        assertEquals("", bridge.collectLinuxWindows(wins, true, null));
+        assertEquals(List.of("12345"), wins);
+
+        var noneBridge = new DesktopOsInputBridge(
+                McpWorkspacePolicy.of(tempDir), recordingRunner(new ArrayList<>(), 1, ""), () -> null);
+        assertTrue(noneBridge.collectLinuxWindows(new ArrayList<>(), true, null).contains("AT-SPI2"));
+        assertTrue(noneBridge.collectLinuxWindows(new ArrayList<>(), false, null).contains("wmctrl"));
+        assertTrue(noneBridge.collectLinuxWindows(new ArrayList<>(), true, ":99").contains("wmctrl"));
+    }
+
+    @Test
+    void desktopOsInputBridgeCoversMacWindowsRefsHotkeysSendKeysAndRunSafe(@TempDir Path tempDir) {
+        AtomicReference<Integer> exitCode = new AtomicReference<>(0);
+        AtomicReference<String> stdout = new AtomicReference<>("Finder, , Terminal\n");
+        McpProcessRunner stub = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> cmd, Path wd, Map<String, String> env, Duration timeout) {
+                return new ProcessResult(exitCode.get(), stdout.get(), "", false);
+            }
+
+            @Override
+            public Process start(List<String> cmd, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+        var bridge = new DesktopOsInputBridge(McpWorkspacePolicy.of(tempDir), stub,
+                () -> List.of(Map.of("title", " ", "name", " ")));
+
+        List<String> macWins = new ArrayList<>();
+        bridge.collectMacWindows(macWins);
+        assertEquals(List.of("Finder", "Terminal"), macWins);
+        exitCode.set(1);
+        List<String> macEmpty = new ArrayList<>();
+        bridge.collectMacWindows(macEmpty);
+        assertTrue(macEmpty.isEmpty());
+
+        exitCode.set(0);
+        stdout.set("PowerShell Window\n");
+        List<String> winFallback = new ArrayList<>();
+        bridge.collectWindowsTitles(winFallback);
+        assertEquals(List.of("PowerShell Window"), winFallback);
+
+        var okRef = new McpSessionContext.ElementRefEntry("@e1", "button", "OK\"\\", "", "", "ACCESSIBILITY_ID", "OK");
+        var redRef = new McpSessionContext.ElementRefEntry("@e2", "password", "[REDACTED]", "", "", "ACCESSIBILITY_ID", "[REDACTED]");
+        assertEquals(false, bridge.clickMacRef(redRef).get("clicked"));
+        assertEquals(true, bridge.clickMacRef(okRef).get("clicked"));
+        exitCode.set(1);
+        assertEquals(false, bridge.clickMacRef(okRef).get("clicked"));
+
+        exitCode.set(0);
+        assertEquals(true, bridge.clickWindowsUiaRef(okRef).get("clicked"));
+        exitCode.set(2);
+        assertTrue(String.valueOf(bridge.clickWindowsUiaRef(okRef).get("diagnostic")).contains("not found"));
+        exitCode.set(3);
+        assertTrue(String.valueOf(bridge.clickWindowsUiaRef(okRef).get("diagnostic")).contains("foreground window"));
+        exitCode.set(1);
+        assertTrue(String.valueOf(bridge.clickWindowsUiaRef(okRef).get("diagnostic")).contains("exit 1"));
+
+        exitCode.set(0);
+        assertEquals(true, bridge.typeMac("hi").get("typed"));
+        assertEquals(true, bridge.sendMacHotkey("CTRL+C", "CTRL+C").get("dispatched"));
+        assertEquals(true, bridge.sendMacHotkey("A", "A").get("dispatched"));
+        exitCode.set(1);
+        assertEquals(false, bridge.typeMac("hi").get("typed"));
+        assertEquals(false, bridge.typeWindows("hi").get("typed"));
+        assertEquals(false, bridge.sendMacHotkey("A", "A").get("dispatched"));
+        assertEquals(false, bridge.sendWindowsHotkey("CTRL+C", "CTRL+C").get("dispatched"));
+
+        assertEquals("{{}{}}{(}{)}{+}{^}{%}{~}{[}{]}{ENTER}{TAB}",
+                DesktopOsInputBridge.escapeWindowsSendKeys("{}()+^%~[]\r\n\t"));
+        assertEquals("^+{F5}", DesktopOsInputBridge.formatWindowsSendKeysChord("CTRL+SHIFT+F5"));
+        assertEquals("%{ENTER}", DesktopOsInputBridge.formatWindowsSendKeysChord("ALT+ENTER"));
+        assertEquals("{TAB}{ESC}{ESC} {BS}{BS}{DEL}{DEL}{HOME}{END}",
+                DesktopOsInputBridge.formatWindowsSendKeysChord("TAB+ESC+ESCAPE+SPACE+BS+BACKSPACE+DEL+DELETE+HOME+END"));
+        assertEquals("{PGUP}{PGUP}{PGUP}{PGDN}{PGDN}{PGDN}{UP}{DOWN}{LEFT}{RIGHT}{ENTER}",
+                DesktopOsInputBridge.formatWindowsSendKeysChord("PGUP+PAGEUP+PAGE_UP+PGDN+PAGEDOWN+PAGE_DOWN+UP+DOWN+LEFT+RIGHT+RETURN"));
+        assertEquals("^^{~}", DesktopOsInputBridge.formatWindowsSendKeysChord("CONTROL+SUPER+ +~"));
+
+        var msgBoom = new DesktopOsInputBridge(McpWorkspacePolicy.of(tempDir), throwingRunner(new RuntimeException("boom")), List::of);
+        assertEquals("boom", msgBoom.runSafe(List.of("x"), Map.of()).stderr());
+        var nullMsgBoom = new DesktopOsInputBridge(McpWorkspacePolicy.of(tempDir), throwingRunner(new IllegalStateException()), List::of);
+        assertEquals("IllegalStateException", nullMsgBoom.runSafe(List.of("x"), Map.of("K", "V")).stderr());
+    }
+
+    @Test
+    void desktopMcpServiceScreenshotSurfacesDisplayDiagnosticWithoutLeakingAcrossNonLinuxOs(@TempDir Path tempDir) {
+        McpProcessRunner failRunner = recordingRunner(new ArrayList<>(), 2, "");
+        LinuxDisplayServerBridge failWayland = new LinuxDisplayServerBridge(
+                failRunner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"), tempDir.resolve("tok"),
+                stubPortal(Optional.empty(), Optional.empty(), new byte[0], false, "wayland portal offline"));
+        DesktopMcpService service = new DesktopMcpService(
+                McpWorkspacePolicy.of(tempDir), failRunner, null, failWayland, List::of);
+        String prevOs = System.getProperty("os.name");
+        try {
+            System.setProperty("os.name", "Linux");
+            McpSessionRegistry.session("diag-xvfb").setXvfb(":199", null);
+            Map<String, Object> xvfbShot = service.screenshot(null, "diag-xvfb");
+            assertEquals(false, xvfbShot.get("captured"));
+            assertTrue(String.valueOf(xvfbShot.get("diagnostic")).contains("exit 2"));
+
+            Map<String, Object> wlShot = service.screenshot(null, "diag-wl");
+            assertEquals(false, wlShot.get("captured"));
+            assertEquals("wayland portal offline", wlShot.get("diagnostic"));
+
+            // Trigger stale diagnostic on displayBridge, then switch to non-Linux headless OS.
+            assertEquals(0, failWayland.captureScreenshotPng(null).length);
+            assertEquals("wayland portal offline", failWayland.lastDiagnostic());
+            if (java.awt.GraphicsEnvironment.isHeadless()) {
+                System.setProperty("os.name", "FreeBSD");
+                Map<String, Object> freebsdShot = service.screenshot(null, "diag-other");
+                assertEquals(false, freebsdShot.get("captured"));
+                assertEquals("Headless environment has no active X11/Xvfb framebuffer.", freebsdShot.get("diagnostic"));
+                assertTrue(String.valueOf(service.listWindows("diag-other").get("note"))
+                        .contains("Unsupported operating system"));
+            }
+
+            // Linux non-Xvfb Wayland dispatch and macOS ref/type/hotkey branches.
+            System.setProperty("os.name", "Linux");
+            assertEquals("wayland portal offline", service.clickDesktop(null, 1, 2, "diag-wl").get("diagnostic"));
+            assertEquals("wayland portal offline", service.typeText("hi", "diag-wl").get("diagnostic"));
+            assertEquals("wayland portal offline", service.sendHotkey("CTRL+C", "diag-wl").get("diagnostic"));
+
+            System.setProperty("os.name", "Mac OS X");
+            McpSessionRegistry.session("diag-mac").replaceElementRefs(Map.of(
+                    "@e1", new McpSessionContext.ElementRefEntry("@e1", "button", "OK", "bounds=bad", "", "ACCESSIBILITY_ID", "OK")),
+                    "h", "@e1");
+            assertEquals("macos-osascript", service.clickDesktop("@e1", null, null, "diag-mac").get("backend"));
+            assertEquals("macos-osascript", service.typeText("hi", "diag-mac").get("backend"));
+            assertEquals("macos-osascript", service.sendHotkey("CMD+C", "diag-mac").get("backend"));
+            assertEquals(0, service.listWindows("diag-mac").get("count"));
+        } finally {
+            System.setProperty("os.name", prevOs);
+            McpSessionRegistry.closeSession("diag-xvfb");
+            McpSessionRegistry.closeSession("diag-wl");
+            McpSessionRegistry.closeSession("diag-other");
+            McpSessionRegistry.closeSession("diag-mac");
+        }
+    }
 }

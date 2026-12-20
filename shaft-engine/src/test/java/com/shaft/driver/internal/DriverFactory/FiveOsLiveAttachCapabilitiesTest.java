@@ -5,6 +5,7 @@ import com.shaft.driver.MobileLiveAttachFacade;
 import com.shaft.driver.MobileLiveAttachFacade.LiveAttachOptions;
 import com.shaft.driver.SHAFT;
 import com.shaft.properties.internal.Properties;
+import com.sun.jna.Memory;
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import com.sun.jna.ptr.IntByReference;
@@ -20,10 +21,14 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Test(singleThreaded = true)
 public class FiveOsLiveAttachCapabilitiesTest {
@@ -81,7 +86,7 @@ public class FiveOsLiveAttachCapabilitiesTest {
         Assert.assertEquals(normalInfo.hwndHex(), "");
         Assert.assertEquals(normalInfo.warningCode(), "");
 
-        if (!System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) {
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
             List<WindowsTopLevelWindowEnumerator.WindowInfo> windows =
                     WindowsTopLevelWindowEnumerator.enumerateTopLevelWindows();
             Assert.assertTrue(windows.isEmpty());
@@ -330,5 +335,173 @@ public class FiveOsLiveAttachCapabilitiesTest {
         List<WindowsTopLevelWindowEnumerator.WindowInfo> windows = new ArrayList<>();
         collectWindow.invoke(null, throwingUser32, new Pointer(0x100L), windows);
         Assert.assertTrue(windows.isEmpty());
+    }
+
+    @Test
+    public void win32BridgeCollectsReadableWindowsAndHandlesEdgeCases() throws Exception {
+        ClassLoader loader = WindowsTopLevelWindowEnumerator.class.getClassLoader();
+        Class<?> bridgeClass = Class.forName(
+                WindowsTopLevelWindowEnumerator.class.getName() + "$Win32Bridge", false, loader);
+        Class<?> user32Class = Class.forName(bridgeClass.getName() + "$WinUser32", false, loader);
+        Method collectWindow = bridgeClass.getDeclaredMethod("collectWindow", user32Class, Pointer.class, List.class);
+
+        List<WindowsTopLevelWindowEnumerator.WindowInfo> windows = new ArrayList<>();
+        Object invisibleUser32 = proxyUser32(user32Class, false, 0, "");
+        collectWindow.invoke(null, invisibleUser32, null, windows);
+        collectWindow.invoke(null, invisibleUser32, new Pointer(0x101L), windows);
+        Assert.assertTrue(windows.isEmpty());
+
+        Object emptyTitleUser32 = proxyUser32(user32Class, true, 0, "");
+        collectWindow.invoke(null, emptyTitleUser32, new Pointer(0L), windows);
+        collectWindow.invoke(null, emptyTitleUser32, new Pointer(-5L), windows);
+        Assert.assertTrue(windows.isEmpty());
+
+        collectWindow.invoke(null, emptyTitleUser32, new Pointer(0x200L), windows);
+        collectWindow.invoke(null, proxyUser32(user32Class, true, 0, "Ignored"), new Pointer(0x201L), windows);
+        collectWindow.invoke(null, proxyUser32(user32Class, true, 5, "Hello"), new Pointer(0x202L), windows);
+
+        Assert.assertEquals(windows.size(), 3);
+        Assert.assertEquals(windows.get(0).hwndHex(), "0x200");
+        Assert.assertEquals(windows.get(0).pid(), 0L);
+        Assert.assertEquals(windows.get(0).title(), "");
+        Assert.assertEquals(windows.get(0).processName(), "");
+        Assert.assertFalse(windows.get(0).elevated());
+        Assert.assertEquals(windows.get(1).hwndHex(), "0x201");
+        Assert.assertEquals(windows.get(1).title(), "");
+        Assert.assertEquals(windows.get(2).hwndHex(), "0x202");
+        Assert.assertEquals(windows.get(2).title(), "Hello");
+    }
+
+    @Test
+    public void win32BridgeReadsProcessNamesAndChecksTokenIntegrity() throws Throwable {
+        ClassLoader loader = WindowsTopLevelWindowEnumerator.class.getClassLoader();
+        Class<?> bridgeClass = Class.forName(
+                WindowsTopLevelWindowEnumerator.class.getName() + "$Win32Bridge", false, loader);
+        Class<?> kernel32Class = Class.forName(bridgeClass.getName() + "$WinKernel32", false, loader);
+        Class<?> advapiClass = Class.forName(bridgeClass.getName() + "$WinAdvapi32", false, loader);
+
+        MethodHandle readProcessName = MethodHandles.privateLookupIn(bridgeClass, MethodHandles.lookup())
+                .findStatic(bridgeClass, "readProcessName",
+                        MethodType.methodType(String.class, kernel32Class, Pointer.class));
+        Pointer proc = new Pointer(0x10L);
+        Assert.assertEquals(readProcessName.invoke(proxyKernel32(kernel32Class, false, 10, "C:\\a.exe"), proc), "");
+        Assert.assertEquals(readProcessName.invoke(proxyKernel32(kernel32Class, true, 0, "C:\\a.exe"), proc), "");
+        Assert.assertEquals(
+                readProcessName.invoke(proxyKernel32(kernel32Class, true, 20, "C:\\Windows\\notepad.exe"), proc),
+                "notepad.exe");
+        Assert.assertEquals(
+                readProcessName.invoke(proxyKernel32(kernel32Class, true, 12, "/opt/app/run"), proc),
+                "run");
+        Assert.assertEquals(
+                readProcessName.invoke(proxyKernel32(kernel32Class, true, 7, "app.exe"), proc),
+                "app.exe");
+
+        Method isHighIntegrityToken = bridgeClass.getDeclaredMethod("isHighIntegrityToken", advapiClass, Pointer.class);
+        Pointer token = new Pointer(1L);
+        try (Memory sid = new Memory(8);
+             Memory zeroCount = new Memory(1);
+             Memory oneCount = new Memory(1);
+             Memory mediumRid = new Memory(4);
+             Memory highRid = new Memory(4)) {
+            zeroCount.setByte(0, (byte) 0);
+            oneCount.setByte(0, (byte) 1);
+            mediumRid.setInt(0, 0x2000);
+            highRid.setInt(0, 0x3000);
+
+            Assert.assertFalse((Boolean) isHighIntegrityToken.invoke(
+                    null, proxyAdvapi32(advapiClass, false, sid, oneCount, highRid), token));
+            Assert.assertFalse((Boolean) isHighIntegrityToken.invoke(
+                    null, proxyAdvapi32(advapiClass, true, Pointer.NULL, oneCount, highRid), token));
+            Assert.assertFalse((Boolean) isHighIntegrityToken.invoke(
+                    null, proxyAdvapi32(advapiClass, true, sid, null, highRid), token));
+            Assert.assertFalse((Boolean) isHighIntegrityToken.invoke(
+                    null, proxyAdvapi32(advapiClass, true, sid, zeroCount, highRid), token));
+            Assert.assertFalse((Boolean) isHighIntegrityToken.invoke(
+                    null, proxyAdvapi32(advapiClass, true, sid, oneCount, null), token));
+            Assert.assertFalse((Boolean) isHighIntegrityToken.invoke(
+                    null, proxyAdvapi32(advapiClass, true, sid, oneCount, mediumRid), token));
+            Assert.assertTrue((Boolean) isHighIntegrityToken.invoke(
+                    null, proxyAdvapi32(advapiClass, true, sid, oneCount, highRid), token));
+        }
+    }
+
+    @Test(dependsOnMethods = {
+            "win32BridgeGuardsShortTokenBufferAndSkipsUnreadableWindows",
+            "win32BridgeCollectsReadableWindowsAndHandlesEdgeCases",
+            "win32BridgeReadsProcessNamesAndChecksTokenIntegrity"
+    })
+    public void enumerateTopLevelWindowsSwallowsLinkageErrorWhenOsNameIsWindows() {
+        String originalOs = System.getProperty("os.name", "");
+        if (originalOs.toLowerCase(Locale.ROOT).contains("win")) {
+            return;
+        }
+        try {
+            System.setProperty("os.name", "Windows 11");
+            Assert.assertTrue(WindowsTopLevelWindowEnumerator.enumerateTopLevelWindows().isEmpty());
+        } finally {
+            System.setProperty("os.name", originalOs);
+        }
+    }
+
+    private static Object proxyUser32(Class<?> user32Class, boolean visible, int copied, String title) {
+        return Proxy.newProxyInstance(
+                user32Class.getClassLoader(),
+                new Class<?>[]{user32Class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "IsWindowVisible" -> visible;
+                    case "GetWindowTextLengthW" -> title.length();
+                    case "GetWindowTextW" -> {
+                        if (copied > 0) {
+                            char[] buf = (char[]) args[1];
+                            title.getChars(0, Math.min(title.length(), buf.length - 1), buf, 0);
+                        }
+                        yield copied;
+                    }
+                    case "GetWindowThreadProcessId" -> {
+                        ((IntByReference) args[1]).setValue(0);
+                        yield 0;
+                    }
+                    default -> null;
+                });
+    }
+
+    private static Object proxyKernel32(Class<?> kernel32Class, boolean ok, int sizeValue, String path) {
+        return Proxy.newProxyInstance(
+                kernel32Class.getClassLoader(),
+                new Class<?>[]{kernel32Class},
+                (proxy, method, args) -> {
+                    if ("QueryFullProcessImageNameW".equals(method.getName())) {
+                        ((IntByReference) args[3]).setValue(sizeValue);
+                        if (ok && sizeValue > 0) {
+                            char[] buf = (char[]) args[2];
+                            path.getChars(0, Math.min(path.length(), buf.length - 1), buf, 0);
+                        }
+                        return ok;
+                    }
+                    return null;
+                });
+    }
+
+    private static Object proxyAdvapi32(
+            Class<?> advapiClass, boolean secondOk, Pointer sid, Pointer countPtr, Pointer ridPtr) {
+        return Proxy.newProxyInstance(
+                advapiClass.getClassLoader(),
+                new Class<?>[]{advapiClass},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "GetTokenInformation" -> {
+                        IntByReference needed = (IntByReference) args[4];
+                        needed.setValue(Native.POINTER_SIZE + 8);
+                        if (args[2] == Pointer.NULL) {
+                            yield false;
+                        }
+                        if (secondOk) {
+                            ((Pointer) args[2]).setPointer(0, sid);
+                        }
+                        yield secondOk;
+                    }
+                    case "GetSidSubAuthorityCount" -> countPtr;
+                    case "GetSidSubAuthority" -> ridPtr;
+                    default -> null;
+                });
     }
 }

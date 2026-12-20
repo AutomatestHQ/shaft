@@ -239,4 +239,93 @@ class FiveOsMobileInitOptionsTest {
         assertNull(captured.get());
         assertNull(MobileLiveAttachFacade.currentLiveAttachOptions());
     }
+
+    private static McpProcessRunner throwingRunner(RuntimeException ex) {
+        return new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path workingDirectory, Map<String, String> environment, Duration timeout) {
+                throw ex;
+            }
+
+            @Override
+            public Process start(List<String> command, Path workingDirectory, Map<String, String> environment) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+    }
+
+    @Test
+    void auditHandlesNullOsNonObjectMalformedAndFailingAppiumOutput() {
+        var nullOsAudit = FiveOsDriverAuditor.audit(
+                commandStub(Map.of("appium", new McpProcessRunner.ProcessResult(0, "{\"linux\":{}}", "", false))),
+                null, null);
+        assertEquals("", nullOsAudit.osName());
+        assertEquals(true, nullOsAudit.driversInstalled().get("linux"));
+        assertEquals(5, nullOsAudit.missingDrivers().size());
+        assertEquals(6, nullOsAudit.diagnostics().size());
+
+        for (String badJson : List.of("[]", "{broken", "   ")) {
+            var audit = FiveOsDriverAuditor.audit(
+                    commandStub(Map.of("appium", new McpProcessRunner.ProcessResult(0, badJson, "", false))),
+                    "FreeBSD", Map.of());
+            assertEquals(6, audit.missingDrivers().size());
+        }
+        var timedOut = FiveOsDriverAuditor.audit(
+                commandStub(Map.of("appium", new McpProcessRunner.ProcessResult(0, "{\"linux\":{}}", "", true))),
+                "FreeBSD", Map.of());
+        assertEquals(6, timedOut.missingDrivers().size());
+        var nullStdout = FiveOsDriverAuditor.audit(
+                commandStub(Map.of("appium", new McpProcessRunner.ProcessResult(0, null, "", false))),
+                "FreeBSD", Map.of());
+        assertEquals(6, nullStdout.missingDrivers().size());
+        var exitFail = FiveOsDriverAuditor.audit(
+                commandStub(Map.of("appium", new McpProcessRunner.ProcessResult(1, "{\"linux\":{}}", "", false))),
+                "FreeBSD", Map.of());
+        assertEquals(6, exitFail.missingDrivers().size());
+        var thrown = FiveOsDriverAuditor.audit(throwingRunner(new IllegalStateException("boom")), "FreeBSD", Map.of());
+        assertEquals(6, thrown.missingDrivers().size());
+    }
+
+    @Test
+    void windowsPrerequisiteDiagnosticCoversExitFailureTimeoutNullAndOverflow() {
+        var exitFail = commandStub(Map.of("reg", new McpProcessRunner.ProcessResult(1, "AllowDevelopmentWithoutDevLicense REG_DWORD 0x1", "", false)));
+        var timedOut = commandStub(Map.of("reg", new McpProcessRunner.ProcessResult(0, "AllowDevelopmentWithoutDevLicense REG_DWORD 0x1", "", true)));
+        var nullOut = commandStub(Map.of("reg", new McpProcessRunner.ProcessResult(0, null, "", false)));
+        var boom = throwingRunner(new IllegalStateException("reg missing"));
+
+        assertFalse(FiveOsDriverAuditor.isWindowsDeveloperModeEnabled(exitFail, Map.of()));
+        assertFalse(FiveOsDriverAuditor.isWindowsDeveloperModeEnabled(timedOut, Map.of()));
+        assertFalse(FiveOsDriverAuditor.isWindowsDeveloperModeEnabled(nullOut, Map.of()));
+        assertFalse(FiveOsDriverAuditor.isWindowsDeveloperModeEnabled(boom, Map.of()));
+        assertFalse(FiveOsDriverAuditor.windowsPrerequisiteDiagnostic(exitFail, Map.of()).available());
+        assertFalse(FiveOsDriverAuditor.parseRegDwordEnabled("no matching value here"));
+        assertFalse(FiveOsDriverAuditor.parseRegDwordEnabled("AllowDevelopmentWithoutDevLicense REG_DWORD 99999999999999999999999"));
+        assertTrue(FiveOsDriverAuditor.parseRegDwordEnabled("AllowDevelopmentWithoutDevLicense REG_DWORD 0X2"));
+    }
+
+    @Test
+    void linuxAccessibilityAndWaylandPortalDiagnosticsCoverFailureTimeoutAndException() {
+        Map<String, String> waylandEnv = Map.of("XDG_SESSION_TYPE", "wayland");
+        var failAudit = FiveOsDriverAuditor.audit(commandStub(Map.of(
+                "gsettings", new McpProcessRunner.ProcessResult(1, "true\n", "", false),
+                "which", new McpProcessRunner.ProcessResult(1, "", "", false))), "Linux", waylandEnv);
+        assertTrue(failAudit.diagnostics().stream().anyMatch(
+                d -> "linux-toolkit-accessibility".equals(d.dependencyId()) && !d.available()));
+        assertTrue(failAudit.diagnostics().stream().anyMatch(
+                d -> "linux-wayland-portal-ydotool".equals(d.dependencyId()) && !d.available()));
+
+        var timeoutAudit = FiveOsDriverAuditor.audit(commandStub(Map.of(
+                "gsettings", new McpProcessRunner.ProcessResult(0, "true\n", "", true),
+                "which", new McpProcessRunner.ProcessResult(0, "/usr/bin/ydotool", "", true))), "Linux", waylandEnv);
+        assertTrue(timeoutAudit.diagnostics().stream().anyMatch(
+                d -> "linux-toolkit-accessibility".equals(d.dependencyId()) && !d.available()));
+        assertTrue(timeoutAudit.diagnostics().stream().anyMatch(
+                d -> "linux-wayland-portal-ydotool".equals(d.dependencyId()) && !d.available()));
+
+        var boomAudit = FiveOsDriverAuditor.audit(throwingRunner(new IllegalStateException("missing")), "Linux", waylandEnv);
+        assertTrue(boomAudit.diagnostics().stream().anyMatch(
+                d -> "linux-toolkit-accessibility".equals(d.dependencyId()) && !d.available()));
+        assertTrue(boomAudit.diagnostics().stream().anyMatch(
+                d -> "linux-wayland-portal-ydotool".equals(d.dependencyId()) && !d.available()));
+    }
 }
