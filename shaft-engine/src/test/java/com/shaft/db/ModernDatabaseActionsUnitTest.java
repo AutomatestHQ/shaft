@@ -111,4 +111,23 @@ class ModernDatabaseActionsUnitTest {
         List<Map<String, Object>> mapRows = db.queryForMapList("SELECT id, email FROM accounts WHERE id = ?", 9);
         Assertions.assertEquals("qa@shaft.dev", mapRows.get(0).get("email"));
     }
+
+    @Test
+    void prepareStatementClosesStatementAndSuppressesCloseFailure() throws Exception {
+        DataSource dataSource = Mockito.mock(DataSource.class);
+        Connection connection = Mockito.mock(Connection.class);
+        PreparedStatement statement = Mockito.mock(PreparedStatement.class);
+        java.sql.SQLException bindFailure = new java.sql.SQLException("bind-failed");
+        java.sql.SQLException closeFailure = new java.sql.SQLException("close-failed");
+        Mockito.when(dataSource.getConnection()).thenReturn(connection);
+        Mockito.when(connection.prepareStatement("SELECT 1")).thenReturn(statement);
+        Mockito.doThrow(bindFailure).when(statement).setObject(1, "bad");
+        Mockito.doThrow(closeFailure).when(statement).close();
+
+        SHAFT.DB db = SHAFT.DB.fromDataSource(dataSource);
+        RuntimeException thrown = Assertions.assertThrows(
+                RuntimeException.class, () -> db.queryForMapList("SELECT 1", "bad"));
+        Mockito.verify(statement).close();
+        Assertions.assertSame(closeFailure, thrown.getCause() == null ? null : thrown.getCause().getSuppressed()[0]);
+    }
 }

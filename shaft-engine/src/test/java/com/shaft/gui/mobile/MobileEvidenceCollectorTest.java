@@ -529,4 +529,25 @@ public class MobileEvidenceCollectorTest {
             throw new IllegalStateException("Subclassed numeric capability must not be stringified.");
         }
     }
+
+    @Test
+    public void stageRejectsArtifactWhoseFileSizeChanged() throws Exception {
+        java.nio.file.Path changed = java.nio.file.Files.createTempFile("shaft-ev-changed-", ".bin");
+        try {
+            java.nio.file.Files.write(changed, new byte[]{1, 2, 3, 4});
+            MobileEvidenceArchiveWriter.Entry grew = MobileEvidenceArchiveWriter.Entry.file("a.bin", changed, 2);
+            IllegalStateException grewError = Assert.expectThrows(
+                    IllegalStateException.class,
+                    () -> MobileEvidenceArchiveWriter.stage(new byte[]{'{', '}'}, List.of(grew), 1024));
+            Assert.assertTrue(grewError.getMessage().contains("mobile evidence"));
+
+            MobileEvidenceArchiveWriter.Entry shrank = MobileEvidenceArchiveWriter.Entry.file("b.bin", changed, 8);
+            IllegalStateException shrankError = Assert.expectThrows(
+                    IllegalStateException.class,
+                    () -> MobileEvidenceArchiveWriter.stage(new byte[]{'{', '}'}, List.of(shrank), 1024));
+            Assert.assertTrue(shrankError.getMessage().contains("mobile evidence"));
+        } finally {
+            java.nio.file.Files.deleteIfExists(changed);
+        }
+    }
 }
