@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import tempfile
 import unittest
 import zipfile
@@ -121,15 +122,32 @@ class MavenPublicationValidationTest(unittest.TestCase):
             root = Path(temp_dir)
             self._copy_contract(root)
             workflow = root / ".github" / "workflows" / "publishJavaDocs.yml"
-            workflow.write_text(
-                workflow.read_text(encoding="utf-8").replace(
-                    "mvn --batch-mode javadoc:javadoc && ",
-                    "",
-                ),
-                encoding="utf-8",
+            updated, count = re.subn(
+                r"mvn\s+--batch-mode(?:\s+--no-transfer-progress)?\s+javadoc:javadoc\s*&&\s*",
+                "",
+                workflow.read_text(encoding="utf-8"),
             )
+            self.assertEqual(count, 1)
+            workflow.write_text(updated, encoding="utf-8")
             self.assertTrue(any("generate per-module JavaDocs" in error
                                 for error in MODULE.validate_publication(root)))
+
+    def test_batch_javadoc_command_pattern_precision(self):
+        for valid in (
+            "custom-command: mvn --batch-mode javadoc:javadoc && python3 scripts/ci/assemble_javadocs.py",
+            "custom-command: mvn --batch-mode --no-transfer-progress javadoc:javadoc && python3 scripts/ci/assemble_javadocs.py",
+            "custom-command: mvn --no-transfer-progress --batch-mode javadoc:javadoc",
+            "custom-command: mvn -ntp -B javadoc:javadoc",
+        ):
+            self.assertTrue(MODULE._has_batch_javadoc_command(valid), valid)
+        for invalid in (
+            "# mvn --batch-mode javadoc:javadoc",
+            "echo mvn --batch-mode javadoc:javadoc",
+            "custom-command: mvn --batch-mode javadoc:javadoc-no-fork",
+            "custom-command: mvn --batch-mode\n  javadoc:javadoc",
+            "custom-command: mvn -B -ntp -ntp javadoc:javadoc",
+        ):
+            self.assertFalse(MODULE._has_batch_javadoc_command(invalid), invalid)
 
     def test_signed_outputs_require_aggregate_sbom_signature(self):
         with tempfile.TemporaryDirectory() as temp_dir:

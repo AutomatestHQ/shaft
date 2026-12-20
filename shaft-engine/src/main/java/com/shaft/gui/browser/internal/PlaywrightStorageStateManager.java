@@ -79,24 +79,86 @@ public final class PlaywrightStorageStateManager {
         requireSession(context, page);
         Path path = path(filePath);
         BrowserStorageStateManager.StorageState state = BrowserStorageStateManager.readState(path);
+        String currentUrl;
+        try {
+            currentUrl = page.url();
+        } catch (RuntimeException e) {
+            throw loadFailure(path, e);
+        }
+        boolean opaqueOrigin = isOpaqueStorageOrigin(currentUrl);
+        if (opaqueOrigin && hasAnyWebStorage(state)) {
+            throw new IllegalStateException(
+                    "Cannot load localStorage/sessionStorage on opaque page '" + safeUrlLabel(currentUrl)
+                            + "'. Navigate to an http(s) origin before calling PlaywrightStorageStateManager.load().");
+        }
         try {
             context.clearCookies();
             List<Cookie> cookies = nullSafe(state.cookies).stream()
-                    .map(cookie -> toCookie(cookie, page.url()))
+                    .map(cookie -> toCookie(cookie, currentUrl))
                     .toList();
             if (!cookies.isEmpty()) {
                 context.addCookies(cookies);
             }
+            if (opaqueOrigin) {
+                return;
+            }
             BrowserStorageStateManager.OriginStorage origin =
-                    BrowserStorageStateManager.selectOriginStorage(state, page.url());
+                    BrowserStorageStateManager.selectOriginStorage(state, currentUrl);
             Map<String, Object> snapshot = new LinkedHashMap<>();
             snapshot.put("localStorage", origin.localStorage == null ? Map.of() : origin.localStorage);
             snapshot.put("sessionStorage", origin.sessionStorage == null ? Map.of() : origin.sessionStorage);
             page.evaluate(LOAD_STORAGE_SCRIPT, snapshot);
         } catch (RuntimeException e) {
-            throw new IllegalStateException(
-                    "Could not load browser storage state from `" + path + "` (" + e.getClass().getSimpleName() + ").");
+            throw loadFailure(path, e);
         }
+    }
+
+    private static IllegalStateException loadFailure(Path path, RuntimeException e) {
+        return new IllegalStateException(
+                "Could not load browser storage state from `" + path + "` (" + e.getClass().getSimpleName() + ").");
+    }
+
+    private static boolean hasAnyWebStorage(BrowserStorageStateManager.StorageState state) {
+        for (BrowserStorageStateManager.OriginStorage entry : nullSafe(state.origins)) {
+            if (entry != null && ((entry.localStorage != null && !entry.localStorage.isEmpty())
+                    || (entry.sessionStorage != null && !entry.sessionStorage.isEmpty()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isOpaqueStorageOrigin(String url) {
+        if (url == null) {
+            return false;
+        }
+        String normalized = url.strip().toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return false;
+        }
+        int colon = normalized.indexOf(':');
+        if (colon <= 0) {
+            return false;
+        }
+        for (int i = 0; i < colon; i++) {
+            char ch = normalized.charAt(i);
+            boolean valid = (ch >= 'a' && ch <= 'z') || (i > 0 && ((ch >= '0' && ch <= '9') || ch == '+' || ch == '.' || ch == '-'));
+            if (!valid) {
+                return false;
+            }
+        }
+        String scheme = normalized.substring(0, colon + 1);
+        return !"http:".equals(scheme) && !"https:".equals(scheme);
+    }
+
+    private static String safeUrlLabel(String url) {
+        String normalized = url.strip().toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("about:")) {
+            String base = normalized.split("[?#;]", -1)[0];
+            return "about:blank".equals(base) ? "about:blank" : "about:";
+        }
+        int colon = normalized.indexOf(':');
+        return colon > 0 ? normalized.substring(0, colon + 1) : "opaque";
     }
 
     private static void requireSession(BrowserContext context, Page page) {

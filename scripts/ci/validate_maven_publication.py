@@ -286,10 +286,28 @@ def _release_workflows(errors: list[str], root: Path) -> None:
         errors.append("JavaDocs publication must require a successful Maven Central workflow")
     if "scripts/ci/assemble_javadocs.py" not in javadocs_workflow:
         errors.append("JavaDocs workflow must assemble all Java-bearing module documentation")
-    if "mvn --batch-mode javadoc:javadoc" not in javadocs_workflow:
+    if not _has_batch_javadoc_command(javadocs_workflow):
         errors.append("JavaDocs workflow must generate per-module JavaDocs before assembly")
     if "javadoc-source-folder: target/javadocs" not in javadocs_workflow:
         errors.append("JavaDocs workflow must publish the assembled root target/javadocs site")
+
+
+_BATCH_JAVADOC_PATTERN = re.compile(
+    r"\bmvn[ \t]+(?:"
+    r"(?:--batch-mode|-B)(?:[ \t]+(?:--no-transfer-progress|-ntp))?"
+    r"|(?:--no-transfer-progress|-ntp)[ \t]+(?:--batch-mode|-B)"
+    r")[ \t]+javadoc:javadoc(?=$|[ \t]|&&|;|\||[\"'])"
+)
+
+
+def _has_batch_javadoc_command(workflow_text: str) -> bool:
+    for line in workflow_text.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("#") or stripped.startswith("echo "):
+            continue
+        if _BATCH_JAVADOC_PATTERN.search(line):
+            return True
+    return False
 
 
 def _publication_outputs(errors: list[str], root: Path, require_signatures: bool) -> None:

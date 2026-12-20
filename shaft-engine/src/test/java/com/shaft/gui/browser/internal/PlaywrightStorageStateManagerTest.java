@@ -341,4 +341,178 @@ public class PlaywrightStorageStateManagerTest {
         Assert.assertFalse(msg.contains(secret));
         Assert.assertNull(thrown.getCause());
     }
+
+    @Test
+    public void shouldSkipStorageEvaluateWhenLoadingCookieOnlyStateOnAboutBlank() throws Exception {
+        BrowserContext context = mock(BrowserContext.class);
+        Page page = mock(Page.class);
+        when(page.url()).thenReturn("about:blank");
+
+        storageStateFile = Files.createTempFile("shaft-pw-about-blank-cookies", ".json");
+        Files.writeString(storageStateFile, """
+                {
+                  "cookies": [ { "name": "sid", "value": "abc", "domain": "example.com" } ],
+                  "origins": []
+                }
+                """);
+
+        PlaywrightStorageStateManager.load(context, page, storageStateFile.toString());
+
+        verify(context, times(1)).clearCookies();
+        var captor = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(context, times(1)).addCookies(captor.capture());
+        @SuppressWarnings("unchecked")
+        List<Cookie> cookies = (List<Cookie>) captor.getValue();
+        Assert.assertEquals(cookies.size(), 1);
+        Assert.assertEquals(cookies.getFirst().name, "sid");
+        verify(page, never()).evaluate(any(), any());
+    }
+
+    @Test
+    public void shouldFailWithActionableHintWhenLoadingWebStorageOnAboutBlank() throws Exception {
+        BrowserContext context = mock(BrowserContext.class);
+        Page page = mock(Page.class);
+        when(page.url()).thenReturn("about:blank");
+        String secret = "SUPER_SECRET_STORAGE_VALUE_42";
+
+        storageStateFile = Files.createTempFile("shaft-pw-about-blank-storage", ".json");
+        Files.writeString(storageStateFile, """
+                {
+                  "schemaVersion": "1.0",
+                  "origin": "https://app.example.com",
+                  "cookies": [],
+                  "origins": [ {
+                    "origin": "https://app.example.com",
+                    "localStorage": { "token": "%s" },
+                    "sessionStorage": {}
+                  } ]
+                }
+                """.formatted(secret));
+
+        IllegalStateException thrown = Assert.expectThrows(IllegalStateException.class,
+                () -> PlaywrightStorageStateManager.load(context, page, storageStateFile.toString()));
+
+        String msg = thrown.getMessage();
+        Assert.assertNotNull(msg);
+        Assert.assertTrue(msg.contains("about:blank"), msg);
+        Assert.assertTrue(msg.contains("Navigate to an http(s) origin"), msg);
+        Assert.assertFalse(msg.contains(secret));
+        Assert.assertNull(thrown.getCause());
+        verify(context, never()).clearCookies();
+        verify(context, never()).addCookies(any());
+        verify(page, never()).evaluate(any(), any());
+    }
+
+    @Test
+    public void shouldFailBeforeMutatingCookiesForMultiOriginDomainlessAndOpaqueSchemes() throws Exception {
+        String secret = "TOP_SECRET_999";
+        storageStateFile = Files.createTempFile("shaft-pw-multi-opaque", ".json");
+        Files.writeString(storageStateFile, """
+                {
+                  "cookies": [ { "name": "sid", "value": "v" } ],
+                  "origins": [
+                    { "origin": "https://a.example.com", "localStorage": { "k": "%s" } },
+                    { "origin": "https://b.example.com", "sessionStorage": { "s": "1" } }
+                  ]
+                }
+                """.formatted(secret));
+
+        for (String url : List.of(
+                " \u2003ABOUT:BLANK;token=" + secret + "?q=" + secret + "#frag ",
+                "data:text/html," + secret,
+                "file:///tmp/" + secret + ".html",
+                "chrome-error://chromewebdata/")) {
+            BrowserContext context = mock(BrowserContext.class);
+            Page page = mock(Page.class);
+            when(page.url()).thenReturn(url);
+            IllegalStateException thrown = Assert.expectThrows(IllegalStateException.class,
+                    () -> PlaywrightStorageStateManager.load(context, page, storageStateFile.toString()));
+            String msg = thrown.getMessage();
+            Assert.assertNotNull(msg);
+            Assert.assertTrue(msg.contains("Navigate to an http(s) origin"), msg);
+            Assert.assertFalse(msg.contains(secret), msg);
+            Assert.assertNull(thrown.getCause());
+            verify(context, never()).clearCookies();
+            verify(context, never()).addCookies(any());
+            verify(page, never()).evaluate(any(), any());
+        }
+    }
+
+    @Test
+    public void shouldSanitizeUnknownAboutSuffixAndRedactIllegalStateFromAddCookies() throws Exception {
+        BrowserContext context = mock(BrowserContext.class);
+        Page page = mock(Page.class);
+        String secret = "COOKIE_SECRET_888";
+        storageStateFile = Files.createTempFile("shaft-pw-about-suffix", ".json");
+        Files.writeString(storageStateFile, """
+                {
+                  "cookies": [],
+                  "origins": [ { "origin": "https://a.example.com", "sessionStorage": { "tok": "%s" } } ]
+                }
+                """.formatted(secret));
+        when(page.url()).thenReturn("about:srcdoc;" + secret);
+        IllegalStateException opaque = Assert.expectThrows(IllegalStateException.class,
+                () -> PlaywrightStorageStateManager.load(context, page, storageStateFile.toString()));
+        Assert.assertTrue(opaque.getMessage().contains("'about:'"));
+        Assert.assertFalse(opaque.getMessage().contains(secret));
+
+        Page httpPage = mock(Page.class);
+        when(httpPage.url()).thenReturn("https://app.example.com");
+        Files.writeString(storageStateFile, """
+                {
+                  "cookies": [ { "name": "c", "value": "v", "domain": "app.example.com" } ],
+                  "origins": []
+                }
+                """);
+        org.mockito.Mockito.doThrow(new IllegalStateException("Cannot load localStorage/sessionStorage on opaque page " + secret))
+                .when(context).addCookies(any());
+        IllegalStateException redacted = Assert.expectThrows(IllegalStateException.class,
+                () -> PlaywrightStorageStateManager.load(context, httpPage, storageStateFile.toString()));
+        Assert.assertTrue(redacted.getMessage().startsWith("Could not load browser storage state"));
+        Assert.assertFalse(redacted.getMessage().contains(secret));
+        Assert.assertNull(redacted.getCause());
+    }
+
+    @Test
+    public void shouldHandleUrlThrowingBlankNoColonInvalidAndCustomSchemes() throws Exception {
+        String secret = "URL_ERR_SECRET_555";
+        storageStateFile = Files.createTempFile("shaft-pw-url-edges", ".json");
+        Files.writeString(storageStateFile, """
+                {
+                  "cookies": [],
+                  "origins": [ { "origin": "https://a.example.com", "localStorage": {}, "sessionStorage": {} } ]
+                }
+                """);
+        BrowserContext throwingCtx = mock(BrowserContext.class);
+        Page throwingPage = mock(Page.class);
+        when(throwingPage.url()).thenThrow(new IllegalStateException("boom " + secret));
+        IllegalStateException err = Assert.expectThrows(IllegalStateException.class,
+                () -> PlaywrightStorageStateManager.load(throwingCtx, throwingPage, storageStateFile.toString()));
+        Assert.assertTrue(err.getMessage().startsWith("Could not load browser storage state"));
+        Assert.assertFalse(err.getMessage().contains(secret));
+        Assert.assertNull(err.getCause());
+
+        for (String nonOpaque : List.of("   ", "relative/path", ":leading", "123:abc", "bad_scheme:x", "http://example.com")) {
+            BrowserContext ctx = mock(BrowserContext.class);
+            Page pg = mock(Page.class);
+            when(pg.url()).thenReturn(nonOpaque);
+            PlaywrightStorageStateManager.load(ctx, pg, storageStateFile.toString());
+            verify(pg, times(1)).evaluate(LOAD_STORAGE_SCRIPT, Map.of("localStorage", Map.of(), "sessionStorage", Map.of()));
+        }
+
+        // Valid RFC 3986 scheme with digit/+/./- is treated as opaque.
+        Files.writeString(storageStateFile, """
+                {
+                  "cookies": [],
+                  "origins": [ { "origin": "https://a.example.com", "localStorage": { "k": "v" } } ]
+                }
+                """);
+        BrowserContext rfcCtx = mock(BrowserContext.class);
+        Page rfcPage = mock(Page.class);
+        when(rfcPage.url()).thenReturn("a1+b.c-2://host");
+        IllegalStateException rfcErr = Assert.expectThrows(IllegalStateException.class,
+                () -> PlaywrightStorageStateManager.load(rfcCtx, rfcPage, storageStateFile.toString()));
+        Assert.assertTrue(rfcErr.getMessage().contains("'a1+b.c-2:'"));
+        verify(rfcCtx, never()).clearCookies();
+    }
 }
