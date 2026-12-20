@@ -20,11 +20,21 @@ jobs:
   pit:
     name: PIT ${{ matrix.module }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        module: [shaft-engine, shaft-mcp, shaft-cli, shaft-ai, shaft-doctor]
+        include:
+          - module: shaft-engine
+            timeout: 45
+          - module: shaft-mcp
+            timeout: 75
+          - module: shaft-cli
+            timeout: 150
+          - module: shaft-ai
+            timeout: 40
+          - module: shaft-doctor
+            timeout: 40
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,7 +70,15 @@ jobs:
               )
               ;;
           esac
-          mvn --batch-mode --no-transfer-progress -Ppitest -pl "$MODULE" org.pitest:pitest-maven:mutationCoverage "${PIT_ARGS[@]}"
+          mvn --batch-mode --no-transfer-progress -Ppitest -pl "$MODULE" org.pitest:pitest-maven:mutationCoverage -Dverbose=true "${PIT_ARGS[@]}"
+      - name: Reap orphan PIT JVMs
+        if: always()
+        run: |
+          pids=$(pgrep -f 'org.pitest|pitest-maven' || true)
+          if [ -n "$pids" ]; then
+            echo "Cleaning leftover PIT processes: $pids"
+            kill $pids || true
+          fi
       - name: Summary
         if: always()
         run: python3 scripts/ci/pit_diff_scope.py summary . | tee -a "$GITHUB_STEP_SUMMARY"

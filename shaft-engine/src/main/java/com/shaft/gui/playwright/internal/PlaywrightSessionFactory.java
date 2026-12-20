@@ -1,5 +1,6 @@
 package com.shaft.gui.playwright.internal;
 
+import com.shaft.driver.BrowserLiveAttachFacade;
 import com.shaft.properties.internal.Properties;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
@@ -32,14 +33,30 @@ public final class PlaywrightSessionFactory {
                 PlaywrightDeviceDescriptor.resolve(playwright, Properties.playwright.deviceName()).orElse(null);
         String resolvedBrowserName = browserName(deviceDescriptor);
         BrowserType browserType = resolveBrowserType(playwright, resolvedBrowserName);
-        Browser browser = createBrowser(browserType, resolvedBrowserName);
-        BrowserContext browserContext = browser.newContext(createContextOptions(deviceDescriptor));
-        Page page = browserContext.newPage();
+        String liveCdpEndpoint = BrowserLiveAttachFacade.currentLiveCdpEndpoint();
+        boolean liveAttach = liveCdpEndpoint != null && !liveCdpEndpoint.isBlank();
+        Browser browser;
+        BrowserContext browserContext;
+        Page page;
+        if (liveAttach) {
+            if (!isChromium(resolvedBrowserName)) {
+                throw new IllegalArgumentException("Playwright connectOverCDP supports Chromium only.");
+            }
+            browser = browserType.connectOverCDP(liveCdpEndpoint, new BrowserType.ConnectOverCDPOptions()
+                    .setTimeout(Properties.playwright.launchTimeoutMilliseconds())
+                    .setSlowMo(Properties.playwright.slowMo()));
+            browserContext = existingOrNewContext(browser, deviceDescriptor);
+            page = existingOrNewPage(browserContext);
+        } else {
+            browser = createBrowser(browserType, resolvedBrowserName);
+            browserContext = browser.newContext(createContextOptions(deviceDescriptor));
+            page = browserContext.newPage();
+        }
         page.setDefaultTimeout(Properties.playwright.defaultTimeoutMilliseconds());
         page.setDefaultNavigationTimeout(Properties.playwright.navigationTimeoutMilliseconds());
 
         PlaywrightTraceManager traceManager = PlaywrightTraceManager.startIfEnabled(browserContext, artifactsPath());
-        PlaywrightSession session = new PlaywrightSession(playwright, browser, browserContext, page, traceManager);
+        PlaywrightSession session = new PlaywrightSession(playwright, browser, browserContext, page, traceManager, liveAttach);
         PlaywrightSessionManager.setSession(session);
         String device = deviceDescriptor == null ? "" : " and device '" + deviceDescriptor.name() + "'";
         ReportManager.logDiscrete("Created Playwright GUI session using browser '" + resolvedBrowserName + "'" + device + ".", Level.INFO);
@@ -180,6 +197,22 @@ public final class PlaywrightSessionFactory {
 
     private static boolean isChromium(String browser) {
         return !("firefox".equals(browser) || "safari".equals(browser) || "webkit".equals(browser));
+    }
+
+    private static BrowserContext existingOrNewContext(Browser browser, PlaywrightDeviceDescriptor deviceDescriptor) {
+        java.util.List<BrowserContext> contexts = browser.contexts();
+        if (contexts != null && !contexts.isEmpty()) {
+            return contexts.get(0);
+        }
+        return browser.newContext(createContextOptions(deviceDescriptor));
+    }
+
+    private static Page existingOrNewPage(BrowserContext browserContext) {
+        java.util.List<Page> pages = browserContext.pages();
+        if (pages != null && !pages.isEmpty()) {
+            return pages.get(0);
+        }
+        return browserContext.newPage();
     }
 
     private static Path artifactsPath() {

@@ -87,7 +87,7 @@ public class APITests {
     @Test
     public void test_getResponseTime() {
         driver.set(new SHAFT.API(localApiBaseUrl));
-        driver.get().get("/us/90210").perform();
+        driver.get().get("/slow/90210").perform();
         long responseTime = driver.get().getResponseTime();
         SHAFT.Validations.verifyThat().number(responseTime).isGreaterThanOrEquals(1.1).perform();
         SHAFT.Validations.verifyThat().number(responseTime).isLessThanOrEquals(100000).perform();
@@ -128,7 +128,7 @@ public class APITests {
     @Test
     public void test_validationWizard_getResponseTime() {
         driver.set(new SHAFT.API(localApiBaseUrl));
-        driver.get().get("/users").perform();
+        driver.get().get("/slow/90210").perform();
         driver.get().verifyThatResponse().time().isGreaterThanOrEquals(1).perform();
         driver.get().assertThatResponse().time().isLessThanOrEquals(100000.1).perform();
     }

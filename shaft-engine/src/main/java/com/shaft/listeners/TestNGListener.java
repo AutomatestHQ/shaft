@@ -184,6 +184,7 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
         }
         startEngineExecution();
         engineStarted = true;
+        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.runStarted();
     }
 
     private void startEngineExecution() {
@@ -595,6 +596,7 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
             resetThreadLocalLifecycleState(false);
             return;
         }
+        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.runFinished();
         com.shaft.driver.internal.BrowserSessionReuse.closeAll();
         try {
             TestExecutionCounts counts = getDeduplicatedTestExecutionCounts();
@@ -713,6 +715,8 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
     @Override
     public void onTestStart(ITestResult testResult) {
         if (RuntimeBehavior.isDryRun()) return;
+        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepStarted(
+                testResult.getMethod() == null ? "" : testResult.getMethod().getMethodName());
         if (this.isReportPortalEnabledForListener) this.reportPortalTestNGService.startTestMethod(testResult);
     }
 
@@ -726,6 +730,8 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
                     ExecutionSummaryReport.StatusIcon.PASSED.getValue() + ExecutionSummaryReport.Status.PASSED.name(), TestNGListenerHelper.getIssueAnnotationValue(testResult));
             if (this.isReportPortalEnabledForListener) this.reportPortalTestNGService.finishTestMethod(ItemStatus.PASSED, testResult);
         } finally {
+            com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepFinished(
+                    testResult.getMethod() == null ? "" : testResult.getMethod().getMethodName());
             ReportContext.clearPreservingSensitiveEvidence();
         }
     }
@@ -745,6 +751,8 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
                 this.reportPortalTestNGService.finishTestMethod(ItemStatus.FAILED, reportPortalResult);
             }
         } finally {
+            com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepFinished(
+                    testResult.getMethod() == null ? "" : testResult.getMethod().getMethodName());
             ReportContext.clearPreservingSensitiveEvidence();
         }
     }
@@ -771,6 +779,8 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
                 this.reportPortalTestNGService.finishTestMethod(ItemStatus.SKIPPED, reportPortalSafeResult(testResult));
             }
         } finally {
+            com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepFinished(
+                    testResult.getMethod() == null ? "" : testResult.getMethod().getMethodName());
             ReportContext.clearPreservingSensitiveEvidence();
         }
     }

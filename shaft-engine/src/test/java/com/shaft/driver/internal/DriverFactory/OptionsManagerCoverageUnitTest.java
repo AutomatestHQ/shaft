@@ -1,5 +1,6 @@
 package com.shaft.driver.internal.DriverFactory;
 
+import com.shaft.driver.BrowserLiveAttachFacade;
 import com.shaft.driver.DriverFactory;
 import com.shaft.driver.SHAFT;
 import com.shaft.properties.internal.Properties;
@@ -130,6 +131,15 @@ public class OptionsManagerCoverageUnitTest {
         manager.setDriverOptions(DriverFactory.DriverType.CHROME, new MutableCapabilities());
         Assert.assertTrue(manager.getChOptions().toString().contains("--incognito"));
         Assert.assertFalse(Boolean.parseBoolean(String.valueOf(manager.getChOptions().getCapability("webSocketUrl"))));
+
+        BrowserLiveAttachFacade.withLiveCdp(
+                BrowserLiveAttachFacade.AttachMode.LIVE_CDP_ENDPOINT,
+                "ws://127.0.0.1:9222/devtools/browser/live",
+                () -> {
+                    manager.setDriverOptions(DriverFactory.DriverType.CHROME, new MutableCapabilities());
+                    Assert.assertTrue(manager.getChOptions().asMap().toString().contains("127.0.0.1:9222"),
+                            manager.getChOptions().asMap().toString());
+                });
 
         SHAFT.Properties.flags.set().autoCloseDriverInstance(true);
         manager.setDriverOptions(DriverFactory.DriverType.EDGE, new MutableCapabilities());
@@ -500,10 +510,21 @@ public class OptionsManagerCoverageUnitTest {
 
     @Test
     public void crossPlatformAndCloudCapabilityPollutionArePrevented() {
-        // 1. iOS -> Android strips all iOS-only keys
+        // 1. Mixed ANDROID + leftover iOS identity hints fail fast (#8524)
         SHAFT.Properties.platform.set().executionAddress("local").targetPlatform("ANDROID");
         SHAFT.Properties.mobile.set().browserName("").appPackage("com.example.android");
         ThreadLocalPropertiesManager.setProperty("mobile_bundleId", "com.example.ios");
+        OptionsManager mixedManager = new OptionsManager();
+        mixedManager.setDriverOptions(DriverFactory.DriverType.APPIUM_MOBILE_NATIVE, new MutableCapabilities());
+        IllegalArgumentException mixed = Assert.expectThrows(
+                IllegalArgumentException.class, mixedManager::initializeMobileDesiredCapabilities);
+        Assert.assertTrue(String.valueOf(mixed.getMessage()).contains("Preflight:"), mixed.getMessage());
+        Assert.assertTrue(String.valueOf(mixed.getMessage()).contains("Conflicting"), mixed.getMessage());
+
+        // Leftover iOS WDA/xcode keys without an iOS identity hint are still stripped on Android
+        Properties.clearForCurrentThread();
+        SHAFT.Properties.platform.set().executionAddress("local").targetPlatform("ANDROID");
+        SHAFT.Properties.mobile.set().browserName("").appPackage("com.example.android").bundleId("");
         ThreadLocalPropertiesManager.setProperty("mobile_xcodeOrgId", "TEAM123");
         ThreadLocalPropertiesManager.setProperty("mobile_wdaLaunchTimeout", "90000");
         ThreadLocalPropertiesManager.setProperty("mobile_wdaLocalPort", "8105");

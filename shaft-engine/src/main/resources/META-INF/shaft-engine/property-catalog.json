@@ -1287,6 +1287,29 @@
       "type": "boolean"
     },
     {
+      "category": "flags",
+      "defaultValue": "false",
+      "description": "Opt-in ChaosHub AG-UI 1.0 telemetry emitter. When false, SHAFT allocates no AG-UI threads, buffers, or sockets. Default: false. Possible values: true, false.",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "chaoshub.agui.enabled",
+      "ownerInterface": "Flags",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "flags",
+      "defaultValue": "",
+      "description": "ChaosHub AG-UI sink URL used only when chaoshub.agui.enabled=true. Default: . Possible values: HTTP(S) URL.",
+      "enumValues": [],
+      "key": "chaoshub.agui.endpoint",
+      "ownerInterface": "Flags",
+      "secret": false,
+      "type": "String"
+    },
+    {
       "category": "reporting",
       "defaultValue": "true",
       "description": "Clean summary reports directory before execution. Default: true. Possible values: true, false.",
@@ -5522,6 +5545,6 @@
       "type": "String"
     }
   ],
-  "propertyCount": 480,
+  "propertyCount": 482,
   "schemaVersion": "1.0"
 }

@@ -153,6 +153,140 @@
                 <artifactId>maven-shade-plugin</artifactId>
                 <version>3.6.2</version>
                 <executions>
+                    <!-- Classified shades must run before shade-fat-jar replaces the project
+                         artifact. Otherwise filters see the already-universal fat jar and
+                         foreign Playwright/OpenCV natives stay bundled (#8528). -->
+                    <execution>
+                        <id>shade-linux-x64</id>
+                        <phase>none</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <shadedArtifactAttached>true</shadedArtifactAttached>
+                            <shadedClassifierName>linux-x64</shadedClassifierName>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/*.EC</exclude>
+                                        <exclude>META-INF/maven/plugin.xml</exclude>
+                                        <exclude>META-INF/maven/**/plugin-help.xml</exclude>
+                                        <exclude>module-info.class</exclude>
+                                        <exclude>META-INF/versions/**/module-info.class</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
+                                    <artifact>io.github.oculix-org:oculixapi</artifact>
+                                    <excludes>
+                                        <exclude>com/jcraft/jsch/**</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
+                                    <artifact>com.microsoft.playwright:driver-bundle</artifact>
+                                    <excludes>
+                                        <exclude>driver/linux-arm64/**</exclude>
+                                        <exclude>driver/mac/**</exclude>
+                                        <exclude>driver/mac-arm64/**</exclude>
+                                        <exclude>driver/win32_x64/**</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
+                                    <artifact>io.github.julienmerconsulting.apertix:opencv</artifact>
+                                    <excludes>
+                                        <exclude>linux-aarch64/**</exclude>
+                                        <exclude>linux-aarch64-legacy/**</exclude>
+                                        <exclude>linux-arm/**</exclude>
+                                        <exclude>win32-x86/**</exclude>
+                                        <exclude>win32-x86-64/**</exclude>
+                                        <exclude>darwin/**</exclude>
+                                        <exclude>darwin-aarch64/**</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>com.shaft.commandline.ShaftCli</mainClass>
+                                    <manifestEntries>
+                                        <Implementation-Version>${project.version}</Implementation-Version>
+                                    </manifestEntries>
+                                </transformer>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>shade-win-x64</id>
+                        <phase>none</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <shadedArtifactAttached>true</shadedArtifactAttached>
+                            <shadedClassifierName>win-x64</shadedClassifierName>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/*.EC</exclude>
+                                        <exclude>META-INF/maven/plugin.xml</exclude>
+                                        <exclude>META-INF/maven/**/plugin-help.xml</exclude>
+                                        <exclude>module-info.class</exclude>
+                                        <exclude>META-INF/versions/**/module-info.class</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
+                                    <artifact>io.github.oculix-org:oculixapi</artifact>
+                                    <excludes>
+                                        <exclude>com/jcraft/jsch/**</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
+                                    <artifact>com.microsoft.playwright:driver-bundle</artifact>
+                                    <excludes>
+                                        <exclude>driver/linux/**</exclude>
+                                        <exclude>driver/linux-arm64/**</exclude>
+                                        <exclude>driver/mac/**</exclude>
+                                        <exclude>driver/mac-arm64/**</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
+                                    <artifact>io.github.julienmerconsulting.apertix:opencv</artifact>
+                                    <excludes>
+                                        <exclude>linux-x86-64/**</exclude>
+                                        <exclude>linux-x86-64-legacy/**</exclude>
+                                        <exclude>linux-aarch64/**</exclude>
+                                        <exclude>linux-aarch64-legacy/**</exclude>
+                                        <exclude>linux-arm/**</exclude>
+                                        <exclude>win32-x86/**</exclude>
+                                        <exclude>darwin/**</exclude>
+                                        <exclude>darwin-aarch64/**</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>com.shaft.commandline.ShaftCli</mainClass>
+                                    <manifestEntries>
+                                        <Implementation-Version>${project.version}</Implementation-Version>
+                                    </manifestEntries>
+                                </transformer>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>shade-fat-jar</id>
                         <phase>package</phase>
@@ -222,6 +356,41 @@
         <!-- #7002: shaft-cli ships a JUnit extension whose JUnit types are test-scoped
              (the user's project provides them). Give japicmp exactly that API on its
              classpath instead of ignoring missing classes globally. -->
+        <!-- #8528: classified slim jars keep the default coordinate universal until owner-reviewed installer URL changes. -->
+        <profile>
+            <id>cli-linux-x64</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-shade-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>shade-linux-x64</id>
+                                <phase>package</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>cli-win-x64</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-shade-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>shade-win-x64</id>
+                                <phase>package</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <profile>
             <id>japicmp</id>
             <build>

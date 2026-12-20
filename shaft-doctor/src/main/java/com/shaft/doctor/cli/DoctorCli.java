@@ -225,7 +225,8 @@ public final class DoctorCli {
                 + "[--approve-network-validation] [--output-dir <path>]\n"
                 + "doctor publish-draft-pr --manifest <json> --approval-token <token> "
                 + "--approve [--override-failed-validation --override-rationale <text>] "
-                + "[--title <text>]";
+                + "[--title <text>]\n"
+                + "See also: shaft doctor --help (triage/repair/env) and shaft setup doctor --help (local infrastructure).";
     }
 
     private static ApprovalPolicy currentApprovalPolicy() {

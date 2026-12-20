@@ -106,19 +106,56 @@ public final class MobilePlatformResolver {
     }
 
     private static MobilePlatform resolveFromTargetOsAndHints() {
-        MobilePlatform targetOs = parsePlatform(readTargetPlatformProperty());
+        String targetRaw = readTargetPlatformProperty();
+        MobilePlatform targetOs = parsePlatform(targetRaw);
         boolean hasIosHint = hasPropertyIosHint();
         boolean hasAndroidHint = hasPropertyAndroidHint();
+        if (isWindowsDesktopIdentity(targetRaw, targetOs)) {
+            return MobilePlatform.NONE;
+        }
         if (targetOs == MobilePlatform.IOS) {
             return MobilePlatform.IOS;
         }
-        if (targetOs == MobilePlatform.ANDROID) {
-            return (!hasAndroidHint && hasIosHint) ? MobilePlatform.IOS : MobilePlatform.ANDROID;
+        rejectMixedPropertyHints(targetOs, hasIosHint, hasAndroidHint);
+        return platformFromHints(targetOs, hasIosHint, hasAndroidHint);
+    }
+
+    /**
+     * Explicit Windows Appium sessions keep leftover mobile profile keys from earlier runs.
+     * Those leftovers must not fail mixed-hint preflight or reclassify the desktop session.
+     */
+    private static boolean isWindowsDesktopIdentity(String targetRaw, MobilePlatform targetOs) {
+        if (targetOs != MobilePlatform.NONE) {
+            return false;
         }
-        if (hasIosHint && !hasAndroidHint) {
+        if (targetRaw != null && "windows".equalsIgnoreCase(targetRaw.trim())) {
+            return true;
+        }
+        return "windows".equalsIgnoreCase(readAutomationNameProperty());
+    }
+
+    private static void rejectMixedPropertyHints(
+            MobilePlatform targetOs, boolean hasIosHint, boolean hasAndroidHint) {
+        if (hasIosHint && hasAndroidHint) {
+            throw mixedHintFailure(targetOs, hasIosHint, hasAndroidHint);
+        }
+        if (targetOs == MobilePlatform.ANDROID && hasIosHint) {
+            throw mixedHintFailure(targetOs, hasIosHint, hasAndroidHint);
+        }
+    }
+
+    private static MobilePlatform platformFromHints(
+            MobilePlatform targetOs, boolean hasIosHint, boolean hasAndroidHint) {
+        if (targetOs == MobilePlatform.ANDROID) {
+            return MobilePlatform.ANDROID;
+        }
+        if (hasIosHint) {
             return MobilePlatform.IOS;
         }
-        return (hasAndroidHint && !hasIosHint) ? MobilePlatform.ANDROID : MobilePlatform.NONE;
+        if (hasAndroidHint) {
+            return MobilePlatform.ANDROID;
+        }
+        return MobilePlatform.NONE;
     }
 
     /**
@@ -284,6 +321,18 @@ public final class MobilePlatformResolver {
         }
         String app = firstNonBlankCap(capabilities, "appium:app", "app");
         return ios ? isIosAppReference(app) : isAndroidAppReference(app);
+    }
+
+    private static IllegalArgumentException mixedHintFailure(
+            MobilePlatform targetOs, boolean hasIosHint, boolean hasAndroidHint) {
+        String target = targetOs == MobilePlatform.NONE ? "unset" : targetOs.name();
+        return new IllegalArgumentException(
+                "Preflight: Conflicting mobile platform hints"
+                        + " (targetOperatingSystem=" + target
+                        + ", iosHint=" + hasIosHint
+                        + ", androidHint=" + hasAndroidHint
+                        + "). Set targetOperatingSystem=IOS or blank conflicting Android keys"
+                        + " (mobile_appPackage, mobile_appActivity, mobile_avd, .apk/.aab).");
     }
 
     private static boolean hasPropertyIosHint() {

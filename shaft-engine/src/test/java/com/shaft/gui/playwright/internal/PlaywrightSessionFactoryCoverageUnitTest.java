@@ -5,6 +5,7 @@ import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.shaft.driver.BrowserLiveAttachFacade;
 import com.shaft.driver.SHAFT;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -13,6 +14,7 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -238,6 +240,115 @@ public class PlaywrightSessionFactoryCoverageUnitTest {
             Assert.assertSame(PlaywrightSessionFactory.create().page(), page);
             Mockito.verify(chromium).connectOverCDP(Mockito.eq("http://localhost:9222"),
                     Mockito.any(BrowserType.ConnectOverCDPOptions.class));
+        } finally {
+            PlaywrightSessionManager.setSession(previous);
+        }
+    }
+
+    @Test
+    public void createLiveCdpShouldReuseExistingContextAndDetachWithoutClosingTabs() {
+        SHAFT.Properties.playwright.set().connectionMode("local").browserName("chrome");
+        SHAFT.Properties.web.set().storageStatePath("");
+
+        Playwright playwright = Mockito.mock(Playwright.class);
+        BrowserType chromium = Mockito.mock(BrowserType.class);
+        Browser browser = Mockito.mock(Browser.class);
+        BrowserContext context = Mockito.mock(BrowserContext.class);
+        Page page = Mockito.mock(Page.class);
+        PlaywrightTraceManager traceManager = Mockito.mock(PlaywrightTraceManager.class);
+
+        Mockito.when(playwright.chromium()).thenReturn(chromium);
+        Mockito.when(chromium.connectOverCDP(Mockito.eq("ws://127.0.0.1:9222/devtools/browser/live"),
+                        Mockito.any(BrowserType.ConnectOverCDPOptions.class)))
+                .thenReturn(browser);
+        Mockito.when(browser.contexts()).thenReturn(List.of(context));
+        Mockito.when(context.pages()).thenReturn(List.of(page));
+
+        PlaywrightSession previous = PlaywrightSessionManager.currentSession();
+        try (MockedStatic<Playwright> playwrightStatic = Mockito.mockStatic(Playwright.class);
+             MockedStatic<PlaywrightManagedRuntime> runtime = Mockito.mockStatic(PlaywrightManagedRuntime.class);
+             MockedStatic<PlaywrightDeviceDescriptor> devices = Mockito.mockStatic(PlaywrightDeviceDescriptor.class);
+             MockedStatic<PlaywrightTraceManager> traces = Mockito.mockStatic(PlaywrightTraceManager.class)) {
+            runtime.when(() -> PlaywrightManagedRuntime.environment(
+                            Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyMap()))
+                    .thenReturn(Map.of());
+            devices.when(() -> PlaywrightDeviceDescriptor.resolve(Mockito.any(), Mockito.any()))
+                    .thenReturn(Optional.empty());
+            traces.when(() -> PlaywrightTraceManager.startIfEnabled(Mockito.any(), Mockito.any()))
+                    .thenReturn(traceManager);
+            playwrightStatic.when(Playwright::create).thenReturn(playwright);
+
+            BrowserLiveAttachFacade.withLiveCdp(
+                    BrowserLiveAttachFacade.AttachMode.LIVE_CDP_ENDPOINT,
+                    "ws://127.0.0.1:9222/devtools/browser/live",
+                    () -> {
+                        PlaywrightSession session = PlaywrightSessionFactory.create();
+                        Assert.assertSame(session.page(), page);
+                        session.close();
+                    });
+            Mockito.verify(browser, Mockito.never()).newContext(Mockito.any(Browser.NewContextOptions.class));
+            Mockito.verify(context, Mockito.never()).newPage();
+            Mockito.verify(page, Mockito.never()).close();
+            Mockito.verify(context, Mockito.never()).close();
+        } finally {
+            PlaywrightSessionManager.setSession(previous);
+        }
+    }
+
+    @Test
+    public void createLiveCdpShouldOpenContextWhenBrowserHasNoPagesAndRejectFirefox() {
+        SHAFT.Properties.playwright.set().connectionMode("local").browserName("chrome");
+        SHAFT.Properties.web.set().storageStatePath("");
+
+        Playwright playwright = Mockito.mock(Playwright.class);
+        BrowserType chromium = Mockito.mock(BrowserType.class);
+        Browser browser = Mockito.mock(Browser.class);
+        BrowserContext context = Mockito.mock(BrowserContext.class);
+        Page page = Mockito.mock(Page.class);
+        PlaywrightTraceManager traceManager = Mockito.mock(PlaywrightTraceManager.class);
+
+        Mockito.when(playwright.chromium()).thenReturn(chromium);
+        Mockito.when(chromium.connectOverCDP(Mockito.anyString(), Mockito.any(BrowserType.ConnectOverCDPOptions.class)))
+                .thenReturn(browser);
+        Mockito.when(browser.contexts()).thenReturn(List.of());
+        Mockito.when(browser.newContext(Mockito.any(Browser.NewContextOptions.class))).thenReturn(context);
+        Mockito.when(context.pages()).thenReturn(List.of());
+        Mockito.when(context.newPage()).thenReturn(page);
+
+        PlaywrightSession previous = PlaywrightSessionManager.currentSession();
+        try (MockedStatic<Playwright> playwrightStatic = Mockito.mockStatic(Playwright.class);
+             MockedStatic<PlaywrightManagedRuntime> runtime = Mockito.mockStatic(PlaywrightManagedRuntime.class);
+             MockedStatic<PlaywrightDeviceDescriptor> devices = Mockito.mockStatic(PlaywrightDeviceDescriptor.class);
+             MockedStatic<PlaywrightTraceManager> traces = Mockito.mockStatic(PlaywrightTraceManager.class)) {
+            runtime.when(() -> PlaywrightManagedRuntime.environment(
+                            Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.anyMap()))
+                    .thenReturn(Map.of());
+            devices.when(() -> PlaywrightDeviceDescriptor.resolve(Mockito.any(), Mockito.any()))
+                    .thenReturn(Optional.empty());
+            traces.when(() -> PlaywrightTraceManager.startIfEnabled(Mockito.any(), Mockito.any()))
+                    .thenReturn(traceManager);
+            playwrightStatic.when(Playwright::create).thenReturn(playwright);
+
+            BrowserLiveAttachFacade.withLiveCdp(
+                    BrowserLiveAttachFacade.AttachMode.LIVE_CDP_ENDPOINT,
+                    "ws://127.0.0.1:9222/devtools/browser/live",
+                    () -> {
+                        PlaywrightSession session = PlaywrightSessionFactory.create();
+                        Assert.assertSame(session.page(), page);
+                        session.close();
+                    });
+            Mockito.verify(browser).newContext(Mockito.any(Browser.NewContextOptions.class));
+            Mockito.verify(context).newPage();
+
+            SHAFT.Properties.playwright.set().browserName("firefox");
+            BrowserLiveAttachFacade.withLiveCdp(
+                    BrowserLiveAttachFacade.AttachMode.LIVE_CDP_ENDPOINT,
+                    "ws://127.0.0.1:9222/devtools/browser/live",
+                    () -> {
+                        IllegalArgumentException rejected = Assert.expectThrows(
+                                IllegalArgumentException.class, PlaywrightSessionFactory::create);
+                        Assert.assertTrue(rejected.getMessage().contains("Chromium only"), rejected.getMessage());
+                    });
         } finally {
             PlaywrightSessionManager.setSession(previous);
         }

@@ -113,4 +113,24 @@ public final class BrowserLiveAttachFacade {
     public static @Nullable Path currentPersistentUserDataDir() {
         return BrowserLiveAttachResolver.currentPersistentUserDataDir();
     }
+
+    /** Runs {@code action} with a thread-local live CDP endpoint for Playwright/Selenium attach. */
+    public static void withLiveCdp(AttachMode mode, String cdpEndpoint, Runnable action) {
+        BrowserLiveAttachResolver.withLiveCdp(mode == null ? null : mode.toInternal(), cdpEndpoint, action);
+    }
+
+    /** Returns the current live CDP endpoint, or {@code null} when SHAFT owns the browser process. */
+    public static @Nullable String currentLiveCdpEndpoint() {
+        return BrowserLiveAttachResolver.currentLiveCdpEndpoint();
+    }
+
+    /** Returns the current Selenium {@code debuggerAddress} ({@code host:port}), or {@code null}. */
+    public static @Nullable String currentLiveDebuggerAddress() {
+        return BrowserLiveAttachResolver.currentLiveDebuggerAddress();
+    }
+
+    /** Returns the current live attach mode, or {@link AttachMode#LAUNCH} when unset. */
+    public static AttachMode currentLiveAttachMode() {
+        return AttachMode.fromInternal(BrowserLiveAttachResolver.currentLiveAttachMode());
+    }
 }

@@ -74,10 +74,10 @@ class EngineLiveAttachMcpTest {
                 BrowserType.CHROME, ActiveEngine.PLAYWRIGHT, null, true,
                 null, null, null, null, true, false, false, sessionId, opts);
 
-        verifyNoInteractions(pw);
+        verify(pw).initialize("CHROME", true);
         McpSessionContext stagedCtx = McpSessionRegistry.existingSession(sessionId);
         assertNotNull(stagedCtx);
-        assertEquals(ActiveEngine.NONE, stagedCtx.activeEngine());
+        assertTrue(stagedCtx.isLiveAttach());
         McpSessionRegistry.ActiveDriverDescriptor desc = McpSessionRegistry.loadDriverDescriptor(sessionId);
         assertNotNull(desc);
         assertEquals("LIVE", desc.attachMode());
@@ -124,6 +124,12 @@ class EngineLiveAttachMcpTest {
                 new McpLiveAttachOptions("LIVE_CDP_ENDPOINT", "wss://example.com:9222/devtools/browser/1",
                         null, null, false, null)));
 
+        assertThrows(IllegalArgumentException.class, () -> engine.initializeDriver(
+                BrowserType.CHROME, ActiveEngine.DESKTOP, null, true,
+                null, null, null, null, true, false, false, "cdp-desktop-rejected",
+                new McpLiveAttachOptions("LIVE_CDP_ENDPOINT", "ws://127.0.0.1:9222/devtools/browser/1",
+                        null, null, false, null)));
+
         String remoteSession = "cdp-remote-ok";
         engine.initializeDriver(
                 BrowserType.CHROME, ActiveEngine.PLAYWRIGHT, null, true,
@@ -134,6 +140,7 @@ class EngineLiveAttachMcpTest {
         assertNotNull(remoteDesc);
         assertEquals("LIVE", remoteDesc.attachMode());
         assertEquals("wss://example.com:9222/devtools/browser/1", remoteDesc.cdpWsEndpoint());
+        verify(pw).initialize("CHROME", true);
 
         // Path traversal in profileName rejected.
         assertThrows(IllegalArgumentException.class, () -> engine.initializeDriver(

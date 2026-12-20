@@ -49,14 +49,21 @@ public final class PlaywrightSession implements AutoCloseable {
     private final BrowserObservabilityRecorder.ObservationBinding observationBinding;
     private final List<Download> downloads = new ArrayList<>();
     private int nextPageHandleIndex = 1;
+    private final boolean detachOnly;
 
     PlaywrightSession(Playwright playwright, Browser browser, BrowserContext browserContext, Page page,
                       PlaywrightTraceManager traceManager) {
+        this(playwright, browser, browserContext, page, traceManager, false);
+    }
+
+    PlaywrightSession(Playwright playwright, Browser browser, BrowserContext browserContext, Page page,
+                      PlaywrightTraceManager traceManager, boolean detachOnly) {
         this.playwright = playwright;
         this.browser = browser;
         this.browserContext = browserContext;
         this.page = page;
         this.traceManager = traceManager;
+        this.detachOnly = detachOnly;
         this.observationBinding = BrowserObservabilityRecorder.captureBinding();
         this.networkInterceptor = new PlaywrightNetworkInterceptor(browserContext);
         registerDownloadContextBridge();
@@ -144,8 +151,10 @@ public final class PlaywrightSession implements AutoCloseable {
             if (traceManager != null) {
                 traceManager.stopAndAttach();
             }
-            closeQuietly(page);
-            closeQuietly(browserContext);
+            if (!detachOnly) {
+                closeQuietly(page);
+                closeQuietly(browserContext);
+            }
             closeQuietly(browser);
             closeQuietly(playwright);
         } finally {

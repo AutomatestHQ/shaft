@@ -87,7 +87,10 @@ public class MobilePlatformResolverUnitTest {
         Properties.clearForCurrentThread();
         SHAFT.Properties.platform.set().targetPlatform("ANDROID");
         SHAFT.Properties.mobile.set().bundleId("com.example.ios");
-        Assert.assertEquals(MobilePlatformResolver.resolve(null), MobilePlatformResolver.MobilePlatform.IOS);
+        IllegalArgumentException leftoverIos = Assert.expectThrows(
+                IllegalArgumentException.class, () -> MobilePlatformResolver.resolve(null));
+        Assert.assertTrue(String.valueOf(leftoverIos.getMessage()).contains("Preflight:"), leftoverIos.getMessage());
+        Assert.assertTrue(String.valueOf(leftoverIos.getMessage()).contains("Conflicting"), leftoverIos.getMessage());
 
         Properties.clearForCurrentThread();
         SHAFT.Properties.platform.set().targetPlatform("Linux");
@@ -127,6 +130,52 @@ public class MobilePlatformResolverUnitTest {
         IllegalArgumentException e4 = Assert.expectThrows(
                 IllegalArgumentException.class, () -> MobilePlatformResolver.resolve(null));
         Assert.assertTrue(String.valueOf(e4.getMessage()).contains("Conflicting"), e4.getMessage());
+    }
+
+    @Test
+    public void mixedAndroidAndIosPropertyHintsFailFast() {
+        SHAFT.Properties.platform.set().targetPlatform("ANDROID");
+        SHAFT.Properties.mobile.set().appPackage("com.example.android").bundleId("com.example.ios");
+        IllegalArgumentException mixed = Assert.expectThrows(
+                IllegalArgumentException.class, () -> MobilePlatformResolver.resolve(null));
+        Assert.assertTrue(String.valueOf(mixed.getMessage()).contains("Preflight: Conflicting mobile platform hints"),
+                mixed.getMessage());
+        Assert.assertTrue(String.valueOf(mixed.getMessage()).contains("targetOperatingSystem=ANDROID"), mixed.getMessage());
+        Assert.assertTrue(String.valueOf(mixed.getMessage()).contains("iosHint=true"), mixed.getMessage());
+        Assert.assertTrue(String.valueOf(mixed.getMessage()).contains("androidHint=true"), mixed.getMessage());
+
+        Properties.clearForCurrentThread();
+        SHAFT.Properties.platform.set().targetPlatform("Linux");
+        SHAFT.Properties.mobile.set().app("builds/Demo.ipa").appPackage("com.example.android");
+        IllegalArgumentException mixedApps = Assert.expectThrows(
+                IllegalArgumentException.class, () -> MobilePlatformResolver.resolve(null));
+        Assert.assertTrue(String.valueOf(mixedApps.getMessage()).contains("Conflicting"), mixedApps.getMessage());
+    }
+
+    @Test
+    public void windowsTargetIgnoresLeftoverMixedMobileHints() {
+        SHAFT.Properties.platform.set().targetPlatform("Windows");
+        SHAFT.Properties.mobile.set()
+                .automationName("Windows")
+                .appPackage("com.example.stale.android")
+                .bundleId("com.example.stale.ios")
+                .app("C:\\Windows\\System32\\notepad.exe");
+        Assert.assertEquals(MobilePlatformResolver.resolve(null), MobilePlatformResolver.MobilePlatform.NONE);
+        Assert.assertFalse(MobilePlatformResolver.isMobileTargetConfigured());
+
+        Properties.clearForCurrentThread();
+        SHAFT.Properties.platform.set().targetPlatform("Linux");
+        SHAFT.Properties.mobile.set()
+                .automationName("Windows")
+                .appPackage("com.example.stale.android")
+                .bundleId("com.example.stale.ios");
+        Assert.assertEquals(MobilePlatformResolver.resolve(null), MobilePlatformResolver.MobilePlatform.NONE);
+    }
+
+    @Test
+    public void androidPackageHintResolvesAndroidWhenTargetIsNotMobile() {
+        SHAFT.Properties.mobile.set().appPackage("com.example.android");
+        Assert.assertEquals(MobilePlatformResolver.resolve(null), MobilePlatformResolver.MobilePlatform.ANDROID);
     }
 
     @Test

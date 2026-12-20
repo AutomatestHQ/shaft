@@ -26,4 +26,10 @@ class SseParserTest {
     void handlesCarriageReturns() {
         assertEquals("{\"a\":1}", SseParser.extractData("event:message\r\ndata:{\"a\":1}\r\n"));
     }
+
+    @Test
+    void chaosHubAguiStreamPathUsesRunId() {
+        assertEquals("/api/v1/agui/runs/run-42/stream", SseParser.chaosHubAguiStreamPath("run-42"));
+        assertEquals("/api/v1/agui/runs//stream", SseParser.chaosHubAguiStreamPath(null));
+    }
 }

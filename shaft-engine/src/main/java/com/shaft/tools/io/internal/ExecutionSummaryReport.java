@@ -146,6 +146,7 @@ public class ExecutionSummaryReport {
         }
         String diff = "- By.locator: " + safeOrig + System.lineSeparator() + "+ By.locator: " + safeHealed;
         healedLocators.add(new HealedLocatorRecord(nonNull(sourceLocation), safeOrig, safeHealed, confidence, diff));
+        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.autoHeal(sourceLocation, safeOrig, safeHealed, confidence);
         String currentKey = activeCaseKey.get();
         if (currentKey != null && !currentKey.isBlank()) {
             caseHealedCounts.computeIfAbsent(currentKey, ignored -> new AtomicInteger(0)).incrementAndGet();

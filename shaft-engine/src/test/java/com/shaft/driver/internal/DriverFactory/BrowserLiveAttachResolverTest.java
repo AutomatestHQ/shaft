@@ -399,6 +399,41 @@ public class BrowserLiveAttachResolverTest {
         Assert.assertEquals(BrowserLiveAttachResolver.trackedDriverCount(), baseline);
     }
 
+    @Test
+    public void liveCdpScopeRejectsLaunchModeAndRestoresNestedTargets() {
+        Assert.assertNull(BrowserLiveAttachResolver.currentLiveCdpEndpoint());
+        Assert.assertNull(BrowserLiveAttachResolver.currentLiveDebuggerAddress());
+        Assert.assertEquals(BrowserLiveAttachResolver.currentLiveAttachMode(), AttachMode.LAUNCH);
+        Assert.assertThrows(NullPointerException.class,
+                () -> BrowserLiveAttachResolver.withLiveCdp(null, "ws://127.0.0.1:9222/devtools/browser/a", () -> { }));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> BrowserLiveAttachResolver.withLiveCdp(AttachMode.LAUNCH, "ws://127.0.0.1:9222/devtools/browser/a", () -> { }));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> BrowserLiveAttachResolver.debuggerAddressFromEndpoint("ws:///devtools/browser/a"));
+        Assert.assertEquals(BrowserLiveAttachResolver.debuggerAddressFromEndpoint("ws://127.0.0.1/devtools/browser/a"),
+                "127.0.0.1:80");
+        Assert.assertEquals(BrowserLiveAttachResolver.debuggerAddressFromEndpoint("wss://127.0.0.1/devtools/browser/a"),
+                "127.0.0.1:443");
+        Assert.assertEquals(BrowserLiveAttachResolver.debuggerAddressFromEndpoint("https://127.0.0.1/devtools/browser/a"),
+                "127.0.0.1:443");
+        Assert.assertEquals(BrowserLiveAttachResolver.debuggerAddressFromEndpoint("http://127.0.0.1/devtools/browser/a"),
+                "127.0.0.1:80");
+
+        BrowserLiveAttachResolver.withLiveCdp(
+                AttachMode.LIVE_CDP_ENDPOINT,
+                "ws://127.0.0.1:9222/devtools/browser/outer",
+                () -> {
+                    Assert.assertEquals(BrowserLiveAttachResolver.currentLiveCdpEndpoint(),
+                            "ws://127.0.0.1:9222/devtools/browser/outer");
+                    BrowserLiveAttachResolver.withLiveCdp(
+                            AttachMode.LIVE_CHROME_AUTO_CONNECT,
+                            " http://127.0.0.1:9333 ",
+                            () -> Assert.assertEquals(BrowserLiveAttachResolver.currentLiveDebuggerAddress(), "127.0.0.1:9333"));
+                    Assert.assertEquals(BrowserLiveAttachResolver.currentLiveAttachMode(), AttachMode.LIVE_CDP_ENDPOINT);
+                });
+        Assert.assertNull(BrowserLiveAttachResolver.currentLiveCdpTarget());
+    }
+
     private static WebDriver stubDriver(AtomicInteger closeCalls, AtomicInteger quitCalls) {
         return (WebDriver) Proxy.newProxyInstance(
                 WebDriver.class.getClassLoader(),

@@ -58,6 +58,11 @@
             <version>2.0.5</version>
             <optional>true</optional>
         </dependency>
+        <!-- WindowsTopLevelWindowEnumerator uses JNA StdCallLibrary (#8529); do not rely on optional testcontainers. -->
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna</artifactId>
+        </dependency>
         <dependency>
             <groupId>io.github.shafthq</groupId>
             <artifactId>shaft-infrastructure</artifactId>

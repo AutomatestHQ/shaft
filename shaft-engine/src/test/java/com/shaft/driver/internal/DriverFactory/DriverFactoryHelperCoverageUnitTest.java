@@ -1,6 +1,7 @@
 package com.shaft.driver.internal.DriverFactory;
 
 import com.shaft.cli.TerminalActions;
+import com.shaft.driver.BrowserLiveAttachFacade;
 import com.shaft.driver.DriverFactory;
 import com.shaft.driver.DriverFactory.DriverType;
 import com.shaft.driver.SHAFT;
@@ -745,11 +746,22 @@ public class DriverFactoryHelperCoverageUnitTest {
              MockedConstruction<FirefoxDriver> ignoredFirefox = org.mockito.Mockito.mockConstruction(FirefoxDriver.class);
              MockedConstruction<InternetExplorerDriver> ignoredIe = org.mockito.Mockito.mockConstruction(InternetExplorerDriver.class);
              MockedConstruction<SafariDriver> ignoredSafari = org.mockito.Mockito.mockConstruction(SafariDriver.class)) {
-            createNewLocalDriverInstance.invoke(helper, com.shaft.driver.DriverFactory.DriverType.CHROME, 0);
-            createNewLocalDriverInstance.invoke(helper, com.shaft.driver.DriverFactory.DriverType.EDGE, 0);
-            createNewLocalDriverInstance.invoke(helper, com.shaft.driver.DriverFactory.DriverType.FIREFOX, 0);
-            createNewLocalDriverInstance.invoke(helper, com.shaft.driver.DriverFactory.DriverType.IE, 0);
-            createNewLocalDriverInstance.invoke(helper, com.shaft.driver.DriverFactory.DriverType.SAFARI, 0);
+            createNewLocalDriverInstance.invoke(helper, DriverType.CHROME, 0);
+            BrowserLiveAttachFacade.withLiveCdp(
+                    BrowserLiveAttachFacade.AttachMode.LIVE_CDP_ENDPOINT,
+                    "ws://127.0.0.1:9222/devtools/browser/live",
+                    () -> {
+                        try {
+                            createNewLocalDriverInstance.invoke(helper, DriverType.CHROME, 0);
+                            createNewLocalDriverInstance.invoke(helper, DriverType.EDGE, 0);
+                        } catch (ReflectiveOperationException e) {
+                            throw new IllegalStateException(e);
+                        }
+                    });
+            createNewLocalDriverInstance.invoke(helper, DriverType.EDGE, 0);
+            createNewLocalDriverInstance.invoke(helper, DriverType.FIREFOX, 0);
+            createNewLocalDriverInstance.invoke(helper, DriverType.IE, 0);
+            createNewLocalDriverInstance.invoke(helper, DriverType.SAFARI, 0);
             SHAFT.Validations.assertThat().object(helper.getDriver()).isNotNull().perform();
         }
     }
