@@ -472,4 +472,47 @@ public class PlaywrightStorageStateManagerTest {
         Assert.assertFalse(redacted.getMessage().contains(secret));
         Assert.assertNull(redacted.getCause());
     }
+
+    @Test
+    public void shouldHandleUrlThrowingBlankNoColonInvalidAndCustomSchemes() throws Exception {
+        String secret = "URL_ERR_SECRET_555";
+        storageStateFile = Files.createTempFile("shaft-pw-url-edges", ".json");
+        Files.writeString(storageStateFile, """
+                {
+                  "cookies": [],
+                  "origins": [ { "origin": "https://a.example.com", "localStorage": {}, "sessionStorage": {} } ]
+                }
+                """);
+        BrowserContext throwingCtx = mock(BrowserContext.class);
+        Page throwingPage = mock(Page.class);
+        when(throwingPage.url()).thenThrow(new IllegalStateException("boom " + secret));
+        IllegalStateException err = Assert.expectThrows(IllegalStateException.class,
+                () -> PlaywrightStorageStateManager.load(throwingCtx, throwingPage, storageStateFile.toString()));
+        Assert.assertTrue(err.getMessage().startsWith("Could not load browser storage state"));
+        Assert.assertFalse(err.getMessage().contains(secret));
+        Assert.assertNull(err.getCause());
+
+        for (String nonOpaque : List.of("   ", "relative/path", ":leading", "123:abc", "bad_scheme:x", "http://example.com")) {
+            BrowserContext ctx = mock(BrowserContext.class);
+            Page pg = mock(Page.class);
+            when(pg.url()).thenReturn(nonOpaque);
+            PlaywrightStorageStateManager.load(ctx, pg, storageStateFile.toString());
+            verify(pg, times(1)).evaluate(LOAD_STORAGE_SCRIPT, Map.of("localStorage", Map.of(), "sessionStorage", Map.of()));
+        }
+
+        // Valid RFC 3986 scheme with digit/+/./- is treated as opaque.
+        Files.writeString(storageStateFile, """
+                {
+                  "cookies": [],
+                  "origins": [ { "origin": "https://a.example.com", "localStorage": { "k": "v" } } ]
+                }
+                """);
+        BrowserContext rfcCtx = mock(BrowserContext.class);
+        Page rfcPage = mock(Page.class);
+        when(rfcPage.url()).thenReturn("a1+b.c-2://host");
+        IllegalStateException rfcErr = Assert.expectThrows(IllegalStateException.class,
+                () -> PlaywrightStorageStateManager.load(rfcCtx, rfcPage, storageStateFile.toString()));
+        Assert.assertTrue(rfcErr.getMessage().contains("'a1+b.c-2:'"));
+        verify(rfcCtx, never()).clearCookies();
+    }
 }
