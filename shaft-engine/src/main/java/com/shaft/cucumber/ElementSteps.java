@@ -28,16 +28,6 @@ public class ElementSteps {
         this.driver = Objects.requireNonNullElseGet(driver, ThreadLocal::new);
     }
 
-    /**
-     * Resolves a Cucumber locator type string to a Selenium/Appium {@link By}.
-     * Supports web strategies plus mobile/Flutter aliases that mirror
-     * {@link com.shaft.driver.SHAFT.GUI.Locator}. Unknown types default to XPath
-     * (historical web behaviour).
-     *
-     * @param locatorType  type alias (id, xpath, accessibilityid, flutterkey, ...)
-     * @param locatorValue locator expression/value
-     * @return resolved {@link By}
-     */
     private static final Map<String, Function<String, By>> LOCATOR_BUILDERS = Map.ofEntries(
             Map.entry("id", By::id),
             Map.entry("tagname", By::tagName),
@@ -86,6 +76,16 @@ public class ElementSteps {
             Map.entry("flutter_semantics_label", AppiumBy::flutterSemanticsLabel),
             Map.entry("flutter semantics label", AppiumBy::flutterSemanticsLabel));
 
+    /**
+     * Resolves a Cucumber locator type string to a Selenium/Appium {@link By}.
+     * Supports web strategies plus mobile/Flutter aliases that mirror
+     * {@link com.shaft.driver.SHAFT.GUI.Locator}. Unknown types default to XPath
+     * (historical web behaviour).
+     *
+     * @param locatorType  type alias (id, xpath, accessibilityid, flutterkey, ...)
+     * @param locatorValue locator expression/value
+     * @return resolved {@link By}
+     */
     protected static By getLocatorFromTypeAndValue(String locatorType, String locatorValue) {
         return LOCATOR_BUILDERS.getOrDefault(locatorType.toLowerCase(Locale.ROOT), By::xpath).apply(locatorValue);
     }

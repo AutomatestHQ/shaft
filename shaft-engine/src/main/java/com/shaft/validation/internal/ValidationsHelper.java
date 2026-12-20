@@ -50,7 +50,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchema;
@@ -519,7 +518,7 @@ public class ValidationsHelper {
 
         try {
             new SynchronizationManager(driver).fluentWait(false).until(f -> {
-                actual.set(readBrowserAttribute(driver, attribute));
+                actual.set(ValidationsHelperSupport.readBrowserAttribute(this, driver, attribute));
                 validationState.set(performValidation(expected, actual.get(), comparisonType, validationType));
                 return validationState.get();
             });
@@ -535,56 +534,6 @@ public class ValidationsHelper {
         parameters.putAll(setCommonParameters(reportedExpected, reportedActual, comparisonTypeStr));
         updateAllureParameters(parameters);
         reportValidationState(validationState.get(), reportedExpected, reportedActual, driver, null, null);
-    }
-
-    private static final Map<String, BiFunction<ValidationsHelper, WebDriver, String>> BROWSER_ATTRIBUTE_READERS =
-            Map.ofEntries(
-                    Map.entry("currenturl", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
-                    Map.entry("pageurl", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
-                    Map.entry("windowurl", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
-                    Map.entry("url", (h, d) -> new BrowserActions(d, true).getCurrentURL()),
-                    Map.entry("pagesource", (h, d) -> new BrowserActions(d, true).getPageSource()),
-                    Map.entry("windowsource", (h, d) -> new BrowserActions(d, true).getPageSource()),
-                    Map.entry("source", (h, d) -> new BrowserActions(d, true).getPageSource()),
-                    Map.entry("title", (h, d) -> new BrowserActions(d, true).getCurrentWindowTitle()),
-                    Map.entry("windowtitle", (h, d) -> new BrowserActions(d, true).getCurrentWindowTitle()),
-                    Map.entry("pagetitle", (h, d) -> new BrowserActions(d, true).getCurrentWindowTitle()),
-                    Map.entry("alerttext", (h, d) -> new BrowserActions(d, true).getAlertText()),
-                    Map.entry("alert", (h, d) -> new BrowserActions(d, true).getAlertText()),
-                    Map.entry("dialogtext", (h, d) -> new BrowserActions(d, true).getAlertText()),
-                    Map.entry("text", ValidationsHelper::getPageText),
-                    Map.entry("pagetext", ValidationsHelper::getPageText),
-                    Map.entry("windowtext", ValidationsHelper::getPageText),
-                    Map.entry("textdirection", ValidationsHelper::getPageTextDirection),
-                    Map.entry("pagedirection", ValidationsHelper::getPageTextDirection),
-                    Map.entry("windowdirection", ValidationsHelper::getPageTextDirection),
-                    Map.entry("textalignment", ValidationsHelper::getPageTextAlignmentDirection),
-                    Map.entry("pagealignment", ValidationsHelper::getPageTextAlignmentDirection),
-                    Map.entry("windowalignment", ValidationsHelper::getPageTextAlignmentDirection),
-                    Map.entry("textorientation", ValidationsHelper::getPageTextOrientationDirection),
-                    Map.entry("pageorientation", ValidationsHelper::getPageTextOrientationDirection),
-                    Map.entry("windoworientation", ValidationsHelper::getPageTextOrientationDirection),
-                    Map.entry("textdisplaystyle", ValidationsHelper::getPageTextDisplayStyleDirection),
-                    Map.entry("pagedisplaystyle", ValidationsHelper::getPageTextDisplayStyleDirection),
-                    Map.entry("windowdisplaystyle", ValidationsHelper::getPageTextDisplayStyleDirection),
-                    Map.entry("windowhandle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
-                    Map.entry("pagehandle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
-                    Map.entry("pagehndle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
-                    Map.entry("handle", (h, d) -> new BrowserActions(d, true).getWindowHandle()),
-                    Map.entry("windowposition", (h, d) -> new BrowserActions(d, true).getWindowPosition()),
-                    Map.entry("pageposition", (h, d) -> new BrowserActions(d, true).getWindowPosition()),
-                    Map.entry("position", (h, d) -> new BrowserActions(d, true).getWindowPosition()),
-                    Map.entry("windowsize", (h, d) -> new BrowserActions(d, true).getWindowSize()),
-                    Map.entry("pagesize", (h, d) -> new BrowserActions(d, true).getWindowSize()),
-                    Map.entry("size", (h, d) -> new BrowserActions(d, true).getWindowSize()),
-                    Map.entry("browsingcontextcount", (h, d) -> String.valueOf(d.getWindowHandles().size())),
-                    Map.entry("windowcount", (h, d) -> String.valueOf(d.getWindowHandles().size())),
-                    Map.entry("pagecount", (h, d) -> String.valueOf(d.getWindowHandles().size())));
-
-    private String readBrowserAttribute(WebDriver driver, String attribute) {
-        BiFunction<ValidationsHelper, WebDriver, String> reader =
-                BROWSER_ATTRIBUTE_READERS.get(attribute.toLowerCase(Locale.ROOT));
-        return reader == null ? "" : reader.apply(this, driver);
     }
 
     private Object reportedBrowserValue(String attribute, Object value) {
@@ -1129,13 +1078,13 @@ public class ValidationsHelper {
         }
     }
 
-    private String getPageText(WebDriver driver) {
+    String getPageText(WebDriver driver) {
         // Fallback order keeps behavior stable across DOM variants:
         // body.innerText -> documentElement.innerText -> empty string.
         return executeJavascript(driver, "return (document.body && document.body.innerText) || document.documentElement.innerText || '';");
     }
 
-    private String getPageTextDirection(WebDriver driver) {
+    String getPageTextDirection(WebDriver driver) {
         // Direction cascade:
         // documentElement dir attribute -> body dir attribute -> body computed direction
         // -> documentElement computed direction -> default ltr.
@@ -1144,21 +1093,21 @@ public class ValidationsHelper {
                         "const dir=(doc.getAttribute('dir')|| (body?body.getAttribute('dir'):'') || (bodyStyle?bodyStyle.direction:'') || getComputedStyle(doc).direction || 'ltr'); return dir;"));
     }
 
-    private String getPageTextAlignmentDirection(WebDriver driver) {
+    String getPageTextAlignmentDirection(WebDriver driver) {
         return normalizeDirection(executeJavascript(driver,
                 "const body=document.body; const doc=document.documentElement; const style=body?window.getComputedStyle(body):window.getComputedStyle(doc); " +
                         "const align=(style.textAlign || '').toLowerCase(); if(align==='right'||align==='end'){return 'rtl';} if(align==='left'||align==='start'){return 'ltr';} " +
                         "const dir=(doc.getAttribute('dir')|| (body?body.getAttribute('dir'):'') || style.direction || 'ltr'); return dir;"));
     }
 
-    private String getPageTextOrientationDirection(WebDriver driver) {
+    String getPageTextOrientationDirection(WebDriver driver) {
         return normalizeDirection(executeJavascript(driver,
                 "const body=document.body; const doc=document.documentElement; const style=body?window.getComputedStyle(body):window.getComputedStyle(doc); " +
                         "const writingMode=(style.writingMode||'').toLowerCase(); if(writingMode.includes('rl')){return 'rtl';} if(writingMode.includes('lr')){return 'ltr';} " +
                         "const dir=(doc.getAttribute('dir')|| (body?body.getAttribute('dir'):'') || style.direction || 'ltr'); return dir;"));
     }
 
-    private String getPageTextDisplayStyleDirection(WebDriver driver) {
+    String getPageTextDisplayStyleDirection(WebDriver driver) {
         return normalizeDirection(executeJavascript(driver,
                 "const body=document.body; const doc=document.documentElement; const style=body?window.getComputedStyle(body):window.getComputedStyle(doc); " +
                         "const dir=(doc.getAttribute('dir')|| (body?body.getAttribute('dir'):'') || style.direction || 'ltr'); return dir;"));

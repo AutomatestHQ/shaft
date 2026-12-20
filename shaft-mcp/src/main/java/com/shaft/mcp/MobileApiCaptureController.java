@@ -202,6 +202,7 @@ final class MobileApiCaptureController {
         } catch (RuntimeException failure) {
             warnings.add("Mobile API capture could not stop cleanly: " + safeMessage(failure));
         } finally {
+            sessionSnapshot = null;
             active = false;
         }
         return status();
