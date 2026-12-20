@@ -124,6 +124,12 @@ class EngineLiveAttachMcpTest {
                 new McpLiveAttachOptions("LIVE_CDP_ENDPOINT", "wss://example.com:9222/devtools/browser/1",
                         null, null, false, null)));
 
+        assertThrows(IllegalArgumentException.class, () -> engine.initializeDriver(
+                BrowserType.CHROME, ActiveEngine.DESKTOP, null, true,
+                null, null, null, null, true, false, false, "cdp-desktop-rejected",
+                new McpLiveAttachOptions("LIVE_CDP_ENDPOINT", "ws://127.0.0.1:9222/devtools/browser/1",
+                        null, null, false, null)));
+
         String remoteSession = "cdp-remote-ok";
         engine.initializeDriver(
                 BrowserType.CHROME, ActiveEngine.PLAYWRIGHT, null, true,

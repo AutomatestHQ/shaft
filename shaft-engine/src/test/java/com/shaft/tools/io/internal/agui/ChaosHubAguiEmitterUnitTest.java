@@ -58,6 +58,67 @@ public class ChaosHubAguiEmitterUnitTest {
     }
 
     @Test
+    public void enabledWithBlankEndpointDoesNotAllocate() {
+        SHAFT.Properties.flags.set().chaosHubAguiEnabled(true).chaosHubAguiEndpoint("  ");
+        ChaosHubAguiEmitter.runStarted();
+        ChaosHubAguiEmitter.runFinished();
+        ChaosHubAguiEmitter.stepStarted("login");
+        ChaosHubAguiEmitter.stepFinished("login");
+        Assert.assertTrue(ChaosHubAguiEmitter.enabled());
+        Assert.assertEquals(ChaosHubAguiEmitter.allocationCount(), 0);
+    }
+
+    @Test
+    public void sanitizerBlankInputsAndJsonEscapesStaySafe() {
+        Assert.assertEquals(ChaosHubAguiSanitizer.hash(null), "");
+        Assert.assertEquals(ChaosHubAguiSanitizer.hash("  "), "");
+        Assert.assertEquals(ChaosHubAguiSanitizer.scrub(null), "");
+        Assert.assertEquals(ChaosHubAguiSanitizer.scrub(" "), "");
+        Assert.assertFalse(ChaosHubAguiSanitizer.hash("locator").isBlank());
+        String json = ChaosHubAguiEmitter.toJson(Map.of(
+                "missing", "",
+                "flag", true,
+                "count", 2,
+                "note", "say \"hi\" \\ path"));
+        Assert.assertTrue(json.contains("\"flag\":true"), json);
+        Assert.assertTrue(json.contains("\"count\":2"), json);
+        Assert.assertTrue(json.contains("\\\""), json);
+        Assert.assertTrue(json.contains("\\\\"), json);
+        String nullJson = ChaosHubAguiEmitter.toJson(java.util.Collections.singletonMap("empty", null));
+        Assert.assertTrue(nullJson.contains("\"empty\":null"), nullJson);
+    }
+
+    @Test
+    public void enabledEmitterPostsLifecycleAndHealEvents() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        AtomicInteger hits = new AtomicInteger();
+        server.createContext("/agui", exchange -> {
+            hits.incrementAndGet();
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            SHAFT.Properties.flags.set()
+                    .chaosHubAguiEnabled(true)
+                    .chaosHubAguiEndpoint("http://127.0.0.1:" + server.getAddress().getPort() + "/agui");
+            ChaosHubAguiEmitter.runStarted();
+            ChaosHubAguiEmitter.stepStarted("checkout");
+            ChaosHubAguiEmitter.autoHeal("Pay.java:9", "#old", "#new", 0.7);
+            ChaosHubAguiEmitter.stepFinished("checkout");
+            ChaosHubAguiEmitter.runFinished();
+            long deadline = System.currentTimeMillis() + 2_000;
+            while (hits.get() < 5 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(25);
+            }
+            Assert.assertTrue(hits.get() >= 5, "expected lifecycle posts, hits=" + hits.get());
+            Assert.assertTrue(ChaosHubAguiEmitter.allocationCount() >= 1);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     public void http5xxFailsOpen() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         AtomicInteger hits = new AtomicInteger();

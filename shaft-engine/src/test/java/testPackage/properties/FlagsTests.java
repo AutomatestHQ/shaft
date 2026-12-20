@@ -68,5 +68,8 @@ public class FlagsTests {
         SHAFT.Properties.flags.set().disableCache(disableCache);
         SHAFT.Properties.flags.set().enableTrueNativeMode(enableTrueNativeMode);
         SHAFT.Properties.flags.set().disableSslCertificateCheck(disableSSLCertificateCheck);
+        SHAFT.Properties.flags.set().chaosHubAguiEnabled(false).chaosHubAguiEndpoint(null);
+        org.testng.Assert.assertFalse(SHAFT.Properties.flags.chaosHubAguiEnabled());
+        org.testng.Assert.assertEquals(SHAFT.Properties.flags.chaosHubAguiEndpoint(), "");
     }
 }

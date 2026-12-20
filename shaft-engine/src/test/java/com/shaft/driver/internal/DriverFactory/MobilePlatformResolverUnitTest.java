@@ -153,6 +153,32 @@ public class MobilePlatformResolverUnitTest {
     }
 
     @Test
+    public void windowsTargetIgnoresLeftoverMixedMobileHints() {
+        SHAFT.Properties.platform.set().targetPlatform("Windows");
+        SHAFT.Properties.mobile.set()
+                .automationName("Windows")
+                .appPackage("com.example.stale.android")
+                .bundleId("com.example.stale.ios")
+                .app("C:\\Windows\\System32\\notepad.exe");
+        Assert.assertEquals(MobilePlatformResolver.resolve(null), MobilePlatformResolver.MobilePlatform.NONE);
+        Assert.assertFalse(MobilePlatformResolver.isMobileTargetConfigured());
+
+        Properties.clearForCurrentThread();
+        SHAFT.Properties.platform.set().targetPlatform("Linux");
+        SHAFT.Properties.mobile.set()
+                .automationName("Windows")
+                .appPackage("com.example.stale.android")
+                .bundleId("com.example.stale.ios");
+        Assert.assertEquals(MobilePlatformResolver.resolve(null), MobilePlatformResolver.MobilePlatform.NONE);
+    }
+
+    @Test
+    public void androidPackageHintResolvesAndroidWhenTargetIsNotMobile() {
+        SHAFT.Properties.mobile.set().appPackage("com.example.android");
+        Assert.assertEquals(MobilePlatformResolver.resolve(null), MobilePlatformResolver.MobilePlatform.ANDROID);
+    }
+
+    @Test
     public void windowsAndDesktopTargetsRemainNonMobile() {
         SHAFT.Properties.platform.set().targetPlatform("Windows");
         SHAFT.Properties.mobile.set().automationName("Windows").app("C:\\Windows\\System32\\notepad.exe");

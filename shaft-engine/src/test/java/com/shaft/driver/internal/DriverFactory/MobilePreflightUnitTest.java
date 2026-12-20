@@ -70,6 +70,24 @@ public class MobilePreflightUnitTest {
     }
 
     @Test
+    public void noAndroidDeviceMessageOmitsBlankTargetAndStillFlagsIosAppHint() {
+        Properties.clearForCurrentThread();
+        SHAFT.Properties.platform.set().targetPlatform("");
+        SHAFT.Properties.mobile.set().bundleId("").app("builds/Demo.ipa");
+        try {
+            var e = Assert.expectThrows(SessionNotCreatedException.class,
+                    () -> MobilePreflight.check(LOCAL, "", "", READY,
+                            cmd -> Optional.of("devices".equals(cmd[cmd.length - 1])
+                                    ? "List of devices attached\n" : "1")));
+            Assert.assertTrue(e.getMessage().contains("no Android device is connected"), e.getMessage());
+            Assert.assertFalse(e.getMessage().contains("resolved from targetOperatingSystem="), e.getMessage());
+            Assert.assertTrue(e.getMessage().contains("mobile_automationName=XCUITest"), e.getMessage());
+        } finally {
+            Properties.clearForCurrentThread();
+        }
+    }
+
+    @Test
     public void iosPlatformNameRoutesToIosPreflightEvenWithLeftoverAndroidProperties() {
         Properties.clearForCurrentThread();
         SHAFT.Properties.platform.set().targetPlatform("IOS");

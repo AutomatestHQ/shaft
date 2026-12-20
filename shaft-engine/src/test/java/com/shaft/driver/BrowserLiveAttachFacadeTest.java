@@ -72,6 +72,8 @@ class BrowserLiveAttachFacadeTest {
                     assertEquals(profileDir, BrowserLiveAttachFacade.currentPersistentUserDataDir()));
             assertEquals(null, BrowserLiveAttachFacade.currentPersistentUserDataDir());
 
+            assertThrows(NullPointerException.class,
+                    () -> BrowserLiveAttachFacade.withLiveCdp(null, "ws://127.0.0.1:9222/devtools/browser/live", () -> { }));
             BrowserLiveAttachFacade.withLiveCdp(
                     BrowserLiveAttachFacade.AttachMode.LIVE_CDP_ENDPOINT,
                     "ws://127.0.0.1:9222/devtools/browser/live",

@@ -37,4 +37,18 @@ class DoctorCommandHelpTest {
         assertEquals(2, exit);
         assertTrue(err.toString().contains("Did you mean `analyze`?"), err.toString());
     }
+
+    @Test
+    void unknownActionWithoutCloseMatchOmitsSuggestion() {
+        StringWriter err = new StringWriter();
+        int exit = new CommandLine(new DoctorCommand())
+                .setErr(new PrintWriter(err, true))
+                .execute("zzzz-not-an-action");
+        assertEquals(2, exit);
+        assertTrue(err.toString().contains("propose-fix"), err.toString());
+        assertTrue(!err.toString().contains("Did you mean"), err.toString());
+        assertEquals(null, DoctorCommand.closestAction(null));
+        assertEquals(null, DoctorCommand.closestAction("  "));
+        assertEquals(null, DoctorCommand.closestAction("zzzz-not-an-action"));
+    }
 }

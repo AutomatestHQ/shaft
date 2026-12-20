@@ -1,5 +1,6 @@
 package com.shaft.driver.internal.DriverFactory;
 
+import com.shaft.driver.BrowserLiveAttachFacade;
 import com.shaft.driver.DriverFactory;
 import com.shaft.driver.SHAFT;
 import com.shaft.properties.internal.Properties;
@@ -130,6 +131,15 @@ public class OptionsManagerCoverageUnitTest {
         manager.setDriverOptions(DriverFactory.DriverType.CHROME, new MutableCapabilities());
         Assert.assertTrue(manager.getChOptions().toString().contains("--incognito"));
         Assert.assertFalse(Boolean.parseBoolean(String.valueOf(manager.getChOptions().getCapability("webSocketUrl"))));
+
+        BrowserLiveAttachFacade.withLiveCdp(
+                BrowserLiveAttachFacade.AttachMode.LIVE_CDP_ENDPOINT,
+                "ws://127.0.0.1:9222/devtools/browser/live",
+                () -> {
+                    manager.setDriverOptions(DriverFactory.DriverType.CHROME, new MutableCapabilities());
+                    Assert.assertTrue(manager.getChOptions().asMap().toString().contains("127.0.0.1:9222"),
+                            manager.getChOptions().asMap().toString());
+                });
 
         SHAFT.Properties.flags.set().autoCloseDriverInstance(true);
         manager.setDriverOptions(DriverFactory.DriverType.EDGE, new MutableCapabilities());
