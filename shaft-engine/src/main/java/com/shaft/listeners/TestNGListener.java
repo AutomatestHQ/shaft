@@ -110,11 +110,11 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
         }
     }
 
-    private static long executionStartTime;
+    private static volatile long executionStartTime;
     @Getter
     private static volatile boolean isReportPortalEnabled;
     private ITestNGService reportPortalTestNGService;
-    private boolean isReportPortalEnabledForListener;
+    private volatile boolean isReportPortalEnabledForListener;
     private volatile boolean startedDry;
     private volatile boolean engineStarted;
     private volatile boolean inJunitPlan;

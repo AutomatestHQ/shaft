@@ -36,7 +36,7 @@ public class RequestBuilder {
     private RestActions.RequestType requestType;
     private String serviceName;
     private String serviceURI;
-    private int targetStatusCode;
+    private volatile int targetStatusCode;
     private String urlArguments = null;
     private Map<String, Object> parametersMap = null;
     private RestActions.ParametersType parametersType = null;
@@ -45,8 +45,8 @@ public class RequestBuilder {
     private AuthenticationType authenticationType;
     private String authenticationUsername;
     private String authenticationPassword;
-    private boolean appendDefaultContentCharsetToContentTypeIfUndefined;
-    private boolean urlEncodingEnabled;
+    private volatile boolean appendDefaultContentCharsetToContentTypeIfUndefined;
+    private volatile boolean urlEncodingEnabled;
     private RetryPolicy retryPolicy;
 
     /**

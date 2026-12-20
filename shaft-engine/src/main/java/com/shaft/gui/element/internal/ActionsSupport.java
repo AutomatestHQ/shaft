@@ -80,6 +80,9 @@ import java.util.function.Function;
  * Package-private screenshot, typing, reporting, healing, and drag/drop support extracted from {@link Actions}.
  */
 final class ActionsSupport {
+    static {
+        Screenshots.registerTypeSupplier(Properties.visuals::screenshotParamsScreenshotType);
+    }
     static final Duration DEFAULT_PAUSE_DURATION = Duration.ofMillis(500);
     private static final DateTimeFormatter SCREENSHOT_ATTACHMENT_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
     private static final int TYPED_VALUE_STEP_TEXT_LIMIT = 120;

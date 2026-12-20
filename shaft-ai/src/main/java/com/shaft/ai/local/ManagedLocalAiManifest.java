@@ -253,7 +253,7 @@ final class ManagedLocalAiManifest {
         if (!isAbiVersion(value)) {
             throw invalid("ABI version is malformed");
         }
-        String[] parts = value.split("\\.");
+        String[] parts = value.split("\\.", -1);
         return new int[]{Integer.parseInt(parts[0]), Integer.parseInt(parts[1])};
     }
 

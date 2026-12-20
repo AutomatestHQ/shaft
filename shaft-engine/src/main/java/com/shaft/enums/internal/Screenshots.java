@@ -1,7 +1,8 @@
 package com.shaft.enums.internal;
 
-import com.shaft.properties.internal.Properties;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Supplier;
 import lombok.Getter;
 
 /**
@@ -14,8 +15,25 @@ import lombok.Getter;
 public enum Screenshots {
     ELEMENT, VIEWPORT, FULL;
 
+    private static volatile Supplier<String> typeSupplier =
+            () -> System.getProperty("screenshotParams_screenshotType", "");
+
+    /**
+     * Registers the configuration supplier backing {@link #getType()} so this enum package stays
+     * decoupled from {@code com.shaft.properties.internal}.
+     *
+     * @param supplier non-null supplier returning the configured screenshot type string
+     */
+    public static void registerTypeSupplier(Supplier<String> supplier) {
+        typeSupplier = Objects.requireNonNull(supplier, "supplier");
+    }
+
     public static Screenshots getType() {
-        switch (Properties.visuals.screenshotParamsScreenshotType().toLowerCase(Locale.ROOT)) {
+        String configured = typeSupplier.get();
+        if (configured == null) {
+            return VIEWPORT;
+        }
+        switch (configured.toLowerCase(Locale.ROOT)) {
             case "element" -> {
                 return ELEMENT;
             }

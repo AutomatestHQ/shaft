@@ -102,7 +102,7 @@ final class PlaywrightValidationsExecutor extends ValidationsExecutor {
     private final String ariaSnapshotFileName;
     private String validationCategoryString;
     private String customReportMessage = "";
-    private boolean suppliedCustomReportMessage;
+    private volatile boolean suppliedCustomReportMessage;
 
     PlaywrightValidationsExecutor(NativeValidationSpec spec) {
         super(new SeedBuilder(spec.validationCategory()));

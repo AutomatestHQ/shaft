@@ -144,7 +144,7 @@ final class ManagedLocalAiHardware {
         for (String base : cgroupBases(host, "cpu")) {
             String cpuMax = read(host, base + "/cpu.max");
             if (cpuMax != null) {
-                String[] parts = cpuMax.trim().split("\\s+");
+                String[] parts = cpuMax.trim().split("\\s+", -1);
                 if (parts.length == 2 && !"max".equals(parts[0])) {
                     Optional<Long> quota = positiveLong(parts[0]);
                     Optional<Long> period = positiveLong(parts[1]);
@@ -241,7 +241,7 @@ final class ManagedLocalAiHardware {
         }
         long total = 0;
         try {
-            for (String segment : value.trim().split(",")) {
+            for (String segment : value.trim().split(",", -1)) {
                 String[] range = segment.split("-", -1);
                 int first = Integer.parseInt(range[0]);
                 int last = range.length == 1 ? first : Integer.parseInt(range[1]);
@@ -393,7 +393,7 @@ final class ManagedLocalAiHardware {
                     return "";
                 }
                 String output = new String(process.getInputStream().readNBytes(64), StandardCharsets.UTF_8).trim();
-                String[] fields = output.split("\\s+");
+                String[] fields = output.split("\\s+", -1);
                 return fields.length == 2 && fields[0].equalsIgnoreCase("glibc") ? fields[1] : "";
             } catch (IOException failure) {
                 return "";

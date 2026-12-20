@@ -314,48 +314,64 @@ public final class PropertyFileManager {
     }
 
     private static void readPropertyFiles(String propertiesFolderPath) {
-        if (propertiesFolderPath != null) {
-            ReportManager.logDiscrete("Reading properties directory: " + propertiesFolderPath, Level.DEBUG);
-            try {
-                java.util.Properties properties = new java.util.Properties();
-                if (propertiesFolderPath.contains(".jar")) {
-                    Optional<URL> jarUrl = resolveJarArchiveUrl(propertiesFolderPath);
-                    if (jarUrl.isPresent()) {
-                        InternalCliBridge.files().unpackArchive(jarUrl.get(), "target/");
-                        propertiesFolderPath = "target/resources/properties/default/";
-                    }
-                }
-                boolean loadedLegacy = loadLegacyParentSecrets(new File(propertiesFolderPath), properties);
-                if (InternalCliBridge.files().doesFileExist(propertiesFolderPath)) {
-                    Collection<File> propertyFiles = FileUtils.listFiles(new File(propertiesFolderPath),
-                            new String[]{"properties"}, false);
-                    List<File> sortedPropertyFiles = new ArrayList<>(propertyFiles);
-                    sortedPropertyFiles.sort(Comparator.comparing(file -> file.getAbsolutePath()));
-                    for (File propertyFile : sortedPropertyFiles) {
-                        ReportManager.logDiscrete("Loading properties file: " + propertyFile, Level.DEBUG);
-                        java.util.Properties fromFile = new java.util.Properties();
-                        if (loadPropertiesFromFile(fromFile, propertyFile)) {
-                            // #7085: warn only, never fail, about likely misspelled SHAFT keys.
-                            UnknownPropertyKeys.warnings(propertyFile.getName(), fromFile.stringPropertyNames())
-                                    .forEach(warning -> ReportManager.logDiscrete(warning, Level.WARN));
-                            if (ReportSecrets.isSecretFile(propertyFile.getName())) {
-                                ReportSecrets.registerAll(fromFile);
-                            }
-                            properties.putAll(fromFile);
-                        }
-                    }
-                    applyLoadedPropertiesToSystem(properties);
-                } else if (loadedLegacy) {
-                    applyLoadedPropertiesToSystem(properties);
-                } else {
-                    ReportManager.logDiscrete(
-                            "The desired propertiesFolderPath directory doesn't exist. ["
-                                    + propertiesFolderPath + "]");
-                }
-            } catch (Exception e) {
-                ReportManager.logDiscrete("Failed to reload properties from " + propertiesFolderPath + ": " + e.getMessage(), Level.DEBUG);
-            }
+        if (propertiesFolderPath == null) {
+            return;
         }
+        ReportManager.logDiscrete("Reading properties directory: " + propertiesFolderPath, Level.DEBUG);
+        try {
+            java.util.Properties properties = new java.util.Properties();
+            String resolvedPath = resolvePropertiesDirectory(propertiesFolderPath);
+            boolean loadedLegacy = loadLegacyParentSecrets(new File(resolvedPath), properties);
+            if (InternalCliBridge.files().doesFileExist(resolvedPath)) {
+                loadDirectoryPropertyFiles(resolvedPath, properties);
+                applyLoadedPropertiesToSystem(properties);
+            } else if (loadedLegacy) {
+                applyLoadedPropertiesToSystem(properties);
+            } else {
+                ReportManager.logDiscrete(
+                        "The desired propertiesFolderPath directory doesn't exist. ["
+                                + resolvedPath + "]");
+            }
+        } catch (Exception e) {
+            ReportManager.logDiscrete("Failed to reload properties from " + propertiesFolderPath + ": " + e.getMessage(), Level.DEBUG);
+        }
+    }
+
+    private static String resolvePropertiesDirectory(String propertiesFolderPath) {
+        if (!propertiesFolderPath.contains(".jar")) {
+            return propertiesFolderPath;
+        }
+        Optional<URL> jarUrl = resolveJarArchiveUrl(propertiesFolderPath);
+        if (jarUrl.isEmpty()) {
+            return propertiesFolderPath;
+        }
+        InternalCliBridge.files().unpackArchive(jarUrl.get(), "target/");
+        return "target/resources/properties/default/";
+    }
+
+    private static void loadDirectoryPropertyFiles(String folderPath, java.util.Properties target) {
+        Collection<File> propertyFiles = FileUtils.listFiles(new File(folderPath),
+                new String[]{"properties"}, false);
+        List<File> sortedPropertyFiles = new ArrayList<>(propertyFiles);
+        sortedPropertyFiles.sort(Comparator.comparing(File::getAbsolutePath));
+        for (File propertyFile : sortedPropertyFiles) {
+            loadSinglePropertyFile(propertyFile, target);
+        }
+    }
+
+    private static void loadSinglePropertyFile(File propertyFile, java.util.Properties target) {
+        ReportManager.logDiscrete("Loading properties file: " + propertyFile, Level.DEBUG);
+        java.util.Properties fromFile = new java.util.Properties();
+        if (!loadPropertiesFromFile(fromFile, propertyFile)) {
+            return;
+        }
+        // #7085: warn only, never fail, about likely misspelled SHAFT keys.
+        UnknownPropertyKeys.warnings(propertyFile.getName(), fromFile.stringPropertyNames())
+                .forEach(warning -> ReportManager.logDiscrete(warning, Level.WARN));
+        if (ReportSecrets.isSecretFile(propertyFile.getName())) {
+            ReportSecrets.registerAll(fromFile);
+        }
+        target.putAll(fromFile);
     }
 
     /**

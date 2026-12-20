@@ -35,9 +35,6 @@ import org.openqa.selenium.support.events.EventFiringDecorator;
 
 import java.io.File;
 import java.io.InputStream;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.sql.ResultSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -472,7 +469,6 @@ public class SHAFT {
         public static class SikuliX {
             private static final String DRIVER_CLASS = "com.shaft.sikulix.SikuliDriver";
             private static final String ACTIONS_CLASS = "com.shaft.gui.element.SikuliActions";
-            private static final String DEPENDENCY = "io.github.shafthq:shaft-sikulix";
             private final Object driver;
             private final SikuliActions screenActions;
 
@@ -483,7 +479,7 @@ public class SHAFT {
              */
             public SikuliX() {
                 driver = null;
-                screenActions = new SikuliActions(newInstance(ACTIONS_CLASS));
+                screenActions = new SikuliActions(SikuliReflectionSupport.newInstance(ACTIONS_CLASS));
             }
 
             /**
@@ -493,7 +489,7 @@ public class SHAFT {
              * @throws IllegalStateException when {@code shaft-sikulix} is missing
              */
             public SikuliX(String applicationName) {
-                driver = newInstance(DRIVER_CLASS, new Class<?>[]{String.class}, applicationName);
+                driver = SikuliReflectionSupport.newInstance(DRIVER_CLASS, new Class<?>[]{String.class}, applicationName);
                 screenActions = null;
             }
 
@@ -512,7 +508,7 @@ public class SHAFT {
              */
             public void quit() {
                 if (driver != null) {
-                    invoke(driver, "quit");
+                    SikuliReflectionSupport.invoke(driver, "quit");
                 }
             }
 
@@ -522,7 +518,7 @@ public class SHAFT {
              * @return SikuliX action facade
              */
             public SikuliActions element() {
-                return driver == null ? screenActions : new SikuliActions(invoke(driver, "element"));
+                return driver == null ? screenActions : new SikuliActions(SikuliReflectionSupport.invoke(driver, "element"));
             }
 
             /**
@@ -531,7 +527,7 @@ public class SHAFT {
              * @return native SikuliX app handle
              */
             public Object getDriver() {
-                return driver == null ? null : invoke(driver, "getDriver");
+                return driver == null ? null : SikuliReflectionSupport.invoke(driver, "getDriver");
             }
 
             /**
@@ -551,7 +547,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions click(String pathToTargetElementImage) {
-                    invoke(delegate, "click", new Class<?>[]{String.class}, pathToTargetElementImage);
+                    SikuliReflectionSupport.invoke(delegate, "click", new Class<?>[]{String.class}, pathToTargetElementImage);
                     return this;
                 }
 
@@ -562,7 +558,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions click(byte[] targetElement) {
-                    invoke(delegate, "click", new Class<?>[]{byte[].class}, targetElement);
+                    SikuliReflectionSupport.invoke(delegate, "click", new Class<?>[]{byte[].class}, targetElement);
                     return this;
                 }
 
@@ -570,7 +566,7 @@ public class SHAFT {
                  * Clicks the on-screen text matched by OCR.
                  */
                 public SikuliActions click(com.shaft.gui.ocr.OcrTarget target) {
-                    invoke(delegate, "click", new Class<?>[]{com.shaft.gui.ocr.OcrTarget.class}, target);
+                    SikuliReflectionSupport.invoke(delegate, "click", new Class<?>[]{com.shaft.gui.ocr.OcrTarget.class}, target);
                     return this;
                 }
 
@@ -582,7 +578,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions type(String pathToTargetElementImage, String text) {
-                    invoke(delegate, "type", new Class<?>[]{String.class, String.class}, pathToTargetElementImage, text);
+                    SikuliReflectionSupport.invoke(delegate, "type", new Class<?>[]{String.class, String.class}, pathToTargetElementImage, text);
                     return this;
                 }
 
@@ -594,7 +590,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions type(byte[] targetElement, String text) {
-                    invoke(delegate, "type", new Class<?>[]{byte[].class, String.class}, targetElement, text);
+                    SikuliReflectionSupport.invoke(delegate, "type", new Class<?>[]{byte[].class, String.class}, targetElement, text);
                     return this;
                 }
 
@@ -606,7 +602,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions typeAppend(String pathToTargetElementImage, String text) {
-                    invoke(delegate, "typeAppend", new Class<?>[]{String.class, String.class}, pathToTargetElementImage, text);
+                    SikuliReflectionSupport.invoke(delegate, "typeAppend", new Class<?>[]{String.class, String.class}, pathToTargetElementImage, text);
                     return this;
                 }
 
@@ -618,7 +614,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions typeAppend(byte[] targetElement, String text) {
-                    invoke(delegate, "typeAppend", new Class<?>[]{byte[].class, String.class}, targetElement, text);
+                    SikuliReflectionSupport.invoke(delegate, "typeAppend", new Class<?>[]{byte[].class, String.class}, targetElement, text);
                     return this;
                 }
 
@@ -630,7 +626,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions typeSecure(String pathToTargetElementImage, String text) {
-                    invoke(delegate, "typeSecure", new Class<?>[]{String.class, String.class}, pathToTargetElementImage, text);
+                    SikuliReflectionSupport.invoke(delegate, "typeSecure", new Class<?>[]{String.class, String.class}, pathToTargetElementImage, text);
                     return this;
                 }
 
@@ -642,7 +638,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions typeSecure(byte[] targetElement, String text) {
-                    invoke(delegate, "typeSecure", new Class<?>[]{byte[].class, String.class}, targetElement, text);
+                    SikuliReflectionSupport.invoke(delegate, "typeSecure", new Class<?>[]{byte[].class, String.class}, targetElement, text);
                     return this;
                 }
 
@@ -653,7 +649,7 @@ public class SHAFT {
                  * @return extracted text
                  */
                 public String getText(String pathToTargetElementImage) {
-                    return String.valueOf(invoke(delegate, "getText", new Class<?>[]{String.class}, pathToTargetElementImage));
+                    return String.valueOf(SikuliReflectionSupport.invoke(delegate, "getText", new Class<?>[]{String.class}, pathToTargetElementImage));
                 }
 
                 /**
@@ -663,7 +659,7 @@ public class SHAFT {
                  * @return extracted text
                  */
                 public String getText(byte[] targetElement) {
-                    return String.valueOf(invoke(delegate, "getText", new Class<?>[]{byte[].class}, targetElement));
+                    return String.valueOf(SikuliReflectionSupport.invoke(delegate, "getText", new Class<?>[]{byte[].class}, targetElement));
                 }
 
                 /**
@@ -673,7 +669,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions hover(String pathToTargetElementImage) {
-                    invoke(delegate, "hover", new Class<?>[]{String.class}, pathToTargetElementImage);
+                    SikuliReflectionSupport.invoke(delegate, "hover", new Class<?>[]{String.class}, pathToTargetElementImage);
                     return this;
                 }
 
@@ -684,7 +680,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions hover(byte[] targetElement) {
-                    invoke(delegate, "hover", new Class<?>[]{byte[].class}, targetElement);
+                    SikuliReflectionSupport.invoke(delegate, "hover", new Class<?>[]{byte[].class}, targetElement);
                     return this;
                 }
 
@@ -692,7 +688,7 @@ public class SHAFT {
                  * Hovers over the on-screen text matched by OCR.
                  */
                 public SikuliActions hover(com.shaft.gui.ocr.OcrTarget target) {
-                    invoke(delegate, "hover", new Class<?>[]{com.shaft.gui.ocr.OcrTarget.class}, target);
+                    SikuliReflectionSupport.invoke(delegate, "hover", new Class<?>[]{com.shaft.gui.ocr.OcrTarget.class}, target);
                     return this;
                 }
 
@@ -703,7 +699,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions doubleClick(String pathToTargetElementImage) {
-                    invoke(delegate, "doubleClick", new Class<?>[]{String.class}, pathToTargetElementImage);
+                    SikuliReflectionSupport.invoke(delegate, "doubleClick", new Class<?>[]{String.class}, pathToTargetElementImage);
                     return this;
                 }
 
@@ -714,7 +710,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions doubleClick(byte[] targetElement) {
-                    invoke(delegate, "doubleClick", new Class<?>[]{byte[].class}, targetElement);
+                    SikuliReflectionSupport.invoke(delegate, "doubleClick", new Class<?>[]{byte[].class}, targetElement);
                     return this;
                 }
 
@@ -722,7 +718,7 @@ public class SHAFT {
                  * Double-clicks the on-screen text matched by OCR.
                  */
                 public SikuliActions doubleClick(com.shaft.gui.ocr.OcrTarget target) {
-                    invoke(delegate, "doubleClick", new Class<?>[]{com.shaft.gui.ocr.OcrTarget.class}, target);
+                    SikuliReflectionSupport.invoke(delegate, "doubleClick", new Class<?>[]{com.shaft.gui.ocr.OcrTarget.class}, target);
                     return this;
                 }
 
@@ -733,7 +729,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions rightClick(String pathToTargetElementImage) {
-                    invoke(delegate, "rightClick", new Class<?>[]{String.class}, pathToTargetElementImage);
+                    SikuliReflectionSupport.invoke(delegate, "rightClick", new Class<?>[]{String.class}, pathToTargetElementImage);
                     return this;
                 }
 
@@ -744,7 +740,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions rightClick(byte[] targetElement) {
-                    invoke(delegate, "rightClick", new Class<?>[]{byte[].class}, targetElement);
+                    SikuliReflectionSupport.invoke(delegate, "rightClick", new Class<?>[]{byte[].class}, targetElement);
                     return this;
                 }
 
@@ -756,7 +752,7 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions dragAndDrop(String pathToDraggableElementImage, String pathToTargetElementImage) {
-                    invoke(delegate, "dragAndDrop", new Class<?>[]{String.class, String.class}, pathToDraggableElementImage, pathToTargetElementImage);
+                    SikuliReflectionSupport.invoke(delegate, "dragAndDrop", new Class<?>[]{String.class, String.class}, pathToDraggableElementImage, pathToTargetElementImage);
                     return this;
                 }
 
@@ -768,61 +764,9 @@ public class SHAFT {
                  * @return self reference for chaining
                  */
                 public SikuliActions dragAndDrop(byte[] draggableElement, byte[] targetElement) {
-                    invoke(delegate, "dragAndDrop", new Class<?>[]{byte[].class, byte[].class}, draggableElement, targetElement);
+                    SikuliReflectionSupport.invoke(delegate, "dragAndDrop", new Class<?>[]{byte[].class, byte[].class}, draggableElement, targetElement);
                     return this;
                 }
-            }
-
-            private static Object newInstance(String className, Object... args) {
-                return newInstance(className, new Class<?>[]{}, args);
-            }
-
-            private static Object newInstance(String className, Class<?>[] parameterTypes, Object... args) {
-                try {
-                    Constructor<?> constructor = Class.forName(className).getDeclaredConstructor(parameterTypes);
-                    return constructor.newInstance(args);
-                } catch (ClassNotFoundException | NoClassDefFoundError e) {
-                    throw missingDependency(e);
-                } catch (InvocationTargetException e) {
-                    throw unwrap(e);
-                } catch (ReflectiveOperationException e) {
-                    throw new IllegalStateException("Failed to initialize SHAFT.GUI.SikuliX through optional dependency " + DEPENDENCY + ".", e);
-                }
-            }
-
-            private static Object invoke(Object target, String methodName) {
-                return invoke(target, methodName, new Class<?>[]{});
-            }
-
-            private static Object invoke(Object target, String methodName, Class<?>[] parameterTypes, Object... args) {
-                try {
-                    Method method = target.getClass().getMethod(methodName, parameterTypes);
-                    return method.invoke(target, args);
-                } catch (NoClassDefFoundError e) {
-                    throw missingDependency(e);
-                } catch (InvocationTargetException e) {
-                    throw unwrap(e);
-                } catch (ReflectiveOperationException e) {
-                    throw new IllegalStateException("Failed to call SHAFT.GUI.SikuliX." + methodName + " through optional dependency " + DEPENDENCY + ".", e);
-                }
-            }
-
-            private static IllegalStateException missingDependency(Throwable cause) {
-                return new IllegalStateException("SHAFT.GUI.SikuliX requires the optional dependency " + DEPENDENCY + ". Add shaft-sikulix to your project dependencies or enable the SikuliX optional module in the project generator.", cause);
-            }
-
-            private static RuntimeException unwrap(InvocationTargetException exception) {
-                Throwable cause = exception.getCause();
-                if (cause instanceof NoClassDefFoundError) {
-                    throw missingDependency(cause);
-                }
-                if (cause instanceof RuntimeException runtimeException) {
-                    throw runtimeException;
-                }
-                if (cause instanceof Error error) {
-                    throw error;
-                }
-                return new IllegalStateException("Failed to execute SHAFT.GUI.SikuliX through optional dependency " + DEPENDENCY + ".", cause);
             }
         }
 
@@ -1134,34 +1078,9 @@ public class SHAFT {
         public API exportCookiesTo(BrowserActionsContract browserActions, String domainFilter, String pathFilter) {
             java.util.Objects.requireNonNull(browserActions, "browserActions");
             session.getCookies().values().stream()
-                    .filter(cookie -> matchesExportCookieFilter(cookie, domainFilter, pathFilter))
+                    .filter(cookie -> ShaftCookieExportSupport.matchesCookieFilter(cookie, domainFilter, pathFilter))
                     .forEach(cookie -> browserActions.addCookie(cookie.getName(), cookie.hasValue() ? cookie.getValue() : ""));
             return this;
-        }
-
-        private static boolean matchesExportCookieFilter(io.restassured.http.Cookie cookie, String domainFilter, String pathFilter) {
-            return matchesExportFilter(cookie.hasDomain() ? cookie.getDomain() : null, domainFilter, true)
-                    && matchesExportFilter(cookie.hasPath() ? cookie.getPath() : null, pathFilter, false);
-        }
-
-        private static boolean matchesExportFilter(String actual, String filter, boolean domain) {
-            if (filter == null || filter.isBlank()) {
-                return true;
-            }
-            if (actual == null || actual.isBlank()) {
-                return false;
-            }
-            String normalizedActual = domain ? normalizeExportDomain(actual) : actual;
-            String normalizedFilter = domain ? normalizeExportDomain(filter) : filter;
-            return normalizedActual.equals(normalizedFilter);
-        }
-
-        private static String normalizeExportDomain(String domain) {
-            String normalized = domain.toLowerCase(java.util.Locale.ROOT);
-            while (normalized.startsWith(".")) {
-                normalized = normalized.substring(1);
-            }
-            return normalized;
         }
 
         /**

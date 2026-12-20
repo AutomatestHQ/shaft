@@ -12,9 +12,7 @@ driver -> gui
 driver -> properties
 driver -> tools
 driver -> validation
-enums -> properties
 gui -> driver
-gui -> enums
 gui -> properties
 gui -> tools
 gui -> validation

@@ -85,7 +85,7 @@ final class ManagedLocalAiProcessTreeRss {
         Path status = Path.of("/proc", Long.toString(pid), "status");
         for (String line : Files.readAllLines(status, StandardCharsets.UTF_8)) {
             if (line.startsWith("VmRSS:")) {
-                String[] fields = line.substring("VmRSS:".length()).trim().split("\\s+");
+                String[] fields = line.substring("VmRSS:".length()).trim().split("\\s+", -1);
                 if (fields.length >= 1) {
                     try {
                         return Math.multiplyExact(Long.parseLong(fields[0]), 1024L);

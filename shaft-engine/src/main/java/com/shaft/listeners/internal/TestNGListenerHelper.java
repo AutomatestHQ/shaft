@@ -376,7 +376,7 @@ public class TestNGListenerHelper {
                     return new ArrayList<>(output);
                 }
             } catch (ConcurrentModificationException | IndexOutOfBoundsException e) {
-                Thread.yield();
+                Thread.onSpinWait();
             }
         }
 
@@ -397,7 +397,7 @@ public class TestNGListenerHelper {
             try {
                 return Reporter.getOutput(testResult);
             } catch (ConcurrentModificationException | IndexOutOfBoundsException e) {
-                Thread.yield();
+                Thread.onSpinWait();
             }
         }
 

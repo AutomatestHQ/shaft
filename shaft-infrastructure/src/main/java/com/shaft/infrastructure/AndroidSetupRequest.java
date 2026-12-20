@@ -90,7 +90,7 @@ public record AndroidSetupRequest(int apiLevel, String deviceProfile, String ima
                 .findFirst().orElseThrow(() -> new IllegalArgumentException(
                         "Android plan does not contain an emulator action."));
         Map<String, String> values = new LinkedHashMap<>();
-        for (String pair : action.version().split(",")) {
+        for (String pair : action.version().split(",", -1)) {
             int separator = pair.indexOf('=');
             if (separator <= 0 || values.put(pair.substring(0, separator), pair.substring(separator + 1)) != null) {
                 throw new IllegalArgumentException("Android emulator action contains invalid request metadata.");

@@ -121,7 +121,7 @@ final class SystemDesktopMobileHostProbe implements DesktopMobileHostProbe {
     }
 
     private static String metadata(String version, String key) {
-        for (String entry : version.split(",")) {
+        for (String entry : version.split(",", -1)) {
             int separator = entry.indexOf('=');
             if (separator > 0 && entry.substring(0, separator).equals(key)) return entry.substring(separator + 1);
         }
@@ -146,7 +146,7 @@ final class SystemDesktopMobileHostProbe implements DesktopMobileHostProbe {
     }
 
     private static boolean isAtLeast(String version, int requiredMajor, int requiredMinor) {
-        String[] parts = version.split("\\.");
+        String[] parts = version.split("\\.", -1);
         try {
             int major = Integer.parseInt(parts[0]);
             int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;

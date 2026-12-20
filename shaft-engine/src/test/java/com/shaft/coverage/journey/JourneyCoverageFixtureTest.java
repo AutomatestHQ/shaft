@@ -117,4 +117,19 @@ public class JourneyCoverageFixtureTest {
         assertEquals(InteractionId.of("Submit (retry 3)").value(), "submit");
         assertEquals(StateId.of(StateKind.ERROR, "Payment Failed").toString(), "error:payment failed");
     }
+
+    @Test(description = "Canonical constructor recomputes hasReductions from reductions set")
+    public void baselineComparisonCanonicalConstructorForcesHasReductions() {
+        CoverageTarget target = new CoverageTarget(
+                JourneyId.of("Checkout"), ViewId.of("/cart"), InteractionId.of("Submit"),
+                StateId.of(StateKind.SUCCESS, "Paid"));
+        CoverageMap map = new CoverageMap(
+                java.util.Set.of(), java.util.Set.of(), java.util.Set.of(), java.util.Set.of());
+        BaselineComparison comparison = new BaselineComparison(
+                "baseline", map, java.util.Set.of(target), java.util.Set.of(), false);
+        assertTrue(comparison.hasReductions());
+        BaselineComparison empty = new BaselineComparison(
+                "baseline", map, null, null, true);
+        assertTrue(!empty.hasReductions());
+    }
 }

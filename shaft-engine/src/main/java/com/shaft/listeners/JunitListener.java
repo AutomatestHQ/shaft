@@ -61,8 +61,8 @@ public class JunitListener implements LauncherSessionListener {
     static final List<TestIdentifier> skippedTests = Collections.synchronizedList(new ArrayList<>());
     // Same-package tests replace this instance, then restore the previous one.
     static ExecutionCountsTracker countsTracker = new ExecutionCountsTracker();
-    private static long executionStartTime;
-    private static boolean isEngineReady = false;
+    private static volatile long executionStartTime;
+    private static volatile boolean isEngineReady = false;
     private static final String ALLURE_LISTENER_DEACTIVATE = "junit.platform.execution.listeners.deactivate";
     private static final String ALLURE_JUNIT_PLATFORM_LISTENER = "io.qameta.allure.junitplatform.AllureJunitPlatform";
     @Getter

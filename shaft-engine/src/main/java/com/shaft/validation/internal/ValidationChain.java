@@ -713,45 +713,67 @@ final class ValidationChain {
             int name = buffer.getChar();
             int descriptor = buffer.getChar();
             int attributes = buffer.getChar();
-            byte[] methodCode = null;
-            int[] linePc = new int[0];
-            int[] lineNo = new int[0];
+            MethodBody body = null;
             for (int attribute = 0; attribute < attributes; attribute++) {
                 int attributeName = buffer.getChar();
                 int length = buffer.getInt();
                 int start = buffer.position();
-                if (methodCode == null && attributeName < utf8.length && "Code".equals(utf8[attributeName]) && length >= 8) {
-                    buffer.getChar();
-                    buffer.getChar();
-                    int codeLength = buffer.getInt();
-                    if (codeLength >= 0 && buffer.remaining() >= codeLength) {
-                        methodCode = new byte[codeLength];
-                        buffer.get(methodCode);
-                        int exceptions = buffer.getChar();
-                        buffer.position(buffer.position() + exceptions * 8);
-                        int nested = buffer.getChar();
-                        for (int child = 0; child < nested; child++) {
-                            int childName = buffer.getChar();
-                            int childLength = buffer.getInt();
-                            int childStart = buffer.position();
-                            if (childName < utf8.length && "LineNumberTable".equals(utf8[childName]) && childLength >= 2) {
-                                int rows = buffer.getChar();
-                                linePc = new int[rows];
-                                lineNo = new int[rows];
-                                for (int row = 0; row < rows; row++) {
-                                    linePc[row] = buffer.getChar();
-                                    lineNo[row] = buffer.getChar();
-                                }
-                            }
-                            buffer.position(childStart + childLength);
-                        }
-                    }
+                if (body == null && isNamedAttribute(attributeName, utf8, "Code") && length >= 8) {
+                    body = readCodeAttribute(buffer, utf8);
                 }
                 buffer.position(start + length);
             }
-            if (methodCode != null && name < utf8.length && descriptor < utf8.length) {
-                methods.put(utf8[name] + utf8[descriptor], new MethodBody(methodCode, linePc, lineNo));
+            if (body != null && name < utf8.length && descriptor < utf8.length) {
+                methods.put(utf8[name] + utf8[descriptor], body);
             }
+        }
+
+        private static MethodBody readCodeAttribute(ByteBuffer buffer, String[] utf8) {
+            buffer.getChar();
+            buffer.getChar();
+            int codeLength = buffer.getInt();
+            if (codeLength < 0 || buffer.remaining() < codeLength) {
+                return null;
+            }
+            byte[] methodCode = new byte[codeLength];
+            buffer.get(methodCode);
+            int exceptions = buffer.getChar();
+            buffer.position(buffer.position() + exceptions * 8);
+            int[][] lines = readNestedLineNumbers(buffer, utf8);
+            return new MethodBody(methodCode, lines[0], lines[1]);
+        }
+
+        private static int[][] readNestedLineNumbers(ByteBuffer buffer, String[] utf8) {
+            int[] linePc = new int[0];
+            int[] lineNo = new int[0];
+            int nested = buffer.getChar();
+            for (int child = 0; child < nested; child++) {
+                int childName = buffer.getChar();
+                int childLength = buffer.getInt();
+                int childStart = buffer.position();
+                if (isNamedAttribute(childName, utf8, "LineNumberTable") && childLength >= 2) {
+                    int[][] parsed = readLineNumberTable(buffer);
+                    linePc = parsed[0];
+                    lineNo = parsed[1];
+                }
+                buffer.position(childStart + childLength);
+            }
+            return new int[][]{linePc, lineNo};
+        }
+
+        private static int[][] readLineNumberTable(ByteBuffer buffer) {
+            int rows = buffer.getChar();
+            int[] linePc = new int[rows];
+            int[] lineNo = new int[rows];
+            for (int row = 0; row < rows; row++) {
+                linePc[row] = buffer.getChar();
+                lineNo[row] = buffer.getChar();
+            }
+            return new int[][]{linePc, lineNo};
+        }
+
+        private static boolean isNamedAttribute(int index, String[] utf8, String expected) {
+            return index < utf8.length && expected.equals(utf8[index]);
         }
 
         private static void skipAttributes(ByteBuffer buffer) {

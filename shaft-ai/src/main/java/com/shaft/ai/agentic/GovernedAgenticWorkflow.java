@@ -456,7 +456,7 @@ public final class GovernedAgenticWorkflow {
 
     private static String toClassName(String journeyId) {
         StringBuilder builder = new StringBuilder("Governed");
-        for (String part : journeyId.split("[^A-Za-z0-9]+")) {
+        for (String part : journeyId.split("[^A-Za-z0-9]+", -1)) {
             if (part.isBlank()) {
                 continue;
             }
