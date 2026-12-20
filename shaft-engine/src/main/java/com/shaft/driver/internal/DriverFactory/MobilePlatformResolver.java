@@ -112,19 +112,32 @@ public final class MobilePlatformResolver {
         if (targetOs == MobilePlatform.IOS) {
             return MobilePlatform.IOS;
         }
+        rejectMixedPropertyHints(targetOs, hasIosHint, hasAndroidHint);
+        return platformFromHints(targetOs, hasIosHint, hasAndroidHint);
+    }
+
+    private static void rejectMixedPropertyHints(
+            MobilePlatform targetOs, boolean hasIosHint, boolean hasAndroidHint) {
         if (hasIosHint && hasAndroidHint) {
             throw mixedHintFailure(targetOs, hasIosHint, hasAndroidHint);
         }
         if (targetOs == MobilePlatform.ANDROID && hasIosHint) {
             throw mixedHintFailure(targetOs, hasIosHint, hasAndroidHint);
         }
+    }
+
+    private static MobilePlatform platformFromHints(
+            MobilePlatform targetOs, boolean hasIosHint, boolean hasAndroidHint) {
         if (targetOs == MobilePlatform.ANDROID) {
             return MobilePlatform.ANDROID;
         }
-        if (hasIosHint && !hasAndroidHint) {
+        if (hasIosHint) {
             return MobilePlatform.IOS;
         }
-        return (hasAndroidHint && !hasIosHint) ? MobilePlatform.ANDROID : MobilePlatform.NONE;
+        if (hasAndroidHint) {
+            return MobilePlatform.ANDROID;
+        }
+        return MobilePlatform.NONE;
     }
 
     /**

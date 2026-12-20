@@ -19,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -133,11 +134,11 @@ public final class DoctorCommand implements Callable<Integer> {
         return bestDistance <= 2 ? best : null;
     }
 
-    static java.util.List<String> documentedActionNames() {
-        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>(ACTIONS.keySet());
+    static List<String> documentedActionNames() {
+        LinkedHashSet<String> names = new LinkedHashSet<>(ACTIONS.keySet());
         names.add("propose-fix");
         names.add("publish-draft-pr");
-        return java.util.List.copyOf(names);
+        return List.copyOf(names);
     }
 
     private static int levenshtein(String left, String right) {
