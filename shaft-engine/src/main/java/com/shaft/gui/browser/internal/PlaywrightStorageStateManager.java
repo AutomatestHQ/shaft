@@ -89,14 +89,50 @@ public final class PlaywrightStorageStateManager {
             }
             BrowserStorageStateManager.OriginStorage origin =
                     BrowserStorageStateManager.selectOriginStorage(state, page.url());
+            Map<String, String> localStorage = origin.localStorage == null ? Map.of() : origin.localStorage;
+            Map<String, String> sessionStorage = origin.sessionStorage == null ? Map.of() : origin.sessionStorage;
+            if (isOpaqueStorageOrigin(page.url())) {
+                if (localStorage.isEmpty() && sessionStorage.isEmpty()) {
+                    return;
+                }
+                throw new IllegalStateException(
+                        "Cannot load localStorage/sessionStorage on opaque page '" + safeUrlLabel(page.url())
+                                + "'. Navigate to an http(s) origin before calling PlaywrightStorageStateManager.load().");
+            }
             Map<String, Object> snapshot = new LinkedHashMap<>();
-            snapshot.put("localStorage", origin.localStorage == null ? Map.of() : origin.localStorage);
-            snapshot.put("sessionStorage", origin.sessionStorage == null ? Map.of() : origin.sessionStorage);
+            snapshot.put("localStorage", localStorage);
+            snapshot.put("sessionStorage", sessionStorage);
             page.evaluate(LOAD_STORAGE_SCRIPT, snapshot);
+        } catch (IllegalStateException e) {
+            if (e.getMessage() != null && e.getMessage().startsWith("Cannot load localStorage/sessionStorage on opaque page")) {
+                throw e;
+            }
+            throw new IllegalStateException(
+                    "Could not load browser storage state from `" + path + "` (" + e.getClass().getSimpleName() + ").");
         } catch (RuntimeException e) {
             throw new IllegalStateException(
                     "Could not load browser storage state from `" + path + "` (" + e.getClass().getSimpleName() + ").");
         }
+    }
+
+    private static boolean isOpaqueStorageOrigin(String url) {
+        if (url == null) {
+            return false;
+        }
+        String normalized = url.trim().toLowerCase(Locale.ROOT);
+        return normalized.startsWith("about:")
+                || normalized.startsWith("data:")
+                || normalized.startsWith("blob:")
+                || normalized.startsWith("chrome:")
+                || normalized.startsWith("edge:")
+                || normalized.startsWith("file:");
+    }
+
+    private static String safeUrlLabel(String url) {
+        String normalized = url.trim().toLowerCase(Locale.ROOT);
+        int colon = normalized.indexOf(':');
+        return normalized.startsWith("about:") ? normalized.split("[?#]", -1)[0]
+                : (colon > 0 ? normalized.substring(0, colon + 1) : "opaque");
     }
 
     private static void requireSession(BrowserContext context, Page page) {

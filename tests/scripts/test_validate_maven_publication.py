@@ -117,19 +117,30 @@ class MavenPublicationValidationTest(unittest.TestCase):
             self.assertTrue(any("inherited" in error for error in MODULE.validate_publication(root)))
 
     def test_rejects_javadocs_workflow_without_per_module_generation(self):
+        import re
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             self._copy_contract(root)
             workflow = root / ".github" / "workflows" / "publishJavaDocs.yml"
-            workflow.write_text(
-                workflow.read_text(encoding="utf-8").replace(
-                    "mvn --batch-mode javadoc:javadoc && ",
-                    "",
-                ),
-                encoding="utf-8",
+            updated, count = re.subn(
+                r"mvn\s+--batch-mode(?:\s+--no-transfer-progress)?\s+javadoc:javadoc\s*&&\s*",
+                "",
+                workflow.read_text(encoding="utf-8"),
             )
+            self.assertEqual(count, 1)
+            workflow.write_text(updated, encoding="utf-8")
             self.assertTrue(any("generate per-module JavaDocs" in error
                                 for error in MODULE.validate_publication(root)))
+
+    def test_accepts_javadocs_workflow_with_or_without_no_transfer_progress(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            self._copy_contract(root)
+            workflow = root / ".github" / "workflows" / "publishJavaDocs.yml"
+            text = workflow.read_text(encoding="utf-8")
+            self.assertEqual(MODULE.validate_publication(root), [])
+            workflow.write_text(text.replace(" --no-transfer-progress", ""), encoding="utf-8")
+            self.assertEqual(MODULE.validate_publication(root), [])
 
     def test_signed_outputs_require_aggregate_sbom_signature(self):
         with tempfile.TemporaryDirectory() as temp_dir:

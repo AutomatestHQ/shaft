@@ -341,4 +341,63 @@ public class PlaywrightStorageStateManagerTest {
         Assert.assertFalse(msg.contains(secret));
         Assert.assertNull(thrown.getCause());
     }
+
+    @Test
+    public void shouldSkipStorageEvaluateWhenLoadingCookieOnlyStateOnAboutBlank() throws Exception {
+        BrowserContext context = mock(BrowserContext.class);
+        Page page = mock(Page.class);
+        when(page.url()).thenReturn("about:blank");
+
+        storageStateFile = Files.createTempFile("shaft-pw-about-blank-cookies", ".json");
+        Files.writeString(storageStateFile, """
+                {
+                  "cookies": [ { "name": "sid", "value": "abc", "domain": "example.com" } ],
+                  "origins": []
+                }
+                """);
+
+        PlaywrightStorageStateManager.load(context, page, storageStateFile.toString());
+
+        verify(context, times(1)).clearCookies();
+        var captor = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(context, times(1)).addCookies(captor.capture());
+        @SuppressWarnings("unchecked")
+        List<Cookie> cookies = (List<Cookie>) captor.getValue();
+        Assert.assertEquals(cookies.size(), 1);
+        Assert.assertEquals(cookies.getFirst().name, "sid");
+        verify(page, never()).evaluate(any(), any());
+    }
+
+    @Test
+    public void shouldFailWithActionableHintWhenLoadingWebStorageOnAboutBlank() throws Exception {
+        BrowserContext context = mock(BrowserContext.class);
+        Page page = mock(Page.class);
+        when(page.url()).thenReturn("about:blank");
+        String secret = "SUPER_SECRET_STORAGE_VALUE_42";
+
+        storageStateFile = Files.createTempFile("shaft-pw-about-blank-storage", ".json");
+        Files.writeString(storageStateFile, """
+                {
+                  "schemaVersion": "1.0",
+                  "origin": "https://app.example.com",
+                  "cookies": [],
+                  "origins": [ {
+                    "origin": "https://app.example.com",
+                    "localStorage": { "token": "%s" },
+                    "sessionStorage": {}
+                  } ]
+                }
+                """.formatted(secret));
+
+        IllegalStateException thrown = Assert.expectThrows(IllegalStateException.class,
+                () -> PlaywrightStorageStateManager.load(context, page, storageStateFile.toString()));
+
+        String msg = thrown.getMessage();
+        Assert.assertNotNull(msg);
+        Assert.assertTrue(msg.contains("about:blank"), msg);
+        Assert.assertTrue(msg.contains("Navigate to an http(s) origin"), msg);
+        Assert.assertFalse(msg.contains(secret));
+        Assert.assertNull(thrown.getCause());
+        verify(page, never()).evaluate(any(), any());
+    }
 }
