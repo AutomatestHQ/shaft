@@ -55,6 +55,39 @@ class CodecovStatusGateTest(unittest.TestCase):
         self.assertFalse(gate.is_java_main("src/test/java/a/BTest.java"))
         self.assertFalse(gate.is_java_main("scripts/ci/x.py"))
 
+    def test_newer_timestamp_wins_across_check_runs_and_statuses(self) -> None:
+        stale_run = {
+            "name": "codecov/patch",
+            "status": "completed",
+            "conclusion": "failure",
+            "completed_at": "2026-12-20T11:19:03Z",
+        }
+        newer_green_status = {
+            "context": "codecov/patch",
+            "state": "success",
+            "updated_at": "2026-12-20T11:22:10Z",
+        }
+        older_red_status = {
+            "context": "codecov/patch",
+            "state": "failure",
+            "updated_at": "2026-12-20T11:20:28Z",
+        }
+        states = gate.latest_states([stale_run], [older_red_status, newer_green_status])
+        self.assertEqual(("pass", []), gate.verdict(states))
+
+        newer_red_run = {
+            "name": "codecov/patch",
+            "status": "completed",
+            "conclusion": "failure",
+            "completed_at": "2026-12-20T11:25:00Z",
+        }
+        states_red = gate.latest_states([stale_run, newer_red_run], [newer_green_status])
+        self.assertEqual(("fail", ["codecov/patch"]), gate.verdict(states_red))
+
+        # Without timestamps, check runs still take precedence.
+        fallback = gate.latest_states([run("codecov/patch", "failure")], [{"context": "codecov/patch", "state": "success"}])
+        self.assertEqual(("fail", ["codecov/patch"]), gate.verdict(fallback))
+
     def test_parallel_codecov_gate_on_pull_request_only(self) -> None:
         workflow = (ROOT / ".github/workflows/pr-gate.yml").read_text(encoding="utf-8")
         self.assertIn("codecov-gate:", workflow)
