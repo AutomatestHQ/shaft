@@ -51,7 +51,7 @@ public final class LinuxDisplayServerBridge {
     private final Map<String, String> environment;
     private final Path restoreTokenPath;
     private final PortalProvider portalProvider;
-    private volatile String lastDiagnostic = "";
+    private final ThreadLocal<String> lastDiagnostic = ThreadLocal.withInitial(() -> "");
 
     /** Structured outcome of a display-server input dispatch operation. */
     public record BridgeResult(boolean ok, String backend, String diagnostic) {
@@ -112,7 +112,8 @@ public final class LinuxDisplayServerBridge {
     }
 
     String lastDiagnostic() {
-        return lastDiagnostic;
+        String value = lastDiagnostic.get();
+        return value == null ? "" : value;
     }
 
     /** Captures a PNG screenshot via XDG Portal on Wayland or {@code import} on X11/Xvfb. */
@@ -156,7 +157,7 @@ public final class LinuxDisplayServerBridge {
     }
 
     byte[] captureX11Png(@Nullable String xvfbDisplay) {
-        lastDiagnostic = "";
+        lastDiagnostic.set("");
         Path tmp = null;
         try {
             tmp = Files.createTempFile("shaft-x11-", ".png");
@@ -168,10 +169,10 @@ public final class LinuxDisplayServerBridge {
             if (res.exitCode() == 0 && Files.isRegularFile(tmp)) {
                 return Files.readAllBytes(tmp);
             }
-            lastDiagnostic = "X11/Xvfb screenshot via import failed (exit " + res.exitCode() + ").";
+            lastDiagnostic.set("X11/Xvfb screenshot via import failed (exit " + res.exitCode() + ").");
             return new byte[0];
         } catch (RuntimeException | IOException ignored) {
-            lastDiagnostic = "X11/Xvfb screenshot via import is unavailable.";
+            lastDiagnostic.set("X11/Xvfb screenshot via import is unavailable.");
             return new byte[0];
         } finally {
             if (tmp != null) {
@@ -373,16 +374,28 @@ public final class LinuxDisplayServerBridge {
     }
 
     private byte[] captureWaylandPng() {
-        lastDiagnostic = "";
+        lastDiagnostic.set("");
         String existingToken = loadRestoreToken(restoreTokenPath);
         Optional<String> handle = portalProvider.createScreenCastSession(existingToken);
         if (handle.isEmpty() || handle.get().isBlank()) {
-            String providerDiag = portalProvider.lastDiagnostic();
-            lastDiagnostic = providerDiag.isBlank()
-                    ? "Wayland ScreenCast portal session could not be established."
-                    : providerDiag;
+            recordProviderFailure("Wayland ScreenCast portal session could not be established.");
             return new byte[0];
         }
+        persistRestoreTokenIfPresent();
+        byte[] png = portalProvider.captureFramePng(handle.get());
+        if (png == null || png.length == 0) {
+            recordProviderFailure("Wayland frame capture returned no image bytes.");
+            return new byte[0];
+        }
+        return png;
+    }
+
+    private void recordProviderFailure(String fallbackMessage) {
+        String providerDiag = portalProvider.lastDiagnostic();
+        lastDiagnostic.set(providerDiag.isBlank() ? fallbackMessage : providerDiag);
+    }
+
+    private void persistRestoreTokenIfPresent() {
         portalProvider.currentRestoreToken().filter(t -> !t.isBlank()).ifPresent(token -> {
             try {
                 saveRestoreToken(restoreTokenPath, token);
@@ -390,15 +403,6 @@ public final class LinuxDisplayServerBridge {
                 // Best-effort restore_token persistence.
             }
         });
-        byte[] png = portalProvider.captureFramePng(handle.get());
-        if (png == null || png.length == 0) {
-            String providerDiag = portalProvider.lastDiagnostic();
-            lastDiagnostic = providerDiag.isBlank()
-                    ? "Wayland frame capture returned no image bytes."
-                    : providerDiag;
-            return new byte[0];
-        }
-        return png;
     }
 
     private BridgeResult runX11Command(List<String> command, @Nullable String xvfbDisplay, String failurePrefix) {
@@ -464,7 +468,7 @@ public final class LinuxDisplayServerBridge {
         private final Path workingDirectory;
         private final Map<String, String> environment;
         private volatile @Nullable String latestRestoreToken;
-        private volatile String lastDiagnostic = "";
+        private final ThreadLocal<String> lastDiagnostic = ThreadLocal.withInitial(() -> "");
 
         SystemPortalProvider(McpProcessRunner processRunner, Path workingDirectory, Map<String, String> environment) {
             this.processRunner = processRunner;
@@ -479,13 +483,14 @@ public final class LinuxDisplayServerBridge {
 
         @Override
         public String lastDiagnostic() {
-            return lastDiagnostic;
+            String value = lastDiagnostic.get();
+            return value == null ? "" : value;
         }
 
         @Override
         public Optional<String> createScreenCastSession(@Nullable String restoreToken) {
             latestRestoreToken = null;
-            lastDiagnostic = "";
+            lastDiagnostic.set("");
             String token = UUID.randomUUID().toString().replace("-", "");
             String options = buildSessionOptions(token, restoreToken);
             McpProcessRunner.ProcessResult res = runQuiet(List.of(
@@ -495,22 +500,22 @@ public final class LinuxDisplayServerBridge {
                     "--method", "org.freedesktop.portal.ScreenCast.CreateSession",
                     options));
             if (res.exitCode() != 0 || res.stdout().isBlank()) {
-                lastDiagnostic = "XDG ScreenCast CreateSession failed (exit " + res.exitCode()
-                        + "); async portal Response/PipeWire capture is unavailable.";
+                lastDiagnostic.set("XDG ScreenCast CreateSession failed (exit " + res.exitCode()
+                        + "); async portal Response/PipeWire capture is unavailable.");
                 return Optional.empty();
-            }
-            Matcher tokenMatcher = RESTORE_TOKEN_PATTERN.matcher(res.stdout());
-            if (tokenMatcher.find()) {
-                latestRestoreToken = tokenMatcher.group(1);
             }
             Matcher sessionMatcher = PORTAL_SESSION_HANDLE_PATTERN.matcher(res.stdout());
             if (sessionMatcher.find()) {
+                Matcher tokenMatcher = RESTORE_TOKEN_PATTERN.matcher(res.stdout());
+                if (tokenMatcher.find()) {
+                    latestRestoreToken = tokenMatcher.group(1);
+                }
                 return Optional.of(sessionMatcher.group(1));
             }
             if (PORTAL_REQUEST_HANDLE_PATTERN.matcher(res.stdout()).find()) {
-                lastDiagnostic = "XDG ScreenCast CreateSession returned an async Request handle rather than an active Session handle; async portal Response/PipeWire capture is unavailable.";
+                lastDiagnostic.set("XDG ScreenCast CreateSession returned an async Request handle rather than an active Session handle; async portal Response/PipeWire capture is unavailable.");
             } else {
-                lastDiagnostic = "XDG ScreenCast CreateSession did not return an active Session handle.";
+                lastDiagnostic.set("XDG ScreenCast CreateSession did not return an active Session handle.");
             }
             return Optional.empty();
         }
@@ -522,9 +527,9 @@ public final class LinuxDisplayServerBridge {
 
         @Override
         public byte[] captureFramePng(String sessionHandle) {
-            lastDiagnostic = "";
+            lastDiagnostic.set("");
             if (sessionHandle == null || sessionHandle.isBlank()) {
-                lastDiagnostic = "Wayland ScreenCast session handle is missing.";
+                lastDiagnostic.set("Wayland ScreenCast session handle is missing.");
                 return new byte[0];
             }
             Path tmp = null;
@@ -534,11 +539,11 @@ public final class LinuxDisplayServerBridge {
                 if (res.exitCode() == 0 && Files.isRegularFile(tmp)) {
                     return Files.readAllBytes(tmp);
                 }
-                lastDiagnostic = "Wayland capture via grim failed (exit " + res.exitCode()
-                        + "); wlroots compositor with grim or PipeWire portal capture is required.";
+                lastDiagnostic.set("Wayland capture via grim failed (exit " + res.exitCode()
+                        + "); wlroots compositor with grim or PipeWire portal capture is required.");
                 return new byte[0];
             } catch (IOException ignored) {
-                lastDiagnostic = "Wayland capture via grim failed due to an I/O error.";
+                lastDiagnostic.set("Wayland capture via grim failed due to an I/O error.");
                 return new byte[0];
             } finally {
                 if (tmp != null) {
@@ -553,7 +558,7 @@ public final class LinuxDisplayServerBridge {
 
         @Override
         public boolean sendInput(String action, Map<String, Object> payload) {
-            lastDiagnostic = "";
+            lastDiagnostic.set("");
             if ("click".equals(action)) {
                 List<String> moveCmd = buildYdotoolCommand(action, payload);
                 if (moveCmd.isEmpty() || runQuiet(moveCmd).exitCode() != 0) {
@@ -566,7 +571,7 @@ public final class LinuxDisplayServerBridge {
                 String rawKeys = keys == null ? "" : String.valueOf(keys);
                 Optional<List<String>> translated = translateYdotoolKeyArgs(rawKeys);
                 if (translated.isEmpty()) {
-                    lastDiagnostic = "Unmapped ydotool hotkey chord: " + rawKeys + ".";
+                    lastDiagnostic.set("Unmapped ydotool hotkey chord: " + rawKeys + ".");
                     return false;
                 }
                 List<String> command = new ArrayList<>(translated.get().size() + 2);

@@ -70,7 +70,7 @@ final class DesktopOsInputBridge {
     }
 
     static boolean isWindows(String os) {
-        return os.contains("win");
+        return !isMac(os) && os.contains("win");
     }
 
     static boolean hasXvfbDisplay(@Nullable String xvfbDisplay) {
@@ -204,6 +204,10 @@ final class DesktopOsInputBridge {
     }
 
     Map<String, Object> clickMacRef(McpSessionContext.ElementRefEntry entry) {
+        if (HybridDesktopGrounder.REDACTED_LABEL.equals(entry.name())) {
+            return refResult(false, "macos-osascript", entry,
+                    "Refusing to click a redacted sensitive accessibility label.");
+        }
         String escaped = escapeAppleScript(entry.name());
         var res = runSafe(List.of("osascript", "-e",
                 "tell application \"System Events\" to click UI element \"" + escaped

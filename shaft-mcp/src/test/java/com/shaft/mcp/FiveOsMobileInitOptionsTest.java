@@ -160,6 +160,17 @@ class FiveOsMobileInitOptionsTest {
         assertTrue(macAudit.diagnostics().stream().anyMatch(
                 d -> "macos-tcc-accessibility-screen-recording".equals(d.dependencyId())));
 
+        // "darwin" contains "win" — must still audit as macOS, never Windows.
+        var darwinAudit = McpMobileToolchainService.auditFiveOsDrivers(macRunner, "Darwin", Map.of());
+        assertTrue(Boolean.TRUE.equals(darwinAudit.driversInstalled().get("mac2")));
+        assertTrue(darwinAudit.diagnostics().stream().anyMatch(
+                d -> "macos-tcc-accessibility-screen-recording".equals(d.dependencyId())));
+        assertFalse(darwinAudit.diagnostics().stream().anyMatch(
+                d -> "windows-developer-mode-uipi".equals(d.dependencyId())));
+        assertTrue(DesktopOsInputBridge.isMac("darwin"));
+        assertFalse(DesktopOsInputBridge.isWindows("darwin"));
+        assertTrue(DesktopOsInputBridge.isWindows("windows 11"));
+
         McpMobileToolchainService svc = new McpMobileToolchainService(
                 commandStub(Map.of(
                         "appium", new McpProcessRunner.ProcessResult(0, "not-json", "", false),

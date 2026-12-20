@@ -761,9 +761,10 @@ public class DesktopMcpService {
             @ToolParam(required = false, description = "optional workspace-relative PNG output path") String outputPath,
             @ToolParam(required = false, description = "named session ID") String sessionId) {
         return McpSessionRegistry.runInScope(sessionId, false, () -> {
-            byte[] png = captureDisplayBytes(McpSessionRegistry.currentSession());
+            String[] diagHolder = {""};
+            byte[] png = captureDisplayBytes(McpSessionRegistry.currentSession(), diagHolder);
             if (png.length == 0) {
-                String diag = displayBridge.lastDiagnostic();
+                String diag = diagHolder[0] == null ? "" : diagHolder[0];
                 return Map.of("captured", false, "bytes", 0,
                         "diagnostic", diag.isBlank() ? "Headless environment has no active X11/Xvfb framebuffer." : diag);
             }
@@ -836,13 +837,25 @@ public class DesktopMcpService {
     }
 
     private byte[] captureDisplayBytes(McpSessionContext session) {
+        return captureDisplayBytes(session, new String[]{""});
+    }
+
+    private byte[] captureDisplayBytes(McpSessionContext session, String[] diagHolder) {
         String xvfbDisplay = session.xvfbDisplay();
         if (DesktopOsInputBridge.hasXvfbDisplay(xvfbDisplay)) {
-            return displayBridge.captureX11Png(xvfbDisplay);
+            byte[] png = displayBridge.captureX11Png(xvfbDisplay);
+            if (png.length == 0) {
+                diagHolder[0] = displayBridge.lastDiagnostic();
+            }
+            return png;
         }
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (DesktopOsInputBridge.isLinux(os) && displayBridge.isWaylandSession()) {
-            return displayBridge.captureScreenshotPng(null);
+            byte[] png = displayBridge.captureScreenshotPng(null);
+            if (png.length == 0) {
+                diagHolder[0] = displayBridge.lastDiagnostic();
+            }
+            return png;
         }
         if (!GraphicsEnvironment.isHeadless()) {
             try {

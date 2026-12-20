@@ -183,14 +183,17 @@ public final class WindowsTopLevelWindowEnumerator {
         }
 
         static void collectWindow(WinUser32 user32, Pointer hwnd, List<WindowInfo> windows) {
-            if (hwnd == null || !user32.IsWindowVisible(hwnd)) {
-                return;
-            }
-            long handle = Pointer.nativeValue(hwnd);
-            if (handle <= 0L) {
+            if (hwnd == null) {
                 return;
             }
             try {
+                if (!user32.IsWindowVisible(hwnd)) {
+                    return;
+                }
+                long handle = Pointer.nativeValue(hwnd);
+                if (handle <= 0L) {
+                    return;
+                }
                 String title = readWindowTitle(user32, hwnd);
                 IntByReference pidRef = new IntByReference();
                 user32.GetWindowThreadProcessId(hwnd, pidRef);
@@ -267,25 +270,26 @@ public final class WindowsTopLevelWindowEnumerator {
             if (needed.getValue() < Native.POINTER_SIZE) {
                 return false;
             }
-            Memory buffer = new Memory(needed.getValue());
-            if (!advapi32.GetTokenInformation(token, TOKEN_INTEGRITY_LEVEL, buffer, needed.getValue(), needed)
-                    || needed.getValue() < Native.POINTER_SIZE) {
-                return false;
+            try (Memory buffer = new Memory(needed.getValue())) {
+                if (!advapi32.GetTokenInformation(token, TOKEN_INTEGRITY_LEVEL, buffer, needed.getValue(), needed)
+                        || needed.getValue() < Native.POINTER_SIZE) {
+                    return false;
+                }
+                Pointer sid = buffer.getPointer(0);
+                if (sid == null) {
+                    return false;
+                }
+                Pointer countPtr = advapi32.GetSidSubAuthorityCount(sid);
+                if (countPtr == null) {
+                    return false;
+                }
+                int count = Byte.toUnsignedInt(countPtr.getByte(0));
+                if (count <= 0) {
+                    return false;
+                }
+                Pointer ridPtr = advapi32.GetSidSubAuthority(sid, count - 1);
+                return ridPtr != null && Integer.toUnsignedLong(ridPtr.getInt(0)) >= SECURITY_MANDATORY_HIGH_RID;
             }
-            Pointer sid = buffer.getPointer(0);
-            if (sid == null) {
-                return false;
-            }
-            Pointer countPtr = advapi32.GetSidSubAuthorityCount(sid);
-            if (countPtr == null) {
-                return false;
-            }
-            int count = Byte.toUnsignedInt(countPtr.getByte(0));
-            if (count <= 0) {
-                return false;
-            }
-            Pointer ridPtr = advapi32.GetSidSubAuthority(sid, count - 1);
-            return ridPtr != null && Integer.toUnsignedLong(ridPtr.getInt(0)) >= SECURITY_MANDATORY_HIGH_RID;
         }
 
         private record ProcessDetails(String processName, boolean elevated) {

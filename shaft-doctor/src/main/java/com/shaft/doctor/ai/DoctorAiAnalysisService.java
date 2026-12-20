@@ -504,7 +504,8 @@ public final class DoctorAiAnalysisService {
     static void writeCache(Path path, DoctorAdvisory advisory) {
         Path temporary = null;
         try {
-            Path parent = path.toAbsolutePath().normalize().getParent();
+            Path normalized = path.toAbsolutePath().normalize();
+            Path parent = normalized.getParent();
             if (parent == null) {
                 return;
             }
@@ -513,7 +514,7 @@ public final class DoctorAiAnalysisService {
             Files.writeString(temporary,
                     JSON.writerWithDefaultPrettyPrinter().writeValueAsString(advisory) + "\n",
                     StandardCharsets.UTF_8);
-            Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temporary, normalized, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException ignored) {
             // Cache persistence is optional and must never fail Doctor analysis.
         } finally {

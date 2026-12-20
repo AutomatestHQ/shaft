@@ -39,7 +39,8 @@ final class FiveOsDriverAuditor {
         String safeOs = osName == null ? "" : osName.trim();
         String lowerOs = safeOs.toLowerCase(Locale.ROOT);
         Map<String, String> env = environment == null ? Map.of() : Map.copyOf(environment);
-        boolean windows = lowerOs.contains("win");
+        boolean mac = lowerOs.contains("mac") || lowerOs.contains("darwin");
+        boolean windows = !mac && lowerOs.contains("win");
         Set<String> installed = queryInstalledAppiumDrivers(commandRunner, windows, env);
         Map<String, Boolean> driverMap = new LinkedHashMap<>();
         List<String> missing = new ArrayList<>();
@@ -106,9 +107,8 @@ final class FiveOsDriverAuditor {
             McpProcessRunner commandRunner,
             String lowerOs,
             Map<String, String> env) {
-        if (lowerOs.contains("win")) {
-            diagnostics.add(windowsPrerequisiteDiagnostic(commandRunner, env));
-        } else if (lowerOs.contains("mac") || lowerOs.contains("darwin")) {
+        boolean mac = lowerOs.contains("mac") || lowerOs.contains("darwin");
+        if (mac) {
             diagnostics.add(new McpMobileToolchainDiagnostic(
                     "macos-tcc-accessibility-screen-recording",
                     true,
@@ -116,6 +116,8 @@ final class FiveOsDriverAuditor {
                     "",
                     "",
                     "Verify System Settings -> Privacy & Security grants Accessibility and Screen Recording to the host terminal/JVM for mac2."));
+        } else if (lowerOs.contains("win")) {
+            diagnostics.add(windowsPrerequisiteDiagnostic(commandRunner, env));
         } else if (lowerOs.contains("linux")) {
             diagnostics.add(linuxAccessibilityDiagnostic(commandRunner, env));
             diagnostics.add(linuxWaylandPortalDiagnostic(commandRunner, env));
@@ -130,7 +132,7 @@ final class FiveOsDriverAuditor {
                 devModeEnabled,
                 "",
                 "",
-                devModeEnabled ? "" : "Windows Developer Mode is disabled or could not be verified (AllowDevelopmentWithoutDevLicense != 0).",
+                devModeEnabled ? "" : "Windows Developer Mode is disabled or could not be verified (expected AllowDevelopmentWithoutDevLicense != 0).",
                 devModeEnabled
                         ? "Ensure target app integrity level matches runner (UIPI blocks lower-to-higher input injection)."
                         : "Enable Developer Mode in Windows Settings and run at matching integrity level (UIPI).");
@@ -174,7 +176,7 @@ final class FiveOsDriverAuditor {
             McpProcessRunner.ProcessResult res = commandRunner.run(
                     List.of("gsettings", "get", "org.gnome.desktop.interface", "toolkit-accessibility"),
                     null, env, QUICK_TIMEOUT);
-            enabled = res.exitCode() == 0 && "true".equalsIgnoreCase(res.stdout().trim());
+            enabled = res.exitCode() == 0 && !res.timedOut() && "true".equalsIgnoreCase(res.stdout().trim());
         } catch (RuntimeException ignored) {
             enabled = false;
         }
