@@ -141,27 +141,34 @@ class EngineLiveAttachMcpTest {
                 null, null, null, null, true, false, false, "prof-bad",
                 new McpLiveAttachOptions("PERSISTENT_PROFILE", null, null, "../escape", false, null)));
 
+        // PERSISTENT_PROFILE rejects non-WEB engines (no silent no-op for Playwright/Desktop).
+        assertThrows(IllegalArgumentException.class, () -> engine.initializeDriver(
+                BrowserType.CHROME, ActiveEngine.PLAYWRIGHT, null, true,
+                null, null, null, null, true, false, false, "prof-pw-rejected",
+                new McpLiveAttachOptions("PERSISTENT_PROFILE", null, null, "pw-prof", false, null)));
+
         String profileName = "mcp-test-profile-" + System.nanoTime();
         Path profileDir = Path.of(System.getProperty("user.home", "."), ".shaft", "browser-profiles", profileName);
         String profSession = "prof-ok";
-        AtomicReference<String> seenUserDataDir = new AtomicReference<>();
-        String priorUserDataDir = System.getProperty("shaft.browser.userDataDir");
+        AtomicReference<Path> seenUserDataDir = new AtomicReference<>();
+        McpEngineSessionState state = mock(McpEngineSessionState.class);
+        EngineService webEngine = new EngineService(pw, mock(MobileService.class), state);
         doAnswer(inv -> {
-            seenUserDataDir.set(System.getProperty("shaft.browser.userDataDir"));
+            seenUserDataDir.set(BrowserLiveAttachFacade.currentPersistentUserDataDir());
             return null;
-        }).when(pw).initialize("CHROME", true);
+        }).when(state).initializeConfiguredDriver("CHROME", ActiveEngine.WEB);
         try {
-            engine.initializeDriver(
-                    BrowserType.CHROME, ActiveEngine.PLAYWRIGHT, null, true,
+            webEngine.initializeDriver(
+                    BrowserType.CHROME, ActiveEngine.WEB, null, true,
                     null, null, null, null, true, false, false, profSession,
                     new McpLiveAttachOptions("PERSISTENT_PROFILE", null, null, profileName, false, null));
             assertTrue(Files.isDirectory(profileDir));
-            assertEquals(profileDir.toString(), seenUserDataDir.get());
-            assertEquals(priorUserDataDir, System.getProperty("shaft.browser.userDataDir"));
+            assertEquals(profileDir, seenUserDataDir.get());
+            assertNull(BrowserLiveAttachFacade.currentPersistentUserDataDir());
             McpSessionRegistry.ActiveDriverDescriptor profDesc = McpSessionRegistry.loadDriverDescriptor(profSession);
             assertNotNull(profDesc);
             assertEquals("PERSISTENT_PROFILE", profDesc.attachMode());
-            verify(pw).initialize("CHROME", true);
+            verify(state).initializeConfiguredDriver("CHROME", ActiveEngine.WEB);
         } finally {
             Files.deleteIfExists(profileDir);
             McpSessionRegistry.closeSession(profSession);

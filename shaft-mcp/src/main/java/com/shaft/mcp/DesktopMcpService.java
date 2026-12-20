@@ -56,6 +56,7 @@ public class DesktopMcpService {
     private static final int MAX_WINDOW_TITLE_REGEX_LENGTH = 256;
     private static final int MAX_TEMPLATE_BASE64_BYTES = 10 * 1024 * 1024;
     private static final double DEFAULT_SIMILARITY_THRESHOLD = 0.7;
+    private static final Object SECURE_TYPE_LOCK = new Object();
     private static final Set<String> SUPPORTED_VISUAL_ACTIONS = Set.of(
             "click", "double_click", "right_click", "hover", "drag_and_drop",
             "type", "type_append", "type_secure", "wait_vanish", "find_all");
@@ -897,6 +898,10 @@ public class DesktopMcpService {
         if (explicitRegion != null) {
             return monitor != null ? DisplayScaleNormalizer.physicalToLogical(explicitRegion, monitor) : explicitRegion;
         }
+        // Explicit monitorId scopes to that monitor when caller omits region (don't let stale focus override it).
+        if (monitor != null) {
+            return null;
+        }
         String stored = session.focusedRegion();
         return (stored == null || stored.isBlank()) ? null : parseRegion(stored);
     }
@@ -945,7 +950,7 @@ public class DesktopMcpService {
             }
             String ocrText = request.ocrText();
             if (ocrText != null && !ocrText.isBlank() && isOcrVisualAction(request.action())) {
-                return executeOcrVisualAction(out, request.action(), ocrText, request.threshold(), effectiveRegion);
+                return executeOcrVisualAction(out, request.action(), ocrText, request.threshold(), effectiveRegion, request.monitorId());
             }
             if (activeTemplate == null) {
                 out.put("successful", false);
@@ -1014,9 +1019,19 @@ public class DesktopMcpService {
             String action,
             String ocrText,
             double threshold,
-            DisplayScaleNormalizer.@Nullable Rect effectiveRegion) {
+            DisplayScaleNormalizer.@Nullable Rect effectiveRegion,
+            @Nullable Integer monitorId) {
+        boolean priorActionLogs = org.sikuli.basics.Settings.ActionLogs;
+        boolean priorDebugLogs = org.sikuli.basics.Settings.DebugLogs;
+        DisplayScaleNormalizer.@Nullable Rect scopedRegion = effectiveRegion;
+        if (scopedRegion == null && monitorId != null && monitorId >= 0 && monitorId < Screen.getNumberScreens()) {
+            Screen screen = new Screen(monitorId);
+            scopedRegion = new DisplayScaleNormalizer.Rect(screen.getX(), screen.getY(), screen.getW(), screen.getH());
+        }
         SikuliActions sikuli = new SikuliActions();
-        OcrTarget target = buildOcrTarget(ocrText, threshold, effectiveRegion);
+        org.sikuli.basics.Settings.ActionLogs = priorActionLogs;
+        org.sikuli.basics.Settings.DebugLogs = priorDebugLogs;
+        OcrTarget target = buildOcrTarget(ocrText, threshold, scopedRegion);
         switch (action) {
             case "click" -> sikuli.click(target);
             case "double_click" -> sikuli.doubleClick(target);
@@ -1040,8 +1055,73 @@ public class DesktopMcpService {
             case "drag_and_drop" -> dragAndDropOnRegion(searchRegion, pattern, targetTemplate, threshold);
             case "type" -> clearAndTypeOnRegion(searchRegion, pattern, textToType);
             case "type_append" -> typeAppendOnRegion(searchRegion, pattern, textToType);
-            case "type_secure" -> clearAndTypeOnRegion(searchRegion, pattern, secureText);
+            case "type_secure" -> typeSecureOnRegion(searchRegion, pattern, secureText);
             default -> throw new IllegalArgumentException("Unsupported desktop_visual_action: " + action);
+        }
+    }
+
+    private static void typeSecureOnRegion(Region searchRegion, Pattern pattern, @Nullable String secret)
+            throws FindFailed {
+        if (secret == null) {
+            throw new IllegalArgumentException("secureText is required for type_secure.");
+        }
+        synchronized (SECURE_TYPE_LOCK) {
+            boolean priorActionLogs = org.sikuli.basics.Settings.ActionLogs;
+            boolean priorDebugLogs = org.sikuli.basics.Settings.DebugLogs;
+            int priorDebugLevel = org.sikuli.basics.Debug.getDebugLevel();
+            boolean hasNonAscii = hasNonAscii(secret);
+            java.awt.datatransfer.Transferable priorClipboard = hasNonAscii ? snapshotClipboard() : null;
+            try {
+                // Suppress SikuliX/OculiX action & debug logging so plaintext secret is never emitted.
+                org.sikuli.basics.Settings.ActionLogs = false;
+                org.sikuli.basics.Settings.DebugLogs = false;
+                org.sikuli.basics.Debug.setDebugLevel(0);
+                Match match = searchRegion.wait(pattern);
+                match.click();
+                match.type("a", org.sikuli.script.KeyModifier.CTRL);
+                match.type(Key.BACKSPACE);
+                match.type(secret);
+            } finally {
+                if (hasNonAscii) {
+                    restoreOrClearClipboard(priorClipboard);
+                }
+                org.sikuli.basics.Debug.setDebugLevel(priorDebugLevel);
+                org.sikuli.basics.Settings.DebugLogs = priorDebugLogs;
+                org.sikuli.basics.Settings.ActionLogs = priorActionLogs;
+            }
+        }
+    }
+
+    private static boolean hasNonAscii(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) > 0x7F) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static java.awt.datatransfer.@Nullable Transferable snapshotClipboard() {
+        if (GraphicsEnvironment.isHeadless()) {
+            return null;
+        }
+        try {
+            return Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static void restoreOrClearClipboard(java.awt.datatransfer.@Nullable Transferable prior) {
+        if (GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        try {
+            java.awt.datatransfer.Transferable replacement =
+                    prior != null ? prior : new java.awt.datatransfer.StringSelection("");
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(replacement, null);
+        } catch (RuntimeException ignored) {
+            // Best-effort clipboard scrub after non-ASCII secure typing.
         }
     }
 

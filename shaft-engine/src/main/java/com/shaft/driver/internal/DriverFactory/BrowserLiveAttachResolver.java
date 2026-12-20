@@ -50,6 +50,7 @@ public final class BrowserLiveAttachResolver {
             PosixFilePermissions.fromString("rwx------");
     private static final Map<WebDriver, AttachMode> DRIVER_ATTACH_MODES =
             Collections.synchronizedMap(new IdentityHashMap<>());
+    private static final ThreadLocal<Path> PERSISTENT_USER_DATA_DIR = new ThreadLocal<>();
 
     private BrowserLiveAttachResolver() {
     }
@@ -474,6 +475,38 @@ public final class BrowserLiveAttachResolver {
         }
         Matcher mappedIpv4 = IPV4_PATTERN.matcher(tail);
         return mappedIpv4.matches() && isLoopbackIpv4(mappedIpv4);
+    }
+
+    /**
+     * Runs {@code action} with a thread-local Chromium {@code --user-data-dir} override so
+     * concurrent session launches never race on a JVM-global system property.
+     *
+     * @param userDataDir validated persistent profile directory
+     * @param action      browser launch action executed on the current thread
+     */
+    public static void withPersistentUserDataDir(Path userDataDir, Runnable action) {
+        Objects.requireNonNull(userDataDir, "userDataDir must not be null");
+        Objects.requireNonNull(action, "action must not be null");
+        Path previous = PERSISTENT_USER_DATA_DIR.get();
+        PERSISTENT_USER_DATA_DIR.set(userDataDir);
+        try {
+            action.run();
+        } finally {
+            if (previous == null) {
+                PERSISTENT_USER_DATA_DIR.remove();
+            } else {
+                PERSISTENT_USER_DATA_DIR.set(previous);
+            }
+        }
+    }
+
+    /**
+     * Returns the current thread's persistent Chromium {@code --user-data-dir} override, if any.
+     *
+     * @return the override path or {@code null} when unset
+     */
+    public static Path currentPersistentUserDataDir() {
+        return PERSISTENT_USER_DATA_DIR.get();
     }
 
     private static boolean isLoopbackIpv4(Matcher matcher) {

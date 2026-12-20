@@ -671,10 +671,14 @@ public class OptionsManager {
             options.setCapability(CapabilityType.PLATFORM_NAME, Properties.platform.targetPlatform());
         }
         applyChromiumLaunchFlags(options);
-        String userDataDir = System.getProperty("shaft.browser.userDataDir");
-        if (userDataDir != null && !userDataDir.isBlank()
-                && userDataDir.indexOf('\0') < 0 && userDataDir.indexOf('\r') < 0 && userDataDir.indexOf('\n') < 0) {
-            options.addArguments("--user-data-dir=" + userDataDir);
+        java.nio.file.Path threadProfileDir =
+                com.shaft.driver.internal.DriverFactory.BrowserLiveAttachResolver.currentPersistentUserDataDir();
+        if (threadProfileDir != null) {
+            String userDataDir = threadProfileDir.toString();
+            if (!userDataDir.isBlank()
+                    && userDataDir.indexOf('\0') < 0 && userDataDir.indexOf('\r') < 0 && userDataDir.indexOf('\n') < 0) {
+                options.addArguments("--user-data-dir=" + userDataDir);
+            }
         }
         configureChromiumPreferences(options);
         configureChromiumTimeoutsAndProxy(options);

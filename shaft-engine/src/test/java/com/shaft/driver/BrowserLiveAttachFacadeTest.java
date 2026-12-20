@@ -68,6 +68,9 @@ class BrowserLiveAttachFacadeTest {
         try {
             assertTrue(Files.isDirectory(profileDir));
             assertEquals(profileName, profileDir.getFileName().toString());
+            BrowserLiveAttachFacade.withPersistentUserDataDir(profileDir, () ->
+                    assertEquals(profileDir, BrowserLiveAttachFacade.currentPersistentUserDataDir()));
+            assertEquals(null, BrowserLiveAttachFacade.currentPersistentUserDataDir());
         } finally {
             Files.deleteIfExists(profileDir);
         }

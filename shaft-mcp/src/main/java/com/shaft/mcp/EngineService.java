@@ -199,14 +199,28 @@ public class EngineService {
         }
         ResolvedLiveAttach liveAttach = resolveAndPersistLiveAttach(session, resolvedEngine, liveAttachOptions);
         if (liveAttach != null && liveAttach.mode().isLive()) {
+            detachOrClosePriorDriver(session);
+            McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
+                    session.sessionId, resolvedEngine.name(), McpSessionRegistry.ATTACH_MODE_LIVE,
+                    null, null, liveAttach.cdpWsEndpoint(), null, null, System.currentTimeMillis()));
             McpEngineSessionState.setActiveEngine(ActiveEngine.NONE);
             logger.info("Live browser attach descriptor staged for live CDP attach; no local browser launched "
                     + "(engine: {}, mode: {}, sessionId: {})",
                     resolvedEngine.name(), liveAttach.mode().name(), session.sessionId);
             return;
         }
-        runWithPersistentProfile(liveAttach, () -> launchByEngine(
+        runWithPersistentProfile(session, resolvedEngine, liveAttach, () -> launchByEngine(
                 session, resolvedEngine, targetBrowser, resolvedHeadless, recordVideo, demoOverlay));
+    }
+
+    private void detachOrClosePriorDriver(McpSessionContext session) {
+        if (session.activeEngine() == ActiveEngine.PLAYWRIGHT && session.playwrightDriver() != null) {
+            playwrightService.quit();
+        } else if (session.activeEngine() == ActiveEngine.DESKTOP) {
+            session.stopXvfb();
+        } else if (session.webDriver() != null) {
+            sessionState.quitWebDriver();
+        }
     }
 
     private void launchByEngine(
@@ -233,23 +247,20 @@ public class EngineService {
         launchWebSession(session, targetBrowser, resolvedHeadless, recordVideo);
     }
 
-    private static void runWithPersistentProfile(@Nullable ResolvedLiveAttach liveAttach, Runnable launchAction) {
+    private static void runWithPersistentProfile(
+            McpSessionContext session,
+            ActiveEngine resolvedEngine,
+            @Nullable ResolvedLiveAttach liveAttach,
+            Runnable launchAction) {
         Path profileDir = liveAttach == null ? null : liveAttach.persistentProfileDir();
         if (profileDir == null) {
             launchAction.run();
             return;
         }
-        String previous = System.getProperty("shaft.browser.userDataDir");
-        System.setProperty("shaft.browser.userDataDir", profileDir.toString());
-        try {
-            launchAction.run();
-        } finally {
-            if (previous == null) {
-                System.clearProperty("shaft.browser.userDataDir");
-            } else {
-                System.setProperty("shaft.browser.userDataDir", previous);
-            }
-        }
+        BrowserLiveAttachFacade.withPersistentUserDataDir(profileDir, launchAction);
+        McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
+                session.sessionId, resolvedEngine.name(), BrowserLiveAttachFacade.AttachMode.PERSISTENT_PROFILE.name(),
+                null, null, null, null, null, System.currentTimeMillis()));
     }
 
     private record ResolvedLiveAttach(
@@ -308,9 +319,6 @@ public class EngineService {
                     "DevToolsActivePort file not found; enable remote debugging or supply liveAttachOptions.userDataDir.");
         }
         String wsUrl = activePort.get().webSocketUrl();
-        McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
-                session.sessionId, resolvedEngine.name(), McpSessionRegistry.ATTACH_MODE_LIVE,
-                null, null, wsUrl, null, null, System.currentTimeMillis()));
         return new ResolvedLiveAttach(BrowserLiveAttachFacade.AttachMode.LIVE_CHROME_AUTO_CONNECT, wsUrl, null, timeoutMs);
     }
 
@@ -323,23 +331,21 @@ public class EngineService {
         URI endpoint = BrowserLiveAttachFacade.validateCdpEndpoint(
                 cdpEndpoint, Boolean.TRUE.equals(live.allowNonLoopbackCdp()));
         String wsUrl = endpoint.toString();
-        McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
-                session.sessionId, resolvedEngine.name(), McpSessionRegistry.ATTACH_MODE_LIVE,
-                null, null, wsUrl, null, null, System.currentTimeMillis()));
         return new ResolvedLiveAttach(BrowserLiveAttachFacade.AttachMode.LIVE_CDP_ENDPOINT, wsUrl, null, timeoutMs);
     }
 
     private static ResolvedLiveAttach persistProfile(
             McpSessionContext session, ActiveEngine resolvedEngine, McpLiveAttachOptions live, int timeoutMs)
             throws IOException {
+        if (resolvedEngine != ActiveEngine.WEB) {
+            throw new IllegalArgumentException(
+                    "PERSISTENT_PROFILE is supported only for the WEB (Chromium) engine, not " + resolvedEngine + ".");
+        }
         String profileName = live.profileName();
         if (profileName == null || profileName.isBlank()) {
             throw new IllegalArgumentException("profileName is required for PERSISTENT_PROFILE.");
         }
         Path profileDir = BrowserLiveAttachFacade.resolvePersistentProfileDir(profileName);
-        McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
-                session.sessionId, resolvedEngine.name(), BrowserLiveAttachFacade.AttachMode.PERSISTENT_PROFILE.name(),
-                null, null, null, null, null, System.currentTimeMillis()));
         return new ResolvedLiveAttach(BrowserLiveAttachFacade.AttachMode.PERSISTENT_PROFILE, null, profileDir, timeoutMs);
     }
 

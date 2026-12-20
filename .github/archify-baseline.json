@@ -4,7 +4,7 @@
   "max_import_cycle_files": 127,
   "max_function_complexity": 24,
   "rule_counts": {
-    "complexity/function::info": 84,
+    "complexity/function::info": 83,
     "coupling/concentration::file": 1,
     "coupling/concentration::module_info": 1,
     "coupling/concentration::module_warning": 2,
@@ -13,7 +13,7 @@
   "module_rule_counts": {
     "shaft-ai::complexity/function::info": 9,
     "shaft-capture::complexity/function::info": 9,
-    "shaft-cli::complexity/function::info": 2,
+    "shaft-cli::complexity/function::info": 1,
     "shaft-doctor::complexity/function::info": 7,
     "shaft-engine::complexity/function::info": 35,
     "shaft-engine::coupling/concentration::file": 1,

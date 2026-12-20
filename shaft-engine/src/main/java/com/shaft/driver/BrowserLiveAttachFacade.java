@@ -103,4 +103,14 @@ public final class BrowserLiveAttachFacade {
     public static void clearAttachMode(@Nullable WebDriver driver) {
         BrowserLiveAttachResolver.clearAttachMode(driver);
     }
+
+    /** Runs {@code action} with a thread-local Chromium {@code --user-data-dir} override. */
+    public static void withPersistentUserDataDir(Path userDataDir, Runnable action) {
+        BrowserLiveAttachResolver.withPersistentUserDataDir(userDataDir, action);
+    }
+
+    /** Returns the current thread's persistent Chromium {@code --user-data-dir} override, if any. */
+    public static @Nullable Path currentPersistentUserDataDir() {
+        return BrowserLiveAttachResolver.currentPersistentUserDataDir();
+    }
 }
