@@ -81,7 +81,7 @@ public class PerformanceReportHTMLHelper {
                               <tr><th>Endpoint</th><th>Requests</th><th>Max Response Time (ms)</th><th>Min Response Time (ms)</th><th>Average Response Time (ms)</th><th>P50 Response Time (ms)</th><th>P90 Response Time (ms)</th><th>P95 Response Time (ms)</th><th>P99 Response Time (ms)</th><th>Budget (p95 ms)</th><th>Budget Status</th></tr>
                             </thead>
                             <tbody>
-                """.formatted(reportCreationTime, startTime, endTime, executionTime)
+                """.replace("\n", "%n").formatted(reportCreationTime, startTime, endTime, executionTime).replace("\r\n", "\n")
                 + performanceTableRows
                 + """
                             </tbody>

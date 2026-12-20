@@ -24,14 +24,20 @@ public record BaselineComparison(
     /**
      * Creates an immutable comparison result.
      */
-    public BaselineComparison {
+    public BaselineComparison(
+            String baselineName,
+            CoverageMap map,
+            Set<CoverageTarget> reductions,
+            Set<CoverageTarget> additions,
+            boolean hasReductions) {
         if (baselineName == null || baselineName.isBlank()) {
             throw new IllegalArgumentException("baselineName must not be blank");
         }
-        map = Objects.requireNonNull(map, "map");
-        reductions = copy(reductions);
-        additions = copy(additions);
-        hasReductions = !reductions.isEmpty();
+        this.baselineName = baselineName;
+        this.map = Objects.requireNonNull(map, "map");
+        this.reductions = copy(reductions);
+        this.additions = copy(additions);
+        this.hasReductions = !this.reductions.isEmpty();
     }
 
     private static Set<CoverageTarget> copy(Set<CoverageTarget> value) {

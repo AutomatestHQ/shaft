@@ -3,6 +3,7 @@ package com.shaft.gui.internal.image;
 import com.epam.healenium.SelfHealingDriver;
 import com.shaft.driver.SHAFT;
 import com.shaft.enums.internal.Screenshots;
+import com.shaft.properties.internal.Properties;
 import com.shaft.gui.browser.internal.JavaScriptWaitManager;
 import com.shaft.gui.element.internal.ElementActionsHelper;
 import org.mockito.MockedConstruction;
@@ -356,6 +357,20 @@ public class ScreenshotManagerCoverageUnitTest {
 
             Assert.assertTrue(report.isEmpty(), "GIF capture should not attach per-action screenshots by itself");
             animatedGifMocked.verify(() -> AnimatedGifManager.startOrAppendToAnimatedGif(any(byte[].class)));
+        }
+    }
+
+    @Test
+    public void screenshotsRegisterTypeSupplierDecouplesEnumFromProperties() {
+        try {
+            Screenshots.registerTypeSupplier(() -> "element");
+            Assert.assertEquals(Screenshots.getType(), Screenshots.ELEMENT);
+            Screenshots.registerTypeSupplier(() -> "fullpage");
+            Assert.assertEquals(Screenshots.getType(), Screenshots.FULL);
+            Screenshots.registerTypeSupplier(() -> null);
+            Assert.assertEquals(Screenshots.getType(), Screenshots.VIEWPORT);
+        } finally {
+            Screenshots.registerTypeSupplier(Properties.visuals::screenshotParamsScreenshotType);
         }
     }
 

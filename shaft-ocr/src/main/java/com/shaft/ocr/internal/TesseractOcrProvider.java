@@ -130,7 +130,7 @@ public final class TesseractOcrProvider implements OcrProcessingProvider {
             }
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
                 reader.lines().filter(line -> !line.isBlank() && !line.startsWith("#")).forEach(line -> {
-                    String[] fields = line.split("\\t");
+                    String[] fields = line.split("\\t", -1);
                     if (fields.length != 3 || !fields[0].endsWith(".traineddata") || fields[1].length() != 40) {
                         throw new IllegalStateException("Invalid SHAFT OCR tessdata manifest entry: " + line);
                     }

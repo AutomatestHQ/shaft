@@ -70,29 +70,33 @@ final class MobileEvidenceArchiveWriter {
                     StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE))) {
                 byte[] buffer = new byte[16 * 1024];
                 for (Entry entry : entries) {
-                    zip.putNextEntry(new ZipEntry(entry.path()));
-                    try (InputStream input = entry.open()) {
-                        long written = 0;
-                        int count;
-                        while ((count = input.read(buffer)) != -1) {
-                            written = Math.addExact(written, count);
-                            if (written > entry.size()) {
-                                throw new IOException("Mobile evidence entry changed while being archived.");
-                            }
-                            zip.write(buffer, 0, count);
-                        }
-                        if (written != entry.size()) {
-                            throw new IOException("Mobile evidence entry changed while being archived.");
-                        }
-                    } finally {
-                        zip.closeEntry();
-                    }
+                    writeEntry(zip, entry, buffer);
                 }
             }
             return new StagedArchive(staging);
         } catch (IOException | ArithmeticException exception) {
             delete(staging);
             throw new IllegalStateException("Could not publish mobile evidence archive.", exception);
+        }
+    }
+
+    private static void writeEntry(ZipOutputStream zip, Entry entry, byte[] buffer) throws IOException {
+        zip.putNextEntry(new ZipEntry(entry.path()));
+        try (InputStream input = entry.open()) {
+            long written = 0;
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                written = Math.addExact(written, count);
+                if (written > entry.size()) {
+                    throw new IOException("Mobile evidence entry changed while being archived.");
+                }
+                zip.write(buffer, 0, count);
+            }
+            if (written != entry.size()) {
+                throw new IOException("Mobile evidence entry changed while being archived.");
+            }
+        } finally {
+            zip.closeEntry();
         }
     }
 

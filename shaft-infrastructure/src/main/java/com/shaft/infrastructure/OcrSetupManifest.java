@@ -71,7 +71,7 @@ public final class OcrSetupManifest {
             if (input == null) throw new IllegalStateException("OCR setup manifest is missing.");
             try (var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
                 reader.lines().filter(line -> !line.isBlank() && !line.startsWith("#")).forEach(line -> {
-                    String[] fields = line.split("\\t");
+                    String[] fields = line.split("\\t", -1);
                     if (fields.length != 3 || !fields[0].matches("[a-zA-Z0-9_]+")
                             || !fields[1].matches("[0-9a-f]{64}") || !fields[2].matches("[1-9][0-9]*")) {
                         throw new IllegalStateException("Invalid OCR setup manifest row: " + line);

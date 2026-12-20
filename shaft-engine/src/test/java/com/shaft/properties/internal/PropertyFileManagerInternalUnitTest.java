@@ -185,6 +185,25 @@ public class PropertyFileManagerInternalUnitTest {
         }
     }
 
+    @Test
+    public void readCustomPropertyFilesHandlesMissingAndPlainJarPaths() {
+        String previous = com.shaft.properties.internal.Properties.paths.properties();
+        try {
+            com.shaft.properties.internal.Properties.paths.set().properties("target/does-not-exist-props-r5/");
+            PropertyFileManager.readCustomPropertyFiles();
+            Assert.assertEquals(
+                    com.shaft.properties.internal.Properties.paths.properties(),
+                    "target/does-not-exist-props-r5/");
+            com.shaft.properties.internal.Properties.paths.set().properties("target/fake-no-bang.jar");
+            PropertyFileManager.readCustomPropertyFiles();
+            Assert.assertEquals(
+                    com.shaft.properties.internal.Properties.paths.properties(),
+                    "target/fake-no-bang.jar");
+        } finally {
+            com.shaft.properties.internal.Properties.paths.set().properties(previous);
+        }
+    }
+
     /** Walks the type and all its super-interfaces, as OWNER's PropertiesManager looks up {@code @HotReload}. */
     private static boolean hasHotReload(Class<?> type) {
         Deque<Class<?>> pending = new ArrayDeque<>();

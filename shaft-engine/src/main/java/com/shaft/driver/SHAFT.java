@@ -35,9 +35,6 @@ import org.openqa.selenium.support.events.EventFiringDecorator;
 
 import java.io.File;
 import java.io.InputStream;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.sql.ResultSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -472,7 +469,6 @@ public class SHAFT {
         public static class SikuliX {
             private static final String DRIVER_CLASS = "com.shaft.sikulix.SikuliDriver";
             private static final String ACTIONS_CLASS = "com.shaft.gui.element.SikuliActions";
-            private static final String DEPENDENCY = "io.github.shafthq:shaft-sikulix";
             private final Object driver;
             private final SikuliActions screenActions;
 
@@ -774,55 +770,19 @@ public class SHAFT {
             }
 
             private static Object newInstance(String className, Object... args) {
-                return newInstance(className, new Class<?>[]{}, args);
+                return SikuliReflectionSupport.newInstance(className, args);
             }
 
             private static Object newInstance(String className, Class<?>[] parameterTypes, Object... args) {
-                try {
-                    Constructor<?> constructor = Class.forName(className).getDeclaredConstructor(parameterTypes);
-                    return constructor.newInstance(args);
-                } catch (ClassNotFoundException | NoClassDefFoundError e) {
-                    throw missingDependency(e);
-                } catch (InvocationTargetException e) {
-                    throw unwrap(e);
-                } catch (ReflectiveOperationException e) {
-                    throw new IllegalStateException("Failed to initialize SHAFT.GUI.SikuliX through optional dependency " + DEPENDENCY + ".", e);
-                }
+                return SikuliReflectionSupport.newInstance(className, parameterTypes, args);
             }
 
             private static Object invoke(Object target, String methodName) {
-                return invoke(target, methodName, new Class<?>[]{});
+                return SikuliReflectionSupport.invoke(target, methodName);
             }
 
             private static Object invoke(Object target, String methodName, Class<?>[] parameterTypes, Object... args) {
-                try {
-                    Method method = target.getClass().getMethod(methodName, parameterTypes);
-                    return method.invoke(target, args);
-                } catch (NoClassDefFoundError e) {
-                    throw missingDependency(e);
-                } catch (InvocationTargetException e) {
-                    throw unwrap(e);
-                } catch (ReflectiveOperationException e) {
-                    throw new IllegalStateException("Failed to call SHAFT.GUI.SikuliX." + methodName + " through optional dependency " + DEPENDENCY + ".", e);
-                }
-            }
-
-            private static IllegalStateException missingDependency(Throwable cause) {
-                return new IllegalStateException("SHAFT.GUI.SikuliX requires the optional dependency " + DEPENDENCY + ". Add shaft-sikulix to your project dependencies or enable the SikuliX optional module in the project generator.", cause);
-            }
-
-            private static RuntimeException unwrap(InvocationTargetException exception) {
-                Throwable cause = exception.getCause();
-                if (cause instanceof NoClassDefFoundError) {
-                    throw missingDependency(cause);
-                }
-                if (cause instanceof RuntimeException runtimeException) {
-                    throw runtimeException;
-                }
-                if (cause instanceof Error error) {
-                    throw error;
-                }
-                return new IllegalStateException("Failed to execute SHAFT.GUI.SikuliX through optional dependency " + DEPENDENCY + ".", cause);
+                return SikuliReflectionSupport.invoke(target, methodName, parameterTypes, args);
             }
         }
 
@@ -1134,34 +1094,9 @@ public class SHAFT {
         public API exportCookiesTo(BrowserActionsContract browserActions, String domainFilter, String pathFilter) {
             java.util.Objects.requireNonNull(browserActions, "browserActions");
             session.getCookies().values().stream()
-                    .filter(cookie -> matchesExportCookieFilter(cookie, domainFilter, pathFilter))
+                    .filter(cookie -> ShaftCookieExportSupport.matchesCookieFilter(cookie, domainFilter, pathFilter))
                     .forEach(cookie -> browserActions.addCookie(cookie.getName(), cookie.hasValue() ? cookie.getValue() : ""));
             return this;
-        }
-
-        private static boolean matchesExportCookieFilter(io.restassured.http.Cookie cookie, String domainFilter, String pathFilter) {
-            return matchesExportFilter(cookie.hasDomain() ? cookie.getDomain() : null, domainFilter, true)
-                    && matchesExportFilter(cookie.hasPath() ? cookie.getPath() : null, pathFilter, false);
-        }
-
-        private static boolean matchesExportFilter(String actual, String filter, boolean domain) {
-            if (filter == null || filter.isBlank()) {
-                return true;
-            }
-            if (actual == null || actual.isBlank()) {
-                return false;
-            }
-            String normalizedActual = domain ? normalizeExportDomain(actual) : actual;
-            String normalizedFilter = domain ? normalizeExportDomain(filter) : filter;
-            return normalizedActual.equals(normalizedFilter);
-        }
-
-        private static String normalizeExportDomain(String domain) {
-            String normalized = domain.toLowerCase(java.util.Locale.ROOT);
-            while (normalized.startsWith(".")) {
-                normalized = normalized.substring(1);
-            }
-            return normalized;
         }
 
         /**

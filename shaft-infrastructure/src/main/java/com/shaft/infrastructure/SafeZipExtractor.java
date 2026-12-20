@@ -107,7 +107,7 @@ final class SafeZipExtractor {
         requireNonBlankName(raw);
         String name = raw.replace('\\', '/');
         requireRelativeName(raw, name);
-        for (String part : name.split("/")) requireSafePart(raw, part);
+        for (String part : name.split("/", -1)) requireSafePart(raw, part);
         return name;
     }
 

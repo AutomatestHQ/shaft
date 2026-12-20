@@ -33,6 +33,9 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 public class ScreenshotManager {
+    static {
+        Screenshots.registerTypeSupplier(Properties.visuals::screenshotParamsScreenshotType);
+    }
     private static final Pattern VALIDATION_ACTION_PATTERN = Pattern.compile("(.*validation.*)|(.*verify.*)|(.*assert.*)");
     private static final DateTimeFormatter ATTACHMENT_FILENAME_FORMATTER = DateTimeFormatter.ofPattern("HH-mm-ss-SSS_ddMMyyyy");
     private static volatile Supplier<ElementLookupBridge> elementLookupFactory;

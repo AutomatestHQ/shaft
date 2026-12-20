@@ -685,16 +685,25 @@ public class DatabaseActions {
     private PreparedStatement prepareStatement(Connection connection, String sql, Object... params) throws SQLException {
         PreparedStatement statement = connection.prepareStatement(sql);
         try {
-            statement.setQueryTimeout(Properties.timeouts.databaseQueryTimeout());
-        } catch (SQLFeatureNotSupportedException ignored) {
-            // Some embedded/mock JDBC drivers omit query timeouts.
-        }
-        if (params != null) {
-            for (int i = 0; i < params.length; i++) {
-                statement.setObject(i + 1, params[i]);
+            try {
+                statement.setQueryTimeout(Properties.timeouts.databaseQueryTimeout());
+            } catch (SQLFeatureNotSupportedException ignored) {
+                // Some embedded/mock JDBC drivers omit query timeouts.
             }
+            if (params != null) {
+                for (int i = 0; i < params.length; i++) {
+                    statement.setObject(i + 1, params[i]);
+                }
+            }
+            return statement;
+        } catch (SQLException | RuntimeException failure) {
+            try {
+                statement.close();
+            } catch (SQLException closeFailure) {
+                failure.addSuppressed(closeFailure);
+            }
+            throw failure;
         }
-        return statement;
     }
 
     private static <T> T mapRow(Map<String, Object> row, Class<T> type) {

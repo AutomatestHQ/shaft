@@ -455,7 +455,7 @@ final class HealingHistoryStore {
             return "";
         }
         String prefix = name + "=";
-        for (String item : context.split(";")) {
+        for (String item : context.split(";", -1)) {
             if (item.startsWith(prefix)) {
                 return item.substring(prefix.length());
             }
