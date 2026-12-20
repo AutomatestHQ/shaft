@@ -197,7 +197,7 @@ public class EngineService {
             launchMobileSession(resolvedEngine, mobileOptions, headless);
             return;
         }
-        ResolvedLiveAttach liveAttach = resolveAndPersistLiveAttach(session, resolvedEngine, liveAttachOptions);
+        ResolvedLiveAttach liveAttach = resolveAndPersistLiveAttach(resolvedEngine, liveAttachOptions);
         if (liveAttach != null && liveAttach.mode().isLive()) {
             detachOrClosePriorDriver(session);
             McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
@@ -271,7 +271,7 @@ public class EngineService {
     }
 
     private static @Nullable ResolvedLiveAttach resolveAndPersistLiveAttach(
-            McpSessionContext session, ActiveEngine resolvedEngine, @Nullable McpLiveAttachOptions live) {
+            ActiveEngine resolvedEngine, @Nullable McpLiveAttachOptions live) {
         if (live == null) {
             return null;
         }
@@ -288,9 +288,9 @@ public class EngineService {
         }
         try {
             return switch (mode) {
-                case LIVE_CHROME_AUTO_CONNECT -> persistAutoConnect(session, resolvedEngine, live, timeoutMs);
-                case LIVE_CDP_ENDPOINT -> persistCdpEndpoint(session, resolvedEngine, live, timeoutMs);
-                case PERSISTENT_PROFILE -> persistProfile(session, resolvedEngine, live, timeoutMs);
+                case LIVE_CHROME_AUTO_CONNECT -> persistAutoConnect(live, timeoutMs);
+                case LIVE_CDP_ENDPOINT -> persistCdpEndpoint(live, timeoutMs);
+                case PERSISTENT_PROFILE -> persistProfile(resolvedEngine, live, timeoutMs);
                 case LAUNCH -> null;
             };
         } catch (IOException ioEx) {
@@ -309,8 +309,7 @@ public class EngineService {
         }
     }
 
-    private static ResolvedLiveAttach persistAutoConnect(
-            McpSessionContext session, ActiveEngine resolvedEngine, McpLiveAttachOptions live, int timeoutMs)
+    private static ResolvedLiveAttach persistAutoConnect(McpLiveAttachOptions live, int timeoutMs)
             throws IOException {
         Optional<BrowserLiveAttachFacade.DevToolsActivePort> activePort =
                 BrowserLiveAttachFacade.discoverDevToolsActivePort(live.userDataDir());
@@ -322,8 +321,7 @@ public class EngineService {
         return new ResolvedLiveAttach(BrowserLiveAttachFacade.AttachMode.LIVE_CHROME_AUTO_CONNECT, wsUrl, null, timeoutMs);
     }
 
-    private static ResolvedLiveAttach persistCdpEndpoint(
-            McpSessionContext session, ActiveEngine resolvedEngine, McpLiveAttachOptions live, int timeoutMs) {
+    private static ResolvedLiveAttach persistCdpEndpoint(McpLiveAttachOptions live, int timeoutMs) {
         String cdpEndpoint = live.cdpEndpoint();
         if (cdpEndpoint == null || cdpEndpoint.isBlank()) {
             throw new IllegalArgumentException("cdpEndpoint is required for LIVE_CDP_ENDPOINT.");
@@ -335,7 +333,7 @@ public class EngineService {
     }
 
     private static ResolvedLiveAttach persistProfile(
-            McpSessionContext session, ActiveEngine resolvedEngine, McpLiveAttachOptions live, int timeoutMs)
+            ActiveEngine resolvedEngine, McpLiveAttachOptions live, int timeoutMs)
             throws IOException {
         if (resolvedEngine != ActiveEngine.WEB) {
             throw new IllegalArgumentException(

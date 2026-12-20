@@ -335,7 +335,7 @@ public class DesktopMcpService {
         return executeNativeFocus(session, applicationName, target, primary, out);
     }
 
-    private static Map<String, Object> executeNativeFocus(
+    static Map<String, Object> executeNativeFocus(
             McpSessionContext session,
             @Nullable String applicationName,
             String target,
@@ -369,7 +369,7 @@ public class DesktopMcpService {
         return out;
     }
 
-    private static final class VisualActionRequest {
+    static final class VisualActionRequest {
         private final String action;
         private final double threshold;
         private final @Nullable Integer monitorId;
@@ -442,7 +442,7 @@ public class DesktopMcpService {
                 () -> executeVisualRequest(McpSessionRegistry.currentSession(), request));
     }
 
-    private VisualActionRequest buildVisualActionRequest(
+    VisualActionRequest buildVisualActionRequest(
             @Nullable String action,
             @Nullable String templatePath,
             @Nullable String templateBase64,
@@ -843,7 +843,7 @@ public class DesktopMcpService {
         }
     }
 
-    private static byte[] decodeBoundedTemplateBase64(String base64) {
+    static byte[] decodeBoundedTemplateBase64(String base64) {
         String trimmed = base64.trim();
         long approxMaxDecoded = ((long) trimmed.length() / 4L) * 3L;
         if (approxMaxDecoded > MAX_TEMPLATE_BASE64_BYTES + 3L) {
@@ -877,7 +877,7 @@ public class DesktopMcpService {
         }
     }
 
-    private static DisplayScaleNormalizer.@Nullable MonitorScale selectMonitor(
+    static DisplayScaleNormalizer.@Nullable MonitorScale selectMonitor(
             List<DisplayScaleNormalizer.MonitorScale> monitors, @Nullable Integer monitorId) {
         if (monitors.isEmpty()) {
             return null;
@@ -891,7 +891,7 @@ public class DesktopMcpService {
         return monitors.get(monitorId);
     }
 
-    private static DisplayScaleNormalizer.@Nullable Rect resolveEffectiveRegion(
+    static DisplayScaleNormalizer.@Nullable Rect resolveEffectiveRegion(
             DisplayScaleNormalizer.@Nullable Rect explicitRegion,
             McpSessionContext session,
             DisplayScaleNormalizer.@Nullable MonitorScale monitor) {
@@ -906,11 +906,11 @@ public class DesktopMcpService {
         return (stored == null || stored.isBlank()) ? null : parseRegion(stored);
     }
 
-    private static String formatRegion(DisplayScaleNormalizer.Rect rect) {
+    static String formatRegion(DisplayScaleNormalizer.Rect rect) {
         return rect.x() + "," + rect.y() + "," + rect.width() + "," + rect.height();
     }
 
-    private static DisplayScaleNormalizer.@Nullable Rect normalizeRegion(
+    static DisplayScaleNormalizer.@Nullable Rect normalizeRegion(
             @Nullable Region raw, DisplayScaleNormalizer.@Nullable MonitorScale monitor) {
         if (raw == null || raw.getW() <= 0 || raw.getH() <= 0) {
             return null;
@@ -919,14 +919,14 @@ public class DesktopMcpService {
         return monitor != null ? DisplayScaleNormalizer.physicalToLogical(phys, monitor) : phys;
     }
 
-    private static @Nullable Map<String, Integer> regionToMap(DisplayScaleNormalizer.@Nullable Rect rect) {
+    static @Nullable Map<String, Integer> regionToMap(DisplayScaleNormalizer.@Nullable Rect rect) {
         if (rect == null) {
             return null;
         }
         return Map.of("x", rect.x(), "y", rect.y(), "width", rect.width(), "height", rect.height());
     }
 
-    private static List<Double> toDoubleList(double[] values) {
+    static List<Double> toDoubleList(double[] values) {
         List<Double> list = new ArrayList<>(values.length);
         for (double value : values) {
             list.add(value);
@@ -934,7 +934,7 @@ public class DesktopMcpService {
         return list;
     }
 
-    private static Map<String, Object> executeVisualAction(
+    static Map<String, Object> executeVisualAction(
             Map<String, Object> out,
             VisualActionRequest request,
             @Nullable Path activeTemplate,
@@ -977,7 +977,7 @@ public class DesktopMcpService {
         }
     }
 
-    private static Region resolveSearchRegion(
+    static Region resolveSearchRegion(
             DisplayScaleNormalizer.@Nullable Rect effectiveRegion, @Nullable Integer monitorId) {
         if (effectiveRegion != null) {
             return new Region(effectiveRegion.x(), effectiveRegion.y(),
@@ -989,11 +989,11 @@ public class DesktopMcpService {
         return new Screen();
     }
 
-    private static boolean isOcrVisualAction(String action) {
+    static boolean isOcrVisualAction(String action) {
         return "click".equals(action) || "double_click".equals(action) || "hover".equals(action);
     }
 
-    private static Map<String, Object> executeWaitVanish(
+    static Map<String, Object> executeWaitVanish(
             Map<String, Object> out, Region searchRegion, Path activeTemplate, double threshold) {
         boolean vanished = searchRegion.waitVanish(
                 new Pattern(activeTemplate.toString()).similar((float) threshold), 5.0);
@@ -1001,7 +1001,7 @@ public class DesktopMcpService {
         return out;
     }
 
-    private static Map<String, Object> executeFindAll(
+    static Map<String, Object> executeFindAll(
             Map<String, Object> out,
             Region searchRegion,
             Path activeTemplate,
@@ -1014,7 +1014,7 @@ public class DesktopMcpService {
         return out;
     }
 
-    private static Map<String, Object> executeOcrVisualAction(
+    static Map<String, Object> executeOcrVisualAction(
             Map<String, Object> out,
             String action,
             String ocrText,
@@ -1042,7 +1042,7 @@ public class DesktopMcpService {
         return out;
     }
 
-    private static void dispatchTemplateAction(
+    static void dispatchTemplateAction(
             Region searchRegion, String action, String template, @Nullable String targetTemplate,
             double threshold, @Nullable String textToType, @Nullable String secureText)
             throws FindFailed {
@@ -1092,7 +1092,7 @@ public class DesktopMcpService {
         }
     }
 
-    private static boolean hasNonAscii(String value) {
+    static boolean hasNonAscii(String value) {
         for (int i = 0; i < value.length(); i++) {
             if (value.charAt(i) > 0x7F) {
                 return true;
@@ -1191,7 +1191,7 @@ public class DesktopMcpService {
         return ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
     }
 
-    private static OcrRecognitionResult defaultInProcessOcr(byte[] imageBytes, String language) {
+    static OcrRecognitionResult defaultInProcessOcr(byte[] imageBytes, String language) {
         String[] languages = Arrays.stream(language.split("\\+", -1))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
@@ -1207,7 +1207,7 @@ public class DesktopMcpService {
         return new OcrRecognitionResult(result.fullText(), confidence, blocks.size());
     }
 
-    private static void deleteQuietly(@Nullable Path path) {
+    static void deleteQuietly(@Nullable Path path) {
         if (path != null) {
             try {
                 Files.deleteIfExists(path);
