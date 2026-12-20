@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -194,45 +195,92 @@ public class TerminalFileMcpService {
             @ToolParam(required = false, description = "environment variable name holding the SSH password (never pass raw passwords)") @Nullable String passwordEnvVar,
             @ToolParam(required = false, description = "optional alias used as sshSessionId ([A-Za-z0-9._-]+)") @Nullable String alias,
             @ToolParam(required = false, description = "verify server host key against known_hosts (default false; requires ~/.ssh/known_hosts when true)") @Nullable Boolean strictHostKeyChecking) {
+        SshConnectArgs args = validateSshConnectArgs(host, port, username, alias);
+        SshConnectionOptions.Builder optionsBuilder = SshConnectionOptions.builder()
+                .host(args.safeHost())
+                .port(args.resolvedPort())
+                .username(args.safeUser());
+        String authMethod = resolveSshAuth(privateKeyPath, passwordEnvVar, optionsBuilder);
+        boolean strict = resolveKnownHosts(strictHostKeyChecking, optionsBuilder);
+        return openSshHandle(args, strict, authMethod, optionsBuilder.build());
+    }
+
+    private record SshConnectArgs(
+            String safeHost,
+            int resolvedPort,
+            String safeUser,
+            String sshSessionId,
+            String aliasValue) {
+    }
+
+    private static SshConnectArgs validateSshConnectArgs(
+            @Nullable String host, @Nullable Integer port, @Nullable String username, @Nullable String alias) {
         String safeHost = validateSshHost(host, "host");
         int resolvedPort = port == null ? DEFAULT_SSH_PORT : validatePort(port, false, "port");
         String safeUser = validateSshUsername(username);
-        String sshSessionId = (alias == null || alias.isBlank())
-                ? "ssh-" + UUID.randomUUID()
-                : McpSessionRegistry.validateSessionId(alias);
-        boolean strict = Boolean.TRUE.equals(strictHostKeyChecking);
+        boolean hasAlias = alias != null && !alias.isBlank();
+        String sshSessionId = hasAlias
+                ? McpSessionRegistry.validateSessionId(alias)
+                : "ssh-" + UUID.randomUUID();
+        String aliasValue = hasAlias ? sshSessionId : "";
+        return new SshConnectArgs(safeHost, resolvedPort, safeUser, sshSessionId, aliasValue);
+    }
 
-        SshConnectionOptions.Builder optionsBuilder = SshConnectionOptions.builder()
-                .host(safeHost)
-                .port(resolvedPort)
-                .username(safeUser)
-                .strictHostKeyChecking(strict);
-
-        boolean hasKey = privateKeyPath != null && !privateKeyPath.isBlank();
-        boolean hasPasswordEnv = passwordEnvVar != null && !passwordEnvVar.isBlank();
+    private String resolveSshAuth(
+            @Nullable String privateKeyPath,
+            @Nullable String passwordEnvVar,
+            SshConnectionOptions.Builder optionsBuilder) {
+        boolean hasKey = applyPrivateKeyAuth(privateKeyPath, optionsBuilder);
+        boolean hasPasswordEnv = applyPasswordEnvAuth(passwordEnvVar, optionsBuilder);
         if (!hasKey && !hasPasswordEnv) {
             throw new IllegalArgumentException("Either privateKeyPath or passwordEnvVar is required.");
         }
-        if (hasKey) {
-            optionsBuilder.privateKey(resolvePrivateKeyPath(privateKeyPath));
+        if (hasKey && hasPasswordEnv) {
+            return "private_key+password_env";
         }
-        if (hasPasswordEnv) {
-            String envName = validateEnvVarName(passwordEnvVar);
-            String password = envLookup.apply(envName);
-            if (password == null || password.isBlank()) {
-                throw new IllegalArgumentException("Environment variable '" + envName + "' is not set or blank.");
-            }
-            optionsBuilder.password(password);
+        return hasKey ? "private_key" : "password_env";
+    }
+
+    private boolean applyPrivateKeyAuth(
+            @Nullable String privateKeyPath, SshConnectionOptions.Builder optionsBuilder) {
+        if (privateKeyPath == null || privateKeyPath.isBlank()) {
+            return false;
         }
+        optionsBuilder.privateKey(resolvePrivateKeyPath(privateKeyPath));
+        return true;
+    }
+
+    private boolean applyPasswordEnvAuth(
+            @Nullable String passwordEnvVar, SshConnectionOptions.Builder optionsBuilder) {
+        if (passwordEnvVar == null || passwordEnvVar.isBlank()) {
+            return false;
+        }
+        String envName = validateEnvVarName(passwordEnvVar);
+        String password = envLookup.apply(envName);
+        if (password == null || password.isBlank()) {
+            throw new IllegalArgumentException("Environment variable '" + envName + "' is not set or blank.");
+        }
+        optionsBuilder.password(password);
+        return true;
+    }
+
+    private boolean resolveKnownHosts(
+            @Nullable Boolean strictHostKeyChecking, SshConnectionOptions.Builder optionsBuilder) {
+        Path knownHosts = defaultKnownHostsSupplier.get();
+        boolean hasKnownHosts = knownHosts != null && Files.isRegularFile(knownHosts);
+        boolean strict = strictHostKeyChecking == null ? hasKnownHosts : strictHostKeyChecking;
+        optionsBuilder.strictHostKeyChecking(strict);
         if (strict) {
-            Path knownHosts = defaultKnownHostsSupplier.get();
-            if (knownHosts == null || !Files.isRegularFile(knownHosts)) {
+            if (!hasKnownHosts || knownHosts == null) {
                 throw new IllegalArgumentException("strictHostKeyChecking=true requires an existing known_hosts file.");
             }
             optionsBuilder.knownHosts(knownHosts);
         }
+        return strict;
+    }
 
-        SshConnectionOptions options = optionsBuilder.build();
+    private Map<String, Object> openSshHandle(
+            SshConnectArgs args, boolean strict, String authMethod, SshConnectionOptions options) {
         TerminalActions terminal = null;
         try {
             terminal = sshSessionFactory.apply(options);
@@ -240,33 +288,35 @@ public class TerminalFileMcpService {
             if (jschSession == null || !jschSession.isConnected()) {
                 throw new IllegalStateException("SSH session failed to establish an active connection.");
             }
-            String aliasValue = (alias == null || alias.isBlank()) ? "" : sshSessionId;
-            String authMethod = (hasKey && hasPasswordEnv)
-                    ? "private_key+password_env"
-                    : (hasKey ? "private_key" : "password_env");
             McpSessionContext.SshSessionHandle handle = new McpSessionContext.SshSessionHandle(
-                    sshSessionId, safeHost, resolvedPort, safeUser, aliasValue, strict, terminal);
+                    args.sshSessionId(), args.safeHost(), args.resolvedPort(), args.safeUser(),
+                    args.aliasValue(), strict, terminal);
             McpSessionRegistry.currentSession().putSshSession(handle);
             Map<String, Object> result = new LinkedHashMap<>();
-            result.put("sshSessionId", sshSessionId);
-            result.put("host", safeHost);
-            result.put("port", resolvedPort);
-            result.put("username", safeUser);
-            result.put("alias", aliasValue);
+            result.put("sshSessionId", args.sshSessionId());
+            result.put("host", args.safeHost());
+            result.put("port", args.resolvedPort());
+            result.put("username", args.safeUser());
+            result.put("alias", args.aliasValue());
             result.put("strictHostKeyChecking", strict);
             result.put("authMethod", authMethod);
             result.put("connected", true);
             result.put("sessionId", McpSessionRegistry.currentSessionId());
             return result;
         } catch (RuntimeException ex) {
-            if (terminal != null) {
-                try {
-                    terminal.quit();
-                } catch (RuntimeException ignored) {
-                    // Best-effort cleanup after failed connect.
-                }
+            closeTerminalQuietly(terminal);
+            String message = Objects.requireNonNullElse(ex.getMessage(), ex.getClass().getSimpleName());
+            throw new IllegalStateException("Failed to open SSH session: " + redactSecrets(message), ex);
+        }
+    }
+
+    private static void closeTerminalQuietly(@Nullable TerminalActions terminal) {
+        if (terminal != null) {
+            try {
+                terminal.quit();
+            } catch (RuntimeException ignored) {
+                // Best-effort cleanup after failed connect.
             }
-            throw new IllegalStateException("Failed to open SSH session: " + redactSecrets(ex.getMessage()), ex);
         }
     }
 
@@ -319,7 +369,8 @@ public class TerminalFileMcpService {
             throw new IllegalStateException("SSH command interrupted.", ex);
         } catch (ExecutionException ex) {
             Throwable cause = ex.getCause() == null ? ex : ex.getCause();
-            throw new IllegalStateException("SSH command failed: " + redactSecrets(cause.getMessage()), cause);
+            String message = Objects.requireNonNullElse(cause.getMessage(), cause.getClass().getSimpleName());
+            throw new IllegalStateException("SSH command failed: " + redactSecrets(message), cause);
         } finally {
             executor.shutdownNow();
         }
@@ -367,7 +418,8 @@ public class TerminalFileMcpService {
                         "Unsupported sftp_transfer direction: " + direction + ". Use upload or download.");
             };
         } catch (IOException ex) {
-            throw new IllegalStateException("SFTP transfer failed: " + redactSecrets(ex.getMessage()), ex);
+            String message = Objects.requireNonNullElse(ex.getMessage(), ex.getClass().getSimpleName());
+            throw new IllegalStateException("SFTP transfer failed: " + redactSecrets(message), ex);
         }
     }
 
@@ -496,7 +548,7 @@ public class TerminalFileMcpService {
         if (FORBIDDEN_PATH_META_PATTERN.matcher(trimmed).find()) {
             throw new IllegalArgumentException("Invalid remotePath (contains forbidden characters).");
         }
-        for (String segment : trimmed.split("[/\\\\]")) {
+        for (String segment : trimmed.split("[/\\\\]", -1)) {
             if ("..".equals(segment)) {
                 throw new IllegalArgumentException("Invalid remotePath (path traversal '..' is not allowed).");
             }
@@ -563,7 +615,7 @@ public class TerminalFileMcpService {
         return trimmed;
     }
 
-    static String redactSecrets(String text) {
+    static String redactSecrets(@Nullable String text) {
         if (text == null || text.isEmpty()) {
             return "";
         }

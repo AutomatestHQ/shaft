@@ -70,8 +70,8 @@ public class TerminalActions implements AutoCloseable {
     private Session reusableRemoteSession;
     private ScheduledExecutorService reusableSessionTimeoutScheduler;
     private ScheduledFuture<?> reusableSessionTimeoutTask;
-    private final List<Integer> activeLocalPortForwards = new ArrayList<>();
-    private final List<Integer> activeRemotePortForwards = new ArrayList<>();
+    private final List<Integer> activeLocalPortForwards = new CopyOnWriteArrayList<>();
+    private final List<Integer> activeRemotePortForwards = new CopyOnWriteArrayList<>();
     private final List<SshShellSession> activeShellSessions = new ArrayList<>();
 
     private static final Pattern TERMINAL_LOG_SECRET_PATTERN = Pattern.compile(
@@ -1187,14 +1187,16 @@ public class TerminalActions implements AutoCloseable {
         if (sshKeyFileName != null && !sshKeyFileName.isEmpty()) {
             reportMessage.append(" | Key File: \"").append(sshKeyFileFolderName).append(sshKeyFileName).append("\"");
         }
-        reportMessage.append(" | Command: \"").append(result.command()).append("\"");
+        reportMessage.append(" | Command: \"").append(redactTerminalLogForReporting(result.command())).append("\"");
         reportMessage.append(" | Exit Status: \"").append(result.exitCode()).append("\"");
         reportMessage.append(" | Duration (ms): \"").append(result.durationMillis()).append("\"");
         return reportMessage.toString();
     }
 
     private static String buildSshCommandReportLog(SshCommandResult result) {
-        return mergeRemoteCommandOutput(result.stdout(), result.stderr());
+        return mergeRemoteCommandOutput(
+                redactTerminalLogForReporting(result.stdout()),
+                redactTerminalLogForReporting(result.stderr()));
     }
 
     private RemoteCommandCapture runRemoteExecChannel(String command, Map<String, String> environmentVariables) {

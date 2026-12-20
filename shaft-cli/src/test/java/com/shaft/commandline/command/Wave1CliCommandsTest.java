@@ -131,7 +131,7 @@ class Wave1CliCommandsTest {
                   "ocrText": "Submit",
                   "similarityThreshold": 0.9,
                   "monitorId": 1,
-                  "region": {"x": 1, "y": 2, "width": 30, "height": 40},
+                  "region": "1,2,30,40",
                   "textToType": "hello",
                   "secureText": "secret-val",
                   "targetTemplatePath": "drop.png",
@@ -149,7 +149,7 @@ class Wave1CliCommandsTest {
         assertEquals("Submit", call.arguments().path("ocrText").asText());
         assertEquals(0.9, call.arguments().path("similarityThreshold").asDouble());
         assertEquals(1, call.arguments().path("monitorId").asInt());
-        assertEquals(30, call.arguments().path("region").path("width").asInt());
+        assertEquals("1,2,30,40", call.arguments().path("region").asText());
         assertEquals("hello", call.arguments().path("textToType").asText());
         assertEquals("secret-val", call.arguments().path("secureText").asText());
         assertEquals("drop.png", call.arguments().path("targetTemplatePath").asText());
@@ -307,7 +307,21 @@ class Wave1CliCommandsTest {
         assertEquals(2, execute(new TerminalCommand(deniedRec), "ssh-connect", "--password-env-var", " ").exitCode());
         assertEquals(2, execute(new TerminalCommand(deniedRec), "ssh-exec", "--password-env-var", "SSH_PASS").exitCode());
         assertEquals(2, execute(new TerminalCommand(deniedRec), "ssh-connect", "--args", "{bad").exitCode());
+        ExecResult conflictingKv = execute(new TerminalCommand(deniedRec),
+                "ssh-connect", "--password-env-var", "SSH_PASS_A", "passwordEnvVar=SSH_PASS_B");
+        assertEquals(2, conflictingKv.exitCode());
+        assertTrue(conflictingKv.err().contains("Conflicting"), conflictingKv.err());
+        ExecResult conflictingJson = execute(new TerminalCommand(deniedRec),
+                "ssh-connect", "--password-env-var", "SSH_PASS_A", "--args", "{\"passwordEnvVar\":\"SSH_PASS_B\"}");
+        assertEquals(2, conflictingJson.exitCode());
+        assertTrue(conflictingJson.err().contains("Conflicting"), conflictingJson.err());
         assertTrue(deniedRec.calls.isEmpty());
+
+        RecordingConnector matchingRec = new RecordingConnector();
+        ExecResult matchingRes = execute(new TerminalCommand(matchingRec),
+                "ssh-connect", "--password-env-var", "SSH_PASS", "passwordEnvVar=SSH_PASS");
+        assertEquals(0, matchingRes.exitCode(), matchingRes.err());
+        assertEquals("SSH_PASS", matchingRec.single().arguments().path("passwordEnvVar").asText());
     }
 
     @Test

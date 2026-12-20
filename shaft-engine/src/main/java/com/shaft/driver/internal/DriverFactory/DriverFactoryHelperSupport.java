@@ -194,12 +194,16 @@ final class DriverFactoryHelperSupport {
             return;
         }
         try {
-            driver.quit();
+            if (!BrowserLiveAttachResolver.isLiveAttached(driver)) {
+                driver.quit();
+            }
         } catch (Throwable quitFailure) {
             if (originalFailure != null) {
                 originalFailure.addSuppressed(quitFailure);
             }
             ReportManagerHelper.logDiscrete(quitFailure, Level.DEBUG);
+        } finally {
+            BrowserLiveAttachResolver.clearAttachMode(driver);
         }
     }
 

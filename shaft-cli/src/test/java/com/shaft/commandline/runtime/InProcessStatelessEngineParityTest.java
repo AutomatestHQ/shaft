@@ -54,9 +54,9 @@ class InProcessStatelessEngineParityTest {
                 InProcessStatelessEngine.resolveJdbcUrl(Json.newObject()
                         .put("dialect", "oracle").put("host", "ora.local").put("port", "1522").put("databaseName", "ORCL")));
 
-        assertEquals("jdbc:oracle:thin:@localhost:1521/test",
+        assertEquals("jdbc:oracle:thin:@//localhost:1521/test",
                 InProcessStatelessEngine.resolveJdbcUrl(Json.newObject().put("dialect", "ORACLE_SERVICE_NAME")));
-        assertEquals("jdbc:oracle:thin:@ora.local:1522/FREEPDB1",
+        assertEquals("jdbc:oracle:thin:@//ora.local:1522/FREEPDB1",
                 InProcessStatelessEngine.resolveJdbcUrl(Json.newObject()
                         .put("dialect", "oracle-service-name").put("host", "ora.local").put("port", "1522").put("databaseName", "FREEPDB1")));
 

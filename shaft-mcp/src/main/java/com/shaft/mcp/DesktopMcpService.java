@@ -13,6 +13,7 @@ import com.shaft.sikulix.SikuliDriver;
 import org.jspecify.annotations.Nullable;
 import org.sikuli.script.App;
 import org.sikuli.script.FindFailed;
+import org.sikuli.script.Key;
 import org.sikuli.script.Match;
 import org.sikuli.script.Pattern;
 import org.sikuli.script.Region;
@@ -42,7 +43,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.PatternSyntaxException;
 import javax.imageio.ImageIO;
 
@@ -73,7 +73,6 @@ public class DesktopMcpService {
     private final McpWorkspacePolicy workspacePolicy;
     private final McpProcessRunner processRunner;
     private final @Nullable InProcessOcrRunner inProcessOcrRunner;
-    private final Map<String, DisplayScaleNormalizer.Rect> focusedRegions = new ConcurrentHashMap<>();
 
     /** Creates a {@link DesktopMcpService} using the active workspace policy and system process runner. */
     public DesktopMcpService() {
@@ -297,7 +296,7 @@ public class DesktopMcpService {
         if (pid != null && pid <= 0) {
             throw new IllegalArgumentException("pid must be a positive integer.");
         }
-        String target = resolveFocusTarget(applicationName, windowTitleRegex, pid);
+        String target = resolveFocusTarget(applicationName, windowTitleRegex);
         return McpSessionRegistry.runInScope(sessionId, false, () -> {
             McpSessionContext session = McpSessionRegistry.currentSession();
             session.setActiveDesktopWindow(target);
@@ -308,47 +307,116 @@ public class DesktopMcpService {
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("sessionId", session.sessionId);
             out.put("target", target);
-            out.put("pid", pid);
+            if (pid != null) {
+                out.put("pid", pid);
+            }
             out.put("scaleFactor", scaleFactor);
-
-            if (GraphicsEnvironment.isHeadless()) {
-                focusedRegions.remove(session.sessionId);
-                out.put("focused", false);
-                out.put("windowRegion", null);
-                out.put("diagnostic", "Headless environment has no active display to focus a desktop window.");
-                return out;
-            }
-            if (target.isBlank()) {
-                focusedRegions.remove(session.sessionId);
-                out.put("focused", false);
-                out.put("windowRegion", null);
-                out.put("diagnostic", "Supply applicationName, windowTitleRegex, or pid to focus a window.");
-                return out;
-            }
-            try {
-                if (applicationName != null && !applicationName.isBlank()) {
-                    new SikuliDriver(applicationName.trim());
-                } else {
-                    new App(target).focus();
-                }
-                DisplayScaleNormalizer.Rect normalized = normalizeRegion(App.focusedWindow(), primary);
-                if (normalized != null) {
-                    focusedRegions.put(session.sessionId, normalized);
-                } else {
-                    focusedRegions.remove(session.sessionId);
-                }
-                out.put("focused", true);
-                out.put("windowRegion", regionToMap(normalized));
-                out.put("diagnostic", "");
-                return out;
-            } catch (Throwable ex) {
-                focusedRegions.remove(session.sessionId);
-                out.put("focused", false);
-                out.put("windowRegion", null);
-                out.put("diagnostic", safeDiagnostic(ex));
-                return out;
-            }
+            return performFocusWindow(session, applicationName, target, pid, primary, out);
         });
+    }
+
+    private static Map<String, Object> performFocusWindow(
+            McpSessionContext session,
+            @Nullable String applicationName,
+            String target,
+            @Nullable Integer pid,
+            DisplayScaleNormalizer.@Nullable MonitorScale primary,
+            Map<String, Object> out) {
+        if (target.isBlank()) {
+            return unfocusedResult(session, out, pid != null
+                    ? "Direct PID-only focus is not supported by Sikuli App(String); supply applicationName or windowTitleRegex."
+                    : "Supply applicationName, windowTitleRegex, or pid to focus a window.");
+        }
+        if (GraphicsEnvironment.isHeadless()) {
+            return unfocusedResult(session, out,
+                    "Headless environment has no active display to focus a desktop window.");
+        }
+        return executeNativeFocus(session, applicationName, target, primary, out);
+    }
+
+    private static Map<String, Object> executeNativeFocus(
+            McpSessionContext session,
+            @Nullable String applicationName,
+            String target,
+            DisplayScaleNormalizer.@Nullable MonitorScale primary,
+            Map<String, Object> out) {
+        try {
+            if (applicationName != null && !applicationName.isBlank()) {
+                new SikuliDriver(applicationName.trim());
+            } else {
+                new App(target).focus();
+            }
+            DisplayScaleNormalizer.Rect normalized = normalizeRegion(App.focusedWindow(), primary);
+            session.setFocusedRegion(normalized == null ? null : formatRegion(normalized));
+            out.put("focused", true);
+            Map<String, Integer> regionMap = regionToMap(normalized);
+            if (regionMap != null) {
+                out.put("windowRegion", regionMap);
+            }
+            out.put("diagnostic", "");
+            return out;
+        } catch (Throwable ex) {
+            return unfocusedResult(session, out, safeDiagnostic(ex));
+        }
+    }
+
+    private static Map<String, Object> unfocusedResult(
+            McpSessionContext session, Map<String, Object> out, String diagnostic) {
+        session.setFocusedRegion(null);
+        out.put("focused", false);
+        out.put("diagnostic", diagnostic);
+        return out;
+    }
+
+    private static final class VisualActionRequest {
+        private final String action;
+        private final double threshold;
+        private final @Nullable Integer monitorId;
+        private final boolean isSecure;
+        private final @Nullable Path resolvedTemplate;
+        private final @Nullable Path resolvedTargetTemplate;
+        private final byte @Nullable [] decodedBase64;
+        private final DisplayScaleNormalizer.@Nullable Rect explicitRegion;
+        private final @Nullable String ocrText;
+        private final @Nullable String textToType;
+        private final @Nullable String secureText;
+
+        private VisualActionRequest(
+                String action,
+                double threshold,
+                @Nullable Integer monitorId,
+                boolean isSecure,
+                @Nullable Path resolvedTemplate,
+                @Nullable Path resolvedTargetTemplate,
+                byte @Nullable [] decodedBase64,
+                DisplayScaleNormalizer.@Nullable Rect explicitRegion,
+                @Nullable String ocrText,
+                @Nullable String textToType,
+                @Nullable String secureText) {
+            this.action = action;
+            this.threshold = threshold;
+            this.monitorId = monitorId;
+            this.isSecure = isSecure;
+            this.resolvedTemplate = resolvedTemplate;
+            this.resolvedTargetTemplate = resolvedTargetTemplate;
+            this.decodedBase64 = decodedBase64;
+            this.explicitRegion = explicitRegion;
+            this.ocrText = ocrText;
+            this.textToType = textToType;
+            this.secureText = secureText;
+        }
+
+        String action() { return action; }
+        double threshold() { return threshold; }
+        @Nullable Integer monitorId() { return monitorId; }
+        boolean isSecure() { return isSecure; }
+        @Nullable Path resolvedTemplate() { return resolvedTemplate; }
+        @Nullable Path resolvedTargetTemplate() { return resolvedTargetTemplate; }
+        byte @Nullable [] decodedBase64() { return decodedBase64; }
+        DisplayScaleNormalizer.@Nullable Rect explicitRegion() { return explicitRegion; }
+        @Nullable String ocrText() { return ocrText; }
+        @Nullable String textToType() { return textToType; }
+        @Nullable String secureText() { return secureText; }
     }
 
     /** Performs a SikuliX/OculiX visual or OCR desktop action with HiDPI coordinate normalization. */
@@ -366,72 +434,105 @@ public class DesktopMcpService {
             @ToolParam(required = false, description = "sensitive text to type for type_secure (never returned or logged)") @Nullable String secureText,
             @ToolParam(required = false, description = "target template path for drag_and_drop") @Nullable String targetTemplatePath,
             @ToolParam(required = false, description = "named session ID") @Nullable String sessionId) {
+        VisualActionRequest request = buildVisualActionRequest(
+                action, templatePath, templateBase64, ocrText, similarityThreshold,
+                monitorId, region, textToType, secureText, targetTemplatePath);
+        return McpSessionRegistry.runInScope(sessionId, false,
+                () -> executeVisualRequest(McpSessionRegistry.currentSession(), request));
+    }
+
+    private VisualActionRequest buildVisualActionRequest(
+            @Nullable String action,
+            @Nullable String templatePath,
+            @Nullable String templateBase64,
+            @Nullable String ocrText,
+            @Nullable Double similarityThreshold,
+            @Nullable Integer monitorId,
+            @Nullable String region,
+            @Nullable String textToType,
+            @Nullable String secureText,
+            @Nullable String targetTemplatePath) {
         String normalizedAction = validateVisualAction(action);
         double threshold = validateSimilarityThreshold(similarityThreshold);
         if (monitorId != null && monitorId < 0) {
             throw new IllegalArgumentException("monitorId must be non-negative.");
         }
-        boolean isSecure = "type_secure".equals(normalizedAction);
         validateVisualActionInputs(normalizedAction, templatePath, templateBase64, ocrText, textToType, secureText, targetTemplatePath);
+        Path resolvedTemplate = resolveExistingPath(templatePath, "SikuliX template image");
+        Path resolvedTargetTemplate = resolveExistingPath(targetTemplatePath, "SikuliX target template image");
+        byte[] decodedBase64 = decodeOptionalBase64(templateBase64);
+        DisplayScaleNormalizer.Rect explicitRegion = parseOptionalRegion(region);
+        return new VisualActionRequest(
+                normalizedAction, threshold, monitorId, "type_secure".equals(normalizedAction),
+                resolvedTemplate, resolvedTargetTemplate, decodedBase64, explicitRegion,
+                ocrText, textToType, secureText);
+    }
 
-        Path resolvedTemplate = isBlank(templatePath) ? null : workspacePolicy.existing(templatePath, "SikuliX template image");
-        Path resolvedTargetTemplate = isBlank(targetTemplatePath) ? null : workspacePolicy.existing(targetTemplatePath, "SikuliX target template image");
-        byte[] decodedBase64 = isBlank(templateBase64) ? null : decodeBoundedTemplateBase64(templateBase64);
-        DisplayScaleNormalizer.Rect explicitRegion = isBlank(region) ? null : parseRegion(region);
+    private @Nullable Path resolveExistingPath(@Nullable String path, String label) {
+        return (path == null || path.isBlank()) ? null : workspacePolicy.existing(path, label);
+    }
 
-        return McpSessionRegistry.runInScope(sessionId, false, () -> {
-            McpSessionContext session = McpSessionRegistry.currentSession();
-            List<DisplayScaleNormalizer.MonitorScale> monitors = DisplayScaleNormalizer.detectMonitors();
-            DisplayScaleNormalizer.MonitorScale monitor = selectMonitor(monitors, monitorId);
-            double activeScale = monitor != null ? monitor.scaleX() : 1.0;
-            List<Double> candidateScales = toDoubleList(DisplayScaleNormalizer.candidateTemplateScales(activeScale));
-            DisplayScaleNormalizer.Rect effectiveRegion = resolveEffectiveRegion(explicitRegion, session.sessionId, monitor);
+    private static byte @Nullable [] decodeOptionalBase64(@Nullable String base64) {
+        return (base64 == null || base64.isBlank()) ? null : decodeBoundedTemplateBase64(base64);
+    }
 
-            Path tempTemplate = null;
-            try {
-                if (decodedBase64 != null) {
-                    tempTemplate = Files.createTempFile("shaft-visual-tpl-", ".png");
-                    Files.write(tempTemplate, decodedBase64);
-                }
-                Path activeTemplate = resolvedTemplate != null ? resolvedTemplate : tempTemplate;
+    private static DisplayScaleNormalizer.@Nullable Rect parseOptionalRegion(@Nullable String region) {
+        return (region == null || region.isBlank()) ? null : parseRegion(region);
+    }
 
-                Map<String, Object> out = new LinkedHashMap<>();
-                out.put("action", normalizedAction);
-                out.put("sessionId", session.sessionId);
-                out.put("scaleFactor", activeScale);
-                out.put("candidateScales", candidateScales);
-                out.put("similarityThreshold", threshold);
-                if (effectiveRegion != null) {
-                    out.put("region", regionToMap(effectiveRegion));
-                }
-                if (isSecure) {
-                    out.put("secure", true);
-                    out.put("redacted", true);
-                }
-                if (GraphicsEnvironment.isHeadless()) {
-                    out.put("successful", false);
-                    out.put("diagnostic", "Headless environment has no active display for SikuliX visual action.");
-                    return out;
-                }
-                return executeVisualAction(out, normalizedAction, activeTemplate, resolvedTargetTemplate,
-                        ocrText, threshold, effectiveRegion, monitor, textToType, secureText, isSecure);
-            } catch (IOException ioEx) {
-                Map<String, Object> out = new LinkedHashMap<>();
-                out.put("successful", false);
-                out.put("action", normalizedAction);
-                out.put("sessionId", session.sessionId);
-                out.put("scaleFactor", activeScale);
-                out.put("candidateScales", candidateScales);
-                out.put("diagnostic", "Failed to materialize template image.");
-                if (isSecure) {
-                    out.put("secure", true);
-                    out.put("redacted", true);
-                }
-                return out;
-            } finally {
-                deleteQuietly(tempTemplate);
+    private Map<String, Object> executeVisualRequest(McpSessionContext session, VisualActionRequest request) {
+        List<DisplayScaleNormalizer.MonitorScale> monitors = DisplayScaleNormalizer.detectMonitors();
+        DisplayScaleNormalizer.MonitorScale monitor = selectMonitor(monitors, request.monitorId());
+        double activeScale = monitor != null ? monitor.scaleX() : 1.0;
+        List<Double> candidateScales = toDoubleList(DisplayScaleNormalizer.candidateTemplateScales(activeScale));
+        DisplayScaleNormalizer.Rect effectiveRegion = resolveEffectiveRegion(request.explicitRegion(), session, monitor);
+        Map<String, Object> out = buildVisualResponseBase(session, request, activeScale, candidateScales, effectiveRegion);
+
+        Path tempTemplate = null;
+        try {
+            if (request.decodedBase64() != null) {
+                tempTemplate = Files.createTempFile("shaft-visual-tpl-", ".png");
+                Files.write(tempTemplate, request.decodedBase64());
             }
-        });
+            if (GraphicsEnvironment.isHeadless()) {
+                out.put("successful", false);
+                out.put("diagnostic", "Headless environment has no active display for SikuliX visual action.");
+                return out;
+            }
+            Path activeTemplate = request.resolvedTemplate() != null ? request.resolvedTemplate() : tempTemplate;
+            return executeVisualAction(out, request, activeTemplate, effectiveRegion, monitor);
+        } catch (IOException ioEx) {
+            out.put("successful", false);
+            out.put("diagnostic", "Failed to materialize template image.");
+            return out;
+        } finally {
+            deleteQuietly(tempTemplate);
+        }
+    }
+
+    private static Map<String, Object> buildVisualResponseBase(
+            McpSessionContext session,
+            VisualActionRequest request,
+            double activeScale,
+            List<Double> candidateScales,
+            DisplayScaleNormalizer.@Nullable Rect effectiveRegion) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("action", request.action());
+        out.put("sessionId", session.sessionId);
+        out.put("scaleFactor", activeScale);
+        out.put("candidateScales", candidateScales);
+        out.put("similarityThreshold", request.threshold());
+        if (effectiveRegion != null) {
+            Map<String, Integer> regionMap = regionToMap(effectiveRegion);
+            if (regionMap != null) {
+                out.put("region", regionMap);
+            }
+        }
+        if (request.isSecure()) {
+            out.put("secure", true);
+            out.put("redacted", true);
+        }
+        return out;
     }
 
     /** Clicks a desktop UI region matching a workspace template image via SHAFT SikuliX. */
@@ -454,48 +555,60 @@ public class DesktopMcpService {
     /** Reads visible text from a workspace image or screen capture using OCR. */
     @Tool(name = "desktop_ocr_read", description = "reads visible text from a workspace image or screen capture using shaft-ocr or system Tesseract")
     public Map<String, Object> ocrRead(
-            @ToolParam(required = false, description = "workspace image path; omit to OCR a live desktop screenshot") String imagePath,
-            @ToolParam(required = false, description = "Tesseract language code (default eng)") String language) {
-        String lang = isBlank(language) ? "eng" : language.trim();
-        boolean capturedTemp = isBlank(imagePath);
-        Path targetImage = capturedTemp
-                ? captureTempScreen()
-                : workspacePolicy.existing(imagePath, "OCR image");
+            @ToolParam(required = false, description = "workspace image path; omit to OCR a live desktop screenshot") @Nullable String imagePath,
+            @ToolParam(required = false, description = "Tesseract language code (default eng)") @Nullable String language) {
+        String lang = resolveOcrLanguage(language);
+        boolean capturedTemp = imagePath == null || imagePath.isBlank();
+        Path targetImage = resolveOcrImage(imagePath);
         if (targetImage == null) {
             return Map.of("successful", false, "text", "", "diagnostic", "No imagePath supplied and display unavailable in headless environment.");
         }
         try {
-            if (inProcessOcrRunner != null) {
-                try {
-                    byte[] imageBytes = Files.readAllBytes(targetImage);
-                    OcrRecognitionResult inProcess = inProcessOcrRunner.recognize(imageBytes, lang);
-                    if (inProcess != null) {
-                        return Map.of(
-                                "successful", true,
-                                "engine", "shaft-ocr",
-                                "language", lang,
-                                "text", inProcess.text() == null ? "" : inProcess.text().trim(),
-                                "confidence", inProcess.confidence(),
-                                "blockCount", inProcess.blockCount());
-                    }
-                } catch (Throwable ignored) {
-                    // Fall back cleanly to system tesseract CLI.
-                }
-            }
-            var tesseract = runSafe(List.of("tesseract", targetImage.toString(), "stdout", "-l", lang));
-            if (tesseract.exitCode() == 0) {
-                return Map.of("successful", true, "engine", "tesseract-cli", "language", lang, "text", tesseract.stdout().trim());
-            }
-            return Map.of(
-                    "successful", false,
-                    "engine", "unavailable",
-                    "text", "",
-                    "diagnostic", "Add optional shaft-ocr dependency or install tesseract-ocr on PATH.");
+            return performOcr(targetImage, lang);
         } finally {
             if (capturedTemp) {
                 deleteQuietly(targetImage);
             }
         }
+    }
+
+    private static String resolveOcrLanguage(@Nullable String language) {
+        return (language == null || language.isBlank()) ? "eng" : language.trim();
+    }
+
+    private @Nullable Path resolveOcrImage(@Nullable String imagePath) {
+        return (imagePath == null || imagePath.isBlank())
+                ? captureTempScreen()
+                : workspacePolicy.existing(imagePath, "OCR image");
+    }
+
+    private Map<String, Object> performOcr(Path targetImage, String lang) {
+        if (inProcessOcrRunner != null) {
+            try {
+                byte[] imageBytes = Files.readAllBytes(targetImage);
+                OcrRecognitionResult inProcess = inProcessOcrRunner.recognize(imageBytes, lang);
+                if (inProcess != null) {
+                    return Map.of(
+                            "successful", true,
+                            "engine", "shaft-ocr",
+                            "language", lang,
+                            "text", inProcess.text() == null ? "" : inProcess.text().trim(),
+                            "confidence", inProcess.confidence(),
+                            "blockCount", inProcess.blockCount());
+                }
+            } catch (Throwable ignored) {
+                // Fall back cleanly to system tesseract CLI.
+            }
+        }
+        var tesseract = runSafe(List.of("tesseract", targetImage.toString(), "stdout", "-l", lang));
+        if (tesseract.exitCode() == 0) {
+            return Map.of("successful", true, "engine", "tesseract-cli", "language", lang, "text", tesseract.stdout().trim());
+        }
+        return Map.of(
+                "successful", false,
+                "engine", "unavailable",
+                "text", "",
+                "diagnostic", "Add optional shaft-ocr dependency or install tesseract-ocr on PATH.");
     }
 
     /** Captures a desktop PNG screenshot and optionally saves it inside the MCP workspace. */
@@ -550,7 +663,7 @@ public class DesktopMcpService {
         return ":99";
     }
 
-    private List<Map<String, String>> collectAccessibilityNodes(String os, String windowTitle) {
+    private List<Map<String, String>> collectAccessibilityNodes(String os, @Nullable String windowTitle) {
         List<Map<String, String>> nodes = new ArrayList<>();
         if (os.contains("mac")) {
             var res = runSafe(List.of("osascript", "-e",
@@ -664,7 +777,7 @@ public class DesktopMcpService {
     }
 
     private static void validateWindowTitleRegex(@Nullable String regex) {
-        if (isBlank(regex)) {
+        if (regex == null || regex.isBlank()) {
             return;
         }
         if (regex.length() > MAX_WINDOW_TITLE_REGEX_LENGTH) {
@@ -679,21 +792,18 @@ public class DesktopMcpService {
     }
 
     private static String resolveFocusTarget(
-            @Nullable String applicationName, @Nullable String windowTitleRegex, @Nullable Integer pid) {
-        if (!isBlank(applicationName)) {
+            @Nullable String applicationName, @Nullable String windowTitleRegex) {
+        if (applicationName != null && !applicationName.isBlank()) {
             return applicationName.trim();
         }
-        if (!isBlank(windowTitleRegex)) {
+        if (windowTitleRegex != null && !windowTitleRegex.isBlank()) {
             return windowTitleRegex.trim();
-        }
-        if (pid != null) {
-            return "pid:" + pid;
         }
         return "";
     }
 
     private static String validateVisualAction(@Nullable String action) {
-        if (isBlank(action)) {
+        if (action == null || action.isBlank()) {
             throw new IllegalArgumentException("action must not be blank.");
         }
         String normalized = action.trim().toLowerCase(Locale.ROOT);
@@ -780,14 +890,19 @@ public class DesktopMcpService {
         return monitors.get(monitorId);
     }
 
-    private DisplayScaleNormalizer.@Nullable Rect resolveEffectiveRegion(
+    private static DisplayScaleNormalizer.@Nullable Rect resolveEffectiveRegion(
             DisplayScaleNormalizer.@Nullable Rect explicitRegion,
-            String sessionId,
+            McpSessionContext session,
             DisplayScaleNormalizer.@Nullable MonitorScale monitor) {
         if (explicitRegion != null) {
             return monitor != null ? DisplayScaleNormalizer.physicalToLogical(explicitRegion, monitor) : explicitRegion;
         }
-        return focusedRegions.get(sessionId);
+        String stored = session.focusedRegion();
+        return (stored == null || stored.isBlank()) ? null : parseRegion(stored);
+    }
+
+    private static String formatRegion(DisplayScaleNormalizer.Rect rect) {
+        return rect.x() + "," + rect.y() + "," + rect.width() + "," + rect.height();
     }
 
     private static DisplayScaleNormalizer.@Nullable Rect normalizeRegion(
@@ -814,85 +929,169 @@ public class DesktopMcpService {
         return list;
     }
 
-    private Map<String, Object> executeVisualAction(
+    private static Map<String, Object> executeVisualAction(
             Map<String, Object> out,
-            String action,
+            VisualActionRequest request,
             @Nullable Path activeTemplate,
-            @Nullable Path targetTemplate,
-            @Nullable String ocrText,
-            double threshold,
             DisplayScaleNormalizer.@Nullable Rect effectiveRegion,
-            DisplayScaleNormalizer.@Nullable MonitorScale monitor,
-            @Nullable String textToType,
-            @Nullable String secureText,
-            boolean isSecure) {
+            DisplayScaleNormalizer.@Nullable MonitorScale monitor) {
         try {
-            if ("wait_vanish".equals(action) && activeTemplate != null) {
-                boolean vanished = new Screen().waitVanish(new Pattern(activeTemplate.toString()).similar((float) threshold), 5.0);
-                out.put("successful", vanished);
-                return out;
+            Region searchRegion = resolveSearchRegion(effectiveRegion, request.monitorId());
+            if ("wait_vanish".equals(request.action()) && activeTemplate != null) {
+                return executeWaitVanish(out, searchRegion, activeTemplate, request.threshold());
             }
-            if ("find_all".equals(action) && activeTemplate != null) {
-                List<Map<String, Object>> matches = findAllMatches(activeTemplate, threshold, monitor);
-                out.put("successful", !matches.isEmpty());
-                out.put("matchCount", matches.size());
-                out.put("matches", matches);
-                return out;
+            if ("find_all".equals(request.action()) && activeTemplate != null) {
+                return executeFindAll(out, searchRegion, activeTemplate, request.threshold(), monitor);
             }
-            SikuliActions sikuli = new SikuliActions();
-            if (!isBlank(ocrText) && ("click".equals(action) || "double_click".equals(action) || "hover".equals(action))) {
-                OcrTarget target = buildOcrTarget(ocrText, threshold, effectiveRegion);
-                switch (action) {
-                    case "click" -> sikuli.click(target);
-                    case "double_click" -> sikuli.doubleClick(target);
-                    case "hover" -> sikuli.hover(target);
-                    default -> throw new IllegalArgumentException("Unsupported OCR visual action: " + action);
-                }
-                out.put("successful", true);
-                return out;
+            String ocrText = request.ocrText();
+            if (ocrText != null && !ocrText.isBlank() && isOcrVisualAction(request.action())) {
+                return executeOcrVisualAction(out, request.action(), ocrText, request.threshold(), effectiveRegion);
             }
             if (activeTemplate == null) {
                 out.put("successful", false);
-                out.put("diagnostic", "Template image is required for action: " + action);
+                out.put("diagnostic", "Template image is required for action: " + request.action());
                 return out;
             }
-            dispatchTemplateAction(sikuli, action, activeTemplate.toString(),
-                    targetTemplate == null ? null : targetTemplate.toString(), textToType, secureText);
+            Path targetTemplate = request.resolvedTargetTemplate();
+            dispatchTemplateAction(
+                    searchRegion,
+                    request.action(),
+                    activeTemplate.toString(),
+                    targetTemplate == null ? null : targetTemplate.toString(),
+                    request.threshold(),
+                    request.textToType(),
+                    request.secureText());
             out.put("successful", true);
             return out;
         } catch (Throwable ex) {
             out.put("successful", false);
-            out.put("diagnostic", isSecure ? "Secure desktop visual action failed (" + ex.getClass().getSimpleName() + ")." : safeDiagnostic(ex));
+            out.put("diagnostic", request.isSecure()
+                    ? "Secure desktop visual action failed (" + ex.getClass().getSimpleName() + ")."
+                    : safeDiagnostic(ex));
             return out;
         }
     }
 
-    private static void dispatchTemplateAction(
-            SikuliActions sikuli, String action, String template, @Nullable String targetTemplate,
-            @Nullable String textToType, @Nullable String secureText) {
+    private static Region resolveSearchRegion(
+            DisplayScaleNormalizer.@Nullable Rect effectiveRegion, @Nullable Integer monitorId) {
+        if (effectiveRegion != null) {
+            return new Region(effectiveRegion.x(), effectiveRegion.y(),
+                    effectiveRegion.width(), effectiveRegion.height());
+        }
+        if (monitorId != null && monitorId >= 0 && monitorId < Screen.getNumberScreens()) {
+            return new Screen(monitorId);
+        }
+        return new Screen();
+    }
+
+    private static boolean isOcrVisualAction(String action) {
+        return "click".equals(action) || "double_click".equals(action) || "hover".equals(action);
+    }
+
+    private static Map<String, Object> executeWaitVanish(
+            Map<String, Object> out, Region searchRegion, Path activeTemplate, double threshold) {
+        boolean vanished = searchRegion.waitVanish(
+                new Pattern(activeTemplate.toString()).similar((float) threshold), 5.0);
+        out.put("successful", vanished);
+        return out;
+    }
+
+    private static Map<String, Object> executeFindAll(
+            Map<String, Object> out,
+            Region searchRegion,
+            Path activeTemplate,
+            double threshold,
+            DisplayScaleNormalizer.@Nullable MonitorScale monitor) throws FindFailed {
+        List<Map<String, Object>> matches = findAllMatches(searchRegion, activeTemplate, threshold, monitor);
+        out.put("successful", !matches.isEmpty());
+        out.put("matchCount", matches.size());
+        out.put("matches", matches);
+        return out;
+    }
+
+    private static Map<String, Object> executeOcrVisualAction(
+            Map<String, Object> out,
+            String action,
+            String ocrText,
+            double threshold,
+            DisplayScaleNormalizer.@Nullable Rect effectiveRegion) {
+        SikuliActions sikuli = new SikuliActions();
+        OcrTarget target = buildOcrTarget(ocrText, threshold, effectiveRegion);
         switch (action) {
-            case "click" -> sikuli.click(template);
-            case "double_click" -> sikuli.doubleClick(template);
-            case "right_click" -> sikuli.rightClick(template);
-            case "hover" -> sikuli.hover(template);
-            case "drag_and_drop" -> sikuli.dragAndDrop(template, targetTemplate);
-            case "type" -> sikuli.type(template, textToType);
-            case "type_append" -> sikuli.typeAppend(template, textToType);
-            case "type_secure" -> sikuli.typeSecure(template, secureText);
+            case "click" -> sikuli.click(target);
+            case "double_click" -> sikuli.doubleClick(target);
+            case "hover" -> sikuli.hover(target);
+            default -> throw new IllegalArgumentException("Unsupported OCR visual action: " + action);
+        }
+        out.put("successful", true);
+        return out;
+    }
+
+    private static void dispatchTemplateAction(
+            Region searchRegion, String action, String template, @Nullable String targetTemplate,
+            double threshold, @Nullable String textToType, @Nullable String secureText)
+            throws FindFailed {
+        Pattern pattern = new Pattern(template).similar((float) threshold);
+        switch (action) {
+            case "click" -> searchRegion.wait(pattern).click();
+            case "double_click" -> searchRegion.wait(pattern).doubleClick();
+            case "right_click" -> searchRegion.wait(pattern).rightClick();
+            case "hover" -> searchRegion.wait(pattern).hover();
+            case "drag_and_drop" -> dragAndDropOnRegion(searchRegion, pattern, targetTemplate, threshold);
+            case "type" -> clearAndTypeOnRegion(searchRegion, pattern, textToType);
+            case "type_append" -> typeAppendOnRegion(searchRegion, pattern, textToType);
+            case "type_secure" -> clearAndTypeOnRegion(searchRegion, pattern, secureText);
             default -> throw new IllegalArgumentException("Unsupported desktop_visual_action: " + action);
         }
     }
 
+    private static void dragAndDropOnRegion(
+            Region searchRegion, Pattern source, @Nullable String targetTemplate, double threshold)
+            throws FindFailed {
+        if (targetTemplate == null || targetTemplate.isBlank()) {
+            throw new IllegalArgumentException("targetTemplatePath is required for drag_and_drop.");
+        }
+        searchRegion.dragDrop(source, new Pattern(targetTemplate).similar((float) threshold));
+    }
+
+    private static void typeAppendOnRegion(Region searchRegion, Pattern pattern, @Nullable String text)
+            throws FindFailed {
+        if (text == null) {
+            throw new IllegalArgumentException("textToType is required for type_append.");
+        }
+        searchRegion.wait(pattern).type(text);
+    }
+
+    private static void clearAndTypeOnRegion(Region searchRegion, Pattern pattern, @Nullable String text)
+            throws FindFailed {
+        if (text == null) {
+            throw new IllegalArgumentException("Text is required for typing.");
+        }
+        Match match = searchRegion.wait(pattern);
+        String existing = match.getText();
+        int existingLen = existing == null ? 0 : existing.replace("\n", "").trim().length();
+        for (int i = 0; i < existingLen; i++) {
+            match.type(Key.BACKSPACE);
+        }
+        match.type(text);
+    }
+
     private static List<Map<String, Object>> findAllMatches(
-            Path template, double threshold, DisplayScaleNormalizer.@Nullable MonitorScale monitor) throws FindFailed {
-        Iterator<Match> iter = new Screen().findAll(new Pattern(template.toString()).similar((float) threshold));
+            Region searchRegion,
+            Path template,
+            double threshold,
+            DisplayScaleNormalizer.@Nullable MonitorScale monitor) throws FindFailed {
+        Iterator<Match> iter = searchRegion.findAll(new Pattern(template.toString()).similar((float) threshold));
         List<Map<String, Object>> matches = new ArrayList<>();
         while (iter != null && iter.hasNext()) {
             Match match = iter.next();
             DisplayScaleNormalizer.Rect normalized = normalizeRegion(match, monitor);
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("score", match.getScore());
-            item.put("region", regionToMap(normalized));
+            Map<String, Integer> regionMap = regionToMap(normalized);
+            if (regionMap != null) {
+                item.put("region", regionMap);
+            }
             matches.add(item);
         }
         return matches;
@@ -913,7 +1112,7 @@ public class DesktopMcpService {
     }
 
     private static OcrRecognitionResult defaultInProcessOcr(byte[] imageBytes, String language) {
-        String[] languages = Arrays.stream(language.split("\\+"))
+        String[] languages = Arrays.stream(language.split("\\+", -1))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toArray(String[]::new);

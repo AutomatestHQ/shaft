@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -74,7 +75,9 @@ class TerminalFileSshMcpServiceTest {
             assertEquals("deploy", conn.get("username"));
             assertEquals("private_key", conn.get("authMethod"));
             assertEquals(true, conn.get("connected"));
-            assertEquals(keyFile.toAbsolutePath().normalize(), captured.get().getPrivateKey());
+            SshConnectionOptions keyOpts = captured.get();
+            assertNotNull(keyOpts);
+            assertEquals(keyFile.toAbsolutePath().normalize(), keyOpts.getPrivateKey());
 
             Map<String, Object> exec = service.sshExec("prod-box", "whoami", 10);
             assertEquals(0, exec.get("exitCode"));
@@ -149,9 +152,18 @@ class TerminalFileSshMcpServiceTest {
             assertEquals("password_env", res.get("authMethod"));
             assertEquals(true, res.get("strictHostKeyChecking"));
             assertFalse(res.toString().contains(secretValue));
-            assertEquals(secretValue, captured.get().getPassword());
-            assertEquals(knownHosts, captured.get().getKnownHosts());
+            SshConnectionOptions strictOpts = captured.get();
+            assertNotNull(strictOpts);
+            assertEquals(secretValue, strictOpts.getPassword());
+            assertEquals(knownHosts, strictOpts.getKnownHosts());
             assertTrue(String.valueOf(res.get("sshSessionId")).startsWith("ssh-"));
+
+            Map<String, Object> defaulted = strictOk.sshConnect(
+                    "example.com", 2222, "admin", null, "MY_SSH_PW", "default-strict", null);
+            assertEquals(true, defaulted.get("strictHostKeyChecking"));
+            SshConnectionOptions defaultOpts = captured.get();
+            assertNotNull(defaultOpts);
+            assertEquals(knownHosts, defaultOpts.getKnownHosts());
         });
     }
 
@@ -243,8 +255,10 @@ class TerminalFileSshMcpServiceTest {
 
             IllegalStateException ex = assertThrows(IllegalStateException.class,
                     () -> service.sshExec("s1", "boom", 5));
-            assertTrue(ex.getMessage().contains("token=***"));
-            assertFalse(ex.getMessage().contains("secret123"));
+            String errorMsg = ex.getMessage();
+            assertNotNull(errorMsg);
+            assertTrue(errorMsg.contains("token=***"));
+            assertFalse(errorMsg.contains("secret123"));
 
             assertThrows(IllegalArgumentException.class, () -> service.sshExec("s1", "   ", 5));
             assertThrows(IllegalArgumentException.class, () -> service.sshExec("missing", "ls", 5));

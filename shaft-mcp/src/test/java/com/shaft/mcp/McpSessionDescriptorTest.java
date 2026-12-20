@@ -146,8 +146,9 @@ class McpSessionDescriptorTest {
         McpSessionContext rehydrated = McpSessionRegistry.rehydrateSession(sessionId);
         assertNotNull(rehydrated);
         assertEquals(ActiveEngine.WEB, rehydrated.activeEngine());
-        assertNotNull(rehydrated.activeDriverDescriptor());
-        assertEquals("live-drv-1", rehydrated.activeDriverDescriptor().driverSessionId());
+        McpSessionRegistry.ActiveDriverDescriptor rehydratedDesc = rehydrated.activeDriverDescriptor();
+        assertNotNull(rehydratedDesc);
+        assertEquals("live-drv-1", rehydratedDesc.driverSessionId());
 
         // Flipping out of live attach causes closeSession to delete the descriptor automatically.
         rehydrated.setActiveDriverDescriptor(null);
@@ -170,7 +171,9 @@ class McpSessionDescriptorTest {
         assertTrue(McpSessionRegistry.closeSession(sessionId));
         verify(webMock).quit();
         assertFalse(Files.exists(McpSessionRegistry.descriptorPath(sessionId)));
-        assertFalse(Files.exists(McpSessionRegistry.descriptorPath(sessionId).getParent()));
+        Path sessionDir = McpSessionRegistry.descriptorPath(sessionId).getParent();
+        assertNotNull(sessionDir);
+        assertFalse(Files.exists(sessionDir));
     }
 
     @Test
@@ -204,7 +207,7 @@ class McpSessionDescriptorTest {
     @Test
     void engineServiceRehydrateActionAndDeleteLeavesNonEmptyDir(@TempDir Path tempDir) throws IOException {
         McpSessionRegistry.setSessionsBaseDir(tempDir);
-        EngineService engineService = new EngineService(mock(PlaywrightService.class), null);
+        EngineService engineService = new EngineService(mock(PlaywrightService.class), mock(MobileService.class));
 
         Map<String, Object> missing = engineService.manageSessions("rehydrate", "desc-missing", null);
         assertEquals(false, missing.get("rehydrated"));
@@ -212,7 +215,9 @@ class McpSessionDescriptorTest {
         String sessionId = "desc-engine-rehydrate";
         McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
                 sessionId, "UNKNOWN_ENGINE", "LIVE", null, "drv-eng", null, null, null, 400L));
-        Path extraFile = McpSessionRegistry.descriptorPath(sessionId).getParent().resolve("keep.txt");
+        Path sessionDir = McpSessionRegistry.descriptorPath(sessionId).getParent();
+        assertNotNull(sessionDir);
+        Path extraFile = sessionDir.resolve("keep.txt");
         Files.writeString(extraFile, "keep");
 
         Map<String, Object> restored = engineService.manageSessions("rehydrate", sessionId, 120);
@@ -240,8 +245,11 @@ class McpSessionDescriptorTest {
                 "ssh-1", "example.com", 22, "tester", "ssh-1", false, terminal));
         assertEquals(List.of("ssh-1"), ctx.sshSessionIds());
 
+        ctx.setFocusedRegion("10,20,300,200");
+        assertEquals("10,20,300,200", ctx.focusedRegion());
         ctx.close();
         verify(terminal).quit();
         assertTrue(ctx.sshSessionIds().isEmpty());
+        assertNull(ctx.focusedRegion());
     }
 }

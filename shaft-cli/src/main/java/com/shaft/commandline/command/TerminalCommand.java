@@ -12,6 +12,7 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.PrintWriter;
@@ -80,24 +81,48 @@ public final class TerminalCommand implements Callable<Integer> {
         }
         List<String> resolved = new ArrayList<>(keyValues);
         if (isSshConnect) {
-            if (passwordEnvVar != null && passwordEnvVar.isBlank()) {
-                return usageError(err, "--password-env-var must not be blank.");
-            }
-            ObjectNode parsed;
-            try {
-                parsed = ArgumentParser.parse(options.argsJson, resolved);
-            } catch (McpException ex) {
-                return usageError(err, ex.getMessage() == null ? "Invalid arguments." : ex.getMessage());
-            }
-            if (parsed.has("password")) {
-                return usageError(err, "Raw 'password' is not accepted; use --password-env-var <ENV_NAME> or passwordEnvVar=<ENV_NAME>.");
-            }
-            if (passwordEnvVar != null && !parsed.has("passwordEnvVar")) {
-                resolved.add("passwordEnvVar=" + passwordEnvVar.trim());
+            String error = validateAndApplySshConnectEnvVar(resolved);
+            if (error != null) {
+                return usageError(err, error);
             }
         }
         return AliasSupport.invokeAction(ACTIONS, action, "terminal", factory, options, resolved,
                 SSH_ACTIONS.contains(normalized), spec);
+    }
+
+    private @Nullable String validateAndApplySshConnectEnvVar(List<String> resolved) {
+        if (passwordEnvVar != null && passwordEnvVar.isBlank()) {
+            return "--password-env-var must not be blank.";
+        }
+        ObjectNode parsed;
+        try {
+            parsed = ArgumentParser.parse(options.argsJson, resolved);
+        } catch (McpException ex) {
+            return ex.getMessage() == null ? "Invalid arguments." : ex.getMessage();
+        }
+        if (parsed.has("password")) {
+            return "Raw 'password' is not accepted; use --password-env-var <ENV_NAME> or passwordEnvVar=<ENV_NAME>.";
+        }
+        return applyPasswordEnvVar(parsed, resolved);
+    }
+
+    private @Nullable String applyPasswordEnvVar(ObjectNode parsed, List<String> resolved) {
+        if (passwordEnvVar == null) {
+            return null;
+        }
+        String trimmedCli = passwordEnvVar.trim();
+        if (!parsed.has("passwordEnvVar")) {
+            resolved.add("passwordEnvVar=" + trimmedCli);
+            return null;
+        }
+        JsonNode existing = parsed.get("passwordEnvVar");
+        String trimmedArg = existing != null && !existing.isNull() && existing.isValueNode()
+                ? existing.asText("").trim()
+                : "";
+        if (!trimmedCli.equals(trimmedArg)) {
+            return "Conflicting values for --password-env-var and passwordEnvVar.";
+        }
+        return null;
     }
 
     private static int usageError(PrintWriter err, String message) {

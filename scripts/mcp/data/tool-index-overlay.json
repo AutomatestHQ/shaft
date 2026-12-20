@@ -23,6 +23,7 @@
     },
     "api_sse_sample": {
       "mutation": false,
+      "openWorldHint": true,
       "sensitive": true
     },
     "autobot_local_agent_clients": {
@@ -39,6 +40,7 @@
     },
     "autobot_provider_chat": {
       "mutation": false,
+      "openWorldHint": true,
       "sensitive": true
     },
     "autobot_provider_models": {
@@ -331,6 +333,7 @@
     },
     "cloud_app_upload": {
       "mutation": true,
+      "mutability": "MUTATING_EXTERNAL",
       "sensitive": true,
       "cliCommand": "shaft-cli setup cloud-upload",
       "intentKeywords": [
@@ -376,6 +379,7 @@
     },
     "db_query": {
       "mutation": false,
+      "openWorldHint": true,
       "sensitive": true
     },
     "design_analyze": {
@@ -515,7 +519,7 @@
       "cliCommand": "desktop visual",
       "mutation": true,
       "mutability": "MUTATING_LOCAL",
-      "sensitive": false
+      "sensitive": true
     },
     "desktop_visual_click": {
       "mutation": true,

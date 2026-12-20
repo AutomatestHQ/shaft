@@ -91,8 +91,16 @@ def _resolve_mutability(name: str, curated: dict) -> str:
 
 def _resolve_annotations(name: str, mutability: str, curated: dict) -> dict[str, bool]:
     explicit = curated.get("annotations")
+    shorthand_open_world = curated.get("openWorldHint")
+    if shorthand_open_world is not None and not isinstance(shorthand_open_world, bool):
+        raise ToolIndexMergeError(
+            f"invalid openWorldHint {shorthand_open_world!r} for tool {name!r}; expected boolean"
+        )
     if explicit is None:
-        return dict(ANNOTATIONS_BY_MUTABILITY[mutability])
+        resolved = dict(ANNOTATIONS_BY_MUTABILITY[mutability])
+        if shorthand_open_world is not None:
+            resolved["openWorldHint"] = shorthand_open_world
+        return resolved
     required = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
     if (
         not isinstance(explicit, dict)
@@ -101,6 +109,10 @@ def _resolve_annotations(name: str, mutability: str, curated: dict) -> dict[str,
     ):
         raise ToolIndexMergeError(
             f"invalid annotations for tool {name!r}; expected boolean keys {required}"
+        )
+    if shorthand_open_world is not None:
+        raise ToolIndexMergeError(
+            f"tool {name!r} specifies both 'annotations' and shorthand 'openWorldHint'"
         )
     return {key: explicit[key] for key in required}
 

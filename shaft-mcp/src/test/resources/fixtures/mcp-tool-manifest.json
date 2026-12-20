@@ -513,7 +513,7 @@
     {
       "name": "desktop_visual_action",
       "mutation": true,
-      "sensitive": false,
+      "sensitive": true,
       "deprecated": false
     },
     {

@@ -135,23 +135,42 @@ public final class BrowserCommand implements Callable<Integer> {
     }
 
     private @Nullable String validateLiveAttachFlags() {
-        int modeCount = (attachAuto ? 1 : 0) + (cdpUrl != null ? 1 : 0) + (profile != null ? 1 : 0);
-        if (modeCount > 1) {
+        if (attachModeCount() > 1) {
             return "Options --attach-auto, --cdp-url, and --profile are mutually exclusive; specify at most one.";
         }
-        if (cdpUrl != null && cdpUrl.isBlank()) {
+        String blankError = validateNonBlankAttachOptions();
+        if (blankError != null) {
+            return blankError;
+        }
+        return validateAttachTimeout();
+    }
+
+    private int attachModeCount() {
+        return flagValue(attachAuto) + flagValue(cdpUrl != null) + flagValue(profile != null);
+    }
+
+    private static int flagValue(boolean present) {
+        return present ? 1 : 0;
+    }
+
+    private @Nullable String validateNonBlankAttachOptions() {
+        if (isPresentAndBlank(cdpUrl)) {
             return "--cdp-url must not be blank.";
         }
-        if (profile != null && profile.isBlank()) {
+        if (isPresentAndBlank(profile)) {
             return "--profile must not be blank.";
         }
-        if (userDataDir != null && userDataDir.isBlank()) {
-            return "--user-data-dir must not be blank.";
-        }
-        if (attachConsentTimeoutMs != null && attachConsentTimeoutMs <= 0) {
-            return "--attach-consent-timeout-ms must be positive.";
-        }
-        return null;
+        return isPresentAndBlank(userDataDir) ? "--user-data-dir must not be blank." : null;
+    }
+
+    private static boolean isPresentAndBlank(@Nullable String value) {
+        return value != null && value.isBlank();
+    }
+
+    private @Nullable String validateAttachTimeout() {
+        return (attachConsentTimeoutMs != null && attachConsentTimeoutMs <= 0)
+                ? "--attach-consent-timeout-ms must be positive."
+                : null;
     }
 
     private ToolOptions mergeLiveAttachOptions(ToolOptions source) {

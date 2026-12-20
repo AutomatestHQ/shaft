@@ -42,9 +42,14 @@ class ToolsCommandCachedTest {
                 .execute("--cached", "--json");
 
         assertEquals(0, exit);
-        assertTrue(out.toString().contains("\"schemaVersion\" : \"1.0\""),
+        String json = out.toString();
+        assertTrue(json.contains("\"schemaVersion\" : \"1.1\""),
                 "cached --json output should use the canonical tool-index schema");
-        assertTrue(out.toString().contains("\"params\""),
+        assertTrue(json.contains("\"params\""),
                 "cached --json output should include canonical parameter schemas");
+        assertTrue(json.contains("\"mutability\""),
+                "cached --json output should include tool mutability metadata");
+        assertTrue(json.contains("\"annotations\""),
+                "cached --json output should include tool annotations metadata");
     }
 }

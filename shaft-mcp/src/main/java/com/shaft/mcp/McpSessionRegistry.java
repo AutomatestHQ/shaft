@@ -81,7 +81,7 @@ final class McpSessionRegistry {
     }
 
     /** Returns or creates the named session (defaults to {@value #DEFAULT_SESSION_ID}). */
-    static McpSessionContext session(String sessionId) {
+    static McpSessionContext session(@Nullable String sessionId) {
         String resolved = normalizeSessionId(sessionId);
         McpSessionContext context = SESSIONS.computeIfAbsent(
                 resolved,
@@ -105,7 +105,7 @@ final class McpSessionRegistry {
     }
 
     /** Selects the active fallback session for requests that omit sessionId. */
-    static McpSessionContext selectSession(String sessionId) {
+    static McpSessionContext selectSession(@Nullable String sessionId) {
         McpSessionContext ctx = session(sessionId);
         DEFAULT_SELECTED_SESSION_ID.set(ctx.sessionId);
         return ctx;
@@ -115,7 +115,7 @@ final class McpSessionRegistry {
      * Binds either a temporary stateless session (disposed cleanly on {@link SessionScope#close()})
      * or a named stateful session for the lifetime of a try-with-resources block.
      */
-    static SessionScope enterScope(String sessionId, Boolean stateless) {
+    static SessionScope enterScope(@Nullable String sessionId, @Nullable Boolean stateless) {
         String previous = ACTIVE_SESSION_ID.get();
         Properties previousProperties = PropertyCatalog.snapshotThreadLocal();
         PlaywrightSessionFacade.SessionHandle previousPlaywright = PlaywrightSessionFacade.detachSession();
@@ -133,8 +133,9 @@ final class McpSessionRegistry {
         McpSessionContext target = session(resolved);
         ACTIVE_SESSION_ID.set(target.sessionId);
         PropertyCatalog.restoreThreadLocal(target.snapshotProperties());
-        if (target.detachedPlaywrightSession() != null) {
-            PlaywrightSessionFacade.bindSession(target.detachedPlaywrightSession());
+        PlaywrightSessionFacade.SessionHandle detached = target.detachedPlaywrightSession();
+        if (detached != null) {
+            PlaywrightSessionFacade.bindSession(detached);
         }
         return new SessionScope(previous, previousProperties, previousPlaywright, target, false);
     }
@@ -184,7 +185,7 @@ final class McpSessionRegistry {
      * to recover the handle after a daemon restart. For non-{@code LIVE} attach modes, the driver
      * is quit and the persisted descriptor is removed.</p>
      */
-    static boolean closeSession(String sessionId) {
+    static boolean closeSession(@Nullable String sessionId) {
         String normalized = normalizeSessionId(sessionId);
         if (normalized.equals(DEFAULT_SELECTED_SESSION_ID.get())) {
             DEFAULT_SELECTED_SESSION_ID.set(DEFAULT_SESSION_ID);
@@ -195,7 +196,7 @@ final class McpSessionRegistry {
         if (removed == null) {
             return false;
         }
-        boolean liveAttach = removed.isLiveAttach();
+        boolean liveAttach = removed.shouldDetachOnClose();
         removed.close();
         if (!liveAttach && isValidSessionId(normalized)) {
             deleteDriverDescriptor(normalized);
@@ -217,7 +218,7 @@ final class McpSessionRegistry {
         for (Map.Entry<String, McpSessionContext> entry : List.copyOf(SESSIONS.entrySet())) {
             McpSessionContext ctx = entry.getValue();
             if (ctx.isExpired(now) && SESSIONS.remove(entry.getKey(), ctx)) {
-                boolean liveAttach = ctx.isLiveAttach();
+                boolean liveAttach = ctx.shouldDetachOnClose();
                 ctx.close();
                 if (!liveAttach && isValidSessionId(ctx.sessionId)) {
                     deleteDriverDescriptor(ctx.sessionId);
@@ -229,7 +230,8 @@ final class McpSessionRegistry {
     }
 
     static Path sessionsBaseDir() {
-        return SESSIONS_BASE_DIR.get();
+        Path dir = SESSIONS_BASE_DIR.get();
+        return dir == null ? DEFAULT_SESSIONS_DIR : dir;
     }
 
     static void setSessionsBaseDir(@Nullable Path baseDir) {
@@ -287,6 +289,11 @@ final class McpSessionRegistry {
         }
         Path tempFile = null;
         try {
+            Path baseDir = sessionsBaseDir().toAbsolutePath().normalize();
+            if (!Files.exists(baseDir)) {
+                Files.createDirectories(baseDir);
+                setPosixPermissionsQuietly(baseDir, DIR_PERMISSIONS_0700);
+            }
             Files.createDirectories(sessionDir);
             setPosixPermissionsQuietly(sessionDir, DIR_PERMISSIONS_0700);
             tempFile = Files.createTempFile(sessionDir, "active-drivers-", ".tmp");
@@ -391,7 +398,7 @@ final class McpSessionRegistry {
         }
     }
 
-    private static String normalizeSessionId(String sessionId) {
+    private static String normalizeSessionId(@Nullable String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
             return DEFAULT_SESSION_ID;
         }
@@ -400,16 +407,16 @@ final class McpSessionRegistry {
 
     /** Closes any temporary stateless session and restores the caller thread's prior bindings. */
     static final class SessionScope implements AutoCloseable {
-        private final String previousSessionId;
+        private final @Nullable String previousSessionId;
         private final Properties previousProperties;
-        private final PlaywrightSessionFacade.SessionHandle previousPlaywright;
+        private final PlaywrightSessionFacade.@Nullable SessionHandle previousPlaywright;
         private final McpSessionContext context;
         private final boolean disposeOnClose;
 
         private SessionScope(
-                String previousSessionId,
+                @Nullable String previousSessionId,
                 Properties previousProperties,
-                PlaywrightSessionFacade.SessionHandle previousPlaywright,
+                PlaywrightSessionFacade.@Nullable SessionHandle previousPlaywright,
                 McpSessionContext context,
                 boolean disposeOnClose) {
             this.previousSessionId = previousSessionId;
@@ -447,8 +454,9 @@ final class McpSessionRegistry {
     }
 
     /**
-     * Immutable persisted metadata for an active or live-attached driver session.
-     * Never stores passwords, tokens, or raw cookies.
+     * Immutable owner-only ({@code 0600}) persisted attach metadata for an active or live-attached
+     * driver session. Stores attach handles and endpoints, never passwords, tokens, or raw cookies;
+     * callers must redact any URI {@code userInfo} or query parameters before logging.
      */
     record ActiveDriverDescriptor(
             String sessionId,

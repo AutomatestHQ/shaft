@@ -13,6 +13,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,11 +53,18 @@ class DesktopVisualOcrMcpServiceTest {
         assertEquals(4242, result.get("pid"));
         assertEquals(false, result.get("focused"));
         assertNull(result.get("windowRegion"));
-        assertTrue((Double) result.get("scaleFactor") > 0.0);
-        assertEquals("Calculator", McpSessionRegistry.existingSession("desk-focus-1").activeDesktopWindow());
+        Double scaleFactor = (Double) result.get("scaleFactor");
+        assertNotNull(scaleFactor);
+        assertTrue(scaleFactor > 0.0);
+        McpSessionContext deskSession = McpSessionRegistry.existingSession("desk-focus-1");
+        assertNotNull(deskSession);
+        assertEquals("Calculator", deskSession.activeDesktopWindow());
 
         Map<String, Object> pidOnly = service.focusWindow(null, null, 777, "desk-focus-1");
-        assertEquals("pid:777", pidOnly.get("target"));
+        assertEquals(false, pidOnly.get("focused"));
+        assertEquals("", pidOnly.get("target"));
+        assertEquals(777, pidOnly.get("pid"));
+        assertTrue(String.valueOf(pidOnly.get("diagnostic")).contains("Direct PID-only focus is not supported"));
         McpSessionRegistry.closeSession("desk-focus-1");
     }
 

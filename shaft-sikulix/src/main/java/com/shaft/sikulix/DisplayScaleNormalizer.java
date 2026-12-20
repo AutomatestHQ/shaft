@@ -224,6 +224,12 @@ public final class DisplayScaleNormalizer {
      * Detects connected monitors via AWT {@link GraphicsEnvironment}.
      * Returns an empty list in headless environments without throwing {@link HeadlessException}.
      *
+     * <p><b>Mixed-DPI multi-monitor caveat:</b> Physical origins are derived from each monitor's
+     * own {@code originLogical * scale} independently rather than by accumulating neighbor monitor
+     * dimensions across the virtual desktop. On mixed-DPI multi-monitor setups, verify or construct
+     * {@link MonitorScale} with the exact platform framebuffer origin when cross-monitor accuracy
+     * is required.</p>
+     *
      * @return immutable list of detected monitors, or an empty list when headless
      */
     public static List<MonitorScale> detectMonitors() {

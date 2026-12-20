@@ -224,30 +224,48 @@ public final class BrowserLiveAttachResolver {
         if (containsControlOrWhitespace(endpoint)) {
             throw new IllegalArgumentException("CDP endpoint must not contain whitespace or control characters");
         }
-        URI uri;
-        try {
-            uri = new URI(endpoint);
-        } catch (URISyntaxException e) {
-            throw new IllegalArgumentException("Malformed CDP endpoint URI", e);
-        }
-        String scheme = uri.getScheme();
-        if (scheme == null || !ALLOWED_CDP_SCHEMES.contains(scheme.toLowerCase(Locale.ROOT))) {
-            throw new IllegalArgumentException("CDP endpoint scheme must be one of ws, wss, http, https");
-        }
-        String host = uri.getHost();
-        if (host == null || host.isBlank()) {
-            throw new IllegalArgumentException("CDP endpoint must include a non-empty host");
-        }
-        int port = uri.getPort();
-        if (port != -1 && (port < MIN_PORT || port > MAX_PORT)) {
-            throw new IllegalArgumentException("CDP endpoint port out of range: " + port);
-        }
+        URI uri = parseCdpUri(endpoint);
+        String scheme = requireAllowedCdpScheme(uri.getScheme());
+        String host = requireCdpHost(uri.getHost());
+        validateCdpPort(uri.getPort());
         if (!allowNonLoopback && !isLoopbackHost(host)) {
             throw new IllegalArgumentException(
                     "Non-loopback CDP endpoint is not allowed unless explicitly enabled: "
-                            + scheme.toLowerCase(Locale.ROOT) + "://" + host);
+                            + scheme + "://" + host);
         }
         return uri;
+    }
+
+    private static URI parseCdpUri(String endpoint) {
+        try {
+            return new URI(endpoint);
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException("Malformed CDP endpoint URI", e);
+        }
+    }
+
+    private static String requireAllowedCdpScheme(String scheme) {
+        if (scheme == null) {
+            throw new IllegalArgumentException("CDP endpoint scheme must be one of ws, wss, http, https");
+        }
+        String normalized = scheme.toLowerCase(Locale.ROOT);
+        if (!ALLOWED_CDP_SCHEMES.contains(normalized)) {
+            throw new IllegalArgumentException("CDP endpoint scheme must be one of ws, wss, http, https");
+        }
+        return normalized;
+    }
+
+    private static String requireCdpHost(String host) {
+        if (host == null || host.isBlank()) {
+            throw new IllegalArgumentException("CDP endpoint must include a non-empty host");
+        }
+        return host;
+    }
+
+    private static void validateCdpPort(int port) {
+        if (port != -1 && (port < MIN_PORT || port > MAX_PORT)) {
+            throw new IllegalArgumentException("CDP endpoint port out of range: " + port);
+        }
     }
 
     /**
@@ -416,10 +434,7 @@ public final class BrowserLiveAttachResolver {
         if (host == null || host.isBlank()) {
             return false;
         }
-        String normalized = host.toLowerCase(Locale.ROOT);
-        if (normalized.startsWith("[") && normalized.endsWith("]")) {
-            normalized = normalized.substring(1, normalized.length() - 1);
-        }
+        String normalized = stripIpv6Brackets(host.toLowerCase(Locale.ROOT));
         if ("localhost".equals(normalized)) {
             return true;
         }
@@ -427,22 +442,38 @@ public final class BrowserLiveAttachResolver {
         if (ipv4Matcher.matches()) {
             return isLoopbackIpv4(ipv4Matcher);
         }
-        if (normalized.indexOf(':') >= 0 && IPV6_LITERAL_PATTERN.matcher(normalized).matches()) {
-            int lastColon = normalized.lastIndexOf(':');
-            String tail = normalized.substring(lastColon + 1);
-            if (tail.indexOf('.') >= 0) {
-                Matcher mappedIpv4 = IPV4_PATTERN.matcher(tail);
-                if (!mappedIpv4.matches() || !isLoopbackIpv4(mappedIpv4)) {
-                    return false;
-                }
-            }
-            try {
-                return InetAddress.getByName(normalized).isLoopbackAddress();
-            } catch (UnknownHostException e) {
-                return false;
-            }
+        return isLoopbackIpv6(normalized);
+    }
+
+    private static String stripIpv6Brackets(String host) {
+        if (host.startsWith("[") && host.endsWith("]")) {
+            return host.substring(1, host.length() - 1);
         }
-        return false;
+        return host;
+    }
+
+    private static boolean isLoopbackIpv6(String normalized) {
+        if (normalized.indexOf(':') < 0 || !IPV6_LITERAL_PATTERN.matcher(normalized).matches()) {
+            return false;
+        }
+        if (!hasValidMappedIpv4Tail(normalized)) {
+            return false;
+        }
+        try {
+            return InetAddress.getByName(normalized).isLoopbackAddress();
+        } catch (UnknownHostException e) {
+            return false;
+        }
+    }
+
+    private static boolean hasValidMappedIpv4Tail(String normalized) {
+        int lastColon = normalized.lastIndexOf(':');
+        String tail = normalized.substring(lastColon + 1);
+        if (tail.indexOf('.') < 0) {
+            return true;
+        }
+        Matcher mappedIpv4 = IPV4_PATTERN.matcher(tail);
+        return mappedIpv4.matches() && isLoopbackIpv4(mappedIpv4);
     }
 
     private static boolean isLoopbackIpv4(Matcher matcher) {

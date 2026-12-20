@@ -199,11 +199,23 @@ public class EngineService {
         }
         ResolvedLiveAttach liveAttach = resolveAndPersistLiveAttach(session, resolvedEngine, liveAttachOptions);
         if (liveAttach != null && liveAttach.mode().isLive()) {
-            McpEngineSessionState.setActiveEngine(resolvedEngine);
-            logger.info("Live browser attach descriptor persisted (engine: {}, mode: {}, sessionId: {})",
+            McpEngineSessionState.setActiveEngine(ActiveEngine.NONE);
+            logger.info("Live browser attach descriptor staged for live CDP attach; no local browser launched "
+                    + "(engine: {}, mode: {}, sessionId: {})",
                     resolvedEngine.name(), liveAttach.mode().name(), session.sessionId);
             return;
         }
+        runWithPersistentProfile(liveAttach, () -> launchByEngine(
+                session, resolvedEngine, targetBrowser, resolvedHeadless, recordVideo, demoOverlay));
+    }
+
+    private void launchByEngine(
+            McpSessionContext session,
+            ActiveEngine resolvedEngine,
+            @Nullable BrowserType targetBrowser,
+            boolean resolvedHeadless,
+            @Nullable Boolean recordVideo,
+            @Nullable Boolean demoOverlay) {
         if (resolvedEngine == ActiveEngine.PLAYWRIGHT) {
             playwrightService.initialize(targetBrowser == null ? null : targetBrowser.name(), resolvedHeadless);
             if (Boolean.TRUE.equals(demoOverlay) || session.demoOverlay()) {
@@ -219,6 +231,25 @@ public class EngineService {
             return;
         }
         launchWebSession(session, targetBrowser, resolvedHeadless, recordVideo);
+    }
+
+    private static void runWithPersistentProfile(@Nullable ResolvedLiveAttach liveAttach, Runnable launchAction) {
+        Path profileDir = liveAttach == null ? null : liveAttach.persistentProfileDir();
+        if (profileDir == null) {
+            launchAction.run();
+            return;
+        }
+        String previous = System.getProperty("shaft.browser.userDataDir");
+        System.setProperty("shaft.browser.userDataDir", profileDir.toString());
+        try {
+            launchAction.run();
+        } finally {
+            if (previous == null) {
+                System.clearProperty("shaft.browser.userDataDir");
+            } else {
+                System.setProperty("shaft.browser.userDataDir", previous);
+            }
+        }
     }
 
     private record ResolvedLiveAttach(
@@ -285,8 +316,12 @@ public class EngineService {
 
     private static ResolvedLiveAttach persistCdpEndpoint(
             McpSessionContext session, ActiveEngine resolvedEngine, McpLiveAttachOptions live, int timeoutMs) {
+        String cdpEndpoint = live.cdpEndpoint();
+        if (cdpEndpoint == null || cdpEndpoint.isBlank()) {
+            throw new IllegalArgumentException("cdpEndpoint is required for LIVE_CDP_ENDPOINT.");
+        }
         URI endpoint = BrowserLiveAttachFacade.validateCdpEndpoint(
-                live.cdpEndpoint(), Boolean.TRUE.equals(live.allowNonLoopbackCdp()));
+                cdpEndpoint, Boolean.TRUE.equals(live.allowNonLoopbackCdp()));
         String wsUrl = endpoint.toString();
         McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
                 session.sessionId, resolvedEngine.name(), McpSessionRegistry.ATTACH_MODE_LIVE,
@@ -297,7 +332,11 @@ public class EngineService {
     private static ResolvedLiveAttach persistProfile(
             McpSessionContext session, ActiveEngine resolvedEngine, McpLiveAttachOptions live, int timeoutMs)
             throws IOException {
-        Path profileDir = BrowserLiveAttachFacade.resolvePersistentProfileDir(live.profileName());
+        String profileName = live.profileName();
+        if (profileName == null || profileName.isBlank()) {
+            throw new IllegalArgumentException("profileName is required for PERSISTENT_PROFILE.");
+        }
+        Path profileDir = BrowserLiveAttachFacade.resolvePersistentProfileDir(profileName);
         McpSessionRegistry.persistDriverDescriptor(new McpSessionRegistry.ActiveDriverDescriptor(
                 session.sessionId, resolvedEngine.name(), BrowserLiveAttachFacade.AttachMode.PERSISTENT_PROFILE.name(),
                 null, null, null, null, null, System.currentTimeMillis()));
@@ -520,7 +559,7 @@ public class EngineService {
     }
 
     private static void restoreOptionalWebStorageAndUrl(
-            SHAFT.GUI.WebDriver restartedWd, String storageStatePath, String preservedUrl) throws IOException {
+            SHAFT.GUI.@Nullable WebDriver restartedWd, String storageStatePath, String preservedUrl) throws IOException {
         if (restartedWd == null) {
             return;
         }
@@ -541,8 +580,8 @@ public class EngineService {
     @Tool(name = "driver_session_manage", description = "lists, creates, inspects, closes, prunes, or rehydrates concurrent named MCP automation sessions")
     public java.util.Map<String, Object> manageSessions(
             String action,
-            @ToolParam(required = false, description = "target session ID") String sessionId,
-            @ToolParam(required = false, description = "idle TTL in seconds for newly created/updated session") Integer idleTtlSeconds) {
+            @ToolParam(required = false, description = "target session ID") @Nullable String sessionId,
+            @ToolParam(required = false, description = "idle TTL in seconds for newly created/updated session") @Nullable Integer idleTtlSeconds) {
         String normalizedAction = action == null ? "list" : action.trim().toLowerCase(java.util.Locale.ROOT);
         return switch (normalizedAction) {
             case "list", "status" -> java.util.Map.of(
@@ -550,36 +589,44 @@ public class EngineService {
                     "sessions", McpSessionRegistry.listSessions());
             case "create" -> summarizeManagedSession(McpSessionRegistry.session(sessionId), idleTtlSeconds, false);
             case "select", "use" -> summarizeManagedSession(McpSessionRegistry.selectSession(sessionId), idleTtlSeconds, true);
-            case "close", "stop" -> java.util.Map.of(
-                    "sessionId", sessionId == null ? McpSessionRegistry.DEFAULT_SESSION_ID : sessionId,
-                    "closed", McpSessionRegistry.closeSession(sessionId));
+            case "close", "stop" -> closeManagedSession(sessionId);
             case "prune" -> java.util.Map.of(
                     "prunedCount", McpSessionRegistry.pruneExpired(),
                     "sessions", McpSessionRegistry.listSessions());
-            case "rehydrate" -> {
-                String targetId = (sessionId == null || sessionId.isBlank())
-                        ? McpSessionRegistry.DEFAULT_SESSION_ID
-                        : sessionId.trim();
-                McpSessionContext rehydrated = McpSessionRegistry.rehydrateSession(targetId);
-                if (rehydrated == null) {
-                    yield java.util.Map.of("sessionId", targetId, "rehydrated", false);
-                }
-                java.util.Map<String, Object> summary = summarizeManagedSession(rehydrated, idleTtlSeconds, false);
-                summary.put("rehydrated", true);
-                McpSessionRegistry.ActiveDriverDescriptor descriptor = rehydrated.activeDriverDescriptor();
-                if (descriptor != null) {
-                    summary.put("attachMode", descriptor.attachMode());
-                }
-                yield summary;
-            }
+            case "rehydrate" -> rehydrateManagedSession(sessionId, idleTtlSeconds);
             default -> throw new IllegalArgumentException(
                     "Unsupported driver_session_manage action: " + action
                             + ". Use list, create, select, close, prune, or rehydrate.");
         };
     }
 
+    private static java.util.Map<String, Object> closeManagedSession(@Nullable String sessionId) {
+        String targetId = sessionId == null ? McpSessionRegistry.DEFAULT_SESSION_ID : sessionId;
+        return java.util.Map.of(
+                "sessionId", targetId,
+                "closed", McpSessionRegistry.closeSession(sessionId));
+    }
+
+    private static java.util.Map<String, Object> rehydrateManagedSession(
+            @Nullable String sessionId, @Nullable Integer idleTtlSeconds) {
+        String targetId = (sessionId == null || sessionId.isBlank())
+                ? McpSessionRegistry.DEFAULT_SESSION_ID
+                : sessionId.trim();
+        McpSessionContext rehydrated = McpSessionRegistry.rehydrateSession(targetId);
+        if (rehydrated == null) {
+            return java.util.Map.of("sessionId", targetId, "rehydrated", false);
+        }
+        java.util.Map<String, Object> summary = summarizeManagedSession(rehydrated, idleTtlSeconds, false);
+        summary.put("rehydrated", true);
+        McpSessionRegistry.ActiveDriverDescriptor descriptor = rehydrated.activeDriverDescriptor();
+        if (descriptor != null) {
+            summary.put("attachMode", descriptor.attachMode());
+        }
+        return summary;
+    }
+
     private static java.util.Map<String, Object> summarizeManagedSession(
-            McpSessionContext ctx, Integer idleTtlSeconds, boolean selected) {
+            McpSessionContext ctx, @Nullable Integer idleTtlSeconds, boolean selected) {
         if (idleTtlSeconds != null && idleTtlSeconds > 0) {
             ctx.setIdleTtl(java.time.Duration.ofSeconds(idleTtlSeconds));
         }
