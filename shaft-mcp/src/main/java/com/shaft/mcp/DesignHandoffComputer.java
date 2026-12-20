@@ -115,7 +115,7 @@ final class DesignHandoffComputer {
         }
         List<String> tags = new ArrayList<>();
         for (String raw : feature.lines().toList()) {
-            for (String token : raw.strip().split(" ")) {
+            for (String token : raw.strip().split(" ", -1)) {
                 if (token.regionMatches(true, 0, "@AC-", 0, 4)) {
                     String id = token.substring(1).toUpperCase(Locale.ROOT);
                     if (!tags.contains(id)) {

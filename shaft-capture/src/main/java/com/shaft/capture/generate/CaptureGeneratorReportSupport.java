@@ -573,7 +573,7 @@ final class CaptureGeneratorReportSupport {
         if (space < 0) {
             return Optional.empty();
         }
-        String[] header = warning.substring("review/".length(), space).split("/");
+        String[] header = warning.substring("review/".length(), space).split("/", 0);
         String category = header.length > 0 ? header[0] : "";
         String severity = header.length > 1 ? header[1] : "WARNING";
         String body = warning.substring(space + 1);
@@ -827,7 +827,7 @@ final class CaptureGeneratorReportSupport {
     private static HealingFingerprintSeed fingerprintSeed(ElementSnapshot target) {
         Map<String, String> attributes = target.normalizedAttributes();
         Map<String, String> testIds = new LinkedHashMap<>();
-        for (String attribute : SHAFT.Properties.healing.testIdAttributes().split(",")) {
+        for (String attribute : SHAFT.Properties.healing.testIdAttributes().split(",", -1)) {
             String key = attribute.trim();
             String value = attributes.getOrDefault(key, "");
             if (!key.isEmpty() && !value.isBlank()) {

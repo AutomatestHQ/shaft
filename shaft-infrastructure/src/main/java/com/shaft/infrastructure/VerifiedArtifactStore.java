@@ -29,6 +29,31 @@ public final class VerifiedArtifactStore {
         this.downloads = downloads.toAbsolutePath().normalize();
     }
 
+    static Path ensureParent(Path path) throws IOException {
+        Path parent = path.getParent();
+        if (parent == null) {
+            throw new IOException("Path has no parent directory: " + path);
+        }
+        Files.createDirectories(parent);
+        return parent;
+    }
+
+    static Path requireParent(Path path) throws IOException {
+        Path parent = path.getParent();
+        if (parent == null) {
+            throw new IOException("Path has no parent directory: " + path);
+        }
+        return parent;
+    }
+
+    static String requireFileName(Path path) throws IOException {
+        Path name = path.getFileName();
+        if (name == null) {
+            throw new IOException("Path has no file name: " + path);
+        }
+        return name.toString();
+    }
+
     /**
      * Fetches the action's artifact and verifies its checksum.
      *

@@ -1,5 +1,6 @@
 package com.shaft.tools.internal.support;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -8,7 +9,7 @@ public class PerformanceReportHTMLHelper {
 
     // Method to generate the final HTML report with responsive layout and pagination
     public static String buildHtml(String startTime, String endTime, String executionTime, String performanceTableRows) {
-        String reportCreationTime = REPORT_CREATION_FORMATTER.format(ZonedDateTime.now());
+        String reportCreationTime = REPORT_CREATION_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault()));
         return """
                 <!DOCTYPE html>
                 <html lang="en">

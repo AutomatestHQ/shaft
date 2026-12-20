@@ -145,7 +145,7 @@ public final class EvidenceCollector {
             Map<String, EvidenceItem> items,
             CollectionState state) {
         String sourceReference = portableReference(file, roots);
-        String lowerName = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        String lowerName = fileName(file).toLowerCase(Locale.ROOT);
         String extension = extension(lowerName);
 
         if (isDiagnosticsJson(lowerName)) {
@@ -368,7 +368,7 @@ public final class EvidenceCollector {
                     .writeValueAsBytes(sanitized);
             retained = limit(retained, request.maxItemBytes());
             Map<String, String> attributes = accessibilityAttributes(
-                    file.getFileName().toString(), sanitized);
+                    fileName(file), sanitized);
             addTextItem(sourceReference, EvidenceCategory.ACCESSIBILITY_AUDIT, "application/json",
                     retained, sourceTruncated || retained.length >= request.maxItemBytes(),
                     attributes, "accessibility-audit-json", items, state, request.maxBundleBytes());
@@ -505,7 +505,11 @@ public final class EvidenceCollector {
         if (source.isBlank()) {
             return null;
         }
-        Path candidate = resultFile.getParent().resolve(source);
+        Path resultParent = resultFile.getParent();
+        if (resultParent == null) {
+            return null;
+        }
+        Path candidate = resultParent.resolve(source);
         if (!Files.exists(candidate)) {
             return null;
         }
@@ -515,7 +519,7 @@ public final class EvidenceCollector {
         }
         String name = attachment.path("name").asText("").toLowerCase(Locale.ROOT);
         String type = attachment.path("type").asText("").toLowerCase(Locale.ROOT);
-        String extension = extension(artifact.getFileName().toString().toLowerCase(Locale.ROOT));
+        String extension = extension(fileName(artifact).toLowerCase(Locale.ROOT));
         String reference = portableReference(artifact, roots);
         String diagnosticName = name + " " + source.toLowerCase(Locale.ROOT);
         boolean isScreenshot = type.startsWith("image/") || SCREENSHOT_EXTENSIONS.contains(extension);
@@ -603,14 +607,14 @@ public final class EvidenceCollector {
         }
         String digest = DoctorHashing.sha256(retained);
         String id = evidenceId(EvidenceCategory.SCREENSHOT, screenshot.reference(), digest);
-        String extension = extension(screenshot.artifact().getFileName().toString().toLowerCase(Locale.ROOT));
+        String extension = extension(fileName(screenshot.artifact()).toLowerCase(Locale.ROOT));
         String relativePath = "artifacts/" + id + extension;
         Path destination = request.outputDirectory().resolve(relativePath).normalize();
         if (!destination.startsWith(request.outputDirectory())) {
             throw new IllegalArgumentException("Doctor artifact destination escaped the output directory.");
         }
         try {
-            Files.createDirectories(destination.getParent());
+            ensureParent(destination);
             Files.write(destination, retained);
         } catch (IOException exception) {
             throw new IllegalStateException("Doctor binary evidence could not be retained.", exception);
@@ -770,14 +774,14 @@ public final class EvidenceCollector {
         }
         String digest = DoctorHashing.sha256(retained);
         String id = evidenceId(category, sourceReference, digest);
-        String extension = extension(file.getFileName().toString().toLowerCase(Locale.ROOT));
+        String extension = extension(fileName(file).toLowerCase(Locale.ROOT));
         String relativePath = "artifacts/" + id + extension;
         Path destination = request.outputDirectory().resolve(relativePath).normalize();
         if (!destination.startsWith(request.outputDirectory())) {
             throw new IllegalArgumentException("Doctor artifact destination escaped the output directory.");
         }
         try {
-            Files.createDirectories(destination.getParent());
+            ensureParent(destination);
             Files.write(destination, retained);
         } catch (IOException exception) {
             throw new IllegalStateException("Doctor binary evidence could not be retained.", exception);
@@ -925,7 +929,11 @@ public final class EvidenceCollector {
         if (item.relativePath().isBlank() || item.content() != null) {
             return;
         }
-        Path source = allowedRealPath(bundleFile.getParent().resolve(item.relativePath()), roots);
+        Path bundleParent = bundleFile.getParent();
+        if (bundleParent == null) {
+            throw new IllegalArgumentException("Imported Doctor bundle has no parent directory.");
+        }
+        Path source = allowedRealPath(bundleParent.resolve(item.relativePath()), roots);
         byte[] bytes = readBounded(source, request.maxItemBytes());
         if (!DoctorHashing.sha256(bytes).equals(item.sha256())) {
             throw new IllegalArgumentException("Imported Doctor artifact checksum does not match its bundle.");
@@ -935,7 +943,7 @@ public final class EvidenceCollector {
             throw new IllegalArgumentException("Imported Doctor artifact escaped the output directory.");
         }
         try {
-            Files.createDirectories(destination.getParent());
+            ensureParent(destination);
             Files.write(destination, bytes);
         } catch (IOException exception) {
             throw new IllegalStateException("Imported Doctor artifact could not be retained.", exception);
@@ -970,12 +978,24 @@ public final class EvidenceCollector {
             if (file.startsWith(root)) {
                 String relative = root.relativize(file).toString().replace('\\', '/');
                 if (relative.isBlank()) {
-                    relative = file.getFileName().toString();
+                    relative = fileName(file);
                 }
                 return "root-" + (index + 1) + "/" + relative;
             }
         }
         throw new IllegalArgumentException("Doctor input is outside the explicit allowed roots.");
+    }
+
+    private static String fileName(Path path) {
+        Path name = path.getFileName();
+        return name == null ? path.toString() : name.toString();
+    }
+
+    private static void ensureParent(Path path) throws IOException {
+        Path parent = path.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
     }
 
     private static byte[] readBounded(Path file, long maximum) {

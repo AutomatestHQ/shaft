@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -204,7 +205,7 @@ public class LightHouseGenerateReport {
             URL url = URI.create(CurrentUrl).toURL();
             Pagename = url.getPath();
             Pagename = Pagename.replace("/", "-");
-            return FILENAME_FORMATTER.format(ZonedDateTime.now()) + "-" + Pagename;
+            return FILENAME_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault())) + "-" + Pagename;
         } catch (MalformedURLException e) {
             ReportManagerHelper.log(e);
 //            return  (new SimpleDateFormat("dd-MM-yyyy_HH-mm-ss-SSSS-aaa")).format(System.currentTimeMillis())+ "-" + Pagename;

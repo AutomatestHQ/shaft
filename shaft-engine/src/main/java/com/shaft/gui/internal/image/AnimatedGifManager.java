@@ -15,6 +15,7 @@ import java.awt.image.RenderedImage;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Iterator;
@@ -194,7 +195,7 @@ public class AnimatedGifManager {
     private static void startAnimatedGif(byte[] screenshot, boolean alreadyWatermarked) {
         if (Properties.visuals.createAnimatedGif() && screenshot != null) {
             String gifPath = Paths.get(Properties.paths.video(),
-                    GIF_FILENAME_FORMATTER.format(ZonedDateTime.now()),
+                    GIF_FILENAME_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault())),
                     System.currentTimeMillis() + ".gif").toString();
             GifSession session = new GifSession(gifPath, Properties.visuals.animatedGifFrameDelay());
             gifSession.set(session);

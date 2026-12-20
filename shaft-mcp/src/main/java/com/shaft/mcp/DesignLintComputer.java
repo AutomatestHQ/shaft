@@ -71,7 +71,7 @@ final class DesignLintComputer {
         if (waivedRaw == null || waivedRaw.isBlank()) {
             return ids;
         }
-        for (String part : waivedRaw.split(",")) {
+        for (String part : waivedRaw.split(",", -1)) {
             int split = part.indexOf(':');
             if (split <= 0) {
                 continue;
@@ -92,7 +92,7 @@ final class DesignLintComputer {
         List<ScenarioBlock> scenarios = new ArrayList<>();
         String name = null;
         List<String> steps = new ArrayList<>();
-        for (String raw : feature.split("\\R")) {
+        for (String raw : feature.split("\\R", -1)) {
             String line = raw.strip();
             Matcher scenario = SCENARIO.matcher(line);
             if (scenario.matches()) {

@@ -56,8 +56,8 @@ final class DefaultAgentToolsToolchainOperations implements AgentToolsToolchainO
             throw new IOException("Agent client catalog does not match the approved plan.");
         }
         Path destination = catalogFile();
-        Files.createDirectories(destination.getParent());
-        Path temporary = Files.createTempFile(destination.getParent(), "agent-clients", ".tmp");
+        Path parent = VerifiedArtifactStore.ensureParent(destination);
+        Path temporary = Files.createTempFile(parent, "agent-clients", ".tmp");
         try {
             Files.writeString(temporary, AgentToolsSetupPlanner.CLIENTS_JSON);
             VerifiedArtifactStore.move(temporary, destination);

@@ -786,7 +786,10 @@ public final class RetroStore {
         try (Stream<Path> stream = Files.list(dir)) {
             List<Path> files = stream
                     .filter(Files::isRegularFile)
-                    .filter(p -> p.getFileName().toString().endsWith(".json"))
+                    .filter(p -> {
+                        Path fileName = p.getFileName();
+                        return fileName != null && fileName.toString().endsWith(".json");
+                    })
                     .sorted()
                     .toList();
             for (Path file : files) {

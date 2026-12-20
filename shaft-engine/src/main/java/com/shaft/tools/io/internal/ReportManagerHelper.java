@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -352,7 +353,7 @@ public class ReportManagerHelper {
             return;
         }
         String line = "[" + logLevel.name() + "] "
-                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"))
+                + LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"))
                 + " [" + Thread.currentThread().getName() + "] "
                 + ReportManager.class.getName()
                 + " - " + normalizeLogText(logText)
@@ -911,7 +912,7 @@ public class ReportManagerHelper {
 
     public static void createLogEntry(String logText, Level loglevel) {
         if (com.shaft.properties.internal.Properties.reporting != null && !com.shaft.properties.internal.Properties.reporting.disableLogging()) {
-            String timestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now());
+            String timestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault()));
             String normalizedLogText = normalizeLogText(logText);
             String log = REPORT_MANAGER_PREFIX + normalizedLogText + " @" + timestamp;
             ReportContext.append(log);
@@ -930,7 +931,7 @@ public class ReportManagerHelper {
 
     private static void createLogEntry(String logText, boolean addToConsoleLog) {
         if (!com.shaft.properties.internal.Properties.reporting.disableLogging()) {
-            String timestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now());
+            String timestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault()));
             String normalizedLogText = normalizeLogText(logText);
             String log = REPORT_MANAGER_PREFIX + normalizedLogText + " @" + timestamp;
             ReportContext.append(log);
@@ -951,7 +952,7 @@ public class ReportManagerHelper {
         StringBuilder augmentedText = new StringBuilder();
 
         augmentedText.append(LINE_SEPARATOR);
-        for (String line : log.split("\n")) {
+        for (String line : log.split("\n", 0)) {
             String trimmed = line.trim();
             var spaces = Math.round((float) (SEPARATOR_WIDTH - trimmed.length()) / 2);
             if (spaces > 0) {
@@ -1204,7 +1205,7 @@ public class ReportManagerHelper {
                 && !attachmentType.toLowerCase(Locale.ROOT).contains("screenshot")
                 && !attachmentType.toLowerCase(Locale.ROOT).contains("recording") && !attachmentType.toLowerCase(Locale.ROOT).contains("gif")
                 && !attachmentType.toLowerCase(Locale.ROOT).contains("engine logs")) {
-            String timestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now());
+            String timestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault()));
 
             byte[] contentBytes = attachmentContent.toByteArray();
             int echoedLength = Math.min(contentBytes.length, MAX_ATTACHMENT_DEBUG_ECHO_BYTES);
@@ -1380,7 +1381,7 @@ public class ReportManagerHelper {
         String logText;
         logText = formatStackTraceToLogEntry(throwable);
         if (throwable.getMessage() != null) {
-            log("Exception occurred with message: " + throwable.getMessage().split("\n")[0].trim() + ".",
+            log("Exception occurred with message: " + throwable.getMessage().split("\n", 2)[0].trim() + ".",
                     Collections.singletonList(Arrays.asList("Exception Stack Trace", throwable.getClass().getName(), logText)),
                     CheckpointStatus.FAIL);
         } else {

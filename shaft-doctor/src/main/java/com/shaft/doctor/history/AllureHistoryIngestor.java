@@ -261,8 +261,11 @@ public final class AllureHistoryIngestor {
         Map<String, String> names = new HashMap<>();
         try (Stream<Path> walk = Files.list(allureResultsRoot)) {
             List<Path> resultFiles = walk
-                    .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT)
-                            .endsWith("-result.json"))
+                    .filter(path -> {
+                        Path fileName = path.getFileName();
+                        return fileName != null && fileName.toString().toLowerCase(Locale.ROOT)
+                                .endsWith("-result.json");
+                    })
                     .sorted()
                     .toList();
             for (Path resultFile : resultFiles) {

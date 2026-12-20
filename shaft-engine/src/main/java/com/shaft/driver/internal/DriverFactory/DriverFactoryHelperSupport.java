@@ -321,7 +321,8 @@ final class DriverFactoryHelperSupport {
     static boolean isAppiumDriverType(DriverType driverType) {
         return switch (driverType) {
             case APPIUM_BROWSER, APPIUM_CHROME, APPIUM_CHROMIUM, APPIUM_FLUTTER,
-                 APPIUM_MOBILE_NATIVE, APPIUM_SAMSUNG_BROWSER, APPIUM_WINDOWS -> true;
+                 APPIUM_MOBILE_NATIVE, APPIUM_SAMSUNG_BROWSER, APPIUM_WINDOWS,
+                 APPIUM_WINCORE, APPIUM_MAC2, APPIUM_LINUX -> true;
             default -> false;
         };
     }

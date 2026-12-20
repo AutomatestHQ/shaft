@@ -28,7 +28,7 @@ final class DesignAnalyzer {
             return List.of();
         }
         Set<String> ids = new LinkedHashSet<>();
-        for (String part : acceptedGapIds.split(",")) {
+        for (String part : acceptedGapIds.split(",", -1)) {
             String id = part.strip();
             if (!id.isEmpty()) {
                 ids.add(id);

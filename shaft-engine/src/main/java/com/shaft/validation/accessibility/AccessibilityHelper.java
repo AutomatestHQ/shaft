@@ -28,6 +28,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -260,7 +261,7 @@ public class AccessibilityHelper {
 
             JSONObject responseJSON = runSeleniumAxe(driver, config);
 
-            String timestamp = DATE_FORMAT.format(ZonedDateTime.now());
+            String timestamp = DATE_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault()));
             Files.createDirectories(Paths.get(config.getReportsDir()));
 
             String jsonReportPath = config.getReportsDir() + "AccessibilityJSON_" + pageName + "_" + timestamp + ".json";
@@ -530,11 +531,11 @@ public class AccessibilityHelper {
                     .setPassesCount(passesCount)
                     .setPasses(passes)
                     .setScore(accessibilityScore)
-                    .setTimestamp(LocalDateTime.now().toString());
+                    .setTimestamp(LocalDateTime.now(ZoneId.systemDefault()).toString());
 
             if (saveReport) {
                 // Prepare paths
-                String timestamp = DATE_FORMAT.format(ZonedDateTime.now());
+                String timestamp = DATE_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault()));
                 String reportsDir = config.getReportsDir();
                 Files.createDirectories(Paths.get(reportsDir));
 
@@ -565,7 +566,7 @@ public class AccessibilityHelper {
                     Files.createDirectories(Paths.get(fallbackDir));
 
                     String fallbackPath = fallbackDir + "FailedReport_" + pageName + "_" +
-                            DATE_FORMAT.format(ZonedDateTime.now()) + ".txt";
+                            DATE_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault())) + ".txt";
 
                     String message = "Accessibility analysis failed for page: " + pageName +
                             "\nError Message: " + e.getMessage() +
@@ -637,10 +638,10 @@ public class AccessibilityHelper {
                     .setViolationsCount(violationsCount)
                     .setPassesCount(passesCount)
                     .setScore(accessibilityScore)
-                    .setTimestamp(LocalDateTime.now().toString());
+                    .setTimestamp(LocalDateTime.now(ZoneId.systemDefault()).toString());
 
             if (saveReport) {
-                String timestamp = DATE_FORMAT.format(ZonedDateTime.now());
+                String timestamp = DATE_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault()));
                 String reportsDir = config.getReportsDir();
                 Files.createDirectories(Paths.get(reportsDir));
                 String jsonPath = reportsDir + "AccessibilityJSON_" + pageName + "_" + timestamp + ".json";
@@ -1204,7 +1205,7 @@ public class AccessibilityHelper {
         double score = totalChecks == 0 ? 100.0 : ((double) totalPassed / totalChecks) * 100.0;
 
         String formattedScore = String.format(Locale.US, "%.1f", score);
-        String dateTime = DISPLAY_DATE_FORMAT.format(ZonedDateTime.now());
+        String dateTime = DISPLAY_DATE_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault()));
         String browserInfo = "Unknown Browser";
         String browserVersion = "N/A";
         String platform = "N/A";
@@ -1249,7 +1250,7 @@ public class AccessibilityHelper {
         html.append("<div class='metric-card'><div class='metric-label'>Platform</div><div class='metric-value'>")
                 .append(escapeHtml(platform)).append("</div></div>");
         html.append("<div class='metric-card'><div class='metric-label'>Generated</div><div class='metric-value'>")
-                .append(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))).append("</div></div>");
+                .append(LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))).append("</div></div>");
         html.append("</div></section>");
 
         html.append("<section class='panel'><h2>Score</h2><div class='score-wrap'>");

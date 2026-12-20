@@ -190,12 +190,12 @@ final class LighthouseSetupService {
         }
         Path archive = fetcher.fetch(action);
         Path destination = lighthouseRoot();
-        Files.createDirectories(destination.getParent());
-        Path staging = Files.createTempDirectory(destination.getParent(), "lighthouse.staging-");
+        Path parent = VerifiedArtifactStore.ensureParent(destination);
+        Path staging = Files.createTempDirectory(parent, "lighthouse.staging-");
         try {
             copyManifest(staging, action.dependencyLockChecksum());
             Path log = logFile();
-            Files.createDirectories(log.getParent());
+            VerifiedArtifactStore.ensureParent(log);
             List<String> cache = new ArrayList<>(List.of(nodeExecutable().toString(), npmCli().toString(),
                     "cache", "add", archive.toString()));
             if (offline) cache.add("--offline");

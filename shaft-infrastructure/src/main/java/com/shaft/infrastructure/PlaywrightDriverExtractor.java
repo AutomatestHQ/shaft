@@ -31,7 +31,7 @@ final class PlaywrightDriverExtractor {
             driver = Driver.createAndInstall(Map.of("PLAYWRIGHT_NODEJS_PATH", node.toString()), Boolean.FALSE);
             Path source = driver.driverDir().toAbsolutePath().normalize();
             requireVersionMatchedPackage(source);
-            Files.createDirectories(target.getParent());
+            VerifiedArtifactStore.ensureParent(target);
             Files.createDirectory(target);
             try (var entries = Files.walk(source)) {
                 for (Path entry : entries.toList()) {

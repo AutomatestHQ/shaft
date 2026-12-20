@@ -1,5 +1,6 @@
 package com.shaft.mcp;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.ToolParam;
 
 /**
@@ -29,44 +30,85 @@ import org.springframework.ai.tool.annotation.ToolParam;
  * @param appPackage      native only: optional Android app package
  * @param appActivity     native only: optional Android app activity
  * @param bundleId        native only: optional iOS bundle identifier for installed apps
+ * @param attachMode      optional attach mode (e.g. LAUNCH or LIVE/ATTACH)
+ * @param webDriverAgentUrl optional pre-running iOS WebDriverAgent URL
+ * @param usePreinstalledWDA optional flag to reuse an already-installed iOS WDA
+ * @param systemPort      optional Android UiAutomator2 system port
+ * @param wdaLocalPort    optional iOS WDA local forwarding port
+ * @param chromedriverPort optional Android WebView chromedriver port
+ * @param displayId       optional target Android display ID for multi-display devices
  */
 public record McpMobileInitOptions(
-        @ToolParam(required = false) String targetUrl,
-        @ToolParam(required = false) String browser,
-        @ToolParam(required = false) String deviceName,
-        @ToolParam(required = false) Integer width,
-        @ToolParam(required = false) Integer height,
-        @ToolParam(required = false) Double pixelRatio,
-        @ToolParam(required = false) String userAgent,
-        @ToolParam(required = false) Boolean headless,
-        @ToolParam(required = false) String platformName,
-        @ToolParam(required = false) String appiumServerUrl,
-        @ToolParam(required = false) String automationName,
-        @ToolParam(required = false) String platformVersion,
-        @ToolParam(required = false) String udid,
-        @ToolParam(required = false) String app,
-        @ToolParam(required = false) String appPackage,
-        @ToolParam(required = false) String appActivity,
-        @ToolParam(required = false) String bundleId) {
+        @ToolParam(required = false) @Nullable String targetUrl,
+        @ToolParam(required = false) @Nullable String browser,
+        @ToolParam(required = false) @Nullable String deviceName,
+        @ToolParam(required = false) @Nullable Integer width,
+        @ToolParam(required = false) @Nullable Integer height,
+        @ToolParam(required = false) @Nullable Double pixelRatio,
+        @ToolParam(required = false) @Nullable String userAgent,
+        @ToolParam(required = false) @Nullable Boolean headless,
+        @ToolParam(required = false) @Nullable String platformName,
+        @ToolParam(required = false) @Nullable String appiumServerUrl,
+        @ToolParam(required = false) @Nullable String automationName,
+        @ToolParam(required = false) @Nullable String platformVersion,
+        @ToolParam(required = false) @Nullable String udid,
+        @ToolParam(required = false) @Nullable String app,
+        @ToolParam(required = false) @Nullable String appPackage,
+        @ToolParam(required = false) @Nullable String appActivity,
+        @ToolParam(required = false) @Nullable String bundleId,
+        @ToolParam(required = false) @Nullable String attachMode,
+        @ToolParam(required = false) @Nullable String webDriverAgentUrl,
+        @ToolParam(required = false) @Nullable Boolean usePreinstalledWDA,
+        @ToolParam(required = false) @Nullable Integer systemPort,
+        @ToolParam(required = false) @Nullable Integer wdaLocalPort,
+        @ToolParam(required = false) @Nullable Integer chromedriverPort,
+        @ToolParam(required = false) @Nullable Integer displayId) {
 
     /** Every field unset; equivalent to omitting {@code mobileOptions} entirely. */
     static final McpMobileInitOptions EMPTY = new McpMobileInitOptions(
             null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null,
+            null, null, null, null, null, null, null);
 
-    private static String text(String value) {
+    /** Backward-compatible 17-argument constructor defaulting the 7 Wave-2 live/port fields to {@code null}. */
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    public McpMobileInitOptions(
+            @Nullable String targetUrl,
+            @Nullable String browser,
+            @Nullable String deviceName,
+            @Nullable Integer width,
+            @Nullable Integer height,
+            @Nullable Double pixelRatio,
+            @Nullable String userAgent,
+            @Nullable Boolean headless,
+            @Nullable String platformName,
+            @Nullable String appiumServerUrl,
+            @Nullable String automationName,
+            @Nullable String platformVersion,
+            @Nullable String udid,
+            @Nullable String app,
+            @Nullable String appPackage,
+            @Nullable String appActivity,
+            @Nullable String bundleId) {
+        this(targetUrl, browser, deviceName, width, height, pixelRatio, userAgent, headless,
+                platformName, appiumServerUrl, automationName, platformVersion, udid,
+                app, appPackage, appActivity, bundleId,
+                null, null, null, null, null, null, null);
+    }
+
+    private static String text(@Nullable String value) {
         return value == null ? "" : value;
     }
 
-    private static int intOrZero(Integer value) {
+    private static int intOrZero(@Nullable Integer value) {
         return value == null ? 0 : value;
     }
 
-    private static double doubleOrZero(Double value) {
+    private static double doubleOrZero(@Nullable Double value) {
         return value == null ? 0 : value;
     }
 
-    private static boolean boolOrFalse(Boolean value) {
+    private static boolean boolOrFalse(@Nullable Boolean value) {
         return Boolean.TRUE.equals(value);
     }
 

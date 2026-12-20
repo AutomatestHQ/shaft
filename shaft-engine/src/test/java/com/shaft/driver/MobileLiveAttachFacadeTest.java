@@ -1,0 +1,126 @@
+package com.shaft.driver;
+
+import org.junit.jupiter.api.Test;
+import org.openqa.selenium.MutableCapabilities;
+import org.openqa.selenium.Platform;
+
+import java.util.List;
+import java.util.Locale;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MobileLiveAttachFacadeTest {
+
+    @Test
+    void liveAttachOptionsThreadLocalRestoresPreviousStateOnExitAndError() {
+        MobileLiveAttachFacade.LiveAttachOptions outer = new MobileLiveAttachFacade.LiveAttachOptions(
+                "LIVE", null, null, 8200, null, null, null, null, null);
+        MobileLiveAttachFacade.LiveAttachOptions inner = new MobileLiveAttachFacade.LiveAttachOptions(
+                "  live_attach  ", null, null, 8201, null, null, null, null, null);
+        MobileLiveAttachFacade.LiveAttachOptions launch = new MobileLiveAttachFacade.LiveAttachOptions(
+                "LAUNCH", null, null, null, null, null, null, null, null);
+        MobileLiveAttachFacade.LiveAttachOptions blank = new MobileLiveAttachFacade.LiveAttachOptions(
+                null, null, null, null, null, null, null, null, null);
+
+        assertTrue(outer.isLive());
+        assertTrue(inner.isLive());
+        assertFalse(launch.isLive());
+        assertFalse(blank.isLive());
+
+        assertNull(MobileLiveAttachFacade.currentLiveAttachOptions());
+        MobileLiveAttachFacade.withLiveAttachOptions(outer, () -> {
+            assertEquals(outer, MobileLiveAttachFacade.currentLiveAttachOptions());
+            assertThrows(RuntimeException.class, () ->
+                    MobileLiveAttachFacade.withLiveAttachOptions(inner, () -> {
+                        assertEquals(inner, MobileLiveAttachFacade.currentLiveAttachOptions());
+                        throw new RuntimeException("boom");
+                    }));
+            assertEquals(outer, MobileLiveAttachFacade.currentLiveAttachOptions());
+            MobileLiveAttachFacade.withLiveAttachOptions(null,
+                    () -> assertNull(MobileLiveAttachFacade.currentLiveAttachOptions()));
+            assertEquals(outer, MobileLiveAttachFacade.currentLiveAttachOptions());
+        });
+        assertNull(MobileLiveAttachFacade.currentLiveAttachOptions());
+        assertThrows(NullPointerException.class, () -> MobileLiveAttachFacade.withLiveAttachOptions(outer, null));
+    }
+
+    @Test
+    void capabilityBuildersValidateInputsAndWindowInfoEnforcesUipiWarning() {
+        MutableCapabilities wincoreNoHwnd = MobileLiveAttachFacade.applyWincoreCapabilities(
+                new MutableCapabilities(), null, false);
+        assertEquals(Platform.WINDOWS, wincoreNoHwnd.getPlatformName());
+        assertEquals("Wincore", wincoreNoHwnd.getCapability("appium:automationName"));
+        assertNull(wincoreNoHwnd.getCapability("appium:appTopLevelWindow"));
+
+        assertThrows(IllegalArgumentException.class, () ->
+                MobileLiveAttachFacade.applyWincoreCapabilities(new MutableCapabilities(), "not-hex", false));
+
+        MutableCapabilities mac2 = MobileLiveAttachFacade.applyMac2Capabilities(new MutableCapabilities(), false);
+        assertEquals(Platform.MAC, mac2.getPlatformName());
+        assertEquals(false, mac2.getCapability("appium:skipAppKill"));
+
+        MutableCapabilities linuxLaunch = MobileLiveAttachFacade.applyLinuxCapabilities(new MutableCapabilities(), false);
+        assertEquals(Platform.LINUX, linuxLaunch.getPlatformName());
+        assertNull(linuxLaunch.getCapability("appium:noReset"));
+        assertEquals(MobileLiveAttachFacade.LINUX_ATSPI2_HINT, linuxLaunch.getCapability("shaft:accessibilityHint"));
+
+        MutableCapabilities desktopOverride = MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                new MutableCapabilities(),
+                "windows",
+                new MobileLiveAttachFacade.LiveAttachOptions(
+                        "LIVE", null, null, null, null, null, null, "0xabc", true));
+        assertEquals("0xABC", desktopOverride.getCapability("appium:appTopLevelWindow"));
+        assertEquals(true, desktopOverride.getCapability("appium:skipAppKill"));
+
+        assertThrows(IllegalArgumentException.class, () ->
+                MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                        new MutableCapabilities(),
+                        "android",
+                        new MobileLiveAttachFacade.LiveAttachOptions(
+                                "LIVE", null, null, 0, null, null, null, null, null)));
+        assertThrows(IllegalArgumentException.class, () ->
+                MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                        new MutableCapabilities(),
+                        "android",
+                        new MobileLiveAttachFacade.LiveAttachOptions(
+                                "LIVE", null, null, null, null, 70_000, null, null, null)));
+        assertThrows(IllegalArgumentException.class, () ->
+                MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                        new MutableCapabilities(),
+                        "android",
+                        new MobileLiveAttachFacade.LiveAttachOptions(
+                                "LIVE", null, null, null, null, null, -1, null, null)));
+        assertThrows(IllegalArgumentException.class, () ->
+                MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                        new MutableCapabilities(),
+                        "ios",
+                        new MobileLiveAttachFacade.LiveAttachOptions(
+                                "LIVE", "ftp://127.0.0.1:8100", null, null, null, null, null, null, null)));
+        assertThrows(IllegalArgumentException.class, () ->
+                MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                        new MutableCapabilities(),
+                        "ios",
+                        new MobileLiveAttachFacade.LiveAttachOptions(
+                                "LIVE", "http://bad host", null, null, null, null, null, null, null)));
+
+        MobileLiveAttachFacade.WindowInfo elevated = new MobileLiveAttachFacade.WindowInfo(
+                "0x1", 99L, null, null, true, "");
+        assertEquals(MobileLiveAttachFacade.ELEVATED_TARGET_UIPI_BLOCKED, elevated.warningCode());
+        assertEquals("", elevated.title());
+        assertEquals("", elevated.processName());
+
+        MobileLiveAttachFacade.WindowInfo standard = new MobileLiveAttachFacade.WindowInfo(
+                null, 100L, "App", "app.exe", false, "ignored");
+        assertEquals("", standard.hwndHex());
+        assertEquals("", standard.warningCode());
+
+        List<MobileLiveAttachFacade.WindowInfo> windows = MobileLiveAttachFacade.enumerateWindows();
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
+            assertTrue(windows.isEmpty());
+        }
+    }
+}

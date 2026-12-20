@@ -19,6 +19,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
@@ -110,7 +111,7 @@ public class XrayIntegrationHelper {
 
         String body = "{\r\n    \"fields\" : {\r\n       " +
                 " \"summary\": " +
-                "\"Execution results " + executionName + " | " + dtf.format(ZonedDateTime.now()) + "\",\r\n        " +
+                "\"Execution results " + executionName + " | " + dtf.format(ZonedDateTime.now(ZoneId.systemDefault())) + "\",\r\n        " +
                 "\"description\": " +
                 "\"" + executionDescription + "\"\r\n    }\r\n}";
         try {

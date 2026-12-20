@@ -427,7 +427,7 @@ public class GuideService {
 
     private static Set<String> tokens(String query) {
         Set<String> result = new LinkedHashSet<>();
-        for (String token : TOKEN_SPLIT.split(query.toLowerCase(Locale.ROOT))) {
+        for (String token : TOKEN_SPLIT.split(query.toLowerCase(Locale.ROOT), -1)) {
             if (token.length() > 1 && !STOP_WORDS.contains(token)) {
                 result.add(token);
             }

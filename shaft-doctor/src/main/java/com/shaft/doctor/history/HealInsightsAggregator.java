@@ -339,7 +339,11 @@ public final class HealInsightsAggregator {
         try (Stream<Path> stream = Files.list(proposalsDirectory)) {
             stream.filter(Files::isRegularFile)
                     .filter(path -> {
-                        String name = path.getFileName().toString();
+                        Path fileName = path.getFileName();
+                        if (fileName == null) {
+                            return false;
+                        }
+                        String name = fileName.toString();
                         return name.startsWith("healing-locator-proposal-") && name.endsWith(".json");
                     })
                     .sorted()
@@ -363,7 +367,10 @@ public final class HealInsightsAggregator {
     private static List<Path> listReportFiles(Path reportsDirectory, List<String> warnings) {
         try (Stream<Path> stream = Files.list(reportsDirectory)) {
             return stream.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().endsWith(".json"))
+                    .filter(path -> {
+                        Path fileName = path.getFileName();
+                        return fileName != null && fileName.toString().endsWith(".json");
+                    })
                     .sorted()
                     .toList();
         } catch (IOException exception) {

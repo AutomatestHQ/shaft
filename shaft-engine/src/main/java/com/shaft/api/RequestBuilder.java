@@ -162,7 +162,7 @@ public class RequestBuilder {
             );
         }
 
-        String[] placeholders = serviceName.split("\\{");
+        String[] placeholders = serviceName.split("\\{", 0);
         int placeholderCount = placeholders.length - 1; // Count of placeholders
         if (placeholderCount != values.length) {
             throw new IllegalArgumentException(
@@ -172,7 +172,7 @@ public class RequestBuilder {
         }
 
         for (int i = 1; i < placeholders.length; i++) {
-            String placeholder = placeholders[i].split("}")[0]; // Extract placeholder name
+            String placeholder = placeholders[i].split("}", 2)[0]; // Extract placeholder name
             serviceName = serviceName.replace("{" + placeholder + "}", values[i - 1]);
         }
         return this;

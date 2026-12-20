@@ -65,7 +65,7 @@ public class DriverFactory {
             // getXmlTest() is static and can be set while this thread's test name is still null (#8170).
             String testName = TestFrameworkBridge.getTestNgTestName();
             if (testName != null && !MobilePlatformResolver.isMobileTargetConfigured()) {
-                String normalizedTestName = testName.toLowerCase(java.util.Locale.ROOT);
+                String normalizedTestName = testName.toLowerCase(Locale.ROOT);
                 if (normalizedTestName.contains("firefox")
                         || normalizedTestName.contains("chrome")
                         || normalizedTestName.contains("safari")) {
@@ -251,7 +251,13 @@ public class DriverFactory {
         /** Appium Flutter app execution. */
         APPIUM_FLUTTER("Flutter"),
         /** Appium Windows desktop app execution. */
-        APPIUM_WINDOWS("WindowsApp");
+        APPIUM_WINDOWS("WindowsApp"),
+        /** Appium Wincore Windows desktop app execution. */
+        APPIUM_WINCORE("WincoreApp"),
+        /** Appium macOS Mac2 desktop app execution. */
+        APPIUM_MAC2("Mac2App"),
+        /** Appium Linux AT-SPI2 desktop app execution. */
+        APPIUM_LINUX("LinuxApp");
 
         private final String value;
 

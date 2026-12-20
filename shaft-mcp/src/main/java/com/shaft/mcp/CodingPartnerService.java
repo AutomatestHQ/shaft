@@ -415,12 +415,12 @@ public class CodingPartnerService {
             return List.of();
         }
         List<String> instructions = new ArrayList<>();
-        for (String rawLine : value.split("\\R+")) {
+        for (String rawLine : value.split("\\R+", -1)) {
             String line = rawLine
                     .replaceFirst("^\\s*(?:[-*]|\\d+[.)])\\s*", "")
                     .replaceAll("(?i)\\s+and\\s+(?=verify\\b|assert\\b|check\\b|validate\\b)", " then ")
                     .trim();
-            for (String piece : line.split("(?i)\\s+(?:then|and then)\\s+|\\s*;\\s*")) {
+            for (String piece : line.split("(?i)\\s+(?:then|and then)\\s+|\\s*;\\s*", -1)) {
                 String instruction = piece.trim();
                 if (!instruction.isBlank()) {
                     instructions.add(instruction);

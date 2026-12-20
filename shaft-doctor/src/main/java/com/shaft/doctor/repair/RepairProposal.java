@@ -51,6 +51,17 @@ public record RepairProposal(
     public static final String CURRENT_SCHEMA_VERSION = "1.0";
 
     /**
+     * Defensively copies mutable list components.
+     */
+    public RepairProposal {
+        patches = patches == null ? List.of() : List.copyOf(patches);
+        validationPlan = validationPlan == null ? List.of() : validationPlan.stream()
+                .map(command -> command == null ? List.<String>of() : List.copyOf(command))
+                .toList();
+        validationResults = validationResults == null ? List.of() : List.copyOf(validationResults);
+    }
+
+    /**
      * Proposal lifecycle.
      */
     public enum Status {
@@ -76,6 +87,12 @@ public record RepairProposal(
             long sizeBytes,
             String rationale,
             List<String> evidenceIds) {
+        /**
+         * Defensively copies mutable list components.
+         */
+        public PatchManifestEntry {
+            evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
+        }
     }
 
     /**
@@ -95,6 +112,13 @@ public record RepairProposal(
             boolean passed,
             int allureResultCount,
             List<String> diagnostics) {
+        /**
+         * Defensively copies mutable list components.
+         */
+        public ValidationResult {
+            command = command == null ? List.of() : List.copyOf(command);
+            diagnostics = diagnostics == null ? List.of() : List.copyOf(diagnostics);
+        }
     }
 
     /**

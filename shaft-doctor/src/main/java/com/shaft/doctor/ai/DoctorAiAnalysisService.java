@@ -504,8 +504,12 @@ public final class DoctorAiAnalysisService {
     private static void writeCache(Path path, DoctorAdvisory advisory) {
         Path temporary = null;
         try {
-            Files.createDirectories(path.getParent());
-            temporary = Files.createTempFile(path.getParent(), ".doctor-ai-", ".tmp");
+            Path parent = path.getParent();
+            if (parent == null) {
+                return;
+            }
+            Files.createDirectories(parent);
+            temporary = Files.createTempFile(parent, ".doctor-ai-", ".tmp");
             Files.writeString(temporary,
                     JSON.writerWithDefaultPrettyPrinter().writeValueAsString(advisory) + "\n",
                     StandardCharsets.UTF_8);

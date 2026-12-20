@@ -44,7 +44,7 @@ public record TraceArtifactReference(String id, String kind, String path, String
                 || path.endsWith("/") || path.contains("//")) {
             throw new IllegalArgumentException("path must be a portable archive-relative path");
         }
-        for (String segment : path.split("/")) {
+        for (String segment : path.split("/", -1)) {
             if (segment.isBlank() || segment.equals(".") || segment.equals("..")) {
                 throw new IllegalArgumentException("path must not contain empty, current, or parent segments");
             }

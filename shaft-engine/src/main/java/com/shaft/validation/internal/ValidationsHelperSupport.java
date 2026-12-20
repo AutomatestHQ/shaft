@@ -59,7 +59,7 @@ final class ValidationsHelperSupport {
         if (formatted != null) {
             return formatted;
         }
-        String firstSegment = packageName.split("\\.")[0];
+        String firstSegment = packageName.split("\\.", 2)[0];
         String[] patterns = isGenericTld(firstSegment)
                 ? new String[]{"tests", "test"}
                 : new String[]{firstSegment, "tests", "test"};

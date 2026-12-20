@@ -352,7 +352,10 @@ public final class DoctorRepairService {
                 if (patch.operation() == DoctorRepairRequest.FilePatch.Operation.DELETE) {
                     Files.delete(guarded.target());
                 } else {
-                    Files.createDirectories(guarded.target().getParent());
+                    Path parent = guarded.target().getParent();
+                    if (parent != null) {
+                        Files.createDirectories(parent);
+                    }
                     Files.write(guarded.target(), guarded.content());
                 }
             } catch (IOException exception) {
@@ -605,7 +608,8 @@ public final class DoctorRepairService {
                 branch = line.substring("branch refs/heads/".length()).trim();
             } else if (line.isBlank() && !path.isBlank()) {
                 Path candidate = Path.of(path).toAbsolutePath().normalize();
-                String name = candidate.getFileName() == null ? "" : candidate.getFileName().toString();
+                Path candidateName = candidate.getFileName();
+                String name = candidateName == null ? "" : candidateName.toString();
                 if (branch.startsWith("codex/doctor-")
                         && name.startsWith("shaft-doctor-")
                         && isStale(candidate)) {
@@ -633,7 +637,10 @@ public final class DoctorRepairService {
         try (Stream<Path> paths = Files.walk(root)) {
             for (Path path : paths
                     .filter(Files::isRegularFile)
-                    .filter(value -> value.getFileName().toString().endsWith("-result.json"))
+                    .filter(value -> {
+                        Path fileName = value.getFileName();
+                        return fileName != null && fileName.toString().endsWith("-result.json");
+                    })
                     .toList()) {
                 try {
                     JsonNode result = JSON.readTree(Files.readString(path, StandardCharsets.UTF_8));

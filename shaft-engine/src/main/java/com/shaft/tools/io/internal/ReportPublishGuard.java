@@ -91,7 +91,7 @@ public final class ReportPublishGuard {
     }
 
     private static void addClasses(Set<String> classes, String secretClass) {
-        for (String name : secretClass.split(",")) {
+        for (String name : secretClass.split(",", -1)) {
             if (!name.isBlank()) {
                 classes.add(name);
             }

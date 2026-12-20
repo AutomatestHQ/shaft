@@ -342,7 +342,7 @@ public class GeneratedTestValidator {
     private static String resolvedClasspath(Path classesDirectory) {
         List<String> resolved = new ArrayList<>();
         for (String entry : System.getProperty("java.class.path", "").split(
-                java.util.regex.Pattern.quote(File.pathSeparator))) {
+                java.util.regex.Pattern.quote(File.pathSeparator), -1)) {
             if (entry.isBlank()) {
                 continue;
             }

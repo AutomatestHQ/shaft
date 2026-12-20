@@ -171,8 +171,9 @@ final class DefaultHealeniumToolchainOperations implements HealeniumToolchainOpe
 
     private void run(List<String> command, String failure) throws IOException {
         Path log = logFile();
-        Files.createDirectories(log.getParent());
-        ReportingSetupService.ProcessResult result = runner.run(command, composeFile().getParent(), Map.of(),
+        VerifiedArtifactStore.ensureParent(log);
+        ReportingSetupService.ProcessResult result = runner.run(command,
+                VerifiedArtifactStore.requireParent(composeFile()), Map.of(),
                 Set.of(), null, log, Duration.ofMinutes(5));
         if (result.exitCode() != 0) throw new IOException(failure + " " + result.output());
     }
@@ -198,8 +199,8 @@ final class DefaultHealeniumToolchainOperations implements HealeniumToolchainOpe
     }
 
     private static void writeAtomic(Path destination, byte[] bytes) throws IOException {
-        Files.createDirectories(destination.getParent());
-        Path temporary = Files.createTempFile(destination.getParent(), destination.getFileName().toString(), ".tmp");
+        Path parent = VerifiedArtifactStore.ensureParent(destination);
+        Path temporary = Files.createTempFile(parent, VerifiedArtifactStore.requireFileName(destination), ".tmp");
         try {
             Files.write(temporary, bytes);
             VerifiedArtifactStore.move(temporary, destination);

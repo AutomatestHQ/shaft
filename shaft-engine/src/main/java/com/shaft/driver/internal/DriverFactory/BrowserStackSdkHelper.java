@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -192,7 +193,7 @@ public class BrowserStackSdkHelper {
             }
         }
         for (var name : keys) {
-            var path = name.substring(SDK_OPTION_PREFIX.length()).split("\\.");
+            var path = name.substring(SDK_OPTION_PREFIX.length()).split("\\.", 0);
             if (CREDENTIAL_KEYS.contains(path[0].toLowerCase(Locale.ROOT))) {
                 ReportManager.logDiscrete("Ignoring BrowserStack SDK credential property " + name
                         + "; set BROWSERSTACK_USERNAME / BROWSERSTACK_ACCESS_KEY instead.");
@@ -356,8 +357,8 @@ public class BrowserStackSdkHelper {
         if (!customBuildName.isEmpty()) {
             return customBuildName;
         }
-        var pathItems = System.getProperty("user.dir").split(Pattern.quote(File.separator));
-        return pathItems[pathItems.length - 1] + "_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        var pathItems = System.getProperty("user.dir").split(Pattern.quote(File.separator), 0);
+        return pathItems[pathItems.length - 1] + "_" + LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyyMMdd"));
     }
 
     /**

@@ -99,9 +99,10 @@ final class DefaultBrowserStackLocalToolchainOperations implements BrowserStackL
             throw new IOException("Refusing to start an unowned BrowserStack Local binary.");
         }
         if (accessKey.isBlank()) throw new IOException("BrowserStack access key must not be blank.");
-        Files.createDirectories(logFile.getParent());
+        VerifiedArtifactStore.ensureParent(logFile);
+        Path binaryDir = VerifiedArtifactStore.requireParent(binary);
         ProcessBuilder builder = new ProcessBuilder(startCommand(binary, accessKey))
-                .directory(binary.getParent().toFile())
+                .directory(binaryDir.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(logFile.toFile());
         Process process = builder.start();
@@ -124,7 +125,7 @@ final class DefaultBrowserStackLocalToolchainOperations implements BrowserStackL
             throw new IOException("Unable to confirm BrowserStack Local process identity for pid " + pid + '.');
         }
         String observed = command.orElseThrow();
-        return observed.equals(binary.toString()) || observed.endsWith(binary.getFileName().toString());
+        return observed.equals(binary.toString()) || observed.endsWith(VerifiedArtifactStore.requireFileName(binary));
     }
 
     @Override

@@ -232,7 +232,7 @@ public class NetworkInterceptionRequestBuilder<T extends BrowserActionsContract>
                 return Map.of();
             }
             Map<String, String> parameters = new LinkedHashMap<>();
-            for (String pair : query.split("&")) {
+            for (String pair : query.split("&", 0)) {
                 int separator = pair.indexOf('=');
                 String name = separator >= 0 ? pair.substring(0, separator) : pair;
                 String value = separator >= 0 ? pair.substring(separator + 1) : "";

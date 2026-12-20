@@ -59,6 +59,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -680,7 +681,7 @@ final class ActionsSupport {
                 return ScreenshotHelper.makeFullScreenshot(driverFactoryHelper.getDriver());
             }
             List<WebElement> skippedElements = new ArrayList<>();
-            for (String locator : skipped.split(";")) {
+            for (String locator : skipped.split(";", 0)) {
                 WebElement skippedElement = findUniqueElementIgnoringVisibility(
                         driverFactoryHelper, elementActionsHelper, By.xpath(locator));
                 if (skippedElement != null) {
@@ -882,7 +883,7 @@ final class ActionsSupport {
     private static void attachScreenshotToAllureAndTrace(TraceEventRecorder.Event event, String action,
                                                          String elementName, byte[] screenshot) {
         long profilerStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
-        AllureAttachments.add(SCREENSHOT_ATTACHMENT_FORMATTER.format(ZonedDateTime.now()) + "_"
+        AllureAttachments.add(SCREENSHOT_ATTACHMENT_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault())) + "_"
                         + JavaHelper.convertToSentenceCase(action) + "_" + JavaHelper.removeSpecialCharacters(elementName),
                 "image/png", new ByteArrayInputStream(screenshot), ".png");
         TraceEventRecorder.recordScreenshot(event, screenshot);

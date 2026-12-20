@@ -63,7 +63,7 @@ final class DesignCoverageComputer {
         if (waivedRaw == null || waivedRaw.isBlank()) {
             return waived;
         }
-        for (String part : waivedRaw.split(",")) {
+        for (String part : waivedRaw.split(",", -1)) {
             int split = part.indexOf(':');
             if (split <= 0) {
                 continue;
@@ -79,7 +79,7 @@ final class DesignCoverageComputer {
 
     static void collectScenarioTags(String gherkin, Set<String> tagged, List<String> untagged) {
         Set<String> pending = new LinkedHashSet<>();
-        for (String rawLine : gherkin.split("\\R")) {
+        for (String rawLine : gherkin.split("\\R", -1)) {
             String line = rawLine.strip();
             if (line.isEmpty() || line.startsWith("#")) {
                 continue;

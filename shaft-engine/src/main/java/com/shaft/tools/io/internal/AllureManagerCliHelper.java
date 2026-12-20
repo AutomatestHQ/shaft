@@ -440,7 +440,7 @@ final class AllureManagerCliHelper {
         for (String rawLine : Files.readAllLines(Paths.get(checksumFilePath))) {
             String line = rawLine.trim();
             if (line.endsWith("  " + archiveName) || line.endsWith("\t" + archiveName)) {
-                return line.split("\\s+")[0];
+                return line.split("\\s+", 2)[0];
             }
         }
         return null;

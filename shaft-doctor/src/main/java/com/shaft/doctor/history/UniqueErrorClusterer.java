@@ -210,7 +210,11 @@ public final class UniqueErrorClusterer {
             List<Path> files = stream
                     .filter(Files::isRegularFile)
                     .filter(path -> {
-                        String name = path.getFileName().toString();
+                        Path fileName = path.getFileName();
+                        if (fileName == null) {
+                            return false;
+                        }
+                        String name = fileName.toString();
                         return name.endsWith("-result.json") || name.endsWith("-result.jsonl");
                     })
                     .sorted()
@@ -254,7 +258,8 @@ public final class UniqueErrorClusterer {
                 result.path("testCaseId").asText(""));
         String name = firstNonBlank(result.path("name").asText(""), result.path("fullName").asText(""));
         String fullName = firstNonBlank(result.path("fullName").asText(""), name);
-        String uuid = result.path("uuid").asText(file.getFileName().toString());
+        Path fileName = file.getFileName();
+        String uuid = result.path("uuid").asText(fileName == null ? file.toString() : fileName.toString());
         Map<String, String> attributes = new HashMap<>();
         attributes.put("status", status);
         attributes.put("historyId", historyId);

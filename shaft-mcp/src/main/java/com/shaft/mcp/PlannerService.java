@@ -523,7 +523,7 @@ public class PlannerService {
         if (value == null) {
             return tokens;
         }
-        for (String token : value.toLowerCase(Locale.ROOT).split("[^a-z0-9]+")) {
+        for (String token : value.toLowerCase(Locale.ROOT).split("[^a-z0-9]+", -1)) {
             if (token.length() > 2) {
                 tokens.add(token);
             }

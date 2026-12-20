@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 /**
@@ -90,7 +91,7 @@ public final class PlaywrightTraceManager {
                 return null;
             }
             Path tracePath = artifactsDirectory.resolve(
-                    "playwright-trace-" + TRACE_TIMESTAMP.format(LocalDateTime.now()) + ".zip");
+                    "playwright-trace-" + TRACE_TIMESTAMP.format(LocalDateTime.now(ZoneId.systemDefault())) + ".zip");
             browserContext.tracing().stop(new Tracing.StopOptions().setPath(tracePath));
             LAST_TRACE_PATH.set(tracePath);
             ReportManager.logDiscrete("Playwright trace saved: " + tracePath, Level.INFO);

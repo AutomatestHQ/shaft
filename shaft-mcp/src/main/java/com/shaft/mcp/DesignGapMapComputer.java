@@ -49,7 +49,7 @@ final class DesignGapMapComputer {
                     false);
         }
         List<McpDesignGapMapStep> steps = new ArrayList<>();
-        for (String raw : feature.split("\\R")) {
+        for (String raw : feature.split("\\R", -1)) {
             Matcher matcher = STEP.matcher(raw.strip());
             if (!matcher.matches()) {
                 continue;

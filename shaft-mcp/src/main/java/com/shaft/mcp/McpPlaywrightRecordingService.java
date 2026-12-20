@@ -358,7 +358,7 @@ final class McpPlaywrightRecordingService {
             if (!action.warnings().isEmpty()) {
                 code.append("    // ").append(String.join(" ", action.warnings())).append('\n');
             }
-            for (String line : action.javaCode().replace("driver.", driver + ".").split("\\R")) {
+            for (String line : action.javaCode().replace("driver.", driver + ".").split("\\R", 0)) {
                 code.append("    ").append(line).append('\n');
             }
         }

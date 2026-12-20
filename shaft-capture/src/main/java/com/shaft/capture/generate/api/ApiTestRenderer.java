@@ -617,7 +617,7 @@ public final class ApiTestRenderer {
      */
     private static Map<String, String> parseFormUrlEncoded(String body) {
         Map<String, String> parameters = new LinkedHashMap<>();
-        for (String pair : body.split("&")) {
+        for (String pair : body.split("&", -1)) {
             if (pair.isEmpty()) {
                 continue;
             }
@@ -927,7 +927,7 @@ public final class ApiTestRenderer {
     }
 
     private static String uniqueVariableName(String jsonPath, Set<String> usedNames) {
-        String[] segments = jsonPath.replace("[", ".").replace("]", "").split("\\.");
+        String[] segments = jsonPath.replace("[", ".").replace("]", "").split("\\.", 0);
         String base = segments.length == 0 ? "value" : sanitizeIdentifier(segments[segments.length - 1]);
         if (base.isBlank()) {
             base = "value";
