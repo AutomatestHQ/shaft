@@ -4,8 +4,12 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -28,16 +32,26 @@ import java.util.regex.Pattern;
 public final class LinuxDisplayServerBridge {
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(10);
     private static final String OWNER_READ_WRITE = "rw-------";
-    private static final Pattern PORTAL_HANDLE_PATTERN =
-            Pattern.compile("(/[^\\s'\",)]+/(?:session|request)/[^\\s'\",)]+)");
+    private static final Pattern VALID_RESTORE_TOKEN = Pattern.compile("^[A-Za-z0-9_.:-]+$");
+    private static final Pattern PORTAL_SESSION_HANDLE_PATTERN =
+            Pattern.compile("(/[^\\s'\",)]+/session/[^\\s'\",)]+)");
+    private static final Pattern PORTAL_REQUEST_HANDLE_PATTERN =
+            Pattern.compile("(/[^\\s'\",)]+/request/[^\\s'\",)]+)");
     private static final Pattern RESTORE_TOKEN_PATTERN =
             Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*['\"]?([A-Za-z0-9_.:-]+)");
+    private static final Map<String, Integer> YDOTOOL_MODIFIERS = Map.of(
+            "ctrl", 29, "control", 29,
+            "shift", 42,
+            "alt", 56,
+            "meta", 125, "super", 125, "win", 125, "cmd", 125);
+    private static final Map<String, Integer> YDOTOOL_KEYS = buildYdotoolKeyMap();
 
     private final McpProcessRunner processRunner;
     private final Path workingDirectory;
     private final Map<String, String> environment;
     private final Path restoreTokenPath;
     private final PortalProvider portalProvider;
+    private volatile String lastDiagnostic = "";
 
     /** Structured outcome of a display-server input dispatch operation. */
     public record BridgeResult(boolean ok, String backend, String diagnostic) {
@@ -56,6 +70,11 @@ public final class LinuxDisplayServerBridge {
         /** Returns the newest {@code restore_token} minted by the last session request, if any. */
         default Optional<String> currentRestoreToken() {
             return Optional.empty();
+        }
+
+        /** Returns an honest diagnostic describing the most recent failure, if any. */
+        default String lastDiagnostic() {
+            return "";
         }
     }
 
@@ -92,6 +111,10 @@ public final class LinuxDisplayServerBridge {
         return portalProvider.isWayland();
     }
 
+    String lastDiagnostic() {
+        return lastDiagnostic;
+    }
+
     /** Captures a PNG screenshot via XDG Portal on Wayland or {@code import} on X11/Xvfb. */
     public byte[] captureScreenshotPng(@Nullable String xvfbDisplay) {
         if (isWaylandSession()) {
@@ -106,8 +129,7 @@ public final class LinuxDisplayServerBridge {
             boolean ok = portalProvider.sendInput("click", Map.of("x", x, "y", y));
             return waylandResult(ok, "click");
         }
-        return runX11Command(List.of("xdotool", "mousemove", String.valueOf(x), String.valueOf(y), "click", "1"),
-                xvfbDisplay, "X11 click dispatch failed");
+        return dispatchX11Click(x, y, xvfbDisplay);
     }
 
     /** Dispatches text typing without exposing typed characters in diagnostics. */
@@ -117,8 +139,7 @@ public final class LinuxDisplayServerBridge {
             boolean ok = portalProvider.sendInput("type", Map.of("text", text));
             return waylandResult(ok, "type");
         }
-        return runX11Command(List.of("xdotool", "type", "--clearmodifiers", "--", text),
-                xvfbDisplay, "X11 text dispatch failed");
+        return dispatchX11Type(text, xvfbDisplay);
     }
 
     /** Dispatches a keyboard chord such as {@code CTRL+C} or {@code ALT+F4}. */
@@ -131,32 +152,113 @@ public final class LinuxDisplayServerBridge {
             boolean ok = portalProvider.sendInput("hotkey", Map.of("keys", rawKeys));
             return waylandResult(ok, "hotkey");
         }
+        return dispatchX11Hotkey(rawKeys, xvfbDisplay);
+    }
+
+    byte[] captureX11Png(@Nullable String xvfbDisplay) {
+        lastDiagnostic = "";
+        Path tmp = null;
+        try {
+            tmp = Files.createTempFile("shaft-x11-", ".png");
+            McpProcessRunner.ProcessResult res = processRunner.run(
+                    List.of("import", "-window", "root", tmp.toString()),
+                    workingDirectory,
+                    displayEnv(xvfbDisplay),
+                    COMMAND_TIMEOUT);
+            if (res.exitCode() == 0 && Files.isRegularFile(tmp)) {
+                return Files.readAllBytes(tmp);
+            }
+            lastDiagnostic = "X11/Xvfb screenshot via import failed (exit " + res.exitCode() + ").";
+            return new byte[0];
+        } catch (RuntimeException | IOException ignored) {
+            lastDiagnostic = "X11/Xvfb screenshot via import is unavailable.";
+            return new byte[0];
+        } finally {
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (IOException ignored) {
+                    // Best-effort temp cleanup.
+                }
+            }
+        }
+    }
+
+    BridgeResult dispatchX11Click(int x, int y, @Nullable String xvfbDisplay) {
+        return runX11Command(List.of("xdotool", "mousemove", "--", String.valueOf(x), String.valueOf(y), "click", "1"),
+                xvfbDisplay, "X11 click dispatch failed");
+    }
+
+    BridgeResult dispatchX11Type(String text, @Nullable String xvfbDisplay) {
+        return runX11Command(List.of("xdotool", "type", "--clearmodifiers", "--", text),
+                xvfbDisplay, "X11 text dispatch failed");
+    }
+
+    BridgeResult dispatchX11Hotkey(String rawKeys, @Nullable String xvfbDisplay) {
         String xdotKeys = formatXdotoolChord(rawKeys);
-        return runX11Command(List.of("xdotool", "key", xdotKeys),
+        return runX11Command(List.of("xdotool", "key", "--", xdotKeys),
                 xvfbDisplay, "X11 hotkey dispatch failed");
     }
 
-    /** Persists a portal {@code restore_token} with owner-only ({@code 0600}) permissions when POSIX is supported. */
+    /** Persists a validated portal {@code restore_token} atomically with {@code 0600} permissions, rejecting symlinks. */
     static void saveRestoreToken(Path tokenFile, String token) throws IOException {
+        if (token == null || token.isBlank()) {
+            throw new IllegalArgumentException("restore_token must not be blank.");
+        }
+        String trimmed = token.trim();
+        if (!VALID_RESTORE_TOKEN.matcher(trimmed).matches()) {
+            throw new IllegalArgumentException("restore_token contains unsupported characters.");
+        }
+        if (Files.isSymbolicLink(tokenFile)) {
+            throw new IOException("Refusing to write restore_token through symlink: " + tokenFile);
+        }
         Path parent = tokenFile.getParent();
+        Path targetDir = parent != null ? parent : Path.of(".");
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        Files.writeString(tokenFile, token.trim(), StandardCharsets.UTF_8);
+        Path temp = createOwnerOnlyTempFile(targetDir);
         try {
-            Files.setPosixFilePermissions(tokenFile, PosixFilePermissions.fromString(OWNER_READ_WRITE));
+            Files.writeString(temp, trimmed, StandardCharsets.UTF_8,
+                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
+            if (Files.isSymbolicLink(tokenFile)) {
+                throw new IOException("Refusing to replace symlink restore_token target: " + tokenFile);
+            }
+            moveAtomically(temp, tokenFile);
+        } finally {
+            try {
+                Files.deleteIfExists(temp);
+            } catch (IOException ignored) {
+                // Best-effort temp cleanup.
+            }
+        }
+    }
+
+    private static Path createOwnerOnlyTempFile(Path targetDir) throws IOException {
+        try {
+            return Files.createTempFile(
+                    targetDir, ".restore-token-", ".tmp",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(OWNER_READ_WRITE)));
         } catch (UnsupportedOperationException ignored) {
-            // Non-POSIX filesystem; skip chmod cleanly.
+            return Files.createTempFile(targetDir, ".restore-token-", ".tmp");
+        }
+    }
+
+    private static void moveAtomically(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
     static @Nullable String loadRestoreToken(Path tokenFile) {
-        if (!Files.isRegularFile(tokenFile)) {
+        if (Files.isSymbolicLink(tokenFile) || !Files.isRegularFile(tokenFile, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
         try {
             String value = Files.readString(tokenFile, StandardCharsets.UTF_8).trim();
-            return value.isEmpty() ? null : value;
+            return VALID_RESTORE_TOKEN.matcher(value).matches() ? value : null;
         } catch (IOException ignored) {
             return null;
         }
@@ -184,54 +286,119 @@ public final class LinuxDisplayServerBridge {
                 case "ctrl", "control" -> "Control_L";
                 case "alt" -> "Alt_L";
                 case "shift" -> "Shift_L";
-                case "meta", "super" -> "Super_L";
+                case "meta", "super", "win", "cmd" -> "Super_L";
                 default -> trimmed.length() == 1 ? lower : trimmed;
             });
         }
         return String.join("+", mapped);
     }
 
+    static Optional<List<String>> translateYdotoolKeyArgs(String rawKeys) {
+        if (rawKeys == null || rawKeys.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = rawKeys.trim();
+        boolean trailingPlus = trimmed.endsWith("++");
+        String core = trailingPlus ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+        List<Integer> codes = parseYdotoolCodes(core, trailingPlus);
+        return codes.isEmpty() ? Optional.empty() : Optional.of(formatYdotoolPressRelease(codes));
+    }
+
+    private static List<Integer> parseYdotoolCodes(String core, boolean trailingPlus) {
+        String[] parts = core.split("\\+", -1);
+        List<Integer> codes = new ArrayList<>(parts.length + 1);
+        for (String part : parts) {
+            String token = part.trim().toLowerCase(Locale.ROOT);
+            if (token.isEmpty()) {
+                continue;
+            }
+            Integer code = lookupYdotoolKeycode(token);
+            if (code == null) {
+                return List.of();
+            }
+            codes.add(code);
+        }
+        if (trailingPlus) {
+            codes.add(13); // KEY_EQUAL
+        }
+        return codes;
+    }
+
+    private static List<String> formatYdotoolPressRelease(List<Integer> codes) {
+        List<String> args = new ArrayList<>(codes.size() * 2);
+        for (Integer code : codes) {
+            args.add(code + ":1");
+        }
+        for (int i = codes.size() - 1; i >= 0; i--) {
+            args.add(codes.get(i) + ":0");
+        }
+        return List.copyOf(args);
+    }
+
+    private static @Nullable Integer lookupYdotoolKeycode(String lowerToken) {
+        Integer mod = YDOTOOL_MODIFIERS.get(lowerToken);
+        return mod != null ? mod : YDOTOOL_KEYS.get(lowerToken);
+    }
+
+    private static Map<String, Integer> buildYdotoolKeyMap() {
+        Map<String, Integer> map = new HashMap<>();
+        map.put("a", 30); map.put("b", 48); map.put("c", 46); map.put("d", 32); map.put("e", 18);
+        map.put("f", 33); map.put("g", 34); map.put("h", 35); map.put("i", 23); map.put("j", 36);
+        map.put("k", 37); map.put("l", 38); map.put("m", 50); map.put("n", 49); map.put("o", 24);
+        map.put("p", 25); map.put("q", 16); map.put("r", 19); map.put("s", 31); map.put("t", 20);
+        map.put("u", 22); map.put("v", 47); map.put("w", 17); map.put("x", 45); map.put("y", 21);
+        map.put("z", 44);
+        map.put("1", 2); map.put("2", 3); map.put("3", 4); map.put("4", 5); map.put("5", 6);
+        map.put("6", 7); map.put("7", 8); map.put("8", 9); map.put("9", 10); map.put("0", 11);
+        map.put("esc", 1); map.put("escape", 1);
+        map.put("backspace", 14); map.put("bs", 14);
+        map.put("tab", 15);
+        map.put("enter", 28); map.put("return", 28);
+        map.put("space", 57);
+        map.put("capslock", 58);
+        map.put("f1", 59); map.put("f2", 60); map.put("f3", 61); map.put("f4", 62); map.put("f5", 63);
+        map.put("f6", 64); map.put("f7", 65); map.put("f8", 66); map.put("f9", 67); map.put("f10", 68);
+        map.put("f11", 87); map.put("f12", 88);
+        map.put("home", 102); map.put("up", 103); map.put("pgup", 104); map.put("pageup", 104); map.put("page_up", 104);
+        map.put("left", 105); map.put("right", 106); map.put("end", 107); map.put("down", 108);
+        map.put("pgdn", 109); map.put("pagedown", 109); map.put("page_down", 109);
+        map.put("insert", 110); map.put("ins", 110); map.put("delete", 111); map.put("del", 111);
+        map.put("minus", 12); map.put("-", 12); map.put("equal", 13); map.put("=", 13);
+        map.put("leftbrace", 26); map.put("[", 26); map.put("rightbrace", 27); map.put("]", 27);
+        map.put("semicolon", 39); map.put(";", 39); map.put("apostrophe", 40); map.put("'", 40);
+        map.put("grave", 41); map.put("`", 41); map.put("backslash", 43); map.put("\\", 43);
+        map.put("comma", 51); map.put(",", 51); map.put("dot", 52); map.put(".", 52);
+        map.put("slash", 53); map.put("/", 53);
+        return Map.copyOf(map);
+    }
+
     private byte[] captureWaylandPng() {
+        lastDiagnostic = "";
         String existingToken = loadRestoreToken(restoreTokenPath);
         Optional<String> handle = portalProvider.createScreenCastSession(existingToken);
         if (handle.isEmpty() || handle.get().isBlank()) {
+            String providerDiag = portalProvider.lastDiagnostic();
+            lastDiagnostic = providerDiag.isBlank()
+                    ? "Wayland ScreenCast portal session could not be established."
+                    : providerDiag;
             return new byte[0];
         }
         portalProvider.currentRestoreToken().filter(t -> !t.isBlank()).ifPresent(token -> {
             try {
                 saveRestoreToken(restoreTokenPath, token);
-            } catch (IOException ignored) {
+            } catch (IOException | IllegalArgumentException ignored) {
                 // Best-effort restore_token persistence.
             }
         });
         byte[] png = portalProvider.captureFramePng(handle.get());
-        return png == null ? new byte[0] : png;
-    }
-
-    private byte[] captureX11Png(@Nullable String xvfbDisplay) {
-        Path tmp = null;
-        try {
-            tmp = Files.createTempFile("shaft-x11-", ".png");
-            McpProcessRunner.ProcessResult res = processRunner.run(
-                    List.of("import", "-window", "root", tmp.toString()),
-                    workingDirectory,
-                    displayEnv(xvfbDisplay),
-                    COMMAND_TIMEOUT);
-            if (res.exitCode() == 0 && Files.isRegularFile(tmp)) {
-                return Files.readAllBytes(tmp);
-            }
+        if (png == null || png.length == 0) {
+            String providerDiag = portalProvider.lastDiagnostic();
+            lastDiagnostic = providerDiag.isBlank()
+                    ? "Wayland frame capture returned no image bytes."
+                    : providerDiag;
             return new byte[0];
-        } catch (RuntimeException | IOException ignored) {
-            return new byte[0];
-        } finally {
-            if (tmp != null) {
-                try {
-                    Files.deleteIfExists(tmp);
-                } catch (IOException ignored) {
-                    // Best-effort temp cleanup.
-                }
-            }
         }
+        return png;
     }
 
     private BridgeResult runX11Command(List<String> command, @Nullable String xvfbDisplay, String failurePrefix) {
@@ -256,9 +423,13 @@ public final class LinuxDisplayServerBridge {
         return Map.copyOf(merged);
     }
 
-    private static BridgeResult waylandResult(boolean ok, String action) {
+    private BridgeResult waylandResult(boolean ok, String action) {
         if (ok) {
             return new BridgeResult(true, "wayland-portal", "");
+        }
+        String providerDiag = portalProvider.lastDiagnostic();
+        if (!providerDiag.isBlank()) {
+            return new BridgeResult(false, "wayland-ydotool", providerDiag);
         }
         return new BridgeResult(false, "wayland-ydotool",
                 "Wayland " + action + " dispatch failed; ensure ydotool (ydotoold) or XDG RemoteDesktop portal is available.");
@@ -268,11 +439,32 @@ public final class LinuxDisplayServerBridge {
         return McpRuntimePaths.applicationDataRoot().resolve("wayland-restore-token");
     }
 
+    static String buildSessionOptions(String handleToken, @Nullable String restoreToken) {
+        String safeHandle = escapeGVariantString(handleToken);
+        if (restoreToken != null && !restoreToken.isBlank()) {
+            String safeToken = escapeGVariantString(restoreToken);
+            return "{'handle_token': <'" + safeHandle + "'>, 'session_handle_token': <'"
+                    + safeHandle + "'>, 'restore_token': <'" + safeToken + "'>}";
+        }
+        return "{'handle_token': <'" + safeHandle + "'>, 'session_handle_token': <'" + safeHandle + "'>}";
+    }
+
+    static String escapeGVariantString(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < 0x20 || ch == 0x7F) {
+                throw new IllegalArgumentException("GVariant string contains control characters.");
+            }
+        }
+        return value.replace("\\", "\\\\").replace("'", "\\'");
+    }
+
     static final class SystemPortalProvider implements PortalProvider {
         private final McpProcessRunner processRunner;
         private final Path workingDirectory;
         private final Map<String, String> environment;
         private volatile @Nullable String latestRestoreToken;
+        private volatile String lastDiagnostic = "";
 
         SystemPortalProvider(McpProcessRunner processRunner, Path workingDirectory, Map<String, String> environment) {
             this.processRunner = processRunner;
@@ -286,7 +478,14 @@ public final class LinuxDisplayServerBridge {
         }
 
         @Override
+        public String lastDiagnostic() {
+            return lastDiagnostic;
+        }
+
+        @Override
         public Optional<String> createScreenCastSession(@Nullable String restoreToken) {
+            latestRestoreToken = null;
+            lastDiagnostic = "";
             String token = UUID.randomUUID().toString().replace("-", "");
             String options = buildSessionOptions(token, restoreToken);
             McpProcessRunner.ProcessResult res = runQuiet(List.of(
@@ -296,14 +495,24 @@ public final class LinuxDisplayServerBridge {
                     "--method", "org.freedesktop.portal.ScreenCast.CreateSession",
                     options));
             if (res.exitCode() != 0 || res.stdout().isBlank()) {
+                lastDiagnostic = "XDG ScreenCast CreateSession failed (exit " + res.exitCode()
+                        + "); async portal Response/PipeWire capture is unavailable.";
                 return Optional.empty();
             }
             Matcher tokenMatcher = RESTORE_TOKEN_PATTERN.matcher(res.stdout());
             if (tokenMatcher.find()) {
                 latestRestoreToken = tokenMatcher.group(1);
             }
-            Matcher handleMatcher = PORTAL_HANDLE_PATTERN.matcher(res.stdout());
-            return handleMatcher.find() ? Optional.of(handleMatcher.group(1)) : Optional.empty();
+            Matcher sessionMatcher = PORTAL_SESSION_HANDLE_PATTERN.matcher(res.stdout());
+            if (sessionMatcher.find()) {
+                return Optional.of(sessionMatcher.group(1));
+            }
+            if (PORTAL_REQUEST_HANDLE_PATTERN.matcher(res.stdout()).find()) {
+                lastDiagnostic = "XDG ScreenCast CreateSession returned an async Request handle rather than an active Session handle; async portal Response/PipeWire capture is unavailable.";
+            } else {
+                lastDiagnostic = "XDG ScreenCast CreateSession did not return an active Session handle.";
+            }
+            return Optional.empty();
         }
 
         @Override
@@ -313,7 +522,9 @@ public final class LinuxDisplayServerBridge {
 
         @Override
         public byte[] captureFramePng(String sessionHandle) {
+            lastDiagnostic = "";
             if (sessionHandle == null || sessionHandle.isBlank()) {
+                lastDiagnostic = "Wayland ScreenCast session handle is missing.";
                 return new byte[0];
             }
             Path tmp = null;
@@ -323,8 +534,11 @@ public final class LinuxDisplayServerBridge {
                 if (res.exitCode() == 0 && Files.isRegularFile(tmp)) {
                     return Files.readAllBytes(tmp);
                 }
+                lastDiagnostic = "Wayland capture via grim failed (exit " + res.exitCode()
+                        + "); wlroots compositor with grim or PipeWire portal capture is required.";
                 return new byte[0];
             } catch (IOException ignored) {
+                lastDiagnostic = "Wayland capture via grim failed due to an I/O error.";
                 return new byte[0];
             } finally {
                 if (tmp != null) {
@@ -339,6 +553,7 @@ public final class LinuxDisplayServerBridge {
 
         @Override
         public boolean sendInput(String action, Map<String, Object> payload) {
+            lastDiagnostic = "";
             if ("click".equals(action)) {
                 List<String> moveCmd = buildYdotoolCommand(action, payload);
                 if (moveCmd.isEmpty() || runQuiet(moveCmd).exitCode() != 0) {
@@ -346,20 +561,25 @@ public final class LinuxDisplayServerBridge {
                 }
                 return runQuiet(List.of("ydotool", "click", "0xC0")).exitCode() == 0;
             }
+            if ("hotkey".equals(action)) {
+                Object keys = payload.get("keys");
+                String rawKeys = keys == null ? "" : String.valueOf(keys);
+                Optional<List<String>> translated = translateYdotoolKeyArgs(rawKeys);
+                if (translated.isEmpty()) {
+                    lastDiagnostic = "Unmapped ydotool hotkey chord: " + rawKeys + ".";
+                    return false;
+                }
+                List<String> command = new ArrayList<>(translated.get().size() + 2);
+                command.add("ydotool");
+                command.add("key");
+                command.addAll(translated.get());
+                return runQuiet(List.copyOf(command)).exitCode() == 0;
+            }
             List<String> command = buildYdotoolCommand(action, payload);
             if (command.isEmpty()) {
                 return false;
             }
             return runQuiet(command).exitCode() == 0;
-        }
-
-        private static String buildSessionOptions(String handleToken, @Nullable String restoreToken) {
-            if (restoreToken != null && !restoreToken.isBlank()) {
-                String safeToken = restoreToken.replace("'", "");
-                return "{'handle_token': <'" + handleToken + "'>, 'session_handle_token': <'"
-                        + handleToken + "'>, 'restore_token': <'" + safeToken + "'>}";
-            }
-            return "{'handle_token': <'" + handleToken + "'>, 'session_handle_token': <'" + handleToken + "'>}";
         }
 
         private static List<String> buildYdotoolCommand(String action, Map<String, Object> payload) {
@@ -376,10 +596,6 @@ public final class LinuxDisplayServerBridge {
                 case "type" -> {
                     Object text = payload.get("text");
                     yield text == null ? List.of() : List.of("ydotool", "type", "--", String.valueOf(text));
-                }
-                case "hotkey" -> {
-                    Object keys = payload.get("keys");
-                    yield keys == null ? List.of() : List.of("ydotool", "key", String.valueOf(keys));
                 }
                 default -> List.of();
             };

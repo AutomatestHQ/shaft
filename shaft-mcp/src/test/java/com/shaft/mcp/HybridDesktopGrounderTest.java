@@ -1,11 +1,14 @@
 package com.shaft.mcp;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -87,6 +90,54 @@ class HybridDesktopGrounderTest {
         assertEquals(HybridDesktopGrounder.REDACTED_LABEL, redactedKey.label());
         assertFalse(unchanged.sensitiveRedacted());
         assertEquals("Save", unchanged.label());
+
+        for (String keyword : List.of(
+                "api-key", "access-key", "accesskey", "authorization",
+                "cookie", "set-cookie", "credit card", "card number")) {
+            var labelTarget = new HybridDesktopGrounder.GroundedTarget(
+                    HybridDesktopGrounder.TIER_A11Y, "user " + keyword + " value", "textbox", box, 1.0, false);
+            var roleTarget = new HybridDesktopGrounder.GroundedTarget(
+                    HybridDesktopGrounder.TIER_A11Y, "sensitive-value", keyword, box, 1.0, false);
+            assertTrue(HybridDesktopGrounder.redactIfSensitive(labelTarget).sensitiveRedacted(),
+                    "Expected label redaction for keyword: " + keyword);
+            assertTrue(HybridDesktopGrounder.redactIfSensitive(roleTarget).sensitiveRedacted(),
+                    "Expected role redaction for keyword: " + keyword);
+        }
+    }
+
+    @Test
+    void desktopMcpServiceInspectTreeRedactsSensitiveIdEvenWhenLabelIsBenign(@TempDir Path tempDir) {
+        McpProcessRunner runner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path workingDirectory, Map<String, String> environment, Duration timeout) {
+                if (!command.isEmpty() && "wmctrl".equals(command.getFirst())) {
+                    return new ProcessResult(0, "0x001 0 host api-key=secret123\n0x002 0 host Normal Window\n", "", false);
+                }
+                return new ProcessResult(0, "Input, cookie-jar, Safe, safe-btn\n", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path workingDirectory, Map<String, String> environment) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+        DesktopMcpService service = new DesktopMcpService(McpWorkspacePolicy.of(tempDir), runner);
+        String prevOs = System.getProperty("os.name");
+        try {
+            System.setProperty("os.name", "Linux");
+            Map<String, Object> tree = service.inspectTree(null, "redact-sess");
+            String snapshot = String.valueOf(tree.get("snapshot"));
+            assertTrue(snapshot.contains(HybridDesktopGrounder.REDACTED_LABEL));
+            assertFalse(snapshot.contains("secret123"));
+            assertTrue(snapshot.contains("Normal Window"));
+            assertEquals(HybridDesktopGrounder.REDACTED_LABEL,
+                    McpSessionRegistry.existingSession("redact-sess").elementRef("@e1").value());
+            assertEquals(HybridDesktopGrounder.REDACTED_LABEL,
+                    McpSessionRegistry.existingSession("redact-sess").elementRef("@e1").name());
+        } finally {
+            System.setProperty("os.name", prevOs);
+            McpSessionRegistry.closeSession("redact-sess");
+        }
     }
 
     @Test

@@ -21,10 +21,14 @@ public final class HybridDesktopGrounder {
 
     private static final List<String> SENSITIVE_ROLE_KEYWORDS = List.of(
             "password", "passwd", "secure", "secret", "passcode", "credential",
-            "token", "api_key", "apikey", "private_key", "ssn", "cvv", "credit_card", "card_number");
+            "token", "api_key", "apikey", "api key", "api-key", "access-key", "accesskey",
+            "private_key", "private key", "authorization", "cookie", "set-cookie",
+            "ssn", "cvv", "credit_card", "credit card", "card_number", "card number");
     private static final List<String> SENSITIVE_LABEL_KEYWORDS = List.of(
             "password", "passwd", "secret", "passcode", "credential", "api_key",
-            "apikey", "api key", "private_key", "private key", "bearer ", "token", "cvv", "ssn");
+            "apikey", "api key", "api-key", "access-key", "accesskey",
+            "private_key", "private key", "authorization", "bearer ", "cookie", "set-cookie",
+            "token", "cvv", "ssn", "credit_card", "credit card", "card_number", "card number");
 
     private HybridDesktopGrounder() {
     }

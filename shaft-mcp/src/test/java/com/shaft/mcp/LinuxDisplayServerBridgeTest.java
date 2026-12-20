@@ -12,6 +12,7 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,16 +23,19 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LinuxDisplayServerBridgeTest {
 
-    private static McpProcessRunner recordingRunner(List<List<String>> recorded, int exitCode, String stdout) {
+    private static McpProcessRunner recordingRunner(
+            List<List<String>> recorded, List<Map<String, String>> envs, int exitCode, String stdout) {
         return new McpProcessRunner() {
             @Override
             public ProcessResult run(List<String> command, Path workingDirectory, Map<String, String> environment, Duration timeout) {
                 recorded.add(command);
+                envs.add(environment == null ? Map.of() : Map.copyOf(environment));
                 if (!command.isEmpty() && "import".equals(command.getFirst()) && exitCode == 0) {
                     try {
                         Files.write(Path.of(command.getLast()), new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47});
@@ -47,6 +51,10 @@ class LinuxDisplayServerBridgeTest {
                 throw new IllegalStateException("spawn unused");
             }
         };
+    }
+
+    private static McpProcessRunner recordingRunner(List<List<String>> recorded, int exitCode, String stdout) {
+        return recordingRunner(recorded, new ArrayList<>(), exitCode, stdout);
     }
 
     @Test
@@ -113,6 +121,97 @@ class LinuxDisplayServerBridgeTest {
     }
 
     @Test
+    void restoreTokenRejectsSymlinksAndInvalidValuesAndGVariantEscapesBackslash(@TempDir Path tempDir) throws Exception {
+        Path target = tempDir.resolve("real-target");
+        Files.writeString(target, "original", StandardCharsets.UTF_8);
+        Path link = tempDir.resolve("tok-link");
+        try {
+            Files.createSymbolicLink(link, target);
+            assertThrows(IOException.class, () -> LinuxDisplayServerBridge.saveRestoreToken(link, "valid-token_1"));
+            assertNull(LinuxDisplayServerBridge.loadRestoreToken(link));
+        } catch (UnsupportedOperationException | IOException ignored) {
+            // Non-POSIX host without symlink support.
+        }
+
+        Path badFile = tempDir.resolve("bad-token");
+        Files.writeString(badFile, "bad token with 'quote'", StandardCharsets.UTF_8);
+        assertNull(LinuxDisplayServerBridge.loadRestoreToken(badFile));
+        assertThrows(IllegalArgumentException.class,
+                () -> LinuxDisplayServerBridge.saveRestoreToken(tempDir.resolve("x"), "bad'token"));
+        assertThrows(IllegalArgumentException.class,
+                () -> LinuxDisplayServerBridge.saveRestoreToken(tempDir.resolve("x"), "  "));
+
+        String options = LinuxDisplayServerBridge.buildSessionOptions("h\\1'a", "tok\\2'b");
+        assertTrue(options.contains("'h\\\\1\\'a'"));
+        assertTrue(options.contains("'tok\\\\2\\'b'"));
+        assertThrows(IllegalArgumentException.class,
+                () -> LinuxDisplayServerBridge.buildSessionOptions("h1", "bad\ntoken"));
+        assertThrows(IllegalArgumentException.class,
+                () -> LinuxDisplayServerBridge.buildSessionOptions("h1\r", null));
+        assertThrows(IllegalArgumentException.class,
+                () -> LinuxDisplayServerBridge.buildSessionOptions("h1", "bad\u0000tok"));
+    }
+
+    @Test
+    void systemPortalProviderClearsTokenRejectsRequestHandleAndTranslatesYdotoolChords(@TempDir Path tempDir) {
+        List<List<String>> cmds = new ArrayList<>();
+        AtomicReference<McpProcessRunner.ProcessResult> nextGdbus = new AtomicReference<>(
+                new McpProcessRunner.ProcessResult(0,
+                        "(objectpath '/org/freedesktop/portal/desktop/session/s1', {'restore_token': 'tok-1'})", "", false));
+        McpProcessRunner runner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                cmds.add(command);
+                if (!command.isEmpty() && "gdbus".equals(command.getFirst())) {
+                    return nextGdbus.get();
+                }
+                if (!command.isEmpty() && "grim".equals(command.getFirst())) {
+                    return new ProcessResult(127, "", "grim missing", false);
+                }
+                return new ProcessResult(0, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+
+        var provider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                runner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"));
+
+        assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/s1"),
+                provider.createScreenCastSession(null));
+        assertEquals(Optional.of("tok-1"), provider.currentRestoreToken());
+
+        // Async Request handle must NOT be treated as an active Session handle, and stale token must be cleared.
+        nextGdbus.set(new McpProcessRunner.ProcessResult(0,
+                "(objectpath '/org/freedesktop/portal/desktop/request/1_2/t1',)", "", false));
+        assertTrue(provider.createScreenCastSession("tok-1").isEmpty());
+        assertTrue(provider.currentRestoreToken().isEmpty());
+        assertTrue(provider.lastDiagnostic().contains("Request handle"));
+
+        // Missing/failed grim reports honest diagnostic.
+        assertEquals(0, provider.captureFramePng("/org/freedesktop/portal/desktop/session/s1").length);
+        assertTrue(provider.lastDiagnostic().contains("grim"));
+
+        // ydotool click & evdev chord translations + unmapped chord failure.
+        assertTrue(provider.sendInput("click", Map.of("x", 42, "y", 84)));
+        assertTrue(provider.sendInput("hotkey", Map.of("keys", "CTRL+C")));
+        assertTrue(provider.sendInput("hotkey", Map.of("keys", "ALT+TAB")));
+        assertTrue(provider.sendInput("hotkey", Map.of("keys", "ENTER")));
+        assertFalse(provider.sendInput("hotkey", Map.of("keys", "CTRL+UNKNOWNKEY")));
+        assertTrue(provider.lastDiagnostic().contains("Unmapped ydotool hotkey chord"));
+
+        assertTrue(cmds.contains(List.of("ydotool", "mousemove", "--absolute", "-x", "42", "-y", "84")));
+        assertTrue(cmds.contains(List.of("ydotool", "click", "0xC0")));
+        assertTrue(cmds.contains(List.of("ydotool", "key", "29:1", "46:1", "46:0", "29:0")));
+        assertTrue(cmds.contains(List.of("ydotool", "key", "56:1", "15:1", "15:0", "56:0")));
+        assertTrue(cmds.contains(List.of("ydotool", "key", "28:1", "28:0")));
+        assertFalse(provider.sendInput("unknown", Map.of()));
+    }
+
+    @Test
     void waylandMissingYdotoolReportsHonestFailureWithoutLeakingText(@TempDir Path tempDir) {
         List<List<String>> cmds = new ArrayList<>();
         Map<String, String> waylandEnv = Map.of("XDG_SESSION_TYPE", "wayland", "WAYLAND_DISPLAY", "wayland-0");
@@ -131,7 +230,7 @@ class LinuxDisplayServerBridgeTest {
     }
 
     @Test
-    void x11FallbackUsesImportAndXdotoolAndFormatsChords(@TempDir Path tempDir) {
+    void x11FallbackUsesImportAndXdotoolWithOptionTerminatorAndFormatsChords(@TempDir Path tempDir) {
         List<List<String>> cmds = new ArrayList<>();
         Map<String, String> x11Env = Map.of("XDG_SESSION_TYPE", "x11");
         LinuxDisplayServerBridge bridge = new LinuxDisplayServerBridge(
@@ -144,32 +243,43 @@ class LinuxDisplayServerBridgeTest {
         assertTrue(bridge.dispatchHotkey("CTRL+ALT+C", ":99").ok());
 
         assertEquals("import", cmds.get(0).getFirst());
-        assertEquals(List.of("xdotool", "mousemove", "15", "25", "click", "1"), cmds.get(1));
+        assertEquals(List.of("xdotool", "mousemove", "--", "15", "25", "click", "1"), cmds.get(1));
         assertEquals(List.of("xdotool", "type", "--clearmodifiers", "--", "hi"), cmds.get(2));
-        assertEquals(List.of("xdotool", "key", "Control_L+Alt_L+c"), cmds.get(3));
+        assertEquals(List.of("xdotool", "key", "--", "Control_L+Alt_L+c"), cmds.get(3));
         assertTrue(LinuxDisplayServerBridge.isWaylandEnvironment(Map.of("WAYLAND_DISPLAY", "wayland-1")));
         assertFalse(LinuxDisplayServerBridge.isWaylandEnvironment(Map.of("XDG_SESSION_TYPE", "x11")));
     }
 
     @Test
-    void desktopMcpServiceEliminatesStubsAcrossLinuxAndWindows(@TempDir Path tempDir) {
+    void desktopMcpServiceHardensWindowsPsEnvOsGateRedactionWaylandFallbackAndXvfbPriority(@TempDir Path tempDir) {
         List<List<String>> cmds = new ArrayList<>();
+        List<Map<String, String>> envs = new ArrayList<>();
         McpWorkspacePolicy policy = McpWorkspacePolicy.of(tempDir);
         LinuxDisplayServerBridge x11Bridge = new LinuxDisplayServerBridge(
-                recordingRunner(cmds, 0, ""), tempDir, Map.of("XDG_SESSION_TYPE", "x11"), tempDir.resolve("tok"));
+                recordingRunner(cmds, envs, 0, ""), tempDir, Map.of("XDG_SESSION_TYPE", "x11"), tempDir.resolve("tok"));
+        List<Map<String, Object>> winEntries = new ArrayList<>();
+        Map<String, Object> nullTitleEntry = new HashMap<>();
+        nullTitleEntry.put("title", null);
+        nullTitleEntry.put("name", "Fallback Name");
+        winEntries.add(nullTitleEntry);
+        winEntries.add(Map.of("title", "   ", "name", "Blank Title Fallback"));
+        winEntries.add(Map.of("title", "Notepad - Live", "name", "Ignored"));
+
         DesktopMcpService service = new DesktopMcpService(
                 policy,
-                recordingRunner(cmds, 0, ""),
+                recordingRunner(cmds, envs, 0, ""),
                 null,
                 x11Bridge,
-                () -> List.of(Map.of("title", "Notepad - Live")));
+                () -> winEntries);
 
         String prevOs = System.getProperty("os.name");
         try {
             System.setProperty("os.name", "Linux");
             McpSessionRegistry.session("desk-nostub").replaceElementRefs(Map.of(
                     "@e1", new McpSessionContext.ElementRefEntry("@e1", "button", "OK", "", "", "ACCESSIBILITY_ID", "OK"),
-                    "@e2", new McpSessionContext.ElementRefEntry("@e2", "button", "Submit", "bounds=10,20,100,40", "", "ACCESSIBILITY_ID", "Submit")),
+                    "@e2", new McpSessionContext.ElementRefEntry("@e2", "button", "Submit", "bounds=10,20,100,40", "", "ACCESSIBILITY_ID", "Submit"),
+                    "@e3", new McpSessionContext.ElementRefEntry("@e3", "password", "[REDACTED]", "", "", "ACCESSIBILITY_ID", "[REDACTED]"),
+                    "@e4", new McpSessionContext.ElementRefEntry("@e4", "button", "Save\u2019;calc", "", "", "ACCESSIBILITY_ID", "Save")),
                     "h", "@e1");
 
             Map<String, Object> noBounds = service.clickDesktop("@e1", null, null, "desk-nostub");
@@ -181,31 +291,180 @@ class LinuxDisplayServerBridgeTest {
             assertEquals(true, withBounds.get("clicked"));
             assertEquals(60, withBounds.get("x"));
             assertEquals(40, withBounds.get("y"));
-            assertEquals(List.of("xdotool", "mousemove", "60", "40", "click", "1"), cmds.getLast());
+            assertEquals(List.of("xdotool", "mousemove", "--", "60", "40", "click", "1"), cmds.getLast());
 
+            // Windows: title->name fallback, zero PS interpolation (curly quotes safe), env SHAFT_INPUT, SendKeys escapes, [REDACTED] refused.
             System.setProperty("os.name", "Windows 11");
             Map<String, Object> winList = service.listWindows("desk-nostub");
-            assertEquals(List.of("Notepad - Live"), winList.get("windows"));
+            assertEquals(List.of("Fallback Name", "Blank Title Fallback", "Notepad - Live"), winList.get("windows"));
 
-            Map<String, Object> winType = service.typeText("a+b'c\n", "desk-nostub");
+            String curlyInput = "a+b'c\u2018\u2019\u201A\u201B{}()^%~[]\n";
+            Map<String, Object> winType = service.typeText(curlyInput, "desk-nostub");
             assertEquals(true, winType.get("typed"));
             assertEquals("windows-sendkeys", winType.get("backend"));
-            assertTrue(cmds.getLast().getLast().contains("a{+}b''c{ENTER}"));
+            assertFalse(String.join(" ", cmds.getLast()).contains("\u2019"));
+            assertFalse(String.join(" ", cmds.getLast()).contains("a{+}b"));
+            assertTrue(String.join(" ", cmds.getLast()).contains("$env:SHAFT_INPUT"));
+            assertEquals("a{+}b'c\u2018\u2019\u201A\u201B{{}{}}{(}{)}{^}{%}{~}{[}{]}{ENTER}",
+                    envs.getLast().get(DesktopOsInputBridge.POWERSHELL_INPUT_ENV));
+
+            Map<String, Object> winHotkey = service.sendHotkey("meta+shift+F4", "desk-nostub");
+            assertEquals(true, winHotkey.get("dispatched"));
+            assertEquals("^+{F4}", envs.getLast().get(DesktopOsInputBridge.POWERSHELL_INPUT_ENV));
+            assertEquals("^c", DesktopOsInputBridge.formatWindowsSendKeysChord("ctrl+C"));
+            assertEquals("%{F4}", DesktopOsInputBridge.formatWindowsSendKeysChord("ALT+f4"));
+            assertEquals("^{+}", DesktopOsInputBridge.formatWindowsSendKeysChord("CTRL++"));
+            assertEquals("^l", DesktopOsInputBridge.formatWindowsSendKeysChord("WIN+L"));
+            assertEquals("^k", DesktopOsInputBridge.formatWindowsSendKeysChord("CMD+K"));
+
+            int cmdCountBeforeRedacted = cmds.size();
+            Map<String, Object> refused = service.clickDesktop("@e3", null, null, "desk-nostub");
+            assertEquals(false, refused.get("clicked"));
+            assertTrue(String.valueOf(refused.get("diagnostic")).contains("redacted"));
+            assertEquals(cmdCountBeforeRedacted, cmds.size());
+
+            Map<String, Object> uiaCurly = service.clickDesktop("@e4", null, null, "desk-nostub");
+            assertEquals(true, uiaCurly.get("clicked"));
+            assertFalse(String.join(" ", cmds.getLast()).contains("Save\u2019;calc"));
+            assertTrue(String.join(" ", cmds.getLast()).contains("GetForegroundWindow"));
+            assertEquals("Save\u2019;calc", envs.getLast().get(DesktopOsInputBridge.POWERSHELL_INPUT_ENV));
+
+            // Unknown OS returns honest unsupported-os diagnostic.
+            System.setProperty("os.name", "FreeBSD");
+            assertEquals(false, service.typeText("hi", "desk-nostub").get("typed"));
+            assertEquals("unsupported-os", service.typeText("hi", "desk-nostub").get("backend"));
+            assertEquals(false, service.sendHotkey("CTRL+C", "desk-nostub").get("dispatched"));
+            assertEquals("unsupported-os", service.sendHotkey("CTRL+C", "desk-nostub").get("backend"));
+            assertEquals(false, service.clickDesktop("@e1", null, null, "desk-nostub").get("clicked"));
+            assertTrue(String.valueOf(service.listWindows("desk-nostub").get("note")).contains("Unsupported operating system"));
         } finally {
             System.setProperty("os.name", prevOs);
             McpSessionRegistry.closeSession("desk-nostub");
         }
     }
 
-    @Test
-    void systemPortalProviderClickIssuesMoveAndLeftClick(@TempDir Path tempDir) {
-        List<List<String>> cmds = new ArrayList<>();
-        var provider = new LinuxDisplayServerBridge.SystemPortalProvider(
-                recordingRunner(cmds, 0, ""), tempDir, Map.of("XDG_SESSION_TYPE", "wayland"));
+    private static McpProcessRunner waylandAtspiRunner(List<List<String>> cmds) {
+        return new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                cmds.add(command);
+                return handleAtspiOrImportCommand(command);
+            }
 
-        assertTrue(provider.sendInput("click", Map.of("x", 42, "y", 84)));
-        assertEquals(List.of("ydotool", "mousemove", "--absolute", "-x", "42", "-y", "84"), cmds.get(0));
-        assertEquals(List.of("ydotool", "click", "0xC0"), cmds.get(1));
-        assertFalse(provider.sendInput("unknown", Map.of()));
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+    }
+
+    private static McpProcessRunner.ProcessResult handleAtspiOrImportCommand(List<String> command) {
+        if (!command.isEmpty() && "gdbus".equals(command.getFirst())) {
+            if (command.contains("org.a11y.atspi.Accessible.GetChildren")) {
+                return new McpProcessRunner.ProcessResult(0,
+                        "([(':1.10', objectpath '/org/a11y/atspi/accessible/1'), (':1.11', objectpath '/org/a11y/atspi/accessible/2')],)",
+                        "", false);
+            }
+            String title = command.contains("/org/a11y/atspi/accessible/1") ? "Firefox" : "Terminal";
+            return new McpProcessRunner.ProcessResult(0, "(<'" + title + "'>,) ", "", false);
+        }
+        if (!command.isEmpty() && "import".equals(command.getFirst())) {
+            writeFakePng(Path.of(command.getLast()));
+        }
+        return new McpProcessRunner.ProcessResult(0, "", "", false);
+    }
+
+    private static void writeFakePng(Path target) {
+        try {
+            Files.write(target, new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47});
+        } catch (IOException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static LinuxDisplayServerBridge trackingWaylandBridge(
+            McpProcessRunner runner, Path tempDir, AtomicReference<Boolean> waylandCalled) {
+        return new LinuxDisplayServerBridge(
+                runner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"), tempDir.resolve("tok"),
+                new LinuxDisplayServerBridge.PortalProvider() {
+                    @Override public boolean isWayland() { return true; }
+                    @Override public Optional<String> createScreenCastSession(@Nullable String restoreToken) {
+                        waylandCalled.set(true);
+                        return Optional.empty();
+                    }
+                    @Override public byte[] captureFramePng(String sessionHandle) {
+                        waylandCalled.set(true);
+                        return new byte[0];
+                    }
+                    @Override public boolean sendInput(String action, Map<String, Object> payload) {
+                        waylandCalled.set(true);
+                        return false;
+                    }
+                });
+    }
+
+    @Test
+    void waylandListWindowsAvoidsRawTuplesAndFallsBackToWmctrl(@TempDir Path tempDir) {
+        McpProcessRunner runner = waylandAtspiRunner(new ArrayList<>());
+        LinuxDisplayServerBridge waylandBridge = trackingWaylandBridge(runner, tempDir, new AtomicReference<>(false));
+        DesktopMcpService service = new DesktopMcpService(
+                McpWorkspacePolicy.of(tempDir), runner, null, waylandBridge, List::of);
+        String prevOs = System.getProperty("os.name");
+        try {
+            System.setProperty("os.name", "Linux");
+            Map<String, Object> listed = service.listWindows("wl-sess-list");
+            assertEquals(List.of("Firefox", "Terminal"), listed.get("windows"));
+            assertFalse(String.valueOf(listed.get("windows")).contains("objectpath"));
+        } finally {
+            System.setProperty("os.name", prevOs);
+            McpSessionRegistry.closeSession("wl-sess-list");
+        }
+
+        McpProcessRunner fallbackRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (!command.isEmpty() && "gdbus".equals(command.getFirst())) {
+                    return new ProcessResult(0, "([(objectpath '/org/a11y/atspi/accessible/1')],)", "", false);
+                }
+                if (!command.isEmpty() && "wmctrl".equals(command.getFirst())) {
+                    return new ProcessResult(0, "0x01 0 host XWayland App\n", "", false);
+                }
+                return new ProcessResult(1, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+        List<String> fallbackWins = new ArrayList<>();
+        new DesktopOsInputBridge(McpWorkspacePolicy.of(tempDir), fallbackRunner, List::of)
+                .collectLinuxWindows(fallbackWins, true, null);
+        assertEquals(List.of("0x01 0 host XWayland App"), fallbackWins);
+    }
+
+    @Test
+    void xvfbDisplayBeatsWaylandForScreenshotAndInput(@TempDir Path tempDir) {
+        List<List<String>> cmds = new ArrayList<>();
+        McpProcessRunner runner = waylandAtspiRunner(cmds);
+        AtomicReference<Boolean> waylandCalled = new AtomicReference<>(false);
+        LinuxDisplayServerBridge waylandBridge = trackingWaylandBridge(runner, tempDir, waylandCalled);
+        DesktopMcpService service = new DesktopMcpService(
+                McpWorkspacePolicy.of(tempDir), runner, null, waylandBridge, List::of);
+        String prevOs = System.getProperty("os.name");
+        try {
+            System.setProperty("os.name", "Linux");
+            McpSessionRegistry.session("wl-sess-xvfb").setXvfb(":199", null);
+            assertEquals(true, service.screenshot(null, "wl-sess-xvfb").get("captured"));
+            assertEquals(true, service.clickDesktop(null, 5, 6, "wl-sess-xvfb").get("clicked"));
+            assertEquals(true, service.typeText("ok", "wl-sess-xvfb").get("typed"));
+            assertEquals(true, service.sendHotkey("CTRL+C", "wl-sess-xvfb").get("dispatched"));
+            assertFalse(waylandCalled.get(), "Wayland path must not run when session.xvfbDisplay() is set");
+            assertTrue(cmds.stream().anyMatch(c -> "import".equals(c.getFirst())));
+            assertTrue(cmds.stream().anyMatch(c -> "xdotool".equals(c.getFirst()) && "mousemove".equals(c.get(1))));
+        } finally {
+            System.setProperty("os.name", prevOs);
+            McpSessionRegistry.closeSession("wl-sess-xvfb");
+        }
     }
 }

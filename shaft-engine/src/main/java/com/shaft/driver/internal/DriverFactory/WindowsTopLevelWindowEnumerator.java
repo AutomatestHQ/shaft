@@ -89,7 +89,7 @@ public final class WindowsTopLevelWindowEnumerator {
      *
      * @param appTopLevelWindow raw hexadecimal handle string ({@code 0x...})
      * @return normalized uppercase {@code 0x...} handle string
-     * @throws IllegalArgumentException if the string is blank, malformed, or zero
+     * @throws IllegalArgumentException if the string is blank, malformed, zero, or has its sign bit set
      */
     public static String normalizeHwndHex(String appTopLevelWindow) {
         if (appTopLevelWindow == null || appTopLevelWindow.isBlank()) {
@@ -101,10 +101,11 @@ public final class WindowsTopLevelWindowEnumerator {
                     "appTopLevelWindow must be a valid hexadecimal handle (0x...): " + appTopLevelWindow);
         }
         long handle = Long.parseUnsignedLong(matcher.group(1), 16);
-        if (handle == 0L) {
-            throw new IllegalArgumentException("appTopLevelWindow must not be zero: " + appTopLevelWindow);
+        if (handle <= 0L) {
+            throw new IllegalArgumentException(
+                    "appTopLevelWindow must be a positive non-zero handle: " + appTopLevelWindow);
         }
-        return "0x" + Long.toHexString(handle).toUpperCase(Locale.ROOT);
+        return formatHwndHex(handle);
     }
 
     /**
@@ -181,26 +182,30 @@ public final class WindowsTopLevelWindowEnumerator {
             return List.copyOf(windows);
         }
 
-        private static void collectWindow(WinUser32 user32, Pointer hwnd, List<WindowInfo> windows) {
+        static void collectWindow(WinUser32 user32, Pointer hwnd, List<WindowInfo> windows) {
             if (hwnd == null || !user32.IsWindowVisible(hwnd)) {
                 return;
             }
-            String title = readWindowTitle(user32, hwnd);
             long handle = Pointer.nativeValue(hwnd);
             if (handle <= 0L) {
                 return;
             }
-            IntByReference pidRef = new IntByReference();
-            user32.GetWindowThreadProcessId(hwnd, pidRef);
-            long pid = Integer.toUnsignedLong(pidRef.getValue());
-            ProcessDetails details = inspectProcess(pidRef.getValue());
-            windows.add(new WindowInfo(
-                    formatHwndHex(handle),
-                    pid,
-                    title,
-                    details.processName(),
-                    details.elevated(),
-                    classifyUipi(details.elevated())));
+            try {
+                String title = readWindowTitle(user32, hwnd);
+                IntByReference pidRef = new IntByReference();
+                user32.GetWindowThreadProcessId(hwnd, pidRef);
+                long pid = Integer.toUnsignedLong(pidRef.getValue());
+                ProcessDetails details = inspectProcess(pidRef.getValue());
+                windows.add(new WindowInfo(
+                        formatHwndHex(handle),
+                        pid,
+                        title,
+                        details.processName(),
+                        details.elevated(),
+                        classifyUipi(details.elevated())));
+            } catch (RuntimeException ignored) {
+                /* skip unreadable window so one failure cannot abort EnumWindows */
+            }
         }
 
         private static String readWindowTitle(WinUser32 user32, Pointer hwnd) {
@@ -256,14 +261,15 @@ public final class WindowsTopLevelWindowEnumerator {
             }
         }
 
-        private static boolean isHighIntegrityToken(WinAdvapi32 advapi32, Pointer token) {
+        static boolean isHighIntegrityToken(WinAdvapi32 advapi32, Pointer token) {
             IntByReference needed = new IntByReference();
             advapi32.GetTokenInformation(token, TOKEN_INTEGRITY_LEVEL, Pointer.NULL, 0, needed);
-            if (needed.getValue() <= 0) {
+            if (needed.getValue() < Native.POINTER_SIZE) {
                 return false;
             }
             Memory buffer = new Memory(needed.getValue());
-            if (!advapi32.GetTokenInformation(token, TOKEN_INTEGRITY_LEVEL, buffer, needed.getValue(), needed)) {
+            if (!advapi32.GetTokenInformation(token, TOKEN_INTEGRITY_LEVEL, buffer, needed.getValue(), needed)
+                    || needed.getValue() < Native.POINTER_SIZE) {
                 return false;
             }
             Pointer sid = buffer.getPointer(0);

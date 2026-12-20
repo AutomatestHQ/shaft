@@ -501,10 +501,10 @@ public final class DoctorAiAnalysisService {
         }
     }
 
-    private static void writeCache(Path path, DoctorAdvisory advisory) {
+    static void writeCache(Path path, DoctorAdvisory advisory) {
         Path temporary = null;
         try {
-            Path parent = path.getParent();
+            Path parent = path.toAbsolutePath().normalize().getParent();
             if (parent == null) {
                 return;
             }

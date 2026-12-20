@@ -375,7 +375,10 @@ public class DriverFactoryHelper {
      * @return true if it's a Windows desktop Appium execution
      */
     public static boolean isWindowsAppiumExecution() {
-        return isWindowsPlatform() && DriverType.APPIUM_WINDOWS.getValue().equalsIgnoreCase(Properties.web.targetBrowserName());
+        String targetBrowser = Properties.web.targetBrowserName();
+        return isWindowsPlatform()
+                && (DriverType.APPIUM_WINDOWS.getValue().equalsIgnoreCase(targetBrowser)
+                || DriverType.APPIUM_WINCORE.getValue().equalsIgnoreCase(targetBrowser));
     }
 
     protected static void failAction(String testData, Throwable... rootCauseException) {
@@ -1206,15 +1209,10 @@ public class DriverFactoryHelper {
     public void initializeDriver(@NonNull DriverType driverType, MutableCapabilities customDriverOptions) {
         initializeSystemProperties();
         boolean explicitNonMobileType = isExplicitNonMobileDriverType(driverType);
-        if (driverType == DriverType.APPIUM_WINDOWS || driverType == DriverType.APPIUM_WINCORE) {
-            Properties.platform.set().targetPlatform(Platform.WINDOWS.name());
-        } else if (driverType == DriverType.APPIUM_MAC2) {
-            Properties.platform.set().targetPlatform(Platform.MAC.name());
-        } else if (driverType == DriverType.APPIUM_LINUX) {
-            Properties.platform.set().targetPlatform(Platform.LINUX.name());
-        } else if (!explicitNonMobileType) {
-            MobilePlatformResolver.synchronize(customDriverOptions);
-        }
+        String previousTargetPlatform = Properties.platform.targetPlatform();
+        boolean mutatedDesktopPlatform = applyTargetPlatformForDriverType(
+                driverType, explicitNonMobileType, customDriverOptions);
+        boolean initialized = false;
         try {
             boolean isMobileExecution = !explicitNonMobileType && isMobilePlatformTarget(customDriverOptions);
             if (isMobileExecution) {
@@ -1224,6 +1222,7 @@ public class DriverFactoryHelper {
             }
             configurePostCreationBrowserState(isMobileExecution);
             RecordManager.startVideoRecording(driver);
+            initialized = true;
         } catch (NullPointerException e) {
             releaseManagedAndroidSession();
             FailureReporter.fail(DriverFactoryHelper.class,
@@ -1232,6 +1231,9 @@ public class DriverFactoryHelper {
             releaseManagedAndroidSession();
             throw e;
         } finally {
+            if (mutatedDesktopPlatform && !initialized && previousTargetPlatform != null) {
+                Properties.platform.set().targetPlatform(previousTargetPlatform);
+            }
             if (managedAndroidSession != null && driver == null) {
                 releaseManagedAndroidSession();
             }
@@ -1241,6 +1243,26 @@ public class DriverFactoryHelper {
             ReportManager.logDiscrete("Wrapping the session with Healenium self-healing driver.");
             setDriver(SelfHealingDriver.create(driver));
         }
+    }
+
+    private static boolean applyTargetPlatformForDriverType(
+            DriverType driverType, boolean explicitNonMobileType, MutableCapabilities customDriverOptions) {
+        if (driverType == DriverType.APPIUM_WINDOWS || driverType == DriverType.APPIUM_WINCORE) {
+            Properties.platform.set().targetPlatform(Platform.WINDOWS.name());
+            return true;
+        }
+        if (driverType == DriverType.APPIUM_MAC2) {
+            Properties.platform.set().targetPlatform(Platform.MAC.name());
+            return true;
+        }
+        if (driverType == DriverType.APPIUM_LINUX) {
+            Properties.platform.set().targetPlatform(Platform.LINUX.name());
+            return true;
+        }
+        if (!explicitNonMobileType) {
+            MobilePlatformResolver.synchronize(customDriverOptions);
+        }
+        return false;
     }
 
     private static boolean isExplicitNonMobileDriverType(DriverType driverType) {

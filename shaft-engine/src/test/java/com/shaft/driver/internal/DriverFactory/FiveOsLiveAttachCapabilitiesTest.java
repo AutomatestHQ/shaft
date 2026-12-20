@@ -5,14 +5,24 @@ import com.shaft.driver.MobileLiveAttachFacade;
 import com.shaft.driver.MobileLiveAttachFacade.LiveAttachOptions;
 import com.shaft.driver.SHAFT;
 import com.shaft.properties.internal.Properties;
+import com.sun.jna.Native;
+import com.sun.jna.Pointer;
+import com.sun.jna.ptr.IntByReference;
 import io.appium.java_client.remote.AutomationName;
+import io.appium.java_client.windows.WindowsDriver;
+import org.mockito.MockedConstruction;
+import org.mockito.Mockito;
 import org.openqa.selenium.MutableCapabilities;
 import org.openqa.selenium.Platform;
+import org.openqa.selenium.remote.RemoteWebDriver;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 
 @Test(singleThreaded = true)
@@ -41,13 +51,19 @@ public class FiveOsLiveAttachCapabilitiesTest {
     @Test
     public void windowsEnumeratorFormatsAndValidatesHwndAndClassifiesUipi() {
         Assert.assertEquals(WindowsTopLevelWindowEnumerator.formatHwndHex(0x1a2bL), "0x1A2B");
+        Assert.assertEquals(WindowsTopLevelWindowEnumerator.formatHwndHex(Long.MAX_VALUE), "0x7FFFFFFFFFFFFFFF");
         Assert.assertThrows(IllegalArgumentException.class, () -> WindowsTopLevelWindowEnumerator.formatHwndHex(0L));
+        Assert.assertThrows(IllegalArgumentException.class, () -> WindowsTopLevelWindowEnumerator.formatHwndHex(-1L));
         Assert.assertThrows(IllegalArgumentException.class, () -> WindowsTopLevelWindowEnumerator.formatHwndHex(-42L));
+        Assert.assertThrows(IllegalArgumentException.class, () -> WindowsTopLevelWindowEnumerator.formatHwndHex(Long.MIN_VALUE));
 
         Assert.assertEquals(WindowsTopLevelWindowEnumerator.normalizeHwndHex("0x00ff"), "0xFF");
+        Assert.assertEquals(WindowsTopLevelWindowEnumerator.normalizeHwndHex("0x7fffffffffffffff"), "0x7FFFFFFFFFFFFFFF");
         Assert.assertThrows(IllegalArgumentException.class, () -> WindowsTopLevelWindowEnumerator.normalizeHwndHex(""));
         Assert.assertThrows(IllegalArgumentException.class, () -> WindowsTopLevelWindowEnumerator.normalizeHwndHex(null));
         Assert.assertThrows(IllegalArgumentException.class, () -> WindowsTopLevelWindowEnumerator.normalizeHwndHex("0x0"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> WindowsTopLevelWindowEnumerator.normalizeHwndHex("0xFFFFFFFFFFFFFFFF"));
+        Assert.assertThrows(IllegalArgumentException.class, () -> WindowsTopLevelWindowEnumerator.normalizeHwndHex("0x8000000000000000"));
         Assert.assertThrows(IllegalArgumentException.class, () -> WindowsTopLevelWindowEnumerator.normalizeHwndHex("1234"));
 
         Assert.assertEquals(
@@ -205,5 +221,114 @@ public class FiveOsLiveAttachCapabilitiesTest {
             Assert.assertEquals(caps.getCapability("appium:wdaLocalPort"), 8101);
         });
         Assert.assertNull(MobileLiveAttachFacade.currentLiveAttachOptions());
+    }
+
+    @Test
+    public void windowsAppiumExecutionIncludesWincoreTargetAndAutomationName() {
+        SHAFT.Properties.platform.set().targetPlatform(Platform.WINDOWS.name());
+        SHAFT.Properties.web.set().targetBrowserName(DriverFactory.DriverType.APPIUM_WINCORE.getValue());
+        SHAFT.Properties.mobile.set().automationName("").app("");
+        Assert.assertTrue(DriverFactoryHelper.isWindowsAppiumExecution());
+
+        MutableCapabilities wincoreAutomation = new MutableCapabilities();
+        wincoreAutomation.setCapability("appium:automationName", "wincore");
+        Assert.assertTrue(DriverFactoryHelperSupport.isWindowsAppiumExecution(wincoreAutomation));
+
+        MutableCapabilities blankCapsWithApp = new MutableCapabilities();
+        blankCapsWithApp.setCapability("appium:app", "C:\\Windows\\System32\\calc.exe");
+        Assert.assertTrue(DriverFactoryHelperSupport.isWindowsAppiumExecution(blankCapsWithApp));
+
+        Assert.assertFalse(DriverFactoryHelperSupport.isWindowsAppiumExecution(new MutableCapabilities()));
+
+        SHAFT.Properties.platform.set().targetPlatform(Platform.LINUX.name());
+        Assert.assertFalse(DriverFactoryHelper.isWindowsAppiumExecution());
+        Assert.assertFalse(DriverFactoryHelperSupport.isWindowsAppiumExecution(wincoreAutomation));
+    }
+
+    @Test
+    public void initializeDriverRestoresTargetPlatformWhenDesktopInitializationFails() {
+        SHAFT.Properties.platform.set().executionAddress("http://127.0.0.1:4723").targetPlatform("ANDROID");
+        SHAFT.Properties.timeouts.set().waitForRemoteServerToBeUp(false);
+        SHAFT.Properties.healenium.set().healEnabled(false);
+        SHAFT.Properties.mobile.set().browserName("").automationName("").app("");
+
+        DriverFactoryHelper helper = new DriverFactoryHelper();
+        try (MockedConstruction<WindowsDriver> ignoredWindows = Mockito.mockConstruction(
+                WindowsDriver.class,
+                (mock, ctx) -> {
+                    throw new RuntimeException("simulated wincore failure");
+                });
+             MockedConstruction<RemoteWebDriver> ignoredRemote = Mockito.mockConstruction(
+                     RemoteWebDriver.class,
+                     (mock, ctx) -> {
+                         throw new RuntimeException("simulated desktop failure");
+                     })) {
+            for (DriverFactory.DriverType type : List.of(
+                    DriverFactory.DriverType.APPIUM_WINDOWS,
+                    DriverFactory.DriverType.APPIUM_WINCORE,
+                    DriverFactory.DriverType.APPIUM_MAC2,
+                    DriverFactory.DriverType.APPIUM_LINUX)) {
+                SHAFT.Properties.platform.set().targetPlatform("ANDROID");
+                Assert.expectThrows(RuntimeException.class, () -> helper.initializeDriver(type, new MutableCapabilities()));
+                Assert.assertEquals(SHAFT.Properties.platform.targetPlatform(), "ANDROID",
+                        "Expected targetPlatform restored after failed init for " + type);
+            }
+        }
+    }
+
+    @Test
+    public void win32BridgeGuardsShortTokenBufferAndSkipsUnreadableWindows() throws Exception {
+        ClassLoader loader = WindowsTopLevelWindowEnumerator.class.getClassLoader();
+        Class<?> bridgeClass = Class.forName(
+                WindowsTopLevelWindowEnumerator.class.getName() + "$Win32Bridge", false, loader);
+        Class<?> advapiClass = Class.forName(bridgeClass.getName() + "$WinAdvapi32", false, loader);
+        Class<?> user32Class = Class.forName(bridgeClass.getName() + "$WinUser32", false, loader);
+
+        Method isHighIntegrityToken = bridgeClass.getDeclaredMethod("isHighIntegrityToken", advapiClass, Pointer.class);
+
+        Object shortFirstCall = Proxy.newProxyInstance(
+                advapiClass.getClassLoader(),
+                new Class<?>[]{advapiClass},
+                (proxy, method, args) -> {
+                    if ("GetTokenInformation".equals(method.getName())) {
+                        ((IntByReference) args[4]).setValue(Native.POINTER_SIZE - 1);
+                        return false;
+                    }
+                    return null;
+                });
+        Assert.assertFalse((Boolean) isHighIntegrityToken.invoke(null, shortFirstCall, new Pointer(1L)));
+
+        Object shortSecondCall = Proxy.newProxyInstance(
+                advapiClass.getClassLoader(),
+                new Class<?>[]{advapiClass},
+                (proxy, method, args) -> {
+                    if ("GetTokenInformation".equals(method.getName())) {
+                        if (args[2] == Pointer.NULL) {
+                            ((IntByReference) args[4]).setValue(Native.POINTER_SIZE + 8);
+                            return false;
+                        }
+                        ((IntByReference) args[4]).setValue(Native.POINTER_SIZE - 1);
+                        return true;
+                    }
+                    return null;
+                });
+        Assert.assertFalse((Boolean) isHighIntegrityToken.invoke(null, shortSecondCall, new Pointer(1L)));
+
+        Method collectWindow = bridgeClass.getDeclaredMethod("collectWindow", user32Class, Pointer.class, List.class);
+        Object throwingUser32 = Proxy.newProxyInstance(
+                user32Class.getClassLoader(),
+                new Class<?>[]{user32Class},
+                (proxy, method, args) -> {
+                    if ("IsWindowVisible".equals(method.getName())) {
+                        return true;
+                    }
+                    if ("GetWindowTextLengthW".equals(method.getName())) {
+                        throw new RuntimeException("unreadable window");
+                    }
+                    return 0;
+                });
+        List<WindowsTopLevelWindowEnumerator.WindowInfo> windows = new ArrayList<>();
+        collectWindow.invoke(null, throwingUser32, new Pointer(0x100L), windows);
+        Assert.assertTrue(windows.isEmpty());
     }
 }

@@ -76,6 +76,32 @@ class MobileLiveAttachFacadeTest {
         assertEquals("0xABC", desktopOverride.getCapability("appium:appTopLevelWindow"));
         assertEquals(true, desktopOverride.getCapability("appium:skipAppKill"));
 
+        MutableCapabilities androidNoDesktop = MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                new MutableCapabilities(),
+                "android",
+                new MobileLiveAttachFacade.LiveAttachOptions(
+                        "LIVE", null, null, 8200, null, null, null, "0xabc", true));
+        assertNull(androidNoDesktop.getCapability("appium:appTopLevelWindow"));
+        assertNull(androidNoDesktop.getCapability("appium:skipAppKill"));
+        assertEquals(8200, androidNoDesktop.getCapability("appium:systemPort"));
+
+        MutableCapabilities iosNoDesktop = MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                new MutableCapabilities(),
+                "ios",
+                new MobileLiveAttachFacade.LiveAttachOptions(
+                        "LIVE", "http://127.0.0.1:8100", true, null, 8100, null, null, "0xabc", false));
+        assertNull(iosNoDesktop.getCapability("appium:appTopLevelWindow"));
+        assertNull(iosNoDesktop.getCapability("appium:skipAppKill"));
+        assertEquals(8100, iosNoDesktop.getCapability("appium:wdaLocalPort"));
+
+        MutableCapabilities blankPlatformDesktop = MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
+                new MutableCapabilities(),
+                null,
+                new MobileLiveAttachFacade.LiveAttachOptions(
+                        "LAUNCH", null, null, null, null, null, null, "0x12", false));
+        assertEquals("0x12", blankPlatformDesktop.getCapability("appium:appTopLevelWindow"));
+        assertEquals(false, blankPlatformDesktop.getCapability("appium:skipAppKill"));
+
         assertThrows(IllegalArgumentException.class, () ->
                 MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(
                         new MutableCapabilities(),

@@ -213,8 +213,9 @@ public final class MobileLiveAttachFacade {
             applyAndroidLiveAttachOptions(capabilities, options);
         } else if ("ios".equals(normalizedPlatform)) {
             applyIosLiveAttachOptions(capabilities, options);
+        } else {
+            applyDesktopLiveAttachOptions(capabilities, options);
         }
-        applyDesktopLiveAttachOptions(capabilities, options);
         return capabilities;
     }
 

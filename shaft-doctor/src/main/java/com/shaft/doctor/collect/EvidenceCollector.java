@@ -156,52 +156,105 @@ public final class EvidenceCollector {
             collectDiagnosticsZip(file, sourceReference, request, redactor, items, state);
             return;
         }
-        if (looksLikeBundle(file, lowerName)) {
-            try {
-                EvidenceBundle bundle = codec.readBundle(file);
-                for (EvidenceItem item : bundle.evidence()) {
-                    if (item.category() == EvidenceCategory.SCREENSHOT && !request.includeScreenshots()) {
-                        state.omittedItems++;
-                        continue;
-                    }
-                    if (item.category() == EvidenceCategory.PAGE_SNAPSHOT && !request.includePageSnapshots()) {
-                        state.omittedItems++;
-                        continue;
-                    }
-                    if (item.sizeBytes() > request.maxItemBytes()
-                            || state.retainedBytes + item.sizeBytes() > request.maxBundleBytes()) {
-                        state.omittedItems++;
-                        continue;
-                    }
-                    copyImportedArtifact(file, item, roots, request);
-                    items.putIfAbsent(item.id(), item);
-                    state.retainedBytes += item.sizeBytes();
-                }
-                state.omittedItems += bundle.redaction().omittedItems();
-                state.importedRules.addAll(bundle.redaction().appliedRules());
-                state.importedFields.addAll(bundle.redaction().removedFieldNames());
-                return;
-            } catch (DoctorFormatException ignored) {
-                // Ordinary JSON files continue through their category adapter.
-            }
-        }
-
-        if (SCREENSHOT_EXTENSIONS.contains(extension)) {
-            if (!request.includeScreenshots()) {
-                state.omittedItems++;
-                return;
-            }
-            collectBinary(file, sourceReference, EvidenceCategory.SCREENSHOT,
-                    mediaType(extension), request, items, state);
+        if (looksLikeBundle(file, lowerName)
+                && collectBundle(file, roots, request, items, state)) {
             return;
         }
-        if (".html".equals(extension)) {
-            AllureHtmlReportParser.ParseResult parsed = htmlReportParser.parse(file);
-            if (parsed.reportDetected()) {
-                collectAllureHtmlReport(sourceReference, parsed, request, redactor, items, state);
-                return;
-            }
+        if (SCREENSHOT_EXTENSIONS.contains(extension)) {
+            collectScreenshot(file, sourceReference, extension, request, items, state);
+            return;
         }
+        if (tryCollectAllureHtmlReport(file, sourceReference, extension, request, redactor, items, state)) {
+            return;
+        }
+        collectTextEvidence(file, sourceReference, lowerName, extension, roots, request, redactor, items, state);
+    }
+
+    private boolean collectBundle(
+            Path file,
+            List<Path> roots,
+            DoctorAnalysisRequest request,
+            Map<String, EvidenceItem> items,
+            CollectionState state) {
+        try {
+            EvidenceBundle bundle = codec.readBundle(file);
+            for (EvidenceItem item : bundle.evidence()) {
+                if (shouldOmitImportedItem(item, request, state)) {
+                    state.omittedItems++;
+                    continue;
+                }
+                copyImportedArtifact(file, item, roots, request);
+                items.putIfAbsent(item.id(), item);
+                state.retainedBytes += item.sizeBytes();
+            }
+            state.omittedItems += bundle.redaction().omittedItems();
+            state.importedRules.addAll(bundle.redaction().appliedRules());
+            state.importedFields.addAll(bundle.redaction().removedFieldNames());
+            return true;
+        } catch (DoctorFormatException ignored) {
+            // Ordinary JSON files continue through their category adapter.
+            return false;
+        }
+    }
+
+    private static boolean shouldOmitImportedItem(
+            EvidenceItem item,
+            DoctorAnalysisRequest request,
+            CollectionState state) {
+        if (item.category() == EvidenceCategory.SCREENSHOT && !request.includeScreenshots()) {
+            return true;
+        }
+        if (item.category() == EvidenceCategory.PAGE_SNAPSHOT && !request.includePageSnapshots()) {
+            return true;
+        }
+        return item.sizeBytes() > request.maxItemBytes()
+                || state.retainedBytes + item.sizeBytes() > request.maxBundleBytes();
+    }
+
+    private void collectScreenshot(
+            Path file,
+            String sourceReference,
+            String extension,
+            DoctorAnalysisRequest request,
+            Map<String, EvidenceItem> items,
+            CollectionState state) {
+        if (!request.includeScreenshots()) {
+            state.omittedItems++;
+            return;
+        }
+        collectBinary(file, sourceReference, EvidenceCategory.SCREENSHOT,
+                mediaType(extension), request, items, state);
+    }
+
+    private boolean tryCollectAllureHtmlReport(
+            Path file,
+            String sourceReference,
+            String extension,
+            DoctorAnalysisRequest request,
+            DoctorRedactor redactor,
+            Map<String, EvidenceItem> items,
+            CollectionState state) {
+        if (!".html".equals(extension)) {
+            return false;
+        }
+        AllureHtmlReportParser.ParseResult parsed = htmlReportParser.parse(file);
+        if (!parsed.reportDetected()) {
+            return false;
+        }
+        collectAllureHtmlReport(sourceReference, parsed, request, redactor, items, state);
+        return true;
+    }
+
+    private void collectTextEvidence(
+            Path file,
+            String sourceReference,
+            String lowerName,
+            String extension,
+            List<Path> roots,
+            DoctorAnalysisRequest request,
+            DoctorRedactor redactor,
+            Map<String, EvidenceItem> items,
+            CollectionState state) {
         if (isPageSnapshot(lowerName, extension) && !request.includePageSnapshots()) {
             state.omittedItems++;
             return;
@@ -209,7 +262,6 @@ public final class EvidenceCollector {
         if (!TEXT_EXTENSIONS.contains(extension) && !lowerName.equals("pom.xml")) {
             return;
         }
-
         if (lowerName.endsWith("-result.json")) {
             collectAllureResult(file, sourceReference, roots, request, redactor, items, state);
             return;

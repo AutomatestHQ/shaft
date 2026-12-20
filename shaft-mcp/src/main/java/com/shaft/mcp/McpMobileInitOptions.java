@@ -1,5 +1,6 @@
 package com.shaft.mcp;
 
+import com.shaft.driver.MobileLiveAttachFacade;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.ToolParam;
 
@@ -126,14 +127,36 @@ public record McpMobileInitOptions(
     }
 
     /**
-     * Applies this options object to a {@link MobileService}'s native Appium initializer.
+     * Applies this options object to a {@link MobileService}'s native Appium initializer, binding
+     * any configured live-attach and port fields via {@link MobileLiveAttachFacade#withLiveAttachOptions}
+     * for the duration of initialization and restoring the prior thread state afterward.
      *
      * @param mobileService target mobile service
      * @return the session result
      */
     McpMobileSessionResult initializeNative(MobileService mobileService) {
-        return mobileService.initializeNative(
-                text(platformName), text(deviceName), text(appiumServerUrl), text(automationName),
-                text(platformVersion), text(udid), text(app), text(appPackage), text(appActivity), text(bundleId));
+        MobileLiveAttachFacade.LiveAttachOptions liveOptions = toLiveAttachOptions();
+        if (liveOptions == null) {
+            return mobileService.initializeNative(
+                    text(platformName), text(deviceName), text(appiumServerUrl), text(automationName),
+                    text(platformVersion), text(udid), text(app), text(appPackage), text(appActivity), text(bundleId));
+        }
+        McpMobileSessionResult[] holder = new McpMobileSessionResult[1];
+        MobileLiveAttachFacade.withLiveAttachOptions(liveOptions, () ->
+                holder[0] = mobileService.initializeNative(
+                        text(platformName), text(deviceName), text(appiumServerUrl), text(automationName),
+                        text(platformVersion), text(udid), text(app), text(appPackage), text(appActivity), text(bundleId)));
+        return holder[0];
+    }
+
+    MobileLiveAttachFacade.@Nullable LiveAttachOptions toLiveAttachOptions() {
+        if (attachMode == null && webDriverAgentUrl == null && usePreinstalledWDA == null
+                && systemPort == null && wdaLocalPort == null && chromedriverPort == null && displayId == null) {
+            return null;
+        }
+        return new MobileLiveAttachFacade.LiveAttachOptions(
+                attachMode, webDriverAgentUrl, usePreinstalledWDA,
+                systemPort, wdaLocalPort, chromedriverPort, displayId,
+                null, null);
     }
 }
