@@ -130,6 +130,6 @@ public class JourneyCoverageFixtureTest {
         assertTrue(comparison.hasReductions());
         BaselineComparison empty = new BaselineComparison(
                 "baseline", map, null, null, true);
-        assertTrue(!empty.hasReductions());
+        assertFalse(empty.hasReductions());
     }
 }

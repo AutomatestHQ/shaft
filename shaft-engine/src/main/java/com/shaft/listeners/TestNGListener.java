@@ -113,7 +113,7 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
     private static volatile long executionStartTime;
     @Getter
     private static volatile boolean isReportPortalEnabled;
-    private ITestNGService reportPortalTestNGService;
+    private volatile ITestNGService reportPortalTestNGService;
     private volatile boolean isReportPortalEnabledForListener;
     private volatile boolean startedDry;
     private volatile boolean engineStarted;
@@ -209,15 +209,17 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
         String rpEnableValue = ThreadLocalPropertiesManager.getProperty("rp.enable");
         boolean rpEnabled = rpEnableValue != null && Boolean.parseBoolean(rpEnableValue.trim());
         setReportPortalEnabled(rpEnabled);
-        this.isReportPortalEnabledForListener = rpEnabled;
-        if (this.isReportPortalEnabledForListener) {
+        if (rpEnabled) {
             this.reportPortalTestNGService = REPORT_PORTAL_SERVICE.get();
+            this.isReportPortalEnabledForListener = true;
             if (REPORT_PORTAL_INSTANCES.incrementAndGet() > 1) {
                 String warning = "More than one ReportPortal listener is configured.";
                 ReportManagerHelper.logDiscrete(warning, Level.WARN);
             }
             ReportManagerHelper.logDiscrete("Starting ReportPortal reporting.", Level.DEBUG);
             this.reportPortalTestNGService.startLaunch();
+        } else {
+            this.isReportPortalEnabledForListener = false;
         }
     }
 

@@ -16,7 +16,7 @@ public enum Screenshots {
     ELEMENT, VIEWPORT, FULL;
 
     private static volatile Supplier<String> typeSupplier =
-            () -> System.getProperty("screenshotParams_screenshotType", "");
+            () -> System.getProperty("screenshotParams_screenshotType", "fullPage");
 
     /**
      * Registers the configuration supplier backing {@link #getType()} so this enum package stays
