@@ -287,7 +287,7 @@ public final class FailureDiagnosticsReporter {
             return List.of();
         }
         List<String> lines = new ArrayList<>();
-        for (String line : logText.split("\\R")) {
+        for (String line : logText.split("\\R", -1)) {
             if (!line.isBlank()) {
                 lines.add(redactor.redact(line));
                 if (lines.size() == MAX_LOG_LINES) {

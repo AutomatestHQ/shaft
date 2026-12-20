@@ -22,6 +22,8 @@ import com.shaft.capture.storage.NetworkBodyStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -91,7 +93,7 @@ final class MobileApiCaptureController {
         warnings.clear();
         transactionCount.set(0);
         this.outputPath = outputPath;
-        sessionId = "mobile-api-" + SESSION_ID_TIME.format(java.time.LocalDateTime.now());
+        sessionId = "mobile-api-" + SESSION_ID_TIME.format(LocalDateTime.now(ZoneId.systemDefault()));
         try {
             Files.createDirectories(outputPath.getParent());
             bodiesDirectory = outputPath.getParent().resolve(sessionId + "-network-bodies");

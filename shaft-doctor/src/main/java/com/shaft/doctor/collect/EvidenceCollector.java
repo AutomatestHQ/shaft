@@ -145,7 +145,7 @@ public final class EvidenceCollector {
             Map<String, EvidenceItem> items,
             CollectionState state) {
         String sourceReference = portableReference(file, roots);
-        String lowerName = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        String lowerName = fileName(file).toLowerCase(Locale.ROOT);
         String extension = extension(lowerName);
 
         if (isDiagnosticsJson(lowerName)) {
@@ -156,52 +156,105 @@ public final class EvidenceCollector {
             collectDiagnosticsZip(file, sourceReference, request, redactor, items, state);
             return;
         }
-        if (looksLikeBundle(file, lowerName)) {
-            try {
-                EvidenceBundle bundle = codec.readBundle(file);
-                for (EvidenceItem item : bundle.evidence()) {
-                    if (item.category() == EvidenceCategory.SCREENSHOT && !request.includeScreenshots()) {
-                        state.omittedItems++;
-                        continue;
-                    }
-                    if (item.category() == EvidenceCategory.PAGE_SNAPSHOT && !request.includePageSnapshots()) {
-                        state.omittedItems++;
-                        continue;
-                    }
-                    if (item.sizeBytes() > request.maxItemBytes()
-                            || state.retainedBytes + item.sizeBytes() > request.maxBundleBytes()) {
-                        state.omittedItems++;
-                        continue;
-                    }
-                    copyImportedArtifact(file, item, roots, request);
-                    items.putIfAbsent(item.id(), item);
-                    state.retainedBytes += item.sizeBytes();
-                }
-                state.omittedItems += bundle.redaction().omittedItems();
-                state.importedRules.addAll(bundle.redaction().appliedRules());
-                state.importedFields.addAll(bundle.redaction().removedFieldNames());
-                return;
-            } catch (DoctorFormatException ignored) {
-                // Ordinary JSON files continue through their category adapter.
-            }
-        }
-
-        if (SCREENSHOT_EXTENSIONS.contains(extension)) {
-            if (!request.includeScreenshots()) {
-                state.omittedItems++;
-                return;
-            }
-            collectBinary(file, sourceReference, EvidenceCategory.SCREENSHOT,
-                    mediaType(extension), request, items, state);
+        if (looksLikeBundle(file, lowerName)
+                && collectBundle(file, roots, request, items, state)) {
             return;
         }
-        if (".html".equals(extension)) {
-            AllureHtmlReportParser.ParseResult parsed = htmlReportParser.parse(file);
-            if (parsed.reportDetected()) {
-                collectAllureHtmlReport(sourceReference, parsed, request, redactor, items, state);
-                return;
-            }
+        if (SCREENSHOT_EXTENSIONS.contains(extension)) {
+            collectScreenshot(file, sourceReference, extension, request, items, state);
+            return;
         }
+        if (tryCollectAllureHtmlReport(file, sourceReference, extension, request, redactor, items, state)) {
+            return;
+        }
+        collectTextEvidence(file, sourceReference, lowerName, extension, roots, request, redactor, items, state);
+    }
+
+    private boolean collectBundle(
+            Path file,
+            List<Path> roots,
+            DoctorAnalysisRequest request,
+            Map<String, EvidenceItem> items,
+            CollectionState state) {
+        try {
+            EvidenceBundle bundle = codec.readBundle(file);
+            for (EvidenceItem item : bundle.evidence()) {
+                if (shouldOmitImportedItem(item, request, state)) {
+                    state.omittedItems++;
+                    continue;
+                }
+                copyImportedArtifact(file, item, roots, request);
+                items.putIfAbsent(item.id(), item);
+                state.retainedBytes += item.sizeBytes();
+            }
+            state.omittedItems += bundle.redaction().omittedItems();
+            state.importedRules.addAll(bundle.redaction().appliedRules());
+            state.importedFields.addAll(bundle.redaction().removedFieldNames());
+            return true;
+        } catch (DoctorFormatException ignored) {
+            // Ordinary JSON files continue through their category adapter.
+            return false;
+        }
+    }
+
+    private static boolean shouldOmitImportedItem(
+            EvidenceItem item,
+            DoctorAnalysisRequest request,
+            CollectionState state) {
+        if (item.category() == EvidenceCategory.SCREENSHOT && !request.includeScreenshots()) {
+            return true;
+        }
+        if (item.category() == EvidenceCategory.PAGE_SNAPSHOT && !request.includePageSnapshots()) {
+            return true;
+        }
+        return item.sizeBytes() > request.maxItemBytes()
+                || state.retainedBytes + item.sizeBytes() > request.maxBundleBytes();
+    }
+
+    private void collectScreenshot(
+            Path file,
+            String sourceReference,
+            String extension,
+            DoctorAnalysisRequest request,
+            Map<String, EvidenceItem> items,
+            CollectionState state) {
+        if (!request.includeScreenshots()) {
+            state.omittedItems++;
+            return;
+        }
+        collectBinary(file, sourceReference, EvidenceCategory.SCREENSHOT,
+                mediaType(extension), request, items, state);
+    }
+
+    private boolean tryCollectAllureHtmlReport(
+            Path file,
+            String sourceReference,
+            String extension,
+            DoctorAnalysisRequest request,
+            DoctorRedactor redactor,
+            Map<String, EvidenceItem> items,
+            CollectionState state) {
+        if (!".html".equals(extension)) {
+            return false;
+        }
+        AllureHtmlReportParser.ParseResult parsed = htmlReportParser.parse(file);
+        if (!parsed.reportDetected()) {
+            return false;
+        }
+        collectAllureHtmlReport(sourceReference, parsed, request, redactor, items, state);
+        return true;
+    }
+
+    private void collectTextEvidence(
+            Path file,
+            String sourceReference,
+            String lowerName,
+            String extension,
+            List<Path> roots,
+            DoctorAnalysisRequest request,
+            DoctorRedactor redactor,
+            Map<String, EvidenceItem> items,
+            CollectionState state) {
         if (isPageSnapshot(lowerName, extension) && !request.includePageSnapshots()) {
             state.omittedItems++;
             return;
@@ -209,7 +262,6 @@ public final class EvidenceCollector {
         if (!TEXT_EXTENSIONS.contains(extension) && !lowerName.equals("pom.xml")) {
             return;
         }
-
         if (lowerName.endsWith("-result.json")) {
             collectAllureResult(file, sourceReference, roots, request, redactor, items, state);
             return;
@@ -368,7 +420,7 @@ public final class EvidenceCollector {
                     .writeValueAsBytes(sanitized);
             retained = limit(retained, request.maxItemBytes());
             Map<String, String> attributes = accessibilityAttributes(
-                    file.getFileName().toString(), sanitized);
+                    fileName(file), sanitized);
             addTextItem(sourceReference, EvidenceCategory.ACCESSIBILITY_AUDIT, "application/json",
                     retained, sourceTruncated || retained.length >= request.maxItemBytes(),
                     attributes, "accessibility-audit-json", items, state, request.maxBundleBytes());
@@ -505,7 +557,11 @@ public final class EvidenceCollector {
         if (source.isBlank()) {
             return null;
         }
-        Path candidate = resultFile.getParent().resolve(source);
+        Path resultParent = resultFile.getParent();
+        if (resultParent == null) {
+            return null;
+        }
+        Path candidate = resultParent.resolve(source);
         if (!Files.exists(candidate)) {
             return null;
         }
@@ -515,7 +571,7 @@ public final class EvidenceCollector {
         }
         String name = attachment.path("name").asText("").toLowerCase(Locale.ROOT);
         String type = attachment.path("type").asText("").toLowerCase(Locale.ROOT);
-        String extension = extension(artifact.getFileName().toString().toLowerCase(Locale.ROOT));
+        String extension = extension(fileName(artifact).toLowerCase(Locale.ROOT));
         String reference = portableReference(artifact, roots);
         String diagnosticName = name + " " + source.toLowerCase(Locale.ROOT);
         boolean isScreenshot = type.startsWith("image/") || SCREENSHOT_EXTENSIONS.contains(extension);
@@ -603,14 +659,14 @@ public final class EvidenceCollector {
         }
         String digest = DoctorHashing.sha256(retained);
         String id = evidenceId(EvidenceCategory.SCREENSHOT, screenshot.reference(), digest);
-        String extension = extension(screenshot.artifact().getFileName().toString().toLowerCase(Locale.ROOT));
+        String extension = extension(fileName(screenshot.artifact()).toLowerCase(Locale.ROOT));
         String relativePath = "artifacts/" + id + extension;
         Path destination = request.outputDirectory().resolve(relativePath).normalize();
         if (!destination.startsWith(request.outputDirectory())) {
             throw new IllegalArgumentException("Doctor artifact destination escaped the output directory.");
         }
         try {
-            Files.createDirectories(destination.getParent());
+            ensureParent(destination);
             Files.write(destination, retained);
         } catch (IOException exception) {
             throw new IllegalStateException("Doctor binary evidence could not be retained.", exception);
@@ -770,14 +826,14 @@ public final class EvidenceCollector {
         }
         String digest = DoctorHashing.sha256(retained);
         String id = evidenceId(category, sourceReference, digest);
-        String extension = extension(file.getFileName().toString().toLowerCase(Locale.ROOT));
+        String extension = extension(fileName(file).toLowerCase(Locale.ROOT));
         String relativePath = "artifacts/" + id + extension;
         Path destination = request.outputDirectory().resolve(relativePath).normalize();
         if (!destination.startsWith(request.outputDirectory())) {
             throw new IllegalArgumentException("Doctor artifact destination escaped the output directory.");
         }
         try {
-            Files.createDirectories(destination.getParent());
+            ensureParent(destination);
             Files.write(destination, retained);
         } catch (IOException exception) {
             throw new IllegalStateException("Doctor binary evidence could not be retained.", exception);
@@ -925,7 +981,11 @@ public final class EvidenceCollector {
         if (item.relativePath().isBlank() || item.content() != null) {
             return;
         }
-        Path source = allowedRealPath(bundleFile.getParent().resolve(item.relativePath()), roots);
+        Path bundleParent = bundleFile.getParent();
+        if (bundleParent == null) {
+            throw new IllegalArgumentException("Imported Doctor bundle has no parent directory.");
+        }
+        Path source = allowedRealPath(bundleParent.resolve(item.relativePath()), roots);
         byte[] bytes = readBounded(source, request.maxItemBytes());
         if (!DoctorHashing.sha256(bytes).equals(item.sha256())) {
             throw new IllegalArgumentException("Imported Doctor artifact checksum does not match its bundle.");
@@ -935,7 +995,7 @@ public final class EvidenceCollector {
             throw new IllegalArgumentException("Imported Doctor artifact escaped the output directory.");
         }
         try {
-            Files.createDirectories(destination.getParent());
+            ensureParent(destination);
             Files.write(destination, bytes);
         } catch (IOException exception) {
             throw new IllegalStateException("Imported Doctor artifact could not be retained.", exception);
@@ -970,12 +1030,24 @@ public final class EvidenceCollector {
             if (file.startsWith(root)) {
                 String relative = root.relativize(file).toString().replace('\\', '/');
                 if (relative.isBlank()) {
-                    relative = file.getFileName().toString();
+                    relative = fileName(file);
                 }
                 return "root-" + (index + 1) + "/" + relative;
             }
         }
         throw new IllegalArgumentException("Doctor input is outside the explicit allowed roots.");
+    }
+
+    private static String fileName(Path path) {
+        Path name = path.getFileName();
+        return name == null ? path.toString() : name.toString();
+    }
+
+    private static void ensureParent(Path path) throws IOException {
+        Path parent = path.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
     }
 
     private static byte[] readBounded(Path file, long maximum) {

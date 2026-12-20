@@ -222,7 +222,7 @@ public class PropertiesHelper {
     private static void configureJVMProxy() {
         String proxyServerSettings = Properties.platform.proxy();
         if (Properties.platform.jvmProxySettings() && !proxyServerSettings.isEmpty()) {
-            String[] proxyHostPort = proxyServerSettings.split(":");
+            String[] proxyHostPort = proxyServerSettings.split(":", 0);
             ThreadLocalPropertiesManager.setGlobalProperty("http.proxyHost", proxyHostPort[0]);
             System.setProperty("http.proxyHost", proxyHostPort[0]);
             ThreadLocalPropertiesManager.setGlobalProperty("http.proxyPort", proxyHostPort[1]);

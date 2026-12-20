@@ -115,7 +115,8 @@ final class RepairGuard {
 
     private static void validateMavenExecutable(String rawExecutable) {
         String requestedExecutable = rawExecutable.replace('\\', '/').toLowerCase(Locale.ROOT);
-        String executable = Path.of(rawExecutable).getFileName().toString().toLowerCase(Locale.ROOT);
+        Path executableName = Path.of(rawExecutable).getFileName();
+        String executable = executableName == null ? "" : executableName.toString().toLowerCase(Locale.ROOT);
         if (!Set.of("mvn", "mvn.cmd", "mvnw", "mvnw.cmd").contains(executable)) {
             throw new IllegalArgumentException("Only tokenized Maven validation commands are allowed.");
         }
@@ -227,7 +228,8 @@ final class RepairGuard {
                 throw new IllegalArgumentException("Protected or generated paths cannot be repaired.");
             }
         }
-        String name = relative.getFileName().toString().toLowerCase(Locale.ROOT);
+        Path fileName = relative.getFileName();
+        String name = fileName == null ? "" : fileName.toString().toLowerCase(Locale.ROOT);
         if (SECRET_NAMES.contains(name) || name.endsWith(".pem") || name.endsWith(".p12")
                 || name.endsWith(".pfx") || name.endsWith(".key")) {
             throw new IllegalArgumentException("Credential-bearing paths cannot be repaired.");
@@ -249,7 +251,8 @@ final class RepairGuard {
     }
 
     private static void rejectBinary(Path target) {
-        String name = target.getFileName().toString();
+        Path fileName = target.getFileName();
+        String name = fileName == null ? "" : fileName.toString();
         int separator = name.lastIndexOf('.');
         if (separator >= 0 && BINARY_EXTENSIONS.contains(
                 name.substring(separator + 1).toLowerCase(Locale.ROOT))) {

@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Base64;
@@ -234,7 +235,7 @@ public class AllureManager {
     private static String renameAllureReport() {
         String newFileName = "AllureReport.html";
         if (Properties.allure.accumulateReports()) {
-            newFileName = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS")) + "_AllureReport.html";
+            newFileName = LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS")) + "_AllureReport.html";
         }
         String sourceFile = reportDirectoryPath().resolve("index.html").toString();
         if (!internalFileSession.doesFileExist(sourceFile)) {
@@ -924,7 +925,7 @@ public class AllureManager {
 
     private static void createAllureReportArchive() {
         String archivePath = resolveExecutionPath("generatedReport_"
-                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS")) + ".zip").toString();
+                + LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS")) + ".zip").toString();
         internalFileSession.zipFiles(allureOutPutDirectory, archivePath);
     }
 

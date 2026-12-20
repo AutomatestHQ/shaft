@@ -127,12 +127,12 @@ final class DefaultDesktopMobileToolchainOperations implements DesktopMobileTool
         List<Path> archives = new ArrayList<>();
         for (SetupAction action : packages) archives.add(fetcher.fetch(action));
         Path destination = appiumRoot();
-        Files.createDirectories(destination.getParent());
-        Path staging = Files.createTempDirectory(destination.getParent(), "appium.staging-");
+        Path parent = VerifiedArtifactStore.ensureParent(destination);
+        Path staging = Files.createTempDirectory(parent, "appium.staging-");
         try {
             copyAppiumManifest(staging, serverAction.dependencyLockChecksum());
             Path log = logFile();
-            Files.createDirectories(log.getParent());
+            VerifiedArtifactStore.ensureParent(log);
             for (Path archive : archives) {
                 List<String> cache = new ArrayList<>(List.of(nodeExecutable().toString(), npmCli().toString(),
                         "cache", "add", archive.toString()));

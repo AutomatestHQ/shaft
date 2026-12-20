@@ -368,7 +368,7 @@ public final class CaptureTargetInsertionPlanner {
                 .replaceAll("([a-z0-9])([A-Z])", "$1 $2")
                 .replaceAll("[^A-Za-z0-9]+", " ")
                 .trim()
-                .split("\\s+");
+                .split("\\s+", -1);
         if (parts.length == 0 || parts[0].isBlank()) {
             return "";
         }

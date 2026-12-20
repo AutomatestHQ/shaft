@@ -55,7 +55,7 @@ public class FailureReporter {
         var rootCause = Throwables.getRootCause(throwable);
         var rootCauseMessage = rootCause.getLocalizedMessage();
         if (rootCauseMessage != null)
-            return " Root cause: \"" + rootCause.getClass().getName() + ": " + rootCauseMessage.split("\n")[0] + "\"";
+            return " Root cause: \"" + rootCause.getClass().getName() + ": " + rootCauseMessage.split("\n", 2)[0] + "\"";
         return " Root cause: \"" + rootCause.getClass().getName() + "\"";
     }
 }

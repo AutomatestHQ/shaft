@@ -40,8 +40,9 @@ public final class HealingLocatorProposalService {
         }
         Path repository = realDirectory(request.repositoryRoot(), "Repository root");
         Path source = repository.resolve(request.sourcePath()).normalize();
+        Path sourceName = source.getFileName();
         if (!source.startsWith(repository) || !Files.isRegularFile(source)
-                || !source.getFileName().toString().endsWith(".java")) {
+                || sourceName == null || !sourceName.toString().endsWith(".java")) {
             throw new IllegalArgumentException("Locator proposals require one approved Java source file.");
         }
         JsonNode report = read(request.healingReportPath());
@@ -125,8 +126,9 @@ public final class HealingLocatorProposalService {
         }
         Path repository = realDirectory(request.repositoryRoot(), "Repository root");
         Path source = repository.resolve(request.sourcePath()).normalize();
+        Path sourceName = source.getFileName();
         if (!source.startsWith(repository) || !Files.isRegularFile(source)
-                || !source.getFileName().toString().endsWith(".java")) {
+                || sourceName == null || !sourceName.toString().endsWith(".java")) {
             throw new IllegalArgumentException("Locator proposals require one approved Java source file.");
         }
         JsonNode report = read(request.healingReportPath());

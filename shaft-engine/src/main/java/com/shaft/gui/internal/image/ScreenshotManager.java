@@ -21,6 +21,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -146,7 +147,7 @@ public class ScreenshotManager {
     }
 
     public String generateAttachmentFileName(String actionName) {
-        return actionName + "_" + ATTACHMENT_FILENAME_FORMATTER.format(ZonedDateTime.now());
+        return actionName + "_" + ATTACHMENT_FILENAME_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault()));
     }
 
     public List<Object> prepareImageForReport(byte[] image, String actionName) {
@@ -220,7 +221,7 @@ public class ScreenshotManager {
             return takeViewportScreenshot(driver);
         } else if (!Properties.visuals.screenshotParamsSkippedElementsFromScreenshot().isEmpty()) {
             List<WebElement> skippedElementsList = new ArrayList<>();
-            String[] skippedElementLocators = Properties.visuals.screenshotParamsSkippedElementsFromScreenshot().split(";");
+            String[] skippedElementLocators = Properties.visuals.screenshotParamsSkippedElementsFromScreenshot().split(";", 0);
             for (String locator : skippedElementLocators) {
                 WebElement skippedElement = findUniqueElementIgnoringVisibility(driver, By.xpath(locator));
                 if (skippedElement != null) {

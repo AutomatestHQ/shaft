@@ -3,7 +3,6 @@ api -> properties
 api -> tools
 cli -> properties
 cli -> tools
-db -> properties
 db -> tools
 driver -> api
 driver -> cli
@@ -20,7 +19,6 @@ properties -> tools
 tools -> gui
 tools -> properties
 validation -> api
-validation -> driver
 validation -> gui
 validation -> properties
 validation -> tools

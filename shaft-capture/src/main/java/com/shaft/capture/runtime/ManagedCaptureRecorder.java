@@ -760,7 +760,7 @@ class ManagedCaptureRecorder {
     }
 
     private double[] geolocation() {
-        String[] parts = request.options().geolocation().split("\\s*,\\s*");
+        String[] parts = request.options().geolocation().split("\\s*,\\s*", 0);
         if (parts.length != 2) {
             return new double[0];
         }

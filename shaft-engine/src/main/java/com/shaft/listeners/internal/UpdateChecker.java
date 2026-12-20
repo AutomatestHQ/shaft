@@ -9,6 +9,7 @@ import org.apache.logging.log4j.Level;
 
 import java.math.BigInteger;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -30,7 +31,7 @@ public class UpdateChecker {
         ReportManager.logDiscrete("Checking for SHAFT engine updates.");
 
         try {
-            String todayDate = DATE_FORMATTER.format(LocalDate.now());
+            String todayDate = DATE_FORMATTER.format(LocalDate.now(ZoneId.systemDefault()));
             String currentVersion = Properties.internal.shaftEngineVersion();
             String latestVersion = latestVersionSupplier.get();
 
@@ -79,7 +80,7 @@ public class UpdateChecker {
             return Optional.empty();
         }
         String normalizedVersion = version.trim().replaceFirst("^[vV]", "");
-        String[] tokens = normalizedVersion.split("\\.");
+        String[] tokens = normalizedVersion.split("\\.", 0);
         BigInteger[] parts = new BigInteger[tokens.length];
         for (int index = 0; index < tokens.length; index++) {
             if (!tokens[index].matches("\\d+")) {

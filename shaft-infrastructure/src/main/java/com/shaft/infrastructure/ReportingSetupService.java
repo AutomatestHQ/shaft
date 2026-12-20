@@ -177,7 +177,7 @@ public final class ReportingSetupService {
         if (probe(SetupTarget.NODE, nodeExecutable(), "v" + action.version()).readiness() == SetupReadiness.READY) return;
         Path staging = stagingDirectory(destination);
         try {
-            if (archive.getFileName().toString().endsWith(".zip")) extractZip(archive, staging);
+            if (VerifiedArtifactStore.requireFileName(archive).endsWith(".zip")) extractZip(archive, staging);
             else extractTar(archive, staging);
             ProcessResult verification = commandRunner.run(List.of(executable(staging, "node").toString(),
                     "--version"), null, Duration.ofSeconds(30));
@@ -200,7 +200,7 @@ public final class ReportingSetupService {
         Path staging = stagingDirectory(destination);
         try {
             Path log = logFile();
-            Files.createDirectories(log.getParent());
+            VerifiedArtifactStore.ensureParent(log);
             copyReportingManifest(staging, action.dependencyLockChecksum());
             List<String> cacheCommand = new ArrayList<>(List.of(nodeExecutable().toString(), npmCli().toString(),
                     "cache", "add", packageArchive.toString()));
@@ -501,8 +501,8 @@ public final class ReportingSetupService {
     }
 
     private static Path stagingDirectory(Path destination) throws IOException {
-        Files.createDirectories(destination.getParent());
-        return Files.createTempDirectory(destination.getParent(), destination.getFileName() + ".staging-");
+        Path parent = VerifiedArtifactStore.ensureParent(destination);
+        return Files.createTempDirectory(parent, VerifiedArtifactStore.requireFileName(destination) + ".staging-");
     }
 
     private static void publish(Path staging, Path destination) throws IOException {
@@ -515,7 +515,7 @@ public final class ReportingSetupService {
     }
 
     private static void extractZip(Path archive, Path destination) throws IOException {
-        Path expanded = Files.createTempDirectory(destination.getParent(), "node.zip-");
+        Path expanded = Files.createTempDirectory(VerifiedArtifactStore.requireParent(destination), "node.zip-");
         try {
             SafeZipExtractor.extract(archive, expanded);
             List<Path> roots;
@@ -550,7 +550,7 @@ public final class ReportingSetupService {
                             containedRelativeLinkTarget(destination, target, entry.getLinkName()), entry.getMode()));
                 } else if (entry.isDirectory()) Files.createDirectories(target);
                 else if (entry.isFile()) {
-                    Files.createDirectories(target.getParent());
+                    VerifiedArtifactStore.ensureParent(target);
                     Files.copy(input, target);
                     if ((entry.getMode() & 0111) != 0) makeExecutable(target);
                 } else throw new IOException("Archive special entries are not allowed: " + entry.getName());
@@ -560,7 +560,7 @@ public final class ReportingSetupService {
             if (!Files.isRegularFile(link.source(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                 throw new IOException("Archive link target is not an extracted regular file: " + link.source());
             }
-            Files.createDirectories(link.target().getParent());
+            VerifiedArtifactStore.ensureParent(link.target());
             Files.copy(link.source(), link.target());
             if ((link.mode() & 0111) != 0) makeExecutable(link.target());
         }
@@ -572,7 +572,7 @@ public final class ReportingSetupService {
         if (normalized.isBlank() || normalized.startsWith("/") || normalized.contains(":")) {
             throw new IOException("Archive link target must be relative: " + rawTarget);
         }
-        Path target = link.getParent().resolve(normalized).normalize();
+        Path target = VerifiedArtifactStore.requireParent(link).resolve(normalized).normalize();
         if (!target.startsWith(destination)) {
             throw new IOException("Archive link target escapes its destination: " + rawTarget);
         }

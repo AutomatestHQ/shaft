@@ -360,7 +360,10 @@ public class EngineService {
                     effective.userAgent(), headless, effective.platformName(),
                     effective.appiumServerUrl(), effective.automationName(),
                     effective.platformVersion(), effective.udid(), effective.app(),
-                    effective.appPackage(), effective.appActivity(), effective.bundleId());
+                    effective.appPackage(), effective.appActivity(), effective.bundleId(),
+                    effective.attachMode(), effective.webDriverAgentUrl(), effective.usePreinstalledWDA(),
+                    effective.systemPort(), effective.wdaLocalPort(), effective.chromedriverPort(),
+                    effective.displayId());
         }
         if (resolvedEngine == ActiveEngine.MOBILE_NATIVE) {
             effective.initializeNative(mobileService);

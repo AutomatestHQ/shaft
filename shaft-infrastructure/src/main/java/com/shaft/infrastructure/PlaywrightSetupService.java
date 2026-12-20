@@ -172,9 +172,9 @@ public final class PlaywrightSetupService {
         }
 
         Path destination = browserRoot();
-        Files.createDirectories(destination.getParent());
-        Path staging = Files.createTempDirectory(destination.getParent(), hostPlatform.token() + ".staging-");
-        Path driverRoot = destination.getParent().resolve(".driver-" + java.util.UUID.randomUUID());
+        Path parent = VerifiedArtifactStore.ensureParent(destination);
+        Path staging = Files.createTempDirectory(parent, hostPlatform.token() + ".staging-");
+        Path driverRoot = parent.resolve(".driver-" + java.util.UUID.randomUUID());
         try {
             try {
                 driverExtractor.extract(nodeOwner.executable(), driverRoot);

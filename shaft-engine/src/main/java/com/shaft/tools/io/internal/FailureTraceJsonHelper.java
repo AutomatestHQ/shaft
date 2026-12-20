@@ -144,7 +144,7 @@ final class FailureTraceJsonHelper {
             return List.of();
         }
         List<String> timeline = new ArrayList<>();
-        for (String line : logText.split("\\R")) {
+        for (String line : logText.split("\\R", -1)) {
             if (!line.isBlank()) {
                 timeline.add(FailureTraceRedactor.redactThrowableText(throwable, line));
             }

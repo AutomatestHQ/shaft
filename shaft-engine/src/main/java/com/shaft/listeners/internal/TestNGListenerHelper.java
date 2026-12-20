@@ -283,7 +283,7 @@ public class TestNGListenerHelper {
     public static void configureJVMProxy() {
         String PROXY_SERVER_SETTINGS = Properties.platform.proxy();
         if (Properties.platform.jvmProxySettings() && !PROXY_SERVER_SETTINGS.isEmpty()) {
-            String[] proxyHostPort = PROXY_SERVER_SETTINGS.split(":");
+            String[] proxyHostPort = PROXY_SERVER_SETTINGS.split(":", 0);
             ThreadLocalPropertiesManager.setGlobalProperty("http.proxyHost", proxyHostPort[0]);
             System.setProperty("http.proxyHost", proxyHostPort[0]);
             ThreadLocalPropertiesManager.setGlobalProperty("http.proxyPort", proxyHostPort[1]);

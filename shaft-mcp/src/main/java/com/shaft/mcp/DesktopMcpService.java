@@ -1,5 +1,6 @@
 package com.shaft.mcp;
 
+import com.shaft.driver.MobileLiveAttachFacade;
 import com.shaft.driver.SHAFT;
 import com.shaft.gui.driver.OcrProcessingFacade;
 import com.shaft.gui.element.SikuliActions;
@@ -43,6 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.PatternSyntaxException;
 import javax.imageio.ImageIO;
 
@@ -74,23 +76,61 @@ public class DesktopMcpService {
     private final McpWorkspacePolicy workspacePolicy;
     private final McpProcessRunner processRunner;
     private final @Nullable InProcessOcrRunner inProcessOcrRunner;
+    private final LinuxDisplayServerBridge displayBridge;
+    private final DesktopOsInputBridge osInputBridge;
 
     /** Creates a {@link DesktopMcpService} using the active workspace policy and system process runner. */
     public DesktopMcpService() {
-        this(McpWorkspacePolicy.current(), McpProcessRunner.system(), DesktopMcpService::defaultInProcessOcr);
+        this(McpWorkspacePolicy.current(), McpProcessRunner.system(), DesktopMcpService::defaultInProcessOcr, null, null);
     }
 
     DesktopMcpService(McpWorkspacePolicy workspacePolicy, McpProcessRunner processRunner) {
-        this(workspacePolicy, processRunner, DesktopMcpService::defaultInProcessOcr);
+        this(workspacePolicy, processRunner, DesktopMcpService::defaultInProcessOcr, null, null);
     }
 
     DesktopMcpService(
             McpWorkspacePolicy workspacePolicy,
             McpProcessRunner processRunner,
             @Nullable InProcessOcrRunner inProcessOcrRunner) {
+        this(workspacePolicy, processRunner, inProcessOcrRunner, null, null);
+    }
+
+    DesktopMcpService(
+            McpWorkspacePolicy workspacePolicy,
+            McpProcessRunner processRunner,
+            @Nullable InProcessOcrRunner inProcessOcrRunner,
+            @Nullable LinuxDisplayServerBridge displayBridge,
+            @Nullable Supplier<List<Map<String, Object>>> windowsEnumerator) {
         this.workspacePolicy = workspacePolicy;
         this.processRunner = processRunner;
         this.inProcessOcrRunner = inProcessOcrRunner;
+        this.displayBridge = displayBridge != null
+                ? displayBridge
+                : new LinuxDisplayServerBridge(
+                        processRunner,
+                        workspacePolicy.root(),
+                        System.getenv(),
+                        LinuxDisplayServerBridge.defaultRestoreTokenPath());
+        Supplier<List<Map<String, Object>>> enumerator = windowsEnumerator != null
+                ? windowsEnumerator
+                : DesktopMcpService::defaultWindowsEnumerator;
+        this.osInputBridge = new DesktopOsInputBridge(workspacePolicy, processRunner, enumerator);
+    }
+
+    private static List<Map<String, Object>> defaultWindowsEnumerator() {
+        List<MobileLiveAttachFacade.WindowInfo> windows = MobileLiveAttachFacade.enumerateWindows();
+        List<Map<String, Object>> result = new ArrayList<>(windows.size());
+        for (MobileLiveAttachFacade.WindowInfo info : windows) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("hwndHex", info.hwndHex());
+            entry.put("pid", info.pid());
+            entry.put("title", info.title());
+            entry.put("processName", info.processName());
+            entry.put("elevated", info.elevated());
+            entry.put("warningCode", info.warningCode());
+            result.add(entry);
+        }
+        return result;
     }
 
     /** Starts a headed or Xvfb-headless desktop automation session. */
@@ -136,29 +176,15 @@ public class DesktopMcpService {
             String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
             List<String> windows = new ArrayList<>();
             String note = "";
-            if (os.contains("linux")) {
-                var wm = runSafe(List.of("wmctrl", "-l"));
-                if (wm.exitCode() == 0 && !wm.stdout().isBlank()) {
-                    wm.stdout().lines().filter(l -> !l.isBlank()).map(String::trim).forEach(windows::add);
-                } else {
-                    note = "Install wmctrl or set DISPLAY/Xvfb to enumerate X11 windows.";
-                }
-            } else if (os.contains("mac")) {
-                var osa = runSafe(List.of("osascript", "-e",
-                        "tell application \"System Events\" to get name of every process whose visible is true"));
-                if (osa.exitCode() == 0 && !osa.stdout().isBlank()) {
-                    for (String part : osa.stdout().split(",", -1)) {
-                        if (!part.isBlank()) {
-                            windows.add(part.trim());
-                        }
-                    }
-                }
-            } else if (os.contains("win")) {
-                var ps = runSafe(List.of("powershell", "-NoProfile", "-Command",
-                        "Get-Process | Where-Object {$_.MainWindowTitle -ne ''} | Select-Object -ExpandProperty MainWindowTitle"));
-                if (ps.exitCode() == 0 && !ps.stdout().isBlank()) {
-                    ps.stdout().lines().filter(l -> !l.isBlank()).map(String::trim).forEach(windows::add);
-                }
+            if (DesktopOsInputBridge.isLinux(os)) {
+                note = osInputBridge.collectLinuxWindows(
+                        windows, displayBridge.isWaylandSession(), McpSessionRegistry.currentSession().xvfbDisplay());
+            } else if (DesktopOsInputBridge.isMac(os)) {
+                osInputBridge.collectMacWindows(windows);
+            } else if (DesktopOsInputBridge.isWindows(os)) {
+                osInputBridge.collectWindowsTitles(windows);
+            } else {
+                note = DesktopOsInputBridge.unsupportedOsDiagnostic(os);
             }
             return Map.of(
                     "sessionId", McpSessionRegistry.currentSessionId(),
@@ -183,10 +209,26 @@ public class DesktopMcpService {
             for (Map<String, String> node : nodes) {
                 String ref = "@e" + idx++;
                 String role = node.getOrDefault("role", "control");
-                String name = node.getOrDefault("name", "");
-                String aid = node.getOrDefault("id", name);
+                String rawName = node.getOrDefault("name", "");
+                String rawId = node.getOrDefault("id", rawName);
+                String rawBounds = node.getOrDefault("bounds", "");
+                HybridDesktopGrounder.GroundedTarget grounded = HybridDesktopGrounder.redactIfSensitive(
+                        new HybridDesktopGrounder.GroundedTarget(
+                                HybridDesktopGrounder.TIER_A11Y, rawName, role,
+                                parseOptionalBounds(rawBounds), 1.0, false));
+                HybridDesktopGrounder.GroundedTarget idGrounded = HybridDesktopGrounder.redactIfSensitive(
+                        new HybridDesktopGrounder.GroundedTarget(
+                                HybridDesktopGrounder.TIER_A11Y, rawId, role,
+                                null, 1.0, false));
+                boolean redacted = grounded.sensitiveRedacted() || idGrounded.sensitiveRedacted();
+                String name = redacted ? HybridDesktopGrounder.REDACTED_LABEL : grounded.label();
+                String aid = redacted ? HybridDesktopGrounder.REDACTED_LABEL : rawId;
+                String cssBounds = grounded.bounds() != null && grounded.bounds().isValid()
+                        ? "bounds=" + grounded.bounds().x() + "," + grounded.bounds().y() + ","
+                        + grounded.bounds().width() + "," + grounded.bounds().height()
+                        : "";
                 refs.put(ref, new McpSessionContext.ElementRefEntry(
-                        ref, role, name, "", "", locatorStrategy.ACCESSIBILITY_ID.name(), aid));
+                        ref, role, name, cssBounds, "", locatorStrategy.ACCESSIBILITY_ID.name(), aid));
                 compact.append(ref).append(' ').append(role);
                 if (!name.isBlank()) {
                     compact.append(" \"").append(name).append('"');
@@ -211,27 +253,100 @@ public class DesktopMcpService {
             @ToolParam(required = false, description = "optional screen Y pixel coordinate") Integer y,
             @ToolParam(required = false, description = "named session ID") String sessionId) {
         return McpSessionRegistry.runInScope(sessionId, false, () -> {
-            if (x != null && y != null && !GraphicsEnvironment.isHeadless()) {
-                try {
-                    Robot robot = new Robot();
-                    robot.mouseMove(x, y);
-                    robot.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
-                    robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
-                    return Map.of("clicked", true, "mode", "coordinates", "x", x, "y", y);
-                } catch (Exception ex) {
-                    throw new IllegalStateException("Desktop Robot click failed: " + ex.getMessage(), ex);
-                }
-            }
-            McpSessionContext.ElementRefEntry entry = target == null ? null : McpSessionRegistry.currentSession().elementRef(target.trim());
-            if (entry != null) {
-                return Map.of("clicked", true, "mode", "a11y-ref", "ref", entry.ref(), "name", entry.name());
-            }
+            McpSessionContext session = McpSessionRegistry.currentSession();
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
             if (x != null && y != null) {
-                var xdot = runSafe(List.of("xdotool", "mousemove", String.valueOf(x), String.valueOf(y), "click", "1"));
-                return Map.of("clicked", xdot.exitCode() == 0, "mode", "xdotool", "x", x, "y", y);
+                LinuxDisplayServerBridge.BridgeResult res = dispatchCoordinateClick(session, x, y, os);
+                return Map.of("clicked", res.ok(), "mode", res.backend(), "x", x, "y", y,
+                        "diagnostic", res.diagnostic());
+            }
+            McpSessionContext.ElementRefEntry entry = target == null ? null : session.elementRef(target.trim());
+            if (entry != null) {
+                return clickResolvedRef(session, entry, os);
             }
             throw new IllegalArgumentException("Supply screen coordinates x/y or a cached @eN desktop accessibility ref.");
         });
+    }
+
+    private LinuxDisplayServerBridge.BridgeResult dispatchCoordinateClick(
+            McpSessionContext session, int x, int y, String os) {
+        if (DesktopOsInputBridge.isLinux(os)) {
+            String xvfbDisplay = session.xvfbDisplay();
+            return DesktopOsInputBridge.hasXvfbDisplay(xvfbDisplay)
+                    ? displayBridge.dispatchX11Click(x, y, xvfbDisplay)
+                    : displayBridge.dispatchClick(x, y, null);
+        }
+        if (!GraphicsEnvironment.isHeadless()) {
+            try {
+                Robot robot = new Robot();
+                robot.mouseMove(x, y);
+                robot.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+                return new LinuxDisplayServerBridge.BridgeResult(true, "coordinates", "");
+            } catch (Exception ex) {
+                throw new IllegalStateException("Desktop Robot click failed: " + ex.getMessage(), ex);
+            }
+        }
+        return new LinuxDisplayServerBridge.BridgeResult(
+                false, "coordinates", "Headless environment has no active display for coordinate click.");
+    }
+
+    private Map<String, Object> clickResolvedRef(
+            McpSessionContext session, McpSessionContext.ElementRefEntry entry, String os) {
+        HybridDesktopGrounder.BoundingBox bounds = extractBounds(entry);
+        if (bounds != null && bounds.isValid()) {
+            int cx = bounds.centerX();
+            int cy = bounds.centerY();
+            LinuxDisplayServerBridge.BridgeResult res = dispatchCoordinateClick(session, cx, cy, os);
+            return Map.of(
+                    "clicked", res.ok(),
+                    "mode", "a11y-ref",
+                    "backend", res.backend(),
+                    "ref", entry.ref(),
+                    "name", entry.name(),
+                    "x", cx,
+                    "y", cy,
+                    "diagnostic", res.diagnostic());
+        }
+        if (DesktopOsInputBridge.isMac(os) && !entry.name().isBlank()) {
+            return osInputBridge.clickMacRef(entry);
+        }
+        if (DesktopOsInputBridge.isWindows(os) && !entry.name().isBlank()) {
+            return osInputBridge.clickWindowsUiaRef(entry);
+        }
+        if (!DesktopOsInputBridge.isLinux(os) && !DesktopOsInputBridge.isMac(os) && !DesktopOsInputBridge.isWindows(os)) {
+            return DesktopOsInputBridge.refResult(false, "unsupported-os", entry,
+                    DesktopOsInputBridge.unsupportedOsDiagnostic(os));
+        }
+        return DesktopOsInputBridge.refResult(false, "unavailable", entry,
+                "Cached @eN target has no bounding box; supply coordinates x/y or inspect element bounds before clicking.");
+    }
+
+    private static HybridDesktopGrounder.@Nullable BoundingBox extractBounds(McpSessionContext.ElementRefEntry entry) {
+        String css = entry.cssSelector();
+        if (css != null && css.startsWith("bounds=")) {
+            return parseOptionalBounds(css.substring("bounds=".length()));
+        }
+        return parseOptionalBounds(entry.value());
+    }
+
+    private static HybridDesktopGrounder.@Nullable BoundingBox parseOptionalBounds(@Nullable String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String[] parts = raw.trim().split(",", -1);
+        if (parts.length != 4) {
+            return null;
+        }
+        try {
+            return new HybridDesktopGrounder.BoundingBox(
+                    Integer.parseInt(parts[0].trim()),
+                    Integer.parseInt(parts[1].trim()),
+                    Integer.parseInt(parts[2].trim()),
+                    Integer.parseInt(parts[3].trim()));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     /** Types text into the active desktop window or element. */
@@ -244,16 +359,22 @@ public class DesktopMcpService {
         }
         return McpSessionRegistry.runInScope(sessionId, false, () -> {
             String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-            if (os.contains("linux")) {
-                var res = runSafe(List.of("xdotool", "type", "--clearmodifiers", text));
-                return Map.of("typed", res.exitCode() == 0, "length", text.length());
+            if (DesktopOsInputBridge.isLinux(os)) {
+                String xvfbDisplay = McpSessionRegistry.currentSession().xvfbDisplay();
+                LinuxDisplayServerBridge.BridgeResult res = DesktopOsInputBridge.hasXvfbDisplay(xvfbDisplay)
+                        ? displayBridge.dispatchX11Type(text, xvfbDisplay)
+                        : displayBridge.dispatchType(text, null);
+                return Map.of("typed", res.ok(), "backend", res.backend(), "length", text.length(),
+                        "diagnostic", res.diagnostic());
             }
-            if (os.contains("mac")) {
-                String escaped = text.replace("\\", "\\\\").replace("\"", "\\\"");
-                var res = runSafe(List.of("osascript", "-e", "tell application \"System Events\" to keystroke \"" + escaped + "\""));
-                return Map.of("typed", res.exitCode() == 0, "length", text.length());
+            if (DesktopOsInputBridge.isMac(os)) {
+                return osInputBridge.typeMac(text);
             }
-            return Map.of("typed", false, "length", text.length(), "note", "Focus target via WinAppDriver or UIA before typing on Windows.");
+            if (DesktopOsInputBridge.isWindows(os)) {
+                return osInputBridge.typeWindows(text);
+            }
+            return Map.of("typed", false, "backend", "unsupported-os", "length", text.length(),
+                    "diagnostic", DesktopOsInputBridge.unsupportedOsDiagnostic(os));
         });
     }
 
@@ -268,21 +389,22 @@ public class DesktopMcpService {
         return McpSessionRegistry.runInScope(sessionId, false, () -> {
             String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
             String rawKeys = keys.trim();
-            McpProcessRunner.ProcessResult res;
-            if (os.contains("linux")) {
-                String xdotKeys = rawKeys.toLowerCase(Locale.ROOT).replace("ctrl", "Control_L").replace("alt", "Alt_L");
-                res = runSafe(List.of("xdotool", "key", xdotKeys));
-            } else if (os.contains("mac")) {
-                String keyChar = rawKeys.contains("+") ? rawKeys.substring(rawKeys.lastIndexOf('+') + 1).trim() : rawKeys;
-                String escaped = keyChar.replace("\\", "\\\\").replace("\"", "\\\"");
-                res = runSafe(List.of("osascript", "-e", "tell application \"System Events\" to keystroke \"" + escaped + "\""));
-            } else {
-                String psKeys = rawKeys.replace("CTRL+", "^").replace("ALT+", "%").replace("SHIFT+", "+");
-                String escaped = psKeys.replace("'", "''");
-                res = runSafe(List.of("powershell", "-NoProfile", "-Command",
-                        "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('" + escaped + "')"));
+            if (DesktopOsInputBridge.isLinux(os)) {
+                String xvfbDisplay = McpSessionRegistry.currentSession().xvfbDisplay();
+                LinuxDisplayServerBridge.BridgeResult res = DesktopOsInputBridge.hasXvfbDisplay(xvfbDisplay)
+                        ? displayBridge.dispatchX11Hotkey(rawKeys, xvfbDisplay)
+                        : displayBridge.dispatchHotkey(rawKeys, null);
+                return Map.of("keys", keys, "dispatched", res.ok(), "backend", res.backend(),
+                        "diagnostic", res.diagnostic());
             }
-            return Map.of("keys", keys, "dispatched", res.exitCode() == 0);
+            if (DesktopOsInputBridge.isMac(os)) {
+                return osInputBridge.sendMacHotkey(keys, rawKeys);
+            }
+            if (DesktopOsInputBridge.isWindows(os)) {
+                return osInputBridge.sendWindowsHotkey(keys, rawKeys);
+            }
+            return Map.of("keys", keys, "dispatched", false, "backend", "unsupported-os",
+                    "diagnostic", DesktopOsInputBridge.unsupportedOsDiagnostic(os));
         });
     }
 
@@ -335,19 +457,40 @@ public class DesktopMcpService {
         return executeNativeFocus(session, applicationName, target, primary, out);
     }
 
+    record NativeFocusOps(
+            java.util.function.Consumer<String> launchApp,
+            java.util.function.Consumer<String> focusTitle,
+            Supplier<@Nullable Region> focusedWindow) {
+    }
+
+    private static final NativeFocusOps DEFAULT_NATIVE_FOCUS_OPS = new NativeFocusOps(
+            SikuliDriver::new,
+            title -> new App(title).focus(),
+            App::focusedWindow);
+
     static Map<String, Object> executeNativeFocus(
             McpSessionContext session,
             @Nullable String applicationName,
             String target,
             DisplayScaleNormalizer.@Nullable MonitorScale primary,
             Map<String, Object> out) {
+        return executeNativeFocus(session, applicationName, target, primary, out, DEFAULT_NATIVE_FOCUS_OPS);
+    }
+
+    static Map<String, Object> executeNativeFocus(
+            McpSessionContext session,
+            @Nullable String applicationName,
+            String target,
+            DisplayScaleNormalizer.@Nullable MonitorScale primary,
+            Map<String, Object> out,
+            NativeFocusOps ops) {
         try {
             if (applicationName != null && !applicationName.isBlank()) {
-                new SikuliDriver(applicationName.trim());
+                ops.launchApp().accept(applicationName.trim());
             } else {
-                new App(target).focus();
+                ops.focusTitle().accept(target);
             }
-            DisplayScaleNormalizer.Rect normalized = normalizeRegion(App.focusedWindow(), primary);
+            DisplayScaleNormalizer.Rect normalized = normalizeRegion(ops.focusedWindow().get(), primary);
             session.setFocusedRegion(normalized == null ? null : formatRegion(normalized));
             out.put("focused", true);
             Map<String, Integer> regionMap = regionToMap(normalized);
@@ -618,9 +761,12 @@ public class DesktopMcpService {
             @ToolParam(required = false, description = "optional workspace-relative PNG output path") String outputPath,
             @ToolParam(required = false, description = "named session ID") String sessionId) {
         return McpSessionRegistry.runInScope(sessionId, false, () -> {
-            byte[] png = captureDisplayBytes(McpSessionRegistry.currentSession());
+            String[] diagHolder = {""};
+            byte[] png = captureDisplayBytes(McpSessionRegistry.currentSession(), diagHolder);
             if (png.length == 0) {
-                return Map.of("captured", false, "bytes", 0, "diagnostic", "Headless environment has no active X11/Xvfb framebuffer.");
+                String diag = diagHolder[0] == null ? "" : diagHolder[0];
+                return Map.of("captured", false, "bytes", 0,
+                        "diagnostic", diag.isBlank() ? "Headless environment has no active X11/Xvfb framebuffer." : diag);
             }
             String savedPath = "";
             if (outputPath != null && !outputPath.isBlank()) {
@@ -691,6 +837,26 @@ public class DesktopMcpService {
     }
 
     private byte[] captureDisplayBytes(McpSessionContext session) {
+        return captureDisplayBytes(session, new String[]{""});
+    }
+
+    private byte[] captureDisplayBytes(McpSessionContext session, String[] diagHolder) {
+        String xvfbDisplay = session.xvfbDisplay();
+        if (DesktopOsInputBridge.hasXvfbDisplay(xvfbDisplay)) {
+            byte[] png = displayBridge.captureX11Png(xvfbDisplay);
+            if (png.length == 0) {
+                diagHolder[0] = displayBridge.lastDiagnostic();
+            }
+            return png;
+        }
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (DesktopOsInputBridge.isLinux(os) && displayBridge.isWaylandSession()) {
+            byte[] png = displayBridge.captureScreenshotPng(null);
+            if (png.length == 0) {
+                diagHolder[0] = displayBridge.lastDiagnostic();
+            }
+            return png;
+        }
         if (!GraphicsEnvironment.isHeadless()) {
             try {
                 Robot robot = new Robot();
@@ -699,17 +865,7 @@ public class DesktopMcpService {
                 ImageIO.write(img, "png", baos);
                 return baos.toByteArray();
             } catch (java.awt.AWTException | IOException ignored) {
-                // Fall through to Xvfb capture if available.
-            }
-        }
-        if (!session.xvfbDisplay().isBlank()) {
-            Path temp = captureViaImport(session.xvfbDisplay());
-            if (temp != null) {
-                try {
-                    return Files.readAllBytes(temp);
-                } catch (IOException ignored) {
-                    // Fall through cleanly.
-                }
+                // Fall through when AWT capture fails.
             }
         }
         return new byte[0];
@@ -730,28 +886,8 @@ public class DesktopMcpService {
         }
     }
 
-    private @Nullable Path captureViaImport(String display) {
-        try {
-            Path tmp = Files.createTempFile("shaft-xvfb-", ".png");
-            tmp.toFile().deleteOnExit();
-            var res = processRunner.run(List.of("import", "-window", "root", tmp.toString()),
-                    workspacePolicy.root(), Map.of("DISPLAY", display), Duration.ofSeconds(10));
-            return res.exitCode() == 0 && Files.isRegularFile(tmp) ? tmp : null;
-        } catch (RuntimeException | IOException ignored) {
-            return null;
-        }
-    }
-
     private McpProcessRunner.ProcessResult runSafe(List<String> command) {
-        try {
-            String display = McpSessionRegistry.currentSession().xvfbDisplay();
-            Map<String, String> env = (display != null && !display.isBlank())
-                    ? Map.of("DISPLAY", display)
-                    : Map.of();
-            return processRunner.run(command, workspacePolicy.root(), env, Duration.ofSeconds(10));
-        } catch (RuntimeException ex) {
-            return new McpProcessRunner.ProcessResult(-1, "", ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage(), false);
-        }
+        return osInputBridge.runSafe(command, Map.of());
     }
 
     private static String detectDefaultBackend(String os) {

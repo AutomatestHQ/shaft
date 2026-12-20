@@ -132,6 +132,9 @@ public final class DoctorAnalyzer {
         }
 
         Path output = Path.of(deterministic.jsonReportPath()).toAbsolutePath().normalize().getParent();
+        if (output == null) {
+            throw new IllegalStateException("Doctor JSON report path has no parent directory.");
+        }
         DoctorAdvisory advisory = aiAnalysis.analyze(
                 deterministic.bundle(),
                 deterministic.diagnosis(),
@@ -349,7 +352,10 @@ public final class DoctorAnalyzer {
 
     private static void writeJson(Path path, Object value) {
         try {
-            Files.createDirectories(path.getParent());
+            Path parent = path.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
             Files.writeString(path, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(value) + "\n",
                     StandardCharsets.UTF_8);
         } catch (IOException exception) {
@@ -359,7 +365,10 @@ public final class DoctorAnalyzer {
 
     private static void writeMarkdown(Path path, String value) {
         try {
-            Files.createDirectories(path.getParent());
+            Path parent = path.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
             Files.writeString(path, value, StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new IllegalStateException("Doctor intelligence Markdown could not be written.", exception);

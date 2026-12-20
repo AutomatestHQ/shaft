@@ -254,7 +254,7 @@ final class BrowserEventSink implements AutoCloseable {
         if (query == null || query.isBlank()) {
             return "";
         }
-        for (String pair : query.split("&")) {
+        for (String pair : query.split("&", -1)) {
             int separator = pair.indexOf('=');
             if (separator < 0) {
                 continue;

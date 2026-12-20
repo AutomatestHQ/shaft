@@ -401,7 +401,7 @@ public final class TraceArchiveWriter {
                     || name.contains("\\") || name.contains(":") || name.endsWith("/") || name.contains("//")) {
                 throw new IllegalArgumentException("Trace archive entry name must be a portable archive-relative path.");
             }
-            for (String segment : name.split("/")) {
+            for (String segment : name.split("/", -1)) {
                 if (segment.isBlank() || ".".equals(segment) || "..".equals(segment)) {
                     throw new IllegalArgumentException(
                             "Trace archive entry name must be a portable archive-relative path.");

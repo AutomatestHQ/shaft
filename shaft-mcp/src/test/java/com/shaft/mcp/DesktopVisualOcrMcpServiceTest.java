@@ -262,33 +262,35 @@ class DesktopVisualOcrMcpServiceTest {
         when(focused.getY()).thenReturn(20);
         when(focused.getW()).thenReturn(200);
         when(focused.getH()).thenReturn(100);
+        List<String> launched = new ArrayList<>();
+        List<String> focusedTitles = new ArrayList<>();
 
         McpSessionRegistry.runInScope("desk-native-focus", false, () -> {
             McpSessionContext session = McpSessionRegistry.currentSession();
-            try (MockedConstruction<SikuliDriver> drivers = mockConstruction(SikuliDriver.class);
-                 MockedConstruction<App> apps = mockConstruction(App.class);
-                 MockedStatic<App> appStatic = mockStatic(App.class)) {
-                appStatic.when(App::focusedWindow).thenReturn(focused);
+            try {
+                DesktopMcpService.NativeFocusOps appOps = new DesktopMcpService.NativeFocusOps(
+                        launched::add, focusedTitles::add, () -> focused);
                 Map<String, Object> byApp = DesktopMcpService.executeNativeFocus(
-                        session, "Calculator", "Calculator", monitor, new LinkedHashMap<>());
+                        session, "Calculator", "Calculator", monitor, new LinkedHashMap<>(), appOps);
                 assertEquals(true, byApp.get("focused"));
                 assertEquals(Map.of("x", 5, "y", 10, "width", 100, "height", 50), byApp.get("windowRegion"));
                 assertEquals("5,10,100,50", session.focusedRegion());
                 assertEquals("", byApp.get("diagnostic"));
-                assertEquals(1, drivers.constructed().size());
+                assertEquals(List.of("Calculator"), launched);
 
-                appStatic.when(App::focusedWindow).thenReturn(null);
+                DesktopMcpService.NativeFocusOps titleOps = new DesktopMcpService.NativeFocusOps(
+                        launched::add, focusedTitles::add, () -> null);
                 Map<String, Object> byTitle = DesktopMcpService.executeNativeFocus(
-                        session, "  ", "^Calc$", monitor, new LinkedHashMap<>());
+                        session, "  ", "^Calc$", monitor, new LinkedHashMap<>(), titleOps);
                 assertEquals(true, byTitle.get("focused"));
                 assertNull(byTitle.get("windowRegion"));
                 assertNull(session.focusedRegion());
-                assertEquals(1, apps.constructed().size());
-                verify(apps.constructed().getFirst()).focus();
+                assertEquals(List.of("^Calc$"), focusedTitles);
 
-                appStatic.when(App::focusedWindow).thenThrow(new IllegalStateException("native err"));
+                DesktopMcpService.NativeFocusOps failingOps = new DesktopMcpService.NativeFocusOps(
+                        launched::add, focusedTitles::add, () -> { throw new IllegalStateException("native err"); });
                 Map<String, Object> failed = DesktopMcpService.executeNativeFocus(
-                        session, "Calculator", "Calculator", monitor, new LinkedHashMap<>());
+                        session, "Calculator", "Calculator", monitor, new LinkedHashMap<>(), failingOps);
                 assertEquals(false, failed.get("focused"));
                 assertEquals("native err", failed.get("diagnostic"));
             } finally {

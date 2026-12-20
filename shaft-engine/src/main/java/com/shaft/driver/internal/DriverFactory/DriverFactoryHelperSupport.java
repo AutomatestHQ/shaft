@@ -294,9 +294,12 @@ final class DriverFactoryHelperSupport {
         String automationName = firstCapabilityValue(
                 capabilities, "appium:automationName", "automationName", Properties.mobile.automationName());
         String app = firstCapabilityValue(capabilities, "appium:app", "app", Properties.mobile.app());
+        String targetBrowser = Properties.web.targetBrowserName();
+        boolean isWindowsTargetBrowser = DriverType.APPIUM_WINDOWS.getValue().equalsIgnoreCase(targetBrowser)
+                || DriverType.APPIUM_WINCORE.getValue().equalsIgnoreCase(targetBrowser);
         return "windows".equalsIgnoreCase(automationName)
-                || (DriverType.APPIUM_WINDOWS.getValue().equalsIgnoreCase(Properties.web.targetBrowserName())
-                && !app.isBlank());
+                || "wincore".equalsIgnoreCase(automationName)
+                || (isWindowsTargetBrowser && !app.isBlank());
     }
 
     static boolean isFlutterAppiumExecution(Capabilities capabilities) {
@@ -321,7 +324,8 @@ final class DriverFactoryHelperSupport {
     static boolean isAppiumDriverType(DriverType driverType) {
         return switch (driverType) {
             case APPIUM_BROWSER, APPIUM_CHROME, APPIUM_CHROMIUM, APPIUM_FLUTTER,
-                 APPIUM_MOBILE_NATIVE, APPIUM_SAMSUNG_BROWSER, APPIUM_WINDOWS -> true;
+                 APPIUM_MOBILE_NATIVE, APPIUM_SAMSUNG_BROWSER, APPIUM_WINDOWS,
+                 APPIUM_WINCORE, APPIUM_MAC2, APPIUM_LINUX -> true;
             default -> false;
         };
     }

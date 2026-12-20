@@ -48,7 +48,7 @@ final class PlaywrightBrowserInstaller {
         if (log != null) {
             Path normalizedLog = log.toAbsolutePath().normalize();
             VerifiedArtifactStore.requireUnlinkedAncestors(normalizedLog);
-            java.nio.file.Files.createDirectories(normalizedLog.getParent());
+            VerifiedArtifactStore.ensureParent(normalizedLog);
         }
         try (VerifiedArtifactMirror mirror = VerifiedArtifactMirror.open(mirrorPaths)) {
             String base = mirror.baseUri().toString();

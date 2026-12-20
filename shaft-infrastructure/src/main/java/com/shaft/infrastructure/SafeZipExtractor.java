@@ -73,7 +73,7 @@ final class SafeZipExtractor {
 
     private static void writeEntry(ZipFile input, ZipArchiveEntry entry, Path target,
                                    ExtractionState state) throws IOException {
-        Files.createDirectories(target.getParent());
+        VerifiedArtifactStore.ensureParent(target);
         long written = 0;
         byte[] buffer = new byte[64 * 1024];
         try (var entryInput = input.getInputStream(entry);

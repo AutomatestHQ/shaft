@@ -309,7 +309,7 @@ public final class CaptureManager implements AutoCloseable {
         if (value == null || globPattern == null || globPattern.isBlank()) {
             return false;
         }
-        for (String pattern : globPattern.split("\\|")) {
+        for (String pattern : globPattern.split("\\|", -1)) {
             String trimmed = pattern.trim();
             if (!trimmed.isEmpty() && value.matches(globToRegex(trimmed))) {
                 return true;

@@ -148,8 +148,7 @@ public final class ReportSummaryComputer {
         Map<String, StatusAttempt> newest = new LinkedHashMap<>();
         try (Stream<Path> walk = Files.list(allureResultsRoot)) {
             List<Path> files = walk
-                    .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT)
-                            .endsWith("-result.json"))
+                    .filter(ReportSummaryComputer::isAllureResultFile)
                     .sorted()
                     .toList();
             for (Path file : files) {
@@ -159,7 +158,7 @@ public final class ReportSummaryComputer {
                     String uuid = text(result, "uuid", "id");
                     String key = !historyId.isBlank() ? historyId : uuid;
                     if (key.isBlank()) {
-                        key = file.getFileName().toString();
+                        key = fileNameOrPath(file);
                     }
                     String status = normalizeStatus(text(result, "status"));
                     long stop = result.path("stop").asLong(result.path("start").asLong(0L));
@@ -182,6 +181,16 @@ public final class ReportSummaryComputer {
             totals.merge("completed", 1, Integer::sum);
         }
         return totals;
+    }
+
+    private static boolean isAllureResultFile(Path path) {
+        Path fileName = path.getFileName();
+        return fileName != null && fileName.toString().toLowerCase(Locale.ROOT).endsWith("-result.json");
+    }
+
+    private static String fileNameOrPath(Path file) {
+        Path fileName = file.getFileName();
+        return fileName == null ? file.toString() : fileName.toString();
     }
 
     private static FlakeModels.FlakeTable flakeTable(

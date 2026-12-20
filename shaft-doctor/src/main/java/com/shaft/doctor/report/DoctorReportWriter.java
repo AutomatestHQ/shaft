@@ -135,9 +135,16 @@ public final class DoctorReportWriter {
                         : String.join(", ", bundle.redaction().removedFieldNames()))
                 .append(". Screenshot and page-snapshot evidence is retained only when explicitly enabled.\n");
 
+        writeReportFile(path, report.toString());
+    }
+
+    private static void writeReportFile(Path path, String content) {
         try {
-            Files.createDirectories(path.toAbsolutePath().normalize().getParent());
-            Files.writeString(path, report.toString(), StandardCharsets.UTF_8);
+            Path parent = path.toAbsolutePath().normalize().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.writeString(path, content, StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new IllegalStateException("Doctor Markdown report could not be written.", exception);
         }

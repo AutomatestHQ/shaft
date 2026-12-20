@@ -131,7 +131,7 @@ public final class CloudAppBinary {
                 if (name == null || !name.startsWith("lib/") || entry.isDirectory()) {
                     continue;
                 }
-                String[] parts = name.split("/");
+                String[] parts = name.split("/", 0);
                 if (parts.length >= 3 && !parts[1].isBlank()) {
                     abis.add(parts[1].toLowerCase(Locale.ROOT));
                 }

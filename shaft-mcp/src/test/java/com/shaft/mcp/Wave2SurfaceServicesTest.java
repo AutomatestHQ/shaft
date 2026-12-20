@@ -577,9 +577,21 @@ class Wave2SurfaceServicesTest {
                 var treeRes = desktop.inspectTree(null, "desk-" + os.charAt(0));
                 assertEquals(true, treeRes.containsKey("snapshot"));
                 if ((int) treeRes.get("nodeCount") > 0) {
-                    assertEquals(true, desktop.clickDesktop("@e1", null, null, "desk-" + os.charAt(0)).get("clicked"));
+                    var clickRes = desktop.clickDesktop("@e1", null, null, "desk-" + os.charAt(0));
+                    if ("Linux".equals(os)) {
+                        // Without bounds, Linux reports clicked=false honestly rather than returning a fake success.
+                        assertEquals(false, clickRes.get("clicked"));
+                        assertTrue(clickRes.containsKey("diagnostic"));
+                    } else {
+                        assertEquals(true, clickRes.get("clicked"));
+                    }
                 } else {
-                    assertEquals(true, desktop.clickDesktop(null, 12, 34, "desk-" + os.charAt(0)).get("clicked"));
+                    var coordClick = desktop.clickDesktop(null, 12, 34, "desk-" + os.charAt(0));
+                    boolean expectClicked = !java.awt.GraphicsEnvironment.isHeadless() || "Linux".equals(os);
+                    assertEquals(expectClicked, coordClick.get("clicked"));
+                    if (!expectClicked) {
+                        assertTrue(String.valueOf(coordClick.get("diagnostic")).contains("Headless"));
+                    }
                 }
                 desktop.typeText("hi \"world\"", "desk-" + os.charAt(0));
                 desktop.sendHotkey("CTRL+C", "desk-" + os.charAt(0));

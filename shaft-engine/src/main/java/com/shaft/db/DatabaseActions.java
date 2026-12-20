@@ -1,10 +1,10 @@
 package com.shaft.db;
 
-import com.shaft.properties.internal.Properties;
 import com.shaft.tools.io.internal.CheckpointStatus;
 import com.shaft.tools.io.ReportManager;
 import com.shaft.tools.io.internal.FailureReporter;
 import com.shaft.tools.io.internal.ReportManagerHelper;
+import com.shaft.tools.io.internal.RuntimeGuiBridge;
 
 import javax.sql.DataSource;
 import javax.sql.rowset.CachedRowSet;
@@ -686,7 +686,7 @@ public class DatabaseActions {
         PreparedStatement statement = connection.prepareStatement(sql);
         try {
             try {
-                statement.setQueryTimeout(Properties.timeouts.databaseQueryTimeout());
+                statement.setQueryTimeout(RuntimeGuiBridge.databaseQueryTimeout());
             } catch (SQLFeatureNotSupportedException ignored) {
                 // Some embedded/mock JDBC drivers omit query timeouts.
             }
@@ -727,7 +727,7 @@ public class DatabaseActions {
     private Connection openCustomConnection(String connectionString) {
         Connection connection = null;
         try {
-            DriverManager.setLoginTimeout(Properties.timeouts.databaseLoginTimeout());
+            DriverManager.setLoginTimeout(RuntimeGuiBridge.databaseLoginTimeout());
             connection = (username != null && !username.isEmpty())
                     ? DriverManager.getConnection(connectionString, username, dbCredential)
                     : DriverManager.getConnection(connectionString);
@@ -740,7 +740,7 @@ public class DatabaseActions {
     private Connection openTypedConnection(String connectionString) {
         Connection connection = null;
         try {
-            DriverManager.setLoginTimeout(Properties.timeouts.databaseLoginTimeout());
+            DriverManager.setLoginTimeout(RuntimeGuiBridge.databaseLoginTimeout());
             boolean hasUser = username != null && !username.isEmpty();
             connection = hasUser
                     ? DriverManager.getConnection(connectionString, username, dbCredential)
@@ -754,7 +754,7 @@ public class DatabaseActions {
                 });
                 try {
                     connection.setNetworkTimeout(timeoutExecutor,
-                            Properties.timeouts.databaseNetworkTimeout() * 60000);
+                            RuntimeGuiBridge.databaseNetworkTimeout() * 60000);
                 } catch (SQLFeatureNotSupportedException ignored) {
                     // Drivers without JDBC 4.1 setNetworkTimeout support
                 } finally {
@@ -797,7 +797,7 @@ public class DatabaseActions {
         try {
             statement = connection.createStatement(ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);
             // https://www.tutorialspoint.com/jdbc/jdbc-result-sets.htm
-            statement.setQueryTimeout(Properties.timeouts.databaseQueryTimeout());
+            statement.setQueryTimeout(RuntimeGuiBridge.databaseQueryTimeout());
         } catch (SQLFeatureNotSupportedException rootCauseException) {
             if (!rootCauseException.getMessage().contains("org.postgresql.jdbc4.Jdbc4Statement.setQueryTimeout")) {
                 failAction(connection.toString(), rootCauseException);

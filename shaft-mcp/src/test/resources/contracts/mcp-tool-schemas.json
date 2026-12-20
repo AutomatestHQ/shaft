@@ -2307,6 +2307,9 @@
           "appiumServerUrl" : {
             "type" : "string"
           },
+          "attachMode" : {
+            "type" : "string"
+          },
           "automationName" : {
             "type" : "string"
           },
@@ -2316,8 +2319,16 @@
           "bundleId" : {
             "type" : "string"
           },
+          "chromedriverPort" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "deviceName" : {
             "type" : "string"
+          },
+          "displayId" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "headless" : {
             "type" : "boolean"
@@ -2336,13 +2347,27 @@
           "platformVersion" : {
             "type" : "string"
           },
+          "systemPort" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "targetUrl" : {
             "type" : "string"
           },
           "udid" : {
             "type" : "string"
           },
+          "usePreinstalledWDA" : {
+            "type" : "boolean"
+          },
           "userAgent" : {
+            "type" : "string"
+          },
+          "wdaLocalPort" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "webDriverAgentUrl" : {
             "type" : "string"
           },
           "width" : {

@@ -3,12 +3,14 @@ package com.shaft.tools.io.internal;
 import com.shaft.tools.io.trace.TraceEvent;
 import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.support.ui.FluentWait;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -70,6 +72,7 @@ public final class RuntimeGuiBridge {
     private static volatile PlaywrightAccess playwrightAccess;
     private static volatile Consumer<WebDriver> lighthouseGenerator;
     private static volatile Consumer<Object> windowMaximizer;
+    private static volatile BiFunction<WebDriver, Boolean, FluentWait<WebDriver>> fluentWaitFactory;
 
     private RuntimeGuiBridge() {
         throw new IllegalStateException("Utility class");
@@ -186,7 +189,41 @@ public final class RuntimeGuiBridge {
         }
     }
 
+    /** Registers a factory for creating configured {@link FluentWait} instances without coupling {@code validation} to {@code driver}. */
+    public static void registerFluentWaitFactory(BiFunction<WebDriver, Boolean, FluentWait<WebDriver>> factory) {
+        fluentWaitFactory = factory;
+        fluentWaitRegistered = true;
+    }
+
+    /** Creates a {@link FluentWait} bound to {@code driver} via the registered {@code SynchronizationManager} factory. */
+    public static FluentWait<WebDriver> fluentWait(WebDriver driver, boolean isValidToCheckForVisibility) {
+        if (!fluentWaitRegistered) {
+            ensureInitialized("com.shaft.driver.internal.DriverFactory.DriverFactoryHelper");
+        }
+        BiFunction<WebDriver, Boolean, FluentWait<WebDriver>> factory = fluentWaitFactory;
+        if (factory == null) {
+            throw new IllegalStateException("RuntimeGuiBridge fluentWaitFactory is not registered.");
+        }
+        return factory.apply(driver, isValidToCheckForVisibility);
+    }
+
+    /** Returns the configured JDBC query timeout in seconds without coupling {@code db} to {@code properties}. */
+    public static int databaseQueryTimeout() {
+        return com.shaft.properties.internal.Properties.timeouts.databaseQueryTimeout();
+    }
+
+    /** Returns the configured JDBC login timeout in seconds without coupling {@code db} to {@code properties}. */
+    public static int databaseLoginTimeout() {
+        return com.shaft.properties.internal.Properties.timeouts.databaseLoginTimeout();
+    }
+
+    /** Returns the configured JDBC network timeout in minutes without coupling {@code db} to {@code properties}. */
+    public static int databaseNetworkTimeout() {
+        return com.shaft.properties.internal.Properties.timeouts.databaseNetworkTimeout();
+    }
+
     private static volatile boolean driverAccessRegistered;
+    private static volatile boolean fluentWaitRegistered;
     private static volatile boolean emulatedDeviceRegistered;
     private static volatile boolean capabilityRegistered;
     private static volatile boolean backendRegistered;

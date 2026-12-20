@@ -34,17 +34,20 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DoctorAiAnalysisServiceTest {
@@ -587,5 +590,19 @@ class DoctorAiAnalysisServiceTest {
         assertEquals(DoctorAdvisory.Status.DISABLED, advisory.status());
         assertEquals(0, advisory.confidence());
         assertEquals("", advisory.confidenceRationale());
+    }
+
+    @Test
+    void writeCacheHandlesSingleSegmentRelativePath() throws Exception {
+        Path relativePath = Path.of(".doctor-ai-relative-cache-" + UUID.randomUUID() + ".json");
+        assertNull(relativePath.getParent());
+        try {
+            DoctorAiAnalysisService.writeCache(relativePath, DoctorAdvisory.disabled());
+            assertTrue(Files.exists(relativePath));
+            JsonNode written = JSON.readTree(Files.readString(relativePath, StandardCharsets.UTF_8));
+            assertEquals("DISABLED", written.path("status").asText());
+        } finally {
+            Files.deleteIfExists(relativePath);
+        }
     }
 }

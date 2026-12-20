@@ -28,6 +28,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -260,7 +261,7 @@ public class AccessibilityHelper {
 
             JSONObject responseJSON = runSeleniumAxe(driver, config);
 
-            String timestamp = DATE_FORMAT.format(ZonedDateTime.now());
+            String timestamp = DATE_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault()));
             Files.createDirectories(Paths.get(config.getReportsDir()));
 
             String jsonReportPath = config.getReportsDir() + "AccessibilityJSON_" + pageName + "_" + timestamp + ".json";
@@ -495,96 +496,106 @@ public class AccessibilityHelper {
     public static AccessibilityResult analyzePageAccessibilityAndSave(WebDriver driver, String pageName, AccessibilityConfig config, boolean saveReport) {
         if (driver == null) throw new IllegalArgumentException("WebDriver cannot be null");
         if (pageName == null || pageName.trim().isEmpty()) throw new IllegalArgumentException("Page name cannot be empty");
-        if (config == null) config = new AccessibilityConfig();
+        AccessibilityConfig effectiveConfig = config != null ? config : new AccessibilityConfig();
 
         try {
             logger.debug("Running accessibility analysis for page '{}'.", pageName);
 
-            JSONObject responseJSON = runSeleniumAxe(driver, config);
+            JSONObject responseJSON = runSeleniumAxe(driver, effectiveConfig);
 
             // --- Handle context not found or empty results ---
-            if (length(responseJSON, "violations") == 0
-                    && length(responseJSON, "incomplete") == 0
-                    && length(responseJSON, "passes") == 0
-                    && length(responseJSON, "inapplicable") == 0) {
-
+            if (isEmptyAxeResponse(responseJSON)) {
                 throw new IllegalArgumentException(
                         "Accessibility analysis failed: the provided context selector '"
-                                + config.getContext() + "' was not found or contains no elements on the page '"
+                                + effectiveConfig.getContext() + "' was not found or contains no elements on the page '"
                                 + pageName + "'.");
             }
 
-            // Calculate accessibility score.
-            List<Rule> violations = rulesFrom(responseJSON.optJSONArray("violations"));
-            List<Rule> passes = rulesFrom(responseJSON.optJSONArray("passes"));
-            int violationsCount = violations.size();
-            int passesCount = passes.size();
-            int totalChecks = violationsCount + passesCount;
-            double accessibilityScore = totalChecks > 0 ? ((double) passesCount / totalChecks) * 100.0 : 0.0;
-
-            // Prepare result object
-            AccessibilityResult result = new AccessibilityResult()
-                    .setPageName(pageName)
-                    .setViolations(violations)
-                    .setViolationsCount(violationsCount)
-                    .setPassesCount(passesCount)
-                    .setPasses(passes)
-                    .setScore(accessibilityScore)
-                    .setTimestamp(LocalDateTime.now().toString());
+            AccessibilityResult result = buildAccessibilityResult(pageName, responseJSON);
 
             if (saveReport) {
-                // Prepare paths
-                String timestamp = DATE_FORMAT.format(ZonedDateTime.now());
-                String reportsDir = config.getReportsDir();
-                Files.createDirectories(Paths.get(reportsDir));
-
-                String jsonPath = reportsDir + "AccessibilityJSON_" + pageName + "_" + timestamp + ".json";
-                String htmlPath = reportsDir + "AccessibilityReport_" + pageName + "_" + timestamp + ".html";
-
-                writeJsonResults(jsonPath, responseJSON);
-                generateEnhancedHTMLReport(responseJSON, pageName, htmlPath, config,driver);
-
-                try (FileInputStream fis = new FileInputStream(htmlPath)) {
-                    AllureAttachments.add("Accessibility Report - " + pageName, "text/html", fis, ".html");
-                }
-                logger.debug("Generated and attached accessibility reports for page '{}'.", pageName);
+                saveAccessibilityReports(driver, pageName, effectiveConfig, responseJSON);
             }
 
-            logger.info("Accessibility score for page '{}' is {}%.", pageName, accessibilityScore);
+            logger.info("Accessibility score for page '{}' is {}%.", pageName, result.getAccessibilityScore());
             return result;
 
         } catch (Exception e) {
             logger.error("Accessibility analysis failed for page: {}", pageName, e);
-
             if (saveReport) {
-                try {
-                    // Create fallback minimal report
-                    String fallbackDir = (config != null && config.getReportsDir() != null)
-                            ? config.getReportsDir()
-                            : "accessibility-reports/";
-                    Files.createDirectories(Paths.get(fallbackDir));
+                writeFailureFallbackReport(pageName, effectiveConfig, e);
+            }
+            throw new RuntimeException("Accessibility analysis failed for page '" + pageName + "'. Check the Accessibility report for more details.", e);
+        }
+    }
 
-                    String fallbackPath = fallbackDir + "FailedReport_" + pageName + "_" +
-                            DATE_FORMAT.format(ZonedDateTime.now()) + ".txt";
+    private static boolean isEmptyAxeResponse(JSONObject responseJSON) {
+        return length(responseJSON, "violations") == 0
+                && length(responseJSON, "incomplete") == 0
+                && length(responseJSON, "passes") == 0
+                && length(responseJSON, "inapplicable") == 0;
+    }
 
-                    String message = "Accessibility analysis failed for page: " + pageName +
-                            "\nError Message: " + e.getMessage() +
-                            "\nCause: " + (e.getCause() != null ? e.getCause().toString() : "N/A");
+    private static AccessibilityResult buildAccessibilityResult(String pageName, JSONObject responseJSON) {
+        List<Rule> violations = rulesFrom(responseJSON.optJSONArray("violations"));
+        List<Rule> passes = rulesFrom(responseJSON.optJSONArray("passes"));
+        int violationsCount = violations.size();
+        int passesCount = passes.size();
+        int totalChecks = violationsCount + passesCount;
+        double accessibilityScore = totalChecks > 0 ? ((double) passesCount / totalChecks) * 100.0 : 0.0;
 
-                    Files.writeString(Paths.get(fallbackPath), message, StandardCharsets.UTF_8);
+        return new AccessibilityResult()
+                .setPageName(pageName)
+                .setViolations(violations)
+                .setViolationsCount(violationsCount)
+                .setPassesCount(passesCount)
+                .setPasses(passes)
+                .setScore(accessibilityScore)
+                .setTimestamp(LocalDateTime.now(ZoneId.systemDefault()).toString());
+    }
 
-                    try (FileInputStream fis = new FileInputStream(fallbackPath)) {
-                        AllureAttachments.add("Accessibility Failure Report - " + pageName,
-                                "text/plain", fis, ".txt");
-                    }
+    private static void saveAccessibilityReports(WebDriver driver, String pageName, AccessibilityConfig config, JSONObject responseJSON)
+            throws IOException, JSONException {
+        String timestamp = DATE_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault()));
+        String reportsDir = config.getReportsDir();
+        Files.createDirectories(Paths.get(reportsDir));
 
-                    logger.warn("Generated fallback accessibility report: {}.", fallbackPath);
-                } catch (Exception inner) {
-                    logger.error("Could not generate fallback accessibility report for page '{}': {}", pageName, inner.getMessage());
-                }
+        String jsonPath = reportsDir + "AccessibilityJSON_" + pageName + "_" + timestamp + ".json";
+        String htmlPath = reportsDir + "AccessibilityReport_" + pageName + "_" + timestamp + ".html";
+
+        writeJsonResults(jsonPath, responseJSON);
+        generateEnhancedHTMLReport(responseJSON, pageName, htmlPath, config, driver);
+
+        try (FileInputStream fis = new FileInputStream(htmlPath)) {
+            AllureAttachments.add("Accessibility Report - " + pageName, "text/html", fis, ".html");
+        }
+        logger.debug("Generated and attached accessibility reports for page '{}'.", pageName);
+    }
+
+    private static void writeFailureFallbackReport(String pageName, AccessibilityConfig config, Exception error) {
+        try {
+            String fallbackDir = config.getReportsDir() != null
+                    ? config.getReportsDir()
+                    : "accessibility-reports/";
+            Files.createDirectories(Paths.get(fallbackDir));
+
+            String fallbackPath = fallbackDir + "FailedReport_" + pageName + "_" +
+                    DATE_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault())) + ".txt";
+
+            String message = "Accessibility analysis failed for page: " + pageName +
+                    "\nError Message: " + error.getMessage() +
+                    "\nCause: " + (error.getCause() != null ? error.getCause().toString() : "N/A");
+
+            Files.writeString(Paths.get(fallbackPath), message, StandardCharsets.UTF_8);
+
+            try (FileInputStream fis = new FileInputStream(fallbackPath)) {
+                AllureAttachments.add("Accessibility Failure Report - " + pageName,
+                        "text/plain", fis, ".txt");
             }
 
-            throw new RuntimeException("Accessibility analysis failed for page '" + pageName + "'. Check the Accessibility report for more details.", e);
+            logger.warn("Generated fallback accessibility report: {}.", fallbackPath);
+        } catch (Exception inner) {
+            logger.error("Could not generate fallback accessibility report for page '{}': {}", pageName, inner.getMessage());
         }
     }
 
@@ -637,10 +648,10 @@ public class AccessibilityHelper {
                     .setViolationsCount(violationsCount)
                     .setPassesCount(passesCount)
                     .setScore(accessibilityScore)
-                    .setTimestamp(LocalDateTime.now().toString());
+                    .setTimestamp(LocalDateTime.now(ZoneId.systemDefault()).toString());
 
             if (saveReport) {
-                String timestamp = DATE_FORMAT.format(ZonedDateTime.now());
+                String timestamp = DATE_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault()));
                 String reportsDir = config.getReportsDir();
                 Files.createDirectories(Paths.get(reportsDir));
                 String jsonPath = reportsDir + "AccessibilityJSON_" + pageName + "_" + timestamp + ".json";
@@ -1204,7 +1215,7 @@ public class AccessibilityHelper {
         double score = totalChecks == 0 ? 100.0 : ((double) totalPassed / totalChecks) * 100.0;
 
         String formattedScore = String.format(Locale.US, "%.1f", score);
-        String dateTime = DISPLAY_DATE_FORMAT.format(ZonedDateTime.now());
+        String dateTime = DISPLAY_DATE_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault()));
         String browserInfo = "Unknown Browser";
         String browserVersion = "N/A";
         String platform = "N/A";
@@ -1249,7 +1260,7 @@ public class AccessibilityHelper {
         html.append("<div class='metric-card'><div class='metric-label'>Platform</div><div class='metric-value'>")
                 .append(escapeHtml(platform)).append("</div></div>");
         html.append("<div class='metric-card'><div class='metric-label'>Generated</div><div class='metric-value'>")
-                .append(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))).append("</div></div>");
+                .append(LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))).append("</div></div>");
         html.append("</div></section>");
 
         html.append("<section class='panel'><h2>Score</h2><div class='score-wrap'>");

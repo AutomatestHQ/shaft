@@ -453,7 +453,7 @@ public final class HttpContractRecorder {
             return Map.of();
         }
         Map<String, String> query = new LinkedHashMap<>();
-        for (String pair : uri.getRawQuery().split("&")) {
+        for (String pair : uri.getRawQuery().split("&", 0)) {
             int separator = pair.indexOf('=');
             String key = separator >= 0 ? pair.substring(0, separator) : pair;
             String value = separator >= 0 ? pair.substring(separator + 1) : "";

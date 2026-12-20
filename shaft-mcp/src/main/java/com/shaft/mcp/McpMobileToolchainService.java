@@ -31,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -48,6 +49,7 @@ import java.util.zip.ZipInputStream;
  */
 final class McpMobileToolchainService {
     static final int MAX_APPIUM_COMPAT_API = 36;
+    static final List<String> FIVE_OS_DRIVERS = FiveOsDriverAuditor.FIVE_OS_DRIVERS;
     private static final Duration QUICK_TIMEOUT = Duration.ofSeconds(12);
     private static final Duration INSTALL_TIMEOUT = Duration.ofMinutes(20);
     private static final Pattern DEVICE_NAME = Pattern.compile("\\bmodel:([^\\s]+)");
@@ -57,6 +59,14 @@ final class McpMobileToolchainService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     record BootedIosSimulator(String udid, String name, String platformVersion) {
+    }
+
+    /** Audit snapshot for the 5-OS Appium drivers and host OS accessibility/input prerequisites. */
+    record FiveOsDriverAudit(
+            String osName,
+            Map<String, Boolean> driversInstalled,
+            List<McpMobileToolchainDiagnostic> diagnostics,
+            List<String> missingDrivers) {
     }
 
     // Cached property values to avoid repeated null checks in bare MCP processes
@@ -361,6 +371,23 @@ final class McpMobileToolchainService {
                             + "iOS simulator or device."));
         }
         return List.copyOf(diagnostics);
+    }
+
+    /** Audits the 6 cross-OS Appium drivers and OS-specific prerequisites for this toolchain instance. */
+    FiveOsDriverAudit auditFiveOsDrivers() {
+        return FiveOsDriverAuditor.audit(this.runner, this.osName, this.environment);
+    }
+
+    /**
+     * Audits {@code wincore}, {@code mac2}, {@code linux}, {@code uiautomator2}, {@code espresso},
+     * and {@code xcuitest} from {@code appium driver list --installed --json}, plus host OS
+     * accessibility and input prerequisites.
+     */
+    static FiveOsDriverAudit auditFiveOsDrivers(
+            McpProcessRunner commandRunner,
+            @Nullable String osName,
+            @Nullable Map<String, String> environment) {
+        return FiveOsDriverAuditor.audit(commandRunner, osName, environment);
     }
 
     private McpMobileToolchainDiagnostic dependency(
@@ -728,7 +755,7 @@ final class McpMobileToolchainService {
                     List.of("adb devices failed: " + safeOutput(result.stdout(), result.stderr()))));
         }
         List<McpMobileDevice> devices = new ArrayList<>();
-        for (String line : result.stdout().split("\\R")) {
+        for (String line : result.stdout().split("\\R", -1)) {
             String trimmed = line.trim();
             if (trimmed.isBlank() || trimmed.startsWith("List of devices")) {
                 continue;

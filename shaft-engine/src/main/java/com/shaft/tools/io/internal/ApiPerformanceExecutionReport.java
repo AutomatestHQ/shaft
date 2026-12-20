@@ -172,7 +172,7 @@ public class ApiPerformanceExecutionReport {
             return Map.of();
         }
         Map<String, Double> budgets = new LinkedHashMap<>();
-        for (String entry : configuredBudgets.split("[,;\\r\\n]+")) {
+        for (String entry : configuredBudgets.split("[,;\\r\\n]+", -1)) {
             String trimmedEntry = entry.trim();
             if (trimmedEntry.isEmpty()) {
                 continue;
@@ -247,7 +247,7 @@ public class ApiPerformanceExecutionReport {
 
     // Method to generate a timestamp for the report filename
     private static String getTimestamp() {
-        return FILENAME_FORMATTER.format(ZonedDateTime.now());
+        return FILENAME_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault()));
     }
 
     private static String formatMillis(double millis) {

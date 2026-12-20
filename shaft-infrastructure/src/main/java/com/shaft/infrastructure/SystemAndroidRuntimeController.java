@@ -19,7 +19,7 @@ final class SystemAndroidRuntimeController implements AndroidRuntimeController {
                                      Path log) throws IOException {
         VerifiedArtifactStore.requireUnlinkedAncestors(workingDirectory);
         VerifiedArtifactStore.requireUnlinkedAncestors(log);
-        Files.createDirectories(log.getParent());
+        VerifiedArtifactStore.ensureParent(log);
         ProcessBuilder builder = new ProcessBuilder(command).directory(workingDirectory.toFile())
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
         removedEnvironment.forEach(builder.environment()::remove);

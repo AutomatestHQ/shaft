@@ -3,6 +3,7 @@ package com.shaft.driver.internal.DriverFactory;
 import com.mysql.cj.util.StringUtils;
 import com.shaft.cli.FileActions;
 import com.shaft.driver.DriverFactory;
+import com.shaft.driver.MobileLiveAttachFacade;
 import com.shaft.properties.internal.Properties;
 import com.shaft.properties.internal.PropertyFileManager;
 import com.shaft.tools.internal.support.JavaHelper;
@@ -85,7 +86,8 @@ public class OptionsManager {
                 this.customMobileOptions = customDriverOptions;
                 configureAppiumFlutterOptions(customDriverOptions);
             }
-            case APPIUM_MOBILE_NATIVE, APPIUM_SAMSUNG_BROWSER, APPIUM_CHROME, APPIUM_CHROMIUM, APPIUM_WINDOWS -> {
+            case APPIUM_MOBILE_NATIVE, APPIUM_SAMSUNG_BROWSER, APPIUM_CHROME, APPIUM_CHROMIUM,
+                 APPIUM_WINDOWS, APPIUM_WINCORE, APPIUM_MAC2, APPIUM_LINUX -> {
                 this.currentDriverType = driverType;
                 this.customMobileOptions = customDriverOptions;
                 appiumCapabilities = MobilePlatformResolver.normalizeAppiumCapabilities(
@@ -310,12 +312,16 @@ public class OptionsManager {
             ensureEffectiveAutomationName(resolvedPlatform);
             applyAndroidSessionDefaults(resolvedPlatform);
             applyIosSessionDefaults(resolvedPlatform);
+            applyMobileLiveAttachIfActive(targetPlatform);
         }
         ReportManager.log(appiumCapabilities.toString());
     }
 
     private MobilePlatformResolver.MobilePlatform resolveEffectiveMobilePlatform() {
-        if (this.currentDriverType == DriverFactory.DriverType.APPIUM_WINDOWS) {
+        if (this.currentDriverType == DriverFactory.DriverType.APPIUM_WINDOWS
+                || this.currentDriverType == DriverFactory.DriverType.APPIUM_WINCORE
+                || this.currentDriverType == DriverFactory.DriverType.APPIUM_MAC2
+                || this.currentDriverType == DriverFactory.DriverType.APPIUM_LINUX) {
             return MobilePlatformResolver.MobilePlatform.NONE;
         }
         MobilePlatformResolver.MobilePlatform resolvedPlatform =
@@ -333,6 +339,14 @@ public class OptionsManager {
             case "windows" -> {
                 appiumCapabilities.setPlatform(Platform.WINDOWS);
                 appiumCapabilities.setCapability(CapabilityType.PLATFORM_NAME, "Windows");
+            }
+            case "mac", "macos" -> {
+                appiumCapabilities.setPlatform(Platform.MAC);
+                appiumCapabilities.setCapability(CapabilityType.PLATFORM_NAME, "macOS");
+            }
+            case "linux" -> {
+                appiumCapabilities.setPlatform(Platform.LINUX);
+                appiumCapabilities.setCapability(CapabilityType.PLATFORM_NAME, "Linux");
             }
             default -> appiumCapabilities.setPlatform(Platform.ANY);
         }
@@ -597,8 +611,21 @@ public class OptionsManager {
             appiumCapabilities.setCapability("appium:appWaitActivity", "*");
         }
         // Flutter Android cold starts need a forced relaunch when the app is already backgrounded.
-        if (isFlutterMobileSession() && appiumCapabilities.getCapability("appium:forceAppLaunch") == null) {
+        if (isFlutterMobileSession() && !isMobileLiveAttachActive()
+                && appiumCapabilities.getCapability("appium:forceAppLaunch") == null) {
             appiumCapabilities.setCapability("appium:forceAppLaunch", true);
+        }
+    }
+
+    private static boolean isMobileLiveAttachActive() {
+        MobileLiveAttachFacade.LiveAttachOptions liveAttach = MobileLiveAttachFacade.currentLiveAttachOptions();
+        return liveAttach != null && liveAttach.isLive();
+    }
+
+    private void applyMobileLiveAttachIfActive(String targetPlatform) {
+        MobileLiveAttachFacade.LiveAttachOptions liveAttach = MobileLiveAttachFacade.currentLiveAttachOptions();
+        if (liveAttach != null) {
+            MobileLiveAttachFacade.applyMobileLiveAttachCapabilities(appiumCapabilities, targetPlatform, liveAttach);
         }
     }
         /*

@@ -1403,7 +1403,7 @@ public class ElementActionsHelper {
         if (!Boolean.TRUE.equals(passFailStatus) && rootCauseException != null && rootCauseException.length > 0) {
             var rootCauseThrowable = Throwables.getRootCause(rootCauseException[0]);
             var rootCauseMessage = rootCauseThrowable.getLocalizedMessage();
-            String rootCause = " Root cause: \"" + rootCauseThrowable.getClass().getName() + ": " + (rootCauseMessage != null ? rootCauseMessage.split("\n")[0] : "No message") + "\"";
+            String rootCause = " Root cause: \"" + rootCauseThrowable.getClass().getName() + ": " + (rootCauseMessage != null ? rootCauseMessage.split("\n", 2)[0] : "No message") + "\"";
             message += rootCause;
         }
         CheckpointStatus status = Boolean.TRUE.equals(passFailStatus) ? CheckpointStatus.PASS : CheckpointStatus.FAIL;

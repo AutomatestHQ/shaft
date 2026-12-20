@@ -128,7 +128,7 @@ final class OcrSetupProvider implements SetupProvider {
         ReentrantLock jvmLock = JVM_LOCKS.computeIfAbsent(lockPath.toAbsolutePath().normalize(), ignored -> new ReentrantLock());
         jvmLock.lock();
         try {
-            Files.createDirectories(lockPath.getParent());
+            VerifiedArtifactStore.ensureParent(lockPath);
             VerifiedArtifactStore.requireUnlinkedAncestors(lockPath);
             try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                  FileLock ignored = channel.lock()) {
@@ -175,9 +175,10 @@ final class OcrSetupProvider implements SetupProvider {
 
     private static void publish(Path cached, Path destination) throws IOException {
         VerifiedArtifactStore.requireUnlinkedAncestors(destination);
-        String expected = destination.getFileName() + ".part";
-        Path temporary = Files.createTempFile(destination.getParent(), expected, "");
-        Path quarantine = destination.resolveSibling(destination.getFileName() + ".quarantine");
+        String name = VerifiedArtifactStore.requireFileName(destination);
+        String expected = name + ".part";
+        Path temporary = Files.createTempFile(VerifiedArtifactStore.requireParent(destination), expected, "");
+        Path quarantine = destination.resolveSibling(name + ".quarantine");
         try {
             Files.copy(cached, temporary, StandardCopyOption.REPLACE_EXISTING);
             VerifiedArtifactStore.replaceWithRollback(temporary, destination, quarantine);

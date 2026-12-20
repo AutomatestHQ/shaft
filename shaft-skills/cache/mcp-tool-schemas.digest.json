@@ -1,5 +1,5 @@
 {
-  "digestSha256": "9dfdd4c02b93765f568773543b0236b854cb2bfbff6ef278663993bfa25ea377",
+  "digestSha256": "60dc2245243f9e2993c6e52bc24ade78470143b2b70eb38cad918ea52cb73ae2",
   "presets": {
     "api-db": [
       "api",
@@ -68,7 +68,7 @@
     "TraceService": "trace",
     "VisualMcpService": "visual"
   },
-  "sourceSchemaSha256": "0bd4e5057ebe1483f9da4a789c1b26d6014eaa23ee60c4463e2b05c2a987214b",
+  "sourceSchemaSha256": "dd2bace5097ee050e0754c93cdc836abfec6bafc82763eaa18eccf89d3e283f7",
   "statelessCount": 22,
   "tier3DeltaProtocol": {
     "elementRefPrefix": "@e",

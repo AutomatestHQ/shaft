@@ -1,9 +1,7 @@
 package com.shaft.validation.internal;
 
 import com.shaft.api.RestActions;
-import com.shaft.driver.internal.DriverFactory.DriverFactoryHelper;
 import com.shaft.tools.internal.support.InternalCliBridge;
-import com.shaft.driver.internal.DriverFactory.SynchronizationManager;
 import com.shaft.gui.browser.BrowserActions;
 import com.shaft.gui.browser.internal.BrowserActionsHelper;
 import com.shaft.gui.element.ElementActions;
@@ -24,6 +22,7 @@ import com.shaft.tools.io.internal.CheckpointType;
 import com.shaft.tools.io.internal.ExecutionSummaryReport;
 import com.shaft.tools.io.internal.FlakeProfiler;
 import com.shaft.tools.io.internal.ReportManagerHelper;
+import com.shaft.tools.io.internal.RuntimeGuiBridge;
 import com.shaft.tools.io.internal.TestFrameworkBridge;
 import com.shaft.tools.io.internal.TraceEventRecorder;
 import com.shaft.validation.ValidationEnums;
@@ -415,7 +414,7 @@ public class ValidationsHelper {
         AtomicReference<Object> actual = new AtomicReference<>();
         AtomicReference<Boolean> validationState = new AtomicReference<>(false);
         try {
-            new SynchronizationManager(driver).fluentWait(false).until(ignored -> {
+            RuntimeGuiBridge.fluentWait(driver, false).until(ignored -> {
                 actual.set(reader.get());
                 validationState.set(performValidation(expected, actual.get(), comparisonType, validationType));
                 return validationState.get();
@@ -452,7 +451,7 @@ public class ValidationsHelper {
         AtomicReference<Object> actual = new AtomicReference<>();
         AtomicReference<Boolean> validationState = new AtomicReference<>(false);
         try {
-            new SynchronizationManager(driver).fluentWait(false).until(ignored -> {
+            RuntimeGuiBridge.fluentWait(driver, false).until(ignored -> {
                 try {
                     actual.set(reader.get());
                 } catch (TimeoutException exception) {
@@ -517,7 +516,7 @@ public class ValidationsHelper {
         AtomicReference<Boolean> validationState = new AtomicReference<>();
 
         try {
-            new SynchronizationManager(driver).fluentWait(false).until(f -> {
+            RuntimeGuiBridge.fluentWait(driver, false).until(f -> {
                 actual.set(ValidationsHelperSupport.readBrowserAttribute(this, driver, attribute));
                 validationState.set(performValidation(expected, actual.get(), comparisonType, validationType));
                 return validationState.get();
@@ -552,7 +551,7 @@ public class ValidationsHelper {
         AtomicReference<Boolean> validationState = new AtomicReference<>();
 
         try {
-            new SynchronizationManager(driver).fluentWait(false).until(f -> {
+            RuntimeGuiBridge.fluentWait(driver, false).until(f -> {
                 actual.set(new SilentElementReader(driver).readDomProperty(locator, domProperty));
                 validationState.set(performValidation(expected, actual.get(), comparisonType, validationType));
                 return validationState.get();
@@ -576,7 +575,7 @@ public class ValidationsHelper {
         AtomicReference<Boolean> validationState = new AtomicReference<>();
 
         try {
-            new SynchronizationManager(driver).fluentWait(false).until(f -> {
+            RuntimeGuiBridge.fluentWait(driver, false).until(f -> {
                 SilentElementReader elementReader = new SilentElementReader(driver);
                 actual.set(switch (attribute.toLowerCase(Locale.ROOT)) {
                     case "text" -> elementReader.readText(locator);
@@ -608,7 +607,7 @@ public class ValidationsHelper {
         AtomicReference<Boolean> validationState = new AtomicReference<>();
 
         try {
-            new SynchronizationManager(driver).fluentWait(false).until(f -> {
+            RuntimeGuiBridge.fluentWait(driver, false).until(f -> {
                 SilentElementReader elementReader = new SilentElementReader(driver);
                 actual.set(switch (attribute.toLowerCase(Locale.ROOT)) {
                     case "text" -> elementReader.readText(locator);
@@ -644,7 +643,7 @@ public class ValidationsHelper {
         AtomicReference<Boolean> validationState = new AtomicReference<>();
 
         try {
-            new SynchronizationManager(driver).fluentWait(false).until(f -> {
+            RuntimeGuiBridge.fluentWait(driver, false).until(f -> {
                 actual.set(new SilentElementReader(driver).readCssValue(locator, property));
                 validationState.set(performValidation(expected, actual.get(), comparisonType, validationType));
                 return validationState.get();
@@ -672,7 +671,7 @@ public class ValidationsHelper {
         AtomicInteger elementCount = new AtomicInteger();
 
         try {
-            new SynchronizationManager(driver).fluentWait(false).until(f -> {
+            RuntimeGuiBridge.fluentWait(driver, false).until(f -> {
                 elementCount.set(new ElementActions(driver, true).getElementsCount(locator));
                 if (elementCount.get() == 0) {
                     try {
@@ -732,7 +731,7 @@ public class ValidationsHelper {
             byte[] referenceImage = ImageProcessingActions.getReferenceImage(locator);
             logReferenceImageState(referenceImage);
 
-            new SynchronizationManager(driver).fluentWait(true).until(f -> {
+            RuntimeGuiBridge.fluentWait(driver, true).until(f -> {
                 // get actual screenshot
                 byte[] elementScreenshot;
                 Boolean actualResult;
@@ -865,7 +864,7 @@ public class ValidationsHelper {
         String pageBaselineKey = resolveScreenshotBaselineKey(pageLevel, explicitBaselineKey);
 
         try {
-            new SynchronizationManager(driver).fluentWait(true).until(f -> {
+            RuntimeGuiBridge.fluentWait(driver, true).until(f -> {
                 byte[] actualScreenshot = captureScreenshotForComparison(driver, locator, pageLevel);
                 if (actualScreenshot == null) {
                     return false;
@@ -998,9 +997,9 @@ public class ValidationsHelper {
         String baselinePath = resolveAriaSnapshotPath(snapshotFileName);
 
         try {
-            new SynchronizationManager(driver).fluentWait(true).until(f -> {
+            RuntimeGuiBridge.fluentWait(driver, true).until(f -> {
                 List<List<Object>> attachments = new ArrayList<>();
-                String actualYaml = DriverFactoryHelper.isMobileNativeExecution()
+                String actualYaml = RuntimeGuiBridge.isMobileNativeExecution()
                         ? MobileAccessibilityTreeConverter.captureAriaSnapshot(driver, locator)
                         : AriaSnapshotHelper.captureAriaSnapshot(driver, locator);
                 boolean updateSnapshots = Properties.visuals.updateSnapshots();

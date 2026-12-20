@@ -66,7 +66,8 @@ public final class ShardMerger {
                 continue;
             }
             shardCount++;
-            String shardId = blob.root().getFileName() == null ? blob.root().toString() : blob.root().getFileName().toString();
+            Path rootFileName = blob.root().getFileName();
+            String shardId = rootFileName == null ? blob.root().toString() : rootFileName.toString();
             allResults.addAll(copyAllureResults(blob, shardId, mergedAllureResults, warnings));
             copyTraces(blob, shardId, mergedTraces, warnings);
             readShardIntelligence(blob, shardId, warnings).ifPresent(shardIntelligence::add);
@@ -100,7 +101,10 @@ public final class ShardMerger {
                 if (Files.isDirectory(source)) {
                     Files.createDirectories(target);
                 } else {
-                    Files.createDirectories(target.getParent());
+                    Path parent = target.getParent();
+                    if (parent != null) {
+                        Files.createDirectories(parent);
+                    }
                     Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
                 }
             }
@@ -147,7 +151,8 @@ public final class ShardMerger {
         try (Stream<Path> files = Files.list(blob.allureResults())) {
             for (Path file : files.filter(Files::isRegularFile).toList()) {
                 copyIntoMerged(file, mergedAllureResults, shardId, warnings);
-                if (file.getFileName().toString().endsWith("-result.json")) {
+                Path fileName = file.getFileName();
+                if (fileName != null && fileName.toString().endsWith("-result.json")) {
                     readResultSummary(file, shardId).ifPresent(summaries::add);
                 }
             }
@@ -169,7 +174,9 @@ public final class ShardMerger {
     private static java.util.Optional<AllureResultSummary> readResultSummary(Path file, String shardId) {
         try {
             JsonNode root = JSON.readTree(Files.readString(file, StandardCharsets.UTF_8));
-            String fullName = textOr(root, "fullName", textOr(root, "name", file.getFileName().toString()));
+            Path fileName = file.getFileName();
+            String fallbackName = fileName == null ? file.toString() : fileName.toString();
+            String fullName = textOr(root, "fullName", textOr(root, "name", fallbackName));
             String status = textOr(root, "status", "unknown").toLowerCase(Locale.ROOT);
             long start = root.path("start").asLong(0L);
             long stop = root.path("stop").asLong(0L);
@@ -265,7 +272,10 @@ public final class ShardMerger {
         html.append("</table></body></html>\n");
 
         try {
-            Files.createDirectories(destination.getParent());
+            Path parent = destination.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
             Files.writeString(destination, html.toString(), StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new IllegalStateException("Could not write speedboard HTML.", exception);

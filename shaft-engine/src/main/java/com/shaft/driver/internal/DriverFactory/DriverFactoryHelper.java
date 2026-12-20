@@ -91,6 +91,8 @@ public class DriverFactoryHelper {
                 DriverFactoryHelper::isMobileNativeExecution,
                 DriverFactoryHelper::isMobileWebExecution,
                 DriverFactoryHelper::isNotMobileExecution);
+        RuntimeGuiBridge.registerFluentWaitFactory(
+                (driver, checkVisibility) -> new SynchronizationManager(driver).fluentWait(checkVisibility));
     }
 
     private static final ThreadLocal<WebDriverManager> webDriverManager = new ThreadLocal<>();
@@ -373,7 +375,10 @@ public class DriverFactoryHelper {
      * @return true if it's a Windows desktop Appium execution
      */
     public static boolean isWindowsAppiumExecution() {
-        return isWindowsPlatform() && DriverType.APPIUM_WINDOWS.getValue().equalsIgnoreCase(Properties.web.targetBrowserName());
+        String targetBrowser = Properties.web.targetBrowserName();
+        return isWindowsPlatform()
+                && (DriverType.APPIUM_WINDOWS.getValue().equalsIgnoreCase(targetBrowser)
+                || DriverType.APPIUM_WINCORE.getValue().equalsIgnoreCase(targetBrowser));
     }
 
     protected static void failAction(String testData, Throwable... rootCauseException) {
@@ -1081,7 +1086,8 @@ public class DriverFactoryHelper {
                 appiumDesiredCapabilities.setCapability("chromedriverExecutable", WebDriverManager.chromedriver().getDownloadedDriverPath());
                 setRemoteDriverInstance(appiumDesiredCapabilities);
             }
-            case APPIUM_MOBILE_NATIVE, APPIUM_SAMSUNG_BROWSER, APPIUM_BROWSER, APPIUM_FLUTTER, APPIUM_WINDOWS ->
+            case APPIUM_MOBILE_NATIVE, APPIUM_SAMSUNG_BROWSER, APPIUM_BROWSER, APPIUM_FLUTTER,
+                 APPIUM_WINDOWS, APPIUM_WINCORE, APPIUM_MAC2, APPIUM_LINUX ->
                     setRemoteDriverInstance(appiumDesiredCapabilities);
             default ->
                     failAction("Unsupported Driver Type \"" + JavaHelper.convertToSentenceCase(driverType.getValue()) + "\".");
@@ -1203,11 +1209,10 @@ public class DriverFactoryHelper {
     public void initializeDriver(@NonNull DriverType driverType, MutableCapabilities customDriverOptions) {
         initializeSystemProperties();
         boolean explicitNonMobileType = isExplicitNonMobileDriverType(driverType);
-        if (driverType == DriverType.APPIUM_WINDOWS) {
-            Properties.platform.set().targetPlatform(Platform.WINDOWS.name());
-        } else if (!explicitNonMobileType) {
-            MobilePlatformResolver.synchronize(customDriverOptions);
-        }
+        String previousTargetPlatform = Properties.platform.targetPlatform();
+        boolean mutatedDesktopPlatform = applyTargetPlatformForDriverType(
+                driverType, explicitNonMobileType, customDriverOptions);
+        boolean initialized = false;
         try {
             boolean isMobileExecution = !explicitNonMobileType && isMobilePlatformTarget(customDriverOptions);
             if (isMobileExecution) {
@@ -1217,6 +1222,7 @@ public class DriverFactoryHelper {
             }
             configurePostCreationBrowserState(isMobileExecution);
             RecordManager.startVideoRecording(driver);
+            initialized = true;
         } catch (NullPointerException e) {
             releaseManagedAndroidSession();
             FailureReporter.fail(DriverFactoryHelper.class,
@@ -1225,6 +1231,9 @@ public class DriverFactoryHelper {
             releaseManagedAndroidSession();
             throw e;
         } finally {
+            if (mutatedDesktopPlatform && !initialized && previousTargetPlatform != null) {
+                Properties.platform.set().targetPlatform(previousTargetPlatform);
+            }
             if (managedAndroidSession != null && driver == null) {
                 releaseManagedAndroidSession();
             }
@@ -1236,8 +1245,32 @@ public class DriverFactoryHelper {
         }
     }
 
+    private static boolean applyTargetPlatformForDriverType(
+            DriverType driverType, boolean explicitNonMobileType, MutableCapabilities customDriverOptions) {
+        if (driverType == DriverType.APPIUM_WINDOWS || driverType == DriverType.APPIUM_WINCORE) {
+            Properties.platform.set().targetPlatform(Platform.WINDOWS.name());
+            return true;
+        }
+        if (driverType == DriverType.APPIUM_MAC2) {
+            Properties.platform.set().targetPlatform(Platform.MAC.name());
+            return true;
+        }
+        if (driverType == DriverType.APPIUM_LINUX) {
+            Properties.platform.set().targetPlatform(Platform.LINUX.name());
+            return true;
+        }
+        if (!explicitNonMobileType) {
+            MobilePlatformResolver.synchronize(customDriverOptions);
+        }
+        return false;
+    }
+
     private static boolean isExplicitNonMobileDriverType(DriverType driverType) {
-        return driverType == DriverType.APPIUM_WINDOWS || driverType == DriverType.SIKULI;
+        return driverType == DriverType.APPIUM_WINDOWS
+                || driverType == DriverType.APPIUM_WINCORE
+                || driverType == DriverType.APPIUM_MAC2
+                || driverType == DriverType.APPIUM_LINUX
+                || driverType == DriverType.SIKULI;
     }
 
     private static boolean isMobilePlatformTarget(Capabilities customDriverOptions) {

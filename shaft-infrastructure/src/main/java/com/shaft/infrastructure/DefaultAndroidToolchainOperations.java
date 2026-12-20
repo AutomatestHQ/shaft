@@ -131,12 +131,12 @@ final class DefaultAndroidToolchainOperations implements AndroidToolchainOperati
         List<Path> archives = new ArrayList<>();
         for (SetupAction action : packages) archives.add(fetcher.fetch(action));
         Path destination = appiumRoot();
-        Files.createDirectories(destination.getParent());
-        Path staging = Files.createTempDirectory(destination.getParent(), "appium.staging-");
+        Path parent = VerifiedArtifactStore.ensureParent(destination);
+        Path staging = Files.createTempDirectory(parent, "appium.staging-");
         try {
             copyAppiumManifest(staging, serverAction.dependencyLockChecksum());
             Path log = logFile();
-            Files.createDirectories(log.getParent());
+            VerifiedArtifactStore.ensureParent(log);
             for (Path archive : archives) {
                 List<String> cache = new ArrayList<>(List.of(nodeExecutable().toString(), npmCli().toString(),
                         "cache", "add", archive.toString()));
@@ -186,8 +186,8 @@ final class DefaultAndroidToolchainOperations implements AndroidToolchainOperati
         if (sdkStatus(action).readiness() == SetupReadiness.READY) return;
         Path archive = fetcher.fetch(action);
         Path destination = sdkRoot();
-        Files.createDirectories(destination.getParent());
-        Path staging = Files.createTempDirectory(destination.getParent(), "android-sdk.staging-");
+        Path parent = VerifiedArtifactStore.ensureParent(destination);
+        Path staging = Files.createTempDirectory(parent, "android-sdk.staging-");
         Path extracted = Files.createDirectory(staging.resolve("extract"));
         try {
             SafeZipExtractor.extract(archive, extracted);
@@ -196,14 +196,14 @@ final class DefaultAndroidToolchainOperations implements AndroidToolchainOperati
                 throw new IOException("Android command-line-tools archive has an unexpected layout.");
             }
             Path latest = staging.resolve("cmdline-tools/latest");
-            Files.createDirectories(latest.getParent());
+            VerifiedArtifactStore.ensureParent(latest);
             VerifiedArtifactStore.move(commandTools, latest);
             deleteTree(extracted);
             makeSdkCommandsExecutable(staging);
             Path sdkManager = sdkManager(staging);
             Map<String, String> environment = androidEnvironment(staging, avdHome());
             Path log = logFile();
-            Files.createDirectories(log.getParent());
+            VerifiedArtifactStore.ensureParent(log);
             List<String> command = new ArrayList<>(List.of(sdkManager.toString(), "--sdk_root=" + staging));
             command.addAll(sdkPackages());
             // The reviewed plan binds the one stable Android SDK license required by this exact package set.
@@ -234,8 +234,8 @@ final class DefaultAndroidToolchainOperations implements AndroidToolchainOperati
             requireReady(action);
             return;
         }
-        Files.createDirectories(destination.getParent());
-        Path staging = Files.createTempDirectory(destination.getParent(), request.avdName() + ".staging-");
+        Path parent = VerifiedArtifactStore.ensureParent(destination);
+        Path staging = Files.createTempDirectory(parent, request.avdName() + ".staging-");
         try {
             List<String> command = List.of(avdManager(sdkRoot()).toString(), "create", "avd", "--force",
                     "--name", request.avdName(), "--package", systemImage(), "--device", request.deviceProfile(),

@@ -241,7 +241,7 @@ final class MobileEvidenceArchiveWriter {
                     || path.contains("//")) {
                 throw new IllegalArgumentException("Mobile evidence archive path must be portable and relative.");
             }
-            for (String segment : path.split("/")) {
+            for (String segment : path.split("/", -1)) {
                 if (segment.isBlank() || segment.equals(".") || segment.equals("..")) {
                     throw new IllegalArgumentException("Mobile evidence archive path must not traverse directories.");
                 }

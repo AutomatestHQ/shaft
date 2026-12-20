@@ -7,6 +7,7 @@ import com.shaft.tools.io.ReportManager;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -23,7 +24,7 @@ public class ReportHelper {
      * Attaches the engine log file to the report.
      */
     public static void attachEngineLog() {
-        String executionEndTimestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now());
+        String executionEndTimestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault()));
         ReportManagerHelper.attachEngineLog(executionEndTimestamp);
     }
 
@@ -31,7 +32,7 @@ public class ReportHelper {
      * Attaches the issues log file to the report.
      */
     public static void attachIssuesLog() {
-        String executionEndTimestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now());
+        String executionEndTimestamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault()));
         ReportManagerHelper.attachIssuesLog(executionEndTimestamp);
     }
 

@@ -306,7 +306,7 @@ public record CaptureStartOptions(
         if (value == null || value.isBlank()) {
             return null;
         }
-        String[] parts = value.trim().split("\\s*,\\s*");
+        String[] parts = value.trim().split("\\s*,\\s*", 0);
         if (parts.length != 2) {
             throw new IllegalArgumentException("Capture viewport size must be width,height.");
         }
