@@ -49,6 +49,7 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#capture(java.awt.image.BufferedImage,java.awt.Rectangle,java.util.Set)" tabindex="0">capture(BufferedImage, Rectangle, Set)</a></li>
+<li><a href="#captureLive(java.awt.Rectangle,java.util.Set)" tabindex="0">captureLive(Rectangle, Set)</a></li>
 </ol>
 </li>
 </ol>
@@ -89,6 +90,12 @@
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Captures one ROI frame through the mockable SPI.</div>
 </div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.automatest.org/shaft/shaft-capture/apidocs/com/shaft/capture/desktop/DesktopFrameCapturer.CaptureResult.html" title="class or interface in com.shaft.capture.desktop" class="external-link">DesktopFrameCapturer.CaptureResult</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#captureLive(java.awt.Rectangle,java.util.Set)" class="member-name-link">captureLive</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a>&nbsp;roi,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;&nbsp;excludedWindowIds)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Captures one live ROI frame through <a href="https://docs.automatest.org/shaft/shaft-capture/apidocs/com/shaft/capture/desktop/RobotFrameSource.html" title="class or interface in com.shaft.capture.desktop" class="external-link"><code>RobotFrameSource</code></a>.</div>
+</div>
 </div>
 </div>
 </div>
@@ -118,6 +125,23 @@
 <dt>Parameters:</dt>
 <dd><code>frame</code> - source frame</dd>
 <dd><code>roi</code> - crop rectangle</dd>
+<dd><code>excludedWindowIds</code> - HUD window ids</dd>
+<dt>Returns:</dt>
+<dd>capture result</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="captureLive(java.awt.Rectangle,java.util.Set)">
+<h3>captureLive</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.automatest.org/shaft/shaft-capture/apidocs/com/shaft/capture/desktop/DesktopFrameCapturer.CaptureResult.html" title="class or interface in com.shaft.capture.desktop" class="external-link">DesktopFrameCapturer.CaptureResult</a></span>&nbsp;<span class="element-name">captureLive</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a>&nbsp;roi,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;&nbsp;excludedWindowIds)</span></div>
+<div class="block">Captures one live ROI frame through <a href="https://docs.automatest.org/shaft/shaft-capture/apidocs/com/shaft/capture/desktop/RobotFrameSource.html" title="class or interface in com.shaft.capture.desktop" class="external-link"><code>RobotFrameSource</code></a>.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>roi</code> - crop rectangle, or <code>null</code> for the full frame</dd>
 <dd><code>excludedWindowIds</code> - HUD window ids</dd>
 <dt>Returns:</dt>
 <dd>capture result</dd>

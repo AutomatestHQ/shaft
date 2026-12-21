@@ -56,6 +56,7 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#enqueue(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction)" tabindex="0">enqueue(FifoDialogQueue.DialogAction)</a></li>
+<li><a href="#peek()" tabindex="0">peek()</a></li>
 <li><a href="#dequeue()" tabindex="0">dequeue()</a></li>
 <li><a href="#size()" tabindex="0">size()</a></li>
 <li><a href="#session()" tabindex="0">session()</a></li>
@@ -145,14 +146,19 @@ Pre-click enqueueing prevents dropped or raced dialogs.</div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Enqueues a dialog handler before the triggering click.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="FifoDialogQueue.html" title="class in com.shaft.gui.browser.internal">FifoDialogQueue</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#session()" class="member-name-link">session</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Optional.html" title="class or interface in java.util" class="external-link">Optional</a><wbr>&lt;<a href="FifoDialogQueue.DialogAction.html" title="class in com.shaft.gui.browser.internal">FifoDialogQueue.DialogAction</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#peek()" class="member-name-link">peek</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the next handler without removing it.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="FifoDialogQueue.html" title="class in com.shaft.gui.browser.internal">FifoDialogQueue</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#session()" class="member-name-link">session</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns the dialog queue bound to the current thread.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#size()" class="member-name-link">size</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#size()" class="member-name-link">size</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the number of dialog handlers still queued.</div>
 </div>
 </div>
@@ -197,6 +203,19 @@ Pre-click enqueueing prevents dropped or raced dialogs.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>action</code> - dialog action</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="peek()">
+<h3>peek</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Optional.html" title="class or interface in java.util" class="external-link">Optional</a>&lt;<a href="FifoDialogQueue.DialogAction.html" title="class in com.shaft.gui.browser.internal">FifoDialogQueue.DialogAction</a>&gt;</span>&nbsp;<span class="element-name">peek</span>()</div>
+<div class="block">Returns the next handler without removing it.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the next action, if any</dd>
 </dl>
 </div>
 </section>
