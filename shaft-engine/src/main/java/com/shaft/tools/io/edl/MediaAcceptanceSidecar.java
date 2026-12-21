@@ -1,7 +1,5 @@
 package com.shaft.tools.io.edl;
 
-import com.shaft.validation.media.VideoMediaAssertions;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -64,9 +62,23 @@ public final class MediaAcceptanceSidecar {
                 }
             }
             double[] ptsSeconds = values.stream().mapToDouble(Double::doubleValue).toArray();
-            return VideoMediaAssertions.ptsMonotonic(ptsSeconds, fps);
+            return ptsMonotonic(ptsSeconds, fps);
         } catch (IOException | NumberFormatException exception) {
             return false;
         }
+    }
+
+    private static boolean ptsMonotonic(double[] ptsSeconds, double fps) {
+        if (ptsSeconds.length < 2 || fps <= 0) {
+            return false;
+        }
+        double expected = 1.0 / fps;
+        for (int i = 1; i < ptsSeconds.length; i++) {
+            double delta = ptsSeconds[i] - ptsSeconds[i - 1];
+            if (delta <= 0 || Math.abs(delta - expected) > 0.002) {
+                return false;
+            }
+        }
+        return true;
     }
 }

@@ -208,6 +208,9 @@ public class RecordManagerTest {
         Files.createDirectories(existingVideo.getParent());
         Files.writeString(existingVideo, "video", StandardCharsets.UTF_8);
         RecordManager.attachVideoRecording(existingVideo);
+        Files.writeString(Path.of("target", "existing-recording.mp4.pts"), "0.000\n0.010\n", StandardCharsets.UTF_8);
+        RecordManager.attachVideoRecording(existingVideo);
+        Files.deleteIfExists(Path.of("target", "existing-recording.mp4.pts"));
         Files.deleteIfExists(existingVideo);
     }
 

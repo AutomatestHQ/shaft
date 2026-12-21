@@ -42,5 +42,18 @@ public class ActionEdlAndOtioExporterTest {
         Assert.assertTrue(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
         java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "0.000\n0.010\n");
         Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        Assert.assertFalse(MediaAcceptanceSidecar.write(null, List.of()));
+        Assert.assertFalse(MediaAcceptanceSidecar.write(dir, List.of()));
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(null, 30.0));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "\nnot-a-number\n");
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "0.000\n");
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "0.000\n0.033\n");
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 0.0));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "0.033\n0.000\n");
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        Assert.assertTrue(MediaAcceptanceSidecar.write(recording, List.of(
+                new ActionEdlAndOtioExporter.ActionMarker(0, 400, "click", "Login", 1, 2, 3, 4, "full"))));
     }
 }
