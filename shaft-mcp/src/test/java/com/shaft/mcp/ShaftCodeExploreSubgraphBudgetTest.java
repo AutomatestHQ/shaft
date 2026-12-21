@@ -1,0 +1,46 @@
+package com.shaft.mcp;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ShaftCodeExploreSubgraphBudgetTest {
+    @TempDir
+    Path temp;
+
+    @Test
+    void packetStaysWithinBudgetAndFallsBackWhenUncompiled() throws Exception {
+        Path missing = temp.resolve("missing");
+        String fallback = ShaftCodeExploreSlicer.explore(missing, "login", 6, 16_000);
+        assertTrue(fallback.contains("uncompiled") || fallback.contains("missing"));
+
+        Path src = temp.resolve("LoginPage.java");
+        Files.writeString(src, "public class LoginPage {\n  public void login() {}\n  public void pay() {}\n}\n");
+        String packet = ShaftCodeExploreSlicer.explore(temp, "login", 6, 16_000);
+        assertTrue(packet.length() <= 16_000);
+        assertTrue(packet.contains("LoginPage"));
+        String viaService = new CodingPartnerService(McpWorkspacePolicy.of(temp))
+                .shaftCodeExplore("login", 6, 16_000);
+        assertTrue(viaService.contains("LoginPage"));
+        assertTrue(viaService.length() <= 16_000);
+        String again = ShaftCodeExploreSlicer.explore(temp, "login", 6, 16_000);
+        assertTrue(packet.equals(again));
+        assertTrue(packet.contains("login"));
+
+        Files.writeString(temp.resolve("notes.txt"), "login");
+        Files.writeString(temp.resolve("Other.java"), "public class Other { public void pay() {} }\n");
+        String blank = ShaftCodeExploreSlicer.explore(temp, " ", 1, 40);
+        assertTrue(blank.length() <= 40);
+        Path plain = Files.createDirectories(temp.resolve("plain"));
+        Files.writeString(plain.resolve("Checkout.java"), "public class Checkout { public void pay() {} }\n");
+        String missingQuery = ShaftCodeExploreSlicer.explore(plain, "no-such-symbol-xyz", 6, 16_000);
+        assertTrue(missingQuery.contains("no matching"));
+        assertTrue(ShaftCodeExploreSlicer.explore(null, "login", 0, 0).contains("missing"));
+        assertTrue(ShaftCodeExploreSlicer.explore(temp, null, 6, 16_000).contains("LoginPage")
+                || ShaftCodeExploreSlicer.explore(temp, null, 6, 16_000).contains("Other"));
+    }
+}

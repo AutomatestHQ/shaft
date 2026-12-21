@@ -74,13 +74,13 @@ interface McpProcessRunner {
             try {
                 boolean finished = process.waitFor(Math.max(timeout.toMillis(), 1), TimeUnit.MILLISECONDS);
                 if (!finished) {
-                    process.destroyForcibly();
+                    ProcessTreeReaper.reap(process);
                     return new ProcessResult(-1, stdout.join(), stderr.join(), true);
                 }
                 return new ProcessResult(process.exitValue(), stdout.join(), stderr.join(), false);
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
-                process.destroyForcibly();
+                ProcessTreeReaper.reap(process);
                 return new ProcessResult(-1, stdout.join(), stderr.join(), true);
             }
         }

@@ -25,6 +25,7 @@ import com.shaft.commandline.command.SessionCommand;
 import com.shaft.commandline.command.SetupCommand;
 import com.shaft.commandline.command.TerminalCommand;
 import com.shaft.commandline.command.TestCommand;
+import com.shaft.commandline.command.TestImpactCommand;
 import com.shaft.commandline.command.ToolsCommand;
 import com.shaft.commandline.command.TraceCommand;
 import com.shaft.commandline.command.TriageCommand;
@@ -69,6 +70,7 @@ import java.nio.file.Path;
                 ProjectCommand.class,
                 PropertiesCommand.class,
                 TestCommand.class,
+                TestImpactCommand.class,
                 TraceCommand.class,
                 VisualCommand.class,
                 GuideCommand.class,

@@ -399,10 +399,16 @@ TOOL_SHARD_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     (
         "tools-design-capture-report.md",
-        "Design, Capture, Doctor & Reporting Tools",
+        "Design & Capture Tools",
         (
             "CaptureService",
             "DesignService",
+        ),
+    ),
+    (
+        "tools-doctor-report.md",
+        "Doctor & Reporting Tools",
+        (
             "DoctorService",
             "TestAutomationService",
         ),

@@ -1333,6 +1333,33 @@
       "example": null
     },
     {
+      "name": "browser_scroll_to_text",
+      "service": "BrowserService",
+      "description": "scrolls to visible page text and returns structured found/scrolled flags instead of throwing when the text is absent",
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "default": null,
+          "description": null
+        }
+      ],
+      "mutation": true,
+      "mutability": "MUTATING_LOCAL",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "sensitive": false,
+      "intentKeywords": [],
+      "slashAlias": null,
+      "cliCommand": null,
+      "example": null
+    },
+    {
       "name": "browser_set_window_size",
       "service": "BrowserService",
       "description": "sets the browser window size; mode is custom with width and height, maximize, or fullscreen",
@@ -3753,6 +3780,33 @@
       ],
       "slashAlias": null,
       "cliCommand": "design readiness",
+      "example": null
+    },
+    {
+      "name": "desktop_act_speculative_batch",
+      "service": "DesktopMcpService",
+      "description": "runs a speculative desktop action batch with inline OsPredicate checks and halts at the first diverged step",
+      "params": [
+        {
+          "name": "stepsJson",
+          "type": "string",
+          "required": true,
+          "default": null,
+          "description": null
+        }
+      ],
+      "mutation": true,
+      "mutability": "MUTATING_LOCAL",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "sensitive": true,
+      "intentKeywords": [],
+      "slashAlias": null,
+      "cliCommand": null,
       "example": null
     },
     {
@@ -9025,6 +9079,47 @@
       ],
       "slashAlias": null,
       "cliCommand": "shaft-cli call",
+      "example": null
+    },
+    {
+      "name": "shaft_code_explore",
+      "service": "CodingPartnerService",
+      "description": "returns a read-only PageObject and Fluent-API subgraph for an authoring intent within a 16000 character budget",
+      "params": [
+        {
+          "name": "maxChars",
+          "type": "integer",
+          "required": false,
+          "default": null,
+          "description": null
+        },
+        {
+          "name": "maxFiles",
+          "type": "integer",
+          "required": false,
+          "default": null,
+          "description": null
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "default": null,
+          "description": null
+        }
+      ],
+      "mutation": false,
+      "mutability": "READ_ONLY",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "sensitive": false,
+      "intentKeywords": [],
+      "slashAlias": null,
+      "cliCommand": null,
       "example": null
     },
     {

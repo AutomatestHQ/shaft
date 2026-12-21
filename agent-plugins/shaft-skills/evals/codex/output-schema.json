@@ -3,8 +3,11 @@
   "type": "object",
   "properties": {
     "chosen_skill": {
-      "type": "string",
-      "description": "Canonical name of the one SHAFT specialist selected for the immediate deliverable."
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Canonical name of the one SHAFT specialist selected for the immediate deliverable, or null for non-SHAFT decoys."
     }
   },
   "required": [

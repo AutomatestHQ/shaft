@@ -1,0 +1,11 @@
+{
+  "name": "shafthq",
+  "materialization": "copy",
+  "plugins": [
+    {
+      "name": "shaft-skills",
+      "source": "./shaft-skills",
+      "skills": ["./shaft-developer"]
+    }
+  ]
+}

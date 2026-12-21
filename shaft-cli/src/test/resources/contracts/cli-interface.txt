@@ -662,6 +662,15 @@ shaft-cli test
   option -h,--help arity=0
   param 0 ACTION arity=1 required
   param 1..* SELECTOR arity=0..*
+shaft-cli test-impact
+  option --changed arity=1
+  option --classes arity=1
+  option --format arity=1
+  option --max-hops arity=1
+  option --since arity=1
+  option --test-classes arity=1
+  option -V,--version arity=0
+  option -h,--help arity=0
 shaft-cli tools
   option --cached arity=0
   option --compact arity=0

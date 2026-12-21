@@ -147,8 +147,9 @@ public class TerminalFileMcpService {
         Path dest = workspacePolicy.output(path, "file_write path");
         String body = content == null ? "" : content;
         try {
-            if (dest.getParent() != null) {
-                Files.createDirectories(dest.getParent());
+            Path parent = dest.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
             }
             if (Boolean.TRUE.equals(append)) {
                 Files.writeString(dest, body, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
@@ -403,14 +404,16 @@ public class TerminalFileMcpService {
                 }
                 case "download" -> {
                     Path resolvedLocal = workspacePolicy.output(localPath, "sftp_transfer localPath");
-                    if (resolvedLocal.getParent() != null) {
-                        Files.createDirectories(resolvedLocal.getParent());
+                    Path localParent = resolvedLocal.getParent();
+                    if (localParent != null) {
+                        Files.createDirectories(localParent);
                     }
                     String localResult = handle.terminal().downloadFile(safeRemote, resolvedLocal.toString());
+                    String savedLocal = localResult == null ? resolvedLocal.toString() : localResult;
                     yield Map.of(
                             "sshSessionId", handle.sshSessionId(),
                             "direction", "download",
-                            "localPath", localResult == null ? resolvedLocal.toString() : localResult,
+                            "localPath", savedLocal,
                             "remotePath", safeRemote,
                             "transferred", true);
                 }

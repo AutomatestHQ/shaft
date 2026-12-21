@@ -404,13 +404,18 @@ public class BrowserService {
             String returnedDom = truncated ? safeDom.substring(0, limit) : safeDom;
             logger.info("Page DOM retrieved (characters: {}, returned: {}, truncated: {})",
                     safeDom.length(), returnedDom.length(), truncated);
+            List<String> warnings = new ArrayList<>();
+            if (truncated) {
+                warnings.add("DOM was truncated; increase maxCharacters for more context.");
+            }
+            warnings.add(CasePreservingInteractiveExtractor.snapshotWarning(safeDom));
             return new McpPageDomSnapshot(
                     seleniumDriver.getCurrentUrl(),
                     seleniumDriver.getTitle(),
                     returnedDom,
                     safeDom.length(),
                     truncated,
-                    truncated ? List.of("DOM was truncated; increase maxCharacters for more context.") : List.of());
+                    warnings);
         } catch (Exception e) {
             logger.error("Failed to retrieve page DOM.", e);
             throw e;
@@ -1217,6 +1222,39 @@ public class BrowserService {
             @ToolParam(required = false) @Nullable Map<String, String> responseHeaders) {
         return route(orEmpty(method), orEmpty(urlGlob), orEmpty(url), orInt(responseStatus, 200),
                 orEmpty(responseBody), orMap(responseHeaders));
+    }
+
+    /**
+     * Scrolls to visible text, returning a structured miss instead of throwing.
+     *
+     * @param text target text
+     * @return found/scrolled flags
+     */
+    @Tool(name = "browser_scroll_to_text", description = "scrolls to visible page text and returns structured found/scrolled flags instead of throwing when the text is absent")
+    public Map<String, Object> scrollToText(String text) {
+        try {
+            String html = getPageDom(0).dom();
+            Map<String, Object> miss = CasePreservingInteractiveExtractor.scrollToText(html, text);
+            if (Boolean.TRUE.equals(miss.get("found"))) {
+                try {
+                    elementActions().scrollToElement(By.xpath(
+                            "//*[contains(normalize-space(.), " + xpathLiteral(text) + ")]"));
+                } catch (RuntimeException ignored) {
+                    return Map.of("found", true, "scrolled", false, "query", text == null ? "" : text);
+                }
+            }
+            return miss;
+        } catch (RuntimeException exception) {
+            return Map.of("found", false, "scrolled", false, "query", text == null ? "" : text);
+        }
+    }
+
+    private static String xpathLiteral(String text) {
+        String value = text == null ? "" : text;
+        if (!value.contains("'")) {
+            return "'" + value + "'";
+        }
+        return "concat('" + value.replace("'", "',\"'\",'") + "')";
     }
 
     private static String orEmpty(@Nullable String v) { return java.util.Objects.requireNonNullElse(v, ""); }

@@ -73,7 +73,7 @@ Sanitise a label before it enters the diagram. Remove or escape quotes, brackets
 Validate with `mmdc` from `@mermaid-js/mermaid-cli`. Run the command in a cache directory outside the repository, with a puppeteer config that sets `--no-sandbox`:
 
 ```
-npx --yes @mermaid-js/mermaid-cli mmdc -i journey.mmd -o journey.svg -p puppeteer-no-sandbox.json
+npx --yes @mermaid-js/mermaid-cli@11.4.2 mmdc -i journey.mmd -o journey.svg -p puppeteer-no-sandbox.json
 ```
 
 The puppeteer config contains `"args": ["--no-sandbox"]`. A diagram that does not render is not committed.

@@ -52,7 +52,7 @@ The canonical AVD sizing table (`8G` compact headless vs `10G` headed/high-DPI/`
 ## Boundary
 
 - BrowserStack, IPA acceptance, and APK selection are the sections below.
-- Do not install paid cloud capacity or mutate shared infrastructure without approval.
+- Do not install paid cloud capacity or mutate shared infrastructure until the user approves.
 
 ## Android APK selection
 
@@ -112,13 +112,13 @@ Fail closed before burning cloud minutes on a silently-wrong artifact.
 
 ```bash
 python3 scripts/mobile/ios_ipa_acceptance.py --ipa path/to/app.ipa
-# or against an already-extracted Info.plist:
+# or against an already-extracted Info property list:
 python3 scripts/mobile/ios_ipa_acceptance.py --plist path/to/Info.plist
 ```
 
 Exit non-zero when `DTPlatformName` is missing or not `iphoneos`. Print a short checklist; never dump IPA contents or client identifiers.
 
-Manual interim: unzip the IPA, locate `Payload/*.app/Info.plist`, convert with `plutil -convert xml1` if binary, then read `DTPlatformName`.
+Manual interim: unzip the IPA, locate the app Info property list, convert with `plutil -convert xml1` if binary, then read `DTPlatformName`.
 
 ## Local iOS Simulator build & ad-hoc signing (#8398)
 

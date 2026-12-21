@@ -223,9 +223,10 @@ public class DesktopMcpService {
                 boolean redacted = grounded.sensitiveRedacted() || idGrounded.sensitiveRedacted();
                 String name = redacted ? HybridDesktopGrounder.REDACTED_LABEL : grounded.label();
                 String aid = redacted ? HybridDesktopGrounder.REDACTED_LABEL : rawId;
-                String cssBounds = grounded.bounds() != null && grounded.bounds().isValid()
-                        ? "bounds=" + grounded.bounds().x() + "," + grounded.bounds().y() + ","
-                        + grounded.bounds().width() + "," + grounded.bounds().height()
+                HybridDesktopGrounder.BoundingBox bounds = grounded.bounds();
+                String cssBounds = bounds != null && bounds.isValid()
+                        ? "bounds=" + bounds.x() + "," + bounds.y() + ","
+                        + bounds.width() + "," + bounds.height()
                         : "";
                 refs.put(ref, new McpSessionContext.ElementRefEntry(
                         ref, role, name, cssBounds, "", locatorStrategy.ACCESSIBILITY_ID.name(), aid));
@@ -371,7 +372,11 @@ public class DesktopMcpService {
                 return osInputBridge.typeMac(text);
             }
             if (DesktopOsInputBridge.isWindows(os)) {
-                return osInputBridge.typeWindows(text);
+                int paced = Win32SendInputPacer.pacedIntervalMs(0);
+                Map<String, Object> typed = new LinkedHashMap<>(osInputBridge.typeWindows(text));
+                typed.put("intervalMs", paced);
+                typed.put("expectedEvents", Win32SendInputPacer.expectedEvents(text));
+                return typed;
             }
             return Map.of("typed", false, "backend", "unsupported-os", "length", text.length(),
                     "diagnostic", DesktopOsInputBridge.unsupportedOsDiagnostic(os));
@@ -634,9 +639,10 @@ public class DesktopMcpService {
 
         Path tempTemplate = null;
         try {
-            if (request.decodedBase64() != null) {
+            byte[] decodedBase64 = request.decodedBase64();
+            if (decodedBase64 != null) {
                 tempTemplate = Files.createTempFile("shaft-visual-tpl-", ".png");
-                Files.write(tempTemplate, request.decodedBase64());
+                Files.write(tempTemplate, decodedBase64);
             }
             if (GraphicsEnvironment.isHeadless()) {
                 out.put("successful", false);
@@ -1341,6 +1347,42 @@ public class DesktopMcpService {
                 ? 0.0
                 : blocks.stream().mapToDouble(OcrTextBlock::confidence).average().orElse(0.0);
         return new OcrRecognitionResult(result.fullText(), confidence, blocks.size());
+    }
+
+    /**
+     * Speculative desktop action batch that halts at the first diverged predicate.
+     *
+     * @param stepsJson JSON array of speculative steps
+     * @return completedSteps/haltedAt/freshState
+     */
+    @Tool(name = "desktop_act_speculative_batch", description = "runs a speculative desktop action batch with inline OsPredicate checks and halts at the first diverged step")
+    public Map<String, Object> speculativeBatch(String stepsJson) {
+        OsPredicateEvaluator.Snapshot start = new OsPredicateEvaluator.Snapshot("start", "a11y0", "roi0", "geo0");
+        List<OsPredicateEvaluator.Step> steps = new ArrayList<>();
+        if (stepsJson != null && !stepsJson.isBlank()) {
+            try {
+                tools.jackson.databind.JsonNode root = new tools.jackson.databind.ObjectMapper().readTree(stepsJson);
+                if (root.isArray()) {
+                    for (tools.jackson.databind.JsonNode node : root) {
+                        String name = node.path("name").asText("step");
+                        OsPredicateEvaluator.Kind kind = OsPredicateEvaluator.Kind.valueOf(
+                                node.path("kind").asText("WINDOW_GEOMETRY_STABLE"));
+                        tools.jackson.databind.JsonNode after = node.path("after");
+                        steps.add(new OsPredicateEvaluator.Step(name, kind, new OsPredicateEvaluator.Snapshot(
+                                after.path("focusOwner").asText(start.focusOwner()),
+                                after.path("a11yDigest").asText(start.a11yDigest()),
+                                after.path("roiHash").asText(start.roiHash()),
+                                after.path("geometryDigest").asText(start.geometryDigest()))));
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                return OsPredicateEvaluator.speculativeBatch(start, List.of());
+            }
+        }
+        if (steps.isEmpty()) {
+            steps.add(new OsPredicateEvaluator.Step("noop", OsPredicateEvaluator.Kind.WINDOW_GEOMETRY_STABLE, start));
+        }
+        return OsPredicateEvaluator.speculativeBatch(start, steps);
     }
 
     static void deleteQuietly(@Nullable Path path) {

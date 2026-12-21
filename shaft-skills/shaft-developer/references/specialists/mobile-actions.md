@@ -29,7 +29,7 @@ Emulator cold-boot, memory pressure, and the one-device Appium rule: [mobile ses
 
 ## Boundary
 
-- Do not open emulators, Inspector, devices, or visible sessions without approval; route recording to [test recording](test-recording.md) and locator ranking to [locator design](locator-design.md).
+- Do not open emulators, Inspector, devices, or visible sessions until the user approves; route recording to [test recording](test-recording.md) and locator ranking to [locator design](locator-design.md).
 
 
 ## Blank hittable observability (#7706)

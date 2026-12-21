@@ -727,6 +727,25 @@ public class BrowserActions extends FluentWebDriverAction implements com.shaft.g
     }
 
     /**
+     * Closes a popup/tab handle and restores a surviving window handle.
+     *
+     * @param handleToClose window handle that should close
+     * @return a self-reference to be used to chain actions
+     */
+    public BrowserActions closesWindow(String handleToClose) {
+        org.openqa.selenium.WebDriver driver = driverFactoryHelper.getDriver();
+        java.util.Set<String> before = new java.util.LinkedHashSet<>(driver.getWindowHandles());
+        String previous = driver.getWindowHandle();
+        driver.switchTo().window(handleToClose);
+        driver.close();
+        java.util.Set<String> after = new java.util.LinkedHashSet<>(driver.getWindowHandles());
+        String surviving = com.shaft.gui.browser.internal.ClosesWindowGuard.survivingHandle(
+                before, after, handleToClose, previous);
+        driver.switchTo().window(surviving);
+        return this;
+    }
+
+    /**
      * Maximizes current window size based on screen size minus 5%
      *
      * @return a self-reference to be used to chain actions

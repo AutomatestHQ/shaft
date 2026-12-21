@@ -33,10 +33,6 @@ public final class LinuxDisplayServerBridge {
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(10);
     private static final String OWNER_READ_WRITE = "rw-------";
     private static final Pattern VALID_RESTORE_TOKEN = Pattern.compile("^[A-Za-z0-9_.:-]+$");
-    private static final Pattern PORTAL_SESSION_HANDLE_PATTERN =
-            Pattern.compile("(/[^\\s'\",)]+/session/[^\\s'\",)]+)");
-    private static final Pattern PORTAL_REQUEST_HANDLE_PATTERN =
-            Pattern.compile("(/[^\\s'\",)]+/request/[^\\s'\",)]+)");
     private static final Pattern RESTORE_TOKEN_PATTERN =
             Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*['\"]?([A-Za-z0-9_.:-]+)");
     private static final Map<String, Integer> YDOTOOL_MODIFIERS = Map.of(
@@ -504,15 +500,15 @@ public final class LinuxDisplayServerBridge {
                         + "); async portal Response/PipeWire capture is unavailable.");
                 return Optional.empty();
             }
-            Matcher sessionMatcher = PORTAL_SESSION_HANDLE_PATTERN.matcher(res.stdout());
-            if (sessionMatcher.find()) {
+            Optional<String> sessionHandle = portalHandle(res.stdout(), "/session/");
+            if (sessionHandle.isPresent()) {
                 Matcher tokenMatcher = RESTORE_TOKEN_PATTERN.matcher(res.stdout());
                 if (tokenMatcher.find()) {
                     latestRestoreToken = tokenMatcher.group(1);
                 }
-                return Optional.of(sessionMatcher.group(1));
+                return sessionHandle;
             }
-            if (PORTAL_REQUEST_HANDLE_PATTERN.matcher(res.stdout()).find()) {
+            if (portalHandle(res.stdout(), "/request/").isPresent()) {
                 lastDiagnostic.set("XDG ScreenCast CreateSession returned an async Request handle rather than an active Session handle; async portal Response/PipeWire capture is unavailable.");
             } else {
                 lastDiagnostic.set("XDG ScreenCast CreateSession did not return an active Session handle.");
@@ -613,5 +609,43 @@ public final class LinuxDisplayServerBridge {
                 return new McpProcessRunner.ProcessResult(-1, "", ex.getClass().getSimpleName(), false);
             }
         }
+    }
+
+    static Optional<String> portalHandle(String text, String marker) {
+        if (text == null || marker == null || marker.isEmpty()) {
+            return Optional.empty();
+        }
+        int from = 0;
+        while (from < text.length()) {
+            int markerAt = text.indexOf(marker, from);
+            if (markerAt < 0) {
+                return Optional.empty();
+            }
+            Optional<String> handle = handleAround(text, markerAt, marker.length());
+            if (handle.isPresent()) {
+                return handle;
+            }
+            from = markerAt + marker.length();
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> handleAround(String text, int markerAt, int markerLength) {
+        int start = markerAt;
+        while (start > 0 && portalHandleChar(text.charAt(start - 1))) {
+            start--;
+        }
+        int end = markerAt + markerLength;
+        while (end < text.length() && portalHandleChar(text.charAt(end))) {
+            end++;
+        }
+        if (start < markerAt && text.charAt(start) == '/' && end > markerAt + markerLength) {
+            return Optional.of(text.substring(start, end));
+        }
+        return Optional.empty();
+    }
+
+    private static boolean portalHandleChar(char ch) {
+        return !Character.isWhitespace(ch) && ch != '\'' && ch != '"' && ch != ',' && ch != ')';
     }
 }

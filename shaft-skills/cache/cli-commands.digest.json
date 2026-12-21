@@ -1,5 +1,5 @@
 {
-  "commandCount": 31,
+  "commandCount": 32,
   "commands": [
     {
       "description": "API shortcuts: request | graphql | grpc | sse | schema-check | diff (supports --assert-status, --assert-json, --emit-java).",
@@ -158,7 +158,7 @@
       "supportsStateless": false
     },
     {
-      "description": "Failure triage/repair/env preflight: analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | propose-fix | publish-draft-pr. For local infrastructure readiness use `shaft setup doctor`.",
+      "description": "Failure triage/repair/env preflight: analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | desktop-bench | propose-fix | publish-draft-pr. For local infrastructure readiness use `shaft setup doctor`.",
       "name": "doctor",
       "subcommands": [
         "analyze",
@@ -169,7 +169,8 @@
         "cause-label",
         "env",
         "propose-fix",
-        "publish-draft-pr"
+        "publish-draft-pr",
+        "desktop-bench"
       ],
       "supportsSession": false,
       "supportsStateless": true
@@ -269,7 +270,9 @@
         "advisory",
         "suggest",
         "cause",
-        "trace"
+        "trace",
+        "oracle-lock",
+        "witness"
       ],
       "supportsSession": false,
       "supportsStateless": false
@@ -439,6 +442,12 @@
       "supportsStateless": true
     },
     {
+      "description": "Select impacted JUnit tests from compiled ASM graphs: --since <git-ref> [--max-hops 5] [--format junit-select|maven-Dtest|json].",
+      "name": "test-impact",
+      "supportsSession": false,
+      "supportsStateless": true
+    },
+    {
       "description": "List the tools exposed by shaft-mcp. Filter with --group, print one line per tool with --compact, or run describe <tool> for one tool.",
       "name": "tools",
       "subcommands": [
@@ -477,7 +486,7 @@
       "supportsStateless": true
     }
   ],
-  "digestSha256": "cd16003be9803e5f9ed7b8f73adbfe1e876b36346b6cee1c5048a79feb657096",
+  "digestSha256": "053ff72de3ed092fa9be6d87e4a1efd0abc4a9820d0cfb6fa6e0ca3a348f0587",
   "displayModes": [
     "headless",
     "headed"
@@ -507,5 +516,5 @@
     "visual_baselines_resolve"
   ],
   "schemaVersion": "3.0",
-  "sourceCommandIndexSha256": "1e572d53de1cb31994044dd97c706d8e7eb5f6995bb95ac83b43d8d067647fb6"
+  "sourceCommandIndexSha256": "39e467ae3cda79a92b750c0a0c2ca27d54593180f7213274a232a1af6b845b13"
 }

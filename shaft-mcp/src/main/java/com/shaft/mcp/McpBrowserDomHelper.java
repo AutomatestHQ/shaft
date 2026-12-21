@@ -133,6 +133,9 @@ class McpBrowserDomHelper {
                 element.attr("aria-label"), element.attr("title"), element.attr("alt"),
                 label, element.attr("placeholder"), element.text());
         Map<String, String> attributes = attributes(element);
+        attributes.put("rawTag", element.tagName());
+        attributes.put("rawId", element.id());
+        attributes.put("rawAriaLabel", element.attr("aria-label"));
         List<LocatorCandidate> locators = locators(document, element, tag, role, accessibleName, label);
         return new ElementSnapshot(
                 logicalId(tag, accessibleName, attributes),
@@ -359,6 +362,7 @@ class McpBrowserDomHelper {
 
     private static Map<String, String> attributes(Element element) {
         Map<String, String> values = new LinkedHashMap<>();
+        // LinkedHashMap is required so later rawTag/rawId inserts stay mutable.
         for (String name : List.of("id", "name", "type", "role", "aria-label", "title",
                 "placeholder", "data-testid", "data-test", "data-qa")) {
             String value = element.attr(name);

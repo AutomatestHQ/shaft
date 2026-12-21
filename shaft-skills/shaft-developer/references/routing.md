@@ -78,7 +78,8 @@ return here and load [shaft-recording-codegen](specialists/recording-codegen.md)
 Do not infer exact MCP names, parameters, or CLI flags from this map. Resolve
 them from [shaft-mcp-tools.md](shaft-mcp-tools.md) ([tools-web-desktop.md](tools/tools-web-desktop.md),
 [tools-mobile.md](tools/tools-mobile.md), [tools-api-db-cli.md](tools/tools-api-db-cli.md),
-[tools-design-capture-report.md](tools/tools-design-capture-report.md)), [mcp-cache.md](mcp-cache.md),
+[tools-design-capture-report.md](tools/tools-design-capture-report.md),
+[tools-doctor-report.md](tools/tools-doctor-report.md)), [mcp-cache.md](mcp-cache.md),
 [cli-cache.md](cli-cache.md), [shaft-cli-commands.md](shaft-cli-commands.md),
 [mobile-session-policy.md](mobile-session-policy.md), and [sources.md](sources.md).
 `shaft` is an accepted alias of the `shaft-cli` launcher.
@@ -126,3 +127,5 @@ Use MCP `doctor_cause_label` / CLI `shaft-cli doctor cause-label` to manage loca
 - Completed actions name the SHAFT API, proving evidence, and failure condition; assertions name element and expected state.
 - Never copy session auth tokens into logs, commits, or skills.
 - Stop at the first unique locator tier; never add a coordinate fallback.
+
+Governance: [skill card](../skill-card.md) · [benchmark](../BENCHMARK.md).

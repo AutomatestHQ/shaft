@@ -700,6 +700,12 @@ class LinuxDisplayServerBridgeTest {
         assertEquals(1, parsedChildren.size());
         assertEquals("org.a11y.atspi.Registry", parsedChildren.getFirst()[0]);
         assertEquals("/org/a11y/1", parsedChildren.getFirst()[1]);
+        var namedDest = DesktopOsInputBridge.parseAtspiChildren(
+                "('org.example.App', objectpath '/org/a11y/app') objectpath relative objectpath '/org/a11y/2");
+        assertEquals("org.example.App", namedDest.getFirst()[0]);
+        assertEquals("/org/a11y/app", namedDest.getFirst()[1]);
+        assertTrue(DesktopOsInputBridge.parseAtspiChildren("objectpath").isEmpty());
+        assertTrue(DesktopOsInputBridge.parseAtspiChildren("objectpath /no-quote").isEmpty());
 
         assertEquals("", DesktopOsInputBridge.parseDbusPropertyString(null));
         assertEquals("", DesktopOsInputBridge.parseDbusPropertyString(" "));

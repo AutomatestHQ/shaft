@@ -74,7 +74,9 @@ for suite in "${SUITES[@]}"; do
       run="$(failed_suite "$suite")"; [ -n "$run" ] || run="$suite"
     fi
     echo "== $suite attempt $attempt: $run"
-    rm -rf target/surefire-reports
+    if [ -d target/surefire-reports ]; then
+      find target/surefire-reports -mindepth 1 -delete
+    fi
     # shellcheck disable=SC2086
     mvn -q test -Dsurefire.suiteXmlFiles="$run" -Dallure.cleanResultsDirectory=false $MVN_ARGS > "target/attempts/$(basename "$suite" .xml)-$attempt.log" 2>&1
     read -r bad total <<<"$(results "$suite" count)"; echo "   not passed: $bad of $total"

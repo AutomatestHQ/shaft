@@ -32,8 +32,8 @@ def output_schema() -> dict:
         "type": "object",
         "properties": {
             "chosen_skill": {
-                "type": "string",
-                "description": "Canonical name of the one SHAFT specialist selected for the immediate deliverable.",
+                "type": ["string", "null"],
+                "description": "Canonical name of the one SHAFT specialist selected for the immediate deliverable, or null for non-SHAFT decoys.",
             }
         },
         "required": ["chosen_skill"],
@@ -41,10 +41,8 @@ def output_schema() -> dict:
     }
 
 
-def validate_corpus(corpus: dict, review: dict) -> list[dict]:  # noqa: MC0001  # Linear schema checks stay auditable together.
+def _header_defects(corpus: dict) -> list[dict]:
     defects: list[dict] = []
-    skills = set(review.get("skills", {}))
-    cases = corpus.get("cases")
     schema_version = corpus.get("schema_version")
     if type(schema_version) is not int or schema_version != 1:  # pylint: disable=unidiomatic-typecheck  # Exact type rejects bool aliases.
         defects.append(_defect("schema-version", "schema_version must be 1"))
@@ -63,9 +61,68 @@ def validate_corpus(corpus: dict, review: dict) -> list[dict]:  # noqa: MC0001  
         )
     if not thresholds_match:
         defects.append(_defect("threshold", "both routing thresholds must be exactly 1.0"))
+    return defects
+
+
+def _case_identity_defects(case: dict, index: int, identifiers: set[str]) -> list[dict]:
+    identifier = case.get("id")
+    if not isinstance(identifier, str) or not identifier:
+        return [_defect("case-id", f"case {index} needs a nonempty string id")]
+    if identifier in identifiers:
+        return [_defect("case-id", f"duplicate case id {identifier}")]
+    identifiers.add(identifier)
+    return []
+
+
+def _case_prompt_defects(case: dict, index: int, skills: set[str], prompts: set[str]) -> list[dict]:
+    identifier = case.get("id")
+    prompt = case.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        return [_defect("case-prompt", f"case {identifier or index} needs a prompt")]
+    defects: list[dict] = []
+    normalized_prompt = " ".join(prompt.split()).casefold()
+    if normalized_prompt in prompts:
+        defects.append(_defect("case-prompt", f"duplicate prompt in {identifier}"))
+    prompts.add(normalized_prompt)
+    named_skills = [skill for skill in skills if skill.casefold() in normalized_prompt]
+    if named_skills:
+        defects.append(
+            _defect(
+                "vacuous-prompt",
+                f"{identifier} supplies canonical skill name(s): {', '.join(sorted(named_skills))}",
+            )
+        )
+    return defects
+
+
+def _case_skill_defects(case: dict, skills: set[str], expected_counts: dict[str, int], covered: set[tuple[str, str]]) -> list[dict]:
+    identifier = case.get("id")
+    expected = case.get("expected_skill")
+    rejected = case.get("rejected_skills")
+    defects: list[dict] = []
+    if expected is None:
+        pass
+    elif expected not in skills:
+        defects.append(_defect("expected-skill", f"{identifier} has unknown expected skill {expected}"))
+    else:
+        expected_counts[expected] += 1
+    if not isinstance(rejected, list) or any(item not in skills for item in rejected):
+        defects.append(_defect("rejected-skill", f"{identifier} has invalid rejected_skills"))
+        return defects
+    if len(rejected) != len(set(rejected)) or (expected is not None and expected in rejected):
+        defects.append(_defect("rejected-skill", f"{identifier} has duplicate/self rejection"))
+    if expected in skills:
+        covered.update((expected, sibling) for sibling in rejected)
+    return defects
+
+
+def validate_corpus(corpus: dict, review: dict) -> list[dict]:
+    defects = _header_defects(corpus)
+    cases = corpus.get("cases")
     if not isinstance(cases, list):
         return defects + [_defect("cases", "cases must be a list")]
 
+    skills = set(review.get("skills", {}))
     identifiers: set[str] = set()
     prompts: set[str] = set()
     expected_counts = {skill: 0 for skill in skills}
@@ -74,42 +131,9 @@ def validate_corpus(corpus: dict, review: dict) -> list[dict]:  # noqa: MC0001  
         if not isinstance(case, dict):
             defects.append(_defect("case-shape", f"case {index} must be an object"))
             continue
-        identifier = case.get("id")
-        prompt = case.get("prompt")
-        expected = case.get("expected_skill")
-        rejected = case.get("rejected_skills")
-        if not isinstance(identifier, str) or not identifier:
-            defects.append(_defect("case-id", f"case {index} needs a nonempty string id"))
-        elif identifier in identifiers:
-            defects.append(_defect("case-id", f"duplicate case id {identifier}"))
-        else:
-            identifiers.add(identifier)
-        if not isinstance(prompt, str) or not prompt.strip():
-            defects.append(_defect("case-prompt", f"case {identifier or index} needs a prompt"))
-        else:
-            normalized_prompt = " ".join(prompt.split()).casefold()
-            if normalized_prompt in prompts:
-                defects.append(_defect("case-prompt", f"duplicate prompt in {identifier}"))
-            prompts.add(normalized_prompt)
-            named_skills = [skill for skill in skills if skill.casefold() in normalized_prompt]
-            if named_skills:
-                defects.append(
-                    _defect(
-                        "vacuous-prompt",
-                        f"{identifier} supplies canonical skill name(s): {', '.join(sorted(named_skills))}",
-                    )
-                )
-        if expected not in skills:
-            defects.append(_defect("expected-skill", f"{identifier} has unknown expected skill {expected}"))
-        else:
-            expected_counts[expected] += 1
-        if not isinstance(rejected, list) or any(item not in skills for item in rejected):
-            defects.append(_defect("rejected-skill", f"{identifier} has invalid rejected_skills"))
-            continue
-        if len(rejected) != len(set(rejected)) or expected in rejected:
-            defects.append(_defect("rejected-skill", f"{identifier} has duplicate/self rejection"))
-        if expected in skills:
-            covered_confusions.update((expected, sibling) for sibling in rejected)
+        defects.extend(_case_identity_defects(case, index, identifiers))
+        defects.extend(_case_prompt_defects(case, index, skills, prompts))
+        defects.extend(_case_skill_defects(case, skills, expected_counts, covered_confusions))
 
     missing_positive = sorted(skill for skill, count in expected_counts.items() if count == 0)
     duplicate_positive = sorted(skill for skill, count in expected_counts.items() if count > 1)
@@ -138,7 +162,11 @@ def compile_claude_evals(corpus: dict) -> dict:
     for index, case in enumerate(corpus["cases"], start=1):
         rejected = case["rejected_skills"]
         expectations = [
-            f"The structured chosen_skill is exactly {case['expected_skill']}.",
+            (
+                "The structured chosen_skill is exactly null."
+                if case.get("expected_skill") is None
+                else f"The structured chosen_skill is exactly {case['expected_skill']}."
+            ),
         ]
         if rejected:
             expectations.append(

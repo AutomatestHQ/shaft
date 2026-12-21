@@ -410,6 +410,96 @@
         "The structured chosen_skill is exactly shaft-web-actions.",
         "The structured chosen_skill is none of: shaft-mobile-actions, shaft-fluent-api."
       ]
+    },
+    {
+      "id": 42,
+      "prompt": "Write a plain Java method that reverses a string without using any browser or mobile automation library.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly null."
+      ]
+    },
+    {
+      "id": 43,
+      "prompt": "Add a pytest fixture that creates a temporary directory and asserts a text file exists.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly null."
+      ]
+    },
+    {
+      "id": 44,
+      "prompt": "Show a curl command that GETs https://example.com/health and prints the HTTP status.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly null."
+      ]
+    },
+    {
+      "id": 45,
+      "prompt": "Design a Figma button component with hover and disabled states for a marketing landing page.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly null."
+      ]
+    },
+    {
+      "id": 46,
+      "prompt": "Create a PostgreSQL index on orders.created_at and explain when a sequential scan is cheaper.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly null."
+      ]
+    },
+    {
+      "id": 47,
+      "prompt": "Write a docker compose file that runs nginx on port 8080 with a named volume.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly null."
+      ]
+    },
+    {
+      "id": 48,
+      "prompt": "Lay out a three-column CSS grid that collapses to one column under 600 pixels.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly null."
+      ]
+    },
+    {
+      "id": 49,
+      "prompt": "Implement a Rust CLI that counts lines in stdin using only the standard library.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly null."
+      ]
+    },
+    {
+      "id": 50,
+      "prompt": "Explain how to rebase a feature branch onto main and resolve a single conflict.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly null."
+      ]
+    },
+    {
+      "id": 51,
+      "prompt": "Write a Terraform resource that creates an S3 bucket with versioning enabled.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly null."
+      ]
     }
   ]
 }

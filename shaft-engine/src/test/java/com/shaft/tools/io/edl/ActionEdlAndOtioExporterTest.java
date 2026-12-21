@@ -1,0 +1,31 @@
+package com.shaft.tools.io.edl;
+
+import org.testng.Assert;
+import org.testng.annotations.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
+
+public class ActionEdlAndOtioExporterTest {
+    @Test
+    public void edlAndOtioAreSchemaValidAndFrameAligned() {
+        List<ActionEdlAndOtioExporter.ActionMarker> markers = List.of(
+                new ActionEdlAndOtioExporter.ActionMarker(0, 400, "navigate", "home", 0, 0, 0, 0, "full"),
+                new ActionEdlAndOtioExporter.ActionMarker(400, 900, "click", "Login", 12, 40, 80, 24, "split"));
+        String edl = ActionEdlAndOtioExporter.toEdlJson(markers);
+        String otio = ActionEdlAndOtioExporter.toOtioJson(markers, 30.0);
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode edlRoot = mapper.readTree(edl);
+        JsonNode otioRoot = mapper.readTree(otio);
+        Assert.assertEquals(edlRoot.path("schema").asText(), "shaft.edl/v1");
+        Assert.assertEquals(edlRoot.path("markers").get(0).path("t0_ms").asLong(), 0L);
+        Assert.assertEquals(edlRoot.path("markers").get(1).path("t0_ms").asLong(), 400L);
+        Assert.assertEquals(otioRoot.path("OTIO_SCHEMA").asText(), "Timeline.1");
+        Assert.assertEquals(otioRoot.path("tracks").path("children").get(0).path("children").get(0)
+                .path("source_range").path("start_time").path("value").asDouble(), 0.0);
+        Assert.assertEquals(otioRoot.path("tracks").path("children").get(0).path("children").get(1)
+                .path("source_range").path("start_time").path("value").asDouble(), 12.0);
+        Assert.assertTrue(ActionEdlAndOtioExporter.isTimeline1(otio));
+    }
+}

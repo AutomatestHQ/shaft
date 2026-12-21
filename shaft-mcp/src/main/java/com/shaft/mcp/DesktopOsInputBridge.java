@@ -42,8 +42,6 @@ final class DesktopOsInputBridge {
                     + "$p = $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); "
                     + "$p.Invoke()";
 
-    private static final Pattern ATSPI_CHILD_PATTERN =
-            Pattern.compile("(?:\\('([^']+)',\\s*)?objectpath\\s+'(/[^']+)'");
     private static final Pattern DBUS_STRING_PATTERN =
             Pattern.compile("<'([^']*)'>|<\"([^\"]*)\">|'([^']*)'");
     private static final Pattern FUNCTION_KEY_PATTERN = Pattern.compile("f([1-9]|1[0-6])");
@@ -133,17 +131,74 @@ final class DesktopOsInputBridge {
             return List.of();
         }
         List<String[]> parsed = new ArrayList<>();
-        Matcher matcher = ATSPI_CHILD_PATTERN.matcher(rawOutput);
-        while (matcher.find()) {
-            String dest = matcher.group(1);
-            String path = matcher.group(2);
-            if (path == null || !path.startsWith("/")) {
-                continue;
+        int from = 0;
+        while (from < rawOutput.length()) {
+            AtspiScan next = nextAtspiChild(rawOutput, from);
+            from = next.nextFrom();
+            if (next.dest() != null) {
+                parsed.add(new String[]{next.dest(), next.path()});
             }
-            String safeDest = (dest == null || dest.isBlank()) ? "org.a11y.atspi.Registry" : dest.trim();
-            parsed.add(new String[]{safeDest, path.trim()});
+            if (next.done()) {
+                break;
+            }
         }
         return parsed;
+    }
+
+    private static AtspiScan nextAtspiChild(String rawOutput, int from) {
+        int at = rawOutput.indexOf("objectpath", from);
+        if (at < 0) {
+            return new AtspiScan(rawOutput.length(), null, null, true);
+        }
+        int cursor = skipWhitespace(rawOutput, at + "objectpath".length());
+        if (cursor >= rawOutput.length() || rawOutput.charAt(cursor) != '\'') {
+            return new AtspiScan(at + 1, null, null, false);
+        }
+        int pathEnd = rawOutput.indexOf('\'', cursor + 1);
+        if (pathEnd < 0) {
+            return new AtspiScan(rawOutput.length(), null, null, true);
+        }
+        String path = rawOutput.substring(cursor + 1, pathEnd);
+        if (!path.startsWith("/")) {
+            return new AtspiScan(pathEnd + 1, null, null, false);
+        }
+        String dest = destinationBefore(rawOutput, at);
+        String safeDest = (dest == null || dest.isBlank()) ? "org.a11y.atspi.Registry" : dest.trim();
+        return new AtspiScan(pathEnd + 1, safeDest, path.trim(), false);
+    }
+
+    private static int skipWhitespace(String rawOutput, int cursor) {
+        int index = cursor;
+        while (index < rawOutput.length() && Character.isWhitespace(rawOutput.charAt(index))) {
+            index++;
+        }
+        return index;
+    }
+
+    private record AtspiScan(int nextFrom, String dest, String path, boolean done) {
+    }
+
+    private static String destinationBefore(String rawOutput, int objectpathAt) {
+        int cursor = objectpathAt - 1;
+        while (cursor >= 0 && Character.isWhitespace(rawOutput.charAt(cursor))) {
+            cursor--;
+        }
+        if (cursor < 0 || rawOutput.charAt(cursor) != ',') {
+            return null;
+        }
+        cursor--;
+        while (cursor >= 0 && Character.isWhitespace(rawOutput.charAt(cursor))) {
+            cursor--;
+        }
+        if (cursor < 1 || rawOutput.charAt(cursor) != '\'') {
+            return null;
+        }
+        int destEnd = cursor;
+        int destStart = rawOutput.lastIndexOf('\'', destEnd - 1);
+        if (destStart < 0) {
+            return null;
+        }
+        return rawOutput.substring(destStart + 1, destEnd);
     }
 
     static String parseDbusPropertyString(String rawOutput) {

@@ -72,7 +72,7 @@ flowchart LR
 
 ### 1. One-line Agentic Tools Installer (`shaft-mcp` + `shaft-cli` + `shaft-skills`)
 
-Install rootless JDK `25`+, AppCDS-accelerated `shaft-cli` (`--stateless` and persistent `--session` daemon), `shaft-mcp` (188 tools across all 6 surfaces), and `shaft-skills` across Claude Code, Codex, Gemini CLI, Cursor, Windsurf/Antigravity, Copilot (CLI & IntelliJ), Grok, and OpenCode:
+Install rootless JDK `25`+, AppCDS-accelerated `shaft-cli` (`--stateless` and persistent `--session` daemon), `shaft-mcp` (218 tools across all 6 surfaces), and `shaft-skills` across Claude Code, Codex, Gemini CLI, Cursor, Windsurf/Antigravity, Copilot (CLI & IntelliJ), Grok, and OpenCode:
 
 ```bash
 curl -fsSL "https://github.com/AutomatestHQ/shaft/releases/latest/download/install.sh" | bash

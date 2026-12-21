@@ -769,6 +769,23 @@ public class CodingPartnerService {
                 orEmpty(selectedText), orList(artifactPaths), orInt(maxResults, 0));
     }
 
+    /**
+     * Read-only PageObject / Fluent-API subgraph for authoring.
+     *
+     * @param query intent, screen, or URL fragment
+     * @param maxFiles maximum files
+     * @param maxChars character budget
+     * @return sliced packet
+     */
+    @Tool(name = "shaft_code_explore", description = "returns a read-only PageObject and Fluent-API subgraph for an authoring intent within a 16000 character budget")
+    public String shaftCodeExplore(
+            String query,
+            @org.springframework.ai.tool.annotation.ToolParam(required = false) @org.jspecify.annotations.Nullable Integer maxFiles,
+            @org.springframework.ai.tool.annotation.ToolParam(required = false) @org.jspecify.annotations.Nullable Integer maxChars) {
+        Path root = workspacePolicy().root();
+        return ShaftCodeExploreSlicer.explore(root, query, orInt(maxFiles, 6), orInt(maxChars, 16_000));
+    }
+
     private static String orEmpty(@org.jspecify.annotations.Nullable String v) { return java.util.Objects.requireNonNullElse(v, ""); }
     private static int orInt(@org.jspecify.annotations.Nullable Integer v, int d) { return java.util.Objects.requireNonNullElse(v, d); }
     private static <T> List<T> orList(@org.jspecify.annotations.Nullable List<T> v) { return v == null ? List.of() : v; }

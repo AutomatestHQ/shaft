@@ -568,6 +568,16 @@
     "required" : [ ],
     "type" : "object"
   },
+  "browser_scroll_to_text" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "text" : {
+        "type" : "string"
+      }
+    },
+    "required" : [ "text" ],
+    "type" : "object"
+  },
   "browser_set_window_size" : {
     "additionalProperties" : false,
     "properties" : {
@@ -1760,6 +1770,16 @@
       }
     },
     "required" : [ ],
+    "type" : "object"
+  },
+  "desktop_act_speculative_batch" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "stepsJson" : {
+        "type" : "string"
+      }
+    },
+    "required" : [ "stepsJson" ],
     "type" : "object"
   },
   "desktop_click" : {
@@ -4427,6 +4447,22 @@
       }
     },
     "required" : [ "name" ],
+    "type" : "object"
+  },
+  "shaft_code_explore" : {
+    "additionalProperties" : false,
+    "properties" : {
+      "maxChars" : {
+        "type" : "integer"
+      },
+      "maxFiles" : {
+        "type" : "integer"
+      },
+      "query" : {
+        "type" : "string"
+      }
+    },
+    "required" : [ "query" ],
     "type" : "object"
   },
   "shaft_coding_partner_diff" : {

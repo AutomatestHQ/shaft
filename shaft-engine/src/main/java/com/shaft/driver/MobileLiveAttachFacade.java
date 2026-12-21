@@ -250,20 +250,23 @@ public final class MobileLiveAttachFacade {
         }
         setValidatedPort(capabilities, "appium:systemPort", options.systemPort());
         setValidatedPort(capabilities, "appium:chromedriverPort", options.chromedriverPort());
-        if (options.displayId() != null) {
-            if (options.displayId() < 0) {
-                throw new IllegalArgumentException("displayId must be non-negative: " + options.displayId());
+        Integer displayId = options.displayId();
+        if (displayId != null) {
+            if (displayId < 0) {
+                throw new IllegalArgumentException("displayId must be non-negative: " + displayId);
             }
-            capabilities.setCapability("appium:displayId", options.displayId());
+            capabilities.setCapability("appium:displayId", displayId);
         }
     }
 
     private static void applyIosLiveAttachOptions(MutableCapabilities capabilities, LiveAttachOptions options) {
-        if (options.webDriverAgentUrl() != null && !options.webDriverAgentUrl().isBlank()) {
-            capabilities.setCapability("appium:webDriverAgentUrl", validateWdaUrl(options.webDriverAgentUrl()));
+        String webDriverAgentUrl = options.webDriverAgentUrl();
+        if (webDriverAgentUrl != null && !webDriverAgentUrl.isBlank()) {
+            capabilities.setCapability("appium:webDriverAgentUrl", validateWdaUrl(webDriverAgentUrl));
         }
-        if (options.usePreinstalledWDA() != null) {
-            capabilities.setCapability("appium:usePreinstalledWDA", options.usePreinstalledWDA());
+        Boolean usePreinstalledWDA = options.usePreinstalledWDA();
+        if (usePreinstalledWDA != null) {
+            capabilities.setCapability("appium:usePreinstalledWDA", usePreinstalledWDA);
         }
         setValidatedPort(capabilities, "appium:wdaLocalPort", options.wdaLocalPort());
     }

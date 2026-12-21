@@ -116,7 +116,8 @@ public final class BrowserLiveAttachFacade {
 
     /** Runs {@code action} with a thread-local live CDP endpoint for Playwright/Selenium attach. */
     public static void withLiveCdp(AttachMode mode, String cdpEndpoint, Runnable action) {
-        BrowserLiveAttachResolver.withLiveCdp(mode == null ? null : mode.toInternal(), cdpEndpoint, action);
+        BrowserLiveAttachResolver.withLiveCdp(
+                java.util.Objects.requireNonNull(mode, "mode").toInternal(), cdpEndpoint, action);
     }
 
     /** Returns the current live CDP endpoint, or {@code null} when SHAFT owns the browser process. */

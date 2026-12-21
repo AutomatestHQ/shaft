@@ -33,6 +33,12 @@
         <Class name="com.shaft.validation.internal.WebDriverBrowserValidationsBuilder"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
+    <!-- Test-impact git diff passes an allowlisted ref as one argv element. -->
+    <Match>
+        <Class name="com.shaft.commandline.command.TestImpactCommand"/>
+        <Method name="gitChangedPaths"/>
+        <Bug pattern="COMMAND_INJECTION"/>
+    </Match>
     <!-- Dashboard local CLI/server helpers invoke pre-validated argv lists and loopback URLs only. -->
     <Match>
         <Class name="com.shaft.dashboard.internal.DashboardProcessStreamer"/>
@@ -171,6 +177,11 @@
     <Match>
         <Class name="com.shaft.commandline.session.SessionManager"/>
         <Method name="canConnect"/>
+        <Bug pattern="UNENCRYPTED_SOCKET"/>
+    </Match>
+    <Match>
+        <Class name="com.shaft.commandline.runtime.InProcessStatelessEngine"/>
+        <Method name="probeTcpPort"/>
         <Bug pattern="UNENCRYPTED_SOCKET"/>
     </Match>
     <Match>

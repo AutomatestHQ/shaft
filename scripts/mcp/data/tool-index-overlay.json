@@ -159,6 +159,10 @@
       "mutation": true,
       "sensitive": false
     },
+    "browser_scroll_to_text": {
+      "mutation": true,
+      "sensitive": false
+    },
     "browser_storage_state_load": {
       "mutation": true,
       "sensitive": true
@@ -486,6 +490,10 @@
         "example mapping gate",
         "handoff allowed"
       ]
+    },
+    "desktop_act_speculative_batch": {
+      "mutation": true,
+      "sensitive": true
     },
     "desktop_click": {
       "mutation": true,
@@ -1353,6 +1361,10 @@
         "partner plan for",
         "find reuse for"
       ],
+      "mutation": false,
+      "sensitive": false
+    },
+    "shaft_code_explore": {
       "mutation": false,
       "sensitive": false
     },

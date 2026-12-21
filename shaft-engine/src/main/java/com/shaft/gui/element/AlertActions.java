@@ -134,6 +134,7 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
     public AlertActions acceptAlert() {
         try {
             waitForAlertToBePresent();
+            com.shaft.gui.browser.internal.FifoDialogQueue.consumeIfQueued();
             driverFactoryHelper.getDriver().switchTo().alert().accept();
             elementActionsHelper.passAction(driverFactoryHelper.getDriver(), null, Thread.currentThread().getStackTrace()[1].getMethodName(), null, null, null);
         } catch (Exception rootCauseException) {

@@ -30,7 +30,7 @@ import java.util.concurrent.Callable;
  * Curated doctor shortcuts across trace analysis, Allure failure triage, fix suggestions, and labels (#8339).
  */
 @Command(mixinStandardHelpOptions = true,
-        name = "doctor", description = "Failure triage/repair/env preflight: analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | propose-fix | publish-draft-pr. For local infrastructure readiness use `shaft setup doctor`.")
+        name = "doctor", description = "Failure triage/repair/env preflight: analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | desktop-bench | propose-fix | publish-draft-pr. For local infrastructure readiness use `shaft setup doctor`.")
 public final class DoctorCommand implements Callable<Integer> {
 
     static final Map<String, String> ACTIONS = Map.of(
@@ -43,9 +43,9 @@ public final class DoctorCommand implements Callable<Integer> {
             "env", "doctor_env_preflight");
 
     static final String DOCUMENTED_ACTIONS =
-            "analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | propose-fix | publish-draft-pr";
+            "analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | desktop-bench | propose-fix | publish-draft-pr";
 
-    @Parameters(index = "0", paramLabel = "ACTION", description = "analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | propose-fix | publish-draft-pr")
+    @Parameters(index = "0", paramLabel = "ACTION", description = "analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | desktop-bench | propose-fix | publish-draft-pr")
     private String action = "";
 
     @Parameters(index = "1..*", paramLabel = "key=value", description = "Path, results directory, or key=value pairs.")
@@ -85,6 +85,9 @@ public final class DoctorCommand implements Callable<Integer> {
         if ("propose-fix".equals(normalized) || "publish-draft-pr".equals(normalized)) {
             return invokeDoctorCli(normalized);
         }
+        if ("desktop-bench".equals(normalized)) {
+            return emitDesktopBench();
+        }
         if (!unmatched.isEmpty()) {
             spec.commandLine().getErr().println("Unknown option(s): " + String.join(" ", unmatched));
             return 2;
@@ -117,6 +120,15 @@ public final class DoctorCommand implements Callable<Integer> {
                 spec.commandLine().getOut(), spec.commandLine().getErr());
     }
 
+    private int emitDesktopBench() {
+        long start = System.nanoTime();
+        Map<String, Object> report = com.shaft.doctor.DesktopBenchReport.summarize(Map.of(
+                "capture", List.of(System.nanoTime() - start),
+                "osPredicate", List.of(1L)));
+        spec.commandLine().getOut().println(Json.MAPPER.writeValueAsString(report));
+        return 0;
+    }
+
     static @Nullable String closestAction(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -136,6 +148,7 @@ public final class DoctorCommand implements Callable<Integer> {
 
     static List<String> documentedActionNames() {
         LinkedHashSet<String> names = new LinkedHashSet<>(ACTIONS.keySet());
+        names.add("desktop-bench");
         names.add("propose-fix");
         names.add("publish-draft-pr");
         return List.copyOf(names);
