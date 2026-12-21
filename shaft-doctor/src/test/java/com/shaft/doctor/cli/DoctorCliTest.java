@@ -42,6 +42,24 @@ class DoctorCliTest {
     }
 
     @Test
+    void analyzeFailureInsideTheTimeoutEnvelopeReturnsTheDiagnosticCard() throws IOException {
+        Path input = Files.createDirectories(temp.resolve("input-fail"));
+        Files.writeString(input.resolve("cli-result.json"), "{}", StandardCharsets.UTF_8);
+        Path outputFile = temp.resolve("not-a-directory");
+        Files.writeString(outputFile, "file", StandardCharsets.UTF_8);
+        StringWriter cliOutput = new StringWriter();
+        StringWriter cliError = new StringWriter();
+        int exit = DoctorCli.run(new String[] {
+                "analyze",
+                "--input", input.toString(),
+                "--allowed-root", temp.toString(),
+                "--output-dir", outputFile.toString()
+        }, new PrintWriter(cliOutput, true), new PrintWriter(cliError, true));
+        assertEquals(1, exit, cliError.toString());
+        assertTrue(cliOutput.toString().contains("doctor-analyze"), cliOutput.toString() + cliError);
+    }
+
+    @Test
     void analyzeWithAiReportsConsentFallbackWithoutCallingAProvider() throws IOException {
         Path input = Files.createDirectories(temp.resolve("input"));
         Files.writeString(input.resolve("cli-result.json"), """

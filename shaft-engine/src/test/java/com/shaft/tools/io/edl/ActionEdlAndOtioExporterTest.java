@@ -55,5 +55,17 @@ public class ActionEdlAndOtioExporterTest {
         Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
         Assert.assertTrue(MediaAcceptanceSidecar.write(recording, List.of(
                 new ActionEdlAndOtioExporter.ActionMarker(0, 400, "click", "Login", 1, 2, 3, 4, "full"))));
+        Assert.assertTrue(MediaAcceptanceSidecar.write(recording, null));
+        Assert.assertFalse(MediaAcceptanceSidecar.write(java.nio.file.Path.of("orphan.mp4"), List.of()));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "\n0.000\n0.033\n");
+        Assert.assertTrue(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        java.nio.file.Files.deleteIfExists(dir.resolve("edl.json"));
+        java.nio.file.Files.deleteIfExists(dir.resolve("timeline.otio"));
+        Assert.assertTrue(dir.toFile().setWritable(false, false));
+        try {
+            Assert.assertFalse(MediaAcceptanceSidecar.write(recording, List.of()));
+        } finally {
+            Assert.assertTrue(dir.toFile().setWritable(true, false));
+        }
     }
 }

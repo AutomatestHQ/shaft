@@ -68,4 +68,57 @@ public class BlastRadiusLookupTest {
             }
         }
     }
+
+    @Test
+    public void blankRootFallsBackToUserDirAndUnreadableTestsAreIgnored() throws Exception {
+        Path root = Files.createTempDirectory("shaft-blast-cwd");
+        Path tests = root.resolve("src").resolve("test").resolve("java");
+        Files.createDirectories(tests);
+        Path readable = tests.resolve("PayTest.java");
+        Files.writeString(readable, "class PayTest { String locator = \"checkout-pay\"; }");
+        Path unreadable = tests.resolve("HiddenTest.java");
+        Files.writeString(unreadable, "class HiddenTest { String locator = \"checkout-pay\"; }");
+        String previousRoot = System.getProperty("shaft.heal.blastRadiusRoot");
+        String previousDir = System.getProperty("user.dir");
+        System.clearProperty("shaft.heal.blastRadiusRoot");
+        System.setProperty("user.dir", root.toString());
+        try {
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 2);
+            Assert.assertTrue(unreadable.toFile().setReadable(false, false));
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 1);
+        } finally {
+            unreadable.toFile().setReadable(true, false);
+            if (previousDir == null) {
+                System.clearProperty("user.dir");
+            } else {
+                System.setProperty("user.dir", previousDir);
+            }
+            if (previousRoot == null) {
+                System.clearProperty("shaft.heal.blastRadiusRoot");
+            } else {
+                System.setProperty("shaft.heal.blastRadiusRoot", previousRoot);
+            }
+        }
+    }
+
+    @Test
+    public void scanStopsAfterTheFileCap() throws Exception {
+        Path root = Files.createTempDirectory("shaft-blast-cap");
+        Path tests = root.resolve("src").resolve("test").resolve("java");
+        Files.createDirectories(tests);
+        for (int i = 0; i < 4001; i++) {
+            Files.writeString(tests.resolve("Cap" + i + "Test.java"), "class Cap" + i + "Test {}");
+        }
+        String previous = System.getProperty("shaft.heal.blastRadiusRoot");
+        System.setProperty("shaft.heal.blastRadiusRoot", root.toString());
+        try {
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 0);
+        } finally {
+            if (previous == null) {
+                System.clearProperty("shaft.heal.blastRadiusRoot");
+            } else {
+                System.setProperty("shaft.heal.blastRadiusRoot", previous);
+            }
+        }
+    }
 }
