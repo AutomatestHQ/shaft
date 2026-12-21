@@ -27,7 +27,7 @@ import org.openqa.selenium.support.ui.ExpectedConditions;
  */
 @SuppressWarnings({"unused", "UnusedReturnValue"})
 public class AlertActions extends FluentWebDriverAction implements com.shaft.gui.driver.AlertActionsContract {
-    private static final ThreadLocal<Alert> PROMPT_TYPED_ALERT = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> PROMPT_TYPED_ALERT = new ThreadLocal<>();
 
     /**
      * Creates a new {@code AlertActions} instance using the currently active SHAFT-managed driver.
@@ -217,7 +217,7 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
             String effective = queuedPrompt.isEmpty() ? text : queuedPrompt;
             Alert alert = driverFactoryHelper.getDriver().switchTo().alert();
             alert.sendKeys(effective);
-            PROMPT_TYPED_ALERT.set(alert);
+            PROMPT_TYPED_ALERT.set(System.identityHashCode(alert));
             ReportManager.logDiscrete("Text typed into Alert is \"" + effective + "\".");
             elementActionsHelper.passAction(driverFactoryHelper.getDriver(), null, Thread.currentThread().getStackTrace()[1].getMethodName(), null, null, null);
         } catch (Exception rootCauseException) {
@@ -228,7 +228,8 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
 
     private void applyQueuedDialog(boolean explicitAccept) {
         var alert = driverFactoryHelper.getDriver().switchTo().alert();
-        boolean alreadyTyped = PROMPT_TYPED_ALERT.get() == alert;
+        Integer typedAlert = PROMPT_TYPED_ALERT.get();
+        boolean alreadyTyped = typedAlert != null && typedAlert.intValue() == System.identityHashCode(alert);
         PROMPT_TYPED_ALERT.remove();
         var queued = com.shaft.gui.browser.internal.FifoDialogQueue.session().dequeue();
         boolean accept = queued.map(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction::accept).orElse(explicitAccept);
