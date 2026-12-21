@@ -23,6 +23,10 @@ class ShaftCodeExploreSubgraphBudgetTest {
         String packet = ShaftCodeExploreSlicer.explore(temp, "login", 6, 16_000);
         assertTrue(packet.length() <= 16_000);
         assertTrue(packet.contains("LoginPage"));
+        String viaService = new CodingPartnerService(McpWorkspacePolicy.of(temp))
+                .shaftCodeExplore("login", 6, 16_000);
+        assertTrue(viaService.contains("LoginPage"));
+        assertTrue(viaService.length() <= 16_000);
         String again = ShaftCodeExploreSlicer.explore(temp, "login", 6, 16_000);
         assertTrue(packet.equals(again));
         assertTrue(packet.contains("login"));
