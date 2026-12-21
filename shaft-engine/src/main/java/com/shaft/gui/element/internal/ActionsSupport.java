@@ -24,6 +24,7 @@ import com.shaft.tools.io.internal.FailureReporter;
 import com.shaft.tools.io.internal.FlakeProfiler;
 import com.shaft.tools.io.internal.MobileTraceMetadata;
 import com.shaft.tools.io.internal.ReportManagerHelper;
+import com.shaft.tools.io.edl.ActionMarkerRecorder;
 import com.shaft.tools.io.internal.TraceEventRecorder;
 import io.appium.java_client.AppiumDriver;
 import io.appium.java_client.remote.AppiumWebElement;
@@ -200,6 +201,7 @@ final class ActionsSupport {
         int healingAttempts = (profile.healingAttempted.get() ? 1 : 0)
                 + (profile.secondaryHealingAttempted.get() ? 1 : 0);
         String target = JavaHelper.formatLocatorToString(profile.locator);
+        ActionMarkerRecorder.recordAction(profile.actionName, target);
         int staleRetries = actionStaleRetries.get();
         FlakeProfiler.recordAction(FlakeProfiler.ActionSample.of("locate", profile.actionName)
                 .target(target)

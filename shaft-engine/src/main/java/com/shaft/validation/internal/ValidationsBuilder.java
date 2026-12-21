@@ -90,6 +90,27 @@ public class ValidationsBuilder {
         return new OcrImageValidationsBuilder(validationCategory, image);
     }
 
+    /**
+     * Starts video assertions against a recording, GIF, image, or frame directory.
+     *
+     * @param path media path
+     * @return video assertion builder
+     */
+    public VideoValidationsBuilder video(String path) {
+        return video(Path.of(path));
+    }
+
+    /**
+     * Starts video assertions against a recording, GIF, image, or frame directory.
+     *
+     * @param path media path
+     * @return video assertion builder
+     */
+    public VideoValidationsBuilder video(Path path) {
+        reportMessageBuilder.append("the video ");
+        return new VideoValidationsBuilder(validationCategory, path);
+    }
+
     /** Starts OCR assertions against an image file. */
     public OcrImageValidationsBuilder image(Path image) {
         try {

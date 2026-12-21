@@ -31,6 +31,7 @@ public class ActionEdlAndOtioExporterTest {
 
     @Test
     public void acceptanceSidecarWritesTimelineAndHonorsPts() throws Exception {
+        ActionMarkerRecorder.clearMarkers();
         java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("shaft-edl");
         java.nio.file.Path recording = dir.resolve("run.mp4");
         java.nio.file.Files.writeString(recording, "video");

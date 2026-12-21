@@ -33,12 +33,12 @@ final class WaylandLiveInputDelegate {
         WaylandPortalEiInjector injector = new WaylandPortalEiInjector(new WaylandPortalEiInjector.EisProvider() {
             @Override
             public boolean remoteDesktopAvailable() {
-                return portal.isWayland();
+                return portal.remoteDesktopAvailable();
             }
 
             @Override
             public boolean libeiAvailable() {
-                return false;
+                return portal.libeiAvailable();
             }
 
             @Override

@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Writes EDL/OTIO sidecars beside a finished recording and checks a PTS sidecar when present.
@@ -26,13 +27,23 @@ public final class MediaAcceptanceSidecar {
         if (recording == null || recording.getParent() == null || !Files.isRegularFile(recording)) {
             return false;
         }
-        List<ActionEdlAndOtioExporter.ActionMarker> safe = markers == null || markers.isEmpty()
-                ? List.of(new ActionEdlAndOtioExporter.ActionMarker(0, 1, "assert", recording.getFileName().toString(), 0, 0, 0, 0, "full"))
-                : markers;
+        List<ActionEdlAndOtioExporter.ActionMarker> recorded = ActionMarkerRecorder.snapshotMarkers();
+        List<ActionEdlAndOtioExporter.ActionMarker> safe;
+        if (Objects.nonNull(markers) && !markers.isEmpty()) {
+            safe = markers;
+        } else if (!recorded.isEmpty()) {
+            safe = recorded;
+        } else {
+            safe = List.of(new ActionEdlAndOtioExporter.ActionMarker(
+                    0, 1, "assert", recording.getFileName().toString(), 0, 0, 0, 0, "full"));
+        }
         try {
             Files.createDirectories(recording.getParent());
             Files.writeString(recording.resolveSibling("edl.json"), ActionEdlAndOtioExporter.toEdlJson(safe), StandardCharsets.UTF_8);
             Files.writeString(recording.resolveSibling("timeline.otio"), ActionEdlAndOtioExporter.toOtioJson(safe, 30.0), StandardCharsets.UTF_8);
+            if (Objects.isNull(markers) || markers.isEmpty()) {
+                ActionMarkerRecorder.clearMarkers();
+            }
             return true;
         } catch (IOException exception) {
             return false;
