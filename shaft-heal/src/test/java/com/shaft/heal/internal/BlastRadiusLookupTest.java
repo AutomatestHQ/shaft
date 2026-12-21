@@ -70,6 +70,48 @@ public class BlastRadiusLookupTest {
     }
 
     @Test
+    public void shaftCheckoutRootDoesNotScanLibraryTests() throws Exception {
+        Path root = Files.createTempDirectory("shaft-blast-repo");
+        Files.createDirectories(root.resolve("shaft-heal"));
+        Files.createDirectories(root.resolve("shaft-engine"));
+        Path tests = root.resolve("shaft-heal").resolve("src").resolve("test").resolve("java");
+        Files.createDirectories(tests);
+        Files.writeString(tests.resolve("PayTest.java"), "class PayTest { String locator = \"checkout-pay\"; }");
+        String previousRoot = System.getProperty("shaft.heal.blastRadiusRoot");
+        String previousDir = System.getProperty("user.dir");
+        System.clearProperty("shaft.heal.blastRadiusRoot");
+        System.setProperty("user.dir", root.toString());
+        try {
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 0);
+            Path healOnly = Files.createTempDirectory("shaft-blast-heal-only");
+            Files.createDirectories(healOnly.resolve("shaft-heal"));
+            Path healTests = healOnly.resolve("src").resolve("test").resolve("java");
+            Files.createDirectories(healTests);
+            Files.writeString(healTests.resolve("PayTest.java"), "class PayTest { String locator = \"checkout-pay\"; }");
+            System.setProperty("user.dir", healOnly.toString());
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 1);
+            Path engineOnly = Files.createTempDirectory("shaft-blast-engine-only");
+            Files.createDirectories(engineOnly.resolve("shaft-engine"));
+            Path engineTests = engineOnly.resolve("src").resolve("test").resolve("java");
+            Files.createDirectories(engineTests);
+            Files.writeString(engineTests.resolve("PayTest.java"), "class PayTest { String locator = \"checkout-pay\"; }");
+            System.setProperty("user.dir", engineOnly.toString());
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 1);
+        } finally {
+            if (previousDir == null) {
+                System.clearProperty("user.dir");
+            } else {
+                System.setProperty("user.dir", previousDir);
+            }
+            if (previousRoot == null) {
+                System.clearProperty("shaft.heal.blastRadiusRoot");
+            } else {
+                System.setProperty("shaft.heal.blastRadiusRoot", previousRoot);
+            }
+        }
+    }
+
+    @Test
     public void blankRootFallsBackToUserDirAndUnreadableTestsAreIgnored() throws Exception {
         Path root = Files.createTempDirectory("shaft-blast-cwd");
         Path tests = root.resolve("src").resolve("test").resolve("java");

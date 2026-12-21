@@ -56,6 +56,9 @@ final class ReverseCallerIndex {
         if (cwd.getFileName() != null && "shaft-heal".equals(cwd.getFileName().toString())) {
             return cwd.resolve("missing-blast-radius-root");
         }
+        if (Files.isDirectory(cwd.resolve("shaft-heal")) && Files.isDirectory(cwd.resolve("shaft-engine"))) {
+            return cwd.resolve("missing-blast-radius-root");
+        }
         return cwd;
     }
 

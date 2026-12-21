@@ -194,6 +194,8 @@ public class RecordManagerTest {
         String filePath = RecordManager.getVideoRecordingFilePath();
         SHAFT.Validations.assertThat().object(filePath).isEqualTo("target/tempVideoFile/").perform();
         SHAFT.Validations.assertThat().object(new File(filePath).exists()).isEqualTo(true).perform();
+        SHAFT.Validations.assertThat().object(Files.isRegularFile(Path.of("target", "edl.json"))
+                || Files.isRegularFile(Path.of("target", "tempVideoFile", "edl.json"))).isEqualTo(true).perform();
     }
 
     @Test(description = "attachVideoRecording path overload handles null and missing files")

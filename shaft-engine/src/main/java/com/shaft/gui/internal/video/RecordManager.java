@@ -162,11 +162,22 @@ public class RecordManager {
         try {
             String tempFilePath = "target/tempVideoFile/";
             FileUtils.copyInputStreamToFile(getVideoRecording(), new File(tempFilePath));
-            com.shaft.tools.io.edl.MediaAcceptanceSidecar.write(Path.of(tempFilePath), java.util.List.of());
+            com.shaft.tools.io.edl.MediaAcceptanceSidecar.write(sidecarRecording(Path.of(tempFilePath)), java.util.List.of());
             return tempFilePath;
         } catch (IOException e) {
             ReportManagerHelper.logDiscrete(e);
             return "";
+        }
+    }
+
+    static Path sidecarRecording(Path written) {
+        if (!Files.isDirectory(written)) {
+            return written;
+        }
+        try (var files = Files.list(written)) {
+            return files.filter(Files::isRegularFile).findFirst().orElse(written);
+        } catch (IOException ignored) {
+            return written;
         }
     }
 
