@@ -836,7 +836,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 930,
+      "bytes": 872,
       "hopDistance": 0,
       "keywords": [
         "skill",
@@ -848,7 +848,7 @@
         "task"
       ],
       "path": "shaft-developer/SKILL.md",
-      "sha256": "af9794f57c096204ce88609bc86df4087ca8ea30515d9528da9726d1c766bf58",
+      "sha256": "90136d6666bdc92a372075d069bc55458a386d441c5f42c2a4453a6669026fd0",
       "tier": "L1"
     }
   ],

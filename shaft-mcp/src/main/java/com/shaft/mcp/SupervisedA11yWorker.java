@@ -65,9 +65,12 @@ public final class SupervisedA11yWorker implements AutoCloseable {
      *
      * @param ref element ref from a previous generation
      * @param capturedGeneration generation that produced the ref
-     * @return {@code true} when the ref is stale
+     * @return {@code true} when the ref is blank or belongs to an older generation
      */
     public boolean isStale(String ref, int capturedGeneration) {
+        if (ref == null || ref.isBlank()) {
+            return true;
+        }
         return capturedGeneration != generation.get();
     }
 

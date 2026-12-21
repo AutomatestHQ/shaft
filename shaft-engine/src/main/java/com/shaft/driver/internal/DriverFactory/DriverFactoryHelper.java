@@ -8,6 +8,7 @@ import com.shaft.gui.browser.internal.CdpWebSocketTraceSource;
 import com.shaft.gui.browser.internal.BrowserNetworkInterceptionRule;
 import com.shaft.gui.browser.internal.BrowserNetworkInterceptor;
 import com.shaft.gui.browser.internal.BrowserStorageStateManager;
+import com.shaft.gui.browser.internal.FifoDialogQueue;
 import com.shaft.gui.internal.healing.HealingStrategy;
 import com.shaft.gui.internal.video.RecordManager;
 import com.shaft.gui.mobile.internal.MobileEvidenceState;
@@ -608,6 +609,7 @@ public class DriverFactoryHelper {
                 releaseRemoteGridPreflightPermit();
                 releaseManagedAndroidSession();
                 clearThreadLocalDriverState();
+                FifoDialogQueue.clearSession();
                 ReportManager.log(liveAttached
                         ? "Detached from the live WebDriver session."
                         : "Closed the WebDriver session.");
@@ -616,6 +618,7 @@ public class DriverFactoryHelper {
             releaseRemoteGridPreflightPermit();
             releaseManagedAndroidSession();
             clearThreadLocalDriverState();
+            FifoDialogQueue.clearSession();
             ReportManager.log("WebDriver session was already closed.");
         }
     }

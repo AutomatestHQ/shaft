@@ -40,13 +40,4 @@ public class Validations {
     public static ValidationsBuilder verifyThat() {
         return new ValidationsBuilder(ValidationEnums.ValidationCategory.SOFT_ASSERT);
     }
-
-    /**
-     * Starts a non-blocking known-defect verification.
-     *
-     * @return a builder that can evaluate {@code knownDefect} flips
-     */
-    public static ValidationsBuilder knownDefect() {
-        return verifyThat();
-    }
 }

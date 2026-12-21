@@ -110,6 +110,43 @@ class CodegenCommandTest {
         assertEquals(Path.of("target", "shaft-capture", "recordings"), command.recordingsDir());
     }
 
+    @Test
+    void ecrCheckCompilesAValidTraceTwice() throws Exception {
+        Path trace = temp.resolve("trace.json");
+        Files.writeString(trace, """
+                {"schema":"shaft.ecr.trace/v1","steps":[{"action":"click","locator":"login","matchCount":1,"value":""}],"auth":{"vaultKey":"vault:password","otpVaultKey":"vault:otp"}}
+                """);
+        StringWriter out = new StringWriter();
+        int exit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+                .setOut(new PrintWriter(out, true))
+                .execute("--check", "--ecr", trace.toString());
+        assertEquals(0, exit);
+        assertTrue(out.toString().contains("GeneratedEcrTest"));
+        assertTrue(out.toString().contains("vault:password"));
+    }
+
+    @Test
+    void ecrCheckRequiresATracePath() {
+        StringWriter err = new StringWriter();
+        int exit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+                .setErr(new PrintWriter(err, true))
+                .execute("--check");
+        assertEquals(2, exit);
+        assertTrue(err.toString().contains("--ecr"));
+    }
+
+    @Test
+    void ecrCheckReportsInvalidTrace() throws Exception {
+        Path trace = temp.resolve("bad.json");
+        Files.writeString(trace, "{");
+        StringWriter err = new StringWriter();
+        int exit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+                .setErr(new PrintWriter(err, true))
+                .execute("--ecr=" + trace);
+        assertEquals(1, exit);
+        assertTrue(err.toString().contains("ECR check failed"));
+    }
+
     private static final class RecordingDelegate implements CaptureDelegate {
         private final int exitCode;
         private List<String> lastArgs;

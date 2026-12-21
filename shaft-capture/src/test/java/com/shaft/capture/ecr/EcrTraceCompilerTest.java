@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -32,5 +33,18 @@ class EcrTraceCompilerTest {
         assertFalse(leaked.validate().isEmpty());
         assertTrue(leaked.auth().containsPlaintextSecret());
         assertFalse(EcrTraceCompiler.drifted(first.bytes(), second.bytes()));
+        assertTrue(EcrTraceCompiler.drifted(first.bytes(), new byte[] {1}));
+
+        EcrTrace blank = new EcrTrace(" ", null, null);
+        assertEquals(EcrTrace.SCHEMA, blank.schema());
+        assertTrue(blank.steps().isEmpty());
+        EcrTrace wrong = new EcrTrace("other", List.of(
+                new EcrTrace.EcrStep(null, null, 1, "password=secret"),
+                new EcrTrace.EcrStep("type", "otp", 1, "code 123456")),
+                EcrTrace.AuthPrefix.none());
+        assertTrue(wrong.validate().stream().anyMatch(error -> error.contains("schema")));
+        assertTrue(wrong.validate().stream().anyMatch(error -> error.contains("secret")));
+        assertFalse(new EcrTrace.AuthPrefix("vault:user", "").containsPlaintextSecret());
+        assertTrue(new EcrTrace.AuthPrefix("user-123456", "").containsPlaintextSecret());
     }
 }

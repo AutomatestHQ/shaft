@@ -20,6 +20,8 @@ public class KnownDefectAssertionsTest {
         Assert.assertEquals(KnownDefectAssertions.lastResult(), KnownDefectResult.FAIL);
         Assert.assertEquals(KnownDefectAssertions.allureMetadata("D-1", KnownDefectResult.DEFECT_FIXED)
                 .get("knownDefectState"), "DEFECT_FIXED");
-        Assert.assertNotNull(Validations.knownDefect());
+        Assert.assertEquals(
+                Validations.verifyThat().knownDefect(true, true, "D-1"),
+                KnownDefectResult.DEFECT_FIXED);
     }
 }

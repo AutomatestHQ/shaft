@@ -51,4 +51,14 @@ class DoctorCommandHelpTest {
         assertEquals(null, DoctorCommand.closestAction("  "));
         assertEquals(null, DoctorCommand.closestAction("zzzz-not-an-action"));
     }
+
+    @Test
+    void desktopBenchPrintsTheStructuredReport() {
+        StringWriter out = new StringWriter();
+        int exit = new CommandLine(new DoctorCommand())
+                .setOut(new PrintWriter(out, true))
+                .execute("desktop-bench");
+        assertEquals(0, exit);
+        assertTrue(out.toString().contains("shaft.desktop-bench/v1"), out.toString());
+    }
 }

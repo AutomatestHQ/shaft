@@ -74,6 +74,11 @@ public final class FifoDialogQueue {
         return SESSION.get();
     }
 
+    /** Drops the dialog queue bound to the current thread. */
+    public static void clearSession() {
+        SESSION.remove();
+    }
+
     /** Dequeues one pre-registered handler when the next native dialog appears. */
     public static void consumeIfQueued() {
         SESSION.get().dequeue();

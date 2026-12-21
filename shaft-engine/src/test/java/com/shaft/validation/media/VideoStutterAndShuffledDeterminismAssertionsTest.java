@@ -32,5 +32,8 @@ public class VideoStutterAndShuffledDeterminismAssertionsTest {
         Assert.assertTrue(VideoMediaAssertions.shuffledSeekDeterministic(motion.size(), motion::get, 7L));
         BufferedImage card = VideoMediaAssertions.timelineView(stutter, 4);
         Assert.assertTrue(card.getWidth() <= 1568);
+        Assert.assertFalse(VideoMediaAssertions.ptsMonotonic(new double[] {0.0}, 30.0));
+        Assert.assertFalse(VideoMediaAssertions.ptsMonotonic(new double[] {0.0, 0.033}, 0));
+        Assert.assertFalse(VideoMediaAssertions.hasStutterSpike(VideoMediaAssertions.solidSequence(new int[] {1, 2})));
     }
 }

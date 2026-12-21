@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ScipJavaPositionalOverloadBridgeTest {
     @Test
@@ -21,5 +22,9 @@ class ScipJavaPositionalOverloadBridgeTest {
                 new AsmBytecodeGraphExtractor.Edge("a", "b", AsmBytecodeGraphExtractor.RefKind.CALLS),
                 new AsmBytecodeGraphExtractor.Edge("a", "b", AsmBytecodeGraphExtractor.RefKind.CALLS)));
         assertEquals(1, deduped.size());
+        assertEquals("", ScipJavaPositionalOverloadBridge.toAsmInternalName(null));
+        assertEquals("com/shaft/Sample", ScipJavaPositionalOverloadBridge.toAsmInternalName("com/shaft/Sample"));
+        assertTrue(ScipJavaPositionalOverloadBridge.join("Sample", null).isEmpty());
+        assertTrue(ScipJavaPositionalOverloadBridge.dedupe(null).isEmpty());
     }
 }

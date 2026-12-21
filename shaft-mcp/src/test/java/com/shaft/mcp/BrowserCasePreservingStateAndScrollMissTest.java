@@ -25,4 +25,15 @@ class BrowserCasePreservingStateAndScrollMissTest {
         assertTrue((Boolean) hit.get("found"));
         assertFalse(html.contains("absent-token"));
     }
+
+    @Test
+    void browserScrollWithoutADriverReturnsAStructuredMiss(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) {
+        BrowserService service = new BrowserService(McpWorkspacePolicy.of(temp));
+        Map<String, Object> miss = service.scrollToText("PayNow");
+        assertEquals(false, miss.get("found"));
+        assertEquals(false, miss.get("scrolled"));
+        assertEquals("PayNow", miss.get("query"));
+        Map<String, Object> blank = service.scrollToText(null);
+        assertEquals("", blank.get("query"));
+    }
 }

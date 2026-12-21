@@ -95,4 +95,32 @@ class AsmBytecodeGraphExtractorTest {
         assertTrue(visited.contains("visit"));
         assertTrue(visited.contains("visitMethod"));
     }
+
+    @Test
+    void scanRecordsInheritanceFieldsConstructorsAndLambdas() throws Exception {
+        Path src = temp.resolve("graph-src");
+        Path classes = temp.resolve("graph-classes");
+        Files.createDirectories(src);
+        Files.createDirectories(classes);
+        Files.writeString(src.resolve("Child.java"), """
+                public class Child extends SampleBase implements Runnable {
+                  String login = "login";
+                  public Child() { new SampleBase(); }
+                  public void run() { Runnable task = () -> login.toString(); task.run(); }
+                }
+                class SampleBase {}
+                """);
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        int code = compiler.run(null, null, null, "-d", classes.toString(), src.resolve("Child.java").toString());
+        assertEquals(0, code);
+        AsmBytecodeGraphExtractor.Graph graph = AsmBytecodeGraphExtractor.scan(null, temp.resolve("absent"), classes);
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.kind() == AsmBytecodeGraphExtractor.RefKind.EXTENDS));
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.kind() == AsmBytecodeGraphExtractor.RefKind.INSTANTIATES));
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.kind() == AsmBytecodeGraphExtractor.RefKind.CALLS));
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.kind() == AsmBytecodeGraphExtractor.RefKind.CONTAINS));
+        assertTrue(AsmBytecodeGraphExtractor.scan((Path[]) null).nodes().isEmpty());
+        assertEquals("Sample", AsmBytecodeGraphExtractor.nodeId("Sample", " ", null));
+        assertTrue(AsmBytecodeGraphExtractor.impactedTests(graph, Set.of("Child"), 0).isEmpty()
+                || graph.nodes().contains("Child"));
+    }
 }

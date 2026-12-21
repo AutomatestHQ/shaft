@@ -135,8 +135,8 @@ final class DesktopOsInputBridge {
         while (from < rawOutput.length()) {
             AtspiScan next = nextAtspiChild(rawOutput, from);
             from = next.nextFrom();
-            if (next.child() != null) {
-                parsed.add(next.child());
+            if (next.dest() != null) {
+                parsed.add(new String[]{next.dest(), next.path()});
             }
             if (next.done()) {
                 break;
@@ -148,23 +148,23 @@ final class DesktopOsInputBridge {
     private static AtspiScan nextAtspiChild(String rawOutput, int from) {
         int at = rawOutput.indexOf("objectpath", from);
         if (at < 0) {
-            return new AtspiScan(rawOutput.length(), null, true);
+            return new AtspiScan(rawOutput.length(), null, null, true);
         }
         int cursor = skipWhitespace(rawOutput, at + "objectpath".length());
         if (cursor >= rawOutput.length() || rawOutput.charAt(cursor) != '\'') {
-            return new AtspiScan(at + 1, null, false);
+            return new AtspiScan(at + 1, null, null, false);
         }
         int pathEnd = rawOutput.indexOf('\'', cursor + 1);
         if (pathEnd < 0) {
-            return new AtspiScan(rawOutput.length(), null, true);
+            return new AtspiScan(rawOutput.length(), null, null, true);
         }
         String path = rawOutput.substring(cursor + 1, pathEnd);
         if (!path.startsWith("/")) {
-            return new AtspiScan(pathEnd + 1, null, false);
+            return new AtspiScan(pathEnd + 1, null, null, false);
         }
         String dest = destinationBefore(rawOutput, at);
         String safeDest = (dest == null || dest.isBlank()) ? "org.a11y.atspi.Registry" : dest.trim();
-        return new AtspiScan(pathEnd + 1, new String[]{safeDest, path.trim()}, false);
+        return new AtspiScan(pathEnd + 1, safeDest, path.trim(), false);
     }
 
     private static int skipWhitespace(String rawOutput, int cursor) {
@@ -175,7 +175,7 @@ final class DesktopOsInputBridge {
         return index;
     }
 
-    private record AtspiScan(int nextFrom, String[] child, boolean done) {
+    private record AtspiScan(int nextFrom, String dest, String path, boolean done) {
     }
 
     private static String destinationBefore(String rawOutput, int objectpathAt) {

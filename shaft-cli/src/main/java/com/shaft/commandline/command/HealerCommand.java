@@ -75,7 +75,12 @@ public final class HealerCommand implements Callable<Integer> {
         int attempt = 0;
         for (String value : keyValues) {
             if (value.startsWith("k=")) {
-                attempt = Integer.parseInt(value.substring(2));
+                try {
+                    attempt = Integer.parseInt(value.substring(2));
+                } catch (NumberFormatException exception) {
+                    spec.commandLine().getErr().println("HEAL_REJECTED invalid k= (" + exception.getMessage() + ")");
+                    return 1;
+                }
             }
         }
         boolean accepted = com.shaft.heal.OracleLockWitnessVerifier.acceptHeal(

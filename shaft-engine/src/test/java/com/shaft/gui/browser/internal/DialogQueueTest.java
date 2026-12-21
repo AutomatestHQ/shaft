@@ -15,4 +15,12 @@ public class DialogQueueTest {
         Assert.assertEquals(queue.dequeue().orElseThrow().promptText(), "vault:otp");
         Assert.assertTrue(queue.dequeue().isEmpty());
     }
+
+    @Test
+    public void clearSessionDropsTheThreadQueue() {
+        FifoDialogQueue.session().enqueue(new FifoDialogQueue.DialogAction("alert", true, ""));
+        Assert.assertEquals(FifoDialogQueue.session().size(), 1);
+        FifoDialogQueue.clearSession();
+        Assert.assertEquals(FifoDialogQueue.session().size(), 0);
+    }
 }

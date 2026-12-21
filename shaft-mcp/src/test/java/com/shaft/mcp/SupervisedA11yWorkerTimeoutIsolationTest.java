@@ -27,6 +27,7 @@ class SupervisedA11yWorkerTimeoutIsolationTest {
             capture.join(500);
             assertTrue(captureRan.get());
             assertTrue(worker.isStale("@e1", generation));
+            assertTrue(worker.isStale(" ", worker.generation()));
             assertFalse(worker.generation() == generation);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();

@@ -25,8 +25,18 @@ class ShaftCodeExploreSubgraphBudgetTest {
         assertTrue(packet.contains("LoginPage"));
         String again = ShaftCodeExploreSlicer.explore(temp, "login", 6, 16_000);
         assertTrue(packet.equals(again));
-        java.util.function.Function<CodingPartnerService, String> explore =
-                service -> service.shaftCodeExplore("login", 6, 16_000);
-        assertTrue(explore != null);
+        assertTrue(packet.contains("login"));
+
+        Files.writeString(temp.resolve("notes.txt"), "login");
+        Files.writeString(temp.resolve("Other.java"), "public class Other { public void pay() {} }\n");
+        String blank = ShaftCodeExploreSlicer.explore(temp, " ", 1, 40);
+        assertTrue(blank.length() <= 40);
+        Path plain = Files.createDirectories(temp.resolve("plain"));
+        Files.writeString(plain.resolve("Checkout.java"), "public class Checkout { public void pay() {} }\n");
+        String missingQuery = ShaftCodeExploreSlicer.explore(plain, "no-such-symbol-xyz", 6, 16_000);
+        assertTrue(missingQuery.contains("no matching"));
+        assertTrue(ShaftCodeExploreSlicer.explore(null, "login", 0, 0).contains("missing"));
+        assertTrue(ShaftCodeExploreSlicer.explore(temp, null, 6, 16_000).contains("LoginPage")
+                || ShaftCodeExploreSlicer.explore(temp, null, 6, 16_000).contains("Other"));
     }
 }

@@ -29,6 +29,17 @@ class DesktopFrameCapturerTest {
         assertFalse(capturer.capture(request).unchanged());
         assertEquals(2, capturer.downstreamInvocations());
         assertEquals(Xxh3FrameHash.hash64(new byte[] {1, 2, 3}), Xxh3FrameHash.hash64(new byte[] {1, 2, 3}));
+        assertEquals(Xxh3FrameHash.hash64(null), Xxh3FrameHash.hash64(new byte[0]));
+        assertTrue(Xxh3FrameHash.hash64(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9}) != 0L);
+
+        DesktopFrameCapturer full = new DesktopFrameCapturer(new DesktopFrameCapturer.MockFrameSource(frame));
+        DesktopFrameCapturer.CaptureResult uncropped = full.capture(
+                new DesktopFrameCapturer.CaptureRequest(null, 1.0, null));
+        assertEquals(32, uncropped.image().getWidth());
+        assertTrue(uncropped.croppedBeforeScale());
+        DesktopFrameCapturer.CaptureResult scaled = full.capture(
+                new DesktopFrameCapturer.CaptureRequest(new Rectangle(-2, -2, 8, 8), 0.5, Set.of()));
+        assertEquals(4, scaled.image().getWidth());
     }
 
     private static BufferedImage solid(int w, int h, int argb) {
