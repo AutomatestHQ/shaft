@@ -44,6 +44,16 @@ class DesktopLiveWiringTest {
         byte[] garbage = new byte[] {9, 8, 7};
         assertEquals(garbage.length, DesktopFrameCaptureHelper.refineScreenshot(garbage, "0,0,1,1").length);
         assertEquals(0, DesktopFrameCaptureHelper.refineScreenshot(new byte[0], null).length);
+        assertEquals(0, DesktopFrameCaptureHelper.refineScreenshot(null, null).length);
+        assertNull(DesktopFrameCaptureHelper.roiFromFocusedRegion(" "));
+        assertNull(DesktopFrameCaptureHelper.roiFromFocusedRegion("1,2,0,4"));
+        assertNull(DesktopFrameCaptureHelper.roiFromFocusedRegion("1,2,x,4"));
+        BufferedImage captured = DesktopFrameCaptureHelper.capture(frame, new Rectangle(0, 0, 2, 2), java.util.Set.of()).image();
+        assertEquals(2, captured.getWidth());
+        if (java.awt.GraphicsEnvironment.isHeadless()) {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                    () -> DesktopFrameCaptureHelper.captureLive(null, java.util.Set.of()));
+        }
     }
 
     @Test
@@ -66,6 +76,14 @@ class DesktopLiveWiringTest {
             assertFalse(DesktopLiveCoordinateMapper.liveGeometryDigest().isBlank());
             assertFalse(DesktopLiveCoordinateMapper.liveMonitors().isEmpty());
         }
+        assertTrue(DesktopLiveCoordinateMapper.monitorsFromDevices(null).isEmpty());
+        assertTrue(DesktopLiveCoordinateMapper.monitorsFromDevices(new java.awt.GraphicsDevice[] {null}).isEmpty());
+        java.awt.GraphicsDevice device = new StubDevice(new Rectangle(-20, 10, 80, 40), 0.0);
+        List<MultiMonitorCoordinateMapper.Monitor> live = DesktopLiveCoordinateMapper.monitorsFromDevices(
+                new java.awt.GraphicsDevice[] {device});
+        assertEquals(1, live.size());
+        assertEquals(-20, live.get(0).originX());
+        assertEquals(1.0, live.get(0).scale());
     }
 
     @Test
@@ -100,13 +118,154 @@ class DesktopLiveWiringTest {
         assertTrue(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "type", Map.of("text", "a")));
         assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "ENTER")));
         assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "click", Map.of("x", 4)));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "type", Map.of()));
         assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "unknown", Map.of()));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "click", null));
+
+        McpProcessRunner brokenSession = portalLike(introspect, 0, "()", 1, "()", 0, "()");
+        assertFalse(WaylandRemoteDesktopInput.tryInject(brokenSession, temp, Map.of(), "click", Map.of("x", 1, "y", 2)));
+        McpProcessRunner asyncStart = portalLike(introspect,
+                0, "(objectpath '/org/freedesktop/portal/desktop/session/live',)",
+                0, "(objectpath '/org/freedesktop/portal/desktop/request/1',)",
+                0, "()");
+        assertFalse(WaylandRemoteDesktopInput.tryInject(asyncStart, temp, Map.of(), "click", Map.of("x", 1, "y", 2)));
+        McpProcessRunner throwing = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                throw new IllegalStateException("portal down");
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+        assertFalse(WaylandRemoteDesktopInput.remoteDesktopAvailable(throwing, temp, Map.of()));
+        McpProcessRunner nullOut = runner(null, 0);
+        assertFalse(WaylandRemoteDesktopInput.libeiAvailable(nullOut, temp, Map.of()));
 
         LinuxDisplayServerBridge.SystemPortalProvider provider = new LinuxDisplayServerBridge.SystemPortalProvider(
                 portal, temp, Map.of("XDG_SESSION_TYPE", "wayland"));
         assertTrue(provider.remoteDesktopAvailable());
         assertTrue(provider.libeiAvailable());
         assertTrue(provider.sendInput("click", Map.of("x", 4, "y", 5)));
+    }
+
+    private static McpProcessRunner portalLike(
+            String introspect,
+            int sessionExit, String sessionOut,
+            int startExit, String startOut,
+            int otherExit, String otherOut) {
+        return new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (command.contains("introspect")) {
+                    return new ProcessResult(0, introspect, "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.CreateSession")) {
+                    return new ProcessResult(sessionExit, sessionOut, "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.Start")) {
+                    return new ProcessResult(startExit, startOut, "", false);
+                }
+                return new ProcessResult(otherExit, otherOut, "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+    }
+
+    private static final class StubDevice extends java.awt.GraphicsDevice {
+        private final Rectangle bounds;
+        private final double scale;
+
+        private StubDevice(Rectangle bounds, double scale) {
+            this.bounds = bounds;
+            this.scale = scale;
+        }
+
+        @Override
+        public int getType() {
+            return TYPE_RASTER_SCREEN;
+        }
+
+        @Override
+        public String getIDstring() {
+            return "stub";
+        }
+
+        @Override
+        public java.awt.GraphicsConfiguration[] getConfigurations() {
+            return new java.awt.GraphicsConfiguration[] {getDefaultConfiguration()};
+        }
+
+        @Override
+        public java.awt.GraphicsConfiguration getDefaultConfiguration() {
+            return new java.awt.GraphicsConfiguration() {
+                @Override
+                public java.awt.GraphicsDevice getDevice() {
+                    return StubDevice.this;
+                }
+
+                @Override
+                public java.awt.image.ColorModel getColorModel() {
+                    return java.awt.image.ColorModel.getRGBdefault();
+                }
+
+                @Override
+                public java.awt.image.ColorModel getColorModel(int transparency) {
+                    return getColorModel();
+                }
+
+                @Override
+                public java.awt.geom.AffineTransform getDefaultTransform() {
+                    return java.awt.geom.AffineTransform.getScaleInstance(scale, scale);
+                }
+
+                @Override
+                public java.awt.geom.AffineTransform getNormalizingTransform() {
+                    return new java.awt.geom.AffineTransform();
+                }
+
+                @Override
+                public Rectangle getBounds() {
+                    return new Rectangle(bounds);
+                }
+            };
+        }
+
+        @Override
+        public java.awt.DisplayMode getDisplayMode() {
+            return new java.awt.DisplayMode(bounds.width, bounds.height, 32, 60);
+        }
+
+        @Override
+        public java.awt.DisplayMode[] getDisplayModes() {
+            return new java.awt.DisplayMode[] {getDisplayMode()};
+        }
+
+        @Override
+        public void setDisplayMode(java.awt.DisplayMode dm) {
+            // Stub screen; mode changes are unused.
+        }
+
+        @Override
+        public int getAvailableAcceleratedMemory() {
+            return 0;
+        }
+
+        @Override
+        public void setFullScreenWindow(java.awt.Window w) {
+            // Stub screen; fullscreen is unused.
+        }
+
+        @Override
+        public java.awt.Window getFullScreenWindow() {
+            return null;
+        }
     }
 
     private static McpProcessRunner runner(String stdout, int exit) {

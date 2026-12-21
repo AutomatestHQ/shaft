@@ -170,9 +170,10 @@ public final class VideoFrameDecoder {
             }
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             List<Double> values = new ArrayList<>();
-            for (String line : output.split("\\R")) {
-                if (!line.isBlank() && !"N/A".equals(line.trim())) {
-                    values.add(Double.parseDouble(line.trim()));
+            for (String line : output.split("\\R", -1)) {
+                String token = ptsToken(line);
+                if (!token.isBlank() && !"N/A".equals(token)) {
+                    values.add(Double.parseDouble(token));
                 }
             }
             return values.stream().mapToDouble(Double::doubleValue).toArray();
@@ -182,6 +183,15 @@ public final class VideoFrameDecoder {
             }
             return new double[0];
         }
+    }
+
+    private static String ptsToken(String line) {
+        String token = line.trim();
+        int comma = token.indexOf(',');
+        if (comma >= 0) {
+            token = token.substring(0, comma).trim();
+        }
+        return token;
     }
 
     private static void deleteTree(Path directory) {

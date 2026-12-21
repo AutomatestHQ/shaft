@@ -76,9 +76,18 @@ public final class DesktopLiveCoordinateMapper {
         if (GraphicsEnvironment.isHeadless()) {
             return List.of();
         }
+        return monitorsFromDevices(GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices());
+    }
+
+    static List<MultiMonitorCoordinateMapper.Monitor> monitorsFromDevices(GraphicsDevice[] devices) {
         List<MultiMonitorCoordinateMapper.Monitor> monitors = new ArrayList<>();
-        GraphicsDevice[] devices = GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
+        if (devices == null) {
+            return monitors;
+        }
         for (int i = 0; i < devices.length; i++) {
+            if (devices[i] == null) {
+                continue;
+            }
             GraphicsConfiguration configuration = devices[i].getDefaultConfiguration();
             Rectangle bounds = configuration.getBounds();
             AffineTransform transform = configuration.getDefaultTransform();

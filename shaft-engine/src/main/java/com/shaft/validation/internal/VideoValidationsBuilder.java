@@ -1,6 +1,7 @@
 package com.shaft.validation.internal;
 
 import com.shaft.validation.ValidationEnums;
+import com.shaft.validation.media.VideoAssertion;
 import com.shaft.validation.media.VideoFrameDecoder;
 import com.shaft.validation.media.VideoMediaAssertions;
 
@@ -25,34 +26,34 @@ public final class VideoValidationsBuilder {
      * Asserts that presentation timestamps increase at the declared frame cadence.
      *
      * @param fps declared frames per second
-     * @return validation executor
+     * @return video assertion terminal
      */
-    public ValidationsExecutor ptsAreMonotonic(double fps) {
+    public VideoAssertion ptsAreMonotonic(double fps) {
         boolean ok = VideoMediaAssertions.ptsMonotonic(VideoFrameDecoder.readPtsSeconds(source), fps);
-        return new ValidationsBuilder(validationCategory).object(ok).isEqualTo(true);
+        return new VideoAssertion(validationCategory, ok, "Video PTS values are not monotonic at " + fps + " fps.");
     }
 
     /**
      * Asserts that decoded frames do not contain a held-frame stutter spike.
      *
-     * @return validation executor
+     * @return video assertion terminal
      */
-    public ValidationsExecutor hasNoStutterSpike() {
+    public VideoAssertion hasNoStutterSpike() {
         List<BufferedImage> frames = VideoFrameDecoder.decodeFrames(source);
         boolean ok = frames.size() >= 4 && !VideoMediaAssertions.hasStutterSpike(frames);
-        return new ValidationsBuilder(validationCategory).object(ok).isEqualTo(true);
+        return new VideoAssertion(validationCategory, ok, "Video frames contain a stutter spike or fewer than 4 frames.");
     }
 
     /**
      * Asserts that forward and shuffled seeks decode identical frames.
      *
      * @param seed shuffle seed
-     * @return validation executor
+     * @return video assertion terminal
      */
-    public ValidationsExecutor shuffledSeekIsDeterministic(long seed) {
+    public VideoAssertion shuffledSeekIsDeterministic(long seed) {
         List<BufferedImage> frames = VideoFrameDecoder.decodeFrames(source);
         boolean ok = !frames.isEmpty() && VideoMediaAssertions.shuffledSeekDeterministic(frames, seed);
-        return new ValidationsBuilder(validationCategory).object(ok).isEqualTo(true);
+        return new VideoAssertion(validationCategory, ok, "Shuffled video seeks were not deterministic.");
     }
 
     /**

@@ -22,6 +22,7 @@ class PngFrameSourceTest {
         assertEquals(4, decoded.getHeight());
         assertEquals(0xFF336699, decoded.getRGB(1, 1));
         assertThrows(IllegalArgumentException.class, () -> new PngFrameSource(new byte[] {1, 2, 3}).capture());
+        assertThrows(IllegalArgumentException.class, () -> new PngFrameSource(new byte[0]).capture());
         assertThrows(NullPointerException.class, () -> new PngFrameSource(null));
     }
 }
