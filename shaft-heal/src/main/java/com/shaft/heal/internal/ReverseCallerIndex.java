@@ -37,7 +37,7 @@ final class ReverseCallerIndex {
                     continue;
                 }
                 seen++;
-                if (contains(file, locator)) {
+                if (contains(file, locator) || contains(file, needle(locator))) {
                     hits++;
                 }
             }
@@ -66,7 +66,19 @@ final class ReverseCallerIndex {
         return testName && (path.contains("/test/") || path.contains("/test-classes/") || name.endsWith("Test.java"));
     }
 
+    private static String needle(String locator) {
+        int split = locator.lastIndexOf(": ");
+        if (split < 0 || split + 2 >= locator.length()) {
+            return locator;
+        }
+        String value = locator.substring(split + 2).trim();
+        return value.length() < 3 ? locator : value;
+    }
+
     private static boolean contains(Path file, String locator) {
+        if (locator == null || locator.isBlank()) {
+            return false;
+        }
         try {
             byte[] bytes = Files.readAllBytes(file);
             String text = new String(bytes, StandardCharsets.ISO_8859_1);

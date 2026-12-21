@@ -29,6 +29,7 @@ public class BlastRadiusLookupTest {
                     "sum");
             Assert.assertEquals(BlastRadiusLookup.impactedTestCount(retained), 2);
             Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 2);
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("By.id: checkout-pay"), 2);
             Assert.assertEquals(BlastRadiusLookup.impactedTestCount(null), 1);
         } finally {
             if (previous == null) {
