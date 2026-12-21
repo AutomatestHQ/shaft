@@ -31,6 +31,7 @@ class DesktopFrameCapturerTest {
         if (java.awt.GraphicsEnvironment.isHeadless()) {
             org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> new RobotFrameSource().capture());
         } else {
+            assertTrue(RobotFrameSource.virtualDesktopBounds().getWidth() > 0);
             assertTrue(new RobotFrameSource().capture().getWidth() > 0);
         }
         assertEquals(Xxh3FrameHash.hash64(new byte[] {1, 2, 3}), Xxh3FrameHash.hash64(new byte[] {1, 2, 3}));

@@ -70,6 +70,34 @@ public class BlastRadiusLookupTest {
     }
 
     @Test
+    public void shaftCheckoutRootDoesNotScanLibraryTests() throws Exception {
+        Path root = Files.createTempDirectory("shaft-blast-repo");
+        Files.createDirectories(root.resolve("shaft-heal"));
+        Files.createDirectories(root.resolve("shaft-engine"));
+        Path tests = root.resolve("shaft-heal").resolve("src").resolve("test").resolve("java");
+        Files.createDirectories(tests);
+        Files.writeString(tests.resolve("PayTest.java"), "class PayTest { String locator = \"checkout-pay\"; }");
+        String previousRoot = System.getProperty("shaft.heal.blastRadiusRoot");
+        String previousDir = System.getProperty("user.dir");
+        System.clearProperty("shaft.heal.blastRadiusRoot");
+        System.setProperty("user.dir", root.toString());
+        try {
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 0);
+        } finally {
+            if (previousDir == null) {
+                System.clearProperty("user.dir");
+            } else {
+                System.setProperty("user.dir", previousDir);
+            }
+            if (previousRoot == null) {
+                System.clearProperty("shaft.heal.blastRadiusRoot");
+            } else {
+                System.setProperty("shaft.heal.blastRadiusRoot", previousRoot);
+            }
+        }
+    }
+
+    @Test
     public void blankRootFallsBackToUserDirAndUnreadableTestsAreIgnored() throws Exception {
         Path root = Files.createTempDirectory("shaft-blast-cwd");
         Path tests = root.resolve("src").resolve("test").resolve("java");

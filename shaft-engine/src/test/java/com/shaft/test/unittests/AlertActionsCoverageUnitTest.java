@@ -61,6 +61,7 @@ public class AlertActionsCoverageUnitTest {
         com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
         com.shaft.gui.browser.DialogQueue.enqueueNext("prompt", true, "vault:otp");
         Alert alert = mock(Alert.class);
+        when(alert.getText()).thenReturn("Enter code");
         AlertActions actions = createAlertActionsWithHelperConstructor(alert);
         actions.typeIntoPromptAlert("caller").acceptAlert();
         Mockito.verify(alert, Mockito.times(1)).sendKeys("vault:otp");
@@ -84,12 +85,43 @@ public class AlertActionsCoverageUnitTest {
     public void queuedPromptIsTypedWhenAnEarlierPromptWasLeftOpen() {
         com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
         Alert abandoned = mock(Alert.class);
+        when(abandoned.getText()).thenReturn("First prompt");
         createAlertActionsWithHelperConstructor(abandoned).typeIntoPromptAlert("abandoned");
         com.shaft.gui.browser.DialogQueue.enqueueNext("prompt", true, "vault:otp");
         Alert next = mock(Alert.class);
+        when(next.getText()).thenReturn("Second prompt");
         createAlertActionsWithHelperConstructor(next).acceptAlert();
         Mockito.verify(next, Mockito.times(1)).sendKeys("vault:otp");
         Mockito.verify(next).accept();
+        com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
+    }
+
+    @Test
+    public void queuedPromptIsTypedOnceWhenEachAlertLookupReturnsANewWrapper() {
+        com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
+        com.shaft.gui.browser.DialogQueue.enqueueNext("prompt", true, "vault:otp");
+        java.util.concurrent.atomic.AtomicInteger sends = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger accepts = new java.util.concurrent.atomic.AtomicInteger();
+        WebDriver driver = mock(WebDriver.class, Mockito.withSettings().extraInterfaces(TakesScreenshot.class));
+        WebDriver.TargetLocator targetLocator = mock(WebDriver.TargetLocator.class);
+        when(((TakesScreenshot) driver).getScreenshotAs(OutputType.BYTES)).thenReturn("img".getBytes());
+        when(driver.switchTo()).thenReturn(targetLocator);
+        when(targetLocator.alert()).thenAnswer(invocation -> {
+            Alert wrapper = mock(Alert.class);
+            when(wrapper.getText()).thenReturn("Enter code");
+            Mockito.doAnswer(call -> {
+                sends.incrementAndGet();
+                return null;
+            }).when(wrapper).sendKeys(anyString());
+            Mockito.doAnswer(call -> {
+                accepts.incrementAndGet();
+                return null;
+            }).when(wrapper).accept();
+            return wrapper;
+        });
+        new AlertActions(new DriverFactoryHelper(driver)).typeIntoPromptAlert("caller").acceptAlert();
+        Assert.assertEquals(sends.get(), 1);
+        Assert.assertEquals(accepts.get(), 1);
         com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
     }
 

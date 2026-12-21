@@ -23,10 +23,20 @@ public final class RobotFrameSource implements DesktopFrameCapturer.FrameSource 
         }
         try {
             Robot robot = new Robot();
-            Rectangle bounds = new Rectangle(Toolkit.getDefaultToolkit().getScreenSize());
-            return robot.createScreenCapture(bounds);
+            return robot.createScreenCapture(virtualDesktopBounds());
         } catch (AWTException exception) {
             throw new IllegalStateException("Live desktop capture failed.", exception);
         }
+    }
+
+    static Rectangle virtualDesktopBounds() {
+        Rectangle bounds = new Rectangle();
+        for (var device : GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()) {
+            bounds = bounds.union(device.getDefaultConfiguration().getBounds());
+        }
+        if (bounds.isEmpty()) {
+            return new Rectangle(Toolkit.getDefaultToolkit().getScreenSize());
+        }
+        return bounds;
     }
 }
