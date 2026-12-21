@@ -123,7 +123,8 @@ public final class LinuxDisplayServerBridge {
     /** Dispatches a left mouse click at {@code (x, y)}. */
     public BridgeResult dispatchClick(int x, int y, @Nullable String xvfbDisplay) {
         if (isWaylandSession()) {
-            boolean ok = portalProvider.sendInput("click", Map.of("x", x, "y", y));
+            boolean ok = WaylandLiveInputDelegate.inject(
+                    portalProvider, restoreTokenPath, "click", Map.of("x", x, "y", y));
             return waylandResult(ok, "click");
         }
         return dispatchX11Click(x, y, xvfbDisplay);
@@ -133,7 +134,8 @@ public final class LinuxDisplayServerBridge {
     public BridgeResult dispatchType(String text, @Nullable String xvfbDisplay) {
         Objects.requireNonNull(text, "text");
         if (isWaylandSession()) {
-            boolean ok = portalProvider.sendInput("type", Map.of("text", text));
+            boolean ok = WaylandLiveInputDelegate.inject(
+                    portalProvider, restoreTokenPath, "type", Map.of("text", text));
             return waylandResult(ok, "type");
         }
         return dispatchX11Type(text, xvfbDisplay);
@@ -146,7 +148,8 @@ public final class LinuxDisplayServerBridge {
         }
         String rawKeys = keys.trim();
         if (isWaylandSession()) {
-            boolean ok = portalProvider.sendInput("hotkey", Map.of("keys", rawKeys));
+            boolean ok = WaylandLiveInputDelegate.inject(
+                    portalProvider, restoreTokenPath, "hotkey", Map.of("keys", rawKeys));
             return waylandResult(ok, "hotkey");
         }
         return dispatchX11Hotkey(rawKeys, xvfbDisplay);

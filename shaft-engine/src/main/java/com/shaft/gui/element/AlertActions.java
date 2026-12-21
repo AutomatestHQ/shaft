@@ -134,8 +134,7 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
     public AlertActions acceptAlert() {
         try {
             waitForAlertToBePresent();
-            com.shaft.gui.browser.internal.FifoDialogQueue.consumeIfQueued();
-            driverFactoryHelper.getDriver().switchTo().alert().accept();
+            applyQueuedDialog(true);
             elementActionsHelper.passAction(driverFactoryHelper.getDriver(), null, Thread.currentThread().getStackTrace()[1].getMethodName(), null, null, null);
         } catch (Exception rootCauseException) {
             elementActionsHelper.failAction(driverFactoryHelper.getDriver(), null, rootCauseException);
@@ -159,7 +158,7 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
     public AlertActions dismissAlert() {
         try {
             waitForAlertToBePresent();
-            driverFactoryHelper.getDriver().switchTo().alert().dismiss();
+            applyQueuedDialog(false);
             elementActionsHelper.passAction(driverFactoryHelper.getDriver(), null, Thread.currentThread().getStackTrace()[1].getMethodName(), null, null, null);
         } catch (Exception rootCauseException) {
             elementActionsHelper.failAction(driverFactoryHelper.getDriver(), null, rootCauseException);
@@ -209,12 +208,30 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
     public AlertActions typeIntoPromptAlert(String text) {
         try {
             waitForAlertToBePresent();
-            driverFactoryHelper.getDriver().switchTo().alert().sendKeys(text);
+            String queuedPrompt = com.shaft.gui.browser.internal.FifoDialogQueue.session().peek()
+                    .map(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction::promptText)
+                    .orElse("");
+            driverFactoryHelper.getDriver().switchTo().alert().sendKeys(queuedPrompt.isEmpty() ? text : queuedPrompt);
             ReportManager.logDiscrete("Text typed into Alert is \"" + text + "\".");
             elementActionsHelper.passAction(driverFactoryHelper.getDriver(), null, Thread.currentThread().getStackTrace()[1].getMethodName(), null, null, null);
         } catch (Exception rootCauseException) {
             elementActionsHelper.failAction(driverFactoryHelper.getDriver(), null, rootCauseException);
         }
         return this;
+    }
+
+    private void applyQueuedDialog(boolean explicitAccept) {
+        var queued = com.shaft.gui.browser.internal.FifoDialogQueue.session().dequeue();
+        var alert = driverFactoryHelper.getDriver().switchTo().alert();
+        boolean accept = queued.map(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction::accept).orElse(explicitAccept);
+        if (accept) {
+            String prompt = queued.map(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction::promptText).orElse("");
+            if (!prompt.isEmpty()) {
+                alert.sendKeys(prompt);
+            }
+            alert.accept();
+        } else {
+            alert.dismiss();
+        }
     }
 }

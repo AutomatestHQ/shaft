@@ -13,6 +13,10 @@ final class BlastRadiusLookup {
         if (retained == null || retained.fingerprint() == null) {
             return 1;
         }
+        int callers = ReverseCallerIndex.impactedTests(retained.originalLocator());
+        if (callers > 0) {
+            return callers;
+        }
         int outcomes = retained.outcomes() == null ? 0 : retained.outcomes().size();
         return Math.max(1, outcomes);
     }

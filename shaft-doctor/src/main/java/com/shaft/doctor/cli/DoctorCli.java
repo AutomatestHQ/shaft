@@ -119,24 +119,36 @@ public final class DoctorCli {
                     options.positiveLong("max-bundle-bytes", DoctorAnalysisRequest.DEFAULT_MAX_BUNDLE_BYTES),
                     true);
             DoctorAnalyzer analyzer = new DoctorAnalyzer();
-            DoctorAnalysisResult result;
-            DoctorAdvisory advisory = null;
-            if (options.flag("ai")) {
-                DoctorAiAnalysisRequest defaults = DoctorAiAnalysisRequest.defaults(currentApprovalPolicy());
-                DoctorAiAnalysisResult aiResult = analyzer.analyzeWithAi(request, new DoctorAiAnalysisRequest(
-                        true,
-                        defaults.approvalPolicy(),
-                        defaults.timeout(),
-                        defaults.budget(),
-                        defaults.maxEvidenceItems(),
-                        defaults.maxEvidenceBytes(),
-                        defaults.maxResponseBytes(),
-                        options.flag("ai-cache")));
-                result = aiResult.deterministic();
-                advisory = aiResult.advisory();
-            } else {
-                result = analyzer.analyze(request);
+            java.util.concurrent.atomic.AtomicReference<DoctorAnalysisResult> timedResult =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.atomic.AtomicReference<DoctorAdvisory> timedAdvisory =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            Map<String, Object> card = com.shaft.doctor.DoctorTimeoutEnvelope.run(
+                    "doctor-analyze", com.shaft.doctor.DoctorTimeoutEnvelope.DEFAULT_TIMEOUT, () -> {
+                if (options.flag("ai")) {
+                    DoctorAiAnalysisRequest defaults = DoctorAiAnalysisRequest.defaults(currentApprovalPolicy());
+                    DoctorAiAnalysisResult aiResult = analyzer.analyzeWithAi(request, new DoctorAiAnalysisRequest(
+                            true,
+                            defaults.approvalPolicy(),
+                            defaults.timeout(),
+                            defaults.budget(),
+                            defaults.maxEvidenceItems(),
+                            defaults.maxEvidenceBytes(),
+                            defaults.maxResponseBytes(),
+                            options.flag("ai-cache")));
+                    timedResult.set(aiResult.deterministic());
+                    timedAdvisory.set(aiResult.advisory());
+                } else {
+                    timedResult.set(analyzer.analyze(request));
+                }
+                return timedResult.get() != null;
+            });
+            if (!"PASS".equals(card.get("status")) || timedResult.get() == null) {
+                output.println(MAPPER.writeValueAsString(card));
+                return 1;
             }
+            DoctorAnalysisResult result = timedResult.get();
+            DoctorAdvisory advisory = timedAdvisory.get();
             Map<String, Object> summary = new LinkedHashMap<>();
             summary.put("bundleId", result.bundle().bundleId());
             summary.put("primaryCause", result.diagnosis().primaryCause());
