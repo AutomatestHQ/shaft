@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,7 +51,7 @@ class AsmBytecodeGraphExtractorTest {
         assertEquals("Sample#login()V", joined.get("Sample#login()."));
         assertEquals("Sample#login(Ljava/lang/String;)V", joined.get("Sample#login(+1)."));
 
-        java.util.Set<String> visited = new java.util.LinkedHashSet<>();
+        Set<String> visited = new LinkedHashSet<>();
         byte[] bytes = Files.readAllBytes(classes.resolve("Sample.class"));
         new org.objectweb.asm.ClassReader(bytes).accept(new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
             @Override

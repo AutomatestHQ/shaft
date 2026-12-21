@@ -108,82 +108,113 @@ public final class AsmBytecodeGraphExtractor {
 
     private static void visit(byte[] bytes, Set<String> nodes, List<Edge> edges, Set<String> tests) {
         ClassReader reader = new ClassReader(bytes);
-        reader.accept(new ClassVisitor(Opcodes.ASM9) {
-            private String owner = "";
+        reader.accept(new GraphScanVisitor(nodes, edges, tests), ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
 
-            @Override
-            public void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
-                owner = name;
-                nodes.add(nodeId(name, "", ""));
-                if (superName != null) {
-                    nodes.add(superName);
-                    edges.add(new Edge(name, superName, RefKind.EXTENDS));
-                }
-                if (interfaces != null) {
-                    for (String iface : interfaces) {
-                        nodes.add(iface);
-                        edges.add(new Edge(name, iface, RefKind.EXTENDS));
-                    }
+    private static final class GraphScanVisitor extends ClassVisitor {
+        private final Set<String> nodes;
+        private final List<Edge> edges;
+        private final Set<String> tests;
+        private String owner = "";
+
+        private GraphScanVisitor(Set<String> nodes, List<Edge> edges, Set<String> tests) {
+            super(Opcodes.ASM9);
+            this.nodes = nodes;
+            this.edges = edges;
+            this.tests = tests;
+        }
+
+        @Override
+        public void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
+            owner = name;
+            nodes.add(nodeId(name, "", ""));
+            if (superName != null) {
+                nodes.add(superName);
+                edges.add(new Edge(name, superName, RefKind.EXTENDS));
+            }
+            if (interfaces != null) {
+                for (String iface : interfaces) {
+                    nodes.add(iface);
+                    edges.add(new Edge(name, iface, RefKind.EXTENDS));
                 }
             }
+        }
 
-            @Override
-            public FieldVisitor visitField(int access, String name, String descriptor, String signature, Object value) {
-                String id = nodeId(owner, name, descriptor);
-                nodes.add(id);
-                edges.add(new Edge(owner, id, RefKind.CONTAINS));
-                if (descriptor != null && descriptor.contains("org/openqa/selenium/By")) {
-                    edges.add(new Edge(id, "org/openqa/selenium/By", RefKind.REFERENCES));
+        @Override
+        public FieldVisitor visitField(int access, String name, String descriptor, String signature, Object value) {
+            String id = nodeId(owner, name, descriptor);
+            nodes.add(id);
+            edges.add(new Edge(owner, id, RefKind.CONTAINS));
+            if (descriptor != null && descriptor.contains("org/openqa/selenium/By")) {
+                edges.add(new Edge(id, "org/openqa/selenium/By", RefKind.REFERENCES));
+            }
+            FieldVisitor visitor = super.visitField(access, name, descriptor, signature, value);
+            return visitor == null ? new FieldVisitor(Opcodes.ASM9) { } : visitor;
+        }
+
+        @Override
+        public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+            String methodId = nodeId(owner, name, descriptor);
+            nodes.add(methodId);
+            edges.add(new Edge(owner, methodId, RefKind.CONTAINS));
+            return new GraphMethodVisitor(methodId, nodes, edges, tests);
+        }
+    }
+
+    private static final class GraphMethodVisitor extends MethodVisitor {
+        private final String methodId;
+        private final Set<String> nodes;
+        private final List<Edge> edges;
+        private final Set<String> tests;
+
+        private GraphMethodVisitor(String methodId, Set<String> nodes, List<Edge> edges, Set<String> tests) {
+            super(Opcodes.ASM9);
+            this.methodId = methodId;
+            this.nodes = nodes;
+            this.edges = edges;
+            this.tests = tests;
+        }
+
+        @Override
+        public AnnotationVisitor visitAnnotation(String descriptor, boolean visible) {
+            if (isTestMarker(descriptor)) {
+                edges.add(new Edge(methodId, descriptor, RefKind.DECORATES));
+                if (descriptor.contains("Test")) {
+                    tests.add(methodId);
                 }
-                FieldVisitor visitor = super.visitField(access, name, descriptor, signature, value);
-                return visitor == null ? new FieldVisitor(Opcodes.ASM9) { } : visitor;
             }
+            AnnotationVisitor visitor = super.visitAnnotation(descriptor, visible);
+            return visitor == null ? new AnnotationVisitor(Opcodes.ASM9) { } : visitor;
+        }
 
-            @Override
-            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-                String methodId = nodeId(owner, name, descriptor);
-                nodes.add(methodId);
-                edges.add(new Edge(owner, methodId, RefKind.CONTAINS));
-                return new MethodVisitor(Opcodes.ASM9) {
-                    @Override
-                    public AnnotationVisitor visitAnnotation(String descriptor, boolean visible) {
-                        if (descriptor != null && (descriptor.contains("Test") || descriptor.contains("ParameterizedTest")
-                                || descriptor.contains("Tag") || descriptor.contains("Step"))) {
-                            edges.add(new Edge(methodId, descriptor, RefKind.DECORATES));
-                            if (descriptor.contains("Test")) {
-                                tests.add(methodId);
-                            }
-                        }
-                        AnnotationVisitor visitor = super.visitAnnotation(descriptor, visible);
-                        return visitor == null ? new AnnotationVisitor(Opcodes.ASM9) { } : visitor;
-                    }
+        @Override
+        public void visitMethodInsn(int opcode, String calleeOwner, String calleeName, String calleeDesc, boolean isInterface) {
+            String callee = nodeId(calleeOwner, calleeName, calleeDesc);
+            nodes.add(callee);
+            edges.add(new Edge(methodId, callee, opcode == Opcodes.INVOKESPECIAL && "<init>".equals(calleeName)
+                    ? RefKind.INSTANTIATES : RefKind.CALLS));
+        }
 
-                    @Override
-                    public void visitMethodInsn(int opcode, String calleeOwner, String calleeName, String calleeDesc, boolean isInterface) {
-                        String callee = nodeId(calleeOwner, calleeName, calleeDesc);
-                        nodes.add(callee);
-                        edges.add(new Edge(methodId, callee, opcode == Opcodes.INVOKESPECIAL && "<init>".equals(calleeName)
-                                ? RefKind.INSTANTIATES : RefKind.CALLS));
-                    }
-
-                    @Override
-                    public void visitInvokeDynamicInsn(String indyName, String indyDesc, Handle bootstrapMethodHandle, Object... bootstrapMethodArguments) {
-                        if (bootstrapMethodHandle != null) {
-                            String callee = nodeId(bootstrapMethodHandle.getOwner(), bootstrapMethodHandle.getName(),
-                                    bootstrapMethodHandle.getDesc());
-                            nodes.add(callee);
-                            edges.add(new Edge(methodId, callee, RefKind.CALLS));
-                        }
-                    }
-
-                    @Override
-                    public void visitTypeInsn(int opcode, String type) {
-                        nodes.add(type);
-                        edges.add(new Edge(methodId, type, RefKind.IMPORTS));
-                    }
-                };
+        @Override
+        public void visitInvokeDynamicInsn(String indyName, String indyDesc, Handle bootstrapMethodHandle, Object... bootstrapMethodArguments) {
+            if (bootstrapMethodHandle != null) {
+                String callee = nodeId(bootstrapMethodHandle.getOwner(), bootstrapMethodHandle.getName(),
+                        bootstrapMethodHandle.getDesc());
+                nodes.add(callee);
+                edges.add(new Edge(methodId, callee, RefKind.CALLS));
             }
-        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        }
+
+        @Override
+        public void visitTypeInsn(int opcode, String type) {
+            nodes.add(type);
+            edges.add(new Edge(methodId, type, RefKind.IMPORTS));
+        }
+
+        private static boolean isTestMarker(String descriptor) {
+            return descriptor != null && (descriptor.contains("Test") || descriptor.contains("ParameterizedTest")
+                    || descriptor.contains("Tag") || descriptor.contains("Step"));
+        }
     }
 
     /**

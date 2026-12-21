@@ -43,32 +43,50 @@ public final class ShaftCodeExploreSlicer {
             return "shaft_code_explore: project is uncompiled or missing; no subgraph available.";
         }
         String needle = query == null ? "" : query.toLowerCase(Locale.ROOT);
-        List<Hit> hits = new ArrayList<>();
+        List<Hit> hits;
         try {
-            Files.walkFileTree(root, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                    Path fileName = file.getFileName();
-                    if (fileName == null || !fileName.toString().endsWith(".java")) {
-                        return FileVisitResult.CONTINUE;
-                    }
-                    String source;
-                    try {
-                        source = Files.readString(file, StandardCharsets.UTF_8);
-                    } catch (IOException exception) {
-                        return FileVisitResult.CONTINUE;
-                    }
-                    int score = score(source, file, needle);
-                    if (score > 0 || needle.isBlank()) {
-                        hits.add(new Hit(file, source, score));
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
-            });
+            hits = collectHits(root, needle);
         } catch (IOException exception) {
             return "shaft_code_explore: scan failed; returning empty subgraph.";
         }
         hits.sort(Comparator.comparingInt(Hit::score).reversed().thenComparing(hit -> hit.path().toString()));
+        return renderPacket(hits, fileCap, charCap);
+    }
+
+    private static List<Hit> collectHits(Path root, String needle) throws IOException {
+        List<Hit> hits = new ArrayList<>();
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                Hit hit = hitFor(file, needle);
+                if (hit != null) {
+                    hits.add(hit);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        return hits;
+    }
+
+    private static Hit hitFor(Path file, String needle) {
+        Path fileName = file.getFileName();
+        if (fileName == null || !fileName.toString().endsWith(".java")) {
+            return null;
+        }
+        String source;
+        try {
+            source = Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException exception) {
+            return null;
+        }
+        int score = score(source, file, needle);
+        if (score > 0 || needle.isBlank()) {
+            return new Hit(file, source, score);
+        }
+        return null;
+    }
+
+    private static String renderPacket(List<Hit> hits, int fileCap, int charCap) {
         StringBuilder packet = new StringBuilder();
         int files = 0;
         for (Hit hit : hits) {

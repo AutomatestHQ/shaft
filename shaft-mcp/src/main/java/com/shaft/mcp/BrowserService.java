@@ -404,7 +404,7 @@ public class BrowserService {
             String returnedDom = truncated ? safeDom.substring(0, limit) : safeDom;
             logger.info("Page DOM retrieved (characters: {}, returned: {}, truncated: {})",
                     safeDom.length(), returnedDom.length(), truncated);
-            List<String> warnings = new java.util.ArrayList<>();
+            List<String> warnings = new ArrayList<>();
             if (truncated) {
                 warnings.add("DOM was truncated; increase maxCharacters for more context.");
             }
@@ -1237,7 +1237,7 @@ public class BrowserService {
             Map<String, Object> miss = CasePreservingInteractiveExtractor.scrollToText(html, text);
             if (Boolean.TRUE.equals(miss.get("found"))) {
                 try {
-                    elementActions().scrollToElement(org.openqa.selenium.By.xpath(
+                    elementActions().scrollToElement(By.xpath(
                             "//*[contains(normalize-space(.), " + xpathLiteral(text) + ")]"));
                 } catch (RuntimeException ignored) {
                     return Map.of("found", true, "scrolled", false, "query", text == null ? "" : text);

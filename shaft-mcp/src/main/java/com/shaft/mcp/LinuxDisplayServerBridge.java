@@ -621,18 +621,26 @@ public final class LinuxDisplayServerBridge {
             if (markerAt < 0) {
                 return Optional.empty();
             }
-            int start = markerAt;
-            while (start > 0 && portalHandleChar(text.charAt(start - 1))) {
-                start--;
-            }
-            int end = markerAt + marker.length();
-            while (end < text.length() && portalHandleChar(text.charAt(end))) {
-                end++;
-            }
-            if (start < markerAt && text.charAt(start) == '/' && end > markerAt + marker.length()) {
-                return Optional.of(text.substring(start, end));
+            Optional<String> handle = handleAround(text, markerAt, marker.length());
+            if (handle.isPresent()) {
+                return handle;
             }
             from = markerAt + marker.length();
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> handleAround(String text, int markerAt, int markerLength) {
+        int start = markerAt;
+        while (start > 0 && portalHandleChar(text.charAt(start - 1))) {
+            start--;
+        }
+        int end = markerAt + markerLength;
+        while (end < text.length() && portalHandleChar(text.charAt(end))) {
+            end++;
+        }
+        if (start < markerAt && text.charAt(start) == '/' && end > markerAt + markerLength) {
+            return Optional.of(text.substring(start, end));
         }
         return Optional.empty();
     }

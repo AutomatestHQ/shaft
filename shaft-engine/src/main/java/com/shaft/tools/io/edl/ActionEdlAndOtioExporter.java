@@ -131,7 +131,7 @@ public final class ActionEdlAndOtioExporter {
     }
 
     private static String trim(double value) {
-        return String.format(java.util.Locale.ROOT, "%.3f", value);
+        return String.format(Locale.ROOT, "%.3f", value);
     }
 
     static byte[] utf8(String value) {

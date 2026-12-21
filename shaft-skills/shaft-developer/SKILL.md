@@ -1,7 +1,6 @@
 ---
 name: shaft-developer
 description: Use when any SHAFT testing task starts, to load exactly one specialist reference before the work.
-permissions: [file_read, file_write, shell, network, env]
 ---
 
 # SHAFT Developer

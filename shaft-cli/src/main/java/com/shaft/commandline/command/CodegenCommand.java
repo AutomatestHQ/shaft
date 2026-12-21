@@ -126,7 +126,7 @@ public final class CodegenCommand implements Callable<Integer> {
 
     private static com.shaft.capture.ecr.EcrTrace parseEcr(String json) {
         tools.jackson.databind.JsonNode root = com.shaft.commandline.util.Json.MAPPER.readTree(json);
-        java.util.List<com.shaft.capture.ecr.EcrTrace.EcrStep> steps = new java.util.ArrayList<>();
+        List<com.shaft.capture.ecr.EcrTrace.EcrStep> steps = new ArrayList<>();
         for (tools.jackson.databind.JsonNode step : root.path("steps")) {
             steps.add(new com.shaft.capture.ecr.EcrTrace.EcrStep(
                     step.path("action").asText(),
