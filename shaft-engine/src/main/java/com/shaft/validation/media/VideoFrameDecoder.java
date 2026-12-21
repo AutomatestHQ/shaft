@@ -135,7 +135,7 @@ public final class VideoFrameDecoder {
             directory = Files.createTempDirectory(Path.of(System.getProperty("java.io.tmpdir", "/tmp")), "shaft-frames-");
             Path pattern = directory.resolve("frame-%04d.png");
             Process process = new ProcessBuilder(
-                    "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                    mediaBinary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
                     "-i", source.toString(), "-vsync", "0", pattern.toString())
                     .redirectErrorStream(true)
                     .start();
@@ -160,7 +160,7 @@ public final class VideoFrameDecoder {
         }
         try {
             Process process = new ProcessBuilder(
-                    "ffprobe", "-v", "error", "-select_streams", "v:0",
+                    mediaBinary("ffprobe"), "-v", "error", "-select_streams", "v:0",
                     "-show_entries", "frame=pts_time", "-of", "csv=p=0", source.toString())
                     .redirectErrorStream(true)
                     .start();
@@ -183,6 +183,11 @@ public final class VideoFrameDecoder {
             }
             return new double[0];
         }
+    }
+
+    private static String mediaBinary(String name) {
+        String configured = System.getProperty("shaft.media." + name, "").trim();
+        return configured.isEmpty() ? name : configured;
     }
 
     private static String ptsToken(String line) {

@@ -12,8 +12,11 @@ import org.testng.annotations.Test;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.EnumSet;
 import java.util.List;
 
 public class LiveMediaAcceptanceUnitTest {
@@ -62,8 +65,21 @@ public class LiveMediaAcceptanceUnitTest {
         Assert.assertTrue(VideoFrameDecoder.decodeFrames(brokenGif).isEmpty());
         Path fakeMp4 = dir.resolve("fake.mp4");
         Files.writeString(fakeMp4, "video");
-        Assert.assertTrue(VideoFrameDecoder.decodeFrames(fakeMp4).isEmpty());
-        Assert.assertEquals(VideoFrameDecoder.readPtsSeconds(fakeMp4).length, 0);
+        try {
+            System.setProperty("shaft.media.ffmpeg", dir.resolve("missing-ffmpeg").toString());
+            System.setProperty("shaft.media.ffprobe", dir.resolve("missing-ffprobe").toString());
+            Assert.assertTrue(VideoFrameDecoder.decodeFrames(fakeMp4).isEmpty());
+            Assert.assertEquals(VideoFrameDecoder.readPtsSeconds(fakeMp4).length, 0);
+            Path failingFfmpeg = writeStub(dir.resolve("fail-ffmpeg"), "#!/bin/sh\nexit 1\n");
+            Path failingFfprobe = writeStub(dir.resolve("fail-ffprobe"), "#!/bin/sh\nexit 1\n");
+            System.setProperty("shaft.media.ffmpeg", failingFfmpeg.toString());
+            System.setProperty("shaft.media.ffprobe", failingFfprobe.toString());
+            Assert.assertTrue(VideoFrameDecoder.decodeFrames(fakeMp4).isEmpty());
+            Assert.assertEquals(VideoFrameDecoder.readPtsSeconds(fakeMp4).length, 0);
+        } finally {
+            System.clearProperty("shaft.media.ffmpeg");
+            System.clearProperty("shaft.media.ffprobe");
+        }
 
         Validations.assertThat().video(frames.toString()).ptsAreMonotonic(30.0).perform();
         Validations.assertThat().video(frames).hasNoStutterSpike().perform();
@@ -80,14 +96,29 @@ public class LiveMediaAcceptanceUnitTest {
         Assert.assertEquals(VideoFrameDecoder.readPtsSeconds(dir.resolve("bad")).length, 0);
 
         Path mp4 = dir.resolve("tiny.mp4");
-        Process ffmpeg = new ProcessBuilder(
-                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-                "-f", "lavfi", "-i", "color=c=red:s=16x16:r=30:d=0.2",
-                "-pix_fmt", "yuv420p", mp4.toString()).start();
-        Assert.assertEquals(ffmpeg.waitFor(), 0);
-        Assert.assertFalse(VideoFrameDecoder.decodeFrames(mp4).isEmpty());
-        Assert.assertTrue(VideoFrameDecoder.readPtsSeconds(mp4).length > 0);
-        Validations.assertThat().video(mp4).ptsAreMonotonic(30.0).perform();
+        Files.writeString(mp4, "video");
+        Path frame = dir.resolve("frame.png");
+        writeSolid(frame, 80);
+        Path ffmpeg = writeStub(dir.resolve("ffmpeg-stub"),
+                "#!/bin/sh\nout=\"\"\nfor arg in \"$@\"; do out=\"$arg\"; done\n"
+                        + "dir=$(dirname \"$out\")\ni=1\n"
+                        + "while [ \"$i\" -le 6 ]; do\n"
+                        + "  n=$(printf '%04d' \"$i\")\n"
+                        + "  cp \"" + frame.toAbsolutePath() + "\" \"$dir/frame-$n.png\"\n"
+                        + "  i=$((i+1))\n"
+                        + "done\n");
+        Path ffprobe = writeStub(dir.resolve("ffprobe-stub"),
+                "#!/bin/sh\nprintf '0.000000,\\n0.033333\\n0.066667\\n0.100000\\n0.133333\\n0.166667\\nN/A\\n'\n");
+        System.setProperty("shaft.media.ffmpeg", ffmpeg.toString());
+        System.setProperty("shaft.media.ffprobe", ffprobe.toString());
+        try {
+            Assert.assertFalse(VideoFrameDecoder.decodeFrames(mp4).isEmpty());
+            Assert.assertTrue(VideoFrameDecoder.readPtsSeconds(mp4).length > 0);
+            Validations.assertThat().video(mp4).ptsAreMonotonic(30.0).perform();
+        } finally {
+            System.clearProperty("shaft.media.ffmpeg");
+            System.clearProperty("shaft.media.ffprobe");
+        }
 
         boolean failed = false;
         try {
@@ -129,6 +160,15 @@ public class LiveMediaAcceptanceUnitTest {
             failed = true;
         }
         Assert.assertTrue(failed);
+    }
+
+    private static Path writeStub(Path path, String script) throws Exception {
+        Files.writeString(path, script, StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(path, EnumSet.of(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+                PosixFilePermission.OWNER_EXECUTE));
+        return path;
     }
 
     private static void writeSolid(Path path, int luma) throws Exception {
