@@ -3,7 +3,9 @@ package com.shaft.test.unittests;
 import com.shaft.tools.io.edl.ActionEdlAndOtioExporter;
 import com.shaft.tools.io.edl.ActionMarkerRecorder;
 import com.shaft.tools.io.edl.MediaAcceptanceSidecar;
+import com.shaft.validation.ValidationEnums;
 import com.shaft.validation.Validations;
+import com.shaft.validation.media.VideoAssertion;
 import com.shaft.validation.media.VideoFrameDecoder;
 import org.testng.Assert;
 import org.testng.annotations.Test;
@@ -115,6 +117,18 @@ public class LiveMediaAcceptanceUnitTest {
             seekFailed = true;
         }
         Assert.assertTrue(seekFailed);
+    }
+
+    @Test
+    public void videoAssertionPerformPassesAndFails() {
+        new VideoAssertion(ValidationEnums.ValidationCategory.HARD_ASSERT, true, "ok").perform();
+        boolean failed = false;
+        try {
+            new VideoAssertion(ValidationEnums.ValidationCategory.SOFT_ASSERT, false, "media failed").perform();
+        } catch (AssertionError expected) {
+            failed = true;
+        }
+        Assert.assertTrue(failed);
     }
 
     private static void writeSolid(Path path, int luma) throws Exception {

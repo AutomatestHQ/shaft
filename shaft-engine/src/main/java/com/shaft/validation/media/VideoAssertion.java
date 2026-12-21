@@ -29,6 +29,8 @@ public final class VideoAssertion {
     /**
      * Runs the assertion. Hard asserts fail the test immediately. Soft verifies
      * throw the same error so a failed media check is never silent.
+     *
+     * @throws AssertionError when the media check failed
      */
     public void perform() {
         if (passed) {
