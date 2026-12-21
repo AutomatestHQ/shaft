@@ -63,6 +63,20 @@ public class WizardHelpers {
             return new WebDriverMobileValidationsBuilder(ValidationEnums.ValidationCategory.SOFT_ASSERT,
                     instanceHelper.getDriver(), new StringBuilder("the mobile session "));
         }
+
+        /**
+         * Evaluates a four-state known-defect flip assertion.
+         *
+         * @param conditionMet whether the product assertion currently holds
+         * @param defectExpected whether a known defect is expected
+         * @param defectId stable defect identifier
+         * @return four-state result
+         */
+        public com.shaft.validation.KnownDefectResult knownDefect(
+                boolean conditionMet, boolean defectExpected, String defectId) {
+            return com.shaft.validation.Validations.verifyThat()
+                    .knownDefect(conditionMet, defectExpected, defectId);
+        }
     }
 
     public static class StandaloneAssertions {
@@ -127,6 +141,20 @@ public class WizardHelpers {
 
         public ValidationsExecutor forceFail() {
             return com.shaft.validation.Validations.verifyThat().forceFail();
+        }
+
+        /**
+         * Evaluates a four-state known-defect flip assertion.
+         *
+         * @param conditionMet whether the product assertion currently holds
+         * @param defectExpected whether a known defect is expected
+         * @param defectId stable defect identifier
+         * @return four-state result
+         */
+        public com.shaft.validation.KnownDefectResult knownDefect(
+                boolean conditionMet, boolean defectExpected, String defectId) {
+            return com.shaft.validation.Validations.verifyThat()
+                    .knownDefect(conditionMet, defectExpected, defectId);
         }
     }
 

@@ -73,6 +73,56 @@ public final class ChaosHubAguiSanitizer {
         value.put("retryAttempt", retryAttempt);
         value.put("quarantineCandidate", quarantineCandidate);
         value.put("elapsedMs", elapsedMs);
+        value.put("impactedTestCount", 1);
+        value.put("directCallersCount", 1);
+        value.put("blastRadiusDepth", 1);
+        value.put("graphProvenance", "asm");
+        return value;
+    }
+
+    /**
+     * Builds the sanitized autoheal payload with blast-radius impact fields.
+     *
+     * @param runId run id
+     * @param threadId thread id
+     * @param stepName step name
+     * @param originalLocator original locator
+     * @param healedLocator healed locator
+     * @param healingStrategy strategy
+     * @param confidenceScore confidence
+     * @param confidenceDelta delta
+     * @param retryAttempt retry
+     * @param quarantineCandidate quarantine flag
+     * @param elapsedMs elapsed
+     * @param impactedTestCount reverse-caller fan-in
+     * @param directCallersCount direct callers
+     * @param blastRadiusDepth closure depth
+     * @param graphProvenance asm or scip
+     * @return sanitized payload
+     */
+    public static Map<String, Object> autoHealValue(
+            String runId,
+            String threadId,
+            String stepName,
+            String originalLocator,
+            String healedLocator,
+            String healingStrategy,
+            double confidenceScore,
+            double confidenceDelta,
+            int retryAttempt,
+            boolean quarantineCandidate,
+            long elapsedMs,
+            int impactedTestCount,
+            int directCallersCount,
+            int blastRadiusDepth,
+            String graphProvenance) {
+        Map<String, Object> value = autoHealValue(
+                runId, threadId, stepName, originalLocator, healedLocator, healingStrategy,
+                confidenceScore, confidenceDelta, retryAttempt, quarantineCandidate, elapsedMs);
+        value.put("impactedTestCount", Math.max(1, impactedTestCount));
+        value.put("directCallersCount", Math.max(1, directCallersCount));
+        value.put("blastRadiusDepth", Math.max(1, blastRadiusDepth));
+        value.put("graphProvenance", graphProvenance == null || graphProvenance.isBlank() ? "asm" : scrub(graphProvenance));
         return value;
     }
 }

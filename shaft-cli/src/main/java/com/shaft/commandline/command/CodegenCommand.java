@@ -67,6 +67,9 @@ public final class CodegenCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        if (passthrough.stream().anyMatch(token -> "--check".equals(token) || token.startsWith("--ecr"))) {
+            return compileEcrCheck();
+        }
         List<String> args = new ArrayList<>();
         args.add("generate");
         args.addAll(passthrough);
@@ -86,6 +89,58 @@ public final class CodegenCommand implements Callable<Integer> {
             args.add(newest.toString());
         }
         return delegate.run(args.toArray(new String[0]), List.of());
+    }
+
+    private int compileEcrCheck() {
+        String ecrPath = null;
+        for (int i = 0; i < passthrough.size(); i++) {
+            String token = passthrough.get(i);
+            if (token.startsWith("--ecr=")) {
+                ecrPath = token.substring("--ecr=".length());
+            } else if ("--ecr".equals(token) && i + 1 < passthrough.size()) {
+                ecrPath = passthrough.get(i + 1);
+            }
+        }
+        if (ecrPath == null || ecrPath.isBlank()) {
+            spec.commandLine().getErr().println("shaft-cli codegen --check requires --ecr <trace.json>");
+            return 2;
+        }
+        try {
+            String json = Files.readString(Path.of(ecrPath));
+            com.shaft.capture.ecr.EcrTrace trace = parseEcr(json);
+            com.shaft.capture.ecr.EcrTraceCompiler.Compiled first =
+                    com.shaft.capture.ecr.EcrTraceCompiler.compile(trace);
+            com.shaft.capture.ecr.EcrTraceCompiler.Compiled second =
+                    com.shaft.capture.ecr.EcrTraceCompiler.compile(trace);
+            if (com.shaft.capture.ecr.EcrTraceCompiler.drifted(first.bytes(), second.bytes())) {
+                spec.commandLine().getErr().println("ECR compile drifted between consecutive runs.");
+                return 1;
+            }
+            spec.commandLine().getOut().println(first.testJava());
+            return 0;
+        } catch (Exception exception) {
+            spec.commandLine().getErr().println("ECR check failed: " + exception.getMessage());
+            return 1;
+        }
+    }
+
+    private static com.shaft.capture.ecr.EcrTrace parseEcr(String json) {
+        tools.jackson.databind.JsonNode root = com.shaft.commandline.util.Json.MAPPER.readTree(json);
+        java.util.List<com.shaft.capture.ecr.EcrTrace.EcrStep> steps = new java.util.ArrayList<>();
+        for (tools.jackson.databind.JsonNode step : root.path("steps")) {
+            steps.add(new com.shaft.capture.ecr.EcrTrace.EcrStep(
+                    step.path("action").asText(),
+                    step.path("locator").asText(),
+                    step.path("matchCount").asInt(1),
+                    step.path("value").asText("")));
+        }
+        tools.jackson.databind.JsonNode auth = root.path("auth");
+        return new com.shaft.capture.ecr.EcrTrace(
+                root.path("schema").asText(com.shaft.capture.ecr.EcrTrace.SCHEMA),
+                steps,
+                new com.shaft.capture.ecr.EcrTrace.AuthPrefix(
+                        auth.path("vaultKey").asText(""),
+                        auth.path("otpVaultKey").asText("")));
     }
 
     private static boolean isSessionToken(String token) {

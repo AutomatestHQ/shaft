@@ -8,7 +8,7 @@ Use when selecting or repairing SHAFT hard assertions, soft verifications, brows
 2. Assert the smallest stable observable state that proves the behavior, close to the action that produced it. [`ISTQB-CTFL`, `SELENIUM-PRACTICES`]
 3. Use `assertThat()` for a blocking invariant and `verifyThat()` only when continued execution intentionally collects useful independent evidence. [`SHAFT-GUIDE`]
 4. Select the typed SHAFT surface that owns the actual value: browser, element, API response, object, number, file, or image. [`SHAFT-GUIDE`]
-5. Single-statement terminal validation methods auto-execute via `finishOrDefer()`, whereas creating a builder alone provides no verdict and multi-line, stored, lambda, or AspectJ `@Step`-woven chains must terminate explicitly with `.perform()` (#8276). [`SHAFT-GUIDE`]
+5. Single-statement terminal validation methods run immediately via `finishOrDefer()`, whereas creating a builder alone provides no verdict and multi-line, stored, lambda, or AspectJ `@Step`-woven chains must terminate explicitly with `.perform()` (#8276). [`SHAFT-GUIDE`]
 6. Compare exact values only when exactness is contractual; otherwise use contains, regex, range, presence, state, or schema assertions that express the real tolerance. [`ISTQB-CTFL`]
 7. Keep expected and actual orientation clear, normalize only contractually irrelevant variation, and never weaken an assertion to make a flaky result green. [`ISTQB-CTFL`, `ALLURE-STABILITY`]
 8. Add a concise custom report message when domain intent would otherwise be unclear, naming expected behavior and relevant identity without secrets. [`SHAFT-REPORTING`]

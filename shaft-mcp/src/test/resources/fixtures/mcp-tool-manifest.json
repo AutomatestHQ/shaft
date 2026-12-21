@@ -182,6 +182,12 @@
       "deprecated": false
     },
     {
+      "name": "browser_scroll_to_text",
+      "mutation": true,
+      "sensitive": false,
+      "deprecated": false
+    },
+    {
       "name": "browser_storage_state_load",
       "mutation": true,
       "sensitive": true,
@@ -465,6 +471,12 @@
     {
       "name": "design_readiness",
       "mutation": false,
+      "sensitive": true,
+      "deprecated": false
+    },
+    {
+      "name": "desktop_act_speculative_batch",
+      "mutation": true,
       "sensitive": true,
       "deprecated": false
     },
@@ -1166,6 +1178,12 @@
         "partner plan for",
         "find reuse for"
       ]
+    },
+    {
+      "name": "shaft_code_explore",
+      "mutation": false,
+      "sensitive": false,
+      "deprecated": false
     },
     {
       "name": "shaft_describe_tool",

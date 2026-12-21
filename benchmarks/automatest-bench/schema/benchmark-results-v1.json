@@ -1,0 +1,10 @@
+{
+  "$id": "benchmark-results-v1",
+  "type": "object",
+  "required": ["schema", "status", "contenders"],
+  "properties": {
+    "schema": {"const": "automatest.bench.results/v1"},
+    "status": {"enum": ["CONCLUSIVE", "INCONCLUSIVE", "FAIL"]},
+    "contenders": {"type": "array"}
+  }
+}

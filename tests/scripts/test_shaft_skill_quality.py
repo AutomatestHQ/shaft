@@ -455,7 +455,7 @@ class ShaftSkillsOptimization7858Test(unittest.TestCase):
         catalog_hub = CATALOG.read_text(encoding="utf-8")
         shards_dir = CATALOG.parent / "tools"
         shard_texts = [p.read_text(encoding="utf-8") for p in sorted(shards_dir.glob("*.md"))]
-        self.assertEqual(4, len(shard_texts))
+        self.assertEqual(5, len(shard_texts))
         for p in sorted(shards_dir.glob("*.md")):
             self.assertLessEqual(p.stat().st_size, 16384, p.name)
         combined = catalog_hub + "\n" + "\n".join(shard_texts)

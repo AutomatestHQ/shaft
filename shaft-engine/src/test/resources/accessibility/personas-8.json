@@ -1,0 +1,13 @@
+{
+  "schema": "shaft.personas/v1",
+  "personas": [
+    {"id": "p1", "name": "keyboard-only"},
+    {"id": "p2", "name": "screen-reader"},
+    {"id": "p3", "name": "low-vision"},
+    {"id": "p4", "name": "rtl-ar-eg"},
+    {"id": "p5", "name": "motor-tremor"},
+    {"id": "p6", "name": "color-blind"},
+    {"id": "p7", "name": "slow-network"},
+    {"id": "p8", "name": "expert-author"}
+  ]
+}

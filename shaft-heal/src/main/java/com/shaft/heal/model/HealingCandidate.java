@@ -32,8 +32,8 @@ public record HealingCandidate(
     public HealingCandidate {
         candidateId = Objects.requireNonNullElse(candidateId, "");
         proposedLocator = Objects.requireNonNullElse(proposedLocator, "");
-        fingerprint = Objects.requireNonNull(fingerprint, "fingerprint");
-        score = Objects.requireNonNull(score, "score");
+        Objects.requireNonNull(fingerprint, "fingerprint");
+        Objects.requireNonNull(score, "score");
         evidence = evidence == null ? List.of() : List.copyOf(evidence);
     }
 }

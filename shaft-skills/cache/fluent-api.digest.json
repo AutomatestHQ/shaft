@@ -1,7 +1,7 @@
 {
-  "digestSha256": "f2873c92db808a370b66de0ae275e76f8a2bf2b65df5cd713bc4ccffa9fed875",
+  "digestSha256": "ba6a6cb70510b8fd573e3a2800d7cf97c088d90511b8f0bd794b85d152ec7a62",
   "schemaVersion": "2.0",
-  "sourceSha256": "6d89c1c0c1d588d843e63cd5e64b14c69cdf8bf23bc71288918dfd223e7df45b",
+  "sourceSha256": "2a002f4d491489f9d8cac3b936de6cfa74354ae7e58d17e7983268573c782d08",
   "surfaces": {
     "SHAFT.API": [
       "buildNewRequest(String, String, RequestType)",
@@ -184,7 +184,7 @@
       "image(Path)",
       "forceFail()",
       "forceFail(String)",
-      "elementCount()"
+      "knownDefect(boolean, boolean, String)"
     ]
   }
 }

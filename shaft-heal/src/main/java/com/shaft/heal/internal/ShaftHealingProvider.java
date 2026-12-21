@@ -167,13 +167,14 @@ public class ShaftHealingProvider implements HealingProvider {
                         request.shadowHostLocator());
         candidates = new VisualEvidenceService(configuration)
                 .apply(candidates, retained.visualReference());
+        int fanIn = BlastRadiusLookup.impactedTestCount(retained);
         HealingDecisionEngine.DecisionResult result = HealingDecisionEngine.decide(
-                candidates, configuration, request.visibilityRequired());
+                candidates, configuration, request.visibilityRequired(), fanIn);
         AiCandidateReranker.RerankResult reranked = rerankIfTriggered(
                 candidates, configuration, result.decision());
         if (reranked.applied()) {
             result = HealingDecisionEngine.decide(
-                    reranked.candidates(), configuration, request.visibilityRequired());
+                    reranked.candidates(), configuration, request.visibilityRequired(), fanIn);
         }
         return new AttemptResult(result, reranked);
     }

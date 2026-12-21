@@ -60,6 +60,30 @@ public final class HealerCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        String normalized = action == null ? "" : action.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("oracle-lock".equals(normalized) || "witness".equals(normalized)) {
+            return evaluateOracleLock();
+        }
         return AliasSupport.invokeAction(ACTIONS, action, "healer", factory, options, keyValues, false, spec);
+    }
+
+    private int evaluateOracleLock() {
+        boolean witnessMatched = keyValues.stream().anyMatch(value -> value.equalsIgnoreCase("witness=true")
+                || value.equalsIgnoreCase("matched=true"));
+        boolean productOk = keyValues.stream().noneMatch(value -> value.equalsIgnoreCase("d6=true")
+                || value.equalsIgnoreCase("product=false"));
+        int attempt = 0;
+        for (String value : keyValues) {
+            if (value.startsWith("k=")) {
+                attempt = Integer.parseInt(value.substring(2));
+            }
+        }
+        boolean accepted = com.shaft.heal.OracleLockWitnessVerifier.acceptHeal(
+                new com.shaft.heal.OracleLockWitnessVerifier.StateWitness(
+                        com.shaft.heal.OracleLockWitnessVerifier.Kind.DOM, witnessMatched),
+                productOk,
+                attempt);
+        spec.commandLine().getOut().println(accepted ? "HEAL_ACCEPTED" : "HEAL_REJECTED");
+        return accepted ? 0 : 1;
     }
 }

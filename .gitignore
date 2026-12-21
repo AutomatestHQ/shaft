@@ -387,6 +387,8 @@ plugins/**/__pycache__/
 # CHAOSENGINE-ORIGIN-OVERLAY:START
 .chaos-engine/
 .agents/**
+!.agents/plugins/
+!.agents/plugins/marketplace.json
 !.agents/skills/
 !.agents/skills/README.md
 .claude/

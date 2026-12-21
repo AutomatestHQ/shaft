@@ -27,3 +27,5 @@ copies schemas or treats this bibliography as a tool catalog.
 Local shift-left patch coverage can be verified before pushing with
 `python3 scripts/ci/jacoco_diff_coverage.py --base origin/main` against the
 Codecov patch target in `codecov.yml` (`scripts/ci/code_quality_preflight.py --jacoco-diff`).
+
+Clean-room notices: [third-party notices](third-party-notices.md).

@@ -114,4 +114,18 @@ public class ValidationsBuilder {
         var executor = new ValidationsExecutor(this);
         return executor.finishOrDefer();
     }
+
+    /**
+     * Evaluates a four-state known-defect flip without throwing.
+     *
+     * @param conditionMet whether the product assertion currently holds
+     * @param defectExpected whether a known defect is expected
+     * @param defectId stable defect identifier
+     * @return four-state result
+     */
+    public com.shaft.validation.KnownDefectResult knownDefect(
+            boolean conditionMet, boolean defectExpected, String defectId) {
+        return new com.shaft.validation.KnownDefectAssertions()
+                .evaluate(conditionMet, defectExpected, defectId);
+    }
 }

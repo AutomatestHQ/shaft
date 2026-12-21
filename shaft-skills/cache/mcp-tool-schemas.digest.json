@@ -1,5 +1,5 @@
 {
-  "digestSha256": "60dc2245243f9e2993c6e52bc24ade78470143b2b70eb38cad918ea52cb73ae2",
+  "digestSha256": "97226e4353641ae3df9e46a2cb2d6e038fa39f1039868f11bb35a9f60d4fafd4",
   "presets": {
     "api-db": [
       "api",
@@ -68,14 +68,14 @@
     "TraceService": "trace",
     "VisualMcpService": "visual"
   },
-  "sourceSchemaSha256": "dd2bace5097ee050e0754c93cdc836abfec6bafc82763eaa18eccf89d3e283f7",
+  "sourceSchemaSha256": "f1b883f7aa8d4b0ecd92e61e32ac271f3090896c63cf122aca08f49fa0e96926",
   "statelessCount": 22,
   "tier3DeltaProtocol": {
     "elementRefPrefix": "@e",
     "etagHeader": "x-shaft-snapshot-etag",
     "unchangedField": "unchanged"
   },
-  "toolCount": 215,
+  "toolCount": 218,
   "tools": {
     "allure_generate_report": "(allureResultPaths?,+2?)",
     "allure_inspect_evidence": "(allureResultsPath?,+3?)",
@@ -108,6 +108,7 @@
     "browser_open_intent": "(targetUrl*,maxCharacters?,+2?)",
     "browser_refresh": "()",
     "browser_route": "(method?,+5?)",
+    "browser_scroll_to_text": "(text*)",
     "browser_set_window_size": "(height?,+2?)",
     "browser_storage_state_load": "(filePath*)",
     "browser_storage_state_save": "(filePath*)",
@@ -155,6 +156,7 @@
     "design_lexicon": "(action?,+2?)",
     "design_lint": "(acceptedGapIds?,+5?)",
     "design_readiness": "(accept?,+8?)",
+    "desktop_act_speculative_batch": "(stepsJson*)",
     "desktop_click": "(sessionId?,+3?)",
     "desktop_hotkey": "(keys*,sessionId?)",
     "desktop_inspect_tree": "(sessionId?,windowTitle?)",
@@ -266,6 +268,7 @@
     "setup_verify": "(request*)",
     "sftp_transfer": "(direction*,localPath*,remotePath*,sshSessionId*)",
     "shaft_call_tool": "(name*,arguments?)",
+    "shaft_code_explore": "(query*,maxChars?,maxFiles?)",
     "shaft_coding_partner_diff": "(codeBlocks*,repositoryPath*,targetSourcePath*,insertionAnchor?)",
     "shaft_coding_partner_plan": "(repositoryPath*,artifactPaths?,+5?)",
     "shaft_describe_tool": "(name*)",

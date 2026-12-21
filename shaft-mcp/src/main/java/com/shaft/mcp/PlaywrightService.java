@@ -403,13 +403,18 @@ public class PlaywrightService {
         String safeDom = dom == null ? "" : dom;
         boolean truncated = safeDom.length() > limit;
         String returnedDom = truncated ? safeDom.substring(0, limit) : safeDom;
+        List<String> warnings = new java.util.ArrayList<>();
+        if (truncated) {
+            warnings.add("DOM was truncated; increase maxCharacters for more context.");
+        }
+        warnings.add(CasePreservingInteractiveExtractor.snapshotWarning(safeDom));
         return new McpPageDomSnapshot(
                 page.url(),
                 page.title(),
                 returnedDom,
                 safeDom.length(),
                 truncated,
-                truncated ? List.of("DOM was truncated; increase maxCharacters for more context.") : List.of());
+                warnings);
     }
 
     /**

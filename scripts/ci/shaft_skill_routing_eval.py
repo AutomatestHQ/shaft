@@ -32,8 +32,8 @@ def output_schema() -> dict:
         "type": "object",
         "properties": {
             "chosen_skill": {
-                "type": "string",
-                "description": "Canonical name of the one SHAFT specialist selected for the immediate deliverable.",
+                "type": ["string", "null"],
+                "description": "Canonical name of the one SHAFT specialist selected for the immediate deliverable, or null for non-SHAFT decoys.",
             }
         },
         "required": ["chosen_skill"],
@@ -99,14 +99,16 @@ def validate_corpus(corpus: dict, review: dict) -> list[dict]:  # noqa: MC0001  
                         f"{identifier} supplies canonical skill name(s): {', '.join(sorted(named_skills))}",
                     )
                 )
-        if expected not in skills:
+        if expected is None:
+            pass
+        elif expected not in skills:
             defects.append(_defect("expected-skill", f"{identifier} has unknown expected skill {expected}"))
         else:
             expected_counts[expected] += 1
         if not isinstance(rejected, list) or any(item not in skills for item in rejected):
             defects.append(_defect("rejected-skill", f"{identifier} has invalid rejected_skills"))
             continue
-        if len(rejected) != len(set(rejected)) or expected in rejected:
+        if len(rejected) != len(set(rejected)) or (expected is not None and expected in rejected):
             defects.append(_defect("rejected-skill", f"{identifier} has duplicate/self rejection"))
         if expected in skills:
             covered_confusions.update((expected, sibling) for sibling in rejected)
@@ -138,7 +140,11 @@ def compile_claude_evals(corpus: dict) -> dict:
     for index, case in enumerate(corpus["cases"], start=1):
         rejected = case["rejected_skills"]
         expectations = [
-            f"The structured chosen_skill is exactly {case['expected_skill']}.",
+            (
+                "The structured chosen_skill is exactly null."
+                if case.get("expected_skill") is None
+                else f"The structured chosen_skill is exactly {case['expected_skill']}."
+            ),
         ]
         if rejected:
             expectations.append(

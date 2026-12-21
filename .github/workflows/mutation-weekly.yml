@@ -26,11 +26,11 @@ jobs:
       matrix:
         include:
           - module: shaft-engine
-            timeout: 45
+            timeout: 60
           - module: shaft-mcp
             timeout: 75
           - module: shaft-cli
-            timeout: 150
+            timeout: 180
           - module: shaft-ai
             timeout: 40
           - module: shaft-doctor
@@ -59,25 +59,33 @@ jobs:
           PIT_ARGS=()
           case "$MODULE" in
             shaft-engine)
-              # 1602 test classes exhaust runner RAM under 4 concurrent minions (#8498).
-              PIT_ARGS+=("-Dpitest.threads=2" "-Dpitest.maxHeap=4g")
+              # Two 4g minions exceed the 7 GiB ubuntu-22.04 runner and the
+              # coverage minion exits UNKNOWN_ERROR after the test handoff (#8498).
+              PIT_ARGS+=("-Dpitest.threads=1" "-Dpitest.maxHeap=3g" "-Dpitest.verbose=true")
               ;;
             shaft-cli)
               # Exclude subprocess/daemon-spawning tests that leak orphan JVMs and hit TIMED_OUT under PIT (#8498).
               PIT_ARGS+=(
-                "-Dpitest.threads=2"
+                "-Dpitest.threads=1"
+                "-Dpitest.maxHeap=3g"
+                "-Dpitest.verbose=true"
                 "-DexcludedTestClasses=com.shaft.commandline.session.SessionManagerTest,com.shaft.commandline.ShaftCliLiveE2ETest,com.shaft.commandline.mcp.ShaftCliEndToEndStdioIT"
               )
               ;;
           esac
-          mvn --batch-mode --no-transfer-progress -Ppitest -pl "$MODULE" org.pitest:pitest-maven:mutationCoverage -Dverbose=true "${PIT_ARGS[@]}"
+          mvn --batch-mode --no-transfer-progress -Ppitest -pl "$MODULE" org.pitest:pitest-maven:mutationCoverage "${PIT_ARGS[@]}"
       - name: Reap orphan PIT JVMs
         if: always()
         run: |
           pids=$(pgrep -f 'org.pitest|pitest-maven' || true)
           if [ -n "$pids" ]; then
             echo "Cleaning leftover PIT processes: $pids"
-            kill $pids || true
+            for pid in $pids; do
+              pkill -TERM -P "$pid" || true
+              kill "$pid" || true
+            done
+            sleep 2
+            pkill -KILL -f 'org.pitest|pitest-maven' || true
           fi
       - name: Summary
         if: always()

@@ -43,7 +43,7 @@
     },
     {
       "name": "doctor",
-      "description": "Failure triage/repair/env preflight: analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | propose-fix | publish-draft-pr. For local infrastructure readiness use `shaft setup doctor`."
+      "description": "Failure triage/repair/env preflight: analyze | analyze-allure | analyze-trace | suggest | local-ai-status | cause-label | env | desktop-bench | propose-fix | publish-draft-pr. For local infrastructure readiness use `shaft setup doctor`."
     },
     {
       "name": "element",
@@ -108,6 +108,10 @@
     {
       "name": "test",
       "description": "Test runner shortcuts: run | rerun-failed | matrix (Maven + Gradle with --headed, --profile, and merged Allure shards)."
+    },
+    {
+      "name": "test-impact",
+      "description": "Select impacted JUnit tests from compiled ASM graphs: --since <git-ref> [--max-hops 5] [--format junit-select|maven-Dtest|json]."
     },
     {
       "name": "tools",

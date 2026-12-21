@@ -3,6 +3,7 @@ package com.shaft.tools.io.internal.agui;
 import com.shaft.properties.internal.Properties;
 import com.shaft.properties.internal.ThreadLocalPropertiesManager;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -24,6 +25,8 @@ public final class ChaosHubAguiEmitter {
     static final String STREAM_PATH_TEMPLATE = "/api/v1/agui/runs/%s/stream";
     private static final AtomicReference<ExecutorService> EXECUTOR = new AtomicReference<>();
     private static final AtomicReference<HttpClient> CLIENT = new AtomicReference<>();
+    private static final Object EXECUTOR_LOCK = new Object();
+    private static final Object CLIENT_LOCK = new Object();
     private static final AtomicInteger ALLOCATIONS = new AtomicInteger();
     private static final ThreadLocal<String> RUN_ID = ThreadLocal.withInitial(() -> UUID.randomUUID().toString());
 
@@ -132,7 +135,7 @@ public final class ChaosHubAguiEmitter {
         if (existing != null) {
             return existing;
         }
-        synchronized (EXECUTOR) {
+        synchronized (EXECUTOR_LOCK) {
             ExecutorService created = EXECUTOR.get();
             if (created == null) {
                 created = Executors.newSingleThreadExecutor(r -> {
@@ -152,7 +155,7 @@ public final class ChaosHubAguiEmitter {
         if (existing != null) {
             return existing;
         }
-        synchronized (CLIENT) {
+        synchronized (CLIENT_LOCK) {
             HttpClient created = CLIENT.get();
             if (created == null) {
                 created = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
@@ -171,8 +174,13 @@ public final class ChaosHubAguiEmitter {
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
             client().send(request, HttpResponse.BodyHandlers.discarding());
-        } catch (Exception ignored) {
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException sinkFailure) {
             // Fail-open: sink errors must never fail the user's suite.
+            if (sinkFailure.getMessage() == null) {
+                return;
+            }
         }
     }
 

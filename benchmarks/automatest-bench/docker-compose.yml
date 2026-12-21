@@ -1,0 +1,7 @@
+services:
+  bench:
+    image: eclipse-temurin:25-jdk
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+    command: ["python3", "-m", "unittest", "discover", "-s", "benchmarks/automatest-bench/tests"]

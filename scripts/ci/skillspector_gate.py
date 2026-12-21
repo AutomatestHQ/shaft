@@ -36,10 +36,8 @@ if str(REPO_ROOT) not in sys.path:
 PIN_PATH = Path("scripts/ci/skillspector/PIN.json")
 BASELINE_PATH = Path("scripts/ci/skillspector/.skillspector-baseline.yaml")
 FIRST_PARTY_GLOBS = (
-    "chaos-engine/skills/*/SKILL.md",
-    "chaos-engine/addons/*/SKILL.md",
-    "chaos-engine/plugin-adapters/*/SKILL.md",
-    "shaft-skills/shaft-developer/SKILL.md",
+    "shaft-skills/*/SKILL.md",
+    "agent-plugins/shaft-skills/**/SKILL.md",
 )
 BLOCK_SEVERITIES = frozenset({"HIGH", "CRITICAL"})
 MAX_SCORE = 50
@@ -59,37 +57,40 @@ def skill_dirs_from_paths(paths: list[str]) -> list[Path]:
     seen: set[Path] = set()
     for raw in paths:
         normalized = raw.replace("\\", "/").removeprefix("./")
-        if normalized.startswith("shaft-skills/shaft-developer/"):
-            skill_dir = Path("shaft-skills/shaft-developer")
+        if normalized.startswith("shaft-skills/ce-pack"):
+            continue
+        if normalized.startswith("chaos-engine/"):
+            parts = Path(normalized).parts
+            if len(parts) >= 3 and parts[1] in {"skills", "addons", "plugin-adapters"}:
+                skill_dir = Path(*parts[:3])
+                if skill_dir not in seen:
+                    seen.add(skill_dir)
+                    found.append(skill_dir)
+            continue
+        if normalized.startswith("shaft-skills/") or normalized.startswith("agent-plugins/shaft-skills/"):
+            parts = Path(normalized).parts
+            if normalized.startswith("shaft-skills/") and len(parts) >= 2:
+                skill_dir = Path(*parts[:2])
+            else:
+                skill_dir = Path("shaft-skills/shaft-developer")
             if skill_dir not in seen:
                 seen.add(skill_dir)
                 found.append(skill_dir)
             continue
-        if not normalized.startswith("chaos-engine/"):
-            continue
-        parts = Path(normalized).parts
-        # chaos-engine/skills/<name>/...
-        # chaos-engine/addons/<name>/...
-        # chaos-engine/plugin-adapters/<name>/...
-        if len(parts) < 3:
-            continue
-        if parts[1] not in {"skills", "addons", "plugin-adapters"}:
-            continue
-        skill_dir = Path(*parts[:3])
-        if skill_dir in seen:
-            continue
-        # Existence is checked later against the repo root; keep path-shaped hits.
-        seen.add(skill_dir)
-        found.append(skill_dir)
     return found
 
 
 def all_first_party_skill_dirs(root: Path) -> list[Path]:
     """Return every first-party skill directory under chaos-engine."""
     dirs: list[Path] = []
+    seen: set[Path] = set()
     for pattern in FIRST_PARTY_GLOBS:
         for skill_md in sorted(root.glob(pattern)):
-            dirs.append(skill_md.parent.relative_to(root))
+            skill_dir = skill_md.parent.relative_to(root)
+            if skill_dir in seen:
+                continue
+            seen.add(skill_dir)
+            dirs.append(skill_dir)
     return dirs
 
 
@@ -126,9 +127,21 @@ def run_scan(
         str(baseline),
         "--format",
         "json",
+        "--fail-on-incomplete",
         "-o",
         str(out_json),
     ]
+    # SkillSpector v2.14 rejects --max-skills unless the scan is --recursive.
+    # A directory with SKILL.md is a single-skill scan; the 32-skill default
+    # cannot truncate it. Collection roots still get the raised cap.
+    if not (skill_dir / "SKILL.md").is_file():
+        cmd[2:2] = []  # keep scan argv order stable below
+        cmd.extend(["--recursive", "--max-skills", "100"])
+    osv = os.environ.get("SKILLSPECTOR_OSV_DB_PATH", "").strip()
+    if osv:
+        env_osv = osv
+    else:
+        env_osv = ""
     # Scrub provider/secret env for the child.
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -138,6 +151,8 @@ def run_scan(
         # SkillSpector may import skill scripts mid-scan; bytecode dirs trip SC8/SC9.
         "PYTHONDONTWRITEBYTECODE": "1",
     }
+    if env_osv:
+        env["SKILLSPECTOR_OSV_DB_PATH"] = env_osv
     proc = subprocess.run(  # nosec B603 - fixed binary + argv, no shell
         cmd,
         check=False,
@@ -186,6 +201,17 @@ def evaluate_report(report: dict[str, Any], *, max_score: int = MAX_SCORE) -> li
     ]
     # SkillSpector recreates bytecode while scanning Python helpers; those SC8/SC9
     # hits inflate score. Ignore score when the only blockers are __pycache__.
+    completeness = report.get("completeness")
+    analysis = report.get("analysis_completeness") or {}
+    if isinstance(analysis, dict) and analysis.get("is_complete") is False:
+        failures.append(f"{name}: incomplete scan ({analysis.get('status') or 'partial'})")
+    elif completeness not in (None, "complete", "COMPLETE", True, 1, 1.0):
+        failures.append(f"{name}: incomplete scan ({completeness})")
+    recommendation = str(
+        report.get("recommendation") or assessment.get("recommendation") or ""
+    ).upper()
+    if recommendation in {"CAUTION", "BLOCK", "FAIL", "DO_NOT_INSTALL"}:
+        failures.append(f"{name}: recommendation {recommendation}")
     if score > max_score and (blocking or not pycache_blocking):
         failures.append(f"{name}: risk score {score} > {max_score}")
     for issue in blocking:

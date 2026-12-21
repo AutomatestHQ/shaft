@@ -77,6 +77,25 @@ class EvaluateReportTest(TestCase):
         }
         self.assertEqual(evaluate_report(report), [])
 
+    def test_caution_recommendation_fails(self) -> None:
+        report = {
+            "skill": {"name": "demo"},
+            "risk_assessment": {"score": 23, "severity": "MEDIUM", "recommendation": "CAUTION"},
+            "issues": [],
+        }
+        failures = evaluate_report(report)
+        self.assertTrue(any("CAUTION" in item for item in failures))
+
+    def test_incomplete_analysis_fails(self) -> None:
+        report = {
+            "skill": {"name": "demo"},
+            "risk_assessment": {"score": 0, "severity": "LOW"},
+            "issues": [],
+            "analysis_completeness": {"is_complete": False, "status": "partial"},
+        }
+        failures = evaluate_report(report)
+        self.assertTrue(any("incomplete scan" in item for item in failures))
+
 
 class GateFailuresTest(TestCase):
     def test_missing_scanner_warns_unless_required(self) -> None:

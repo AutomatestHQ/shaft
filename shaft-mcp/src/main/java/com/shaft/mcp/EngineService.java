@@ -281,9 +281,10 @@ public class EngineService {
         if (live == null) {
             return null;
         }
-        int timeoutMs = live.attachConsentTimeoutMs() == null
+        Integer attachConsentTimeoutMs = live.attachConsentTimeoutMs();
+        int timeoutMs = attachConsentTimeoutMs == null
                 ? BrowserLiveAttachFacade.DEFAULT_ATTACH_CONSENT_TIMEOUT_MS
-                : BrowserLiveAttachFacade.validateAttachConsentTimeoutMs(live.attachConsentTimeoutMs());
+                : BrowserLiveAttachFacade.validateAttachConsentTimeoutMs(attachConsentTimeoutMs);
         String rawMode = live.attachMode();
         if (rawMode == null || rawMode.isBlank()) {
             return null;
