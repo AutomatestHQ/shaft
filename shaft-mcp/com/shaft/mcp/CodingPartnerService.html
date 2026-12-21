@@ -57,6 +57,7 @@
 <li><a href="#plan(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.util.List,int)" tabindex="0">plan(String, String, String, String, String, List, int)</a></li>
 <li><a href="#diff(java.lang.String,java.lang.String,java.util.List,java.lang.String)" tabindex="0">diff(String, String, List, String)</a></li>
 <li><a href="#plan(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.util.List,java.lang.Integer)" tabindex="0">plan(String, String, String, String, String, List, Integer)</a></li>
+<li><a href="#shaftCodeExplore(java.lang.String,java.lang.Integer,java.lang.Integer)" tabindex="0">shaftCodeExplore(String, Integer, Integer)</a></li>
 </ol>
 </li>
 </ol>
@@ -135,6 +136,13 @@
  int&nbsp;maxResults)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Plans code changes in the repository for the user's intent.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#shaftCodeExplore(java.lang.String,java.lang.Integer,java.lang.Integer)" class="member-name-link">shaftCodeExplore</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;query,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&nbsp;maxFiles,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&nbsp;maxChars)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Read-only PageObject / Fluent-API subgraph for authoring.</div>
 </div>
 </div>
 </div>
@@ -246,6 +254,29 @@ explicit user approval.</p></div>
 <dd><code>maxResults</code> - maximum reuse candidates to return</dd>
 <dt>Returns:</dt>
 <dd>preview-only coding partner plan</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="shaftCodeExplore(java.lang.String,java.lang.Integer,java.lang.Integer)">
+<h3>shaftCodeExplore</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Tool(name="shaft_code_explore",
+      description="returns a read-only PageObject and Fluent-API subgraph for an authoring intent within a 16000 character budget")
+</span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">shaftCodeExplore</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;query,
+ @ToolParam(required=false)
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&nbsp;maxFiles,
+ @ToolParam(required=false)
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&nbsp;maxChars)</span></div>
+<div class="block">Read-only PageObject / Fluent-API subgraph for authoring.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>query</code> - intent, screen, or URL fragment</dd>
+<dd><code>maxFiles</code> - maximum files</dd>
+<dd><code>maxChars</code> - character budget</dd>
+<dt>Returns:</dt>
+<dd>sliced packet</dd>
 </dl>
 </div>
 </section>

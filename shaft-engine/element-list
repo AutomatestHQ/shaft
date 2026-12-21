@@ -43,6 +43,7 @@ com.shaft.tools.internal.security
 com.shaft.tools.internal.support
 com.shaft.tools.internal.tms
 com.shaft.tools.io
+com.shaft.tools.io.edl
 com.shaft.tools.io.internal
 com.shaft.tools.io.internal.agui
 com.shaft.tools.io.pdf
@@ -50,3 +51,4 @@ com.shaft.tools.io.trace
 com.shaft.validation
 com.shaft.validation.accessibility
 com.shaft.validation.internal
+com.shaft.validation.media

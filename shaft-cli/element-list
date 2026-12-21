@@ -3,4 +3,5 @@ com.shaft.commandline.command
 com.shaft.commandline.mcp
 com.shaft.commandline.runtime
 com.shaft.commandline.session
+com.shaft.commandline.tia
 com.shaft.commandline.util

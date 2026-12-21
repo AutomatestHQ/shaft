@@ -51,6 +51,7 @@
 <li><a href="#hash(java.lang.String)" tabindex="0">hash(String)</a></li>
 <li><a href="#scrub(java.lang.String)" tabindex="0">scrub(String)</a></li>
 <li><a href="#autoHealValue(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,double,double,int,boolean,long)" tabindex="0">autoHealValue(String, String, String, String, String, String, double, double, int, boolean, long)</a></li>
+<li><a href="#autoHealValue(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,double,double,int,boolean,long,int,int,int,java.lang.String)" tabindex="0">autoHealValue(String, String, String, String, String, String, double, double, int, boolean, long, int, int, int, String)</a></li>
 </ol>
 </li>
 </ol>
@@ -100,14 +101,33 @@ before JSON serialization.</div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Builds the sanitized <code>chaoshub:shaft_autoheal</code> value object.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#hash(java.lang.String)" class="member-name-link">hash</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#autoHealValue(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,double,double,int,boolean,long,int,int,int,java.lang.String)" class="member-name-link">autoHealValue</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;runId,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;threadId,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;stepName,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;originalLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healedLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healingStrategy,
+ double&nbsp;confidenceScore,
+ double&nbsp;confidenceDelta,
+ int&nbsp;retryAttempt,
+ boolean&nbsp;quarantineCandidate,
+ long&nbsp;elapsedMs,
+ int&nbsp;impactedTestCount,
+ int&nbsp;directCallersCount,
+ int&nbsp;blastRadiusDepth,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;graphProvenance)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Returns a SHA-256 hex digest, or empty when <code>value</code> is blank.</div>
+<div class="block">Builds the sanitized autoheal payload with blast-radius impact fields.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#scrub(java.lang.String)" class="member-name-link">scrub</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#hash(java.lang.String)" class="member-name-link">hash</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns a SHA-256 hex digest, or empty when <code>value</code> is blank.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#scrub(java.lang.String)" class="member-name-link">scrub</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Removes forbidden INV-03 fragments from free-form text.</div>
 </div>
 </div>
@@ -161,6 +181,49 @@ before JSON serialization.</div>
  boolean&nbsp;quarantineCandidate,
  long&nbsp;elapsedMs)</span></div>
 <div class="block">Builds the sanitized <code>chaoshub:shaft_autoheal</code> value object.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="autoHealValue(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,double,double,int,boolean,long,int,int,int,java.lang.String)">
+<h3>autoHealValue</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">autoHealValue</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;runId,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;threadId,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;stepName,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;originalLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healedLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healingStrategy,
+ double&nbsp;confidenceScore,
+ double&nbsp;confidenceDelta,
+ int&nbsp;retryAttempt,
+ boolean&nbsp;quarantineCandidate,
+ long&nbsp;elapsedMs,
+ int&nbsp;impactedTestCount,
+ int&nbsp;directCallersCount,
+ int&nbsp;blastRadiusDepth,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;graphProvenance)</span></div>
+<div class="block">Builds the sanitized autoheal payload with blast-radius impact fields.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>runId</code> - run id</dd>
+<dd><code>threadId</code> - thread id</dd>
+<dd><code>stepName</code> - step name</dd>
+<dd><code>originalLocator</code> - original locator</dd>
+<dd><code>healedLocator</code> - healed locator</dd>
+<dd><code>healingStrategy</code> - strategy</dd>
+<dd><code>confidenceScore</code> - confidence</dd>
+<dd><code>confidenceDelta</code> - delta</dd>
+<dd><code>retryAttempt</code> - retry</dd>
+<dd><code>quarantineCandidate</code> - quarantine flag</dd>
+<dd><code>elapsedMs</code> - elapsed</dd>
+<dd><code>impactedTestCount</code> - reverse-caller fan-in</dd>
+<dd><code>directCallersCount</code> - direct callers</dd>
+<dd><code>blastRadiusDepth</code> - closure depth</dd>
+<dd><code>graphProvenance</code> - asm or scip</dd>
+<dt>Returns:</dt>
+<dd>sanitized payload</dd>
+</dl>
 </div>
 </section>
 </li>

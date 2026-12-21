@@ -59,6 +59,7 @@
 <li><a href="#element(org.openqa.selenium.By)" tabindex="0">element(By)</a></li>
 <li><a href="#object(java.lang.Object)" tabindex="0">object(Object)</a></li>
 <li><a href="#mobileValues()" tabindex="0">mobileValues()</a></li>
+<li><a href="#knownDefect(boolean,boolean,java.lang.String)" tabindex="0">knownDefect(boolean, boolean, String)</a></li>
 </ol>
 </li>
 </ol>
@@ -123,14 +124,21 @@ implements <a href="../../gui/driver/DriverVerifications.html" title="interface 
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Starts a soft verification on the located element.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../../validation/internal/WebDriverMobileValidationsBuilder.html" title="class in com.shaft.validation.internal">WebDriverMobileValidationsBuilder</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#mobileValues()" class="member-name-link">mobileValues</a>()</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../../validation/KnownDefectResult.html" title="enum class in com.shaft.validation">KnownDefectResult</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#knownDefect(boolean,boolean,java.lang.String)" class="member-name-link">knownDefect</a><wbr>(boolean&nbsp;conditionMet,
+ boolean&nbsp;defectExpected,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;defectId)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Evaluates a four-state known-defect flip assertion.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../../validation/internal/WebDriverMobileValidationsBuilder.html" title="class in com.shaft.validation.internal">WebDriverMobileValidationsBuilder</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#mobileValues()" class="member-name-link">mobileValues</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Starts soft verifications against focused values from the current mobile session.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../../validation/internal/NativeValidationsBuilder.html" title="class in com.shaft.validation.internal">NativeValidationsBuilder</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#object(java.lang.Object)" class="member-name-link">object</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&nbsp;accessible)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../../validation/internal/NativeValidationsBuilder.html" title="class in com.shaft.validation.internal">NativeValidationsBuilder</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#object(java.lang.Object)" class="member-name-link">object</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&nbsp;accessible)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Starts a soft verification on any object value.</div>
 </div>
 </div>
@@ -223,6 +231,25 @@ implements <a href="../../gui/driver/DriverVerifications.html" title="interface 
 <dd><code><a href="../../gui/driver/DriverVerifications.html#mobileValues()">mobileValues</a></code>&nbsp;in interface&nbsp;<code><a href="../../gui/driver/DriverVerifications.html" title="interface in com.shaft.gui.driver">DriverVerifications</a></code></dd>
 <dt>Returns:</dt>
 <dd>mobile-session verification starters</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="knownDefect(boolean,boolean,java.lang.String)">
+<h3>knownDefect</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../../validation/KnownDefectResult.html" title="enum class in com.shaft.validation">KnownDefectResult</a></span>&nbsp;<span class="element-name">knownDefect</span><wbr><span class="parameters">(boolean&nbsp;conditionMet,
+ boolean&nbsp;defectExpected,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;defectId)</span></div>
+<div class="block">Evaluates a four-state known-defect flip assertion.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>conditionMet</code> - whether the product assertion currently holds</dd>
+<dd><code>defectExpected</code> - whether a known defect is expected</dd>
+<dd><code>defectId</code> - stable defect identifier</dd>
+<dt>Returns:</dt>
+<dd>four-state result</dd>
 </dl>
 </div>
 </section>
