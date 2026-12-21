@@ -4,6 +4,7 @@ import com.shaft.driver.internal.DriverFactory.DriverFactoryHelper;
 import com.shaft.driver.internal.DriverFactory.SynchronizationManager;
 import com.shaft.driver.internal.FluentWebDriverAction;
 import com.shaft.tools.io.ReportManager;
+import org.openqa.selenium.Alert;
 import org.openqa.selenium.NoAlertPresentException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.support.ui.ExpectedConditions;
@@ -26,7 +27,7 @@ import org.openqa.selenium.support.ui.ExpectedConditions;
  */
 @SuppressWarnings({"unused", "UnusedReturnValue"})
 public class AlertActions extends FluentWebDriverAction implements com.shaft.gui.driver.AlertActionsContract {
-    private static final ThreadLocal<Boolean> PROMPT_ALREADY_TYPED = new ThreadLocal<>();
+    private static final ThreadLocal<Alert> PROMPT_TYPED_ALERT = new ThreadLocal<>();
 
     /**
      * Creates a new {@code AlertActions} instance using the currently active SHAFT-managed driver.
@@ -214,8 +215,9 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
                     .map(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction::promptText)
                     .orElse("");
             String effective = queuedPrompt.isEmpty() ? text : queuedPrompt;
-            driverFactoryHelper.getDriver().switchTo().alert().sendKeys(effective);
-            PROMPT_ALREADY_TYPED.set(Boolean.TRUE);
+            Alert alert = driverFactoryHelper.getDriver().switchTo().alert();
+            alert.sendKeys(effective);
+            PROMPT_TYPED_ALERT.set(alert);
             ReportManager.logDiscrete("Text typed into Alert is \"" + effective + "\".");
             elementActionsHelper.passAction(driverFactoryHelper.getDriver(), null, Thread.currentThread().getStackTrace()[1].getMethodName(), null, null, null);
         } catch (Exception rootCauseException) {
@@ -225,10 +227,10 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
     }
 
     private void applyQueuedDialog(boolean explicitAccept) {
-        boolean alreadyTyped = Boolean.TRUE.equals(PROMPT_ALREADY_TYPED.get());
-        PROMPT_ALREADY_TYPED.remove();
-        var queued = com.shaft.gui.browser.internal.FifoDialogQueue.session().dequeue();
         var alert = driverFactoryHelper.getDriver().switchTo().alert();
+        boolean alreadyTyped = PROMPT_TYPED_ALERT.get() == alert;
+        PROMPT_TYPED_ALERT.remove();
+        var queued = com.shaft.gui.browser.internal.FifoDialogQueue.session().dequeue();
         boolean accept = queued.map(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction::accept).orElse(explicitAccept);
         if (accept) {
             String prompt = queued.map(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction::promptText).orElse("");
