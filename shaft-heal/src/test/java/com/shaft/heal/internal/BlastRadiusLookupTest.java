@@ -83,6 +83,20 @@ public class BlastRadiusLookupTest {
         System.setProperty("user.dir", root.toString());
         try {
             Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 0);
+            Path healOnly = Files.createTempDirectory("shaft-blast-heal-only");
+            Files.createDirectories(healOnly.resolve("shaft-heal"));
+            Path healTests = healOnly.resolve("src").resolve("test").resolve("java");
+            Files.createDirectories(healTests);
+            Files.writeString(healTests.resolve("PayTest.java"), "class PayTest { String locator = \"checkout-pay\"; }");
+            System.setProperty("user.dir", healOnly.toString());
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 1);
+            Path engineOnly = Files.createTempDirectory("shaft-blast-engine-only");
+            Files.createDirectories(engineOnly.resolve("shaft-engine"));
+            Path engineTests = engineOnly.resolve("src").resolve("test").resolve("java");
+            Files.createDirectories(engineTests);
+            Files.writeString(engineTests.resolve("PayTest.java"), "class PayTest { String locator = \"checkout-pay\"; }");
+            System.setProperty("user.dir", engineOnly.toString());
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 1);
         } finally {
             if (previousDir == null) {
                 System.clearProperty("user.dir");

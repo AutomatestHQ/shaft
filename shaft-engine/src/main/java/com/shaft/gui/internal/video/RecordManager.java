@@ -170,7 +170,7 @@ public class RecordManager {
         }
     }
 
-    private static Path sidecarRecording(Path written) {
+    static Path sidecarRecording(Path written) {
         if (!Files.isDirectory(written)) {
             return written;
         }

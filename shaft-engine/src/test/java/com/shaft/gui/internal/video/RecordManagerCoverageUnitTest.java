@@ -8,7 +8,11 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import java.io.File;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.mockito.Mockito.mock;
 
@@ -53,5 +57,46 @@ public class RecordManagerCoverageUnitTest {
         InputStream videoRecordingInputStream = RecordManager.getVideoRecording();
         Assert.assertNull(videoRecordingInputStream,
                 "Desktop recorder fallback should not start when a WebDriver instance is already provided.");
+    }
+
+    @Test(description = "sidecarRecording keeps a regular file and picks the first file inside a directory")
+    public void sidecarRecordingResolvesFilesAndDirectories() throws Exception {
+        Path file = Files.createTempFile("shaft-sidecar", ".mp4");
+        Files.writeString(file, "clip", StandardCharsets.UTF_8);
+        Assert.assertEquals(RecordManager.sidecarRecording(file), file);
+
+        Path empty = Files.createTempDirectory("shaft-sidecar-empty");
+        Assert.assertEquals(RecordManager.sidecarRecording(empty), empty);
+
+        Path nested = Files.createTempDirectory("shaft-sidecar-nested");
+        Files.createDirectories(nested.resolve("folder"));
+        Assert.assertEquals(RecordManager.sidecarRecording(nested), nested);
+
+        Path withFile = Files.createTempDirectory("shaft-sidecar-file");
+        Path clip = withFile.resolve("clip.mp4");
+        Files.writeString(clip, "clip", StandardCharsets.UTF_8);
+        Assert.assertEquals(RecordManager.sidecarRecording(withFile), clip);
+
+        Files.deleteIfExists(clip);
+        Files.deleteIfExists(withFile);
+        Files.deleteIfExists(nested.resolve("folder"));
+        Files.deleteIfExists(nested);
+        Files.deleteIfExists(empty);
+        Files.deleteIfExists(file);
+    }
+
+    @Test(description = "sidecarRecording returns the directory when listing it fails")
+    public void sidecarRecordingReturnsDirectoryWhenListingFails() throws Exception {
+        Path locked = Files.createTempDirectory("shaft-sidecar-locked");
+        File directory = locked.toFile();
+        Assert.assertTrue(directory.setReadable(false, false));
+        Assert.assertTrue(directory.setExecutable(false, false));
+        try {
+            Assert.assertEquals(RecordManager.sidecarRecording(locked), locked);
+        } finally {
+            directory.setReadable(true, false);
+            directory.setExecutable(true, false);
+            Files.deleteIfExists(locked);
+        }
     }
 }

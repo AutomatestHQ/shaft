@@ -1,14 +1,27 @@
 package com.shaft.capture.desktop;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedConstruction;
+import org.mockito.MockedStatic;
 
+import java.awt.Dimension;
+import java.awt.GraphicsConfiguration;
+import java.awt.GraphicsDevice;
+import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
+import java.awt.Robot;
+import java.awt.Toolkit;
 import java.awt.image.BufferedImage;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 class DesktopFrameCapturerTest {
     @Test
@@ -34,6 +47,14 @@ class DesktopFrameCapturerTest {
             assertTrue(RobotFrameSource.virtualDesktopBounds().getWidth() > 0);
             assertTrue(new RobotFrameSource().capture().getWidth() > 0);
         }
+        Rectangle united = RobotFrameSource.unionBounds(
+                new Rectangle[] {new Rectangle(0, 0, 10, 10), null, new Rectangle(10, 0, 5, 8)},
+                new Rectangle(0, 0, 1, 1));
+        assertEquals(15, united.width);
+        assertEquals(10, united.height);
+        assertEquals(3, RobotFrameSource.unionBounds(new Rectangle[0], new Rectangle(1, 2, 3, 4)).width);
+        assertEquals(0, RobotFrameSource.unionBounds(null, null).width);
+        assertTrue(RobotFrameSource.virtualDesktopBounds().getWidth() >= 0);
         assertEquals(Xxh3FrameHash.hash64(new byte[] {1, 2, 3}), Xxh3FrameHash.hash64(new byte[] {1, 2, 3}));
         assertEquals(Xxh3FrameHash.hash64(null), Xxh3FrameHash.hash64(new byte[0]));
         assertTrue(Xxh3FrameHash.hash64(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9}) != 0L);
@@ -56,5 +77,33 @@ class DesktopFrameCapturerTest {
             }
         }
         return image;
+    }
+
+    @Test
+    void liveDisplayBoundsAndCaptureUseMockedScreens() {
+        GraphicsEnvironment environment = mock(GraphicsEnvironment.class);
+        GraphicsDevice device = mock(GraphicsDevice.class);
+        GraphicsConfiguration configuration = mock(GraphicsConfiguration.class);
+        Toolkit toolkit = mock(Toolkit.class);
+        BufferedImage frame = solid(20, 10, 0xFF010203);
+        when(environment.getScreenDevices()).thenReturn(new GraphicsDevice[] {device});
+        when(device.getDefaultConfiguration()).thenReturn(configuration);
+        when(configuration.getBounds()).thenReturn(new Rectangle(0, 0, 20, 10));
+        when(toolkit.getScreenSize()).thenReturn(new Dimension(20, 10));
+
+        try (MockedStatic<GraphicsEnvironment> graphics = mockStatic(GraphicsEnvironment.class);
+             MockedStatic<Toolkit> toolkits = mockStatic(Toolkit.class);
+             MockedConstruction<Robot> robots = mockConstruction(Robot.class, (robot, context) ->
+                     when(robot.createScreenCapture(any(Rectangle.class))).thenReturn(frame))) {
+            graphics.when(GraphicsEnvironment::isHeadless).thenReturn(false);
+            graphics.when(GraphicsEnvironment::getLocalGraphicsEnvironment).thenReturn(environment);
+            toolkits.when(Toolkit::getDefaultToolkit).thenReturn(toolkit);
+
+            Rectangle bounds = RobotFrameSource.virtualDesktopBounds();
+            assertEquals(20, bounds.width);
+            assertEquals(10, bounds.height);
+            assertEquals(20, new RobotFrameSource().capture().getWidth());
+            assertEquals(1, robots.constructed().size());
+        }
     }
 }

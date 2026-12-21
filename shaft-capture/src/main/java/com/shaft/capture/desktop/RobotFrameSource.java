@@ -30,12 +30,31 @@ public final class RobotFrameSource implements DesktopFrameCapturer.FrameSource 
     }
 
     static Rectangle virtualDesktopBounds() {
+        Rectangle[] screens = new Rectangle[0];
+        if (!GraphicsEnvironment.isHeadless()) {
+            var devices = GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
+            screens = new Rectangle[devices.length];
+            for (int i = 0; i < devices.length; i++) {
+                screens[i] = devices[i].getDefaultConfiguration().getBounds();
+            }
+        }
+        Rectangle fallback = GraphicsEnvironment.isHeadless()
+                ? new Rectangle()
+                : new Rectangle(Toolkit.getDefaultToolkit().getScreenSize());
+        return unionBounds(screens, fallback);
+    }
+
+    static Rectangle unionBounds(Rectangle[] screens, Rectangle fallback) {
         Rectangle bounds = new Rectangle();
-        for (var device : GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()) {
-            bounds = bounds.union(device.getDefaultConfiguration().getBounds());
+        if (screens != null) {
+            for (Rectangle screen : screens) {
+                if (screen != null) {
+                    bounds = bounds.union(screen);
+                }
+            }
         }
         if (bounds.isEmpty()) {
-            return new Rectangle(Toolkit.getDefaultToolkit().getScreenSize());
+            return fallback == null ? new Rectangle() : new Rectangle(fallback);
         }
         return bounds;
     }
