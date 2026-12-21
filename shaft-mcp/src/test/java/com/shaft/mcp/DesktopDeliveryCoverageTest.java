@@ -47,6 +47,11 @@ class DesktopDeliveryCoverageTest {
         BufferedImage frame = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
         assertFalse(DesktopFrameCaptureHelper.capture(frame, new Rectangle(0, 0, 4, 4), Set.of(7L)).unchanged()
                 && DesktopFrameCaptureHelper.capture(frame, new Rectangle(0, 0, 4, 4), Set.of(7L)).unchanged());
+        if (java.awt.GraphicsEnvironment.isHeadless()) {
+            assertThrows(IllegalStateException.class, () -> DesktopFrameCaptureHelper.captureLive(null, Set.of()));
+        } else {
+            assertTrue(DesktopFrameCaptureHelper.captureLive(new Rectangle(0, 0, 2, 2), Set.of(1L)).image().getWidth() > 0);
+        }
 
         assertTrue(LinuxDisplayServerBridge.portalHandle(null, "session").isEmpty());
         assertTrue(LinuxDisplayServerBridge.portalHandle("no marker", "session").isEmpty());
@@ -69,6 +74,26 @@ class DesktopDeliveryCoverageTest {
         assertEquals("", new WaylandPortalEiInjector(remoteProvider(), temp.resolve("absent.token")).readToken());
         assertTrue(WaylandPortalEiInjector.isLinux("Linux"));
         assertFalse(WaylandPortalEiInjector.isLinux(null));
+        assertTrue(WaylandLiveInputDelegate.inject(new LinuxDisplayServerBridge.PortalProvider() {
+            @Override public boolean isWayland() { return true; }
+            @Override public java.util.Optional<String> createScreenCastSession(String restoreToken) {
+                return java.util.Optional.empty();
+            }
+            @Override public byte[] captureFramePng(String sessionHandle) { return new byte[0]; }
+            @Override public boolean sendInput(String action, Map<String, Object> payload) {
+                return "click".equals(action);
+            }
+        }, temp.resolve("wayland.token"), "click", Map.of("x", 1, "y", 2)));
+        assertTrue(WaylandLiveInputDelegate.inject(new LinuxDisplayServerBridge.PortalProvider() {
+            @Override public boolean isWayland() { return false; }
+            @Override public java.util.Optional<String> createScreenCastSession(String restoreToken) {
+                return java.util.Optional.empty();
+            }
+            @Override public byte[] captureFramePng(String sessionHandle) { return new byte[0]; }
+            @Override public boolean sendInput(String action, Map<String, Object> payload) {
+                return payload.isEmpty() && action.isEmpty();
+            }
+        }, temp.resolve("wayland-fallback.token"), null, null));
 
         Map<String, Object> empty = new DesktopMcpService().speculativeBatch(" ");
         assertEquals(1, empty.get("completedSteps"));

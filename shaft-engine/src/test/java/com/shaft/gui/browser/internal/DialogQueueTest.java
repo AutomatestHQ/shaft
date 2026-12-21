@@ -23,4 +23,17 @@ public class DialogQueueTest {
         FifoDialogQueue.clearSession();
         Assert.assertEquals(FifoDialogQueue.session().size(), 0);
     }
+
+    @Test
+    public void publicQueueFeedsTheSessionAndPeekKeepsOrder() {
+        FifoDialogQueue.clearSession();
+        com.shaft.gui.browser.DialogQueue.enqueueNext("confirm", false, "");
+        com.shaft.gui.browser.DialogQueue.enqueueNext("prompt", true, "vault:otp");
+        Assert.assertEquals(com.shaft.gui.browser.DialogQueue.pending(), 2);
+        Assert.assertEquals(FifoDialogQueue.session().peek().orElseThrow().kind(), "confirm");
+        Assert.assertFalse(FifoDialogQueue.session().peek().orElseThrow().accept());
+        Assert.assertEquals(FifoDialogQueue.session().dequeue().orElseThrow().kind(), "confirm");
+        Assert.assertEquals(FifoDialogQueue.session().dequeue().orElseThrow().promptText(), "vault:otp");
+        FifoDialogQueue.clearSession();
+    }
 }

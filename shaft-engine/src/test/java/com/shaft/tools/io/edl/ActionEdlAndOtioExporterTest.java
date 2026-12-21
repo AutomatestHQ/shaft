@@ -28,4 +28,44 @@ public class ActionEdlAndOtioExporterTest {
                 .path("source_range").path("start_time").path("value").asDouble(), 12.0);
         Assert.assertTrue(ActionEdlAndOtioExporter.isTimeline1(otio));
     }
+
+    @Test
+    public void acceptanceSidecarWritesTimelineAndHonorsPts() throws Exception {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("shaft-edl");
+        java.nio.file.Path recording = dir.resolve("run.mp4");
+        java.nio.file.Files.writeString(recording, "video");
+        Assert.assertTrue(MediaAcceptanceSidecar.write(recording, List.of()));
+        Assert.assertTrue(java.nio.file.Files.isRegularFile(dir.resolve("edl.json")));
+        Assert.assertTrue(java.nio.file.Files.isRegularFile(dir.resolve("timeline.otio")));
+        Assert.assertTrue(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "0.000\n0.033\n0.066\n");
+        Assert.assertTrue(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "0.000\n0.010\n");
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        Assert.assertFalse(MediaAcceptanceSidecar.write(null, List.of()));
+        Assert.assertFalse(MediaAcceptanceSidecar.write(dir, List.of()));
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(null, 30.0));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "\nnot-a-number\n");
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "0.000\n");
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "0.000\n0.033\n");
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 0.0));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "0.033\n0.000\n");
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        Assert.assertTrue(MediaAcceptanceSidecar.write(recording, List.of(
+                new ActionEdlAndOtioExporter.ActionMarker(0, 400, "click", "Login", 1, 2, 3, 4, "full"))));
+        Assert.assertTrue(MediaAcceptanceSidecar.write(recording, null));
+        Assert.assertFalse(MediaAcceptanceSidecar.write(java.nio.file.Path.of("orphan.mp4"), List.of()));
+        java.nio.file.Files.writeString(dir.resolve("run.mp4.pts"), "\n0.000\n0.033\n");
+        Assert.assertTrue(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        java.nio.file.Files.deleteIfExists(dir.resolve("edl.json"));
+        java.nio.file.Files.deleteIfExists(dir.resolve("timeline.otio"));
+        Assert.assertTrue(dir.toFile().setWritable(false, false));
+        try {
+            Assert.assertFalse(MediaAcceptanceSidecar.write(recording, List.of()));
+        } finally {
+            Assert.assertTrue(dir.toFile().setWritable(true, false));
+        }
+    }
 }

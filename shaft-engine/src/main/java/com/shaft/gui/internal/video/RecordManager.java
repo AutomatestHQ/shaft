@@ -139,6 +139,10 @@ public class RecordManager {
             } catch (IOException e) {
                 ReportManagerHelper.logDiscrete(e);
             }
+            com.shaft.tools.io.edl.MediaAcceptanceSidecar.write(pathToRecording, java.util.List.of());
+            if (!com.shaft.tools.io.edl.MediaAcceptanceSidecar.ptsAccepted(pathToRecording, 30.0)) {
+                ReportManager.logDiscrete("Video PTS sidecar failed the monotonicity gate.");
+            }
         }
     }
 
@@ -158,6 +162,7 @@ public class RecordManager {
         try {
             String tempFilePath = "target/tempVideoFile/";
             FileUtils.copyInputStreamToFile(getVideoRecording(), new File(tempFilePath));
+            com.shaft.tools.io.edl.MediaAcceptanceSidecar.write(Path.of(tempFilePath), java.util.List.of());
             return tempFilePath;
         } catch (IOException e) {
             ReportManagerHelper.logDiscrete(e);

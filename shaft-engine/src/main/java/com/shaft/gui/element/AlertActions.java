@@ -4,6 +4,7 @@ import com.shaft.driver.internal.DriverFactory.DriverFactoryHelper;
 import com.shaft.driver.internal.DriverFactory.SynchronizationManager;
 import com.shaft.driver.internal.FluentWebDriverAction;
 import com.shaft.tools.io.ReportManager;
+import org.openqa.selenium.Alert;
 import org.openqa.selenium.NoAlertPresentException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.support.ui.ExpectedConditions;
@@ -26,6 +27,8 @@ import org.openqa.selenium.support.ui.ExpectedConditions;
  */
 @SuppressWarnings({"unused", "UnusedReturnValue"})
 public class AlertActions extends FluentWebDriverAction implements com.shaft.gui.driver.AlertActionsContract {
+    private static final ThreadLocal<Integer> PROMPT_TYPED_ALERT = new ThreadLocal<>();
+
     /**
      * Creates a new {@code AlertActions} instance using the currently active SHAFT-managed driver.
      * Waits for an alert to be present before returning.
@@ -134,8 +137,7 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
     public AlertActions acceptAlert() {
         try {
             waitForAlertToBePresent();
-            com.shaft.gui.browser.internal.FifoDialogQueue.consumeIfQueued();
-            driverFactoryHelper.getDriver().switchTo().alert().accept();
+            applyQueuedDialog(true);
             elementActionsHelper.passAction(driverFactoryHelper.getDriver(), null, Thread.currentThread().getStackTrace()[1].getMethodName(), null, null, null);
         } catch (Exception rootCauseException) {
             elementActionsHelper.failAction(driverFactoryHelper.getDriver(), null, rootCauseException);
@@ -159,7 +161,7 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
     public AlertActions dismissAlert() {
         try {
             waitForAlertToBePresent();
-            driverFactoryHelper.getDriver().switchTo().alert().dismiss();
+            applyQueuedDialog(false);
             elementActionsHelper.passAction(driverFactoryHelper.getDriver(), null, Thread.currentThread().getStackTrace()[1].getMethodName(), null, null, null);
         } catch (Exception rootCauseException) {
             elementActionsHelper.failAction(driverFactoryHelper.getDriver(), null, rootCauseException);
@@ -209,12 +211,36 @@ public class AlertActions extends FluentWebDriverAction implements com.shaft.gui
     public AlertActions typeIntoPromptAlert(String text) {
         try {
             waitForAlertToBePresent();
-            driverFactoryHelper.getDriver().switchTo().alert().sendKeys(text);
-            ReportManager.logDiscrete("Text typed into Alert is \"" + text + "\".");
+            String queuedPrompt = com.shaft.gui.browser.internal.FifoDialogQueue.session().peek()
+                    .map(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction::promptText)
+                    .orElse("");
+            String effective = queuedPrompt.isEmpty() ? text : queuedPrompt;
+            Alert alert = driverFactoryHelper.getDriver().switchTo().alert();
+            alert.sendKeys(effective);
+            PROMPT_TYPED_ALERT.set(System.identityHashCode(alert));
+            ReportManager.logDiscrete("Text typed into Alert is \"" + effective + "\".");
             elementActionsHelper.passAction(driverFactoryHelper.getDriver(), null, Thread.currentThread().getStackTrace()[1].getMethodName(), null, null, null);
         } catch (Exception rootCauseException) {
             elementActionsHelper.failAction(driverFactoryHelper.getDriver(), null, rootCauseException);
         }
         return this;
+    }
+
+    private void applyQueuedDialog(boolean explicitAccept) {
+        var alert = driverFactoryHelper.getDriver().switchTo().alert();
+        Integer typedAlert = PROMPT_TYPED_ALERT.get();
+        boolean alreadyTyped = typedAlert != null && typedAlert.intValue() == System.identityHashCode(alert);
+        PROMPT_TYPED_ALERT.remove();
+        var queued = com.shaft.gui.browser.internal.FifoDialogQueue.session().dequeue();
+        boolean accept = queued.map(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction::accept).orElse(explicitAccept);
+        if (accept) {
+            String prompt = queued.map(com.shaft.gui.browser.internal.FifoDialogQueue.DialogAction::promptText).orElse("");
+            if (!alreadyTyped && !prompt.isEmpty()) {
+                alert.sendKeys(prompt);
+            }
+            alert.accept();
+        } else {
+            alert.dismiss();
+        }
     }
 }

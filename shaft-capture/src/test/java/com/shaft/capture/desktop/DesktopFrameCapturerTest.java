@@ -28,6 +28,11 @@ class DesktopFrameCapturerTest {
         source.setFrame(solid(32, 32, 0xFF445566));
         assertFalse(capturer.capture(request).unchanged());
         assertEquals(2, capturer.downstreamInvocations());
+        if (java.awt.GraphicsEnvironment.isHeadless()) {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> new RobotFrameSource().capture());
+        } else {
+            assertTrue(new RobotFrameSource().capture().getWidth() > 0);
+        }
         assertEquals(Xxh3FrameHash.hash64(new byte[] {1, 2, 3}), Xxh3FrameHash.hash64(new byte[] {1, 2, 3}));
         assertEquals(Xxh3FrameHash.hash64(null), Xxh3FrameHash.hash64(new byte[0]));
         assertTrue(Xxh3FrameHash.hash64(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9}) != 0L);

@@ -42,6 +42,17 @@ public final class FifoDialogQueue {
     }
 
     /**
+     * Returns the next handler without removing it.
+     *
+     * @return the next action, if any
+     */
+    public Optional<DialogAction> peek() {
+        synchronized (lock) {
+            return Optional.ofNullable(queue.peekFirst());
+        }
+    }
+
+    /**
      * Dequeues the next handler in FIFO order.
      *
      * @return the next action, if any

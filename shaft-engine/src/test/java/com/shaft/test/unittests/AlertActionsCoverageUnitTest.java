@@ -57,6 +57,43 @@ public class AlertActionsCoverageUnitTest {
     }
 
     @Test
+    public void queuedPromptIsTypedOnceWhenAcceptFollowsType() {
+        com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
+        com.shaft.gui.browser.DialogQueue.enqueueNext("prompt", true, "vault:otp");
+        Alert alert = mock(Alert.class);
+        AlertActions actions = createAlertActionsWithHelperConstructor(alert);
+        actions.typeIntoPromptAlert("caller").acceptAlert();
+        Mockito.verify(alert, Mockito.times(1)).sendKeys("vault:otp");
+        Mockito.verify(alert, Mockito.never()).sendKeys("caller");
+        Mockito.verify(alert).accept();
+        com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
+    }
+
+    @Test
+    public void queuedPromptIsTypedWhenAcceptRunsWithoutAnEarlierType() {
+        com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
+        com.shaft.gui.browser.DialogQueue.enqueueNext("prompt", true, "vault:otp");
+        Alert alert = mock(Alert.class);
+        createAlertActionsWithHelperConstructor(alert).acceptAlert();
+        Mockito.verify(alert, Mockito.times(1)).sendKeys("vault:otp");
+        Mockito.verify(alert).accept();
+        com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
+    }
+
+    @Test
+    public void queuedPromptIsTypedWhenAnEarlierPromptWasLeftOpen() {
+        com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
+        Alert abandoned = mock(Alert.class);
+        createAlertActionsWithHelperConstructor(abandoned).typeIntoPromptAlert("abandoned");
+        com.shaft.gui.browser.DialogQueue.enqueueNext("prompt", true, "vault:otp");
+        Alert next = mock(Alert.class);
+        createAlertActionsWithHelperConstructor(next).acceptAlert();
+        Mockito.verify(next, Mockito.times(1)).sendKeys("vault:otp");
+        Mockito.verify(next).accept();
+        com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
+    }
+
+    @Test
     public void shouldCoverFailureBranchesForCoreAlertMethods() {
         Alert failOnAccept = mock(Alert.class);
         doThrow(new RuntimeException("forced accept failure")).when(failOnAccept).accept();

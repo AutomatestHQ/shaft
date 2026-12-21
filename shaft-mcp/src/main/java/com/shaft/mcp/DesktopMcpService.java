@@ -865,13 +865,12 @@ public class DesktopMcpService {
         }
         if (!GraphicsEnvironment.isHeadless()) {
             try {
-                Robot robot = new Robot();
-                BufferedImage img = robot.createScreenCapture(new Rectangle(Toolkit.getDefaultToolkit().getScreenSize()));
+                BufferedImage img = DesktopFrameCaptureHelper.captureLive(null, Set.of()).image();
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 ImageIO.write(img, "png", baos);
                 return baos.toByteArray();
-            } catch (java.awt.AWTException | IOException ignored) {
-                // Fall through when AWT capture fails.
+            } catch (RuntimeException | IOException ignored) {
+                // Fall through when live capture fails.
             }
         }
         return new byte[0];
