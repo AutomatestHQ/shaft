@@ -162,8 +162,8 @@ class HudWindowExclusionTest {
         process.waitFor();
         for (String line : stdout.split("\n")) {
             if (line.contains("\"" + title + "\"")) {
-                String token = line.trim().split("\\s+")[0];
-                return Long.decode(token);
+                String windowIdText = line.trim().split("\\s+")[0];
+                return Long.decode(windowIdText);
             }
         }
         return null;

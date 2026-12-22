@@ -40,14 +40,14 @@ public final class DesktopHudWindowIds {
             return Set.of();
         }
         for (String part : raw.split(",")) {
-            String token = part.trim();
-            if (token.isEmpty()) {
+            String identifier = part.trim();
+            if (identifier.isEmpty()) {
                 continue;
             }
             try {
-                long value = token.toLowerCase(Locale.ROOT).startsWith("0x")
-                        ? Long.parseUnsignedLong(token.substring(2), 16)
-                        : Long.parseLong(token);
+                long value = identifier.toLowerCase(Locale.ROOT).startsWith("0x")
+                        ? Long.parseUnsignedLong(identifier.substring(2), 16)
+                        : Long.parseLong(identifier);
                 if (value != 0L) {
                     ids.add(value);
                 }
