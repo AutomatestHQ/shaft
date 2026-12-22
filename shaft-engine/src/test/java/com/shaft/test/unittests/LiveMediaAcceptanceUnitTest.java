@@ -12,6 +12,8 @@ import org.testng.annotations.Test;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -160,6 +162,26 @@ public class LiveMediaAcceptanceUnitTest {
             failed = true;
         }
         Assert.assertTrue(failed);
+    }
+
+    @Test
+    public void utilityConstructorsRejectInstantiation() throws Exception {
+        assertUtilityConstructor(ActionMarkerRecorder.class);
+        assertUtilityConstructor(VideoFrameDecoder.class);
+    }
+
+    private static void assertUtilityConstructor(Class<?> type) throws Exception {
+        Constructor<?> constructor = type.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        InvocationTargetException failure = null;
+        try {
+            constructor.newInstance();
+        } catch (InvocationTargetException expected) {
+            failure = expected;
+        }
+        Assert.assertNotNull(failure);
+        Assert.assertTrue(failure.getCause() instanceof IllegalStateException);
+        Assert.assertEquals(failure.getCause().getMessage(), "Utility class");
     }
 
     private static Path writeStub(Path path, String script) throws Exception {
