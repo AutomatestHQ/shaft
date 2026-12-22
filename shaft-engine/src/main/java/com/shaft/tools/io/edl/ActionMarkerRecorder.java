@@ -33,12 +33,28 @@ public final class ActionMarkerRecorder {
      * @param label target locator label
      */
     public static void recordAction(String action, String label) {
+        recordAction(action, label, 0, 0, 0, 0);
+    }
+
+    /**
+     * Records one semantic action with a bounding-box focus rectangle.
+     *
+     * @param action click, type, navigate, or assert
+     * @param label target locator label
+     * @param focusX focus x
+     * @param focusY focus y
+     * @param focusW focus width
+     * @param focusH focus height
+     */
+    public static void recordAction(String action, String label, int focusX, int focusY, int focusW, int focusH) {
         beginTimeline();
         long started = STARTED_AT.get();
         long now = Math.max(0L, System.currentTimeMillis() - started);
         String kind = Objects.isNull(action) ? "assert" : action.toLowerCase(Locale.ROOT);
+        String layout = focusW > 0 && focusH > 0 ? "split" : "full";
         MARKERS.get().add(new ActionEdlAndOtioExporter.ActionMarker(
-                now, now + 1, kind, Objects.requireNonNullElse(label, ""), 0, 0, 0, 0, "full"));
+                now, now + 1, kind, Objects.requireNonNullElse(label, ""),
+                focusX, focusY, focusW, focusH, layout));
     }
 
     /**

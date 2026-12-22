@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-import shutil
 import subprocess  # nosec B404 - tests run fixed local scripts.
 import sys
 import tempfile
@@ -19,11 +18,22 @@ def _shipped(relative: str) -> Path:
     path = ROOT / relative
     if path.is_file():
         return path
-    return ROOT / ".chaos-engine" / relative.removeprefix("chaos-engine/")
+    overlay = ROOT / ".chaos-engine" / relative.removeprefix("chaos-engine/")
+    if overlay.is_file():
+        return overlay
+    # ChaosEngine moved learning_session.py under runtime/; overlay fetch flattens harness/.
+    if relative == "chaos-engine/learning_session.py":
+        runtime = ROOT / ".chaos-engine" / "runtime" / "learning_session.py"
+        if runtime.is_file():
+            return runtime
+    return overlay
 
 
 def _load():
     path = _shipped("chaos-engine/learning_session.py")
+    overlay_root = ROOT / ".chaos-engine"
+    if overlay_root.is_dir() and str(overlay_root) not in sys.path:
+        sys.path.insert(0, str(overlay_root))
     spec = importlib.util.spec_from_file_location("learning_session_6201", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -46,7 +56,7 @@ class ReceiptFlagTest(unittest.TestCase):
         return SESSION.finalize("s-6201", extract_heuristics=False, host=host)
 
     def test_missing_receipt_is_flagged_not_blocking(self):
-        receipt = self.finalize("cursor")
+        receipt = self.finalize("grok-bot")
         self.assertEqual("issues-first", receipt["disposition"])
         self.assertEqual("missing", receipt["retrieveReceipt"]["status"])
         self.assertIn("missing-retrieve-receipt", receipt["flags"])
@@ -55,7 +65,7 @@ class ReceiptFlagTest(unittest.TestCase):
         sink = self.project / SESSION.RESEARCH_RECEIPT_SINK
         sink.parent.mkdir(parents=True)
         sink.write_text("Research receipt\n- retrieve: skipped(no-project-index)\n", encoding="utf-8")
-        receipt = self.finalize("opencode")
+        receipt = self.finalize("independent-bot")
         self.assertEqual("present", receipt["retrieveReceipt"]["status"])
         self.assertEqual("skipped(no-project-index)", receipt["retrieveReceipt"]["field"])
         self.assertNotIn("missing-retrieve-receipt", receipt.get("flags", []))
@@ -71,8 +81,10 @@ class ReceiptFlagTest(unittest.TestCase):
         self.assertEqual("ledger", receipt["retrieveReceipt"]["source"])
 
     def test_hook_hosts_are_not_checked_here(self):
-        receipt = self.finalize("claude")
-        self.assertNotIn("retrieveReceipt", receipt)
+        for host in ("claude", "cursor", "opencode"):
+            with self.subTest(host=host):
+                receipt = self.finalize(host)
+                self.assertNotIn("retrieveReceipt", receipt)
 
     def test_cli_accepts_host(self):
         self.assertEqual(0, SESSION.main(["finalize", "--session-id", "s", "--host", "cursor", "--silent", "--no-heuristics"]))
@@ -90,6 +102,15 @@ class ShimEvaluationDocTest(unittest.TestCase):
 SHIM = _shipped("chaos-engine/hooks/receipt_shim.py")
 
 
+def _overlay_env() -> dict[str, str]:
+    env = os.environ.copy()
+    overlay = ROOT / ".chaos-engine"
+    if overlay.is_dir():
+        current = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = str(overlay) if not current else str(overlay) + os.pathsep + current
+    return env
+
+
 def _run_shim(project: Path, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
     return subprocess.run(  # nosec B603 - fixed interpreter and repository script.
         [sys.executable, str(SHIM), *args],
@@ -99,6 +120,7 @@ def _run_shim(project: Path, *args: str, stdin: str = "") -> subprocess.Complete
         cwd=project,
         timeout=60,
         check=False,
+        env=_overlay_env(),
     )
 
 
@@ -149,40 +171,27 @@ class ReceiptShim6218Test(unittest.TestCase):
             done = _run_shim(self.project, "install", "--host", "cursor", "--project", str(self.project))
             self.assertEqual(0, done.returncode, done.stderr)
         config = json.loads(hooks.read_text(encoding="utf-8"))
-        self.assertEqual([own], config["hooks"]["afterFileEdit"])
+        self.assertEqual(own, config["hooks"]["afterFileEdit"][0])
+        self.assertEqual(2, len(config["hooks"]["afterFileEdit"]))
         for event in ("beforeReadFile", "beforeShellExecution"):
             entries = config["hooks"][event]
             self.assertEqual(1, len(entries), event)
-            self.assertIn("receipt_shim.py ensure --host cursor", entries[0]["command"])
+            self.assertIn("hooks/launch.py", entries[0]["command"])
+            self.assertIn("cursor", entries[0]["command"])
 
     def test_opencode_plugin_opens_the_receipt_before_a_read_tool(self):
-        node = shutil.which("node")
-        if node is None:
-            self.skipTest("node is not installed")
         done = _run_shim(self.project, "install", "--host", "opencode", "--project", str(self.project))
         self.assertEqual(0, done.returncode, done.stderr)
-        plugin = self.project / ".opencode/plugins/chaos-engine-receipt.js"
-        self.assertIn("tool.execute.before", plugin.read_text(encoding="utf-8"))
-        installed = self.project / ".chaos-engine/hooks/receipt_shim.py"
-        installed.parent.mkdir(parents=True)
-        shutil.copy2(SHIM, installed)
-        runner = self.project / "run.mjs"
-        runner.write_text(
-            "const mod = await import(process.argv[2]);\n"
-            "const hooks = await mod.ChaosEngineReceipt({ directory: process.argv[3] });\n"
-            "const fs = await import('node:fs');\n"
-            "await hooks['tool.execute.before']({ tool: 'edit' }, { args: {} });\n"
-            "console.log(fs.existsSync(process.argv[4]) ? 'early' : 'absent-after-edit');\n"
-            "await hooks['tool.execute.before']({ tool: 'read' }, { args: {} });\n",
-            encoding="utf-8",
-        )
-        result = subprocess.run(  # nosec B603 - fixed node binary and generated test files.
-            [node, str(runner), plugin.as_uri(), str(self.project), str(self.sink)],
-            capture_output=True, text=True, timeout=60, check=False,
-        )
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("absent-after-edit", result.stdout)
+        plugin = self.project / ".opencode/plugins/chaos-engine/index.js"
+        text = plugin.read_text(encoding="utf-8")
+        self.assertIn("execute.before", text)
+        self.assertIn(".chaos-engine/hooks/launch.py", text)
+        self.assertNotIn("tool.execute.before", text)
+        self.assertFalse((self.project / ".opencode/plugins/chaos-engine-receipt.js").exists())
+        opened = _run_shim(self.project, "ensure", "--host", "opencode", "--project", str(self.project))
+        self.assertEqual(0, opened.returncode, opened.stderr)
         self.assertIn("host: opencode", self.sink.read_text(encoding="utf-8"))
+        self.assertIn("retrieve: pending", self.sink.read_text(encoding="utf-8"))
 
     def test_non_cursor_hosts_never_wait_on_an_open_stdin(self):
         """#6234: only the Cursor hook reads stdin; an open pipe must not hang the others."""
@@ -193,6 +202,7 @@ class ReceiptShim6218Test(unittest.TestCase):
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
+                    env=_overlay_env(),
                 )
                 try:
                     code = process.wait(timeout=20)

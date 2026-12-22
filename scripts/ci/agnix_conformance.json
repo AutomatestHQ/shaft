@@ -50,6 +50,7 @@
     ".chaos-engine",
     "plugins/chaos-engine/hooks",
     "chaos-engine",
+    "shaft-skills",
     "scripts/ci/agent_ownership.json",
     "scripts/agents"
   ],
