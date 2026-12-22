@@ -157,6 +157,40 @@ public class LiveMediaAcceptanceUnitTest {
     }
 
     @Test
+    public void sidecarAndDecoderRejectIncompletePathsAndUnsafeMediaBinaries() throws Exception {
+        Assert.assertFalse(MediaAcceptanceSidecar.write(null, List.of()));
+        Assert.assertFalse(MediaAcceptanceSidecar.write(Path.of("/"), List.of()));
+        Path missing = Files.createTempDirectory("shaft-media-miss").resolve("absent.mp4");
+        Assert.assertFalse(MediaAcceptanceSidecar.write(missing, List.of()));
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(null, 30.0));
+        Assert.assertFalse(MediaAcceptanceSidecar.ptsAccepted(Path.of("/"), 30.0));
+        Path dir = Files.createTempDirectory("shaft-media-empty");
+        Path recording = dir.resolve("run.mp4");
+        Files.writeString(recording, "video");
+        ActionMarkerRecorder.clearMarkers();
+        Assert.assertTrue(MediaAcceptanceSidecar.write(recording, List.of()));
+        Assert.assertTrue(Files.readString(dir.resolve("edl.json")).contains("run.mp4"));
+        Assert.assertTrue(MediaAcceptanceSidecar.ptsAccepted(recording, 30.0));
+        Assert.assertTrue(VideoFrameDecoder.decodeFrames(Path.of("/")).isEmpty());
+        Assert.assertEquals(VideoFrameDecoder.readPtsSeconds(Path.of("/")).length, 0);
+        Path fakeMp4 = dir.resolve("fake.mp4");
+        Files.writeString(fakeMp4, "video");
+        try {
+            System.setProperty("shaft.media.ffmpeg", "ffmpeg;rm");
+            System.setProperty("shaft.media.ffprobe", "ffprobe;rm");
+            VideoFrameDecoder.decodeFrames(fakeMp4);
+            VideoFrameDecoder.readPtsSeconds(fakeMp4);
+            System.setProperty("shaft.media.ffmpeg", "ffmpeg");
+            System.setProperty("shaft.media.ffprobe", "ffprobe");
+            VideoFrameDecoder.decodeFrames(fakeMp4);
+            VideoFrameDecoder.readPtsSeconds(fakeMp4);
+        } finally {
+            System.clearProperty("shaft.media.ffmpeg");
+            System.clearProperty("shaft.media.ffprobe");
+        }
+    }
+
+    @Test
     public void videoAssertionPerformPassesAndFails() {
         new VideoAssertion(ValidationEnums.ValidationCategory.HARD_ASSERT, true, "ok").perform();
         boolean failed = false;

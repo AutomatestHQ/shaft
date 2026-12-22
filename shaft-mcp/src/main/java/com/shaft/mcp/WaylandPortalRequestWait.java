@@ -67,11 +67,50 @@ final class WaylandPortalRequestWait {
         if (request.isEmpty()) {
             return Optional.empty();
         }
-        String response = await(runner, workingDirectory, environment, request.get(), timeout, subscription);
-        if (!responseSucceeded(response)) {
-            return Optional.empty();
+        return resolveSession(runner, workingDirectory, environment, callStdout, timeout, subscription).handle();
+    }
+
+    /**
+     * Resolves a session handle and keeps the portal evidence used for restore-token parsing.
+     *
+     * @param runner process runner
+     * @param workingDirectory working directory
+     * @param environment process environment
+     * @param callStdout CreateSession stdout
+     * @param timeout wait budget
+     * @param subscription monitor started before the portal call, or {@code null}
+     * @return session handle plus the reply and Response text
+     */
+    static ResolvedSession resolveSession(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String callStdout,
+            Duration timeout,
+            Subscription subscription) {
+        Optional<String> immediate = LinuxDisplayServerBridge.portalHandle(callStdout, "/session/");
+        if (immediate.isPresent()) {
+            return new ResolvedSession(immediate, callStdout == null ? "" : callStdout);
         }
-        return LinuxDisplayServerBridge.portalHandle(response, "/session/");
+        Optional<String> request = LinuxDisplayServerBridge.portalHandle(callStdout, "/request/");
+        if (request.isEmpty()) {
+            return new ResolvedSession(Optional.empty(), callStdout == null ? "" : callStdout);
+        }
+        String response = await(runner, workingDirectory, environment, request.get(), timeout, subscription);
+        String evidence = (callStdout == null ? "" : callStdout) + "\n" + response;
+        if (!responseSucceeded(response)) {
+            return new ResolvedSession(Optional.empty(), evidence);
+        }
+        return new ResolvedSession(LinuxDisplayServerBridge.portalHandle(response, "/session/"), evidence);
+    }
+
+    /**
+     * Session handle resolved from a portal call, plus the text that may carry {@code restore_token}.
+     *
+     * @param handle session object path
+     * @param evidence CreateSession reply and portal Response text
+     */
+    record ResolvedSession(Optional<String> handle, String evidence) {
     }
 
     /**

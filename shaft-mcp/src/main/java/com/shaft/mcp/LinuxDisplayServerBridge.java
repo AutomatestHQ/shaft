@@ -34,7 +34,7 @@ public final class LinuxDisplayServerBridge {
     private static final String OWNER_READ_WRITE = "rw-------";
     private static final Pattern VALID_RESTORE_TOKEN = Pattern.compile("^[A-Za-z0-9_.:-]+$");
     private static final Pattern RESTORE_TOKEN_PATTERN =
-            Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*['\"]?([A-Za-z0-9_.:-]+)");
+            Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*[<'\"]*([A-Za-z0-9_.:-]+)");
     private static final Map<String, Integer> YDOTOOL_MODIFIERS = Map.of(
             "ctrl", 29, "control", 29,
             "shift", 42,
@@ -521,7 +521,7 @@ public final class LinuxDisplayServerBridge {
             String token = UUID.randomUUID().toString().replace("-", "");
             String options = buildSessionOptions(token, restoreToken);
             McpProcessRunner.ProcessResult res;
-            Optional<String> sessionHandle;
+            WaylandPortalRequestWait.ResolvedSession resolved;
             try (WaylandPortalRequestWait.Subscription subscription = WaylandPortalRequestWait.subscribe(
                     processRunner, workingDirectory, environment)) {
                 res = runQuiet(List.of(
@@ -535,11 +535,12 @@ public final class LinuxDisplayServerBridge {
                             + "); async portal Response/PipeWire capture is unavailable.");
                     return Optional.empty();
                 }
-                sessionHandle = WaylandPortalRequestWait.sessionHandle(
+                resolved = WaylandPortalRequestWait.resolveSession(
                         processRunner, workingDirectory, environment, res.stdout(), COMMAND_TIMEOUT, subscription);
             }
+            Optional<String> sessionHandle = resolved.handle();
             if (sessionHandle.isPresent()) {
-                Matcher tokenMatcher = RESTORE_TOKEN_PATTERN.matcher(res.stdout());
+                Matcher tokenMatcher = RESTORE_TOKEN_PATTERN.matcher(resolved.evidence());
                 if (tokenMatcher.find()) {
                     latestRestoreToken = tokenMatcher.group(1);
                 }

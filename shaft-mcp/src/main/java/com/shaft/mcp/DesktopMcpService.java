@@ -868,7 +868,8 @@ public class DesktopMcpService {
         if (!GraphicsEnvironment.isHeadless()) {
             try {
                 BufferedImage img = DesktopFrameCaptureHelper.captureLive(
-                        DesktopFrameCaptureHelper.roiFromFocusedRegion(session.focusedRegion()), Set.of()).image();
+                        DesktopFrameCaptureHelper.roiFromFocusedRegion(session.focusedRegion()),
+                        DesktopHudWindowIds.current()).image();
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 ImageIO.write(img, "png", baos);
                 return baos.toByteArray();

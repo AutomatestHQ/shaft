@@ -3,6 +3,7 @@ package com.shaft.mcp;
 import com.shaft.capture.desktop.DesktopFrameCapturer;
 import com.shaft.capture.desktop.PngFrameSource;
 import com.shaft.capture.desktop.RobotFrameSource;
+import com.shaft.capture.desktop.X11WindowBoundsLookup;
 import org.jspecify.annotations.Nullable;
 
 import javax.imageio.ImageIO;
@@ -43,7 +44,7 @@ public final class DesktopFrameCaptureHelper {
      * @return capture result
      */
     public static DesktopFrameCapturer.CaptureResult captureLive(Rectangle roi, Set<Long> excludedWindowIds) {
-        DesktopFrameCapturer capturer = new DesktopFrameCapturer(new RobotFrameSource());
+        DesktopFrameCapturer capturer = new DesktopFrameCapturer(new RobotFrameSource(), new X11WindowBoundsLookup());
         return capturer.capture(new DesktopFrameCapturer.CaptureRequest(roi, 1.0, excludedWindowIds));
     }
 
@@ -89,7 +90,8 @@ public final class DesktopFrameCaptureHelper {
         try {
             DesktopFrameCapturer capturer = new DesktopFrameCapturer(new PngFrameSource(png));
             DesktopFrameCapturer.CaptureResult result = capturer.capture(
-                    new DesktopFrameCapturer.CaptureRequest(roiFromFocusedRegion(focusedRegion), 1.0, Set.of()));
+                    new DesktopFrameCapturer.CaptureRequest(
+                            roiFromFocusedRegion(focusedRegion), 1.0, Set.of()));
             ByteArrayOutputStream encoded = new ByteArrayOutputStream();
             if (!ImageIO.write(result.image(), "png", encoded)) {
                 return png;

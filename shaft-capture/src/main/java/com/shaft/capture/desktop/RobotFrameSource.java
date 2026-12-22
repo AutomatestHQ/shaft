@@ -29,6 +29,16 @@ public final class RobotFrameSource implements DesktopFrameCapturer.FrameSource 
         }
     }
 
+    /**
+     * Returns the virtual-desktop rectangle used for the live capture.
+     *
+     * @return virtual-desktop bounds
+     */
+    @Override
+    public Rectangle captureBounds() {
+        return virtualDesktopBounds();
+    }
+
     static Rectangle virtualDesktopBounds() {
         Rectangle[] screens = new Rectangle[0];
         if (!GraphicsEnvironment.isHeadless()) {

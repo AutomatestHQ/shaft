@@ -113,6 +113,19 @@ class WaylandPortalRequestWaitTest {
                         Duration.ofSeconds(2), chunked));
         chunked.close();
 
+        WaylandPortalRequestWait.Subscription tokened = liveSubscription(
+                "/org/freedesktop/portal/desktop/request/tokened: "
+                        + "org.freedesktop.portal.Request.Response (uint32 0, "
+                        + "{'session_handle': <'/org/freedesktop/portal/desktop/session/tokened'>, "
+                        + "'restore_token': <'tok-async'>})\n");
+        WaylandPortalRequestWait.ResolvedSession resolved = WaylandPortalRequestWait.resolveSession(
+                unusedRunner(), temp, Map.of(),
+                "(objectpath '/org/freedesktop/portal/desktop/request/tokened',)",
+                Duration.ofSeconds(2), tokened);
+        assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/tokened"), resolved.handle());
+        assertTrue(resolved.evidence().contains("restore_token"));
+        tokened.close();
+
         WaylandPortalRequestWait.Subscription idle = idleThenDeadSubscription();
         assertEquals("", idle.readUntilResponse("/request/idle", Duration.ofMillis(80)));
         idle.close();
