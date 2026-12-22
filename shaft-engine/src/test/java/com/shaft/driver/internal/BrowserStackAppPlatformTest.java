@@ -36,10 +36,10 @@ public class BrowserStackAppPlatformTest {
     @Test
     public void browserStackIdUsesTheStubbedAppNameAndDoesNotPrintTheId() {
         String id = "bs://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        BrowserStackAppPlatform.requireMatch(id, "IOS", "HRSD-release.ipa");
+        BrowserStackAppPlatform.requireMatch(id, "IOS", "sample-app-release.ipa");
 
         IllegalArgumentException failure = Assert.expectThrows(IllegalArgumentException.class,
-                () -> BrowserStackAppPlatform.requireMatch(id, "ANDROID", "HRSD-release.ipa"));
+                () -> BrowserStackAppPlatform.requireMatch(id, "ANDROID", "sample-app-release.ipa"));
         Assert.assertTrue(failure.getMessage().contains("IOS"), failure.getMessage());
         Assert.assertTrue(failure.getMessage().contains("ANDROID"), failure.getMessage());
         Assert.assertFalse(failure.getMessage().contains(id.substring("bs://".length())), failure.getMessage());
@@ -50,7 +50,7 @@ public class BrowserStackAppPlatformTest {
     public void nestedSuffixUsesTheFileNameNotAnEarlierSegment() {
         Assert.assertEquals(BrowserStackAppPlatform.platformFromName("build.ipa/app.apk"), "ANDROID");
         Assert.assertEquals(BrowserStackAppPlatform.platformFromName("app.aab?x=.ipa"), "ANDROID");
-        Assert.assertEquals(BrowserStackAppPlatform.platformFromName("HRSD-release.ipa"), "IOS");
+        Assert.assertEquals(BrowserStackAppPlatform.platformFromName("sample-app-release.ipa"), "IOS");
     }
 
     @Test
