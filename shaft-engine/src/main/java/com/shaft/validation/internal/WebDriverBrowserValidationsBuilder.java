@@ -38,6 +38,27 @@ public class WebDriverBrowserValidationsBuilder implements com.shaft.gui.driver.
     }
 
     /**
+     * Starts animation assertions for a recording captured from this browser session.
+     *
+     * @param path media path
+     * @return video assertion builder
+     */
+    public VideoValidationsBuilder animation(java.nio.file.Path path) {
+        reportMessageBuilder.append("animation ");
+        return new VideoValidationsBuilder(validationCategory, path);
+    }
+
+    /**
+     * Starts animation assertions for a recording captured from this browser session.
+     *
+     * @param path media path
+     * @return video assertion builder
+     */
+    public VideoValidationsBuilder animation(String path) {
+        return animation(java.nio.file.Path.of(path));
+    }
+
+    /**
      * Use this to check against a certain browser attribute
      *
      * @param browserAttribute the target browser attribute that will be checked against

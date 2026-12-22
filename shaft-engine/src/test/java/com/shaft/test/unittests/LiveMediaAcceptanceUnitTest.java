@@ -82,6 +82,12 @@ public class LiveMediaAcceptanceUnitTest {
         }
 
         Validations.assertThat().video(frames.toString()).ptsAreMonotonic(30.0).perform();
+        Validations.assertThat().animation(frames).hasNoStutterSpike().perform();
+        Validations.assertThat().animation(frames.toString()).hasNoStutterSpike().perform();
+        Validations.assertThat().browser(org.mockito.Mockito.mock(org.openqa.selenium.WebDriver.class))
+                .animation(frames).hasNoStutterSpike().perform();
+        Validations.assertThat().browser(org.mockito.Mockito.mock(org.openqa.selenium.WebDriver.class))
+                .animation(frames.toString()).hasNoStutterSpike().perform();
         Validations.assertThat().video(frames).hasNoStutterSpike().perform();
         Validations.assertThat().video(frames).shuffledSeekIsDeterministic(7L).perform();
         Assert.assertTrue(Validations.assertThat().video(frames).timelineCard(2).getWidth() <= 1568);

@@ -36,4 +36,18 @@ public class DialogQueueTest {
         Assert.assertEquals(FifoDialogQueue.session().dequeue().orElseThrow().promptText(), "vault:otp");
         FifoDialogQueue.clearSession();
     }
+
+    @Test
+    public void seleniumNextDialogPolicyEnqueuesAcceptDismissAndPrompt() {
+        FifoDialogQueue.clearSession();
+        org.openqa.selenium.WebDriver driver = org.mockito.Mockito.mock(org.openqa.selenium.WebDriver.class);
+        var dialog = new com.shaft.gui.browser.BrowserActions(driver, true).dialog().next();
+        dialog.accept().dismiss().type("vault:otp").and();
+        Assert.assertEquals(FifoDialogQueue.session().peek().orElseThrow().kind(), "alert");
+        Assert.assertTrue(FifoDialogQueue.session().dequeue().orElseThrow().accept());
+        Assert.assertFalse(FifoDialogQueue.session().dequeue().orElseThrow().accept());
+        Assert.assertEquals(FifoDialogQueue.session().dequeue().orElseThrow().promptText(), "vault:otp");
+        Assert.assertEquals(com.shaft.gui.browser.DialogQueue.pending(), 0);
+        FifoDialogQueue.clearSession();
+    }
 }

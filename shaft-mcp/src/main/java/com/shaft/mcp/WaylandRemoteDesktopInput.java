@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /**
  * Rootless Wayland RemoteDesktop / libei probe and best-effort portal injection.
- * Async portal {@code Request} handles stay unavailable and the caller falls back.
+ * Async portal {@code Request} handles wait for {@code Request.Response} before falling back.
  */
 final class WaylandRemoteDesktopInput {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -44,7 +44,7 @@ final class WaylandRemoteDesktopInput {
     }
 
     /**
-     * Attempts one portal input action. Returns {@code false} when the portal stays on an async request.
+     * Attempts one portal input action. Returns {@code false} when the portal Response is missing or denied.
      *
      * @param runner process runner
      * @param workingDirectory working directory
@@ -189,16 +189,20 @@ final class WaylandRemoteDesktopInput {
 
     private static String createSession(
             McpProcessRunner runner, Path workingDirectory, Map<String, String> environment) {
-        McpProcessRunner.ProcessResult result = run(runner, workingDirectory, environment, List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", "/org/freedesktop/portal/desktop",
-                "--method", "org.freedesktop.portal.RemoteDesktop.CreateSession",
-                "{'handle_token': <'shaftsession'>, 'session_handle_token': <'shaftsession'>}"));
-        if (result.exitCode() != 0) {
-            return "";
+        try (WaylandPortalRequestWait.Subscription subscription = WaylandPortalRequestWait.subscribe(
+                runner, workingDirectory, environment)) {
+            McpProcessRunner.ProcessResult result = run(runner, workingDirectory, environment, List.of(
+                    "gdbus", "call", "--session",
+                    "--dest", "org.freedesktop.portal.Desktop",
+                    "--object-path", "/org/freedesktop/portal/desktop",
+                    "--method", "org.freedesktop.portal.RemoteDesktop.CreateSession",
+                    "{'handle_token': <'shaftsession'>, 'session_handle_token': <'shaftsession'>}"));
+            if (result.exitCode() != 0) {
+                return "";
+            }
+            return WaylandPortalRequestWait.sessionHandle(
+                    runner, workingDirectory, environment, result.stdout(), TIMEOUT, subscription).orElse("");
         }
-        return LinuxDisplayServerBridge.portalHandle(result.stdout(), "/session/").orElse("");
     }
 
     private static String introspect(
@@ -218,12 +222,16 @@ final class WaylandRemoteDesktopInput {
             Path workingDirectory,
             Map<String, String> environment,
             List<String> command) {
-        McpProcessRunner.ProcessResult result = run(runner, workingDirectory, environment, command);
-        if (result.exitCode() != 0) {
-            return false;
+        try (WaylandPortalRequestWait.Subscription subscription = WaylandPortalRequestWait.subscribe(
+                runner, workingDirectory, environment)) {
+            McpProcessRunner.ProcessResult result = run(runner, workingDirectory, environment, command);
+            if (result.exitCode() != 0) {
+                return false;
+            }
+            String stdout = Objects.requireNonNullElse(result.stdout(), "");
+            return WaylandPortalRequestWait.callCompleted(
+                    runner, workingDirectory, environment, stdout, TIMEOUT, subscription);
         }
-        String stdout = Objects.requireNonNullElse(result.stdout(), "");
-        return LinuxDisplayServerBridge.portalHandle(stdout, "/request/").isEmpty();
     }
 
     private static McpProcessRunner.ProcessResult run(

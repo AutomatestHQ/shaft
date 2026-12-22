@@ -652,6 +652,35 @@ class LinuxDisplayServerBridgeTest {
         assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/s2"), provider.createScreenCastSession(null));
         assertTrue(provider.currentRestoreToken().isEmpty());
 
+        gdbusRes.set(new McpProcessRunner.ProcessResult(0,
+                "(objectpath '/org/freedesktop/portal/desktop/request/sc1',)", "", false));
+        McpProcessRunner asyncRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                return gdbusRes.get();
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                return new Process() {
+                    private final java.io.InputStream stdout = new java.io.ByteArrayInputStream(
+                            ("org.freedesktop.portal.Request.Response (uint32 0, {'session_handle': <'/org/freedesktop/portal/desktop/session/async'>})")
+                                    .getBytes(StandardCharsets.UTF_8));
+                    @Override public java.io.OutputStream getOutputStream() { return java.io.OutputStream.nullOutputStream(); }
+                    @Override public java.io.InputStream getInputStream() { return stdout; }
+                    @Override public java.io.InputStream getErrorStream() { return java.io.InputStream.nullInputStream(); }
+                    @Override public int waitFor() { return 0; }
+                    @Override public int exitValue() { return 0; }
+                    @Override public void destroy() { }
+                    @Override public boolean isAlive() { return false; }
+                };
+            }
+        };
+        var asyncProvider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                asyncRunner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"));
+        assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/async"),
+                asyncProvider.createScreenCastSession(null));
+
         assertEquals(0, provider.captureFramePng(null).length);
         assertTrue(provider.lastDiagnostic().contains("missing"));
         assertEquals(0, provider.captureFramePng("  ").length);
