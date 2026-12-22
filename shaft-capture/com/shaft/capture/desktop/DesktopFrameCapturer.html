@@ -51,6 +51,7 @@
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
 <ol class="toc-list">
 <li><a href="#%3Cinit%3E(com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource)" tabindex="0">DesktopFrameCapturer(DesktopFrameCapturer.FrameSource)</a></li>
+<li><a href="#%3Cinit%3E(com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource,com.shaft.capture.desktop.WindowBoundsLookup)" tabindex="0">DesktopFrameCapturer(DesktopFrameCapturer.FrameSource, WindowBoundsLookup)</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
@@ -124,6 +125,11 @@ XXH3 unchanged-frame short-circuit. Native OS backends plug in through <a href="
 <div class="col-last even-row-color">
 <div class="block">Creates a capturer over the given frame source.</div>
 </div>
+<div class="col-constructor-name odd-row-color"><code><a href="#%3Cinit%3E(com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource,com.shaft.capture.desktop.WindowBoundsLookup)" class="member-name-link">DesktopFrameCapturer</a><wbr>(<a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>&nbsp;source,
+ <a href="WindowBoundsLookup.html" title="interface in com.shaft.capture.desktop">WindowBoundsLookup</a>&nbsp;windowBounds)</code></div>
+<div class="col-last odd-row-color">
+<div class="block">Creates a capturer over the given frame source and HUD bounds lookup.</div>
+</div>
 </div>
 </section>
 </li>
@@ -170,10 +176,26 @@ XXH3 unchanged-frame short-circuit. Native OS backends plug in through <a href="
 <h3>DesktopFrameCapturer</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DesktopFrameCapturer</span><wbr><span class="parameters">(<a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>&nbsp;source)</span></div>
-<div class="block">Creates a capturer over the given frame source.</div>
+<div class="block">Creates a capturer over the given frame source.
+HUD bounds lookup stays a no-op unless the two-argument constructor supplies one.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>source</code> - frame source</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="&lt;init&gt;(com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource,com.shaft.capture.desktop.WindowBoundsLookup)">
+<h3>DesktopFrameCapturer</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DesktopFrameCapturer</span><wbr><span class="parameters">(<a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>&nbsp;source,
+ <a href="WindowBoundsLookup.html" title="interface in com.shaft.capture.desktop">WindowBoundsLookup</a>&nbsp;windowBounds)</span></div>
+<div class="block">Creates a capturer over the given frame source and HUD bounds lookup.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>source</code> - frame source</dd>
+<dd><code>windowBounds</code> - HUD window bounds lookup</dd>
 </dl>
 </div>
 </section>
