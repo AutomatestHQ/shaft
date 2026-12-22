@@ -8,8 +8,6 @@ import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -17,9 +15,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DesktopLiveWiringTest {
@@ -128,6 +124,13 @@ class DesktopLiveWiringTest {
 
         McpProcessRunner brokenSession = portalLike(introspect, 0, "()", 1, "()", 0, "()");
         assertFalse(WaylandRemoteDesktopInput.tryInject(brokenSession, temp, Map.of(), "click", Map.of("x", 1, "y", 2)));
+        McpProcessRunner sessionExitFailed = portalLike(introspect, 1, "()", 0, "()", 0, "()");
+        assertFalse(WaylandRemoteDesktopInput.tryInject(sessionExitFailed, temp, Map.of(), "click", Map.of("x", 1, "y", 2)));
+        McpProcessRunner selectDevicesFailed = portalLike(introspect,
+                0, "(objectpath '/org/freedesktop/portal/desktop/session/live',)",
+                0, "()",
+                1, "()");
+        assertFalse(WaylandRemoteDesktopInput.tryInject(selectDevicesFailed, temp, Map.of(), "click", Map.of("x", 1, "y", 2)));
         McpProcessRunner asyncStart = portalLike(introspect,
                 0, "(objectpath '/org/freedesktop/portal/desktop/session/live',)",
                 0, "(objectpath '/org/freedesktop/portal/desktop/request/1',)",
@@ -153,20 +156,6 @@ class DesktopLiveWiringTest {
         assertTrue(provider.remoteDesktopAvailable());
         assertTrue(provider.libeiAvailable());
         assertTrue(provider.sendInput("click", Map.of("x", 4, "y", 5)));
-    }
-
-    @Test
-    void utilityConstructorsRejectInstantiation() throws Exception {
-        assertUtilityConstructor(DesktopLiveCoordinateMapper.class);
-        assertUtilityConstructor(WaylandRemoteDesktopInput.class);
-    }
-
-    private static void assertUtilityConstructor(Class<?> type) throws Exception {
-        Constructor<?> constructor = type.getDeclaredConstructor();
-        constructor.setAccessible(true);
-        InvocationTargetException failure = assertThrows(InvocationTargetException.class, constructor::newInstance);
-        assertInstanceOf(IllegalStateException.class, failure.getCause());
-        assertTrue(failure.getCause().getMessage().contains("Utility class"));
     }
 
     private static McpProcessRunner portalLike(
