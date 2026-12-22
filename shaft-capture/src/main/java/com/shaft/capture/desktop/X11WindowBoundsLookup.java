@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,6 +22,21 @@ public final class X11WindowBoundsLookup implements WindowBoundsLookup {
     private static final Pattern WIDTH = Pattern.compile("Width:\\s+(\\d+)");
     private static final Pattern HEIGHT = Pattern.compile("Height:\\s+(\\d+)");
 
+    private final CommandRunner runner;
+    private final Host host;
+
+    /**
+     * Looks up windows through the live process environment and {@code xwininfo}.
+     */
+    public X11WindowBoundsLookup() {
+        this(X11WindowBoundsLookup::runXwininfo, Host.SYSTEM);
+    }
+
+    X11WindowBoundsLookup(CommandRunner runner, Host host) {
+        this.runner = Objects.requireNonNull(runner, "runner");
+        this.host = Objects.requireNonNull(host, "host");
+    }
+
     /**
      * Looks up one X11 window by numeric identifier.
      *
@@ -29,11 +45,10 @@ public final class X11WindowBoundsLookup implements WindowBoundsLookup {
      */
     @Override
     public @Nullable Rectangle bounds(long windowId) {
-        if (windowId == 0L || !x11Available()) {
+        if (windowId == 0L || !x11Available(host)) {
             return null;
         }
-        String stdout = runXwininfo(windowId);
-        return parse(stdout);
+        return parse(runner.run(windowId));
     }
 
     /**
@@ -57,16 +72,20 @@ public final class X11WindowBoundsLookup implements WindowBoundsLookup {
     }
 
     static boolean x11Available() {
-        String display = System.getenv("DISPLAY");
+        return x11Available(Host.SYSTEM);
+    }
+
+    static boolean x11Available(Host host) {
+        String display = host.getenv("DISPLAY");
         if (display == null || display.isBlank()) {
             return false;
         }
-        String session = System.getenv("XDG_SESSION_TYPE");
+        String session = host.getenv("XDG_SESSION_TYPE");
         if (session != null && "wayland".equalsIgnoreCase(session.trim())) {
-            String wayland = System.getenv("WAYLAND_DISPLAY");
+            String wayland = host.getenv("WAYLAND_DISPLAY");
             return wayland == null || wayland.isBlank();
         }
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String os = host.osName().toLowerCase(Locale.ROOT);
         return os.contains("linux") || os.contains("unix");
     }
 
@@ -82,7 +101,7 @@ public final class X11WindowBoundsLookup implements WindowBoundsLookup {
         }
     }
 
-    private static String runXwininfo(long windowId) {
+    static String runXwininfo(long windowId) {
         Process process = null;
         try {
             process = new ProcessBuilder("xwininfo", "-id", Long.toString(windowId))
@@ -103,5 +122,28 @@ public final class X11WindowBoundsLookup implements WindowBoundsLookup {
                 process.destroyForcibly();
             }
         }
+    }
+
+    @FunctionalInterface
+    interface CommandRunner {
+        String run(long windowId);
+    }
+
+    interface Host {
+        Host SYSTEM = new Host() {
+            @Override
+            public String getenv(String key) {
+                return System.getenv(key);
+            }
+
+            @Override
+            public String osName() {
+                return System.getProperty("os.name", "");
+            }
+        };
+
+        String getenv(String key);
+
+        String osName();
     }
 }

@@ -180,6 +180,10 @@ public class LiveMediaAcceptanceUnitTest {
             System.setProperty("shaft.media.ffprobe", "ffprobe;rm");
             VideoFrameDecoder.decodeFrames(fakeMp4);
             VideoFrameDecoder.readPtsSeconds(fakeMp4);
+            System.setProperty("shaft.media.ffmpeg", "ffmpeg");
+            System.setProperty("shaft.media.ffprobe", "ffprobe");
+            VideoFrameDecoder.decodeFrames(fakeMp4);
+            VideoFrameDecoder.readPtsSeconds(fakeMp4);
         } finally {
             System.clearProperty("shaft.media.ffmpeg");
             System.clearProperty("shaft.media.ffprobe");
