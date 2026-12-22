@@ -5,6 +5,15 @@
         <Method name="jdkMajor"/>
         <Bug pattern="COMMAND_INJECTION"/>
     </Match>
+    <!-- VideoFrameDecoder launches ffmpeg/ffprobe as direct argv after a path-character allowlist. -->
+    <Match>
+        <Class name="com.shaft.validation.media.VideoFrameDecoder"/>
+        <Or>
+            <Method name="decodeWithFfmpeg"/>
+            <Method name="probePts"/>
+        </Or>
+        <Bug pattern="COMMAND_INJECTION"/>
+    </Match>
     <!-- Fluent builders intentionally return or wrap caller-owned session/facade references (#8271). -->
     <Match>
         <Class name="com.shaft.api.GraphQlRequestBuilder"/>

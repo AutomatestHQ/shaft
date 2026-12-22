@@ -34,7 +34,7 @@ public final class LinuxDisplayServerBridge {
     private static final String OWNER_READ_WRITE = "rw-------";
     private static final Pattern VALID_RESTORE_TOKEN = Pattern.compile("^[A-Za-z0-9_.:-]+$");
     private static final Pattern RESTORE_TOKEN_PATTERN =
-            Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*['\"]?([A-Za-z0-9_.:-]+)");
+            Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*[<'\"]*([A-Za-z0-9_.:-]+)");
     private static final Map<String, Integer> YDOTOOL_MODIFIERS = Map.of(
             "ctrl", 29, "control", 29,
             "shift", 42,
@@ -62,6 +62,24 @@ public final class LinuxDisplayServerBridge {
         byte[] captureFramePng(String sessionHandle);
 
         boolean sendInput(String action, Map<String, Object> payload);
+
+        /**
+         * Reports whether a RemoteDesktop portal session can accept input.
+         *
+         * @return {@code true} when RemoteDesktop input is available
+         */
+        default boolean remoteDesktopAvailable() {
+            return isWayland();
+        }
+
+        /**
+         * Reports whether libei / ConnectToEIS input injection is available.
+         *
+         * @return {@code true} when libei is available
+         */
+        default boolean libeiAvailable() {
+            return false;
+        }
 
         /** Returns the newest {@code restore_token} minted by the last session request, if any. */
         default Optional<String> currentRestoreToken() {
@@ -481,6 +499,16 @@ public final class LinuxDisplayServerBridge {
         }
 
         @Override
+        public boolean remoteDesktopAvailable() {
+            return WaylandRemoteDesktopInput.remoteDesktopAvailable(processRunner, workingDirectory, environment);
+        }
+
+        @Override
+        public boolean libeiAvailable() {
+            return WaylandRemoteDesktopInput.libeiAvailable(processRunner, workingDirectory, environment);
+        }
+
+        @Override
         public String lastDiagnostic() {
             String value = lastDiagnostic.get();
             return value == null ? "" : value;
@@ -492,27 +520,34 @@ public final class LinuxDisplayServerBridge {
             lastDiagnostic.set("");
             String token = UUID.randomUUID().toString().replace("-", "");
             String options = buildSessionOptions(token, restoreToken);
-            McpProcessRunner.ProcessResult res = runQuiet(List.of(
-                    "gdbus", "call", "--session",
-                    "--dest", "org.freedesktop.portal.Desktop",
-                    "--object-path", "/org/freedesktop/portal/desktop",
-                    "--method", "org.freedesktop.portal.ScreenCast.CreateSession",
-                    options));
-            if (res.exitCode() != 0 || res.stdout().isBlank()) {
-                lastDiagnostic.set("XDG ScreenCast CreateSession failed (exit " + res.exitCode()
-                        + "); async portal Response/PipeWire capture is unavailable.");
-                return Optional.empty();
+            McpProcessRunner.ProcessResult res;
+            WaylandPortalRequestWait.ResolvedSession resolved;
+            try (WaylandPortalRequestWait.Subscription subscription = WaylandPortalRequestWait.subscribe(
+                    processRunner, workingDirectory, environment)) {
+                res = runQuiet(List.of(
+                        "gdbus", "call", "--session",
+                        "--dest", "org.freedesktop.portal.Desktop",
+                        "--object-path", "/org/freedesktop/portal/desktop",
+                        "--method", "org.freedesktop.portal.ScreenCast.CreateSession",
+                        options));
+                if (res.exitCode() != 0 || res.stdout().isBlank()) {
+                    lastDiagnostic.set("XDG ScreenCast CreateSession failed (exit " + res.exitCode()
+                            + "); async portal Response/PipeWire capture is unavailable.");
+                    return Optional.empty();
+                }
+                resolved = WaylandPortalRequestWait.resolveSession(
+                        processRunner, workingDirectory, environment, res.stdout(), COMMAND_TIMEOUT, subscription);
             }
-            Optional<String> sessionHandle = portalHandle(res.stdout(), "/session/");
+            Optional<String> sessionHandle = resolved.handle();
             if (sessionHandle.isPresent()) {
-                Matcher tokenMatcher = RESTORE_TOKEN_PATTERN.matcher(res.stdout());
+                Matcher tokenMatcher = RESTORE_TOKEN_PATTERN.matcher(resolved.evidence());
                 if (tokenMatcher.find()) {
                     latestRestoreToken = tokenMatcher.group(1);
                 }
                 return sessionHandle;
             }
             if (portalHandle(res.stdout(), "/request/").isPresent()) {
-                lastDiagnostic.set("XDG ScreenCast CreateSession returned an async Request handle rather than an active Session handle; async portal Response/PipeWire capture is unavailable.");
+                lastDiagnostic.set("XDG ScreenCast CreateSession returned an async Request handle and the portal Response did not include a Session handle.");
             } else {
                 lastDiagnostic.set("XDG ScreenCast CreateSession did not return an active Session handle.");
             }
@@ -558,6 +593,10 @@ public final class LinuxDisplayServerBridge {
         @Override
         public boolean sendInput(String action, Map<String, Object> payload) {
             lastDiagnostic.set("");
+            if (WaylandRemoteDesktopInput.tryInject(
+                    processRunner, workingDirectory, environment, action, payload)) {
+                return true;
+            }
             if ("click".equals(action)) {
                 List<String> moveCmd = buildYdotoolCommand(action, payload);
                 if (moveCmd.isEmpty() || runQuiet(moveCmd).exitCode() != 0) {

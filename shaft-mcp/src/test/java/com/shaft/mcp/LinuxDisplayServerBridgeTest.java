@@ -212,6 +212,49 @@ class LinuxDisplayServerBridgeTest {
     }
 
     @Test
+    void asyncPortalResponseRestoreTokenIsPersistedFromTheWaitEvidence(@TempDir Path tempDir) {
+        McpProcessRunner runner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (!command.isEmpty() && "gdbus".equals(command.getFirst()) && command.contains("call")) {
+                    return new ProcessResult(0,
+                            "(objectpath '/org/freedesktop/portal/desktop/request/screencast',)", "", false);
+                }
+                return new ProcessResult(0, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                return finishedProcess(
+                        "/org/freedesktop/portal/desktop/request/screencast: "
+                                + "org.freedesktop.portal.Request.Response (uint32 0, "
+                                + "{'session_handle': <'/org/freedesktop/portal/desktop/session/async'>, "
+                                + "'restore_token': <'tok-async'>})\n");
+            }
+        };
+        var provider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                runner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"));
+        assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/async"),
+                provider.createScreenCastSession(null));
+        assertEquals(Optional.of("tok-async"), provider.currentRestoreToken());
+    }
+
+    private static Process finishedProcess(String stdout) {
+        return new Process() {
+            private final java.io.ByteArrayInputStream input = new java.io.ByteArrayInputStream(
+                    stdout.getBytes(StandardCharsets.UTF_8));
+
+            @Override public java.io.OutputStream getOutputStream() { return java.io.OutputStream.nullOutputStream(); }
+            @Override public java.io.InputStream getInputStream() { return input; }
+            @Override public java.io.InputStream getErrorStream() { return java.io.InputStream.nullInputStream(); }
+            @Override public int waitFor() { return 0; }
+            @Override public int exitValue() { return 0; }
+            @Override public void destroy() { }
+            @Override public boolean isAlive() { return false; }
+        };
+    }
+
+    @Test
     void waylandMissingYdotoolReportsHonestFailureWithoutLeakingText(@TempDir Path tempDir) {
         List<List<String>> cmds = new ArrayList<>();
         Map<String, String> waylandEnv = Map.of("XDG_SESSION_TYPE", "wayland", "WAYLAND_DISPLAY", "wayland-0");
@@ -651,6 +694,35 @@ class LinuxDisplayServerBridgeTest {
         gdbusRes.set(new McpProcessRunner.ProcessResult(0, "(objectpath '/org/freedesktop/portal/desktop/session/s2',)", "", false));
         assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/s2"), provider.createScreenCastSession(null));
         assertTrue(provider.currentRestoreToken().isEmpty());
+
+        gdbusRes.set(new McpProcessRunner.ProcessResult(0,
+                "(objectpath '/org/freedesktop/portal/desktop/request/sc1',)", "", false));
+        McpProcessRunner asyncRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                return gdbusRes.get();
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                return new Process() {
+                    private final java.io.InputStream stdout = new java.io.ByteArrayInputStream(
+                            ("org.freedesktop.portal.Request.Response (uint32 0, {'session_handle': <'/org/freedesktop/portal/desktop/session/async'>})")
+                                    .getBytes(StandardCharsets.UTF_8));
+                    @Override public java.io.OutputStream getOutputStream() { return java.io.OutputStream.nullOutputStream(); }
+                    @Override public java.io.InputStream getInputStream() { return stdout; }
+                    @Override public java.io.InputStream getErrorStream() { return java.io.InputStream.nullInputStream(); }
+                    @Override public int waitFor() { return 0; }
+                    @Override public int exitValue() { return 0; }
+                    @Override public void destroy() { }
+                    @Override public boolean isAlive() { return false; }
+                };
+            }
+        };
+        var asyncProvider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                asyncRunner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"));
+        assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/async"),
+                asyncProvider.createScreenCastSession(null));
 
         assertEquals(0, provider.captureFramePng(null).length);
         assertTrue(provider.lastDiagnostic().contains("missing"));

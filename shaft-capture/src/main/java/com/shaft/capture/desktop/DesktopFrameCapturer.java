@@ -24,6 +24,15 @@ public final class DesktopFrameCapturer {
          * @return latest full virtual-desktop frame
          */
         BufferedImage capture();
+
+        /**
+         * Returns the virtual-desktop origin of {@link #capture()} so HUD bounds can be translated.
+         *
+         * @return capture origin and size, or an empty rectangle when the origin is {@code 0,0}
+         */
+        default Rectangle captureBounds() {
+            return new Rectangle();
+        }
     }
 
     /**
@@ -92,18 +101,33 @@ public final class DesktopFrameCapturer {
         }
     }
 
+    private static final WindowBoundsLookup NO_WINDOW_BOUNDS = windowId -> null;
+
     private final FrameSource source;
+    private final WindowBoundsLookup windowBounds;
     private long lastHash;
     private @Nullable BufferedImage lastImage;
     private int downstreamInvocations;
 
     /**
      * Creates a capturer over the given frame source.
+     * HUD bounds lookup stays a no-op unless the two-argument constructor supplies one.
      *
      * @param source frame source
      */
     public DesktopFrameCapturer(FrameSource source) {
+        this(source, NO_WINDOW_BOUNDS);
+    }
+
+    /**
+     * Creates a capturer over the given frame source and HUD bounds lookup.
+     *
+     * @param source frame source
+     * @param windowBounds HUD window bounds lookup
+     */
+    public DesktopFrameCapturer(FrameSource source, WindowBoundsLookup windowBounds) {
         this.source = Objects.requireNonNull(source, "source");
+        this.windowBounds = Objects.requireNonNull(windowBounds, "windowBounds");
     }
 
     /**
@@ -114,7 +138,10 @@ public final class DesktopFrameCapturer {
      */
     public CaptureResult capture(CaptureRequest request) {
         BufferedImage raw = source.capture();
-        BufferedImage cropped = crop(raw, request.roi());
+        Rectangle origin = source.captureBounds();
+        BufferedImage excluded = HudWindowMasker.exclude(
+                raw, request.excludedWindowIds(), windowBounds, origin.x, origin.y);
+        BufferedImage cropped = crop(excluded, request.roi());
         boolean croppedBeforeScale = request.roi() != null;
         BufferedImage scaled = scale(cropped, request.scale());
         long hash = Xxh3FrameHash.hash64(pixels(scaled));

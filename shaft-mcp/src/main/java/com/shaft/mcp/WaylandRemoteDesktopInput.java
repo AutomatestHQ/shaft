@@ -1,0 +1,248 @@
+package com.shaft.mcp;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Rootless Wayland RemoteDesktop / libei probe and best-effort portal injection.
+ * Async portal {@code Request} handles wait for {@code Request.Response} before falling back.
+ */
+final class WaylandRemoteDesktopInput {
+    private static final Duration TIMEOUT = Duration.ofSeconds(10);
+
+    private WaylandRemoteDesktopInput() {
+        throw new IllegalStateException("Utility class");
+    }
+
+    /**
+     * Reports whether the RemoteDesktop portal advertises pointer notification.
+     *
+     * @param runner process runner
+     * @param workingDirectory working directory
+     * @param environment process environment
+     * @return {@code true} when NotifyPointerMotionAbsolute is advertised
+     */
+    static boolean remoteDesktopAvailable(
+            McpProcessRunner runner, Path workingDirectory, Map<String, String> environment) {
+        return introspect(runner, workingDirectory, environment).contains("NotifyPointerMotionAbsolute");
+    }
+
+    /**
+     * Reports whether the RemoteDesktop portal advertises ConnectToEIS.
+     *
+     * @param runner process runner
+     * @param workingDirectory working directory
+     * @param environment process environment
+     * @return {@code true} when ConnectToEIS is advertised
+     */
+    static boolean libeiAvailable(
+            McpProcessRunner runner, Path workingDirectory, Map<String, String> environment) {
+        return introspect(runner, workingDirectory, environment).contains("ConnectToEIS");
+    }
+
+    /**
+     * Attempts one portal input action. Returns {@code false} when the portal Response is missing or denied.
+     *
+     * @param runner process runner
+     * @param workingDirectory working directory
+     * @param environment process environment
+     * @param action click, type, or hotkey
+     * @param payload action payload
+     * @return {@code true} when the portal accepted the action
+     */
+    static boolean tryInject(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String action,
+            Map<String, Object> payload) {
+        if (!remoteDesktopAvailable(runner, workingDirectory, environment)) {
+            return false;
+        }
+        String session = createSession(runner, workingDirectory, environment);
+        if (session.isBlank()) {
+            return false;
+        }
+        if (!callOk(runner, workingDirectory, environment, List.of(
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", session,
+                "--method", "org.freedesktop.portal.RemoteDesktop.SelectDevices",
+                "{'types': <uint32 3>, 'handle_token': <'shaftrd'>}"))) {
+            return false;
+        }
+        if (!callOk(runner, workingDirectory, environment, List.of(
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", session,
+                "--method", "org.freedesktop.portal.RemoteDesktop.Start",
+                "",
+                "{'handle_token': <'shaftstart'>}"))) {
+            return false;
+        }
+        return notify(runner, workingDirectory, environment, session, action, payload);
+    }
+
+    private static boolean notify(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String session,
+            String action,
+            Map<String, Object> payload) {
+        Map<String, Object> safe = Objects.requireNonNullElse(payload, Map.of());
+        if ("click".equals(action)) {
+            return click(runner, workingDirectory, environment, session, safe);
+        }
+        if ("type".equals(action)) {
+            return type(runner, workingDirectory, environment, session, safe);
+        }
+        return false;
+    }
+
+    private static boolean click(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String session,
+            Map<String, Object> payload) {
+        Object x = payload.get("x");
+        Object y = payload.get("y");
+        if (Objects.isNull(x) || Objects.isNull(y)) {
+            return false;
+        }
+        boolean moved = callOk(runner, workingDirectory, environment, List.of(
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", session,
+                "--method", "org.freedesktop.portal.RemoteDesktop.NotifyPointerMotionAbsolute",
+                "{}",
+                "/org/freedesktop/portal/desktop/session/stream",
+                String.valueOf(x),
+                String.valueOf(y)));
+        return moved && button(runner, workingDirectory, environment, session, "1")
+                && button(runner, workingDirectory, environment, session, "0");
+    }
+
+    private static boolean button(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String session,
+            String state) {
+        return callOk(runner, workingDirectory, environment, List.of(
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", session,
+                "--method", "org.freedesktop.portal.RemoteDesktop.NotifyPointerButton",
+                "{}",
+                "272",
+                state));
+    }
+
+    private static boolean type(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String session,
+            Map<String, Object> payload) {
+        Object text = payload.get("text");
+        if (Objects.isNull(text)) {
+            return false;
+        }
+        String value = String.valueOf(text);
+        for (int i = 0; i < value.length(); i++) {
+            if (!key(runner, workingDirectory, environment, session, value.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean key(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String session,
+            int keysym) {
+        boolean down = callOk(runner, workingDirectory, environment, List.of(
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", session,
+                "--method", "org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym",
+                "{}",
+                String.valueOf(keysym),
+                "1"));
+        boolean up = callOk(runner, workingDirectory, environment, List.of(
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", session,
+                "--method", "org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym",
+                "{}",
+                String.valueOf(keysym),
+                "0"));
+        return down && up;
+    }
+
+    private static String createSession(
+            McpProcessRunner runner, Path workingDirectory, Map<String, String> environment) {
+        try (WaylandPortalRequestWait.Subscription subscription = WaylandPortalRequestWait.subscribe(
+                runner, workingDirectory, environment)) {
+            McpProcessRunner.ProcessResult result = run(runner, workingDirectory, environment, List.of(
+                    "gdbus", "call", "--session",
+                    "--dest", "org.freedesktop.portal.Desktop",
+                    "--object-path", "/org/freedesktop/portal/desktop",
+                    "--method", "org.freedesktop.portal.RemoteDesktop.CreateSession",
+                    "{'handle_token': <'shaftsession'>, 'session_handle_token': <'shaftsession'>}"));
+            if (result.exitCode() != 0) {
+                return "";
+            }
+            return WaylandPortalRequestWait.sessionHandle(
+                    runner, workingDirectory, environment, result.stdout(), TIMEOUT, subscription).orElse("");
+        }
+    }
+
+    private static String introspect(
+            McpProcessRunner runner, Path workingDirectory, Map<String, String> environment) {
+        McpProcessRunner.ProcessResult result = run(runner, workingDirectory, environment, List.of(
+                "gdbus", "introspect", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", "/org/freedesktop/portal/desktop"));
+        if (result.exitCode() != 0 || Objects.isNull(result.stdout())) {
+            return "";
+        }
+        return result.stdout();
+    }
+
+    private static boolean callOk(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            List<String> command) {
+        try (WaylandPortalRequestWait.Subscription subscription = WaylandPortalRequestWait.subscribe(
+                runner, workingDirectory, environment)) {
+            McpProcessRunner.ProcessResult result = run(runner, workingDirectory, environment, command);
+            if (result.exitCode() != 0) {
+                return false;
+            }
+            String stdout = Objects.requireNonNullElse(result.stdout(), "");
+            return WaylandPortalRequestWait.callCompleted(
+                    runner, workingDirectory, environment, stdout, TIMEOUT, subscription);
+        }
+    }
+
+    private static McpProcessRunner.ProcessResult run(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            List<String> command) {
+        try {
+            return runner.run(command, workingDirectory, environment, TIMEOUT);
+        } catch (RuntimeException exception) {
+            return new McpProcessRunner.ProcessResult(-1, "", exception.getClass().getSimpleName(), false);
+        }
+    }
+}
