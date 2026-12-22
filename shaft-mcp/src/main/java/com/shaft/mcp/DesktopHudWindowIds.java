@@ -39,7 +39,8 @@ public final class DesktopHudWindowIds {
         if (raw == null || raw.isBlank()) {
             return Set.of();
         }
-        for (String part : raw.split(",")) {
+        // A non-zero limit keeps Error Prone StringSplitter off this parse.
+        for (String part : raw.split(",", -1)) {
             String identifier = part.trim();
             if (identifier.isEmpty()) {
                 continue;
