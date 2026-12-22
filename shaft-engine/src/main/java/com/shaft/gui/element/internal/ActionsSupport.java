@@ -227,7 +227,7 @@ final class ActionsSupport {
                 .successful(successful));
     }
 
-    static void recordActionMarker(String action, String target, List<WebElement> elements) {
+    static void recordActionMarker(String action, String target, @Nullable List<WebElement> elements) {
         int focusX = 0;
         int focusY = 0;
         int focusW = 0;

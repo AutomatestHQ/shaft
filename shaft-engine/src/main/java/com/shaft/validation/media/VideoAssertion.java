@@ -3,6 +3,7 @@ package com.shaft.validation.media;
 import com.shaft.tools.io.internal.AllureAttachments;
 import com.shaft.validation.ValidationEnums;
 
+import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -19,6 +20,7 @@ public final class VideoAssertion {
     private final ValidationEnums.ValidationCategory validationCategory;
     private final boolean passed;
     private final String message;
+    @Nullable
     private final Path source;
     private final int failIndex;
 
@@ -43,7 +45,7 @@ public final class VideoAssertion {
      * @param failIndex failing frame index for the timeline card
      */
     public VideoAssertion(ValidationEnums.ValidationCategory validationCategory, boolean passed, String message,
-                          Path source, int failIndex) {
+                          @Nullable Path source, int failIndex) {
         this.validationCategory = validationCategory;
         this.passed = passed;
         this.message = message;
