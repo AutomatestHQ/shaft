@@ -24,7 +24,12 @@ public final class MediaAcceptanceSidecar {
      * @return {@code true} when both sidecars were written
      */
     public static boolean write(Path recording, List<ActionEdlAndOtioExporter.ActionMarker> markers) {
-        if (recording == null || recording.getParent() == null || !Files.isRegularFile(recording)) {
+        if (recording == null) {
+            return false;
+        }
+        Path parent = recording.getParent();
+        Path fileName = recording.getFileName();
+        if (parent == null || fileName == null || !Files.isRegularFile(recording)) {
             return false;
         }
         List<ActionEdlAndOtioExporter.ActionMarker> recorded = ActionMarkerRecorder.snapshotMarkers();
@@ -35,10 +40,10 @@ public final class MediaAcceptanceSidecar {
             safe = recorded;
         } else {
             safe = List.of(new ActionEdlAndOtioExporter.ActionMarker(
-                    0, 1, "assert", recording.getFileName().toString(), 0, 0, 0, 0, "full"));
+                    0, 1, "assert", fileName.toString(), 0, 0, 0, 0, "full"));
         }
         try {
-            Files.createDirectories(recording.getParent());
+            Files.createDirectories(parent);
             Files.writeString(recording.resolveSibling("edl.json"), ActionEdlAndOtioExporter.toEdlJson(safe), StandardCharsets.UTF_8);
             Files.writeString(recording.resolveSibling("timeline.otio"), ActionEdlAndOtioExporter.toOtioJson(safe, 30.0), StandardCharsets.UTF_8);
             if (Objects.isNull(markers) || markers.isEmpty()) {
@@ -61,7 +66,11 @@ public final class MediaAcceptanceSidecar {
         if (recording == null) {
             return false;
         }
-        Path pts = recording.resolveSibling(recording.getFileName().toString() + ".pts");
+        Path fileName = recording.getFileName();
+        if (fileName == null) {
+            return false;
+        }
+        Path pts = recording.resolveSibling(fileName.toString() + ".pts");
         if (!Files.isRegularFile(pts)) {
             return true;
         }

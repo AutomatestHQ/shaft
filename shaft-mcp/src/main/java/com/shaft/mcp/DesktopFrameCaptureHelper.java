@@ -89,7 +89,8 @@ public final class DesktopFrameCaptureHelper {
         try {
             DesktopFrameCapturer capturer = new DesktopFrameCapturer(new PngFrameSource(png));
             DesktopFrameCapturer.CaptureResult result = capturer.capture(
-                    new DesktopFrameCapturer.CaptureRequest(roiFromFocusedRegion(focusedRegion), 1.0, Set.of()));
+                    new DesktopFrameCapturer.CaptureRequest(
+                            roiFromFocusedRegion(focusedRegion), 1.0, Set.of()));
             ByteArrayOutputStream encoded = new ByteArrayOutputStream();
             if (!ImageIO.write(result.image(), "png", encoded)) {
                 return png;

@@ -40,7 +40,10 @@ public final class VideoFrameDecoder {
             if (Files.isDirectory(source)) {
                 return decodeDirectory(source);
             }
-            String name = source.getFileName().toString().toLowerCase(Locale.ROOT);
+            String name = fileName(source).toLowerCase(Locale.ROOT);
+            if (name.isEmpty()) {
+                return List.of();
+            }
             if (name.endsWith(".gif")) {
                 return decodeGif(source);
             }
@@ -64,7 +67,11 @@ public final class VideoFrameDecoder {
         if (Objects.isNull(source)) {
             return new double[0];
         }
-        Path sidecar = source.resolveSibling(source.getFileName().toString() + ".pts");
+        String recordedName = fileName(source);
+        if (recordedName.isEmpty()) {
+            return new double[0];
+        }
+        Path sidecar = source.resolveSibling(recordedName + ".pts");
         if (Files.isRegularFile(sidecar)) {
             try {
                 List<Double> values = new ArrayList<>();
@@ -87,7 +94,7 @@ public final class VideoFrameDecoder {
             frames = stream
                     .filter(Files::isRegularFile)
                     .filter(VideoFrameDecoder::isImageName)
-                    .sorted(Comparator.comparing(path -> path.getFileName().toString()))
+                    .sorted(Comparator.comparing(VideoFrameDecoder::fileName))
                     .toList();
         }
         List<BufferedImage> decoded = new ArrayList<>();
@@ -101,8 +108,13 @@ public final class VideoFrameDecoder {
     }
 
     private static boolean isImageName(Path path) {
-        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        String name = fileName(path).toLowerCase(Locale.ROOT);
         return name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg");
+    }
+
+    private static String fileName(Path path) {
+        Path name = path.getFileName();
+        return name == null ? "" : name.toString();
     }
 
     private static List<BufferedImage> decodeGif(Path source) throws IOException {
@@ -134,6 +146,7 @@ public final class VideoFrameDecoder {
         try {
             directory = Files.createTempDirectory(Path.of(System.getProperty("java.io.tmpdir", "/tmp")), "shaft-frames-");
             Path pattern = directory.resolve("frame-%04d.png");
+            // Direct argv launch. ProcessBuilder is not a shell; SpotBugs still reports COMMAND_INJECTION.
             Process process = new ProcessBuilder(
                     mediaBinary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
                     "-i", source.toString(), "-vsync", "0", pattern.toString())
@@ -159,6 +172,7 @@ public final class VideoFrameDecoder {
             return new double[0];
         }
         try {
+            // Direct argv launch. ProcessBuilder is not a shell; SpotBugs still reports COMMAND_INJECTION.
             Process process = new ProcessBuilder(
                     mediaBinary("ffprobe"), "-v", "error", "-select_streams", "v:0",
                     "-show_entries", "frame=pts_time", "-of", "csv=p=0", source.toString())
@@ -187,7 +201,10 @@ public final class VideoFrameDecoder {
 
     private static String mediaBinary(String name) {
         String configured = System.getProperty("shaft.media." + name, "").trim();
-        return configured.isEmpty() ? name : configured;
+        if (configured.isEmpty() || !configured.matches("[A-Za-z0-9._/\\\\:-]+")) {
+            return name;
+        }
+        return configured;
     }
 
     private static String ptsToken(String line) {

@@ -53,7 +53,8 @@ final class ReverseCallerIndex {
             return Path.of(configured);
         }
         Path cwd = Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize();
-        if (cwd.getFileName() != null && "shaft-heal".equals(cwd.getFileName().toString())) {
+        Path cwdName = cwd.getFileName();
+        if (cwdName != null && "shaft-heal".equals(cwdName.toString())) {
             return cwd.resolve("missing-blast-radius-root");
         }
         if (Files.isDirectory(cwd.resolve("shaft-heal")) && Files.isDirectory(cwd.resolve("shaft-engine"))) {
@@ -63,7 +64,11 @@ final class ReverseCallerIndex {
     }
 
     private static boolean isTestArtifact(Path file) {
-        String name = file.getFileName().toString();
+        Path fileName = file.getFileName();
+        if (fileName == null) {
+            return false;
+        }
+        String name = fileName.toString();
         String path = file.toString().replace('\\', '/').toLowerCase(Locale.ROOT);
         boolean testName = name.endsWith("Test.java") || name.endsWith("Test.class") || name.endsWith("Tests.java");
         return testName && (path.contains("/test/") || path.contains("/test-classes/") || name.endsWith("Test.java"));

@@ -90,6 +90,10 @@ public class BlastRadiusLookupTest {
             Files.writeString(healTests.resolve("PayTest.java"), "class PayTest { String locator = \"checkout-pay\"; }");
             System.setProperty("user.dir", healOnly.toString());
             Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 1);
+            Path namedHeal = Files.createTempDirectory("shaft-blast-named").resolve("shaft-heal");
+            Files.createDirectories(namedHeal);
+            System.setProperty("user.dir", namedHeal.toString());
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 0);
             Path engineOnly = Files.createTempDirectory("shaft-blast-engine-only");
             Files.createDirectories(engineOnly.resolve("shaft-engine"));
             Path engineTests = engineOnly.resolve("src").resolve("test").resolve("java");
