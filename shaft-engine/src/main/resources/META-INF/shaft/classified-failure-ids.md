@@ -9,7 +9,7 @@ the letters in each token.
 | Token | Meaning | Example |
 | --- | --- | --- |
 | `DEF-<digits>` | Product defect | `DEF-42` |
-| `G<digits>` | Locator gap. A following letter, digit, or hyphen does not match, so `Zephyrus-G14-GA401` is not `G14`. | `G14` |
+| `G<digits>` | Locator gap. A following letter, digit, or hyphen does not match, so `Laptop-Model-123` is not `G14`. | `G14` |
 | `SHAFT#<digits>` | SHAFT engine issue | `SHAFT#5812` |
 | `BS-<tokens>` | BrowserStack id made of uppercase letters and digits | `BS-4412` |
 | `ADB-<tokens>` | Device id made of uppercase letters and digits | `ADB-OFFLINE` |

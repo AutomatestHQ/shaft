@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * token, or a caller-supplied extension, and the session actually started.
  *
  * <p>Default tokens: {@code DEF-<digits>}, {@code G<digits>} (not inside a hostname such as
- * {@code Zephyrus-G14-GA401}), {@code SHAFT#<digits>}, {@code BS-<tokens>}, {@code ADB-<tokens>}.
+ * {@code Laptop-Model-123}), {@code SHAFT#<digits>}, {@code BS-<tokens>}, {@code ADB-<tokens>}.
  * The published extension, included in the default pattern, is {@code FUNC-<token>} and
  * {@code Jnn-BUG-<digits>} (for example {@code FUNC-J01-BUG-03} and {@code J01-BUG-03}).
  * Pass another whole-token {@link Pattern} to {@link #accepts(String, Pattern)} to add a project token.

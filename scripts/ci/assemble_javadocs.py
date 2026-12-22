@@ -26,6 +26,8 @@ MODULES = {
     "shaft-ocr": "Local OCR processing integration",
     "shaft-sikulix": "SikuliX desktop automation",
     "shaft-mcp": "Model Context Protocol server",
+    "shaft-dashboard": "SHAFT dashboard",
+    "shaft-dashboard-maven-plugin": "SHAFT dashboard Maven plugin",
     "shaft-cli": "SHAFT command-line tools",
     "report-aggregate": "Aggregated SHAFT test reports",
 }

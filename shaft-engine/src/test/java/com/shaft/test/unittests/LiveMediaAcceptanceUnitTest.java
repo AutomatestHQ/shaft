@@ -3,10 +3,13 @@ package com.shaft.test.unittests;
 import com.shaft.tools.io.edl.ActionEdlAndOtioExporter;
 import com.shaft.tools.io.edl.ActionMarkerRecorder;
 import com.shaft.tools.io.edl.MediaAcceptanceSidecar;
+import com.shaft.tools.io.internal.AllureAttachments;
 import com.shaft.validation.ValidationEnums;
 import com.shaft.validation.Validations;
 import com.shaft.validation.media.VideoAssertion;
 import com.shaft.validation.media.VideoFrameDecoder;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -26,11 +29,17 @@ public class LiveMediaAcceptanceUnitTest {
         ActionMarkerRecorder.beginTimeline();
         ActionMarkerRecorder.beginTimeline();
         ActionMarkerRecorder.recordAction("click", "Login");
+        ActionMarkerRecorder.recordAction("click", "Submit", 12, 40, 80, 24);
         ActionMarkerRecorder.recordAction(null, null);
         List<ActionEdlAndOtioExporter.ActionMarker> snapshot = ActionMarkerRecorder.snapshotMarkers();
-        Assert.assertEquals(snapshot.size(), 2);
+        Assert.assertEquals(snapshot.size(), 3);
         Assert.assertEquals(snapshot.get(0).action(), "click");
-        Assert.assertEquals(snapshot.get(1).action(), "assert");
+        Assert.assertEquals(snapshot.get(1).focusX(), 12);
+        Assert.assertEquals(snapshot.get(1).focusY(), 40);
+        Assert.assertEquals(snapshot.get(1).focusW(), 80);
+        Assert.assertEquals(snapshot.get(1).focusH(), 24);
+        Assert.assertEquals(snapshot.get(1).layout(), "split");
+        Assert.assertEquals(snapshot.get(2).action(), "assert");
 
         Path dir = Files.createTempDirectory("shaft-media");
         Path recording = dir.resolve("run.mp4");
@@ -39,6 +48,8 @@ public class LiveMediaAcceptanceUnitTest {
         String edl = Files.readString(dir.resolve("edl.json"));
         Assert.assertTrue(edl.contains("\"action\":\"click\""));
         Assert.assertTrue(edl.contains("Login"));
+        Assert.assertTrue(edl.contains("\"focus_rect\":[12,40,80,24]"));
+        Assert.assertTrue(edl.contains("\"layout\":\"split\""));
         Assert.assertTrue(ActionMarkerRecorder.snapshotMarkers().isEmpty());
 
         Path frames = dir.resolve("frames");
@@ -141,10 +152,14 @@ public class LiveMediaAcceptanceUnitTest {
         writeSolid(shortFrames.resolve("b.png"), 40);
         writeSolid(shortFrames.resolve("c.png"), 70);
         boolean shortFailed = false;
-        try {
-            Validations.assertThat().video(shortFrames).hasNoStutterSpike().perform();
-        } catch (AssertionError expected) {
-            shortFailed = true;
+        try (MockedStatic<AllureAttachments> allure = Mockito.mockStatic(AllureAttachments.class)) {
+            try {
+                Validations.assertThat().video(shortFrames).hasNoStutterSpike().perform();
+            } catch (AssertionError expected) {
+                shortFailed = true;
+            }
+            allure.verify(() -> AllureAttachments.add(Mockito.eq("timeline_view"), Mockito.eq("image/png"),
+                    Mockito.any(byte[].class), Mockito.eq(".png")));
         }
         Assert.assertTrue(shortFailed);
         boolean seekFailed = false;
@@ -200,6 +215,14 @@ public class LiveMediaAcceptanceUnitTest {
             failed = true;
         }
         Assert.assertTrue(failed);
+        boolean sourcedFailed = false;
+        try {
+            new VideoAssertion(ValidationEnums.ValidationCategory.HARD_ASSERT, false, "media failed",
+                    Path.of("missing-timeline.mp4"), 0).perform();
+        } catch (AssertionError expected) {
+            sourcedFailed = true;
+        }
+        Assert.assertTrue(sourcedFailed);
     }
 
     private static Path writeStub(Path path, String script) throws Exception {

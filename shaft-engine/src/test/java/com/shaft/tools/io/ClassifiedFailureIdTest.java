@@ -26,7 +26,7 @@ public class ClassifiedFailureIdTest {
 
     @Test
     public void rejectsHostnameUnclassifiedAndNeverStartedSessions() {
-        Assert.assertFalse(ClassifiedFailureId.accepts("Zephyrus-G14-GA401"));
+        Assert.assertFalse(ClassifiedFailureId.accepts("Laptop-Model-123"));
         Assert.assertFalse(ClassifiedFailureId.accepts("skipped because the screen never loaded"));
         Assert.assertFalse(ClassifiedFailureId.accepts("BS-QUOTA"));
         Assert.assertFalse(ClassifiedFailureId.accepts("BS-QUOTA while naming DEF-9"));
@@ -38,7 +38,7 @@ public class ClassifiedFailureIdTest {
         Pattern ticket = Pattern.compile("(?<![A-Za-z0-9])TICKET-\\d+(?![A-Za-z0-9])");
         Assert.assertTrue(ClassifiedFailureId.accepts("see TICKET-15", ticket));
         Assert.assertFalse(ClassifiedFailureId.accepts("see TICKET-15"));
-        Assert.assertFalse(ClassifiedFailureId.accepts("Zephyrus-G14-GA401", ticket));
+        Assert.assertFalse(ClassifiedFailureId.accepts("Laptop-Model-123", ticket));
         Assert.assertFalse(ClassifiedFailureId.accepts("SessionNotCreated TICKET-15", ticket));
     }
 

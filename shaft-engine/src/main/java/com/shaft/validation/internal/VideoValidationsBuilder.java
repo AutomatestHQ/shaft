@@ -30,7 +30,8 @@ public final class VideoValidationsBuilder {
      */
     public VideoAssertion ptsAreMonotonic(double fps) {
         boolean ok = VideoMediaAssertions.ptsMonotonic(VideoFrameDecoder.readPtsSeconds(source), fps);
-        return new VideoAssertion(validationCategory, ok, "Video PTS values are not monotonic at " + fps + " fps.");
+        return new VideoAssertion(validationCategory, ok, "Video PTS values are not monotonic at " + fps + " fps.",
+                source, 0);
     }
 
     /**
@@ -41,7 +42,9 @@ public final class VideoValidationsBuilder {
     public VideoAssertion hasNoStutterSpike() {
         List<BufferedImage> frames = VideoFrameDecoder.decodeFrames(source);
         boolean ok = frames.size() >= 4 && !VideoMediaAssertions.hasStutterSpike(frames);
-        return new VideoAssertion(validationCategory, ok, "Video frames contain a stutter spike or fewer than 4 frames.");
+        int failIndex = Math.max(0, frames.size() - 1);
+        return new VideoAssertion(validationCategory, ok, "Video frames contain a stutter spike or fewer than 4 frames.",
+                source, failIndex);
     }
 
     /**
@@ -53,7 +56,9 @@ public final class VideoValidationsBuilder {
     public VideoAssertion shuffledSeekIsDeterministic(long seed) {
         List<BufferedImage> frames = VideoFrameDecoder.decodeFrames(source);
         boolean ok = !frames.isEmpty() && VideoMediaAssertions.shuffledSeekDeterministic(frames, seed);
-        return new VideoAssertion(validationCategory, ok, "Shuffled video seeks were not deterministic.");
+        int failIndex = Math.max(0, frames.size() / 2);
+        return new VideoAssertion(validationCategory, ok, "Shuffled video seeks were not deterministic.",
+                source, failIndex);
     }
 
     /**

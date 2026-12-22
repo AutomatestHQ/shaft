@@ -201,7 +201,7 @@ final class ActionsSupport {
         int healingAttempts = (profile.healingAttempted.get() ? 1 : 0)
                 + (profile.secondaryHealingAttempted.get() ? 1 : 0);
         String target = JavaHelper.formatLocatorToString(profile.locator);
-        ActionMarkerRecorder.recordAction(profile.actionName, target);
+        recordActionMarker(profile.actionName, target, elements);
         int staleRetries = actionStaleRetries.get();
         FlakeProfiler.recordAction(FlakeProfiler.ActionSample.of("locate", profile.actionName)
                 .target(target)
@@ -225,6 +225,25 @@ final class ActionsSupport {
                 .healingAttempts(healingAttempts)
                 .waitLoopCount(profile.waitLoops.get())
                 .successful(successful));
+    }
+
+    static void recordActionMarker(String action, String target, @Nullable List<WebElement> elements) {
+        int focusX = 0;
+        int focusY = 0;
+        int focusW = 0;
+        int focusH = 0;
+        if (elements != null && !elements.isEmpty()) {
+            try {
+                Rectangle rect = elements.getFirst().getRect();
+                focusX = rect.getX();
+                focusY = rect.getY();
+                focusW = rect.getWidth();
+                focusH = rect.getHeight();
+            } catch (RuntimeException ignored) {
+                // Stale or detached elements keep the zero focus rectangle.
+            }
+        }
+        ActionMarkerRecorder.recordAction(action, target, focusX, focusY, focusW, focusH);
     }
 
     static WebElement resolveMobileEditableTarget(WebDriver driver, WebElement targetElement,
