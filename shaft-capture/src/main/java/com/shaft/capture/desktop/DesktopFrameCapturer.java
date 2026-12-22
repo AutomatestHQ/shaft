@@ -111,11 +111,12 @@ public final class DesktopFrameCapturer {
 
     /**
      * Creates a capturer over the given frame source.
+     * HUD bounds lookup stays a no-op unless the two-argument constructor supplies one.
      *
      * @param source frame source
      */
     public DesktopFrameCapturer(FrameSource source) {
-        this(source, source instanceof RobotFrameSource ? new X11WindowBoundsLookup() : NO_WINDOW_BOUNDS);
+        this(source, NO_WINDOW_BOUNDS);
     }
 
     /**

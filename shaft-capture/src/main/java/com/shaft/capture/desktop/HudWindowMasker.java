@@ -30,7 +30,7 @@ public final class HudWindowMasker {
             WindowBoundsLookup lookup,
             int originX,
             int originY) {
-        BufferedImage copy = DesktopFrameCapturer.copyImage(Objects.requireNonNull(source, "source"));
+        BufferedImage copy = copyImage(Objects.requireNonNull(source, "source"));
         if (excludedWindowIds == null || excludedWindowIds.isEmpty() || lookup == null) {
             return copy;
         }
@@ -52,6 +52,14 @@ public final class HudWindowMasker {
         } finally {
             graphics.dispose();
         }
+        return copy;
+    }
+
+    private static BufferedImage copyImage(BufferedImage source) {
+        BufferedImage copy = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = copy.createGraphics();
+        graphics.drawImage(source, 0, 0, null);
+        graphics.dispose();
         return copy;
     }
 }

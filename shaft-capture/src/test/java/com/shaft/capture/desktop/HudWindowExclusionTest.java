@@ -120,7 +120,7 @@ class HudWindowExclusionTest {
             int sampleX = Math.max(0, bounds.x - origin.x + bounds.width / 2);
             int sampleY = Math.max(0, bounds.y - origin.y + bounds.height / 2);
             int rawHits = countColor(raw, Color.MAGENTA.getRGB(), bounds, origin);
-            DesktopFrameCapturer capturer = new DesktopFrameCapturer(new RobotFrameSource());
+            DesktopFrameCapturer capturer = new DesktopFrameCapturer(new RobotFrameSource(), new X11WindowBoundsLookup());
             BufferedImage excluded = capturer.capture(
                     new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(windowId))).image();
             int excludedHits = countColor(excluded, Color.MAGENTA.getRGB(), bounds, origin);
