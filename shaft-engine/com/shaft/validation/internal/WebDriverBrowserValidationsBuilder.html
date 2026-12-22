@@ -54,6 +54,8 @@
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
+<li><a href="#animation(java.nio.file.Path)" tabindex="0">animation(Path)</a></li>
+<li><a href="#animation(java.lang.String)" tabindex="0">animation(String)</a></li>
 <li><a href="#attribute(java.lang.String)" tabindex="0">attribute(String)</a></li>
 <li><a href="#url()" tabindex="0">url()</a></li>
 <li><a href="#title()" tabindex="0">title()</a></li>
@@ -135,6 +137,16 @@ implements <a href="../../gui/driver/BrowserAssertions.html" title="interface in
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#alertText()" class="member-name-link">alertText</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Use this to check against the current browser alert text.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="VideoValidationsBuilder.html" title="class in com.shaft.validation.internal">VideoValidationsBuilder</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#animation(java.lang.String)" class="member-name-link">animation</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;path)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Starts animation assertions for a recording captured from this browser session.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="VideoValidationsBuilder.html" title="class in com.shaft.validation.internal">VideoValidationsBuilder</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#animation(java.nio.file.Path)" class="member-name-link">animation</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;path)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Starts animation assertions for a recording captured from this browser session.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#assertAccessibilityOutcome(com.shaft.validation.ValidationEnums.ValidationCategory,java.lang.CharSequence,java.lang.String%5B%5D,boolean)" class="member-name-link">assertAccessibilityOutcome</a><wbr>(<a href="../ValidationEnums.ValidationCategory.html" title="enum class in com.shaft.validation">ValidationEnums.ValidationCategory</a>&nbsp;category,
@@ -300,6 +312,36 @@ implements <a href="../../gui/driver/BrowserAssertions.html" title="interface in
 <section class="method-details" id="method-detail">
 <h2>Method Details</h2>
 <ul class="member-list">
+<li>
+<section class="detail" id="animation(java.nio.file.Path)">
+<h3>animation</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="VideoValidationsBuilder.html" title="class in com.shaft.validation.internal">VideoValidationsBuilder</a></span>&nbsp;<span class="element-name">animation</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;path)</span></div>
+<div class="block">Starts animation assertions for a recording captured from this browser session.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>path</code> - media path</dd>
+<dt>Returns:</dt>
+<dd>video assertion builder</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="animation(java.lang.String)">
+<h3>animation</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="VideoValidationsBuilder.html" title="class in com.shaft.validation.internal">VideoValidationsBuilder</a></span>&nbsp;<span class="element-name">animation</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;path)</span></div>
+<div class="block">Starts animation assertions for a recording captured from this browser session.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>path</code> - media path</dd>
+<dt>Returns:</dt>
+<dd>video assertion builder</dd>
+</dl>
+</div>
+</section>
+</li>
 <li>
 <section class="detail" id="attribute(java.lang.String)">
 <h3>attribute</h3>
