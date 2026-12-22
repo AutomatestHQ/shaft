@@ -111,6 +111,27 @@ public class ValidationsBuilder {
         return new VideoValidationsBuilder(validationCategory, path);
     }
 
+    /**
+     * Starts animation assertions against a recording, GIF, image, or frame directory.
+     *
+     * @param path media path
+     * @return video assertion builder
+     */
+    public VideoValidationsBuilder animation(String path) {
+        return animation(Path.of(path));
+    }
+
+    /**
+     * Starts animation assertions against a recording, GIF, image, or frame directory.
+     *
+     * @param path media path
+     * @return video assertion builder
+     */
+    public VideoValidationsBuilder animation(Path path) {
+        reportMessageBuilder.append("the animation ");
+        return new VideoValidationsBuilder(validationCategory, path);
+    }
+
     /** Starts OCR assertions against an image file. */
     public OcrImageValidationsBuilder image(Path image) {
         try {

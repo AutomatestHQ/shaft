@@ -18,7 +18,7 @@ public final class DialogActions implements DialogActionsContract {
     @Override public BrowserActions and() { return browser; }
     @Override public DialogObservationContract observation() { browser.performNamespace("dialog", "observation-unsupported", () -> { throw new UnsupportedOperationException("Selenium/Appium does not retain dialog history; use current()."); }); throw new IllegalStateException("unreachable"); }
     @Override public CurrentDialogActionsContract current() { return new Current(); }
-    @Override public NextDialogActionsContract next() { browser.performNamespace("dialog", "next-unsupported", () -> { throw new UnsupportedOperationException("Selenium/Appium cannot pre-arm the next dialog; use current()."); }); throw new IllegalStateException("unreachable"); }
+    @Override public NextDialogActionsContract next() { return new Next(); }
 
     private final class Current implements CurrentDialogActionsContract {
         @Override public DialogActions and() { return DialogActions.this; }
@@ -27,5 +27,24 @@ public final class DialogActions implements DialogActionsContract {
         @Override public Current accept() { browser.performNamespace("dialog", "accept-current", browser::acceptAlert); return this; }
         @Override public Current dismiss() { browser.performNamespace("dialog", "dismiss-current", browser::dismissAlert); return this; }
         @Override public Current type(String text) { browser.performNamespace("dialog", "type-current", () -> browser.typeIntoPromptAlert(text)); return this; }
+    }
+
+    private final class Next implements NextDialogActionsContract {
+        @Override public DialogActions and() { return DialogActions.this; }
+        @Override public Next accept() {
+            browser.performNamespace("dialog-policy", "arm-accept-next",
+                    () -> DialogQueue.enqueueNext("alert", true, ""));
+            return this;
+        }
+        @Override public Next dismiss() {
+            browser.performNamespace("dialog-policy", "arm-dismiss-next",
+                    () -> DialogQueue.enqueueNext("confirm", false, ""));
+            return this;
+        }
+        @Override public Next type(String text) {
+            browser.performNamespace("dialog-policy", "arm-type-next",
+                    () -> DialogQueue.enqueueNext("prompt", true, text));
+            return this;
+        }
     }
 }

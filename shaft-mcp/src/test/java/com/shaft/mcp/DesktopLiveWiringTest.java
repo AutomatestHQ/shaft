@@ -136,6 +136,18 @@ class DesktopLiveWiringTest {
                 0, "(objectpath '/org/freedesktop/portal/desktop/request/1',)",
                 0, "()");
         assertFalse(WaylandRemoteDesktopInput.tryInject(asyncStart, temp, Map.of(), "click", Map.of("x", 1, "y", 2)));
+        McpProcessRunner asyncResolved = asyncPortal(
+                "(objectpath '/org/freedesktop/portal/desktop/request/session',)",
+                "The portal replied\n/org/freedesktop/portal/desktop/request/session: org.freedesktop.portal.Request.Response (uint32 0, {'session_handle': <'/org/freedesktop/portal/desktop/session/live'>})\n",
+                "(objectpath '/org/freedesktop/portal/desktop/request/start',)",
+                "The portal replied\n/org/freedesktop/portal/desktop/request/start: org.freedesktop.portal.Request.Response (uint32 0, {})\n");
+        assertTrue(WaylandRemoteDesktopInput.tryInject(asyncResolved, temp, Map.of(), "click", Map.of("x", 4, "y", 5)));
+        McpProcessRunner asyncDenied = asyncPortal(
+                "(objectpath '/org/freedesktop/portal/desktop/request/session',)",
+                "The portal replied\n/org/freedesktop/portal/desktop/request/session: org.freedesktop.portal.Request.Response (uint32 1, {})\n",
+                "()",
+                "");
+        assertFalse(WaylandRemoteDesktopInput.tryInject(asyncDenied, temp, Map.of(), "click", Map.of("x", 4, "y", 5)));
         McpProcessRunner throwing = new McpProcessRunner() {
             @Override
             public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
@@ -273,6 +285,61 @@ class DesktopLiveWiringTest {
         public java.awt.Window getFullScreenWindow() {
             return null;
         }
+    }
+
+    private static McpProcessRunner asyncPortal(
+            String sessionOut, String sessionResponse, String startOut, String startResponse) {
+        return new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (command.contains("introspect")) {
+                    return new ProcessResult(0, "NotifyPointerMotionAbsolute ConnectToEIS", "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.CreateSession")) {
+                    return new ProcessResult(0, sessionOut, "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.Start")) {
+                    return new ProcessResult(0, startOut, "", false);
+                }
+                return new ProcessResult(0, "()", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                String path = command.get(command.size() - 1);
+                String body;
+                if (path.contains("/request/session")) {
+                    body = sessionResponse;
+                } else if (path.contains("/request/start")) {
+                    body = startResponse;
+                } else if (sessionServed) {
+                    body = startResponse;
+                } else {
+                    sessionServed = true;
+                    body = sessionResponse;
+                }
+                return new FinishedProcess(body);
+            }
+
+            private boolean sessionServed;
+        };
+    }
+
+    private static final class FinishedProcess extends Process {
+        private final ByteArrayInputStream stdout;
+
+        private FinishedProcess(String stdout) {
+            this.stdout = new ByteArrayInputStream(
+                    stdout == null ? new byte[0] : stdout.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        @Override public java.io.OutputStream getOutputStream() { return java.io.OutputStream.nullOutputStream(); }
+        @Override public java.io.InputStream getInputStream() { return stdout; }
+        @Override public java.io.InputStream getErrorStream() { return java.io.InputStream.nullInputStream(); }
+        @Override public int waitFor() { return 0; }
+        @Override public int exitValue() { return 0; }
+        @Override public void destroy() { }
+        @Override public boolean isAlive() { return false; }
     }
 
     private static McpProcessRunner runner(String stdout, int exit) {

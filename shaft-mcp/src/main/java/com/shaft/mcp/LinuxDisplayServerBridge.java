@@ -520,18 +520,24 @@ public final class LinuxDisplayServerBridge {
             lastDiagnostic.set("");
             String token = UUID.randomUUID().toString().replace("-", "");
             String options = buildSessionOptions(token, restoreToken);
-            McpProcessRunner.ProcessResult res = runQuiet(List.of(
-                    "gdbus", "call", "--session",
-                    "--dest", "org.freedesktop.portal.Desktop",
-                    "--object-path", "/org/freedesktop/portal/desktop",
-                    "--method", "org.freedesktop.portal.ScreenCast.CreateSession",
-                    options));
-            if (res.exitCode() != 0 || res.stdout().isBlank()) {
-                lastDiagnostic.set("XDG ScreenCast CreateSession failed (exit " + res.exitCode()
-                        + "); async portal Response/PipeWire capture is unavailable.");
-                return Optional.empty();
+            McpProcessRunner.ProcessResult res;
+            Optional<String> sessionHandle;
+            try (WaylandPortalRequestWait.Subscription subscription = WaylandPortalRequestWait.subscribe(
+                    processRunner, workingDirectory, environment)) {
+                res = runQuiet(List.of(
+                        "gdbus", "call", "--session",
+                        "--dest", "org.freedesktop.portal.Desktop",
+                        "--object-path", "/org/freedesktop/portal/desktop",
+                        "--method", "org.freedesktop.portal.ScreenCast.CreateSession",
+                        options));
+                if (res.exitCode() != 0 || res.stdout().isBlank()) {
+                    lastDiagnostic.set("XDG ScreenCast CreateSession failed (exit " + res.exitCode()
+                            + "); async portal Response/PipeWire capture is unavailable.");
+                    return Optional.empty();
+                }
+                sessionHandle = WaylandPortalRequestWait.sessionHandle(
+                        processRunner, workingDirectory, environment, res.stdout(), COMMAND_TIMEOUT, subscription);
             }
-            Optional<String> sessionHandle = portalHandle(res.stdout(), "/session/");
             if (sessionHandle.isPresent()) {
                 Matcher tokenMatcher = RESTORE_TOKEN_PATTERN.matcher(res.stdout());
                 if (tokenMatcher.find()) {
@@ -540,7 +546,7 @@ public final class LinuxDisplayServerBridge {
                 return sessionHandle;
             }
             if (portalHandle(res.stdout(), "/request/").isPresent()) {
-                lastDiagnostic.set("XDG ScreenCast CreateSession returned an async Request handle rather than an active Session handle; async portal Response/PipeWire capture is unavailable.");
+                lastDiagnostic.set("XDG ScreenCast CreateSession returned an async Request handle and the portal Response did not include a Session handle.");
             } else {
                 lastDiagnostic.set("XDG ScreenCast CreateSession did not return an active Session handle.");
             }

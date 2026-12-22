@@ -63,11 +63,11 @@ public class BrowserStateNamespaceTraceTest {
     public void unsupportedDialogSemanticBranchesShouldEmitOneFailedEvent() {
         WebDriver driver = Mockito.mock(WebDriver.class);
         Assert.expectThrows(UnsupportedOperationException.class,
-                () -> new com.shaft.gui.browser.BrowserActions(driver, true).dialog().next());
+                () -> new com.shaft.gui.browser.BrowserActions(driver, true).dialog().observation());
         var selenium = TraceEventRecorder.snapshot();
         Assert.assertEquals(selenium.size(), 1);
         Assert.assertEquals(selenium.getFirst().category(), "dialog");
-        Assert.assertEquals(selenium.getFirst().name(), "next-unsupported");
+        Assert.assertEquals(selenium.getFirst().name(), "observation-unsupported");
         Assert.assertEquals(selenium.getFirst().status(), "failed");
 
         TraceEventRecorder.clear();
