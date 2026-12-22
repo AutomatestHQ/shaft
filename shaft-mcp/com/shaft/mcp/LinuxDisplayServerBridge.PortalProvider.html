@@ -53,6 +53,8 @@
 <li><a href="#createScreenCastSession(java.lang.String)" tabindex="0">createScreenCastSession(String)</a></li>
 <li><a href="#captureFramePng(java.lang.String)" tabindex="0">captureFramePng(String)</a></li>
 <li><a href="#sendInput(java.lang.String,java.util.Map)" tabindex="0">sendInput(String, Map)</a></li>
+<li><a href="#remoteDesktopAvailable()" tabindex="0">remoteDesktopAvailable()</a></li>
+<li><a href="#libeiAvailable()" tabindex="0">libeiAvailable()</a></li>
 <li><a href="#currentRestoreToken()" tabindex="0">currentRestoreToken()</a></li>
 <li><a href="#lastDiagnostic()" tabindex="0">lastDiagnostic()</a></li>
 </ol>
@@ -107,6 +109,16 @@
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
 <div class="block">Returns an honest diagnostic describing the most recent failure, if any.</div>
 </div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code>default boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code><a href="#libeiAvailable()" class="member-name-link">libeiAvailable</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
+<div class="block">Reports whether libei / ConnectToEIS input injection is available.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code>default boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code><a href="#remoteDesktopAvailable()" class="member-name-link">remoteDesktopAvailable</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
+<div class="block">Reports whether a RemoteDesktop portal session can accept input.</div>
+</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#sendInput(java.lang.String,java.util.Map)" class="member-name-link">sendInput</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;action,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;payload)</code></div>
@@ -155,6 +167,32 @@
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="return-type">boolean</span>&nbsp;<span class="element-name">sendInput</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;action,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;payload)</span></div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="remoteDesktopAvailable()">
+<h3>remoteDesktopAvailable</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">default</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">remoteDesktopAvailable</span>()</div>
+<div class="block">Reports whether a RemoteDesktop portal session can accept input.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd><code>true</code> when RemoteDesktop input is available</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="libeiAvailable()">
+<h3>libeiAvailable</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">default</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">libeiAvailable</span>()</div>
+<div class="block">Reports whether libei / ConnectToEIS input injection is available.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd><code>true</code> when libei is available</dd>
+</dl>
 </div>
 </section>
 </li>

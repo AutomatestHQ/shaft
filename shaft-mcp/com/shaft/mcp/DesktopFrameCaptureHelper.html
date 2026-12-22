@@ -50,6 +50,8 @@
 <ol class="toc-list">
 <li><a href="#capture(java.awt.image.BufferedImage,java.awt.Rectangle,java.util.Set)" tabindex="0">capture(BufferedImage, Rectangle, Set)</a></li>
 <li><a href="#captureLive(java.awt.Rectangle,java.util.Set)" tabindex="0">captureLive(Rectangle, Set)</a></li>
+<li><a href="#roiFromFocusedRegion(java.lang.String)" tabindex="0">roiFromFocusedRegion(String)</a></li>
+<li><a href="#refineScreenshot(byte%5B%5D,java.lang.String)" tabindex="0">refineScreenshot(byte[], String)</a></li>
 </ol>
 </li>
 </ol>
@@ -95,6 +97,17 @@
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;&nbsp;excludedWindowIds)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Captures one live ROI frame through <a href="https://docs.automatest.org/shaft/shaft-capture/apidocs/com/shaft/capture/desktop/RobotFrameSource.html" title="class or interface in com.shaft.capture.desktop" class="external-link"><code>RobotFrameSource</code></a>.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static byte[]</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#refineScreenshot(byte%5B%5D,java.lang.String)" class="member-name-link">refineScreenshot</a><wbr>(byte[]&nbsp;png,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;focusedRegion)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Routes an encoded screenshot through the frame capturer, cropping to the focused region when present.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#roiFromFocusedRegion(java.lang.String)" class="member-name-link">roiFromFocusedRegion</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;focusedRegion)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Parses a stored <code>x,y,width,height</code> focus region.</div>
 </div>
 </div>
 </div>
@@ -145,6 +158,38 @@
 <dd><code>excludedWindowIds</code> - HUD window ids</dd>
 <dt>Returns:</dt>
 <dd>capture result</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="roiFromFocusedRegion(java.lang.String)">
+<h3>roiFromFocusedRegion</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></span>&nbsp;<span class="element-name">roiFromFocusedRegion</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;focusedRegion)</span></div>
+<div class="block">Parses a stored <code>x,y,width,height</code> focus region.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>focusedRegion</code> - stored region, or <code>null</code></dd>
+<dt>Returns:</dt>
+<dd>crop rectangle, or <code>null</code> when the region is absent or malformed</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="refineScreenshot(byte[],java.lang.String)">
+<h3>refineScreenshot</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">byte[]</span>&nbsp;<span class="element-name">refineScreenshot</span><wbr><span class="parameters">(byte[]&nbsp;png,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;focusedRegion)</span></div>
+<div class="block">Routes an encoded screenshot through the frame capturer, cropping to the focused region when present.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>png</code> - encoded PNG, or empty</dd>
+<dd><code>focusedRegion</code> - stored focus region</dd>
+<dt>Returns:</dt>
+<dd>refined PNG bytes, or the original bytes when decoding fails</dd>
 </dl>
 </div>
 </section>
