@@ -114,7 +114,10 @@ public class BrowserStateNamespaceTest {
         Mockito.verify(browser).dismissAlert();
         Mockito.verify(browser).typeIntoPromptAlert("yes");
         Assert.expectThrows(UnsupportedOperationException.class, dialog::observation);
-        Assert.expectThrows(UnsupportedOperationException.class, dialog::next);
+        com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
+        Assert.assertSame(dialog.next().accept().dismiss().type("yes").and().and(), browser);
+        Assert.assertEquals(com.shaft.gui.browser.DialogQueue.pending(), 3);
+        com.shaft.gui.browser.internal.FifoDialogQueue.clearSession();
     }
 
     @Test(dependsOnMethods = "dialogAndContextNamespacesShouldBeDiscoverableFromTheGenericFacade")
