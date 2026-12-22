@@ -257,8 +257,9 @@ public class DesktopMcpService {
             McpSessionContext session = McpSessionRegistry.currentSession();
             String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
             if (x != null && y != null) {
-                LinuxDisplayServerBridge.BridgeResult res = dispatchCoordinateClick(session, x, y, os);
-                return Map.of("clicked", res.ok(), "mode", res.backend(), "x", x, "y", y,
+                int[] aligned = DesktopLiveCoordinateMapper.alignClick(x, y);
+                LinuxDisplayServerBridge.BridgeResult res = dispatchCoordinateClick(session, aligned[0], aligned[1], os);
+                return Map.of("clicked", res.ok(), "mode", res.backend(), "x", aligned[0], "y", aligned[1],
                         "diagnostic", res.diagnostic());
             }
             McpSessionContext.ElementRefEntry entry = target == null ? null : session.elementRef(target.trim());
@@ -296,8 +297,9 @@ public class DesktopMcpService {
             McpSessionContext session, McpSessionContext.ElementRefEntry entry, String os) {
         HybridDesktopGrounder.BoundingBox bounds = extractBounds(entry);
         if (bounds != null && bounds.isValid()) {
-            int cx = bounds.centerX();
-            int cy = bounds.centerY();
+            int[] aligned = DesktopLiveCoordinateMapper.alignClick(bounds.centerX(), bounds.centerY());
+            int cx = aligned[0];
+            int cy = aligned[1];
             LinuxDisplayServerBridge.BridgeResult res = dispatchCoordinateClick(session, cx, cy, os);
             return Map.of(
                     "clicked", res.ok(),
@@ -853,7 +855,7 @@ public class DesktopMcpService {
             if (png.length == 0) {
                 diagHolder[0] = displayBridge.lastDiagnostic();
             }
-            return png;
+            return DesktopFrameCaptureHelper.refineScreenshot(png, session.focusedRegion());
         }
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (DesktopOsInputBridge.isLinux(os) && displayBridge.isWaylandSession()) {
@@ -861,11 +863,12 @@ public class DesktopMcpService {
             if (png.length == 0) {
                 diagHolder[0] = displayBridge.lastDiagnostic();
             }
-            return png;
+            return DesktopFrameCaptureHelper.refineScreenshot(png, session.focusedRegion());
         }
         if (!GraphicsEnvironment.isHeadless()) {
             try {
-                BufferedImage img = DesktopFrameCaptureHelper.captureLive(null, Set.of()).image();
+                BufferedImage img = DesktopFrameCaptureHelper.captureLive(
+                        DesktopFrameCaptureHelper.roiFromFocusedRegion(session.focusedRegion()), Set.of()).image();
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 ImageIO.write(img, "png", baos);
                 return baos.toByteArray();

@@ -63,6 +63,24 @@ public final class LinuxDisplayServerBridge {
 
         boolean sendInput(String action, Map<String, Object> payload);
 
+        /**
+         * Reports whether a RemoteDesktop portal session can accept input.
+         *
+         * @return {@code true} when RemoteDesktop input is available
+         */
+        default boolean remoteDesktopAvailable() {
+            return isWayland();
+        }
+
+        /**
+         * Reports whether libei / ConnectToEIS input injection is available.
+         *
+         * @return {@code true} when libei is available
+         */
+        default boolean libeiAvailable() {
+            return false;
+        }
+
         /** Returns the newest {@code restore_token} minted by the last session request, if any. */
         default Optional<String> currentRestoreToken() {
             return Optional.empty();
@@ -481,6 +499,16 @@ public final class LinuxDisplayServerBridge {
         }
 
         @Override
+        public boolean remoteDesktopAvailable() {
+            return WaylandRemoteDesktopInput.remoteDesktopAvailable(processRunner, workingDirectory, environment);
+        }
+
+        @Override
+        public boolean libeiAvailable() {
+            return WaylandRemoteDesktopInput.libeiAvailable(processRunner, workingDirectory, environment);
+        }
+
+        @Override
         public String lastDiagnostic() {
             String value = lastDiagnostic.get();
             return value == null ? "" : value;
@@ -558,6 +586,10 @@ public final class LinuxDisplayServerBridge {
         @Override
         public boolean sendInput(String action, Map<String, Object> payload) {
             lastDiagnostic.set("");
+            if (WaylandRemoteDesktopInput.tryInject(
+                    processRunner, workingDirectory, environment, action, payload)) {
+                return true;
+            }
             if ("click".equals(action)) {
                 List<String> moveCmd = buildYdotoolCommand(action, payload);
                 if (moveCmd.isEmpty() || runQuiet(moveCmd).exitCode() != 0) {
