@@ -50,6 +50,7 @@
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
 <ol class="toc-list">
 <li><a href="#%3Cinit%3E(com.shaft.validation.ValidationEnums.ValidationCategory,boolean,java.lang.String)" tabindex="0">VideoAssertion(ValidationEnums.ValidationCategory, boolean, String)</a></li>
+<li><a href="#%3Cinit%3E(com.shaft.validation.ValidationEnums.ValidationCategory,boolean,java.lang.String,java.nio.file.Path,int)" tabindex="0">VideoAssertion(ValidationEnums.ValidationCategory, boolean, String, Path, int)</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
@@ -93,6 +94,14 @@ can run without importing <code>ValidationsBuilder</code>.</p></div>
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;message)</code></div>
 <div class="col-last even-row-color">
 <div class="block">Creates one video assertion terminal.</div>
+</div>
+<div class="col-constructor-name odd-row-color"><code><a href="#%3Cinit%3E(com.shaft.validation.ValidationEnums.ValidationCategory,boolean,java.lang.String,java.nio.file.Path,int)" class="member-name-link">VideoAssertion</a><wbr>(<a href="../ValidationEnums.ValidationCategory.html" title="enum class in com.shaft.validation">ValidationEnums.ValidationCategory</a>&nbsp;validationCategory,
+ boolean&nbsp;passed,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;message,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;source,
+ int&nbsp;failIndex)</code></div>
+<div class="col-last odd-row-color">
+<div class="block">Creates one video assertion terminal that can attach a timeline card on failure.</div>
 </div>
 </div>
 </section>
@@ -143,6 +152,28 @@ can run without importing <code>ValidationsBuilder</code>.</p></div>
 <dd><code>validationCategory</code> - hard assert or soft verify</dd>
 <dd><code>passed</code> - whether the media check passed</dd>
 <dd><code>message</code> - failure text</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="&lt;init&gt;(com.shaft.validation.ValidationEnums.ValidationCategory,boolean,java.lang.String,java.nio.file.Path,int)">
+<h3>VideoAssertion</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">VideoAssertion</span><wbr><span class="parameters">(<a href="../ValidationEnums.ValidationCategory.html" title="enum class in com.shaft.validation">ValidationEnums.ValidationCategory</a>&nbsp;validationCategory,
+ boolean&nbsp;passed,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;message,
+ @Nullable
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;source,
+ int&nbsp;failIndex)</span></div>
+<div class="block">Creates one video assertion terminal that can attach a timeline card on failure.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>validationCategory</code> - hard assert or soft verify</dd>
+<dd><code>passed</code> - whether the media check passed</dd>
+<dd><code>message</code> - failure text</dd>
+<dd><code>source</code> - media path used to build the failure card, or <code>null</code></dd>
+<dd><code>failIndex</code> - failing frame index for the timeline card</dd>
 </dl>
 </div>
 </section>

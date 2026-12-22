@@ -1,0 +1,16 @@
+com.shaft.dashboard
+com.shaft.dashboard.catalog
+com.shaft.dashboard.ci
+com.shaft.dashboard.cloud
+com.shaft.dashboard.config
+com.shaft.dashboard.hooks
+com.shaft.dashboard.internal
+com.shaft.dashboard.probe
+com.shaft.dashboard.properties
+com.shaft.dashboard.reporting
+com.shaft.dashboard.results
+com.shaft.dashboard.runner
+com.shaft.dashboard.scheduler
+com.shaft.dashboard.secrets
+com.shaft.dashboard.server
+com.shaft.dashboard.setup

@@ -50,6 +50,7 @@
 <ol class="toc-list">
 <li><a href="#beginTimeline()" tabindex="0">beginTimeline()</a></li>
 <li><a href="#recordAction(java.lang.String,java.lang.String)" tabindex="0">recordAction(String, String)</a></li>
+<li><a href="#recordAction(java.lang.String,java.lang.String,int,int,int,int)" tabindex="0">recordAction(String, String, int, int, int, int)</a></li>
 <li><a href="#snapshotMarkers()" tabindex="0">snapshotMarkers()</a></li>
 <li><a href="#clearMarkers()" tabindex="0">clearMarkers()</a></li>
 </ol>
@@ -101,9 +102,19 @@
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Records one semantic action using the current relative clock.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="ActionEdlAndOtioExporter.ActionMarker.html" title="class in com.shaft.tools.io.edl">ActionEdlAndOtioExporter.ActionMarker</a>&gt;</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#snapshotMarkers()" class="member-name-link">snapshotMarkers</a>()</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#recordAction(java.lang.String,java.lang.String,int,int,int,int)" class="member-name-link">recordAction</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;action,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;label,
+ int&nbsp;focusX,
+ int&nbsp;focusY,
+ int&nbsp;focusW,
+ int&nbsp;focusH)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Records one semantic action with a bounding-box focus rectangle.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="ActionEdlAndOtioExporter.ActionMarker.html" title="class in com.shaft.tools.io.edl">ActionEdlAndOtioExporter.ActionMarker</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#snapshotMarkers()" class="member-name-link">snapshotMarkers</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns a copy of the markers recorded on this thread.</div>
 </div>
 </div>
@@ -143,6 +154,29 @@
 <dt>Parameters:</dt>
 <dd><code>action</code> - click, type, navigate, or assert</dd>
 <dd><code>label</code> - target locator label</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="recordAction(java.lang.String,java.lang.String,int,int,int,int)">
+<h3>recordAction</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">recordAction</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;action,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;label,
+ int&nbsp;focusX,
+ int&nbsp;focusY,
+ int&nbsp;focusW,
+ int&nbsp;focusH)</span></div>
+<div class="block">Records one semantic action with a bounding-box focus rectangle.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>action</code> - click, type, navigate, or assert</dd>
+<dd><code>label</code> - target locator label</dd>
+<dd><code>focusX</code> - focus x</dd>
+<dd><code>focusY</code> - focus y</dd>
+<dd><code>focusW</code> - focus width</dd>
+<dd><code>focusH</code> - focus height</dd>
 </dl>
 </div>
 </section>
