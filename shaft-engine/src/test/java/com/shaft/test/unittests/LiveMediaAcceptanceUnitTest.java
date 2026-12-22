@@ -218,7 +218,7 @@ public class LiveMediaAcceptanceUnitTest {
         boolean sourcedFailed = false;
         try {
             new VideoAssertion(ValidationEnums.ValidationCategory.HARD_ASSERT, false, "media failed",
-                    java.nio.file.Path.of("missing-timeline.mp4"), 0).perform();
+                    Path.of("missing-timeline.mp4"), 0).perform();
         } catch (AssertionError expected) {
             sourcedFailed = true;
         }
