@@ -34,7 +34,7 @@ public final class JdkDirtyFileSymbolOverlay {
     public record SymbolRange(String kind, String name, long startLine, long endLine) {
     }
 
-    private record CacheEntry(long mtimeMillis, byte[] sha256, String pomHash, List<SymbolRange> symbols) {
+    private record CacheEntry(long mtimeMillis, String sha256Hex, String pomHash, List<SymbolRange> symbols) {
     }
 
     private final Map<Path, CacheEntry> cache = new ConcurrentHashMap<>();
@@ -44,17 +44,20 @@ public final class JdkDirtyFileSymbolOverlay {
         Path normalized = javaFile.toAbsolutePath().normalize();
         long mtime = Files.getLastModifiedTime(normalized).toMillis();
         String source = Files.readString(normalized, StandardCharsets.UTF_8);
-        byte[] sha = sha256Bytes(source);
+        String shaHex = sha256Hex(source);
         String effectivePom = pomHash == null ? "" : pomHash;
         CacheEntry hit = cache.get(normalized);
         if (hit != null && hit.mtimeMillis() == mtime
-                && MessageDigest.isEqual(hit.sha256(), sha) && hit.pomHash().equals(effectivePom)) {
+                && MessageDigest.isEqual(
+                        hit.sha256Hex().getBytes(StandardCharsets.UTF_8),
+                        shaHex.getBytes(StandardCharsets.UTF_8))
+                && hit.pomHash().equals(effectivePom)) {
             return hit.symbols();
         }
         Path namePath = normalized.getFileName();
         String fileName = namePath == null ? "Dirty.java" : namePath.toString();
         List<SymbolRange> parsed = parseSymbols(fileName, source);
-        cache.put(normalized, new CacheEntry(mtime, sha, effectivePom, parsed));
+        cache.put(normalized, new CacheEntry(mtime, shaHex, effectivePom, parsed));
         return parsed;
     }
 
@@ -99,7 +102,7 @@ public final class JdkDirtyFileSymbolOverlay {
     }
 
     private static void recordSpan(
-            String kind, String name, CompilationUnitTree cu, com.sun.source.tree.Tree node,
+            String kind, String name, CompilationUnitTree cu, Tree node,
             SourcePositions positions, LineMap lines, List<SymbolRange> out) {
         long start = positions.getStartPosition(cu, node);
         long end = positions.getEndPosition(cu, node);
@@ -108,10 +111,10 @@ public final class JdkDirtyFileSymbolOverlay {
         }
     }
 
-    private static byte[] sha256Bytes(String content) {
+    private static String sha256Hex(String content) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return md.digest(content.getBytes(StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(md.digest(content.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);
         }

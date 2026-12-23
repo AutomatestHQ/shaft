@@ -63,77 +63,72 @@ public final class BrowserEgressPolicyGuard {
 
     private static boolean isPublicIpv4(byte[] b, boolean allowLoopback) {
         int b0 = b[0] & 0xFF;
-        int b1 = b[1] & 0xFF;
-        int b2 = b[2] & 0xFF;
-        int b3 = b[3] & 0xFF;
         if (b0 == 127) {
             return allowLoopback;
         }
-        if (b0 == 0 || b0 == 10 || b0 >= 224) {
-            return false;
-        }
-        if (b0 == 100 && b1 >= 64 && b1 <= 127) {
-            return false; // RFC 6598 CGNAT
-        }
-        if (b0 == 168 && b1 == 63 && b2 == 129 && b3 == 16) {
-            return false; // Azure WireServer
-        }
-        if (b0 == 169 && b1 == 254) {
-            return false; // Link-local + IMDS
-        }
-        if (b0 == 172 && b1 >= 16 && b1 <= 31) {
-            return false;
-        }
-        if (b0 == 192 && b1 == 168) {
-            return false;
-        }
-        return !(b0 == 198 && (b1 == 18 || b1 == 19)); // Benchmarking 198.18.0.0/15
+        return !isBlockedIpv4Range(b0, b[1] & 0xFF, b[2] & 0xFF, b[3] & 0xFF);
+    }
+
+    private static boolean isBlockedIpv4Range(int b0, int b1, int b2, int b3) {
+        long addr = ((long) b0 << 24) | ((long) b1 << 16) | ((long) b2 << 8) | b3;
+        return matchesCidr(addr, 0x00000000L, 0xFF000000L)   // 0.0.0.0/8
+                || matchesCidr(addr, 0x0A000000L, 0xFF000000L) // 10.0.0.0/8
+                || matchesCidr(addr, 0x64400000L, 0xFFC00000L) // 100.64.0.0/10 CGNAT
+                || matchesCidr(addr, 0xA83F8110L, 0xFFFFFFFFL) // 168.63.129.16/32 Azure WireServer
+                || matchesCidr(addr, 0xA9FE0000L, 0xFFFF0000L) // 169.254.0.0/16 Link-local + IMDS
+                || matchesCidr(addr, 0xAC100000L, 0xFFF00000L) // 172.16.0.0/12
+                || matchesCidr(addr, 0xC0A80000L, 0xFFFF0000L) // 192.168.0.0/16
+                || matchesCidr(addr, 0xC6120000L, 0xFFFE0000L) // 198.18.0.0/15 Benchmarking
+                || b0 >= 224;                                  // multicast/reserved
+    }
+
+    private static boolean matchesCidr(long addr, long network, long mask) {
+        return (addr & mask) == network;
     }
 
     private static boolean isPublicIpv6(byte[] b, boolean allowLoopback) {
-        boolean allZero12 = true;
-        for (int i = 0; i < 12; i++) {
-            if (b[i] != 0) {
-                allZero12 = false;
-                break;
-            }
-        }
-        if (allZero12) {
-            if (b[12] == 0 && b[13] == 0 && b[14] == 0 && b[15] == 1) {
-                return allowLoopback; // ::1
-            }
-            if (b[12] == 0 && b[13] == 0 && b[14] == 0 && b[15] == 0) {
-                return false; // ::
-            }
-            return isPublicIpv4(new byte[] {b[12], b[13], b[14], b[15]}, allowLoopback); // ::/96 IPv4-compat
+        if (hasLeadingZeroBytes(b, 12)) {
+            return isEmbeddedOrLoopbackIpv6(b, allowLoopback);
         }
         if (isIpv4Mapped(b) || isNat64(b)) {
             return isPublicIpv4(new byte[] {b[12], b[13], b[14], b[15]}, allowLoopback);
         }
-        int h0 = b[0] & 0xFF;
-        int h1 = b[1] & 0xFF;
-        if ((h0 & 0xFE) == 0xFC) {
-            return false; // fc00::/7 ULA (incl. fd00:ec2::254)
-        }
-        if (h0 == 0xFE && (h1 & 0xC0) == 0x80) {
-            return false; // fe80::/10 link-local
-        }
-        if (h0 == 0xFF) {
-            return false; // multicast
-        }
-        if (h0 == 0x20 && h1 == 0x02) {
-            return false; // 2002::/16 6to4
-        }
-        return !(h0 == 0x20 && h1 == 0x01 && b[2] == 0 && b[3] == 0); // 2001::/32 Teredo
+        return !isBlockedIpv6Prefix(b);
     }
 
-    private static boolean isIpv4Mapped(byte[] b) {
-        for (int i = 0; i < 10; i++) {
+    private static boolean hasLeadingZeroBytes(byte[] b, int count) {
+        for (int i = 0; i < count; i++) {
             if (b[i] != 0) {
                 return false;
             }
         }
-        return (b[10] & 0xFF) == 0xFF && (b[11] & 0xFF) == 0xFF;
+        return true;
+    }
+
+    private static boolean isEmbeddedOrLoopbackIpv6(byte[] b, boolean allowLoopback) {
+        boolean tailZero = b[12] == 0 && b[13] == 0 && b[14] == 0;
+        if (tailZero && b[15] == 1) {
+            return allowLoopback; // ::1
+        }
+        if (tailZero && b[15] == 0) {
+            return false; // ::
+        }
+        return isPublicIpv4(new byte[] {b[12], b[13], b[14], b[15]}, allowLoopback); // ::/96 IPv4-compat
+    }
+
+    private static boolean isBlockedIpv6Prefix(byte[] b) {
+        int h0 = b[0] & 0xFF;
+        int h1 = b[1] & 0xFF;
+        boolean ula = (h0 & 0xFE) == 0xFC;                          // fc00::/7 (incl. fd00:ec2::254)
+        boolean linkLocal = h0 == 0xFE && (h1 & 0xC0) == 0x80;      // fe80::/10
+        boolean multicast = h0 == 0xFF;
+        boolean sixToFour = h0 == 0x20 && h1 == 0x02;               // 2002::/16
+        boolean teredo = h0 == 0x20 && h1 == 0x01 && b[2] == 0 && b[3] == 0; // 2001::/32
+        return ula || linkLocal || multicast || sixToFour || teredo;
+    }
+
+    private static boolean isIpv4Mapped(byte[] b) {
+        return hasLeadingZeroBytes(b, 10) && (b[10] & 0xFF) == 0xFF && (b[11] & 0xFF) == 0xFF;
     }
 
     private static boolean isNat64(byte[] b) {

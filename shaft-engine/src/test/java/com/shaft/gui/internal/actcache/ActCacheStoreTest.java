@@ -36,7 +36,9 @@ public class ActCacheStoreTest {
         ActCacheStore.CacheEntry hit = store.get("https://APP.example.com", "fill api key", "AX123");
         Assert.assertNotNull(hit);
         Map<String, String> vault = Map.of("API_KEY", secret);
-        Assert.assertEquals(ActCacheStore.resolveSecretsForExecution(hit.actionTemplate(), vault::get), secret);
+        Assert.assertEquals(
+                ActCacheStore.resolveSecretsForExecution(java.util.Objects.requireNonNull(hit).actionTemplate(), vault::get),
+                secret);
         Assert.expectThrows(IllegalStateException.class,
                 () -> ActCacheStore.resolveSecretsForExecution("%secret:MISSING%", vault::get));
 

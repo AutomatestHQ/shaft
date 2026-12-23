@@ -78,23 +78,21 @@ public final class CoreWebVitalsGate {
      * @return structured verdict
      */
     public static CwvVerdict evaluate(CwvSnapshot snapshot, double maxCls, double maxLcpMs, double maxInpMs) {
-        List<String> violations = new ArrayList<>();
         if (snapshot == null) {
-            violations.add("CWV snapshot missing");
-            return new CwvVerdict(false, List.copyOf(violations));
+            return new CwvVerdict(false, List.of("CWV snapshot missing"));
         }
-        if (!Double.isFinite(snapshot.cls()) || snapshot.cls() < 0 || snapshot.cls() > maxCls) {
-            violations.add("CLS " + snapshot.cls() + " invalid or > " + maxCls
-                    + " (culprit=" + (snapshot.clsCulpritSelector() == null ? "unknown" : snapshot.clsCulpritSelector()) + ")");
-        }
-        if (!Double.isFinite(snapshot.lcpMs()) || snapshot.lcpMs() < 0 || snapshot.lcpMs() > maxLcpMs) {
-            violations.add("LCP " + snapshot.lcpMs() + "ms invalid or > " + maxLcpMs + "ms"
-                    + " (culprit=" + (snapshot.lcpCulpritSelector() == null ? "unknown" : snapshot.lcpCulpritSelector()) + ")");
-        }
-        if (!Double.isFinite(snapshot.inpMs()) || snapshot.inpMs() < 0 || snapshot.inpMs() > maxInpMs) {
-            violations.add("INP " + snapshot.inpMs() + "ms invalid or > " + maxInpMs + "ms"
-                    + " (culprit=" + (snapshot.inpCulpritSelector() == null ? "unknown" : snapshot.inpCulpritSelector()) + ")");
-        }
+        List<String> violations = new ArrayList<>();
+        checkMetric(violations, "CLS", "", snapshot.cls(), maxCls, snapshot.clsCulpritSelector());
+        checkMetric(violations, "LCP", "ms", snapshot.lcpMs(), maxLcpMs, snapshot.lcpCulpritSelector());
+        checkMetric(violations, "INP", "ms", snapshot.inpMs(), maxInpMs, snapshot.inpCulpritSelector());
         return new CwvVerdict(violations.isEmpty(), List.copyOf(violations));
+    }
+
+    private static void checkMetric(
+            List<String> violations, String label, String unit, double value, double max, @Nullable String culprit) {
+        if (!Double.isFinite(value) || value < 0 || value > max) {
+            String target = culprit == null ? "unknown" : culprit;
+            violations.add(label + " " + value + unit + " invalid or > " + max + unit + " (culprit=" + target + ")");
+        }
     }
 }

@@ -50,6 +50,7 @@
 | `archify-advisory.yml` | PR (`**.java`, `**/pom.xml`), manual | Required `archify` static Java analysis ratchet via `scripts/ci/archify_ratchet.py` and `.github/archify-baseline.json` (`#8358`). |
 | `spotbugs-nightly.yml` | nightly, manual | Full-reactor SpotBugs + FindSecBugs (`-Pspotbugs`) SARIF scan ratcheted against `.github/spotbugs-baseline.json`. |
 | `quarantine-nightly.yml` | nightly, manual | Runs `quarantine`-tagged `shaft-engine` tests excluded from PR Gate. |
+| `native-desktop-proof.yml` | desktop PR, push to `main`, manual | Live Linux (XShm/Wayland), Windows, and macOS native desktop capture proofs. |
 
 `validate_quality_configuration.py` fails if any active `*.yml` workflow is missing from this table.
 

@@ -1,5 +1,7 @@
 package com.shaft.capture.desktop;
 
+import org.jspecify.annotations.Nullable;
+
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.lang.foreign.Arena;
@@ -83,123 +85,130 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         return lastCaptureNanos.get();
     }
 
+    private record CgHandles(
+            MethodHandle mainDisplayId,
+            MethodHandle displayBounds,
+            MethodHandle createImage,
+            MethodHandle imgWidth,
+            MethodHandle imgHeight,
+            MethodHandle imgBpr,
+            MethodHandle dataProvider,
+            MethodHandle copyData,
+            MethodHandle cgRelease,
+            MethodHandle cfDataPtr,
+            MethodHandle cfDataLen,
+            MethodHandle cfRelease) {
+    }
+
     @Override
     public BufferedImage capture() {
         long start = System.nanoTime();
-        if (!isMacOs()) {
+        BufferedImage image = isMacOs() ? tryCaptureCoreGraphics() : null;
+        if (image != null) {
+            activeBackend = "coregraphics";
+        } else {
             activeBackend = "robot-fallback";
-            BufferedImage img = fallback.capture();
-            lastCaptureNanos.set(System.nanoTime() - start);
-            return img;
+            image = fallback.capture();
         }
+        lastCaptureNanos.set(System.nanoTime() - start);
+        return image;
+    }
+
+    private @Nullable BufferedImage tryCaptureCoreGraphics() {
         try (Arena arena = Arena.ofConfined()) {
-            Linker linker = Linker.nativeLinker();
-            SymbolLookup cg = SymbolLookup.libraryLookup(CORE_GRAPHICS, arena);
-            SymbolLookup cf = SymbolLookup.libraryLookup(CORE_FOUNDATION, arena);
-
-            MethodHandle mainDisplayId = linker.downcallHandle(
-                    cg.find("CGMainDisplayID").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT));
-            MethodHandle displayBounds = linker.downcallHandle(
-                    cg.find("CGDisplayBounds").orElseThrow(),
-                    FunctionDescriptor.of(CG_RECT, ValueLayout.JAVA_INT));
-            MethodHandle createImage = linker.downcallHandle(
-                    cg.find("CGWindowListCreateImage").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.ADDRESS, CG_RECT,
-                            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
-            MethodHandle imgWidth = linker.downcallHandle(
-                    cg.find("CGImageGetWidth").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-            MethodHandle imgHeight = linker.downcallHandle(
-                    cg.find("CGImageGetHeight").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-            MethodHandle imgBpr = linker.downcallHandle(
-                    cg.find("CGImageGetBytesPerRow").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-            MethodHandle dataProvider = linker.downcallHandle(
-                    cg.find("CGImageGetDataProvider").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-            MethodHandle copyData = linker.downcallHandle(
-                    cg.find("CGDataProviderCopyData").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-            MethodHandle cgRelease = linker.downcallHandle(
-                    cg.find("CGImageRelease").orElseThrow(),
-                    FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-            MethodHandle cfDataPtr = linker.downcallHandle(
-                    cf.find("CFDataGetBytePtr").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-            MethodHandle cfDataLen = linker.downcallHandle(
-                    cf.find("CFDataGetLength").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-            MethodHandle cfRelease = linker.downcallHandle(
-                    cf.find("CFRelease").orElseThrow(),
-                    FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-
-            int displayId = (int) mainDisplayId.invokeExact();
-            MemorySegment bounds = (MemorySegment) displayBounds.invokeExact(arena, displayId);
-            MemorySegment cgImg = (MemorySegment) createImage.invokeExact(
+            CgHandles h = resolveHandles(arena);
+            int displayId = (int) h.mainDisplayId().invokeExact();
+            MemorySegment bounds = (MemorySegment) h.displayBounds().invokeExact(arena, displayId);
+            MemorySegment cgImg = (MemorySegment) h.createImage().invokeExact(
                     bounds, K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, K_CG_NULL_WINDOW_ID, K_CG_WINDOW_IMAGE_DEFAULT);
             if (cgImg.equals(MemorySegment.NULL)) {
-                activeBackend = "robot-fallback";
-                BufferedImage img = fallback.capture();
-                lastCaptureNanos.set(System.nanoTime() - start);
-                return img;
+                return null;
             }
-            MemorySegment cfData = MemorySegment.NULL;
-            try {
-                int w = (int) (long) imgWidth.invokeExact(cgImg);
-                int h = (int) (long) imgHeight.invokeExact(cgImg);
-                int bpr = (int) (long) imgBpr.invokeExact(cgImg);
-                if (w <= 0 || h <= 0 || bpr <= 0 || (long) w * h > Integer.MAX_VALUE) {
-                    throw new IllegalStateException("Invalid CGImage dimensions");
-                }
-                MemorySegment provider = (MemorySegment) dataProvider.invokeExact(cgImg);
-                if (provider.equals(MemorySegment.NULL)) {
-                    throw new IllegalStateException("CGImageGetDataProvider returned NULL");
-                }
-                cfData = (MemorySegment) copyData.invokeExact(provider);
-                if (cfData.equals(MemorySegment.NULL)) {
-                    throw new IllegalStateException("CGDataProviderCopyData returned NULL");
-                }
-                long len = (long) cfDataLen.invokeExact(cfData);
-                if (len <= 0) {
-                    throw new IllegalStateException("CFDataGetLength returned empty buffer");
-                }
-                MemorySegment rawPtr = (MemorySegment) cfDataPtr.invokeExact(cfData);
-                if (rawPtr.equals(MemorySegment.NULL)) {
-                    throw new IllegalStateException("CFDataGetBytePtr returned NULL");
-                }
-                MemorySegment ptr = rawPtr.reinterpret(len);
-                int[] rgb = new int[w * h];
-                for (int y = 0; y < h; y++) {
-                    long rowOffset = (long) y * bpr;
-                    for (int x = 0; x < w; x++) {
-                        long pxOffset = rowOffset + (long) x * 4L;
-                        if (pxOffset + 3L < len) {
-                            int b = ptr.get(ValueLayout.JAVA_BYTE, pxOffset) & 0xFF;
-                            int g = ptr.get(ValueLayout.JAVA_BYTE, pxOffset + 1L) & 0xFF;
-                            int r = ptr.get(ValueLayout.JAVA_BYTE, pxOffset + 2L) & 0xFF;
-                            rgb[y * w + x] = (r << 16) | (g << 8) | b;
-                        }
-                    }
-                }
-                BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-                image.setRGB(0, 0, w, h, rgb, 0, w);
-                activeBackend = "coregraphics";
-                lastCaptureNanos.set(System.nanoTime() - start);
-                return image;
-            } finally {
-                if (!cfData.equals(MemorySegment.NULL)) {
-                    cfRelease.invokeExact(cfData);
-                }
-                cgRelease.invokeExact(cgImg);
-            }
+            return readAndReleaseCgImage(h, cgImg);
         } catch (Throwable ex) {
-            activeBackend = "robot-fallback";
-            BufferedImage img = fallback.capture();
-            lastCaptureNanos.set(System.nanoTime() - start);
-            return img;
+            return null;
         }
+    }
+
+    private static CgHandles resolveHandles(Arena arena) {
+        Linker linker = Linker.nativeLinker();
+        SymbolLookup cg = SymbolLookup.libraryLookup(CORE_GRAPHICS, arena);
+        SymbolLookup cf = SymbolLookup.libraryLookup(CORE_FOUNDATION, arena);
+        return new CgHandles(
+                downcall(linker, cg, "CGMainDisplayID", FunctionDescriptor.of(ValueLayout.JAVA_INT)),
+                downcall(linker, cg, "CGDisplayBounds", FunctionDescriptor.of(CG_RECT, ValueLayout.JAVA_INT)),
+                downcall(linker, cg, "CGWindowListCreateImage", FunctionDescriptor.of(ValueLayout.ADDRESS, CG_RECT,
+                        ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)),
+                downcall(linker, cg, "CGImageGetWidth", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
+                downcall(linker, cg, "CGImageGetHeight", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
+                downcall(linker, cg, "CGImageGetBytesPerRow", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
+                downcall(linker, cg, "CGImageGetDataProvider", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                downcall(linker, cg, "CGDataProviderCopyData", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                downcall(linker, cg, "CGImageRelease", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)),
+                downcall(linker, cf, "CFDataGetBytePtr", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                downcall(linker, cf, "CFDataGetLength", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
+                downcall(linker, cf, "CFRelease", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)));
+    }
+
+    private static MethodHandle downcall(Linker linker, SymbolLookup lib, String name, FunctionDescriptor desc) {
+        return linker.downcallHandle(lib.find(name).orElseThrow(), desc);
+    }
+
+    private static BufferedImage readAndReleaseCgImage(CgHandles h, MemorySegment cgImg) throws Throwable {
+        MemorySegment cfData = MemorySegment.NULL;
+        try {
+            int w = (int) (long) h.imgWidth().invokeExact(cgImg);
+            int hgt = (int) (long) h.imgHeight().invokeExact(cgImg);
+            int bpr = (int) (long) h.imgBpr().invokeExact(cgImg);
+            requireValidGeometry(w, hgt, bpr);
+            MemorySegment provider = requireNonNullSegment((MemorySegment) h.dataProvider().invokeExact(cgImg),
+                    "CGImageGetDataProvider returned NULL");
+            cfData = requireNonNullSegment((MemorySegment) h.copyData().invokeExact(provider),
+                    "CGDataProviderCopyData returned NULL");
+            long len = (long) h.cfDataLen().invokeExact(cfData);
+            if (len <= 0) {
+                throw new IllegalStateException("CFDataGetLength returned empty buffer");
+            }
+            MemorySegment rawPtr = requireNonNullSegment((MemorySegment) h.cfDataPtr().invokeExact(cfData),
+                    "CFDataGetBytePtr returned NULL");
+            return decodeBgra(rawPtr.reinterpret(len), len, w, hgt, bpr);
+        } finally {
+            if (!cfData.equals(MemorySegment.NULL)) {
+                h.cfRelease().invokeExact(cfData);
+            }
+            h.cgRelease().invokeExact(cgImg);
+        }
+    }
+
+    private static void requireValidGeometry(int w, int h, int bpr) {
+        if (w <= 0 || h <= 0 || bpr <= 0 || (long) w * h > Integer.MAX_VALUE) {
+            throw new IllegalStateException("Invalid CGImage dimensions");
+        }
+    }
+
+    private static MemorySegment requireNonNullSegment(MemorySegment seg, String msg) {
+        if (seg.equals(MemorySegment.NULL)) {
+            throw new IllegalStateException(msg);
+        }
+        return seg;
+    }
+
+    private static BufferedImage decodeBgra(MemorySegment ptr, long len, int w, int h, int bpr) {
+        BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        int[] rgb = ((java.awt.image.DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        for (int y = 0; y < h; y++) {
+            long rowOffset = (long) y * bpr;
+            for (int x = 0; x < w; x++) {
+                long pxOffset = rowOffset + (long) x * 4L;
+                if (pxOffset + 3L < len) {
+                    int b = ptr.get(ValueLayout.JAVA_BYTE, pxOffset) & 0xFF;
+                    int g = ptr.get(ValueLayout.JAVA_BYTE, pxOffset + 1L) & 0xFF;
+                    int r = ptr.get(ValueLayout.JAVA_BYTE, pxOffset + 2L) & 0xFF;
+                    rgb[y * w + x] = (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        return image;
     }
 
     @Override

@@ -50,6 +50,15 @@ python3 scripts/mobile/android_apk_select.py --abi x86_64 --apk app-universal.ap
 
 - **Do NOT use for** in-app gesture or mobile assertion syntax (route to [mobile-actions.md](mobile-actions.md) instead).
 
+## Valid examples
+- Run `shaft-cli setup doctor --profile MOBILE_ANDROID` and fix only reported gaps before launching one retry-0 smoke test.
+- Run `python3 scripts/mobile/ios_ipa_acceptance.py --ipa path/to/app.ipa` to refuse unsigned, expired, or simulator-only builds before cloud upload.
+- Select an `arm64-v8a` split APK for BrowserStack real devices or a universal/`x86_64` APK for local `x86_64` emulators via `scripts/mobile/android_apk_select.py`.
+
+## Boundary
+- English-only public text; list secret property key names only (no credentials, tokens, IPA contents, or client identifiers).
+- Gate IPA/APK artifacts before upload via companion checks and follow [mobile session policy](../mobile-session-policy.md).
+
 ## Done Criteria
 - [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
 - [ ] Required validation command or evidence check ran and passed (or exact blocker reported).

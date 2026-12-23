@@ -1,5 +1,6 @@
 package com.shaft.mcp;
 
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -65,7 +66,7 @@ public final class McpHttpDpopVerifier {
             String compactJwt,
             String expectedHtm,
             String expectedHtu,
-            String expectedAth) {
+            @Nullable String expectedAth) {
         if (!(ecPublicKey instanceof ECPublicKey ecKey) || compactJwt == null
                 || expectedHtm == null || expectedHtu == null) {
             return false;
@@ -74,47 +75,54 @@ public final class McpHttpDpopVerifier {
         if (parts.length != 3) {
             return false;
         }
-        String signingInput = parts[0] + "." + parts[1];
         try {
             JsonNode header = MAPPER.readTree(decodeUrl(parts[0]));
             JsonNode payload = MAPPER.readTree(decodeUrl(parts[1]));
-            if (!"dpop+jwt".equals(header.path("typ").asText(""))
-                    || !"ES256".equals(header.path("alg").asText(""))) {
-                return false;
-            }
-            if (header.has("jwk") && !jwkMatchesP256Key(header.path("jwk"), ecKey)) {
-                return false;
-            }
-            String jti = payload.path("jti").asText("");
-            String htm = payload.path("htm").asText("");
-            String htu = payload.path("htu").asText("");
-            long iat = payload.path("iat").asLong(Long.MIN_VALUE);
             long now = Instant.now().getEpochSecond();
-            if (!VALID_JTI.matcher(jti).matches()
-                    || iat < now - maxSkewSeconds || iat > now + maxSkewSeconds
-                    || !expectedHtm.equalsIgnoreCase(htm)
-                    || !expectedHtu.equals(htu)) {
+            if (!validHeader(header, ecKey) || !validClaims(payload, expectedHtm, expectedHtu, expectedAth, now)) {
                 return false;
             }
-            if (expectedAth != null && !expectedAth.isBlank()
-                    && !expectedAth.equals(payload.path("ath").asText(""))) {
+            if (!verifyEs256(ecKey, parts[0] + "." + parts[1], parts[2])) {
                 return false;
             }
-            Signature verifier = Signature.getInstance("SHA256withECDSAinP1363Format");
-            verifier.initVerify(ecKey);
-            verifier.update(signingInput.getBytes(StandardCharsets.UTF_8));
-            if (!verifier.verify(decodeUrl(parts[2]))) {
-                return false;
-            }
-            evictExpired(now);
-            if (seenJtis.size() >= MAX_REPLAY_ENTRIES) {
-                return false;
-            }
-            long expiresAt = iat + maxSkewSeconds;
-            return seenJtis.putIfAbsent(jti, expiresAt) == null;
+            return recordJti(payload.path("jti").asText(""), payload.path("iat").asLong(Long.MIN_VALUE), now);
         } catch (GeneralSecurityException | tools.jackson.core.JacksonException | IllegalArgumentException ex) {
             return false;
         }
+    }
+
+    private static boolean validHeader(JsonNode header, ECPublicKey ecKey) {
+        boolean basic = "dpop+jwt".equals(header.path("typ").asText(""))
+                && "ES256".equals(header.path("alg").asText(""));
+        return basic && (!header.has("jwk") || jwkMatchesP256Key(header.path("jwk"), ecKey));
+    }
+
+    private boolean validClaims(
+            JsonNode payload, String expectedHtm, String expectedHtu, @Nullable String expectedAth, long now) {
+        String jti = payload.path("jti").asText("");
+        long iat = payload.path("iat").asLong(Long.MIN_VALUE);
+        boolean timing = VALID_JTI.matcher(jti).matches() && iat >= now - maxSkewSeconds && iat <= now + maxSkewSeconds;
+        boolean target = expectedHtm.equalsIgnoreCase(payload.path("htm").asText(""))
+                && expectedHtu.equals(payload.path("htu").asText(""));
+        boolean athOk = expectedAth == null || expectedAth.isBlank()
+                || expectedAth.equals(payload.path("ath").asText(""));
+        return timing && target && athOk;
+    }
+
+    private static boolean verifyEs256(ECPublicKey ecKey, String signingInput, String sigB64)
+            throws GeneralSecurityException {
+        Signature verifier = Signature.getInstance("SHA256withECDSAinP1363Format");
+        verifier.initVerify(ecKey);
+        verifier.update(signingInput.getBytes(StandardCharsets.UTF_8));
+        return verifier.verify(decodeUrl(sigB64));
+    }
+
+    private boolean recordJti(String jti, long iat, long now) {
+        evictExpired(now);
+        if (seenJtis.size() >= MAX_REPLAY_ENTRIES) {
+            return false;
+        }
+        return seenJtis.putIfAbsent(jti, iat + maxSkewSeconds) == null;
     }
 
     private void evictExpired(long now) {

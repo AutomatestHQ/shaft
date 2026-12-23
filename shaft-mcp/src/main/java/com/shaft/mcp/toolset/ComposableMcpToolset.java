@@ -20,7 +20,7 @@ public final class ComposableMcpToolset {
     /** Creates an immutable toolset from a name-to-descriptor map. */
     public static ComposableMcpToolset of(Map<String, ?> tools) {
         Map<String, Object> copy = new LinkedHashMap<>();
-        java.util.Objects.requireNonNull(tools, "tools").forEach((k, v) -> {
+        Objects.requireNonNull(tools, "tools").forEach((k, v) -> {
             if (k != null && v != null) {
                 copy.put(k, v);
             }

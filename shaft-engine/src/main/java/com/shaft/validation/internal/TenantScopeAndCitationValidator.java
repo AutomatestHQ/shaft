@@ -10,7 +10,7 @@ import java.util.Set;
  * referential integrity validator (#8582).
  */
 public final class TenantScopeAndCitationValidator {
-    /** One pair of distinct tenant tuples crafted to collide under naive {@code &amp;}/{@code =} concatenation. */
+    /** One pair of distinct tenant tuples crafted to collide under naive {@code &}/{@code =} concatenation. */
     public record CollisionPair(String userA, String agentA, String userB, String agentB) {
     }
 

@@ -1,5 +1,7 @@
 package com.shaft.capture.desktop;
 
+import org.jspecify.annotations.Nullable;
+
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.lang.foreign.Arena;
@@ -84,136 +86,144 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
         }
     }
 
+    private record WinHandles(
+            MethodHandle getSystemMetrics,
+            MethodHandle getDc,
+            MethodHandle releaseDc,
+            MethodHandle createCompatDc,
+            MethodHandle createCompatBmp,
+            MethodHandle selectObj,
+            MethodHandle bitBlt,
+            MethodHandle getDiBits,
+            MethodHandle deleteObj,
+            MethodHandle deleteDc) {
+    }
+
     @Override
     public BufferedImage capture() {
         long start = System.nanoTime();
-        if (!isWindows()) {
+        BufferedImage image = isWindows() ? tryCaptureWin32() : null;
+        if (image != null) {
+            activeBackend = "win32-gdi-wda";
+        } else {
             activeBackend = "robot-fallback";
-            BufferedImage img = fallback.capture();
-            lastCaptureNanos.set(System.nanoTime() - start);
-            return img;
+            image = fallback.capture();
         }
+        lastCaptureNanos.set(System.nanoTime() - start);
+        return image;
+    }
+
+    private static @Nullable BufferedImage tryCaptureWin32() {
         try (Arena arena = Arena.ofConfined()) {
-            Linker linker = Linker.nativeLinker();
-            SymbolLookup user32 = SymbolLookup.libraryLookup("user32", arena);
-            SymbolLookup gdi32 = SymbolLookup.libraryLookup("gdi32", arena);
-
-            MethodHandle getSystemMetrics = linker.downcallHandle(
-                    user32.find("GetSystemMetrics").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
-            MethodHandle getDc = linker.downcallHandle(
-                    user32.find("GetDC").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-            MethodHandle releaseDc = linker.downcallHandle(
-                    user32.find("ReleaseDC").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-            MethodHandle createCompatDc = linker.downcallHandle(
-                    gdi32.find("CreateCompatibleDC").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-            MethodHandle createCompatBmp = linker.downcallHandle(
-                    gdi32.find("CreateCompatibleBitmap").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS,
-                            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
-            MethodHandle selectObj = linker.downcallHandle(
-                    gdi32.find("SelectObject").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-            MethodHandle bitBlt = linker.downcallHandle(
-                    gdi32.find("BitBlt").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
-                            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
-                            ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
-            MethodHandle getDiBits = linker.downcallHandle(
-                    gdi32.find("GetDIBits").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
-                            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
-                            ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-            MethodHandle deleteObj = linker.downcallHandle(
-                    gdi32.find("DeleteObject").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-            MethodHandle deleteDc = linker.downcallHandle(
-                    gdi32.find("DeleteDC").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-
-            int vx = (int) getSystemMetrics.invokeExact(SM_XVIRTUALSCREEN);
-            int vy = (int) getSystemMetrics.invokeExact(SM_YVIRTUALSCREEN);
-            int width = (int) getSystemMetrics.invokeExact(SM_CXVIRTUALSCREEN);
-            int height = (int) getSystemMetrics.invokeExact(SM_CYVIRTUALSCREEN);
+            WinHandles h = resolveWinHandles(arena);
+            int vx = (int) h.getSystemMetrics().invokeExact(SM_XVIRTUALSCREEN);
+            int vy = (int) h.getSystemMetrics().invokeExact(SM_YVIRTUALSCREEN);
+            int width = (int) h.getSystemMetrics().invokeExact(SM_CXVIRTUALSCREEN);
+            int height = (int) h.getSystemMetrics().invokeExact(SM_CYVIRTUALSCREEN);
             if (width <= 0 || height <= 0 || (long) width * height > Integer.MAX_VALUE) {
-                activeBackend = "robot-fallback";
-                BufferedImage img = fallback.capture();
-                lastCaptureNanos.set(System.nanoTime() - start);
-                return img;
+                return null;
             }
-            MemorySegment screenDc = (MemorySegment) getDc.invokeExact(MemorySegment.NULL);
-            if (screenDc.equals(MemorySegment.NULL)) {
-                throw new IllegalStateException("GetDC returned NULL");
-            }
-            MemorySegment memDc = MemorySegment.NULL;
-            MemorySegment bmp = MemorySegment.NULL;
-            MemorySegment oldObj = MemorySegment.NULL;
-            try {
-                memDc = (MemorySegment) createCompatDc.invokeExact(screenDc);
-                if (memDc.equals(MemorySegment.NULL)) {
-                    throw new IllegalStateException("CreateCompatibleDC returned NULL");
-                }
-                bmp = (MemorySegment) createCompatBmp.invokeExact(screenDc, width, height);
-                if (bmp.equals(MemorySegment.NULL)) {
-                    throw new IllegalStateException("CreateCompatibleBitmap returned NULL");
-                }
-                oldObj = (MemorySegment) selectObj.invokeExact(memDc, bmp);
-                int copied = (int) bitBlt.invokeExact(memDc, 0, 0, width, height, screenDc, vx, vy, SRCCOPY);
-                if (copied == 0) {
-                    throw new IllegalStateException("BitBlt failed");
-                }
-                // BITMAPINFOHEADER (40 bytes), negative biHeight for top-down RGB.
-                MemorySegment bmi = arena.allocate(44L, 4L);
-                bmi.set(ValueLayout.JAVA_INT, 0L, 40);
-                bmi.set(ValueLayout.JAVA_INT, 4L, width);
-                bmi.set(ValueLayout.JAVA_INT, 8L, -height);
-                bmi.set(ValueLayout.JAVA_SHORT, 12L, (short) 1);
-                bmi.set(ValueLayout.JAVA_SHORT, 14L, (short) 32);
-                MemorySegment pixels = arena.allocate((long) width * height * 4L, 4L);
-                int lines = (int) getDiBits.invokeExact(memDc, bmp, 0, height, pixels, bmi, DIB_RGB_COLORS);
-                if (lines <= 0) {
-                    throw new IllegalStateException("GetDIBits failed");
-                }
-                int[] rgb = new int[width * height];
-                pixels.asByteBuffer().order(ByteOrder.nativeOrder()).asIntBuffer().get(rgb);
-                BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-                image.setRGB(0, 0, width, height, rgb, 0, width);
-                activeBackend = "win32-gdi-wda";
-                lastCaptureNanos.set(System.nanoTime() - start);
-                return image;
-            } finally {
-                if (!memDc.equals(MemorySegment.NULL) && !oldObj.equals(MemorySegment.NULL)) {
-                    MemorySegment ignored = (MemorySegment) selectObj.invokeExact(memDc, oldObj);
-                    if (ignored == null) {
-                        // Cleanup complete.
-                    }
-                }
-                if (!bmp.equals(MemorySegment.NULL)) {
-                    int ignored = (int) deleteObj.invokeExact(bmp);
-                    if (ignored == 0) {
-                        // Cleanup complete.
-                    }
-                }
-                if (!memDc.equals(MemorySegment.NULL)) {
-                    int ignored = (int) deleteDc.invokeExact(memDc);
-                    if (ignored == 0) {
-                        // Cleanup complete.
-                    }
-                }
-                int ignored = (int) releaseDc.invokeExact(MemorySegment.NULL, screenDc);
-                if (ignored == 0) {
-                    // Cleanup complete.
-                }
-            }
+            return captureGdiRegion(arena, h, vx, vy, width, height);
         } catch (Throwable ex) {
-            activeBackend = "robot-fallback";
-            BufferedImage img = fallback.capture();
-            lastCaptureNanos.set(System.nanoTime() - start);
-            return img;
+            return null;
         }
+    }
+
+    private static WinHandles resolveWinHandles(Arena arena) {
+        Linker linker = Linker.nativeLinker();
+        SymbolLookup user32 = SymbolLookup.libraryLookup("user32", arena);
+        SymbolLookup gdi32 = SymbolLookup.libraryLookup("gdi32", arena);
+        return new WinHandles(
+                downcall(linker, user32, "GetSystemMetrics", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)),
+                downcall(linker, user32, "GetDC", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                downcall(linker, user32, "ReleaseDC", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                downcall(linker, gdi32, "CreateCompatibleDC", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                downcall(linker, gdi32, "CreateCompatibleBitmap", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+                        ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)),
+                downcall(linker, gdi32, "SelectObject", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                downcall(linker, gdi32, "BitBlt", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
+                        ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                        ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)),
+                downcall(linker, gdi32, "GetDIBits", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+                        ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS, ValueLayout.JAVA_INT)),
+                downcall(linker, gdi32, "DeleteObject", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)),
+                downcall(linker, gdi32, "DeleteDC", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)));
+    }
+
+    private static MethodHandle downcall(Linker linker, SymbolLookup lib, String name, FunctionDescriptor desc) {
+        return linker.downcallHandle(lib.find(name).orElseThrow(), desc);
+    }
+
+    private static BufferedImage captureGdiRegion(
+            Arena arena, WinHandles h, int vx, int vy, int width, int height) throws Throwable {
+        MemorySegment screenDc = requireHandle((MemorySegment) h.getDc().invokeExact(MemorySegment.NULL), "GetDC returned NULL");
+        MemorySegment memDc = MemorySegment.NULL;
+        MemorySegment bmp = MemorySegment.NULL;
+        MemorySegment oldObj = MemorySegment.NULL;
+        try {
+            memDc = requireHandle((MemorySegment) h.createCompatDc().invokeExact(screenDc), "CreateCompatibleDC returned NULL");
+            bmp = requireHandle((MemorySegment) h.createCompatBmp().invokeExact(screenDc, width, height),
+                    "CreateCompatibleBitmap returned NULL");
+            oldObj = (MemorySegment) h.selectObj().invokeExact(memDc, bmp);
+            if ((int) h.bitBlt().invokeExact(memDc, 0, 0, width, height, screenDc, vx, vy, SRCCOPY) == 0) {
+                throw new IllegalStateException("BitBlt failed");
+            }
+            return readDibPixels(arena, h, memDc, bmp, width, height);
+        } finally {
+            releaseGdi(h, screenDc, memDc, bmp, oldObj);
+        }
+    }
+
+    private static BufferedImage readDibPixels(
+            Arena arena, WinHandles h, MemorySegment memDc, MemorySegment bmp, int width, int height) throws Throwable {
+        // BITMAPINFOHEADER (40 bytes), negative biHeight for top-down RGB.
+        MemorySegment bmi = arena.allocate(44L, 4L);
+        bmi.set(ValueLayout.JAVA_INT, 0L, 40);
+        bmi.set(ValueLayout.JAVA_INT, 4L, width);
+        bmi.set(ValueLayout.JAVA_INT, 8L, -height);
+        bmi.set(ValueLayout.JAVA_SHORT, 12L, (short) 1);
+        bmi.set(ValueLayout.JAVA_SHORT, 14L, (short) 32);
+        MemorySegment pixels = arena.allocate((long) width * height * 4L, 4L);
+        if ((int) h.getDiBits().invokeExact(memDc, bmp, 0, height, pixels, bmi, DIB_RGB_COLORS) <= 0) {
+            throw new IllegalStateException("GetDIBits failed");
+        }
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        int[] dest = ((java.awt.image.DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        pixels.asByteBuffer().order(ByteOrder.nativeOrder()).asIntBuffer().get(dest);
+        return image;
+    }
+
+    private static void releaseGdi(
+            WinHandles h, MemorySegment screenDc, MemorySegment memDc, MemorySegment bmp, MemorySegment oldObj) throws Throwable {
+        if (!memDc.equals(MemorySegment.NULL) && !oldObj.equals(MemorySegment.NULL)) {
+            MemorySegment unused = (MemorySegment) h.selectObj().invokeExact(memDc, oldObj);
+            if (unused.equals(MemorySegment.NULL)) {
+                // Best-effort cleanup.
+            }
+        }
+        deleteIfValid(h.deleteObj(), bmp);
+        deleteIfValid(h.deleteDc(), memDc);
+        int ignored = (int) h.releaseDc().invokeExact(MemorySegment.NULL, screenDc);
+        if (ignored == 0) {
+            // Best-effort cleanup.
+        }
+    }
+
+    private static void deleteIfValid(MethodHandle deleter, MemorySegment handle) throws Throwable {
+        if (!handle.equals(MemorySegment.NULL)) {
+            int ignored = (int) deleter.invokeExact(handle);
+            if (ignored == 0) {
+                // Best-effort cleanup.
+            }
+        }
+    }
+
+    private static MemorySegment requireHandle(MemorySegment seg, String msg) {
+        if (seg.equals(MemorySegment.NULL)) {
+            throw new IllegalStateException(msg);
+        }
+        return seg;
     }
 
     @Override

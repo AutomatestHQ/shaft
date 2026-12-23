@@ -241,58 +241,83 @@ public final class OtioTimelineQcValidator {
     }
 
     private static ExactRational sumTrackKindSeconds(JsonNode tracks, String kind, List<String> violations) {
-        ExactRational maxTrack = ExactRational.ZERO;
         if (!tracks.isArray()) {
-            return maxTrack;
+            return ExactRational.ZERO;
         }
+        ExactRational maxTrack = ExactRational.ZERO;
         for (JsonNode track : tracks) {
-            if (!kind.equalsIgnoreCase(track.path("kind").asText(""))) {
-                continue;
-            }
-            ExactRational trackTotal = ExactRational.ZERO;
-            for (JsonNode item : track.path("children")) {
-                JsonNode duration = item.path("source_range").path("duration");
-                if (duration.isMissingNode() || duration.isNull()) {
-                    duration = item.path("available_range").path("duration");
+            if (kind.equalsIgnoreCase(track.path("kind").asText(""))) {
+                ExactRational trackTotal = trackDurationSeconds(track, kind, violations);
+                if (compareRationals(trackTotal, maxTrack) > 0) {
+                    maxTrack = trackTotal;
                 }
-                if (duration.isMissingNode() || duration.isNull()) {
-                    continue;
-                }
-                try {
-                    ExactRational rate = ExactRational.fromJson(duration.path("rate"));
-                    if (rate.numerator().signum() <= 0) {
-                        violations.add("non-positive RationalTime rate in " + kind + " item: "
-                                + item.path("name").asText("<unnamed>"));
-                        continue;
-                    }
-                    ExactRational value = ExactRational.fromJson(duration.path("value"));
-                    if (value.numerator().signum() < 0) {
-                        violations.add("negative RationalTime duration in " + kind + " item: "
-                                + item.path("name").asText("<unnamed>"));
-                        continue;
-                    }
-                    trackTotal = trackTotal.add(value.divide(rate));
-                } catch (NumberFormatException | ArithmeticException ex) {
-                    violations.add("invalid RationalTime value in " + kind + " item: "
-                            + item.path("name").asText("<unnamed>"));
-                }
-            }
-            if (trackTotal.numerator().multiply(maxTrack.denominator())
-                    .compareTo(maxTrack.numerator().multiply(trackTotal.denominator())) > 0) {
-                maxTrack = trackTotal;
             }
         }
         return maxTrack;
     }
 
-    private static void validateCaptionManifest(String captionManifestJson, List<String> violations) {
-        JsonNode manifest;
+    private static ExactRational trackDurationSeconds(JsonNode track, String kind, List<String> violations) {
+        ExactRational trackTotal = ExactRational.ZERO;
+        for (JsonNode item : track.path("children")) {
+            trackTotal = trackTotal.add(itemDurationSeconds(item, kind, violations));
+        }
+        return trackTotal;
+    }
+
+    private static ExactRational itemDurationSeconds(JsonNode item, String kind, List<String> violations) {
+        JsonNode duration = item.path("source_range").path("duration");
+        if (duration.isMissingNode() || duration.isNull()) {
+            duration = item.path("available_range").path("duration");
+        }
+        if (duration.isMissingNode() || duration.isNull()) {
+            return ExactRational.ZERO;
+        }
+        String name = item.path("name").asText("<unnamed>");
         try {
-            manifest = MAPPER.readTree(captionManifestJson);
-        } catch (RuntimeException ex) {
-            violations.add("invalid caption_manifest_json: " + ex.getMessage());
+            ExactRational rate = ExactRational.fromJson(duration.path("rate"));
+            if (rate.numerator().signum() <= 0) {
+                violations.add("non-positive RationalTime rate in " + kind + " item: " + name);
+                return ExactRational.ZERO;
+            }
+            ExactRational value = ExactRational.fromJson(duration.path("value"));
+            if (value.numerator().signum() < 0) {
+                violations.add("negative RationalTime duration in " + kind + " item: " + name);
+                return ExactRational.ZERO;
+            }
+            return value.divide(rate);
+        } catch (NumberFormatException | ArithmeticException ex) {
+            violations.add("invalid RationalTime value in " + kind + " item: " + name);
+            return ExactRational.ZERO;
+        }
+    }
+
+    private static void validateCaptionManifest(String captionManifestJson, List<String> violations) {
+        JsonNode manifest = parseCaptionManifest(captionManifestJson, violations);
+        if (manifest == null) {
             return;
         }
+        validateAlignerLicense(manifest, violations);
+        JsonNode words = manifest.path("words");
+        if (!words.isArray()) {
+            return;
+        }
+        ExactRational prevEnd = null;
+        int idx = 0;
+        for (JsonNode entry : words) {
+            prevEnd = validateWordEntry(entry, idx++, prevEnd, violations);
+        }
+    }
+
+    private static @Nullable JsonNode parseCaptionManifest(String json, List<String> violations) {
+        try {
+            return MAPPER.readTree(json);
+        } catch (RuntimeException ex) {
+            violations.add("invalid caption_manifest_json: " + ex.getMessage());
+            return null;
+        }
+    }
+
+    private static void validateAlignerLicense(JsonNode manifest, List<String> violations) {
         String license = manifest.path("license").asText("").trim().toUpperCase(Locale.ROOT);
         String model = manifest.path("aligner_model").asText("").trim().toUpperCase(Locale.ROOT);
         if (license.isEmpty() || !ALLOWED_LICENSES.contains(license)) {
@@ -303,38 +328,34 @@ public final class OtioTimelineQcValidator {
                 violations.add("banned aligner provenance token '" + banned + "' detected");
             }
         }
-        JsonNode words = manifest.path("words");
-        if (!words.isArray()) {
-            return;
+    }
+
+    private static @Nullable ExactRational validateWordEntry(
+            JsonNode entry, int idx, @Nullable ExactRational prevEnd, List<String> violations) {
+        ExactRational start;
+        ExactRational end;
+        try {
+            start = ExactRational.fromJson(entry.path("start"));
+            end = ExactRational.fromJson(entry.path("end"));
+        } catch (NumberFormatException | ArithmeticException ex) {
+            violations.add("invalid word timestamp at index " + idx);
+            return prevEnd;
         }
-        ExactRational prevEnd = null;
-        int idx = 0;
-        for (JsonNode entry : words) {
-            ExactRational start;
-            ExactRational end;
-            try {
-                start = ExactRational.fromJson(entry.path("start"));
-                end = ExactRational.fromJson(entry.path("end"));
-            } catch (NumberFormatException | ArithmeticException ex) {
-                violations.add("invalid word timestamp at index " + idx);
-                idx++;
-                continue;
-            }
-            if (start.numerator().signum() < 0) {
-                violations.add("negative word start at index " + idx);
-            }
-            if (end.numerator().multiply(start.denominator())
-                    .compareTo(start.numerator().multiply(end.denominator())) <= 0) {
-                violations.add("non-positive word span at index " + idx + ": " + entry.path("word").asText(""));
-            }
-            if (prevEnd != null && start.numerator().multiply(prevEnd.denominator())
-                    .compareTo(prevEnd.numerator().multiply(start.denominator())) < 0) {
-                violations.add("overlapping or non-monotonic word span at index " + idx + ": "
-                        + entry.path("word").asText(""));
-            }
-            prevEnd = end;
-            idx++;
+        String word = entry.path("word").asText("");
+        if (start.numerator().signum() < 0) {
+            violations.add("negative word start at index " + idx);
         }
+        if (compareRationals(end, start) <= 0) {
+            violations.add("non-positive word span at index " + idx + ": " + word);
+        }
+        if (prevEnd != null && compareRationals(start, prevEnd) < 0) {
+            violations.add("overlapping or non-monotonic word span at index " + idx + ": " + word);
+        }
+        return end;
+    }
+
+    private static int compareRationals(ExactRational a, ExactRational b) {
+        return a.numerator().multiply(b.denominator()).compareTo(b.numerator().multiply(a.denominator()));
     }
 
     private static String formatRational(ExactRational value) {

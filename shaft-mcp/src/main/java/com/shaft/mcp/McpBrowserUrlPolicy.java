@@ -1,5 +1,7 @@
 package com.shaft.mcp;
 
+import org.jspecify.annotations.Nullable;
+
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -42,30 +44,43 @@ public final class McpBrowserUrlPolicy {
         return isAllowed(rawUrl, exactAllowedHosts, 0);
     }
 
-    private static boolean isAllowed(String rawUrl, Set<String> exactAllowedHosts, int depth) {
-        if (depth > MAX_NESTED_DEPTH || rawUrl == null || rawUrl.isBlank()
-                || exactAllowedHosts == null || exactAllowedHosts.isEmpty()) {
+    private static boolean isAllowed(@Nullable String rawUrl, @Nullable Set<String> exactAllowedHosts, int depth) {
+        URI uri = parseHttpUri(rawUrl, exactAllowedHosts, depth);
+        if (uri == null || exactAllowedHosts == null) {
             return false;
         }
-        URI uri;
-        try {
-            uri = URI.create(rawUrl.trim());
-        } catch (IllegalArgumentException ex) {
-            return false;
-        }
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if (!"http".equals(scheme) && !"https".equals(scheme)) {
-            return false;
-        }
-        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        String host = lowerOrEmpty(uri.getHost());
         if (host.isEmpty() || isBounceHost(host)) {
             return false;
         }
         if (containsDisallowedRedirectParam(uri.getRawQuery(), exactAllowedHosts, depth)) {
             return false;
         }
-        return exactAllowedHosts.stream().filter(h -> h != null && !h.isBlank())
-                .map(h -> h.trim().toLowerCase(Locale.ROOT)).anyMatch(host::equals);
+        return matchesExactHost(host, exactAllowedHosts);
+    }
+
+    private static @Nullable URI parseHttpUri(@Nullable String rawUrl, @Nullable Set<String> allowed, int depth) {
+        if (depth > MAX_NESTED_DEPTH || rawUrl == null || rawUrl.isBlank() || allowed == null || allowed.isEmpty()) {
+            return null;
+        }
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = lowerOrEmpty(uri.getScheme());
+            return ("http".equals(scheme) || "https".equals(scheme)) ? uri : null;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static boolean matchesExactHost(String host, Set<String> exactAllowedHosts) {
+        return exactAllowedHosts.stream()
+                .filter(h -> h != null && !h.isBlank())
+                .map(h -> h.trim().toLowerCase(Locale.ROOT))
+                .anyMatch(host::equals);
+    }
+
+    private static String lowerOrEmpty(@Nullable String value) {
+        return value == null ? "" : value.toLowerCase(Locale.ROOT);
     }
 
     private static boolean isBounceHost(String host) {
@@ -77,39 +92,43 @@ public final class McpBrowserUrlPolicy {
         return false;
     }
 
-    private static boolean containsDisallowedRedirectParam(String rawQuery, Set<String> allowedHosts, int depth) {
+    private static boolean containsDisallowedRedirectParam(@Nullable String rawQuery, Set<String> allowedHosts, int depth) {
         if (rawQuery == null || rawQuery.isBlank()) {
             return false;
         }
         for (String pair : rawQuery.split("&", -1)) {
-            int eq = pair.indexOf('=');
-            if (eq <= 0) {
-                continue;
-            }
-            String key = pair.substring(0, eq).toLowerCase(Locale.ROOT);
-            if (!REDIRECT_KEYS.contains(key)) {
-                continue;
-            }
-            String decoded = decodeBounded(pair.substring(eq + 1));
-            if (decoded == null) {
+            if (isDisallowedRedirectPair(pair, allowedHosts, depth)) {
                 return true;
-            }
-            String candidate = decoded.trim();
-            String lower = candidate.toLowerCase(Locale.ROOT);
-            if (lower.startsWith("//")) {
-                candidate = "https:" + candidate;
-                lower = candidate.toLowerCase(Locale.ROOT);
-            }
-            if (lower.startsWith("http://") || lower.startsWith("https://")) {
-                if (!isAllowed(candidate, allowedHosts, depth + 1)) {
-                    return true;
-                }
             }
         }
         return false;
     }
 
-    private static String decodeBounded(String raw) {
+    private static boolean isDisallowedRedirectPair(String pair, Set<String> allowedHosts, int depth) {
+        int eq = pair.indexOf('=');
+        if (eq <= 0) {
+            return false;
+        }
+        String key = pair.substring(0, eq).toLowerCase(Locale.ROOT);
+        if (!REDIRECT_KEYS.contains(key)) {
+            return false;
+        }
+        String decoded = decodeBounded(pair.substring(eq + 1));
+        if (decoded == null) {
+            return true;
+        }
+        String candidate = normalizeRedirectCandidate(decoded);
+        String lower = candidate.toLowerCase(Locale.ROOT);
+        boolean isHttp = lower.startsWith("http://") || lower.startsWith("https://");
+        return isHttp && !isAllowed(candidate, allowedHosts, depth + 1);
+    }
+
+    private static String normalizeRedirectCandidate(String decoded) {
+        String candidate = decoded.trim();
+        return candidate.startsWith("//") ? "https:" + candidate : candidate;
+    }
+
+    private static @Nullable String decodeBounded(String raw) {
         String current = raw;
         try {
             for (int i = 0; i < 3; i++) {

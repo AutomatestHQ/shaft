@@ -100,12 +100,25 @@ public final class GenerationFencedAriaSnapshot {
      * @throws IOException when spilling to disk fails
      */
     public synchronized SnapshotEnvelope publish(List<FrameFragment> fragments) throws IOException {
-        long gen = state.get().generation() + 1L;
+        SnapshotState current = java.util.Objects.requireNonNull(state.get(), "state");
+        long gen = current.generation() + 1L;
         List<FrameFragment> safe = fragments == null ? List.of() : new ArrayList<>(fragments);
+        Map<String, String> nextRefs = new HashMap<>();
+        String fullYaml = buildFullYaml(gen, safe, nextRefs);
+        state.set(new SnapshotState(gen, Map.copyOf(nextRefs)));
+        String sha256 = sha256Hex(fullYaml);
+        if (fullYaml.length() <= maxInlineChars) {
+            return new SnapshotEnvelope(gen, fullYaml, false, null, sha256, fullYaml.length(), safe.size());
+        }
+        Path target = spillIfConfigured(gen, sha256, fullYaml);
+        String inline = truncateWithSuffix(fullYaml, sha256, target);
+        return new SnapshotEnvelope(gen, inline, true, target, sha256, fullYaml.length(), safe.size());
+    }
+
+    private static String buildFullYaml(long gen, List<FrameFragment> fragments, Map<String, String> nextRefs) {
         StringBuilder full = new StringBuilder();
         full.append("# generation: ").append(gen).append('\n');
-        Map<String, String> nextRefs = new HashMap<>();
-        for (FrameFragment fragment : safe) {
+        for (FrameFragment fragment : fragments) {
             full.append("# frame: ").append(fragment.framePath()).append('\n');
             for (String ref : fragment.refs()) {
                 if (ref != null && !ref.isBlank()) {
@@ -117,35 +130,37 @@ public final class GenerationFencedAriaSnapshot {
                 full.append('\n');
             }
         }
-        state.set(new SnapshotState(gen, Map.copyOf(nextRefs)));
-        String fullYaml = full.toString();
-        String sha256 = sha256Hex(fullYaml);
-        if (fullYaml.length() <= maxInlineChars) {
-            return new SnapshotEnvelope(gen, fullYaml, false, null, sha256, fullYaml.length(), safe.size());
+        return full.toString();
+    }
+
+    private @Nullable Path spillIfConfigured(long gen, String sha256, String fullYaml) throws IOException {
+        if (spillDirectory == null) {
+            return null;
         }
-        Path target = null;
-        if (spillDirectory != null) {
-            Files.createDirectories(spillDirectory);
-            target = spillDirectory.resolve("aria-gen-" + gen + "-" + sha256.substring(0, 12) + ".yaml");
-            Path tmp;
-            try {
-                tmp = Files.createTempFile(spillDirectory, ".aria-", ".tmp",
-                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-            } catch (UnsupportedOperationException ignored) {
-                tmp = Files.createTempFile(spillDirectory, ".aria-", ".tmp");
-            }
-            Files.writeString(tmp, fullYaml, StandardCharsets.UTF_8);
-            Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        Files.createDirectories(spillDirectory);
+        Path target = spillDirectory.resolve("aria-gen-" + gen + "-" + sha256.substring(0, 12) + ".yaml");
+        Path tmp = createPrivateTempFile(spillDirectory);
+        Files.writeString(tmp, fullYaml, StandardCharsets.UTF_8);
+        Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        return target;
+    }
+
+    private static Path createPrivateTempFile(Path dir) throws IOException {
+        try {
+            return Files.createTempFile(dir, ".aria-", ".tmp",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        } catch (UnsupportedOperationException ignored) {
+            return Files.createTempFile(dir, ".aria-", ".tmp");
         }
+    }
+
+    private String truncateWithSuffix(String fullYaml, String sha256, @Nullable Path target) {
+        String location = target == null ? "" : " -> " + target.toAbsolutePath();
         String suffix = "\n# ... spilled full snapshot (" + fullYaml.length()
-                + " chars, sha256=" + sha256.substring(0, 12) + ")"
-                + (target == null ? "" : " -> " + target.toAbsolutePath()) + "\n";
+                + " chars, sha256=" + sha256.substring(0, 12) + ")" + location + "\n";
         int keep = Math.max(0, maxInlineChars - suffix.length());
         String inline = fullYaml.substring(0, keep) + suffix;
-        if (inline.length() > maxInlineChars) {
-            inline = inline.substring(0, maxInlineChars);
-        }
-        return new SnapshotEnvelope(gen, inline, true, target, sha256, fullYaml.length(), safe.size());
+        return inline.length() > maxInlineChars ? inline.substring(0, maxInlineChars) : inline;
     }
 
     /**
@@ -156,7 +171,7 @@ public final class GenerationFencedAriaSnapshot {
      * @throws IllegalStateException when the ref is malformed, stale, or unknown
      */
     public String requireCurrentRef(String fencedRef) {
-        SnapshotState snap = state.get();
+        SnapshotState snap = java.util.Objects.requireNonNull(state.get(), "state");
         long current = snap.generation();
         if (fencedRef == null || !fencedRef.startsWith("gen=")) {
             throw new IllegalStateException("Malformed generation-fenced ref: " + fencedRef);
@@ -199,7 +214,7 @@ public final class GenerationFencedAriaSnapshot {
      * @return current generation
      */
     public long currentGeneration() {
-        return state.get().generation();
+        return java.util.Objects.requireNonNull(state.get(), "state").generation();
     }
 
     private static String sha256Hex(String value) {

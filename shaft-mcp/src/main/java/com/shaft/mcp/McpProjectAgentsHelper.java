@@ -339,9 +339,18 @@ class McpProjectAgentsHelper {
             Set<String> hosts,
             List<Path> generatedFiles,
             List<String> warnings) throws IOException {
-        if (hosts.stream().anyMatch(AGENTS_MD_HOSTS::contains)
-                || hosts.contains("copilot")
-                || hosts.contains("gemini")) {
+        installSharedAndCliAdapters(target, hosts, generatedFiles, warnings);
+        installIdeAndRuleAdapters(target, hosts, generatedFiles, warnings);
+    }
+
+    private static void installSharedAndCliAdapters(
+            Path target,
+            Set<String> hosts,
+            List<Path> generatedFiles,
+            List<String> warnings) throws IOException {
+        boolean needsAgents = hosts.stream().anyMatch(AGENTS_MD_HOSTS::contains)
+                || hosts.contains("copilot") || hosts.contains("gemini");
+        if (needsAgents) {
             writeSharedAgentsBlock(target.resolve("AGENTS.md"), target, agentsRouterPath(hosts),
                     generatedFiles, warnings);
         }
@@ -355,6 +364,13 @@ class McpProjectAgentsHelper {
         if (hosts.contains("codex")) {
             warnCodexAgentsBudget(target, warnings);
         }
+    }
+
+    private static void installIdeAndRuleAdapters(
+            Path target,
+            Set<String> hosts,
+            List<Path> generatedFiles,
+            List<String> warnings) throws IOException {
         if (hosts.contains("claude")) {
             writeClaudeAdapters(target, generatedFiles, warnings);
         }
