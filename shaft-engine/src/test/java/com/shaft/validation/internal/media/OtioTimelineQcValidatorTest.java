@@ -125,4 +125,53 @@ public class OtioTimelineQcValidatorTest {
         Assert.assertTrue(report.violations().stream().anyMatch(v -> v.contains("overlapping")));
         Assert.assertTrue(report.violations().stream().anyMatch(v -> v.contains("non-positive word span")));
     }
+
+    @Test
+    public void coversMalformedTimelinesAvailableRangeAndExactRationalEdgeCases() {
+        Assert.assertFalse(OtioTimelineQcValidator.validate(" ", null).passed());
+        Assert.assertFalse(OtioTimelineQcValidator.validate("{not-json", null).passed());
+        Assert.assertFalse(OtioTimelineQcValidator.validate("{\"OTIO_SCHEMA\":\"Wrong.1\"}", null).passed());
+
+        String edgeOtio = """
+                {
+                  "OTIO_SCHEMA": "Timeline.1",
+                  "tracks": {
+                    "OTIO_SCHEMA": "Stack.1",
+                    "children": [
+                      {
+                        "OTIO_SCHEMA": "Track.1",
+                        "kind": "Video",
+                        "children": [
+                          {"name": "avail", "available_range": {"duration": {"value": 10, "rate": 10}}},
+                          {"name": "missing-dur"},
+                          {"name": "zero-rate", "source_range": {"duration": {"value": 5, "rate": 0}}},
+                          {"name": "neg-dur", "source_range": {"duration": {"value": -1, "rate": 10}}},
+                          {"name": "bad-num", "source_range": {"duration": {"value": "abc", "rate": 10}}}
+                        ]
+                      }
+                    ]
+                  }
+                }
+                """;
+        OtioTimelineQcValidator.ValidationReport r1 = OtioTimelineQcValidator.validate(edgeOtio, "{bad");
+        Assert.assertFalse(r1.passed());
+        Assert.assertTrue(r1.violations().stream().anyMatch(v -> v.contains("non-positive RationalTime rate")));
+        Assert.assertTrue(r1.violations().stream().anyMatch(v -> v.contains("negative RationalTime duration")));
+        Assert.assertTrue(r1.violations().stream().anyMatch(v -> v.contains("invalid RationalTime value")));
+        Assert.assertTrue(r1.violations().stream().anyMatch(v -> v.contains("invalid caption_manifest_json")));
+
+        OtioTimelineQcValidator.ValidationReport r2 = OtioTimelineQcValidator.validate(edgeOtio,
+                "{\"license\":\"MIT\",\"words\":[{\"word\":\"x\",\"start\":\"bad\",\"end\":\"1\"},{\"word\":\"y\",\"start\":\"-0.5\",\"end\":\"0.2\"}]}");
+        Assert.assertTrue(r2.violations().stream().anyMatch(v -> v.contains("invalid word timestamp")));
+        Assert.assertTrue(r2.violations().stream().anyMatch(v -> v.contains("negative word start")));
+        Assert.assertTrue(OtioTimelineQcValidator.validate(edgeOtio, "{\"license\":\"Apache-2.0\"}").passed() == false);
+
+        OtioTimelineQcValidator.ExactRational neg = new OtioTimelineQcValidator.ExactRational(
+                BigInteger.valueOf(2), BigInteger.valueOf(-4));
+        Assert.assertEquals(neg.numerator(), BigInteger.valueOf(-1));
+        Assert.assertEquals(neg.denominator(), BigInteger.valueOf(2));
+        Assert.expectThrows(IllegalArgumentException.class,
+                () -> new OtioTimelineQcValidator.ExactRational(BigInteger.ONE, BigInteger.ZERO));
+        Assert.assertEquals(OtioTimelineQcValidator.ExactRational.fromJson(null), OtioTimelineQcValidator.ExactRational.ZERO);
+    }
 }

@@ -80,5 +80,44 @@ public class Wave7SecurityGuardsTest {
         Assert.assertEquals(LocalVaultTotpGenerator.generate(sha1Key, 59L, 30L, 8, "HmacSHA1"), "94287082");
         Assert.assertEquals(LocalVaultTotpGenerator.generate(sha1Key, 1111111109L, 30L, 8, "HmacSHA1"), "07081804");
         Assert.assertEquals(LocalVaultTotpGenerator.generate(sha1Key, 1234567890L, 30L, 8, "HmacSHA1"), "89005924");
+        Assert.assertEquals(LocalVaultTotpGenerator.generate(sha1Key, 59L, 30L, 6, null).length(), 6);
+        Assert.assertEquals(LocalVaultTotpGenerator.generate(sha1Key, 59L, 30L, 8, "HmacSHA256").length(), 8);
+        Assert.assertEquals(LocalVaultTotpGenerator.generate(sha1Key, 59L, 30L, 8, "HmacSHA512").length(), 8);
+        Assert.expectThrows(IllegalArgumentException.class,
+                () -> LocalVaultTotpGenerator.generate(new byte[0], 59L, 30L, 6, "HmacSHA1"));
+        Assert.expectThrows(IllegalArgumentException.class,
+                () -> LocalVaultTotpGenerator.generate(sha1Key, 59L, 30L, 7, "HmacSHA1"));
+        Assert.expectThrows(IllegalArgumentException.class,
+                () -> LocalVaultTotpGenerator.generate(sha1Key, 59L, 0L, 6, "HmacSHA1"));
+        Assert.expectThrows(IllegalArgumentException.class,
+                () -> LocalVaultTotpGenerator.generate(sha1Key, 59L, 30L, 6, "MD5"));
+    }
+
+    @Test
+    public void coversEgressCidrMatrixAndCoreWebVitalsBranches() throws Exception {
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://172.16.0.1/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://192.168.1.1/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://198.18.0.1/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://224.0.0.1/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[::]/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[::ffff:127.0.0.1]/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[::ffff:93.184.216.34]/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[fe80::1]/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[ff02::1]/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[2001:0::1]/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[64:ff9b:1::10.0.0.1]/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http:///no-host", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("://bad", Set.of()));
+
+        var okCwv = com.shaft.gui.internal.perf.CoreWebVitalsGate.evaluate(
+                new com.shaft.gui.internal.perf.CoreWebVitalsGate.CwvSnapshot(0.05, "#hero", 1200, "#img", 80, "#btn"),
+                0.1, 2500, 200);
+        Assert.assertTrue(okCwv.passed());
+        var failCwv = com.shaft.gui.internal.perf.CoreWebVitalsGate.evaluate(
+                new com.shaft.gui.internal.perf.CoreWebVitalsGate.CwvSnapshot(0.3, "#shift", 3000, "#lcp", 400, "#inp"),
+                0.1, 2500, 200);
+        Assert.assertFalse(failCwv.passed());
+        Assert.assertEquals(failCwv.violations().size(), 3);
+        Assert.assertFalse(com.shaft.gui.internal.perf.CoreWebVitalsGate.evaluate(null, 0.1, 2500, 200).passed());
     }
 }

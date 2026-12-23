@@ -79,31 +79,42 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         }
     }
 
-    private static @Nullable Rectangle findNodeRect(JsonNode node, long windowId) {
-        if (node == null || node.isNull()) {
+    private static @Nullable Rectangle findNodeRect(@Nullable JsonNode node, long windowId) {
+        if (node == null || !node.isObject()) {
             return null;
         }
-        if (node.isObject()) {
-            if (node.has("id") && node.path("id").asLong(Long.MIN_VALUE) == windowId && node.has("rect")) {
-                JsonNode rect = node.path("rect");
-                int x = rect.path("x").asInt(0);
-                int y = rect.path("y").asInt(0);
-                int w = rect.path("width").asInt(0);
-                int h = rect.path("height").asInt(0);
-                if (w > 0 && h > 0) {
-                    return new Rectangle(x, y, w, h);
-                }
+        Rectangle direct = extractDirectRect(node, windowId);
+        return direct != null ? direct : searchChildNodes(node, windowId);
+    }
+
+    private static @Nullable Rectangle extractDirectRect(JsonNode node, long windowId) {
+        if (!node.has("id") || node.path("id").asLong(Long.MIN_VALUE) != windowId || !node.has("rect")) {
+            return null;
+        }
+        JsonNode rect = node.path("rect");
+        int w = rect.path("width").asInt(0);
+        int h = rect.path("height").asInt(0);
+        return (w > 0 && h > 0) ? new Rectangle(rect.path("x").asInt(0), rect.path("y").asInt(0), w, h) : null;
+    }
+
+    private static @Nullable Rectangle searchChildNodes(JsonNode node, long windowId) {
+        for (String childField : List.of("nodes", "floating_nodes")) {
+            Rectangle found = searchArray(node.path(childField), windowId);
+            if (found != null) {
+                return found;
             }
-            for (String childField : List.of("nodes", "floating_nodes")) {
-                JsonNode children = node.path(childField);
-                if (children.isArray()) {
-                    for (JsonNode child : children) {
-                        Rectangle found = findNodeRect(child, windowId);
-                        if (found != null) {
-                            return found;
-                        }
-                    }
-                }
+        }
+        return null;
+    }
+
+    private static @Nullable Rectangle searchArray(JsonNode children, long windowId) {
+        if (!children.isArray()) {
+            return null;
+        }
+        for (JsonNode child : children) {
+            Rectangle found = findNodeRect(child, windowId);
+            if (found != null) {
+                return found;
             }
         }
         return null;

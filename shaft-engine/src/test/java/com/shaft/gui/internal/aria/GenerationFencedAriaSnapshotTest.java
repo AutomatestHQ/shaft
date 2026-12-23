@@ -34,4 +34,32 @@ public class GenerationFencedAriaSnapshotTest {
         Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("gen=1:e1"));
         Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("gen=2:missing"));
     }
+
+    @Test
+    public void coversDefaultsMalformedRefsAndSpillWithoutDirectory() throws Exception {
+        Assert.expectThrows(IllegalArgumentException.class, () -> new GenerationFencedAriaSnapshot(100, null));
+        GenerationFencedAriaSnapshot mgr = new GenerationFencedAriaSnapshot(256, null);
+        Assert.assertEquals(mgr.currentGeneration(), 0L);
+
+        GenerationFencedAriaSnapshot.FrameFragment normalized = new GenerationFencedAriaSnapshot.FrameFragment(" ", null, null);
+        Assert.assertEquals(normalized.framePath(), "root");
+        Assert.assertEquals(normalized.yaml(), "");
+        Assert.assertTrue(normalized.refs().isEmpty());
+
+        GenerationFencedAriaSnapshot.SnapshotEnvelope empty = mgr.publish(null);
+        Assert.assertEquals(empty.generation(), 1L);
+        Assert.assertFalse(empty.spilled());
+
+        GenerationFencedAriaSnapshot.SnapshotEnvelope spilled = mgr.publish(List.of(
+                new GenerationFencedAriaSnapshot.FrameFragment("root", "x".repeat(400), List.of(" ", "e5"))));
+        Assert.assertTrue(spilled.spilled());
+        Assert.assertNull(spilled.spillPath());
+        Assert.assertTrue(spilled.inlineYaml().length() <= 256);
+        Assert.assertEquals(mgr.requireCurrentRef("gen=2:e5"), "root");
+
+        Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef(null));
+        Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("bad"));
+        Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("gen=:e1"));
+        Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("gen=abc:e1"));
+    }
 }

@@ -257,27 +257,42 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
             Arena shared, InitHandles h, MemorySegment dpy, MemorySegment visual, int depth) throws Throwable {
         MemorySegment info = shared.allocate(XSHM_SIZE, 8L);
         shmInfo = info;
+        MemorySegment imgView = createShmImageView(h, dpy, visual, depth, info);
+        if (imgView == null || !mapShmBuffer(h, imgView)) {
+            closeQuietly();
+            return false;
+        }
+        return finishShmAttach(h, dpy, info, imgView);
+    }
+
+    private @Nullable MemorySegment createShmImageView(
+            InitHandles h, MemorySegment dpy, MemorySegment visual, int depth, MemorySegment info) throws Throwable {
         MemorySegment created = (MemorySegment) h.shmCreateImage().invokeExact(
                 dpy, visual, depth, Z_PIXMAP, MemorySegment.NULL, info, width, height);
         xImage = created;
         if (created.equals(MemorySegment.NULL)) {
-            closeQuietly();
-            return false;
+            return null;
         }
         MemorySegment imgView = created.reinterpret(64L);
         int bytesPerLine = imgView.get(ValueLayout.JAVA_INT_UNALIGNED, XIMAGE_BYTES_PER_LINE_OFFSET);
-        if (bytesPerLine <= 0 || (long) bytesPerLine > Long.MAX_VALUE / height) {
-            closeQuietly();
-            return false;
-        }
+        return (bytesPerLine <= 0 || (long) bytesPerLine > Long.MAX_VALUE / height) ? null : imgView;
+    }
+
+    private boolean mapShmBuffer(InitHandles h, MemorySegment imgView) throws Throwable {
+        int bytesPerLine = imgView.get(ValueLayout.JAVA_INT_UNALIGNED, XIMAGE_BYTES_PER_LINE_OFFSET);
         shmId = (int) h.shmget().invokeExact(IPC_PRIVATE, (long) bytesPerLine * height, IPC_CREAT | PERM_OWNER_RW);
         if (shmId < 0) {
-            closeQuietly();
             return false;
         }
         MemorySegment addr = (MemorySegment) h.shmat().invokeExact(shmId, MemorySegment.NULL, 0);
         shmAddr = addr;
-        if (addr.address() == -1L) {
+        return addr.address() != -1L;
+    }
+
+    private boolean finishShmAttach(
+            InitHandles h, MemorySegment dpy, MemorySegment info, MemorySegment imgView) throws Throwable {
+        MemorySegment addr = shmAddr;
+        if (addr == null) {
             closeQuietly();
             return false;
         }

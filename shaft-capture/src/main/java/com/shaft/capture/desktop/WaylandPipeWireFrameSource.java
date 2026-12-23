@@ -133,40 +133,47 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
      * @param nodeId numeric PipeWire node id
      * @return PNG bytes, or empty array when unavailable
      */
-    public static byte[] capturePipeWirePng(String nodeId) {
+    public static byte[] capturePipeWirePng(@Nullable String nodeId) {
         if (nodeId == null || !nodeId.matches("\\d+")) {
             return new byte[0];
         }
         Path tmp = null;
         try {
             tmp = Files.createTempFile("shaft-pw-", ".png");
-            List<String> argv = List.of(
-                    "gst-launch-1.0", "-q",
-                    "pipewiresrc", "path=" + nodeId, "num-buffers=1",
-                    "!", "videoconvert", "!", "pngenc", "!", "filesink", "location=" + tmp);
-            Process proc = new ProcessBuilder(argv).redirectErrorStream(true).start();
-            byte[] ignored = drainQuietly(proc.getInputStream());
-            if (!proc.waitFor(5, TimeUnit.SECONDS)) {
-                proc.destroyForcibly();
-                return new byte[0];
-            }
-            if (proc.exitValue() != 0 || !Files.isRegularFile(tmp) || ignored == null) {
-                return new byte[0];
-            }
-            return Files.readAllBytes(tmp);
+            return runGstCapture(nodeId, tmp);
         } catch (IOException | InterruptedException ex) {
             if (ex instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
             return new byte[0];
         } finally {
-            if (tmp != null) {
-                try {
-                    Files.deleteIfExists(tmp);
-                } catch (IOException ignored) {
-                    // Best-effort temp cleanup.
-                }
-            }
+            deleteTempQuietly(tmp);
+        }
+    }
+
+    private static byte[] runGstCapture(String nodeId, Path tmp) throws IOException, InterruptedException {
+        List<String> argv = List.of(
+                "gst-launch-1.0", "-q",
+                "pipewiresrc", "path=" + nodeId, "num-buffers=1",
+                "!", "videoconvert", "!", "pngenc", "!", "filesink", "location=" + tmp);
+        Process proc = new ProcessBuilder(argv).redirectErrorStream(true).start();
+        byte[] ignored = drainQuietly(proc.getInputStream());
+        if (!proc.waitFor(5, TimeUnit.SECONDS)) {
+            proc.destroyForcibly();
+            return new byte[0];
+        }
+        boolean ok = proc.exitValue() == 0 && Files.isRegularFile(tmp) && ignored != null;
+        return ok ? Files.readAllBytes(tmp) : new byte[0];
+    }
+
+    private static void deleteTempQuietly(@Nullable Path tmp) {
+        if (tmp == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(tmp);
+        } catch (IOException ignored) {
+            // Best-effort temp cleanup.
         }
     }
 

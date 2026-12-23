@@ -109,6 +109,21 @@ class Wave4And7PoliciesTest {
                 "https://app.example.org/redir?url=%ZZ", Set.of("app.example.org")));
         assertFalse(McpBrowserUrlPolicy.isAllowed(
                 "https://app.example.org/redir?next=%252F%252Fevil.example", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed(null, Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://app.example.org/", Set.of()));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("://broken", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("ftp://app.example.org/", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https:///path", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://webcache.googleusercontent.com/x", Set.of("webcache.googleusercontent.com")));
+        assertTrue(McpBrowserUrlPolicy.isAllowed("https://app.example.org/ok?flag&other=1", Set.of("app.example.org")));
+        assertTrue(McpBrowserUrlPolicy.isAllowed("https://app.example.org/ok?next=/local", Set.of("app.example.org")));
+        assertTrue(McpBrowserUrlPolicy.isAllowed(
+                "https://app.example.org/ok?next=https://app.example.org/done", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed(
+                "https://app.example.org/?u=https://app.example.org/?u=https://app.example.org/?u=https://app.example.org/?u=https://app.example.org/?u=https://app.example.org/",
+                Set.of("app.example.org")));
+        McpBrowserUrlPolicy.validateAllowlist(null);
+        McpBrowserUrlPolicy.validateAllowlist(List.of("app.example.org"));
 
         var d1 = new DeviceCatalogResolver.DeviceEntry("emulator-5554", "Pixel 10", "16", "local");
         var d2 = new DeviceCatalogResolver.DeviceEntry("emulator-5556", "Pixel 10", "15", "local");
@@ -154,6 +169,26 @@ class Wave4And7PoliciesTest {
         assertFalse(McpHttpDpopVerifier.isRemoteToolsetAllowed("web", Set.of()));
         assertFalse(McpHttpDpopVerifier.isRemoteToolsetAllowed("cli-file", Set.of("web")));
         assertTrue(McpHttpDpopVerifier.isRemoteToolsetAllowed("web", Set.of("web")));
+        assertFalse(McpHttpDpopVerifier.isRemoteToolsetAllowed(null, Set.of("web")));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), "not-a-jwt", "POST", "https://mcp.example/mcp", null));
+        assertFalse(verifier.verifyCompactProof(null, compact, "POST", "https://mcp.example/mcp", null));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, "POST", "https://other.example/mcp", null));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, "POST", "https://mcp.example/mcp", "ath-mismatch"));
+        String badTyp = b64u.encodeToString("{\"typ\":\"JWT\",\"alg\":\"ES256\"}".getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), badTyp + "." + pay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String badJwk = b64u.encodeToString("{\"typ\":\"dpop+jwt\",\"alg\":\"ES256\",\"jwk\":{\"kty\":\"RSA\",\"crv\":\"P-256\"}}".getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), badJwk + "." + pay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String oldPay = b64u.encodeToString(("{\"jti\":\"" + McpHttpDpopVerifier.generateJti()
+                + "\",\"htm\":\"POST\",\"htu\":\"https://mcp.example/mcp\",\"iat\":" + (now - 3600) + "}").getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), hdr + "." + oldPay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String athJti = McpHttpDpopVerifier.generateJti();
+        String athPay = b64u.encodeToString(("{\"jti\":\"" + athJti
+                + "\",\"htm\":\"POST\",\"htu\":\"https://mcp.example/mcp\",\"iat\":" + now + ",\"ath\":\"hash123\"}").getBytes(StandardCharsets.UTF_8));
+        String athInput = hdr + "." + athPay;
+        sig.initSign(kp.getPrivate());
+        sig.update(athInput.getBytes(StandardCharsets.UTF_8));
+        String athCompact = athInput + "." + b64u.encodeToString(sig.sign());
+        assertTrue(verifier.verifyCompactProof(kp.getPublic(), athCompact, "POST", "https://mcp.example/mcp", "hash123"));
 
         SetupPlanBounds bounds = SetupPlanBounds.issue("sha-a", "etag-1", 60);
         bounds.verify("sha-a", "etag-1", Instant.now().toEpochMilli());
