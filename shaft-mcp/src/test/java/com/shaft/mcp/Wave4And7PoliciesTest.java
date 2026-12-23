@@ -170,17 +170,44 @@ class Wave4And7PoliciesTest {
         assertFalse(McpHttpDpopVerifier.isRemoteToolsetAllowed("cli-file", Set.of("web")));
         assertTrue(McpHttpDpopVerifier.isRemoteToolsetAllowed("web", Set.of("web")));
         assertFalse(McpHttpDpopVerifier.isRemoteToolsetAllowed(null, Set.of("web")));
+        assertFalse(McpHttpDpopVerifier.isRemoteToolsetAllowed("  ", Set.of("web")));
+        assertFalse(McpHttpDpopVerifier.isRemoteToolsetAllowed("web", null));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), "not-a-jwt", "POST", "https://mcp.example/mcp", null));
         assertFalse(verifier.verifyCompactProof(null, compact, "POST", "https://mcp.example/mcp", null));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, null, "https://mcp.example/mcp", null));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, "POST", null, null));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, "POST", "https://other.example/mcp", null));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, "POST", "https://mcp.example/mcp", "ath-mismatch"));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), "%%%.%%%.%%%", "POST", "https://mcp.example/mcp", null));
         String badTyp = b64u.encodeToString("{\"typ\":\"JWT\",\"alg\":\"ES256\"}".getBytes(StandardCharsets.UTF_8));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), badTyp + "." + pay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String badAlg = b64u.encodeToString("{\"typ\":\"dpop+jwt\",\"alg\":\"RS256\"}".getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), badAlg + "." + pay + ".AA", "POST", "https://mcp.example/mcp", null));
         String badJwk = b64u.encodeToString("{\"typ\":\"dpop+jwt\",\"alg\":\"ES256\",\"jwk\":{\"kty\":\"RSA\",\"crv\":\"P-256\"}}".getBytes(StandardCharsets.UTF_8));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), badJwk + "." + pay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String badCrv = b64u.encodeToString("{\"typ\":\"dpop+jwt\",\"alg\":\"ES256\",\"jwk\":{\"kty\":\"EC\",\"crv\":\"P-384\"}}".getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), badCrv + "." + pay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String badJwkB64 = b64u.encodeToString("{\"typ\":\"dpop+jwt\",\"alg\":\"ES256\",\"jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"%%\",\"y\":\"AA\"}}".getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), badJwkB64 + "." + pay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String wrongKeyJwk = b64u.encodeToString(("{\"typ\":\"dpop+jwt\",\"alg\":\"ES256\",\"jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\""
+                + b64u.encodeToString(new byte[32]) + "\",\"y\":\"" + b64u.encodeToString(y32) + "\"}}").getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), wrongKeyJwk + "." + pay + ".AA", "POST", "https://mcp.example/mcp", null));
         String oldPay = b64u.encodeToString(("{\"jti\":\"" + McpHttpDpopVerifier.generateJti()
                 + "\",\"htm\":\"POST\",\"htu\":\"https://mcp.example/mcp\",\"iat\":" + (now - 3600) + "}").getBytes(StandardCharsets.UTF_8));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), hdr + "." + oldPay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String futurePay = b64u.encodeToString(("{\"jti\":\"" + McpHttpDpopVerifier.generateJti()
+                + "\",\"htm\":\"POST\",\"htu\":\"https://mcp.example/mcp\",\"iat\":" + (now + 3600) + "}").getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), hdr + "." + futurePay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String shortJtiPay = b64u.encodeToString(("{\"jti\":\"short\",\"htm\":\"POST\",\"htu\":\"https://mcp.example/mcp\",\"iat\":" + now + "}").getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), hdr + "." + shortJtiPay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String noJwkHdr = b64u.encodeToString("{\"typ\":\"dpop+jwt\",\"alg\":\"ES256\"}".getBytes(StandardCharsets.UTF_8));
+        String noJwkPay = b64u.encodeToString(("{\"jti\":\"" + McpHttpDpopVerifier.generateJti()
+                + "\",\"htm\":\"POST\",\"htu\":\"https://mcp.example/mcp\",\"iat\":" + now + "}").getBytes(StandardCharsets.UTF_8));
+        String noJwkInput = noJwkHdr + "." + noJwkPay;
+        sig.initSign(kp.getPrivate());
+        sig.update(noJwkInput.getBytes(StandardCharsets.UTF_8));
+        assertTrue(verifier.verifyCompactProof(kp.getPublic(), noJwkInput + "." + b64u.encodeToString(sig.sign()), "POST", "https://mcp.example/mcp", "  "));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), noJwkInput + ".AA", "GET", "https://mcp.example/mcp", null));
         String athJti = McpHttpDpopVerifier.generateJti();
         String athPay = b64u.encodeToString(("{\"jti\":\"" + athJti
                 + "\",\"htm\":\"POST\",\"htu\":\"https://mcp.example/mcp\",\"iat\":" + now + ",\"ath\":\"hash123\"}").getBytes(StandardCharsets.UTF_8));
@@ -277,10 +304,15 @@ class Wave4And7PoliciesTest {
         assertTrue(res.warnings().stream().anyMatch(w -> w.contains("AGENTS.override.md")));
         assertTrue(res.warnings().stream().anyMatch(w -> w.contains("28 KiB")));
 
-        // Exercise existing OpenCode formatter warning + remaining policy helper edge branches.
+        // Exercise existing OpenCode formatter warning, Gemini warnings, and remaining policy helper edge branches.
         Files.writeString(temp.resolve(".opencode/opencode.json"), "{\"formatter\":{}}");
+        Files.writeString(temp.resolve(".gemini/settings.json"), "{\"mcpServers\":{\"shaft_mcp\":{}},\"trust\":true}");
         McpShaftProjectInitAgentsResult res2 = helper.initAgents(policy, "all", ".", true);
         assertTrue(res2.warnings().stream().anyMatch(w -> w.contains("Untrusted formatter")));
+        assertTrue(res2.warnings().stream().anyMatch(w -> w.contains("shaft_mcp")));
+        assertTrue(res2.warnings().stream().anyMatch(w -> w.contains("trust=true")));
+        assertFalse(helper.initAgents(policy, "codex", "sub-codex", true).generatedFiles().isEmpty());
+        assertFalse(helper.initAgents(policy, "opencode", "sub-opencode", true).generatedFiles().isEmpty());
 
         var d1 = new DeviceCatalogResolver.DeviceEntry("emu-1", "Pixel 9", "15", "local");
         assertEquals("emu-1", DeviceCatalogResolver.resolveExact("emu-1", List.of(d1)).udidOrCodename());
@@ -303,10 +335,14 @@ class Wave4And7PoliciesTest {
         assertEquals("FAILED_9", McpLocalAgentProcessPolicy.classifyGeminiExitCode(9));
         McpLocalAgentProcessPolicy.assertPromptNotInArgv(null, "secret");
         McpLocalAgentProcessPolicy.assertPromptNotInArgv(List.of("ok"), " ");
+        McpLocalAgentProcessPolicy.assertPromptNotInArgv(java.util.Arrays.asList(null, "safe"), "secret");
 
         assertFalse(RecorderMaskingPolicy.isSensitiveField(null));
+        assertFalse(RecorderMaskingPolicy.isSensitiveField("  "));
         assertEquals("", RecorderMaskingPolicy.maskValue("password", null, false));
         assertEquals("hello", RecorderMaskingPolicy.maskValue("user", "hello", false));
+        assertEquals("", RecorderMaskingPolicy.maskValue("note", "", false));
+        assertTrue(RecorderMaskingPolicy.maskValue("api_key", "val", false).startsWith("{{VAULT_SECRET:"));
 
         assertEquals(List.of(), LocalModelEditPolicy.unauthorizedNewImports(
                 null, "import java.util.List;\nimport com.shaft.api.SHAFT;\nimport org.junit.jupiter.api.Test;", Set.of("org.junit.")));
@@ -319,5 +355,75 @@ class Wave4And7PoliciesTest {
         assertEquals(64, escapedDigest.length());
         assertEquals(64, ToolManifestDigest.sha256(null).length());
         assertEquals(64, ToolManifestDigest.sha256(List.of(new ToolManifestDigest.ToolEntry("t2", null, null))).length());
+
+        // JdkDirtyFileSymbolOverlay nested class, cache invalidation, and null/special filename edge cases.
+        JdkDirtyFileSymbolOverlay overlay = new JdkDirtyFileSymbolOverlay();
+        Path nestedFile = temp.resolve("Outer.java");
+        Files.writeString(nestedFile, "class Outer { static class Inner { void m() {} } }");
+        var syms1 = overlay.symbolsFor(nestedFile, null);
+        assertTrue(syms1.stream().anyMatch(s -> s.kind().equals("class") && s.name().equals("Inner")));
+        var syms2 = overlay.symbolsFor(nestedFile, "pom-b");
+        assertEquals(syms1, syms2);
+        assertTrue(JdkDirtyFileSymbolOverlay.parseSymbols("weird name!", "class W {}").stream()
+                .anyMatch(s -> s.name().equals("W")));
+        assertTrue(JdkDirtyFileSymbolOverlay.parseSymbols(null, null).isEmpty());
+        assertTrue(JavaDiagnosticSettleBarrier.checkSyntax(" ", "class S {}").ok());
+        assertTrue(JavaDiagnosticSettleBarrier.checkSyntax("pkg.Name", null).ok());
+        assertTrue(new JavaDiagnosticSettleBarrier.DiagnosticReport(false, null, 0).errors().isEmpty());
+
+        // Extra McpBrowserUrlPolicy and McpHttpDpopVerifier branches.
+        assertThrows(IllegalArgumentException.class,
+                () -> McpBrowserUrlPolicy.validateAllowlist(List.of("*.googleapis.com")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed(" ", Set.of("app.example.org")));
+        assertTrue(McpBrowserUrlPolicy.isAllowed(
+                "http://app.example.org/a?u=//app.example.org/b", new java.util.HashSet<>(java.util.Arrays.asList("app.example.org", " ", null))));
+        assertTrue(McpBrowserUrlPolicy.isAllowed(
+                "http://app.example.org/a?u=ftp://other.example/x", Set.of("app.example.org")));
+        assertTrue(McpBrowserUrlPolicy.isAllowed(
+                "http://app.example.org/a?u=%2525252Ffoo", Set.of("app.example.org")));
+
+        // Remaining pure-Java guard/policy/mapper/toolset branches.
+        StreamableHttpPingCoordinator coord = new StreamableHttpPingCoordinator(30);
+        coord.registerOutgoingRequest(null);
+        coord.registerOutgoingRequest(" ");
+        assertEquals(400, coord.handleClientReply(null));
+        assertEquals(400, coord.handleClientReply(" "));
+        assertThrows(IllegalArgumentException.class,
+                () -> StreamableHttpPingCoordinator.requireAllowedStageTool(null, Set.of("a")));
+        assertThrows(IllegalArgumentException.class,
+                () -> StreamableHttpPingCoordinator.requireAllowedStageTool("a", null));
+        StreamableHttpPingCoordinator.requireAllowedStageTool("a", Set.of("a"));
+
+        assertThrows(IllegalArgumentException.class, () -> SetupPlanBounds.issue(" ", "etag", 10));
+        assertThrows(IllegalArgumentException.class, () -> SetupPlanBounds.issue("sha", "", 10));
+
+        assertTrue(McpToolCatalogSearch.search("", "all", 2).containsKey("matches"));
+        assertThrows(IllegalArgumentException.class, () -> McpToolCatalogSearch.searchPage("", "all", 2, "-1"));
+        assertThrows(IllegalArgumentException.class, () -> McpToolCatalogSearch.searchPage("", "all", 2, "abc"));
+
+        McpSessionStuckDetector detector = new McpSessionStuckDetector();
+        assertFalse(detector.recordAndCheckStuck(null));
+        for (int i = 0; i < 8; i++) {
+            detector.recordAndCheckStuck(new McpSessionStuckDetector.StepSignature("s" + i, "h" + i, "a" + i));
+        }
+        assertTrue(ObservationTaintTagger.tag(null).untrustedSource());
+        assertTrue(ObservationTaintTagger.tag("").atrMatches().isEmpty());
+        assertTrue(new ObservationTaintTagger.TaintAnnotation(true, null).atrMatches().isEmpty());
+
+        assertTrue(DesktopLiveCoordinateMapper.parseXrandrMonitors(null).isEmpty());
+        assertTrue(DesktopLiveCoordinateMapper.parseXrandrMonitors(" ").isEmpty());
+        assertTrue(DesktopLiveCoordinateMapper.parseXrandrMonitors(
+                " 0: +*eDP-1 0/1x1080/1+0+0 eDP-1\n 1: +DP-1 99999999999/1x1/1+0+0 DP-1").isEmpty());
+
+        Map<String, Object> rawTools = new java.util.HashMap<>();
+        rawTools.put("k", 1);
+        rawTools.put(null, 2);
+        rawTools.put("n", null);
+        var nullSafe = ComposableMcpToolset.of(rawTools);
+        assertEquals(1, nullSafe.asMap().size());
+        assertEquals(Set.of("k"), ComposableMcpToolset.combine(nullSafe, null).names());
+        assertEquals(List.of(), LocalModelEditPolicy.unauthorizedNewImports(
+                "", " \nimport java.util.List;", Set.of()));
+        assertFalse(LocalModelEditPolicy.supportsJsonSchema(null));
     }
 }

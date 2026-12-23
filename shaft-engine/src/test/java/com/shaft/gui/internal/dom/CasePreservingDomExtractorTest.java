@@ -3,6 +3,7 @@ package com.shaft.gui.internal.dom;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
+import java.util.Arrays;
 import java.util.List;
 
 public class CasePreservingDomExtractorTest {
@@ -22,5 +23,11 @@ public class CasePreservingDomExtractorTest {
         Assert.assertEquals(resp.matches().getFirst().id(), "SubmitBtn");
         Assert.assertEquals(resp.matches().getFirst().text(), "SaveChanges");
         Assert.assertFalse(CasePreservingDomExtractor.extractorScript().contains("toLowerCase"));
+        Assert.assertEquals(CasePreservingDomExtractor.searchCasePreserving(null, "q", 5).matchCount(), 0);
+        Assert.assertEquals(CasePreservingDomExtractor.searchCasePreserving(nodes, "", 5).matchCount(), 3);
+        Assert.assertEquals(CasePreservingDomExtractor.searchCasePreserving(nodes, "SaveChanges", 0).matches().size(), 1);
+        Assert.assertFalse(CasePreservingDomExtractor.searchCasePreserving(nodes, "savechanges", 5).hasMore());
+        Assert.assertEquals(CasePreservingDomExtractor.searchCasePreserving(nodes, "ApiKey", 5).matchCount(), 1);
+        Assert.assertEquals(CasePreservingDomExtractor.searchCasePreserving(Arrays.asList(null, nodes.getFirst()), "SubmitBtn", 5).matchCount(), 1);
     }
 }

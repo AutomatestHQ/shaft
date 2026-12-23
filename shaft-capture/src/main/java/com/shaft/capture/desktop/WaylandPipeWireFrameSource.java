@@ -57,9 +57,11 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
 
     /** Returns {@code true} when running in a Wayland session. */
     public static boolean isWaylandSession() {
-        String wd = System.getenv("WAYLAND_DISPLAY");
-        String st = System.getenv("XDG_SESSION_TYPE");
-        return (wd != null && !wd.isBlank()) || "wayland".equalsIgnoreCase(st);
+        return isWaylandEnv(System.getenv("WAYLAND_DISPLAY"), System.getenv("XDG_SESSION_TYPE"));
+    }
+
+    static boolean isWaylandEnv(@Nullable String waylandDisplay, @Nullable String sessionType) {
+        return (waylandDisplay != null && !waylandDisplay.isBlank()) || "wayland".equalsIgnoreCase(sessionType);
     }
 
     /** Returns the backend used on the most recent capture. */
@@ -166,7 +168,7 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         return ok ? Files.readAllBytes(tmp) : new byte[0];
     }
 
-    private static void deleteTempQuietly(@Nullable Path tmp) {
+    static void deleteTempQuietly(@Nullable Path tmp) {
         if (tmp == null) {
             return;
         }
@@ -206,7 +208,7 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         return fallback.captureBounds();
     }
 
-    private static byte[] drainQuietly(java.io.InputStream in) {
+    static byte[] drainQuietly(java.io.InputStream in) {
         try {
             return in.readNBytes(65_536);
         } catch (IOException ignored) {
@@ -215,10 +217,11 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
     }
 
     private static Path defaultRestoreTokenPath() {
-        String state = System.getenv("XDG_STATE_HOME");
-        Path base = (state == null || state.isBlank())
-                ? Path.of(System.getProperty("user.home", "."), ".local", "state")
-                : Path.of(state);
+        return defaultRestoreTokenPath(System.getenv("XDG_STATE_HOME"), System.getProperty("user.home", "."));
+    }
+
+    static Path defaultRestoreTokenPath(@Nullable String state, String home) {
+        Path base = (state == null || state.isBlank()) ? Path.of(home, ".local", "state") : Path.of(state);
         return base.resolve("shaft").resolve("wayland-screencast-token");
     }
 }

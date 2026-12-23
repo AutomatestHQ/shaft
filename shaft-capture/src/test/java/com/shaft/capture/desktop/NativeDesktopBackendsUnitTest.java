@@ -183,5 +183,75 @@ class NativeDesktopBackendsUnitTest {
         assertNull(new WaylandPipeWireFrameSource(null, emptyTok, fallback).loadRestoreToken());
         new WaylandPipeWireFrameSource(null, null, fallback).persistRestoreToken("ignored");
         assertEquals(0, WaylandPipeWireFrameSource.capturePipeWirePng("999999999").length);
+        assertEquals(true, WaylandPipeWireFrameSource.isWaylandEnv("wayland-0", null));
+        assertEquals(true, WaylandPipeWireFrameSource.isWaylandEnv(" ", "wayland"));
+        assertEquals(false, WaylandPipeWireFrameSource.isWaylandEnv(null, "x11"));
+        assertEquals(Path.of("/tmp/xdg-state/shaft/wayland-screencast-token"),
+                WaylandPipeWireFrameSource.defaultRestoreTokenPath("/tmp/xdg-state", "/home/u"));
+        assertEquals(Path.of("/home/u/.local/state/shaft/wayland-screencast-token"),
+                WaylandPipeWireFrameSource.defaultRestoreTokenPath(" ", "/home/u"));
+        WaylandPipeWireFrameSource.deleteTempQuietly(null);
+        Path tempDel = dir.resolve("to-del.png");
+        Files.writeString(tempDel, "x");
+        WaylandPipeWireFrameSource.deleteTempQuietly(tempDel);
+        assertEquals(false, Files.exists(tempDel));
+        assertEquals(3, WaylandPipeWireFrameSource.drainQuietly(new java.io.ByteArrayInputStream(new byte[] {1, 2, 3})).length);
+        java.io.InputStream broken = new java.io.InputStream() {
+            @Override public int read() throws java.io.IOException { throw new java.io.IOException("boom"); }
+        };
+        assertEquals(0, WaylandPipeWireFrameSource.drainQuietly(broken).length);
+
+        assertEquals(new Rectangle(1, 2, 30, 40), WaylandWindowBoundsLookup.resolveWithOverride(7L, "1,2,30,40"));
+        assertEquals(3, WaylandWindowBoundsLookup.readBounded(new java.io.ByteArrayInputStream(new byte[] {1, 2, 3})).length);
+        assertEquals(0, WaylandWindowBoundsLookup.readBounded(broken).length);
+        assertNull(WaylandWindowBoundsLookup.parseSwayTree("{\"id\":7,\"nodes\":\"not-array\"}", 7L));
+        assertNull(WaylandWindowBoundsLookup.parseSwayTree("[1,2,3]", 7L));
+
+        assertEquals(true, XShmNativeFrameSource.isEligibleX11Session("linux", ":0", null));
+        assertEquals(false, XShmNativeFrameSource.isEligibleX11Session("linux", ":0", "wayland-0"));
+        assertEquals(false, XShmNativeFrameSource.isEligibleX11Session("linux", " ", null));
+        assertEquals(false, XShmNativeFrameSource.isEligibleX11Session("windows", ":0", null));
+        XShmNativeFrameSource.runQuietly(() -> { throw new RuntimeException("cleanup"); });
+        XShmNativeFrameSource.discardStatus(-1);
+        XShmNativeFrameSource.discardStatus(0);
+        assertEquals(false, XShmNativeFrameSource.isValid(null));
+        assertEquals(false, XShmNativeFrameSource.isValid(java.lang.foreign.MemorySegment.NULL));
+        try (java.lang.foreign.Arena a2 = java.lang.foreign.Arena.ofConfined()) {
+            assertEquals(true, XShmNativeFrameSource.isValid(a2.allocate(4L)));
+            var trunc = MacOsNativeFrameSource.decodeBgra(a2.allocate(2L), 2L, 1, 1, 4);
+            assertEquals(0xFF000000, trunc.getRGB(0, 0));
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> MacOsNativeFrameSource.requireValidGeometry(2, 0, 8));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> MacOsNativeFrameSource.requireValidGeometry(2, 2, 0));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> MacOsNativeFrameSource.requireValidGeometry(50_000, 50_000, 200_000));
+
+        // Relative token path (parent == null), invalid nodeId, invalid sway shapes, and invalid XShm stride.
+        Path relTok = Path.of("target", "shaft-rel-pw-token-" + System.nanoTime());
+        Path bareRel = Path.of("shaft-bare-pw-tok-" + System.nanoTime());
+        try {
+            new WaylandPipeWireFrameSource("bad-node", bareRel, fallback).persistRestoreToken("rel-ok");
+            assertEquals("rel-ok", new WaylandPipeWireFrameSource("bad-node", bareRel, fallback).loadRestoreToken());
+            assertEquals(16, new WaylandPipeWireFrameSource("bad-node", relTok, fallback).capture().getWidth());
+        } finally {
+            Files.deleteIfExists(bareRel);
+            Files.deleteIfExists(relTok);
+        }
+        assertNull(WaylandWindowBoundsLookup.resolveWithOverride(7L, "not-a-rect"));
+        assertNull(WaylandWindowBoundsLookup.parseSwayTree(
+                "{\"id\":7,\"rect\":{\"x\":1,\"y\":2,\"width\":3,\"height\":0}}", 7L));
+        assertNull(WaylandWindowBoundsLookup.parseSwayTree("{\"nodes\":[null]}", 7L));
+        // assert-justified: copyPixels delegates stride validation to readShmFrame; verify bpp==32 padded-stride branch directly.
+        try (java.lang.foreign.Arena a3 = java.lang.foreign.Arena.ofConfined()) {
+            java.lang.foreign.MemorySegment seg = a3.allocate(16L, 4L);
+            seg.set(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, 0L, 0x00AABBCC);
+            seg.set(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, 8L, 0x00112233);
+            int[] out = new int[2];
+            XShmNativeFrameSource.copyPixels(seg, out, 1, 2, 32, 8);
+            assertEquals(0x00AABBCC, out[0]);
+            assertEquals(0x00112233, out[1]);
+        }
     }
 }

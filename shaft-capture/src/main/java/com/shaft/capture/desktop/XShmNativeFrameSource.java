@@ -169,10 +169,14 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
     }
 
     private static boolean isEligibleX11Session() {
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        String disp = System.getenv("DISPLAY");
-        String wayland = System.getenv("WAYLAND_DISPLAY");
-        return os.contains("linux") && disp != null && !disp.isBlank() && (wayland == null || wayland.isBlank());
+        return isEligibleX11Session(
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT),
+                System.getenv("DISPLAY"),
+                System.getenv("WAYLAND_DISPLAY"));
+    }
+
+    static boolean isEligibleX11Session(String osLower, @Nullable String disp, @Nullable String wayland) {
+        return osLower.contains("linux") && disp != null && !disp.isBlank() && (wayland == null || wayland.isBlank());
     }
 
     // Owned by this AutoCloseable instance and closed deterministically in closeQuietly()/close().
@@ -334,11 +338,11 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
     }
 
     @FunctionalInterface
-    private interface CleanupAction {
+    interface CleanupAction {
         void run() throws Throwable;
     }
 
-    private static void runQuietly(CleanupAction action) {
+    static void runQuietly(CleanupAction action) {
         try {
             action.run();
         } catch (Throwable ignored) {
@@ -379,7 +383,7 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
         }
     }
 
-    private static void discardStatus(int status) {
+    static void discardStatus(int status) {
         if (status < 0) {
             // Best-effort cleanup.
         }
@@ -392,7 +396,7 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
         }
     }
 
-    private static boolean isValid(@Nullable MemorySegment seg) {
+    static boolean isValid(@Nullable MemorySegment seg) {
         return seg != null && !seg.equals(MemorySegment.NULL);
     }
 }

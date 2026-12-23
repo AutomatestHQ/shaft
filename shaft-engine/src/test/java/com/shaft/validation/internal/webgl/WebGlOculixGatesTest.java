@@ -34,5 +34,14 @@ public class WebGlOculixGatesTest {
         WebGlDiagnosticsGate.GateResult devAllowed = WebGlDiagnosticsGate.evaluate(
                 new WebGlDiagnosticsGate.WebGlSnapshot(false, List.of(), true), false);
         Assert.assertTrue(devAllowed.passed());
+        Assert.assertFalse(WebGlDiagnosticsGate.evaluate(null, true).passed());
+        Assert.assertFalse(ModelViewerSettleBarrier.awaitSettle(() -> false, 20, 5).settled());
+        Assert.assertTrue(ModelViewerSettleBarrier.awaitSettle(() -> true, 50, 0).settled());
+        Assert.assertTrue(WebGlFrameClockInjector.nonBidiFallbackStepScript(0, 60.0).contains("0,60.0"));
+        Assert.assertTrue(WebGlDiagnosticsGate.probeScript().contains("__shaftWebGlContextLost"));
+        Assert.assertTrue(new WebGlDiagnosticsGate.WebGlSnapshot(false, null, false).shaderErrors().isEmpty());
+        Assert.assertTrue(new WebGlDiagnosticsGate.GateResult(true, null).violations().isEmpty());
+        Assert.assertTrue(WebGlDiagnosticsGate.evaluate(
+                new WebGlDiagnosticsGate.WebGlSnapshot(false, List.of(" "), false), true).passed());
     }
 }

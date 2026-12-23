@@ -61,5 +61,9 @@ public class GenerationFencedAriaSnapshotTest {
         Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("bad"));
         Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("gen=:e1"));
         Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("gen=abc:e1"));
+        Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("gen=2:"));
+        Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("g=2:e1"));
+        GenerationFencedAriaSnapshot defaultMgr = new GenerationFencedAriaSnapshot();
+        Assert.assertEquals(defaultMgr.currentGeneration(), 0L);
     }
 }

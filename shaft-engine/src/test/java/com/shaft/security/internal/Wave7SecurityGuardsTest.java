@@ -23,6 +23,10 @@ public class Wave7SecurityGuardsTest {
         RuntimeException boom = new RuntimeException("db-password=secret");
         Assert.assertEquals(BoundedStreamReader.redactExceptionMessage(boom, false), "RuntimeException: [REDACTED]");
         Assert.assertTrue(BoundedStreamReader.redactExceptionMessage(boom, true).contains("db-password"));
+        Assert.expectThrows(IllegalArgumentException.class,
+                () -> BoundedStreamReader.readBounded(new ByteArrayInputStream(new byte[1]), 0));
+        Assert.assertEquals(BoundedStreamReader.redactExceptionMessage(null, true), "");
+        Assert.assertEquals(BoundedStreamReader.redactExceptionMessage(new RuntimeException(" "), true), "RuntimeException");
     }
 
     @Test
@@ -44,6 +48,11 @@ public class Wave7SecurityGuardsTest {
                 TenantScopeAndCitationValidator.uncitedClaims(
                         Map.of("c1", List.of("e1"), "c2", List.of("missing")), Set.of("e1")),
                 List.of("c2"));
+        Assert.assertTrue(TenantScopeAndCitationValidator.uncitedClaims(null, null).isEmpty());
+        Map<String, List<String>> emptyRefs = new java.util.HashMap<>();
+        emptyRefs.put("c3", null);
+        emptyRefs.put("c4", List.of());
+        Assert.assertEquals(TenantScopeAndCitationValidator.uncitedClaims(emptyRefs, Set.of()).size(), 2);
     }
 
     @Test
@@ -151,5 +160,21 @@ public class Wave7SecurityGuardsTest {
         Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[64:ff9b::93.184.216.34]/", Set.of()));
         Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[2001:4860:4860::8888]/", Set.of()));
         Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("2001:4860:4860::8888")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(null));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("https://[fe80::1%eth0]/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://198.19.0.1/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://172.31.255.1/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[::1%25eth0]/", Set.of("[::1]")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[64:ff9b:1::93.184.216.34]/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[64:ff9b::10.0.0.1]/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[64:ff9b:2::1]/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("64:ff9b:2::1")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("0:0:0:0:0:fffe::1")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("2001:1::1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("2002:5db8:d822::1")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("fe00::1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("fe80::1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[::1/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("mailto:a@example.org", Set.of()));
     }
 }

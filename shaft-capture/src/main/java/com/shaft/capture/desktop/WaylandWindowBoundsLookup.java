@@ -27,12 +27,12 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         if (!WaylandPipeWireFrameSource.isWaylandSession() || windowId == 0L) {
             return null;
         }
-        String override = System.getenv("SHAFT_WAYLAND_HUD_RECT_" + windowId);
+        return resolveWithOverride(windowId, System.getenv("SHAFT_WAYLAND_HUD_RECT_" + windowId));
+    }
+
+    static @Nullable Rectangle resolveWithOverride(long windowId, @Nullable String override) {
         Rectangle envRect = parseRectCsv(override);
-        if (envRect != null) {
-            return envRect;
-        }
-        return querySwayTree(windowId);
+        return envRect != null ? envRect : querySwayTree(windowId);
     }
 
     /**
@@ -143,7 +143,7 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         }
     }
 
-    private static byte[] readBounded(InputStream in) {
+    static byte[] readBounded(InputStream in) {
         try {
             return in.readNBytes(MAX_SWAY_JSON_BYTES);
         } catch (IOException ignored) {

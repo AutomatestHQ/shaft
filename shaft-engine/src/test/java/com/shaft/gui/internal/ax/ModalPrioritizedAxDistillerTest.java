@@ -26,5 +26,12 @@ public class ModalPrioritizedAxDistillerTest {
         Assert.assertTrue(tree.text().contains("Cookie Preferences"));
         Assert.assertTrue(tree.text().contains("Accept Necessary"));
         Assert.assertTrue(tree.text().contains("main#9002:button:"));
+
+        var alertNode = new ModalPrioritizedAxDistiller.AxNode("f", 1L, "alertdialog", "Warn\nLine", 0, false, false, false);
+        var bgNode = new ModalPrioritizedAxDistiller.AxNode("f", 2L, null, null, 0, false, false, false);
+        var small = ModalPrioritizedAxDistiller.distill(List.of(bgNode, alertNode), 200);
+        Assert.assertEquals(small.tier0RetainedCount(), 1);
+        Assert.assertTrue(small.text().contains("Warn Line"));
+        Assert.assertEquals(ModalPrioritizedAxDistiller.distill(null, -5).retainedCount(), 0);
     }
 }

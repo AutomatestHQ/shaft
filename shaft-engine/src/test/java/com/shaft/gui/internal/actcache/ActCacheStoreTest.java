@@ -68,5 +68,7 @@ public class ActCacheStoreTest {
                 "https://app.example.com", "bad", "ax3", "css", "#x", "v", Set.of());
         Files.writeString(dir.resolve(corrupt.keyHex() + ".json"), "{not-json");
         Assert.assertNull(store.get("https://app.example.com", "bad", "ax3"));
+
+        Assert.assertNotNull(store.put("https://app.example.com", "null-loc", "ax4", "css", null, "v", Set.of("")));
     }
 }

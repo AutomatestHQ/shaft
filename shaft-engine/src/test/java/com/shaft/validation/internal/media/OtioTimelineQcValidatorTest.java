@@ -173,5 +173,27 @@ public class OtioTimelineQcValidatorTest {
         Assert.expectThrows(IllegalArgumentException.class,
                 () -> new OtioTimelineQcValidator.ExactRational(BigInteger.ONE, BigInteger.ZERO));
         Assert.assertEquals(OtioTimelineQcValidator.ExactRational.fromJson(null), OtioTimelineQcValidator.ExactRational.ZERO);
+        Assert.assertTrue(OtioTimelineQcValidator.validate(
+                "{\"OTIO_SCHEMA\":\"Timeline.1\",\"tracks\":{\"children\":\"not-array\"}}", "{\"license\":\"MIT\",\"words\":{}}").passed());
+        Assert.assertTrue(OtioTimelineQcValidator.validate(
+                "{\"OTIO_SCHEMA\":\"Timeline.1\",\"tracks\":{\"children\":[{\"kind\":\"Video\",\"children\":["
+                        + "{\"source_range\":{\"duration\":{\"value\":\"1.5\",\"rate\":\"1\"}}},"
+                        + "{\"source_range\":{\"duration\":{\"value\":\"30\",\"rate\":\"60\"}}}]}]}}",
+                "{\"license\":\"BSD-3-Clause\",\"words\":{}}").passed());
+        Assert.assertFalse(OtioTimelineQcValidator.validate(null, null).passed());
+        Assert.assertFalse(OtioTimelineQcValidator.validate("  ", "").passed());
+        Assert.assertFalse(OtioTimelineQcValidator.validate(
+                "{\"OTIO_SCHEMA\":\"Timeline.1\",\"tracks\":{\"children\":["
+                        + "{\"kind\":\"Video\",\"children\":[{\"source_range\":{\"duration\":{\"value\":1,\"rate\":1}}}]},"
+                        + "{\"kind\":\"Video\",\"children\":[{\"source_range\":{\"duration\":{\"value\":3,\"rate\":1}}}]}"
+                        + "]}}",
+                "{\"license\":\"\",\"words\":[]}").passed());
+        Assert.assertEquals(new OtioTimelineQcValidator.ValidationReport(
+                true, null, OtioTimelineQcValidator.ExactRational.ZERO, OtioTimelineQcValidator.ExactRational.ZERO, 0).violations(),
+                java.util.List.of());
+        var ws = new OtioTimelineQcValidator.WordSpan("hi",
+                OtioTimelineQcValidator.ExactRational.ZERO,
+                new OtioTimelineQcValidator.ExactRational(BigInteger.ONE, BigInteger.ONE));
+        Assert.assertEquals(ws.word(), "hi");
     }
 }
