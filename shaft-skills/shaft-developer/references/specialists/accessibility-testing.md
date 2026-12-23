@@ -29,3 +29,10 @@ Use when testing web or mobile accessibility for WCAG conformance, keyboard and 
 
 Return scope and level, test matrix, criterion-linked findings, affected users,
 evidence, severity, limitations, remediation, and retest status.
+
+- **Do NOT use for** general DOM/CSS functional clicks (route to [web-actions.md](web-actions.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

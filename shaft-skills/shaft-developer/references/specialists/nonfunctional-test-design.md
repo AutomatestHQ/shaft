@@ -29,3 +29,10 @@ Use when designing measurable risk-based tests for performance, security, reliab
 
 Return quality risks, measurable objectives, model, environment, scenarios,
 observability, thresholds, safety controls, repeat strategy, and limitations.
+
+- **Do NOT use for** CRUD functional assertions (route to [assertions.md](assertions.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

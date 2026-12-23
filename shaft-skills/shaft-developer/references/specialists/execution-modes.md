@@ -36,3 +36,10 @@ Caches: [MCP cache](../mcp-cache.md), [CLI cache](../cli-cache.md), [mobile sess
 ## Boundary
 
 - Execution-mode routing governs *how* SHAFT runs a flow; once the transport and display mode are selected, load the surface specialist (for example [web actions](web-actions.md), [desktop automation](desktop-automation.md), or [terminal and file testing](terminal-and-file-testing.md)) for surface assertions.
+
+- **Do NOT use for** writing assertions or locator rules (route to [assertions.md](assertions.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

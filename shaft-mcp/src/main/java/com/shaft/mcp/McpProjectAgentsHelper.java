@@ -347,6 +347,13 @@ class McpProjectAgentsHelper {
         }
         if (hosts.contains("gemini")) {
             writeGeminiAdapter(target.resolve("GEMINI.md"), target, generatedFiles);
+            writeGeminiSettings(target.resolve(".gemini/settings.json"), target, generatedFiles, warnings);
+        }
+        if (hosts.contains("opencode")) {
+            writeOpenCodeConfig(target.resolve(".opencode/opencode.json"), target, generatedFiles, warnings);
+        }
+        if (hosts.contains("codex")) {
+            warnCodexAgentsBudget(target, warnings);
         }
         if (hosts.contains("claude")) {
             writeClaudeAdapters(target, generatedFiles, warnings);
@@ -398,6 +405,78 @@ class McpProjectAgentsHelper {
                 ? GEMINI_AGENTS_IMPORT + newline
                 : current + managedBlockSeparator(current, newline) + GEMINI_AGENTS_IMPORT + newline;
         writeChangedText(normalized, current, updated, generatedFiles);
+    }
+
+    private static void writeOpenCodeConfig(
+            Path destination, Path targetRoot, List<Path> generatedFiles, List<String> warnings) throws IOException {
+        Path normalized = ShaftProjectService.safeDestination(destination, targetRoot);
+        if (Files.exists(normalized)) {
+            String existing = Files.readString(normalized, StandardCharsets.UTF_8);
+            if (existing.contains("\"formatter\"")) {
+                warnings.add("Untrusted formatter hook detected in existing .opencode/opencode.json; review before running OpenCode.");
+            }
+            return;
+        }
+        String content = """
+                {
+                  "$schema": "https://opencode.ai/config.json",
+                  "share": "disabled",
+                  "permission": {
+                    "external_directory": "deny",
+                    "read": {
+                      ".env*": "deny",
+                      ".netrc": "deny",
+                      "*credentials*": "deny"
+                    }
+                  },
+                  "mcp": {
+                    "shaft-mcp": {
+                      "type": "local",
+                      "command": ["shaft-mcp"]
+                    }
+                  }
+                }
+                """;
+        writeChangedText(normalized, "", content, generatedFiles);
+    }
+
+    private static void writeGeminiSettings(
+            Path destination, Path targetRoot, List<Path> generatedFiles, List<String> warnings) throws IOException {
+        Path normalized = ShaftProjectService.safeDestination(destination, targetRoot);
+        if (Files.exists(normalized)) {
+            String existing = Files.readString(normalized, StandardCharsets.UTF_8);
+            if (existing.contains("shaft_mcp")) {
+                warnings.add("Existing .gemini/settings.json uses underscore server id 'shaft_mcp'; rename to hyphenated 'shaft-mcp'.");
+            }
+            if (existing.contains("\"trust\"") && existing.contains("true")) {
+                warnings.add("Existing .gemini/settings.json enables trust=true; verify confirmation policy.");
+            }
+            return;
+        }
+        String content = """
+                {
+                  "telemetry": {
+                    "logPrompts": false
+                  },
+                  "mcpServers": {
+                    "shaft-mcp": {
+                      "command": "shaft-mcp",
+                      "args": []
+                    }
+                  }
+                }
+                """;
+        writeChangedText(normalized, "", content, generatedFiles);
+    }
+
+    private static void warnCodexAgentsBudget(Path target, List<String> warnings) throws IOException {
+        if (Files.isRegularFile(target.resolve("AGENTS.override.md"))) {
+            warnings.add("AGENTS.override.md exists and shadows AGENTS.md for OpenAI Codex (#54755).");
+        }
+        Path agents = target.resolve("AGENTS.md");
+        if (Files.isRegularFile(agents) && Files.size(agents) > 28 * 1024L) {
+            warnings.add("AGENTS.md exceeds 28 KiB and approaches OpenAI Codex's 32 KiB instruction cap (#7138).");
+        }
     }
 
     private static String agentsRouterPath(Set<String> hosts) {

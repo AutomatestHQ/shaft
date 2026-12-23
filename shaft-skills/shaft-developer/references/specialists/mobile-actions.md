@@ -66,3 +66,10 @@ Emulator cold-boot, memory pressure, and the one-device Appium rule: [mobile ses
 - RTL: vertical swipe directions are unchanged and horizontal ones mirror. Assert by automation id or the locale's copy, never by position or LTR text order (#7083).
 - An "app keeps stopping" dialog (`android:id/aerr_close`) can vanish between the look and the tap. A vanished dialog is success; rethrow only when it is still there (#7083).
 - When Jetpack Compose places `testTag` on an outer `ViewGroup`/`Box`/`Row` wrapping one editable field, `driver.element().type(locator, text)` resolves the unique descendant `android.widget.EditText` (or iOS `XCUIElementTypeTextField`/`SearchField`); when a container wraps multiple inputs, use `/descendant-or-self::android.widget.EditText` to disambiguate (#8297).
+
+- **Do NOT use for** SDK/AVD/Appium installation or IPA signing (route to [mobile-runtime.md](mobile-runtime.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

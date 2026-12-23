@@ -34,3 +34,10 @@ Use when closing a SHAFT test cycle with exit-criteria evaluation, residual risk
 
 Return an exit-criteria table, reconciled counts, residual risks and waivers,
 testware decisions, archive links, handover notes, lessons, and a completion status.
+
+- **Do NOT use for** initial test-environment setup (route to [test-environment.md](test-environment.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

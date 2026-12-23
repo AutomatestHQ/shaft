@@ -57,3 +57,10 @@ Some repos refuse path deletes until the branch exists **upstream**. Push an emp
 ## Boundary
 
 - English-only; no client names or secrets in public docs or this skill.
+
+- **Do NOT use for** runtime test failures or locator healing (route to [failure-analysis.md](failure-analysis.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

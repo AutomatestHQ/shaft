@@ -1,0 +1,217 @@
+package com.shaft.capture.desktop;
+
+import org.jspecify.annotations.Nullable;
+
+import javax.imageio.ImageIO;
+import java.awt.Rectangle;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Wayland ScreenCast PipeWire frame source preferring PipeWire portal node capture
+ * ({@code gst-launch-1.0 pipewiresrc}) over {@code grim}, and persisting the portal
+ * {@code restore_token} with owner-only {@code 0600} permissions.
+ */
+public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.FrameSource {
+    private static final Set<PosixFilePermission> OWNER_RW = Set.of(
+            PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
+
+    private final @Nullable String pipeWireNodeId;
+    private final @Nullable Path restoreTokenFile;
+    private final DesktopFrameCapturer.FrameSource fallback;
+    private final AtomicLong lastCaptureNanos = new AtomicLong(-1L);
+    private volatile String activeBackend = "fallback";
+
+    /** Creates a PipeWire source reading optional node id from {@code SHAFT_PIPEWIRE_NODE_ID}. */
+    public WaylandPipeWireFrameSource() {
+        this(System.getenv("SHAFT_PIPEWIRE_NODE_ID"), defaultRestoreTokenPath(), new RobotFrameSource());
+    }
+
+    /**
+     * Creates a PipeWire frame source with explicit node id, restore token file, and fallback.
+     *
+     * @param pipeWireNodeId PipeWire ScreenCast node identifier, or {@code null}
+     * @param restoreTokenFile path used to persist the portal restore token, or {@code null}
+     * @param fallback fallback frame source when PipeWire capture is unavailable
+     */
+    public WaylandPipeWireFrameSource(
+            @Nullable String pipeWireNodeId,
+            @Nullable Path restoreTokenFile,
+            DesktopFrameCapturer.FrameSource fallback) {
+        this.pipeWireNodeId = pipeWireNodeId;
+        this.restoreTokenFile = restoreTokenFile;
+        this.fallback = fallback;
+    }
+
+    /** Returns {@code true} when running in a Wayland session. */
+    public static boolean isWaylandSession() {
+        String wd = System.getenv("WAYLAND_DISPLAY");
+        String st = System.getenv("XDG_SESSION_TYPE");
+        return (wd != null && !wd.isBlank()) || "wayland".equalsIgnoreCase(st);
+    }
+
+    /** Returns the backend used on the most recent capture. */
+    public String backendName() {
+        return activeBackend;
+    }
+
+    /** Returns the duration of the most recent capture in nanoseconds, or {@code -1}. */
+    public long lastCaptureNanos() {
+        return lastCaptureNanos.get();
+    }
+
+    /**
+     * Persists a portal {@code restore_token} with owner-only {@code 0600} POSIX permissions.
+     *
+     * @param token opaque portal restore token
+     * @throws IOException when writing fails
+     */
+    public void persistRestoreToken(String token) throws IOException {
+        if (restoreTokenFile == null || token == null || token.isBlank()) {
+            return;
+        }
+        if (Files.isSymbolicLink(restoreTokenFile)) {
+            throw new IOException("Refusing to overwrite symlink restore_token target.");
+        }
+        Path parent = restoreTokenFile.toAbsolutePath().getParent();
+        Path dir = parent == null ? Path.of(".") : parent;
+        Files.createDirectories(dir);
+        Path tmp;
+        try {
+            tmp = Files.createTempFile(dir, ".pw-token-", ".tmp", PosixFilePermissions.asFileAttribute(OWNER_RW));
+        } catch (UnsupportedOperationException ignored) {
+            tmp = Files.createTempFile(dir, ".pw-token-", ".tmp");
+        }
+        try {
+            Files.writeString(tmp, token.trim(), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, restoreTokenFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tmp, restoreTokenFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+                // Best-effort temp cleanup.
+            }
+        }
+    }
+
+    /**
+     * Loads a previously persisted portal {@code restore_token}, or {@code null} if absent.
+     *
+     * @return stored token or {@code null}
+     */
+    public @Nullable String loadRestoreToken() {
+        if (restoreTokenFile == null || !Files.isRegularFile(restoreTokenFile)) {
+            return null;
+        }
+        try {
+            String raw = Files.readString(restoreTokenFile, StandardCharsets.UTF_8).trim();
+            return raw.isEmpty() ? null : raw;
+        } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Captures one PNG frame directly from a PipeWire ScreenCast node via GStreamer {@code pipewiresrc}.
+     *
+     * @param nodeId numeric PipeWire node id
+     * @return PNG bytes, or empty array when unavailable
+     */
+    public static byte[] capturePipeWirePng(String nodeId) {
+        if (nodeId == null || !nodeId.matches("\\d+")) {
+            return new byte[0];
+        }
+        Path tmp = null;
+        try {
+            tmp = Files.createTempFile("shaft-pw-", ".png");
+            List<String> argv = List.of(
+                    "gst-launch-1.0", "-q",
+                    "pipewiresrc", "path=" + nodeId, "num-buffers=1",
+                    "!", "videoconvert", "!", "pngenc", "!", "filesink", "location=" + tmp);
+            Process proc = new ProcessBuilder(argv).redirectErrorStream(true).start();
+            byte[] ignored = drainQuietly(proc.getInputStream());
+            if (!proc.waitFor(5, TimeUnit.SECONDS)) {
+                proc.destroyForcibly();
+                return new byte[0];
+            }
+            if (proc.exitValue() != 0 || !Files.isRegularFile(tmp) || ignored == null) {
+                return new byte[0];
+            }
+            return Files.readAllBytes(tmp);
+        } catch (IOException | InterruptedException ex) {
+            if (ex instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return new byte[0];
+        } finally {
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (IOException ignored) {
+                    // Best-effort temp cleanup.
+                }
+            }
+        }
+    }
+
+    @Override
+    public BufferedImage capture() {
+        long start = System.nanoTime();
+        if (isWaylandSession() && pipeWireNodeId != null && pipeWireNodeId.matches("\\d+")) {
+            byte[] png = capturePipeWirePng(pipeWireNodeId);
+            if (png.length > 0) {
+                try {
+                    BufferedImage img = ImageIO.read(new ByteArrayInputStream(png));
+                    if (img != null) {
+                        activeBackend = "wayland-pipewire";
+                        lastCaptureNanos.set(System.nanoTime() - start);
+                        return img;
+                    }
+                } catch (IOException ignored) {
+                    // Fall through to fallback.
+                }
+            }
+        }
+        activeBackend = "fallback";
+        BufferedImage img = fallback.capture();
+        lastCaptureNanos.set(System.nanoTime() - start);
+        return img;
+    }
+
+    @Override
+    public Rectangle captureBounds() {
+        return fallback.captureBounds();
+    }
+
+    private static byte[] drainQuietly(java.io.InputStream in) {
+        try {
+            return in.readNBytes(65_536);
+        } catch (IOException ignored) {
+            return new byte[0];
+        }
+    }
+
+    private static Path defaultRestoreTokenPath() {
+        String state = System.getenv("XDG_STATE_HOME");
+        Path base = (state == null || state.isBlank())
+                ? Path.of(System.getProperty("user.home", "."), ".local", "state")
+                : Path.of(state);
+        return base.resolve("shaft").resolve("wayland-screencast-token");
+    }
+}

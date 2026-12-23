@@ -26,3 +26,10 @@ Use when implementing or repairing SHAFT.DB checks for persisted state, queries,
 ## Boundary
 
 - Do not add direct database checks for convenience when the requirement is an external contract; route service behavior to `shaft-api-testing` and environment provisioning to `shaft-test-environment`.
+
+- **Do NOT use for** HTTP REST/GraphQL payloads (route to [api-testing.md](api-testing.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

@@ -33,3 +33,10 @@ privacy classification, setup/reset/cleanup, ownership, and retention.
 ## Execution class
 
 - Done or Save persistence for an in-memory count is owned by [mobile actions](mobile-actions.md).
+
+- **Do NOT use for** browser locator strategy selection (route to [locator-design.md](locator-design.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

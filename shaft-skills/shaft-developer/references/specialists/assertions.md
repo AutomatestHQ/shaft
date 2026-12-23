@@ -34,3 +34,10 @@ Use when selecting or repairing SHAFT hard assertions, soft verifications, brows
 - A shipped assertion has a stated way to fail. Reject `exists()` on an id that is also on the wrong screen, a non-empty check that passes on whitespace (trim first; whitespace-only text is not non-empty), a number label with no digit, an enabled-state change that did not record the before state, and a check that is true in every language used as proof of one language.
 - For translucent Compose Liquid Glass surfaces or multi-locale (e.g., EN/AR) element baselines sharing one locator, pass `VisualComparisonOptions.create().baselineKey("row_" + lang).maxDiffPixelRatio(...)` to `matchesReferenceImage(...)` or `matchesReferenceImageWhenStable(...)` instead of encoding dummy XPath predicates (#8280).
 - Triage pending visual regression diffs under `dynamicObjectRepository/` and `allure-results/` via `shaft-cli visual list --json` (or MCP `visual_baselines_list`) and promote approved actuals or discard stale diffs via `shaft-cli visual accept|reject [<keys> | --all]` (or MCP `visual_baselines_resolve`) (#8339).
+
+- **Do NOT use for** element locating or browser navigation (route to [locator-design.md](locator-design.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

@@ -35,3 +35,10 @@ Attempt history for retry count and cost: the failures-only reruns of [shaft-tes
 ## Execution class
 
 - A test is flaky only after it passes when run alone on the same code. A failure that reproduces alone is a defect; route it to `shaft-failure-analysis` (#7082).
+
+- **Do NOT use for** deterministic functional defects with 0 retries needed (route to [defect-reporting.md](defect-reporting.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

@@ -34,3 +34,10 @@ Use when identifying, ranking, repairing, or generating resilient SHAFT web or m
 - On Android Jetpack Compose with `testTagsAsResourceId = true`, bare tags live in XML `@resource-id` without `<package>:id/` (`@content-desc` is unset and `WebElement.getAttribute("resource-id")` returns `null`); locate with `AppiumBy.androidUIAutomator("new UiSelector().resourceId(\"...\")")` or narrow `//*[@resource-id='...']`, not `By.id(...)` (#8278). When `testTag` sits on an outer container wrapper around a single input, SHAFT `type()` resolves a unique descendant `EditText` automatically, or target `/descendant-or-self::android.widget.EditText` explicitly when a container holds multiple inputs (#8297).
 - Never wrap `preceding-sibling::*[1]` inside a parenthesized `(... | ...)[1]` union on Android UiAutomator2 (document-order `[1]` inverts to Row 1), and guard forward `following-sibling::*[1]` title predicates with `not(starts-with(@resource-id, ...))` plus scrolling above floating bottom overlays so occluded pruned siblings cannot match the previous row's value node (#8284).
 - Avoid 4+ predicate cross-platform `By.xpath` unions (`@content-desc or @resource-id or contains(@resource-id, ':id/') or @name`) on deep Android Compose trees (10-55s per `POST /element(s)`); split Android and iOS branches via `SHAFT.GUI.Locator.mobilePlatform(androidBy, iosBy)` (#8283).
+
+- **Do NOT use for** assertion DSL or reporting formats (route to [assertions.md](assertions.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

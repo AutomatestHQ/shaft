@@ -1,0 +1,131 @@
+name: Native Desktop Proof
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'shaft-capture/src/**/desktop/**'
+      - 'shaft-mcp/src/**/Desktop*'
+      - 'shaft-mcp/src/**/LinuxDisplayServerBridge.java'
+      - '.github/workflows/native-desktop-proof.yml'
+  pull_request:
+    paths:
+      - 'shaft-capture/src/**/desktop/**'
+      - 'shaft-mcp/src/**/Desktop*'
+      - 'shaft-mcp/src/**/LinuxDisplayServerBridge.java'
+      - '.github/workflows/native-desktop-proof.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-native-proof:
+    name: Linux XShm + Wayland PipeWire + xrandr Proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Install X11/Wayland/PipeWire/libei proof packages
+        run: |
+          sudo apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            xvfb weston pipewire gstreamer1.0-pipewire gstreamer1.0-tools gstreamer1.0-plugins-good \
+            libei-dev x11-xserver-utils libx11-dev libxext-dev
+      - name: Run Linux native desktop proof
+        run: |
+          mkdir -p target/native-desktop-proof
+          xvfb-run -a -s "-screen 0 1280x720x24" bash -c '
+            xrandr --listmonitors > target/native-desktop-proof/xrandr-monitors.txt 2>&1 || true
+            mvn -B -ntp -pl shaft-capture test -Dtest=NativeDesktopLinuxProofTest -Dallure.automaticallyOpen=false -DheadlessExecution=false
+          '
+          timeout 20 weston --backend=headless --socket=wayland-shaft-proof --width=1280 --height=720 > target/native-desktop-proof/weston.log 2>&1 &
+          WESTON_PID=$!
+          trap 'kill "$WESTON_PID" 2>/dev/null || true; wait "$WESTON_PID" 2>/dev/null || true' EXIT
+          sleep 2
+          WAYLAND_DISPLAY=wayland-shaft-proof XDG_SESSION_TYPE=wayland \
+            mvn -B -ntp -pl shaft-capture test -Dtest=NativeDesktopLinuxProofTest -Dallure.automaticallyOpen=false -DheadlessExecution=false \
+            >> target/native-desktop-proof/wayland-proof.log 2>&1
+          cp -r shaft-capture/target/surefire-reports target/native-desktop-proof/ || true
+      - name: Upload Linux proof artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-desktop-linux-proof
+          path: target/native-desktop-proof/
+          if-no-files-found: warn
+          retention-days: 14
+
+  windows-native-proof:
+    name: Windows Graphics Capture Proof
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Run Windows native desktop proof
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path target/native-desktop-proof | Out-Null
+          mvn -B -ntp -pl shaft-capture test -Dtest=NativeDesktopWindowsProofTest -Dallure.automaticallyOpen=false -DheadlessExecution=false
+          if (Test-Path shaft-capture/target/surefire-reports) {
+            Copy-Item -Recurse -Force shaft-capture/target/surefire-reports target/native-desktop-proof/
+          }
+      - name: Upload Windows proof artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-desktop-windows-proof
+          path: target/native-desktop-proof/
+          if-no-files-found: warn
+          retention-days: 14
+
+  macos-native-proof:
+    name: macOS CoreGraphics Native Capture Proof
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Run macOS native desktop proof
+        run: |
+          mkdir -p target/native-desktop-proof
+          mvn -B -ntp -pl shaft-capture test -Dtest=NativeDesktopMacOsProofTest -Dallure.automaticallyOpen=false -DheadlessExecution=false
+          cp -r shaft-capture/target/surefire-reports target/native-desktop-proof/ || true
+      - name: Upload macOS proof artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-desktop-macos-proof
+          path: target/native-desktop-proof/
+          if-no-files-found: warn
+          retention-days: 14

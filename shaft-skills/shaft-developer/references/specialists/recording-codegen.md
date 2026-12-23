@@ -28,3 +28,10 @@ Use when a persisted SHAFT web, Playwright, mobile, or API recording must become
 
 - Do not generate from an active but unsaved flow or publish raw output; route live capture to `shaft-test-recording` and the diff/apply/test gate to `shaft-change-verification`.
 - Automation stage codegen stays offline via `shaft codegen` / CaptureCli when a recording JSON already exists; IntelliJ Keep uses MCP `capture_generate_replay`. Healing stays Reporting Stage 3.
+
+- **Do NOT use for** manual failure investigation (route to [failure-analysis.md](failure-analysis.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

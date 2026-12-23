@@ -21,3 +21,10 @@ Run these zero-daemon stateless subcommands (`<300 ms`):
 
 - Never commit plaintext credentials (`password`, `token`, `accessKey`, `secret`) into tracked `.properties` or `browserstack.yml` files; always keep them in gitignored `secrets.properties` or environment variables.
 - Prefer CLI `shaft-cli properties` over raw file grepping or Spring Boot MCP round-trips.
+
+- **Do NOT use for** test-case prioritization or requirements (route to [requirements-analysis.md](requirements-analysis.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

@@ -27,3 +27,10 @@ Tool index: [tool catalog](../shaft-mcp-tools.md). Command forms: [CLI cache](..
 
 - Do not confuse invoking SHAFT's own runner (`shaft-cli`) with testing a product CLI; use [cli](cli.md) for running SHAFT's CLI and this specialist for asserting a product CLI or file system behavior.
 - Never allow file operations outside the workspace boundary policy or expose captured environment secrets in Allure or stdout logs.
+
+- **Do NOT use for** browser or mobile UI interactions (route to [web-actions.md](web-actions.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

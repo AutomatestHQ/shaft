@@ -33,3 +33,10 @@ Use when implementing or repairing SHAFT.API tests for HTTP requests, authentica
 ## Boundary
 
 - Use API capture only to discover traffic or draft code; the final test still needs reviewed contracts, deterministic data, explicit oracles, and focused verification.
+
+- **Do NOT use for** UI browser flows or SQL queries (route to [web-actions.md](web-actions.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

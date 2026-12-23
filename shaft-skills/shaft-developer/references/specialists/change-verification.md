@@ -30,3 +30,10 @@ Use when edited SHAFT Java needs a reuse plan, preview diff, guardrail check, ap
 ## Boundary
 
 - This gate verifies an already chosen behavior and design; route new test intent, locator choice, page ownership, or root-cause diagnosis to its specialist before changing the diff.
+
+- **Do NOT use for** writing new requirements or test plans (route to [test-planning.md](test-planning.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

@@ -79,9 +79,22 @@ public final class OllamaProvider extends AbstractHttpAiProvider {
                 images.add(Base64.getEncoder().encodeToString(image.data()));
             }
         }
-        root.putObject("options").put("num_predict",
-                outputTokenLimit(request, PilotConfiguration.current()));
+        ObjectNode options = root.putObject("options");
+        options.put("num_predict", outputTokenLimit(request, PilotConfiguration.current()));
+        options.put("num_ctx", resolveNumCtx(configuration));
         return root;
+    }
+
+    private static int resolveNumCtx(ProviderConfiguration configuration) {
+        String raw = configuration.option("num-ctx");
+        if (raw.isBlank()) {
+            return 16_384;
+        }
+        try {
+            return Math.max(8_192, Integer.parseInt(raw.trim()));
+        } catch (NumberFormatException ignored) {
+            return 16_384;
+        }
     }
 
     @Override

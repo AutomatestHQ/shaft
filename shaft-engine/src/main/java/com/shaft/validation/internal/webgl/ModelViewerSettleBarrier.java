@@ -1,0 +1,75 @@
+package com.shaft.validation.internal.webgl;
+
+import java.util.function.BooleanSupplier;
+
+/**
+ * Zero-sleep quiescence barrier for {@code <model-viewer>} and Three.js WebGL scenes.
+ * Waits for asset readiness plus two consecutive idle frames before signaling capture readiness.
+ */
+public final class ModelViewerSettleBarrier {
+    private ModelViewerSettleBarrier() {
+        throw new IllegalStateException("Utility class");
+    }
+
+    /**
+     * Outcome of waiting for WebGL scene quiescence.
+     *
+     * @param settled {@code true} when ready and idle for two consecutive checks
+     * @param checks number of probe invocations
+     * @param elapsedMs elapsed wall time in milliseconds
+     */
+    public record SettleStatus(boolean settled, int checks, long elapsedMs) {
+    }
+
+    /**
+     * Returns the browser-side JavaScript probe returning {@code true} when all
+     * {@code <model-viewer>} elements report loaded and no pending WebGL animation frames remain.
+     *
+     * @return boolean probe JavaScript
+     */
+    public static String browserReadyProbeScript() {
+        return "var mvs=Array.from(document.querySelectorAll('model-viewer'));"
+                + "if(mvs.some(function(el){return el.loaded===false;}))return false;"
+                + "var cs=Array.from(document.querySelectorAll('canvas'));"
+                + "for(var i=0;i<cs.length;i++){var g=cs[i].getContext('webgl2')||cs[i].getContext('webgl');"
+                + "if(g&&typeof g.finish==='function'){g.finish();}}"
+                + "return true;";
+    }
+
+    /**
+     * Polls {@code readyProbe} until two consecutive {@code true} observations occur or timeout elapses.
+     *
+     * @param readyProbe probe returning {@code true} when scene assets are loaded and idle
+     * @param timeoutMs maximum wait budget in milliseconds
+     * @param pollIntervalMs wait interval between checks in milliseconds
+     * @return structured settle outcome
+     */
+    public static SettleStatus awaitSettle(BooleanSupplier readyProbe, long timeoutMs, long pollIntervalMs) {
+        long startNs = System.nanoTime();
+        long deadlineNs = startNs + Math.max(1L, timeoutMs) * 1_000_000L;
+        int consecutiveIdle = 0;
+        int checks = 0;
+        while (true) {
+            checks++;
+            if (readyProbe.getAsBoolean()) {
+                consecutiveIdle++;
+                if (consecutiveIdle >= 2) {
+                    return new SettleStatus(true, checks, (System.nanoTime() - startNs) / 1_000_000L);
+                }
+            } else {
+                consecutiveIdle = 0;
+            }
+            if (System.nanoTime() >= deadlineNs) {
+                return new SettleStatus(false, checks, (System.nanoTime() - startNs) / 1_000_000L);
+            }
+            if (pollIntervalMs > 0) {
+                try {
+                    Thread.sleep(pollIntervalMs);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    return new SettleStatus(false, checks, (System.nanoTime() - startNs) / 1_000_000L);
+                }
+            }
+        }
+    }
+}
