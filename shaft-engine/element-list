@@ -17,14 +17,19 @@ com.shaft.gui.element
 com.shaft.gui.element.internal
 com.shaft.gui.element.internal.interaction
 com.shaft.gui.image
+com.shaft.gui.internal.actcache
 com.shaft.gui.internal.aria
+com.shaft.gui.internal.ax
+com.shaft.gui.internal.dom
 com.shaft.gui.internal.exceptions
 com.shaft.gui.internal.healing
 com.shaft.gui.internal.image
 com.shaft.gui.internal.locator
 com.shaft.gui.internal.locator.semantic
+com.shaft.gui.internal.mobile
 com.shaft.gui.internal.natural
 com.shaft.gui.internal.ocr
+com.shaft.gui.internal.perf
 com.shaft.gui.internal.video
 com.shaft.gui.mobile
 com.shaft.gui.mobile.internal
@@ -38,6 +43,7 @@ com.shaft.listeners.internal
 com.shaft.performance.internal
 com.shaft.properties
 com.shaft.properties.internal
+com.shaft.security.internal
 com.shaft.tools.internal
 com.shaft.tools.internal.security
 com.shaft.tools.internal.support
@@ -51,4 +57,6 @@ com.shaft.tools.io.trace
 com.shaft.validation
 com.shaft.validation.accessibility
 com.shaft.validation.internal
+com.shaft.validation.internal.media
+com.shaft.validation.internal.webgl
 com.shaft.validation.media

@@ -23,6 +23,7 @@
 <div class="nav-menu-button"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button></div>
 <div class="skip-nav"><a href="#skip-navbar-top" title="Skip navigation links">Skip navigation links</a></div>
 <ul id="navbar-top-firstrow" class="nav-list" title="Navigation">
+<li><a href="../../../index.html">Overview</a></li>
 <li class="nav-bar-cell1-rev">Package</li>
 </ul>
 <div class="about-language">shaft-mcp, 10.4.20261217</div>
@@ -43,6 +44,7 @@
 <div class="toc-header">Contents</div>
 <ol class="toc-list" tabindex="-1">
 <li><a href="#" tabindex="0">Description</a></li>
+<li><a href="#related-package-summary" tabindex="0">Related Packages</a></li>
 <li><a href="#class-summary" tabindex="0">Classes and Interfaces</a></li>
 </ol>
 <button class="hide-sidebar"><span>Hide sidebar&nbsp;</span><img src="../../../resource-files/left.svg" alt="Hide sidebar"></button><button class="show-sidebar"><img src="../../../resource-files/right.svg" alt="Show sidebar"><span>&nbsp;Show sidebar</span></button></nav>
@@ -56,6 +58,19 @@
 </div>
 <section class="summary">
 <ul class="summary-list">
+<li>
+<div id="related-package-summary">
+<div class="caption"><span>Related Packages</span></div>
+<div class="summary-table two-column-summary">
+<div class="table-header col-first">Package</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><a href="guard/package-summary.html">com.shaft.mcp.guard</a></div>
+<div class="col-last even-row-color">&nbsp;</div>
+<div class="col-first odd-row-color"><a href="toolset/package-summary.html">com.shaft.mcp.toolset</a></div>
+<div class="col-last odd-row-color">&nbsp;</div>
+</div>
+</div>
+</li>
 <li>
 <div id="class-summary">
 <div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="class-summary-tab0" role="tab" aria-selected="true" aria-controls="class-summary.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary', 2)" class="active-table-tab">All Classes and Interfaces</button><button id="class-summary-tab1" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab1', 2)" class="table-tab">Interfaces</button><button id="class-summary-tab2" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab2', 2)" class="table-tab">Classes</button><button id="class-summary-tab3" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab3', 2)" class="table-tab">Enum Classes</button><button id="class-summary-tab4" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab4', 2)" class="table-tab">Record Classes</button></div>
@@ -180,6 +195,15 @@ DB2, SQLite, H2, and custom JDBC URLs across stateful named sessions and statele
 macOS AppleScript/Mac2, Linux AT-SPI2 / X11 / virtual Xvfb headless display), optional SHAFT
 SikuliX visual image clicks, and Tesseract / shaft-ocr reading.</div>
 </div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="DeviceCatalogResolver.html" title="class in com.shaft.mcp">DeviceCatalogResolver</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Live mobile device catalog resolver, boot-readiness probe parser, forwarder-PID teardown helper,
+and <code>job-to-device</code> Allure v2 provenance builder (#8562).</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="DeviceCatalogResolver.DeviceEntry.html" title="class in com.shaft.mcp">DeviceCatalogResolver.DeviceEntry</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">One live device catalog entry discovered from adb, emulator, or cloud inventory.</div>
+</div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="DoctorService.html" title="class in com.shaft.mcp">DoctorService</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">MCP adapter for deterministic SHAFT Doctor analysis with optional configured provider advisory.</div>
@@ -219,6 +243,14 @@ they were outlined in the browser (issue #6640).</div>
 <div class="col-last odd-row-color class-summary class-summary-tab3">
 <div class="block">Execution display mode across browser, mobile emulator/simulator, and desktop surfaces.</div>
 </div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="FileReadTracker.html" title="class in com.shaft.mcp">FileReadTracker</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Confinement-aware read-before-edit tracker keyed by <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html#toRealPath(java.nio.file.LinkOption...)" title="class or interface in java.nio.file" class="external-link"><code>Path.toRealPath(LinkOption...)</code></a> and <code>(mtime, sha256)</code>.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="FileReadTracker.Snapshot.html" title="class in com.shaft.mcp">FileReadTracker.Snapshot</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Recorded snapshot of a file previously read by the agent.</div>
+</div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="GatewayMcpService.html" title="class in com.shaft.mcp">GatewayMcpService</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">4-tool lazy MCP gateway exposed when <code>SHAFT_MCP_TOOLSETS=gateway</code> (#8340).</div>
@@ -253,6 +285,23 @@ window-crop Set-of-Mark (SOM) coordinate fallback targets.</div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">MCP adapter over the provider-neutral setup coordinator.</div>
 </div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="JavaDiagnosticSettleBarrier.html" title="class in com.shaft.mcp">JavaDiagnosticSettleBarrier</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Zero-dependency JDK 25 parse/diagnostic settle barrier executed after agent codegen or heal edits.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="JavaDiagnosticSettleBarrier.DiagnosticReport.html" title="class in com.shaft.mcp">JavaDiagnosticSettleBarrier.DiagnosticReport</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Result of verifying Java source syntax via <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.compiler/javax/tools/ToolProvider.html#getSystemJavaCompiler()" title="class or interface in javax.tools" class="external-link"><code>ToolProvider.getSystemJavaCompiler()</code></a>.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="JdkDirtyFileSymbolOverlay.html" title="class in com.shaft.mcp">JdkDirtyFileSymbolOverlay</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Zero-dependency JDK 25 parse-only dirty-worktree Java symbol range overlay keyed by
+<code>(mtime, sha256, pomHash)</code> — zero JDTLS daemon, zero pickle caches (#8571).</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="JdkDirtyFileSymbolOverlay.SymbolRange.html" title="class in com.shaft.mcp">JdkDirtyFileSymbolOverlay.SymbolRange</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">One parsed symbol span in a dirty Java source file.</div>
+</div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="LinuxDisplayServerBridge.html" title="class in com.shaft.mcp">LinuxDisplayServerBridge</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Display-server abstraction for Linux desktop capture and input dispatch.</div>
@@ -265,52 +314,62 @@ window-crop Set-of-Mark (SOM) coordinate fallback targets.</div>
 <div class="col-last even-row-color class-summary class-summary-tab1">
 <div class="block">Injectable Wayland portal / input backend for deterministic testing.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab3"><a href="locatorStrategy.html" title="enum class in com.shaft.mcp">locatorStrategy</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab3">
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="LocalModelEditPolicy.html" title="class in com.shaft.mcp">LocalModelEditPolicy</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Local-model edit-format router, <code>n_ctx &gt;= 8192</code> gate, untrusted import-delta firewall
+(Aider #5058), and ACP <code>json_schema</code> preflight (Goose #11296) (#8566).</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab3"><a href="locatorStrategy.html" title="enum class in com.shaft.mcp">locatorStrategy</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab3">
 <div class="block">Locator strategies for finding elements on a web page.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="McpAccessibilityAuditResult.html" title="class in com.shaft.mcp">McpAccessibilityAuditResult</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpAccessibilityAuditResult.html" title="class in com.shaft.mcp">McpAccessibilityAuditResult</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Non-asserting axe-core accessibility audit result returned by <code>browser_accessibility_audit</code>.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpAccessibilityViolation.html" title="class in com.shaft.mcp">McpAccessibilityViolation</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="McpAccessibilityViolation.html" title="class in com.shaft.mcp">McpAccessibilityViolation</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
 <div class="block">A single axe-core rule violation, returned by <code>browser_accessibility_audit</code>.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="McpAccessibilityViolationNode.html" title="class in com.shaft.mcp">McpAccessibilityViolationNode</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpAccessibilityViolationNode.html" title="class in com.shaft.mcp">McpAccessibilityViolationNode</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">A single DOM node implicated in an accessibility violation, returned by <code>browser_accessibility_audit</code>.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpActionRecord.html" title="class in com.shaft.mcp">McpActionRecord</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="McpActionRecord.html" title="class in com.shaft.mcp">McpActionRecord</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
 <div class="block">Actionable remediation item returned by MCP analysis.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab3"><a href="McpActionRecord.Status.html" title="enum class in com.shaft.mcp">McpActionRecord.Status</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab3">
+<div class="col-first odd-row-color class-summary class-summary-tab3"><a href="McpActionRecord.Status.html" title="enum class in com.shaft.mcp">McpActionRecord.Status</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab3">
 <div class="block">Action status.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpAgenticWorkflowResult.html" title="class in com.shaft.mcp">McpAgenticWorkflowResult</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="McpAgenticWorkflowResult.html" title="class in com.shaft.mcp">McpAgenticWorkflowResult</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
 <div class="block">MCP view of a governed agentic workflow proposal.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="McpAnalysisReport.html" title="class in com.shaft.mcp">McpAnalysisReport</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpAnalysisReport.html" title="class in com.shaft.mcp">McpAnalysisReport</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Local-stdio MCP report for failed Allure analysis and remediation snippets.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab3"><a href="McpAnalysisReport.Status.html" title="enum class in com.shaft.mcp">McpAnalysisReport.Status</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab3">
+<div class="col-first even-row-color class-summary class-summary-tab3"><a href="McpAnalysisReport.Status.html" title="enum class in com.shaft.mcp">McpAnalysisReport.Status</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab3">
 <div class="block">Report status.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="McpAndroidEmulatorProposal.html" title="class in com.shaft.mcp">McpAndroidEmulatorProposal</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpAndroidEmulatorProposal.html" title="class in com.shaft.mcp">McpAndroidEmulatorProposal</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">User-confirmable Android emulator provisioning proposal.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="McpAppiumLocatorSuggester.html" title="class in com.shaft.mcp">McpAppiumLocatorSuggester</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="McpAppiumLocatorSuggester.html" title="class in com.shaft.mcp">McpAppiumLocatorSuggester</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Selects Appium locators from the current Inspector source using Appium Inspector's locator order.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="McpAppiumLocatorSuggester.LocatorSuggestion.html" title="class in com.shaft.mcp">McpAppiumLocatorSuggester.LocatorSuggestion</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">&nbsp;</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpAppiumLocatorSuggester.LocatorSuggestion.html" title="class in com.shaft.mcp">McpAppiumLocatorSuggester.LocatorSuggestion</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">&nbsp;</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="McpBrowserUrlPolicy.html" title="class in com.shaft.mcp">McpBrowserUrlPolicy</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">URL allowlist policy rejecting broad multi-tenant wildcards and translator/cache bounce redirects
+(Gemini CLI #23224).</div>
+</div>
 <div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpCaptureApiUnionStatus.html" title="class in com.shaft.mcp">McpCaptureApiUnionStatus</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Union status for the <code>capture_api_start</code>/<code>capture_api_status</code>/<code>capture_api_stop</code>
@@ -456,9 +515,21 @@ exactly the matching section below is populated -- the other sections stay <code
 <div class="col-last odd-row-color class-summary class-summary-tab3">
 <div class="block">Overall healer status.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="McpLiveAttachOptions.html" title="class in com.shaft.mcp">McpLiveAttachOptions</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="McpHttpDpopVerifier.html" title="class in com.shaft.mcp">McpHttpDpopVerifier</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Optional JDK-stdlib RFC 9449 DPoP verifier (<code>SHA256withECDSAinP1363Format</code>) binding
+signature verification directly to signed JWS header/payload claims (<code>typ=dpop+jwt</code>,
+<code>alg=ES256</code>, P-256 <code>jwk</code>, <code>jti</code>, <code>htm</code>, <code>htu</code>, <code>iat</code>, optional
+<code>ath</code>), recording <code>jti</code> only after signature validation succeeds, and defaulting to
+deny-all when no remote HTTP toolset allowlist is configured (#8565).</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpLiveAttachOptions.html" title="class in com.shaft.mcp">McpLiveAttachOptions</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Optional nested live browser attachment settings accepted by <code>driver_initialize</code>.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="McpLocalAgentProcessPolicy.html" title="class in com.shaft.mcp">McpLocalAgentProcessPolicy</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Policy guard for headless local CLI agent invocations (OpenCode V2, Codex exec, Gemini CLI).</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpManagedLocalAiStatus.html" title="class in com.shaft.mcp">McpManagedLocalAiStatus</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab4">
@@ -654,10 +725,19 @@ review-first Markdown test plans per discovered flow.</div>
 <div class="block">First-class SHAFT property catalog, validation, precedence resolution, profile discovery,
 and secrets initialization MCP tools (#8339).</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="SemanticLocatorAgentBridge.html" title="class in com.shaft.mcp">SemanticLocatorAgentBridge</a></div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="RecorderMaskingPolicy.html" title="class in com.shaft.mcp">RecorderMaskingPolicy</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Capture-time masking policy replacing sensitive credential/PII values with <code>{{VAULT_SECRET:...}}</code>
+placeholders prior to disk or trace persistence.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="SemanticLocatorAgentBridge.html" title="class in com.shaft.mcp">SemanticLocatorAgentBridge</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Wires engine <a href="https://docs.automatest.org/shaft/apidocs/com/shaft/gui/driver/SemanticLocatorFacade.html" title="class or interface in com.shaft.gui.driver" class="external-link"><code>SemanticLocatorFacade</code></a> into shaft-mcp agent locator context
 (issue #5818 / parent #5457 / decoupled via #8360).</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="SetupPlanBounds.html" title="class in com.shaft.mcp">SetupPlanBounds</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="block">Time-boxed <code>setup_plan</code> -&gt; <code>setup_install</code> approval bounds with TTL and config <code>etag</code> (#8565).</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="ShaftCodeExploreSlicer.html" title="class in com.shaft.mcp">ShaftCodeExploreSlicer</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
@@ -669,74 +749,89 @@ and secrets initialization MCP tools (#8339).</div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">MCP project lifecycle tools backed by existing SHAFT generator assets and upgrader scripts.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="SupervisedA11yWorker.html" title="class in com.shaft.mcp">SupervisedA11yWorker</a></div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="StreamableHttpPingCoordinator.html" title="class in com.shaft.mcp">StreamableHttpPingCoordinator</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Correlates server-initiated Streamable-HTTP JSON-RPC <code>ping</code>/elicitation requests so client
+replies receive HTTP <code>202 Accepted</code> (preventing toolhive#5009 reconnect storms) and enforces
+dual <code>tools/list</code> + <code>tools/call</code> stage narrowing (#8571).</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="SupervisedA11yWorker.html" title="class in com.shaft.mcp">SupervisedA11yWorker</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Serialized, generation-tracked accessibility worker that isolates hung native AX/UIA/AT-SPI calls.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="TerminalFileMcpService.html" title="class in com.shaft.mcp">TerminalFileMcpService</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="TerminalFileMcpService.html" title="class in com.shaft.mcp">TerminalFileMcpService</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Workspace-governed CLI execution and File/PDF/checksum automation tools wrapping SHAFT CLI,
 FileActions, and PdfFileManager with automatic secret redaction.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="TestAutomationService.html" title="class in com.shaft.mcp">TestAutomationService</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="TestAutomationService.html" title="class in com.shaft.mcp">TestAutomationService</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">MCP tools that describe SHAFT test-automation agent workflows and validate generated code guardrails.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="TraceService.html" title="class in com.shaft.mcp">TraceService</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="ToolManifestDigest.html" title="class in com.shaft.mcp">ToolManifestDigest</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Deterministic SHA-256 manifest digest over sorted <code>(name, description, inputSchema)</code> tool
+definitions so clients detect mid-session shadowing or tampering (#8574, cline#9786).</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="ToolManifestDigest.ToolEntry.html" title="class in com.shaft.mcp">ToolManifestDigest.ToolEntry</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Canonical projection of one MCP tool definition.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="TraceService.html" title="class in com.shaft.mcp">TraceService</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">MCP tools for persisted SHAFT trace discovery, reading, and deterministic failure analysis.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="TraceService.McpMergeShardsResult.html" title="class in com.shaft.mcp">TraceService.McpMergeShardsResult</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="TraceService.McpMergeShardsResult.html" title="class in com.shaft.mcp">TraceService.McpMergeShardsResult</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Merged-shard report result.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="TraceService.McpRetroQueryView.html" title="class in com.shaft.mcp">TraceService.McpRetroQueryView</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="TraceService.McpRetroQueryView.html" title="class in com.shaft.mcp">TraceService.McpRetroQueryView</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
 <div class="block">Structured response for <code>retro_query</code>.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceActionSummary.html" title="class in com.shaft.mcp">TraceService.McpTraceActionSummary</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceActionSummary.html" title="class in com.shaft.mcp">TraceService.McpTraceActionSummary</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Failed action summary from a SHAFT trace.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceIndexRecord.html" title="class in com.shaft.mcp">TraceService.McpTraceIndexRecord</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceIndexRecord.html" title="class in com.shaft.mcp">TraceService.McpTraceIndexRecord</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
 <div class="block">One persisted SHAFT trace index.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceLatestResult.html" title="class in com.shaft.mcp">TraceService.McpTraceLatestResult</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceLatestResult.html" title="class in com.shaft.mcp">TraceService.McpTraceLatestResult</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Recent trace index listing result.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceReadResult.html" title="class in com.shaft.mcp">TraceService.McpTraceReadResult</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceReadResult.html" title="class in com.shaft.mcp">TraceService.McpTraceReadResult</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
 <div class="block">Bounded trace JSON read result.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceSummary.html" title="class in com.shaft.mcp">TraceService.McpTraceSummary</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceSummary.html" title="class in com.shaft.mcp">TraceService.McpTraceSummary</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Deterministic SHAFT trace summary.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceViewerResult.html" title="class in com.shaft.mcp">TraceService.McpTraceViewerResult</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="TraceService.McpTraceViewerResult.html" title="class in com.shaft.mcp">TraceService.McpTraceViewerResult</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
 <div class="block">Resolved offline SHAFT Trace Report HTML viewer path.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="VisualMcpService.html" title="class in com.shaft.mcp">VisualMcpService</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="VisualMcpService.html" title="class in com.shaft.mcp">VisualMcpService</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">MCP tools for listing and resolving visual regression baseline diffs under
 <code>dynamicObjectRepository/</code> and <code>allure-results/</code> (#8339).</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="WaylandPortalEiInjector.html" title="class in com.shaft.mcp">WaylandPortalEiInjector</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="WaylandPortalEiInjector.html" title="class in com.shaft.mcp">WaylandPortalEiInjector</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Rootless Wayland input injector with RemoteDesktop/libei -&gt; X11 fallback and 0600 token persistence.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab1"><a href="WaylandPortalEiInjector.EisProvider.html" title="interface in com.shaft.mcp">WaylandPortalEiInjector.EisProvider</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab1">
+<div class="col-first odd-row-color class-summary class-summary-tab1"><a href="WaylandPortalEiInjector.EisProvider.html" title="interface in com.shaft.mcp">WaylandPortalEiInjector.EisProvider</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab1">
 <div class="block">Injectable portal/EIS provider.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="Win32SendInputPacer.html" title="class in com.shaft.mcp">Win32SendInputPacer</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="Win32SendInputPacer.html" title="class in com.shaft.mcp">Win32SendInputPacer</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Win32 SendInput pacing that refuses zero-interval typing and verifies inserted-event counts.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab3"><a href="WindowSizeMode.html" title="enum class in com.shaft.mcp">WindowSizeMode</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab3">
+<div class="col-first odd-row-color class-summary class-summary-tab3"><a href="WindowSizeMode.html" title="enum class in com.shaft.mcp">WindowSizeMode</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab3">
 <div class="block">Window sizing mode requested from the unified <code>browser_set_window_size</code> tool.</div>
 </div>
 </div>

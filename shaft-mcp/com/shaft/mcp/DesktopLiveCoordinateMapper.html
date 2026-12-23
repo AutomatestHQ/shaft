@@ -23,7 +23,7 @@
 <div class="nav-menu-button"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button></div>
 <div class="skip-nav"><a href="#skip-navbar-top" title="Skip navigation links">Skip navigation links</a></div>
 <ul id="navbar-top-firstrow" class="nav-list" title="Navigation">
-<li><a href="package-summary.html">Package</a></li>
+<li><a href="../../../index.html">Overview</a></li>
 <li class="nav-bar-cell1-rev">Class</li>
 </ul>
 <div class="about-language">shaft-mcp, 10.4.20261217</div>
@@ -51,6 +51,7 @@
 <li><a href="#alignClick(int,int)" tabindex="0">alignClick(int, int)</a></li>
 <li><a href="#alignAgainst(int,int,java.util.List)" tabindex="0">alignAgainst(int, int, List)</a></li>
 <li><a href="#liveGeometryDigest()" tabindex="0">liveGeometryDigest()</a></li>
+<li><a href="#parseXrandrMonitors(java.lang.String)" tabindex="0">parseXrandrMonitors(String)</a></li>
 </ol>
 </li>
 </ol>
@@ -101,6 +102,11 @@
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#liveGeometryDigest()" class="member-name-link">liveGeometryDigest</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns the live monitor geometry digest, or an empty string when no display is present.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="MultiMonitorCoordinateMapper.Monitor.html" title="class in com.shaft.mcp">MultiMonitorCoordinateMapper.Monitor</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseXrandrMonitors(java.lang.String)" class="member-name-link">parseXrandrMonitors</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;xrandrOutput)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Parses monitor geometry from <code>xrandr --listmonitors</code> or <code>xrandr --query</code> output.</div>
 </div>
 </div>
 </div>
@@ -165,6 +171,21 @@ Points outside the virtual desktop stay unchanged so callers are not clamped.</d
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>geometry digest</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="parseXrandrMonitors(java.lang.String)">
+<h3>parseXrandrMonitors</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="MultiMonitorCoordinateMapper.Monitor.html" title="class in com.shaft.mcp">MultiMonitorCoordinateMapper.Monitor</a>&gt;</span>&nbsp;<span class="element-name">parseXrandrMonitors</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;xrandrOutput)</span></div>
+<div class="block">Parses monitor geometry from <code>xrandr --listmonitors</code> or <code>xrandr --query</code> output.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>xrandrOutput</code> - raw <code>xrandr</code> stdout</dd>
+<dt>Returns:</dt>
+<dd>parsed monitors in output order (scale defaults to <code>1.0</code>)</dd>
 </dl>
 </div>
 </section>

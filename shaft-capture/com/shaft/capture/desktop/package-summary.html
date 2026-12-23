@@ -89,21 +89,59 @@ XXH3 unchanged-frame short-circuit.</div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Paints excluded HUD window rectangles out of a captured desktop frame.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="PngFrameSource.html" title="class in com.shaft.capture.desktop">PngFrameSource</a></div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="MacOsNativeFrameSource.html" title="class in com.shaft.capture.desktop">MacOsNativeFrameSource</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Native macOS CoreGraphics frame source using JDK 25 FFM (<code>CGWindowListCreateImage</code> /
+<code>CGDisplayBounds</code>) with <a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop"><code>RobotFrameSource</code></a> fallback when unavailable.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="MacOsWindowBoundsLookup.html" title="class in com.shaft.capture.desktop">MacOsWindowBoundsLookup</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Resolves macOS window bounds on live macOS hosts via CoreGraphics/AppleScript window query.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="NativeDesktopFrameSourceFactory.html" title="class in com.shaft.capture.desktop">NativeDesktopFrameSourceFactory</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Selects the optimal live native OS <a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop"><code>DesktopFrameCapturer.FrameSource</code></a> and matching
+<a href="WindowBoundsLookup.html" title="interface in com.shaft.capture.desktop"><code>WindowBoundsLookup</code></a> for the current platform and display server.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="PngFrameSource.html" title="class in com.shaft.capture.desktop">PngFrameSource</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Frame source that decodes one encoded PNG for <a href="DesktopFrameCapturer.html" title="class in com.shaft.capture.desktop"><code>DesktopFrameCapturer</code></a>.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop">RobotFrameSource</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop">RobotFrameSource</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Live AWT screen source.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab1"><a href="WindowBoundsLookup.html" title="interface in com.shaft.capture.desktop">WindowBoundsLookup</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab1">
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="WaylandPipeWireFrameSource.html" title="class in com.shaft.capture.desktop">WaylandPipeWireFrameSource</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Wayland ScreenCast PipeWire frame source preferring PipeWire portal node capture
+(<code>gst-launch-1.0 pipewiresrc</code>) over <code>grim</code>, and persisting the portal
+<code>restore_token</code> with owner-only <code>0600</code> permissions.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="WaylandWindowBoundsLookup.html" title="class in com.shaft.capture.desktop">WaylandWindowBoundsLookup</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Resolves HUD/overlay window bounds on Wayland compositors (Sway/Hyprland/env override),
+falling back to <code>null</code> when compositor geometry cannot be queried.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab1"><a href="WindowBoundsLookup.html" title="interface in com.shaft.capture.desktop">WindowBoundsLookup</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab1">
 <div class="block">Resolves on-screen bounds for a HUD or overlay window ID.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="X11WindowBoundsLookup.html" title="class in com.shaft.capture.desktop">X11WindowBoundsLookup</a></div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="WindowsNativeFrameSource.html" title="class in com.shaft.capture.desktop">WindowsNativeFrameSource</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Native Windows Win32/GDI+WDA frame source using JDK 25 FFM (<code>user32.dll</code>/<code>gdi32.dll</code>)
+supporting hardware HUD window exclusion via <code>SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)</code>.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="WindowsWindowBoundsLookup.html" title="class in com.shaft.capture.desktop">WindowsWindowBoundsLookup</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Resolves native Windows window bounds using Win32 <code>GetWindowRect</code> via JDK 25 FFM.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="X11WindowBoundsLookup.html" title="class in com.shaft.capture.desktop">X11WindowBoundsLookup</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Resolves X11 window bounds through <code>xwininfo</code>.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="XShmNativeFrameSource.html" title="class in com.shaft.capture.desktop">XShmNativeFrameSource</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Native Linux X11 MIT-SHM (<code>libX11</code> + <code>libXext</code>) frame source using JDK 25 FFM.</div>
 </div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="Xxh3FrameHash.html" title="class in com.shaft.capture.desktop">Xxh3FrameHash</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
