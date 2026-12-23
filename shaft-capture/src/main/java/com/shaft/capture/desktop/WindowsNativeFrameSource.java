@@ -49,7 +49,7 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
 
     /** Returns {@code true} when running on Windows. */
     public static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("win");
     }
 
     /** Returns the backend used on the most recent capture. */
@@ -219,7 +219,7 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
         }
     }
 
-    private static MemorySegment requireHandle(MemorySegment seg, String msg) {
+    static MemorySegment requireHandle(MemorySegment seg, String msg) {
         if (seg.equals(MemorySegment.NULL)) {
             throw new IllegalStateException(msg);
         }

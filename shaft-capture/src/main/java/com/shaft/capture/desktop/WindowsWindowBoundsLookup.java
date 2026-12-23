@@ -31,15 +31,19 @@ public final class WindowsWindowBoundsLookup implements WindowBoundsLookup {
             if (ok == 0) {
                 return null;
             }
-            int left = rect.get(ValueLayout.JAVA_INT, 0L);
-            int top = rect.get(ValueLayout.JAVA_INT, 4L);
-            int right = rect.get(ValueLayout.JAVA_INT, 8L);
-            int bottom = rect.get(ValueLayout.JAVA_INT, 12L);
-            return (right > left && bottom > top)
-                    ? new Rectangle(left, top, right - left, bottom - top)
-                    : null;
+            return rectFromSegment(rect);
         } catch (Throwable ex) {
             return null;
         }
+    }
+
+    static @Nullable Rectangle rectFromSegment(MemorySegment rect) {
+        int left = rect.get(ValueLayout.JAVA_INT, 0L);
+        int top = rect.get(ValueLayout.JAVA_INT, 4L);
+        int right = rect.get(ValueLayout.JAVA_INT, 8L);
+        int bottom = rect.get(ValueLayout.JAVA_INT, 12L);
+        return (right > left && bottom > top)
+                ? new Rectangle(left, top, right - left, bottom - top)
+                : null;
     }
 }

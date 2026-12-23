@@ -119,5 +119,37 @@ public class Wave7SecurityGuardsTest {
         Assert.assertFalse(failCwv.passed());
         Assert.assertEquals(failCwv.violations().size(), 3);
         Assert.assertFalse(com.shaft.gui.internal.perf.CoreWebVitalsGate.evaluate(null, 0.1, 2500, 200).passed());
+
+        // WebArtifactSecurityAssertions edge cases.
+        Assert.assertEquals(WebArtifactSecurityAssertions.checkSvgResponseHeaders(null, null).size(), 2);
+        Map<String, String> badCsp = new java.util.HashMap<>();
+        badCsp.put(null, "ignored");
+        badCsp.put("Content-Security-Policy", null);
+        badCsp.put("X-Content-Type-Options", "text/plain");
+        Assert.assertEquals(WebArtifactSecurityAssertions.checkSvgResponseHeaders(badCsp, List.of(" ", "sid=1; Path=/")).size(), 3);
+        Assert.assertTrue(WebArtifactSecurityAssertions.checkSvgResponseHeaders(Map.of(
+                "Content-Security-Policy", "sandbox allow-scripts",
+                "X-Content-Type-Options", "nosniff"), List.of("sid=1; HttpOnly")).isEmpty());
+        Assert.assertFalse(WebArtifactSecurityAssertions.hasWildcardPostMessage(null));
+        Assert.assertFalse(WebArtifactSecurityAssertions.isPublicHttpUrl("ftp://93.184.216.34/"));
+        Assert.assertFalse(WebArtifactSecurityAssertions.isPublicHttpUrl("http:///no-host"));
+        Assert.assertFalse(WebArtifactSecurityAssertions.isPublicHttpUrl("://bad"));
+        Assert.assertTrue(WebArtifactSecurityAssertions.isPublicHttpUrl("https://93.184.216.34/"));
+
+        // BrowserEgressPolicyGuard public boundary neighbors + null inputs.
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed(null, null));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://100.63.255.255/", null));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://172.15.0.1/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://172.32.0.1/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://192.167.0.1/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://198.17.0.1/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://198.20.0.1/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://168.63.129.17/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://169.253.0.1/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://223.255.255.1/", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[::ffff:169.254.169.254]/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[64:ff9b::93.184.216.34]/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[2001:4860:4860::8888]/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("2001:4860:4860::8888")));
     }
 }

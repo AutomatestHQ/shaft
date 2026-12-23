@@ -116,5 +116,72 @@ class NativeDesktopBackendsUnitTest {
         assertEquals(true, win.lastCaptureNanos() >= 0L);
         assertNotNull(win.captureBounds());
         assertNotNull(Boolean.valueOf(WindowsNativeFrameSource.isWindows()));
+
+        // Exercise pure-Java OS selector branches without mocking native libraries.
+        assertEquals(WindowsNativeFrameSource.class, NativeDesktopFrameSourceFactory.selectFrameSource("windows 11", false).getClass());
+        assertEquals(MacOsNativeFrameSource.class, NativeDesktopFrameSourceFactory.selectFrameSource("mac os x", false).getClass());
+        assertEquals(WaylandPipeWireFrameSource.class, NativeDesktopFrameSourceFactory.selectFrameSource("linux", true).getClass());
+        assertEquals(XShmNativeFrameSource.class, NativeDesktopFrameSourceFactory.selectFrameSource("linux", false).getClass());
+        assertEquals(WindowsWindowBoundsLookup.class, NativeDesktopFrameSourceFactory.selectBoundsLookup("windows 11", false).getClass());
+        assertEquals(MacOsWindowBoundsLookup.class, NativeDesktopFrameSourceFactory.selectBoundsLookup("darwin", false).getClass());
+        assertEquals(WaylandWindowBoundsLookup.class, NativeDesktopFrameSourceFactory.selectBoundsLookup("linux", true).getClass());
+        assertEquals(X11WindowBoundsLookup.class, NativeDesktopFrameSourceFactory.selectBoundsLookup("linux", false).getClass());
+
+        // Exercise real FFM memory-segment pixel decoders & geometry validators.
+        try (java.lang.foreign.Arena arena = java.lang.foreign.Arena.ofConfined()) {
+            java.lang.foreign.MemorySegment bgra = arena.allocate(24L, 4L);
+            // Row 0: pixel (0,0) BGRA = (10,20,30,255), pixel (1,0) = (40,50,60,255), 4-byte padding.
+            bgra.set(java.lang.foreign.ValueLayout.JAVA_BYTE, 0, (byte) 10);
+            bgra.set(java.lang.foreign.ValueLayout.JAVA_BYTE, 1, (byte) 20);
+            bgra.set(java.lang.foreign.ValueLayout.JAVA_BYTE, 2, (byte) 30);
+            bgra.set(java.lang.foreign.ValueLayout.JAVA_BYTE, 4, (byte) 40);
+            bgra.set(java.lang.foreign.ValueLayout.JAVA_BYTE, 5, (byte) 50);
+            bgra.set(java.lang.foreign.ValueLayout.JAVA_BYTE, 6, (byte) 60);
+            bgra.set(java.lang.foreign.ValueLayout.JAVA_BYTE, 12, (byte) 1);
+            bgra.set(java.lang.foreign.ValueLayout.JAVA_BYTE, 13, (byte) 2);
+            bgra.set(java.lang.foreign.ValueLayout.JAVA_BYTE, 14, (byte) 3);
+            var decoded = MacOsNativeFrameSource.decodeBgra(bgra, 24L, 2, 2, 12);
+            assertEquals(0xFF1E140A, decoded.getRGB(0, 0));
+            assertEquals(0xFF3C3228, decoded.getRGB(1, 0));
+            assertEquals(0xFF030201, decoded.getRGB(0, 1));
+            MacOsNativeFrameSource.requireValidGeometry(2, 2, 12);
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                    () -> MacOsNativeFrameSource.requireValidGeometry(0, 2, 8));
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                    () -> MacOsNativeFrameSource.requireNonNullSegment(java.lang.foreign.MemorySegment.NULL, "null"));
+            assertEquals(bgra, MacOsNativeFrameSource.requireNonNullSegment(bgra, "ok"));
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                    () -> WindowsNativeFrameSource.requireHandle(java.lang.foreign.MemorySegment.NULL, "null"));
+            assertEquals(bgra, WindowsNativeFrameSource.requireHandle(bgra, "ok"));
+
+            java.lang.foreign.MemorySegment rectSeg = arena.allocate(16L, 4L);
+            rectSeg.set(java.lang.foreign.ValueLayout.JAVA_INT, 0L, 10);
+            rectSeg.set(java.lang.foreign.ValueLayout.JAVA_INT, 4L, 20);
+            rectSeg.set(java.lang.foreign.ValueLayout.JAVA_INT, 8L, 110);
+            rectSeg.set(java.lang.foreign.ValueLayout.JAVA_INT, 12L, 70);
+            assertEquals(new Rectangle(10, 20, 100, 50), WindowsWindowBoundsLookup.rectFromSegment(rectSeg));
+            rectSeg.set(java.lang.foreign.ValueLayout.JAVA_INT, 8L, 10);
+            assertNull(WindowsWindowBoundsLookup.rectFromSegment(rectSeg));
+
+            java.lang.foreign.MemorySegment shm = arena.allocate(24L, 4L);
+            shm.set(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, 0L, 0x00112233);
+            shm.set(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, 4L, 0x00445566);
+            shm.set(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, 12L, 0x00778899);
+            int[] tight = new int[2];
+            XShmNativeFrameSource.copyPixels(shm, tight, 2, 1, 32, 8);
+            assertEquals(0x00112233, tight[0]);
+            assertEquals(0x00445566, tight[1]);
+            int[] padded = new int[2];
+            XShmNativeFrameSource.copyPixels(shm, padded, 1, 2, 24, 12);
+            assertEquals(0x00112233, padded[0]);
+            assertEquals(0x00778899, padded[1]);
+        }
+
+        // Exercise empty token file, null token file, and non-numeric nodeId fallback.
+        Path emptyTok = dir.resolve("empty-tok");
+        Files.writeString(emptyTok, "   ");
+        assertNull(new WaylandPipeWireFrameSource(null, emptyTok, fallback).loadRestoreToken());
+        new WaylandPipeWireFrameSource(null, null, fallback).persistRestoreToken("ignored");
+        assertEquals(0, WaylandPipeWireFrameSource.capturePipeWirePng("999999999").length);
     }
 }

@@ -28,16 +28,17 @@ public final class NativeDesktopFrameSourceFactory {
      */
     public static DesktopFrameCapturer.FrameSource createLiveFrameSource() {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        if (os.contains("win")) {
-            return new WindowsNativeFrameSource();
-        }
-        if (os.contains("mac") || os.contains("darwin")) {
+        return selectFrameSource(os, WaylandPipeWireFrameSource.isWaylandSession());
+    }
+
+    static DesktopFrameCapturer.FrameSource selectFrameSource(String osLower, boolean wayland) {
+        if (osLower.contains("mac") || osLower.contains("darwin")) {
             return new MacOsNativeFrameSource();
         }
-        if (WaylandPipeWireFrameSource.isWaylandSession()) {
-            return new WaylandPipeWireFrameSource();
+        if (osLower.startsWith("win")) {
+            return new WindowsNativeFrameSource();
         }
-        return new XShmNativeFrameSource();
+        return wayland ? new WaylandPipeWireFrameSource() : new XShmNativeFrameSource();
     }
 
     /**
@@ -47,15 +48,16 @@ public final class NativeDesktopFrameSourceFactory {
      */
     public static WindowBoundsLookup createLiveBoundsLookup() {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        if (os.contains("win")) {
-            return new WindowsWindowBoundsLookup();
-        }
-        if (os.contains("mac") || os.contains("darwin")) {
+        return selectBoundsLookup(os, WaylandPipeWireFrameSource.isWaylandSession());
+    }
+
+    static WindowBoundsLookup selectBoundsLookup(String osLower, boolean wayland) {
+        if (osLower.contains("mac") || osLower.contains("darwin")) {
             return new MacOsWindowBoundsLookup();
         }
-        if (WaylandPipeWireFrameSource.isWaylandSession()) {
-            return new WaylandWindowBoundsLookup();
+        if (osLower.startsWith("win")) {
+            return new WindowsWindowBoundsLookup();
         }
-        return new X11WindowBoundsLookup();
+        return wayland ? new WaylandWindowBoundsLookup() : new X11WindowBoundsLookup();
     }
 }

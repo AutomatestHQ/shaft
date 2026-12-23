@@ -19,5 +19,10 @@ public class TiledScreenshotFallbackTest {
                 "Uncaught", "TypeError: Cannot read properties of null\n    at render (app.js:42:7)");
         Assert.assertTrue(formatted.startsWith("TypeError:"));
         Assert.assertFalse(formatted.equals("Uncaught"));
+        Assert.assertTrue(TiledScreenshotFallback.planTiles(0, 100).isEmpty());
+        Assert.assertTrue(TiledScreenshotFallback.planTiles(100, 0).isEmpty());
+        Assert.assertEquals(TiledScreenshotFallback.planTiles(800, 600).size(), 1);
+        Assert.assertEquals(TiledScreenshotFallback.formatExceptionDetails("Uncaught", " "), "Uncaught");
+        Assert.assertEquals(TiledScreenshotFallback.formatExceptionDetails(null, null), "Unknown JavaScript runtime exception");
     }
 }

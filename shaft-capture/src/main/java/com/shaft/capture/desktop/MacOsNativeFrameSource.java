@@ -180,20 +180,20 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         }
     }
 
-    private static void requireValidGeometry(int w, int h, int bpr) {
+    static void requireValidGeometry(int w, int h, int bpr) {
         if (w <= 0 || h <= 0 || bpr <= 0 || (long) w * h > Integer.MAX_VALUE) {
             throw new IllegalStateException("Invalid CGImage dimensions");
         }
     }
 
-    private static MemorySegment requireNonNullSegment(MemorySegment seg, String msg) {
+    static MemorySegment requireNonNullSegment(MemorySegment seg, String msg) {
         if (seg.equals(MemorySegment.NULL)) {
             throw new IllegalStateException(msg);
         }
         return seg;
     }
 
-    private static BufferedImage decodeBgra(MemorySegment ptr, long len, int w, int h, int bpr) {
+    static BufferedImage decodeBgra(MemorySegment ptr, long len, int w, int h, int bpr) {
         BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         int[] rgb = ((java.awt.image.DataBufferInt) image.getRaster().getDataBuffer()).getData();
         for (int y = 0; y < h; y++) {

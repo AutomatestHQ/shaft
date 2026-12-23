@@ -44,5 +44,29 @@ public class ActCacheStoreTest {
 
         store.invalidate("https://app.example.com", "fill api key", "ax123");
         Assert.assertNull(store.get("https://app.example.com", "fill api key", "ax123"));
+        store.invalidate("https://app.example.com", "never-stored", "ax0");
+    }
+
+    @Test
+    public void coversValidationExpiryCorruptionAndPlainTemplates() throws Exception {
+        Path dir = Files.createTempDirectory("shaft-act-cache-edge");
+        Assert.expectThrows(IllegalArgumentException.class, () -> new ActCacheStore(dir, 0));
+        ActCacheStore store = new ActCacheStore(dir, 60);
+        String raw = "fake-value";
+        Assert.expectThrows(IllegalArgumentException.class, () -> store.put(
+                "https://app.example.com", "fill", "ax1", "css", "#" + raw, "ok", Set.of(raw)));
+        ActCacheStore.CacheEntry saved = store.put(
+                "https://app.example.com", "click", "ax2", "css", "#btn", "plain-text", null);
+        Assert.assertEquals(ActCacheStore.resolveSecretsForExecution("plain-text", k -> null), "plain-text");
+
+        Path entry = dir.resolve(saved.keyHex() + ".json");
+        Files.writeString(entry, "{\"expiresAtEpochSeconds\":1}");
+        Assert.assertNull(store.get("https://app.example.com", "click", "ax2"));
+        Assert.assertFalse(Files.exists(entry));
+
+        ActCacheStore.CacheEntry corrupt = store.put(
+                "https://app.example.com", "bad", "ax3", "css", "#x", "v", Set.of());
+        Files.writeString(dir.resolve(corrupt.keyHex() + ".json"), "{not-json");
+        Assert.assertNull(store.get("https://app.example.com", "bad", "ax3"));
     }
 }

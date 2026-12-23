@@ -29,5 +29,16 @@ public class MobileSpatialQuiescenceBarrierTest {
         Assert.assertEquals(MobileSpatialQuiescenceBarrier.rightOf(anchor, peers).orElseThrow().id(), "right");
         Assert.assertTrue(MobileSpatialQuiescenceBarrier.near(anchor, peers, 90.0).isPresent());
         Assert.assertTrue(MobileSpatialQuiescenceBarrier.near(anchor, peers, 10.0).isEmpty());
+
+        AtomicInteger changing = new AtomicInteger(0);
+        MobileSpatialQuiescenceBarrier.SettleResult timeout = MobileSpatialQuiescenceBarrier.awaitQuiescence(
+                () -> "frame-" + changing.getAndIncrement(), 25, 5);
+        Assert.assertFalse(timeout.settled());
+        Assert.assertTrue(timeout.polls() >= 1);
+        Assert.assertTrue(MobileSpatialQuiescenceBarrier.awaitQuiescence(() -> null, 50, 0).settled());
+        Assert.assertTrue(MobileSpatialQuiescenceBarrier.above(anchor, List.of(anchor)).isEmpty());
+        Assert.assertTrue(MobileSpatialQuiescenceBarrier.below(anchor, List.of(anchor)).isEmpty());
+        Assert.assertTrue(MobileSpatialQuiescenceBarrier.leftOf(anchor, List.of(anchor)).isEmpty());
+        Assert.assertTrue(MobileSpatialQuiescenceBarrier.rightOf(anchor, List.of(anchor)).isEmpty());
     }
 }

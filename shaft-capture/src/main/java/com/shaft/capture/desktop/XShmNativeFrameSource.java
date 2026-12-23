@@ -129,11 +129,11 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
         MemorySegment view = shmSeg.reinterpret((long) bytesPerLine * height);
         BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         int[] dest = ((DataBufferInt) img.getRaster().getDataBuffer()).getData();
-        copyPixels(view, dest, bpp, bytesPerLine);
+        copyPixels(view, dest, width, height, bpp, bytesPerLine);
         return img;
     }
 
-    private void copyPixels(MemorySegment view, int[] dest, int bpp, int bytesPerLine) {
+    static void copyPixels(MemorySegment view, int[] dest, int width, int height, int bpp, int bytesPerLine) {
         if (bpp == 32 && bytesPerLine == width * 4) {
             view.asByteBuffer().order(ByteOrder.nativeOrder()).asIntBuffer().get(dest);
             return;

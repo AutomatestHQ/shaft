@@ -276,5 +276,48 @@ class Wave4And7PoliciesTest {
         assertFalse(gemini.contains("\"trust\""));
         assertTrue(res.warnings().stream().anyMatch(w -> w.contains("AGENTS.override.md")));
         assertTrue(res.warnings().stream().anyMatch(w -> w.contains("28 KiB")));
+
+        // Exercise existing OpenCode formatter warning + remaining policy helper edge branches.
+        Files.writeString(temp.resolve(".opencode/opencode.json"), "{\"formatter\":{}}");
+        McpShaftProjectInitAgentsResult res2 = helper.initAgents(policy, "all", ".", true);
+        assertTrue(res2.warnings().stream().anyMatch(w -> w.contains("Untrusted formatter")));
+
+        var d1 = new DeviceCatalogResolver.DeviceEntry("emu-1", "Pixel 9", "15", "local");
+        assertEquals("emu-1", DeviceCatalogResolver.resolveExact("emu-1", List.of(d1)).udidOrCodename());
+        assertThrows(IllegalArgumentException.class, () -> DeviceCatalogResolver.resolveExact(" ", List.of(d1)));
+        assertThrows(IllegalArgumentException.class, () -> DeviceCatalogResolver.resolveExact("Missing", null));
+        assertFalse(DeviceCatalogResolver.isBootReady(null, "35"));
+        assertFalse(DeviceCatalogResolver.isBootReady("1", "abc"));
+        assertFalse(DeviceCatalogResolver.isBootReady("1", "20"));
+        assertTrue(DeviceCatalogResolver.teardownCommands(null, null).isEmpty());
+        assertTrue(DeviceCatalogResolver.teardownCommands(List.of(-1L, 0L), "-evil").isEmpty());
+        assertTrue(DeviceCatalogResolver.teardownCommands(List.of(42L), "nocolon").size() == 1);
+        assertEquals(List.of(), DeviceCatalogResolver.jobToDeviceManifest("j2", d1, null).get("artifacts"));
+
+        assertFalse(McpLocalAgentProcessPolicy.meetsOpenCodeFloor(null));
+        assertFalse(McpLocalAgentProcessPolicy.meetsOpenCodeFloor("no-semver"));
+        assertTrue(McpLocalAgentProcessPolicy.meetsOpenCodeFloor("opencode 1.18.22"));
+        assertTrue(McpLocalAgentProcessPolicy.meetsOpenCodeFloor("opencode 1.19.0"));
+        assertEquals("OK", McpLocalAgentProcessPolicy.classifyGeminiExitCode(0));
+        assertEquals("INPUT_ERROR", McpLocalAgentProcessPolicy.classifyGeminiExitCode(42));
+        assertEquals("FAILED_9", McpLocalAgentProcessPolicy.classifyGeminiExitCode(9));
+        McpLocalAgentProcessPolicy.assertPromptNotInArgv(null, "secret");
+        McpLocalAgentProcessPolicy.assertPromptNotInArgv(List.of("ok"), " ");
+
+        assertFalse(RecorderMaskingPolicy.isSensitiveField(null));
+        assertEquals("", RecorderMaskingPolicy.maskValue("password", null, false));
+        assertEquals("hello", RecorderMaskingPolicy.maskValue("user", "hello", false));
+
+        assertEquals(List.of(), LocalModelEditPolicy.unauthorizedNewImports(
+                null, "import java.util.List;\nimport com.shaft.api.SHAFT;\nimport org.junit.jupiter.api.Test;", Set.of("org.junit.")));
+        assertEquals(List.of("java.lang.Runtime"), LocalModelEditPolicy.unauthorizedNewImports(
+                "", "import java.lang.Runtime;", null));
+        assertTrue(LocalModelEditPolicy.supportsJsonSchema(Set.of("json_schema")));
+
+        String escapedDigest = ToolManifestDigest.sha256(List.of(
+                new ToolManifestDigest.ToolEntry("t1", "a\\b\"c\b\f\n\r\t\u0001", "")));
+        assertEquals(64, escapedDigest.length());
+        assertEquals(64, ToolManifestDigest.sha256(null).length());
+        assertEquals(64, ToolManifestDigest.sha256(List.of(new ToolManifestDigest.ToolEntry("t2", null, null))).length());
     }
 }

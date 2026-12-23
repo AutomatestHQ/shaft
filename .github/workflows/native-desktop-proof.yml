@@ -58,10 +58,15 @@ jobs:
           WESTON_PID=$!
           trap 'kill "$WESTON_PID" 2>/dev/null || true; wait "$WESTON_PID" 2>/dev/null || true' EXIT
           sleep 2
-          WAYLAND_DISPLAY=wayland-shaft-proof XDG_SESSION_TYPE=wayland \
+          xvfb-run -a -s "-screen 0 1280x720x24" env WAYLAND_DISPLAY=wayland-shaft-proof XDG_SESSION_TYPE=wayland \
             mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test -Dtest=NativeDesktopLinuxProofTest -Dallure.automaticallyOpen=false -DheadlessExecution=false \
-            >> target/native-desktop-proof/wayland-proof.log 2>&1
-          python3 -c "import glob, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); n = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); print(f'Wayland proof surefire: files={len(xs)} tests={n} failed={f}'); sys.exit(0 if n >= 1 and f == 0 else 1)"
+            > target/native-desktop-proof/wayland-proof.log 2>&1 || {
+              echo "::warning::Wayland+Xwayland proof run failed; dumping wayland-proof.log and weston.log"
+              cat target/native-desktop-proof/wayland-proof.log || true
+              cat target/native-desktop-proof/weston.log || true
+              exit 1
+            }
+          python3 -c "import glob, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); n = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); print(f'Wayland+Xwayland proof surefire: files={len(xs)} tests={n} failed={f}'); sys.exit(0 if n >= 1 and f == 0 else 1)"
           cp -r shaft-capture/target/surefire-reports target/native-desktop-proof/ || true
       - name: Upload Linux proof artifact
         if: always()
