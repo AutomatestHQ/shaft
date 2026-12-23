@@ -21,6 +21,7 @@ import java.util.concurrent.TimeoutException;
 public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final int MAX_SWAY_JSON_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_JSON_DEPTH = 64;
 
     @Override
     public @Nullable Rectangle bounds(long windowId) {
@@ -73,18 +74,18 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
             return null;
         }
         try {
-            return findNodeRect(MAPPER.readTree(json), windowId);
+            return findNodeRect(MAPPER.readTree(json), windowId, 0);
         } catch (RuntimeException ex) {
             return null;
         }
     }
 
-    private static @Nullable Rectangle findNodeRect(@Nullable JsonNode node, long windowId) {
-        if (node == null || !node.isObject()) {
+    private static @Nullable Rectangle findNodeRect(@Nullable JsonNode node, long windowId, int depth) {
+        if (node == null || !node.isObject() || depth > MAX_JSON_DEPTH) {
             return null;
         }
         Rectangle direct = extractDirectRect(node, windowId);
-        return direct != null ? direct : searchChildNodes(node, windowId);
+        return direct != null ? direct : searchChildNodes(node, windowId, depth + 1);
     }
 
     private static @Nullable Rectangle extractDirectRect(JsonNode node, long windowId) {
@@ -97,9 +98,9 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         return (w > 0 && h > 0) ? new Rectangle(rect.path("x").asInt(0), rect.path("y").asInt(0), w, h) : null;
     }
 
-    private static @Nullable Rectangle searchChildNodes(JsonNode node, long windowId) {
+    private static @Nullable Rectangle searchChildNodes(JsonNode node, long windowId, int depth) {
         for (String childField : List.of("nodes", "floating_nodes")) {
-            Rectangle found = searchArray(node.path(childField), windowId);
+            Rectangle found = searchArray(node.path(childField), windowId, depth);
             if (found != null) {
                 return found;
             }
@@ -107,12 +108,12 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         return null;
     }
 
-    private static @Nullable Rectangle searchArray(JsonNode children, long windowId) {
+    private static @Nullable Rectangle searchArray(JsonNode children, long windowId, int depth) {
         if (!children.isArray()) {
             return null;
         }
         for (JsonNode child : children) {
-            Rectangle found = findNodeRect(child, windowId);
+            Rectangle found = findNodeRect(child, windowId, depth);
             if (found != null) {
                 return found;
             }

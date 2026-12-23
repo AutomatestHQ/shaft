@@ -12,15 +12,23 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.nio.ByteOrder;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Logger;
 
 /**
  * Native Linux X11 MIT-SHM ({@code libX11} + {@code libXext}) frame source using JDK 25 FFM.
  * Falls back cleanly to {@link RobotFrameSource} when not on Linux X11 or when MIT-SHM is absent.
  */
 public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSource, AutoCloseable {
+    private static final Logger LOG = Logger.getLogger(XShmNativeFrameSource.class.getName());
+    private static final Object X_ERROR_LOCK = new Object();
+    private static final AtomicBoolean X_ERROR_FLAG = new AtomicBoolean(false);
+    private static final long MAX_FRAME_BYTES = 256L * 1024L * 1024L;
     private static final int Z_PIXMAP = 2;
     private static final int IPC_PRIVATE = 0;
     private static final int IPC_CREAT = 01000;
@@ -56,6 +64,9 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
     private @Nullable MethodHandle closeDisplay;
     private @Nullable MethodHandle shmdt;
     private @Nullable MethodHandle shmctl;
+    private @Nullable MethodHandle setErrorHandler;
+    private @Nullable MethodHandle syncHandle;
+    private @Nullable MemorySegment errorHandlerStub;
 
     /** Creates an XShm frame source with {@link RobotFrameSource} fallback. */
     public XShmNativeFrameSource() {
@@ -102,47 +113,99 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
         return img;
     }
 
+    // Bound via MethodHandles.lookup().findStatic for XSetErrorHandler(Display*, XErrorEvent*) FFM upcall.
+    @SuppressWarnings({"UnusedMethod", "UnusedVariable"})
+    private static int onXError(MemorySegment dpy, MemorySegment errEvent) {
+        X_ERROR_FLAG.set(true);
+        return 0;
+    }
+
     private @Nullable BufferedImage captureXShmIfReady() {
         if (!nativeReady || closed || shmGetImage == null || display == null || xImage == null || shmAddr == null) {
             return null;
         }
         try {
-            int ok = (int) shmGetImage.invokeExact(display, rootWindow, xImage, 0, 0, -1L);
-            if (ok == 0) {
+            int ok;
+            boolean xFailed;
+            synchronized (X_ERROR_LOCK) {
+                MemorySegment prev = installErrorHandler();
+                try {
+                    X_ERROR_FLAG.set(false);
+                    ok = (int) shmGetImage.invokeExact(display, rootWindow, xImage, 0, 0, -1L);
+                    if (syncHandle != null) {
+                        discardStatus((int) syncHandle.invokeExact(display, 0));
+                    }
+                    xFailed = X_ERROR_FLAG.get();
+                } finally {
+                    restoreErrorHandler(prev);
+                }
+            }
+            if (ok == 0 || xFailed) {
+                LOG.fine("XShmGetImage returned error; falling back to RobotFrameSource");
                 return null;
             }
             return readShmFrame(xImage, shmAddr);
         } catch (Throwable ex) {
+            LOG.fine("XShm capture failed; disabling native backend: " + ex.getMessage());
             nativeReady = false;
             return null;
         }
     }
 
-    private BufferedImage readShmFrame(MemorySegment imgSeg, MemorySegment shmSeg) {
+    private @Nullable MemorySegment installErrorHandler() throws Throwable {
+        if (setErrorHandler == null || errorHandlerStub == null) {
+            return null;
+        }
+        return (MemorySegment) setErrorHandler.invokeExact(errorHandlerStub);
+    }
+
+    private void restoreErrorHandler(@Nullable MemorySegment prev) throws Throwable {
+        if (setErrorHandler != null && prev != null) {
+            MemorySegment ignored = (MemorySegment) setErrorHandler.invokeExact(prev);
+            discardStatus(ignored.equals(MemorySegment.NULL) ? 0 : 1);
+        }
+    }
+
+    private @Nullable BufferedImage readShmFrame(MemorySegment imgSeg, MemorySegment shmSeg) {
         int bytesPerLine = imgSeg.get(ValueLayout.JAVA_INT_UNALIGNED, XIMAGE_BYTES_PER_LINE_OFFSET);
         int bpp = imgSeg.get(ValueLayout.JAVA_INT_UNALIGNED, XIMAGE_BPP_OFFSET);
-        long pixelCount = (long) width * height;
-        if (bytesPerLine <= 0 || width <= 0 || height <= 0
-                || (long) bytesPerLine > Long.MAX_VALUE / height || pixelCount > Integer.MAX_VALUE) {
-            throw new IllegalStateException("Invalid XShm image stride/dimensions");
+        if (!isSupportedFrameLayout(width, height, bpp, bytesPerLine)) {
+            LOG.fine("Unsupported XShm frame layout bpp=" + bpp + " stride=" + bytesPerLine);
+            return null;
         }
-        MemorySegment view = shmSeg.reinterpret((long) bytesPerLine * height);
+        long byteCount = (long) bytesPerLine * height;
+        MemorySegment view = shmSeg.reinterpret(byteCount);
         BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         int[] dest = ((DataBufferInt) img.getRaster().getDataBuffer()).getData();
         copyPixels(view, dest, width, height, bpp, bytesPerLine);
         return img;
     }
 
+    static boolean isSupportedFrameLayout(int width, int height, int bpp, int bytesPerLine) {
+        if (bpp != 32 || width <= 0 || height <= 0 || bytesPerLine <= 0 || (bytesPerLine % 4) != 0) {
+            return false;
+        }
+        long minRowBytes = (long) width * 4L;
+        if (bytesPerLine < minRowBytes) {
+            return false;
+        }
+        return (long) bytesPerLine <= MAX_FRAME_BYTES / height && (long) width * height <= Integer.MAX_VALUE;
+    }
+
     static void copyPixels(MemorySegment view, int[] dest, int width, int height, int bpp, int bytesPerLine) {
-        if (bpp == 32 && bytesPerLine == width * 4) {
+        if (!isSupportedFrameLayout(width, height, bpp, bytesPerLine)) {
+            throw new IllegalArgumentException("Unsupported XShm frame layout: bpp=" + bpp + " stride=" + bytesPerLine);
+        }
+        long rowBytes = (long) width * 4L;
+        if (bytesPerLine == rowBytes) {
             view.asByteBuffer().order(ByteOrder.nativeOrder()).asIntBuffer().get(dest);
             return;
         }
-        int stridePx = Math.max(1, bytesPerLine / 4);
+        int stridePx = bytesPerLine / 4;
         for (int y = 0; y < height; y++) {
             long rowOffset = (long) y * stridePx * 4L;
             for (int x = 0; x < width; x++) {
-                dest[y * width + x] = view.get(ValueLayout.JAVA_INT_UNALIGNED, rowOffset + x * 4L);
+                dest[y * width + x] = view.get(ValueLayout.JAVA_INT_UNALIGNED, rowOffset + (long) x * 4L);
             }
         }
     }
@@ -196,7 +259,7 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
         }
     }
 
-    private InitHandles resolveHandles(Arena shared) {
+    private InitHandles resolveHandles(Arena shared) throws NoSuchMethodException, IllegalAccessException {
         Linker linker = Linker.nativeLinker();
         SymbolLookup x11 = SymbolLookup.libraryLookup("libX11.so.6", shared);
         SymbolLookup xext = SymbolLookup.libraryLookup("libXext.so.6", shared);
@@ -213,6 +276,15 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
         shmdt = downcall(linker, libc, "shmdt", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
         shmctl = downcall(linker, libc, "shmctl", FunctionDescriptor.of(ValueLayout.JAVA_INT,
                 ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+        setErrorHandler = downcall(linker, x11, "XSetErrorHandler",
+                FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+        MethodHandle sync = downcall(linker, x11, "XSync",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+        syncHandle = sync;
+        MethodHandle errCb = MethodHandles.lookup().findStatic(XShmNativeFrameSource.class, "onXError",
+                MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class));
+        errorHandlerStub = linker.upcallStub(errCb,
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS), shared);
         return new InitHandles(
                 downcall(linker, x11, "XOpenDisplay", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
                 downcall(linker, x11, "XDefaultScreen", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)),
@@ -226,7 +298,7 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
                         ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
                         ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)),
                 downcall(linker, xext, "XShmAttach", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
-                downcall(linker, x11, "XSync", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT)),
+                sync,
                 downcall(linker, libc, "shmget", FunctionDescriptor.of(ValueLayout.JAVA_INT,
                         ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT)),
                 downcall(linker, libc, "shmat", FunctionDescriptor.of(ValueLayout.ADDRESS,
@@ -279,7 +351,8 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
         }
         MemorySegment imgView = created.reinterpret(64L);
         int bytesPerLine = imgView.get(ValueLayout.JAVA_INT_UNALIGNED, XIMAGE_BYTES_PER_LINE_OFFSET);
-        return (bytesPerLine <= 0 || (long) bytesPerLine > Long.MAX_VALUE / height) ? null : imgView;
+        int bpp = imgView.get(ValueLayout.JAVA_INT_UNALIGNED, XIMAGE_BPP_OFFSET);
+        return isSupportedFrameLayout(width, height, bpp, bytesPerLine) ? imgView : null;
     }
 
     private boolean mapShmBuffer(InitHandles h, MemorySegment imgView) throws Throwable {
@@ -305,10 +378,24 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
         info.set(ValueLayout.JAVA_INT, XSHM_READ_ONLY_OFFSET, 0);
         imgView.set(ValueLayout.ADDRESS, XIMAGE_DATA_OFFSET, addr);
         xImage = imgView;
-        shmAttached = ((int) h.shmAttach().invokeExact(dpy, info)) != 0;
-        int synced = (int) h.sync().invokeExact(dpy, 0);
+        int synced;
+        boolean attachFailed;
+        synchronized (X_ERROR_LOCK) {
+            MemorySegment prev = installErrorHandler();
+            try {
+                X_ERROR_FLAG.set(false);
+                shmAttached = ((int) h.shmAttach().invokeExact(dpy, info)) != 0;
+                synced = (int) h.sync().invokeExact(dpy, 0);
+                attachFailed = X_ERROR_FLAG.get();
+            } finally {
+                restoreErrorHandler(prev);
+            }
+        }
         int rm = shmctl == null ? -1 : (int) shmctl.invokeExact(shmId, IPC_RMID, MemorySegment.NULL);
-        if (!shmAttached || rm < 0 || synced < 0) {
+        if (rm == 0) {
+            shmId = -1;
+        }
+        if (!shmAttached || attachFailed || rm < 0 || synced < 0) {
             closeQuietly();
             return false;
         }
@@ -334,7 +421,9 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
         shmAttached = false;
         display = null;
         xImage = null;
+        shmInfo = null;
         shmAddr = null;
+        errorHandlerStub = null;
     }
 
     @FunctionalInterface

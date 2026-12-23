@@ -18,11 +18,15 @@ public final class RecorderMaskingPolicy {
             "password", "passwd", "passphrase", "pwd", "otp", "totp", "pin", "cvv", "cvc",
             "token", "secret", "credential", "private_key", "client_secret", "apikey", "api_key",
             "authorization", "cookie", "set-cookie", "bearer", "session", "jwt", "credit_card", "card", "ssn");
+    private static final Pattern SENSITIVE_FIELD_PATTERN = Pattern.compile(
+            "(?i)(?:password|passwd|passphrase|private_key|client_secret|api_?key|authorization|set-cookie|cookie|bearer|session|secret|token|credential|credit_card|\\b(?:pwd|otp|totp|pin|cvv|cvc|jwt|card|ssn)\\b)");
     private static final Pattern AUTH_SCHEME = Pattern.compile(
             "(?i)(authorization\\s*[\"']?\\s*[:=]\\s*[\"']?)(?:bearer|basic|digest|token|apikey|aws4-hmac-sha256)\\s+[^\"'\\r\\n,;]+");
     private static final Pattern BEARER_STANDALONE = Pattern.compile("(?i)\\bbearer\\s+[A-Za-z0-9._~+/=-]+");
+    private static final Pattern KV_SECRET_QUOTED = Pattern.compile(
+            "(?i)(?<!VAULT_)([\"']?)(password|passwd|passphrase|otp|totp|pin|cvv|cvc|token|secret|credential|private_key|client_secret|api[-_]?key|authorization|set-cookie|cookie|jwt|ssn)\\1\\s*([=:])\\s*([\"'])([^\"']+)\\4");
     private static final Pattern KV_SECRET = Pattern.compile(
-            "(?i)(?<!VAULT_)(?:\"|')?(password|passwd|passphrase|otp|totp|pin|cvv|cvc|token|secret|credential|private_key|client_secret|api[-_]?key|authorization|set-cookie|cookie|jwt|ssn)(?:\"|')?\\s*([=:])\\s*(?:\"|')?([^\\s,\"';}]+)");
+            "(?i)(?<!VAULT_)(?:^|(?<=[\\s&,;{]))(password|passwd|passphrase|otp|totp|pin|cvv|cvc|token|secret|credential|private_key|client_secret|api[-_]?key|authorization|set-cookie|cookie|jwt|ssn)\\s*([=:])\\s*([^\\r\\n,;&}]+)");
 
     private RecorderMaskingPolicy() {
         throw new IllegalStateException("Utility class");
@@ -33,13 +37,9 @@ public final class RecorderMaskingPolicy {
         if (fieldOrLocator == null || fieldOrLocator.isBlank()) {
             return false;
         }
-        String lower = fieldOrLocator.toLowerCase(Locale.ROOT);
-        for (String key : SENSITIVE_KEYS) {
-            if (lower.contains(key)) {
-                return true;
-            }
-        }
-        return false;
+        String normalized = fieldOrLocator.replace('_', ' ').replace('-', ' ');
+        return SENSITIVE_FIELD_PATTERN.matcher(normalized).find()
+                || SENSITIVE_FIELD_PATTERN.matcher(fieldOrLocator).find();
     }
 
     /** Masks a recorded action value before persistence when the field is sensitive or contains secrets. */
@@ -52,6 +52,7 @@ public final class RecorderMaskingPolicy {
         }
         String masked = AUTH_SCHEME.matcher(rawValue).replaceAll("$1{{VAULT_SECRET:AUTH}}");
         masked = BEARER_STANDALONE.matcher(masked).replaceAll("Bearer {{VAULT_SECRET:BEARER}}");
+        masked = KV_SECRET_QUOTED.matcher(masked).replaceAll("$1$2$1$3$4{{VAULT_SECRET:$2}}$4");
         return KV_SECRET.matcher(masked).replaceAll("$1$2{{VAULT_SECRET:$1}}");
     }
 

@@ -22,16 +22,19 @@ public final class LocalVaultTotpGenerator {
 
     /** Generates a zero-padded RFC 6238 TOTP code for {@code epochSeconds}. */
     public static String generate(byte[] secret, long epochSeconds, long stepSeconds, int digits, @Nullable String algorithm) {
-        validateInputs(secret, stepSeconds, digits);
+        validateInputs(secret, epochSeconds, stepSeconds, digits);
         String macAlgo = resolveAlgorithm(algorithm);
         long counter = Math.floorDiv(epochSeconds, stepSeconds);
         int otp = computeHotp(secret, counter, digits, macAlgo);
         return String.format(Locale.ROOT, "%0" + digits + "d", otp);
     }
 
-    private static void validateInputs(byte[] secret, long stepSeconds, int digits) {
-        if (secret == null || secret.length == 0) {
-            throw new IllegalArgumentException("TOTP secret must not be empty.");
+    private static void validateInputs(byte[] secret, long epochSeconds, long stepSeconds, int digits) {
+        if (secret == null || secret.length < 10) {
+            throw new IllegalArgumentException("TOTP secret must be at least 10 bytes (80 bits).");
+        }
+        if (epochSeconds < 0L) {
+            throw new IllegalArgumentException("TOTP epochSeconds must be >= 0.");
         }
         if (digits != 6 && digits != 8) {
             throw new IllegalArgumentException("TOTP digits must be 6 or 8.");

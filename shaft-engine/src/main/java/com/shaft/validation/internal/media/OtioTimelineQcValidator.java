@@ -23,6 +23,8 @@ import java.util.Set;
  */
 public final class OtioTimelineQcValidator {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
+    private static final int MAX_DECIMAL_SCALE = 1_000;
+    private static final int MAX_SCAN_DEPTH = 64;
     private static final Set<String> ALLOWED_LICENSES = Set.of(
             "APACHE-2.0", "MIT", "BSD-2-CLAUSE", "BSD-3-CLAUSE");
     private static final List<String> BANNED_PROVENANCE_TOKENS = List.of(
@@ -91,6 +93,9 @@ public final class OtioTimelineQcValidator {
          */
         public static ExactRational fromDecimal(BigDecimal value) {
             int scale = value.scale();
+            if (Math.abs((long) scale) > MAX_DECIMAL_SCALE) {
+                throw new IllegalArgumentException("Rational decimal scale exceeds bound: " + scale);
+            }
             if (scale <= 0) {
                 return new ExactRational(value.toBigIntegerExact(), BigInteger.ONE);
             }
@@ -190,7 +195,7 @@ public final class OtioTimelineQcValidator {
             violations.add("expected OTIO_SCHEMA Timeline.1, got: " + root.path("OTIO_SCHEMA").asText());
         }
         int[] missingRefs = new int[] {0};
-        scanMissingReferences(root, missingRefs, violations);
+        scanMissingReferences(root, missingRefs, violations, 0);
 
         ExactRational videoTotal = sumTrackKindSeconds(root.path("tracks").path("children"), "Video", violations);
         ExactRational audioTotal = sumTrackKindSeconds(root.path("tracks").path("children"), "Audio", violations);
@@ -207,8 +212,12 @@ public final class OtioTimelineQcValidator {
                 videoTotal, audioTotal, missingRefs[0]);
     }
 
-    private static void scanMissingReferences(JsonNode node, int[] missingRefs, List<String> violations) {
+    private static void scanMissingReferences(JsonNode node, int[] missingRefs, List<String> violations, int depth) {
         if (node == null || node.isNull()) {
+            return;
+        }
+        if (depth > MAX_SCAN_DEPTH) {
+            violations.add("OTIO nesting depth exceeds limit (" + MAX_SCAN_DEPTH + ")");
             return;
         }
         if (node.isObject()) {
@@ -219,11 +228,11 @@ public final class OtioTimelineQcValidator {
             }
             Iterator<Map.Entry<String, JsonNode>> fields = node.properties().iterator();
             while (fields.hasNext()) {
-                scanMissingReferences(fields.next().getValue(), missingRefs, violations);
+                scanMissingReferences(fields.next().getValue(), missingRefs, violations, depth + 1);
             }
         } else if (node.isArray()) {
             for (JsonNode child : node) {
-                scanMissingReferences(child, missingRefs, violations);
+                scanMissingReferences(child, missingRefs, violations, depth + 1);
             }
         }
     }
@@ -285,7 +294,7 @@ public final class OtioTimelineQcValidator {
                 return ExactRational.ZERO;
             }
             return value.divide(rate);
-        } catch (NumberFormatException | ArithmeticException ex) {
+        } catch (IllegalArgumentException | ArithmeticException ex) {
             violations.add("invalid RationalTime value in " + kind + " item: " + name);
             return ExactRational.ZERO;
         }
@@ -337,21 +346,25 @@ public final class OtioTimelineQcValidator {
         try {
             start = ExactRational.fromJson(entry.path("start"));
             end = ExactRational.fromJson(entry.path("end"));
-        } catch (NumberFormatException | ArithmeticException ex) {
+        } catch (IllegalArgumentException | ArithmeticException ex) {
             violations.add("invalid word timestamp at index " + idx);
             return prevEnd;
         }
         String word = entry.path("word").asText("");
+        boolean valid = true;
         if (start.numerator().signum() < 0) {
             violations.add("negative word start at index " + idx);
+            valid = false;
         }
         if (compareRationals(end, start) <= 0) {
             violations.add("non-positive word span at index " + idx + ": " + word);
+            valid = false;
         }
         if (prevEnd != null && compareRationals(start, prevEnd) < 0) {
             violations.add("overlapping or non-monotonic word span at index " + idx + ": " + word);
+            valid = false;
         }
-        return end;
+        return valid && (prevEnd == null || compareRationals(end, prevEnd) >= 0) ? end : prevEnd;
     }
 
     private static int compareRationals(ExactRational a, ExactRational b) {

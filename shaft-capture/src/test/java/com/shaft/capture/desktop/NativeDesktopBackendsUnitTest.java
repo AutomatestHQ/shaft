@@ -172,7 +172,7 @@ class NativeDesktopBackendsUnitTest {
             assertEquals(0x00112233, tight[0]);
             assertEquals(0x00445566, tight[1]);
             int[] padded = new int[2];
-            XShmNativeFrameSource.copyPixels(shm, padded, 1, 2, 24, 12);
+            XShmNativeFrameSource.copyPixels(shm, padded, 1, 2, 32, 12);
             assertEquals(0x00112233, padded[0]);
             assertEquals(0x00778899, padded[1]);
         }
@@ -253,5 +253,59 @@ class NativeDesktopBackendsUnitTest {
             assertEquals(0x00AABBCC, out[0]);
             assertEquals(0x00112233, out[1]);
         }
+
+        // Additional pure-Java boundary branches (zero native mock theater).
+        assertNull(MacOsWindowBoundsLookup.parseBounds(""));
+        assertNull(MacOsWindowBoundsLookup.parseBounds("1,2,1,0"));
+        assertNull(WaylandWindowBoundsLookup.parseRectCsv("1,2,1,0"));
+        assertNull(WaylandWindowBoundsLookup.parseSwayTree(null, 1L));
+        assertNull(WaylandWindowBoundsLookup.parseSwayTree("123", 1L));
+        new WaylandPipeWireFrameSource(null, null, fallback).persistRestoreToken(null);
+        assertEquals(MacOsNativeFrameSource.class, NativeDesktopFrameSourceFactory.selectFrameSource("darwin", false).getClass());
+        assertEquals(MacOsWindowBoundsLookup.class, NativeDesktopFrameSourceFactory.selectBoundsLookup("mac os x", false).getClass());
+        assertEquals(false, XShmNativeFrameSource.isEligibleX11Session("linux", null, null));
+        assertEquals(true, XShmNativeFrameSource.isEligibleX11Session("linux", ":0", " "));
+        try (java.lang.foreign.Arena a4 = java.lang.foreign.Arena.ofConfined()) {
+            java.lang.foreign.MemorySegment r = a4.allocate(16L, 4L);
+            r.set(java.lang.foreign.ValueLayout.JAVA_INT, 0L, 10);
+            r.set(java.lang.foreign.ValueLayout.JAVA_INT, 4L, 20);
+            r.set(java.lang.foreign.ValueLayout.JAVA_INT, 8L, 30);
+            r.set(java.lang.foreign.ValueLayout.JAVA_INT, 12L, 20);
+            assertNull(WindowsWindowBoundsLookup.rectFromSegment(r));
+            // Overflowing signed int span rejected via long math.
+            r.set(java.lang.foreign.ValueLayout.JAVA_INT, 0L, Integer.MIN_VALUE);
+            r.set(java.lang.foreign.ValueLayout.JAVA_INT, 8L, 10);
+            r.set(java.lang.foreign.ValueLayout.JAVA_INT, 12L, 50);
+            assertNull(WindowsWindowBoundsLookup.rectFromSegment(r));
+        }
+
+        // Security review regressions: XShm/Win/Mac bounds & bpp caps, token charset, Sway depth cap.
+        assertEquals(true, XShmNativeFrameSource.isSupportedFrameLayout(1280, 720, 32, 5120));
+        assertEquals(false, XShmNativeFrameSource.isSupportedFrameLayout(1280, 720, 24, 3840));
+        assertEquals(false, XShmNativeFrameSource.isSupportedFrameLayout(1280, 720, 32, 5121));
+        assertEquals(false, XShmNativeFrameSource.isSupportedFrameLayout(1280, 720, 32, 100));
+        assertEquals(false, XShmNativeFrameSource.isSupportedFrameLayout(20_000, 20_000, 32, 80_000));
+        try (java.lang.foreign.Arena a5 = java.lang.foreign.Arena.ofConfined()) {
+            java.lang.foreign.MemorySegment seg = a5.allocate(16L, 4L);
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> XShmNativeFrameSource.copyPixels(seg, new int[2], 1, 2, 24, 8));
+        }
+        assertEquals(true, WindowsNativeFrameSource.isAllowedFrameSize(1920, 1080));
+        assertEquals(false, WindowsNativeFrameSource.isAllowedFrameSize(0, 1080));
+        assertEquals(false, WindowsNativeFrameSource.isAllowedFrameSize(20_000, 20_000));
+        assertEquals(true, MacOsNativeFrameSource.hasSufficientBytes(24L, 2, 2, 12));
+        assertEquals(false, MacOsNativeFrameSource.hasSufficientBytes(16L, 2, 2, 12));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> MacOsNativeFrameSource.requireValidGeometry(4, 2, 8));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> MacOsNativeFrameSource.requireValidGeometry(20_000, 20_000, 80_000));
+        Path badTokFile = dir.resolve("bad-charset-tok");
+        org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                () -> new WaylandPipeWireFrameSource(null, badTokFile, fallback).persistRestoreToken("bad\ntoken"));
+        Path overTok = dir.resolve("over-tok");
+        Files.writeString(overTok, "a".repeat(5_000));
+        assertNull(new WaylandPipeWireFrameSource(null, overTok, fallback).loadRestoreToken());
+        String deepSway = "{\"nodes\":[".repeat(70) + "{\"id\":1,\"rect\":{\"x\":0,\"y\":0,\"width\":10,\"height\":10}}" + "]}".repeat(70);
+        assertNull(WaylandWindowBoundsLookup.parseSwayTree(deepSway, 1L));
     }
 }

@@ -24,5 +24,6 @@ public class TiledScreenshotFallbackTest {
         Assert.assertEquals(TiledScreenshotFallback.planTiles(800, 600).size(), 1);
         Assert.assertEquals(TiledScreenshotFallback.formatExceptionDetails("Uncaught", " "), "Uncaught");
         Assert.assertEquals(TiledScreenshotFallback.formatExceptionDetails(null, null), "Unknown JavaScript runtime exception");
+        Assert.assertEquals(TiledScreenshotFallback.formatExceptionDetails(" ", null), "Unknown JavaScript runtime exception");
     }
 }

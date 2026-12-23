@@ -14,6 +14,7 @@ import java.lang.invoke.MethodHandle;
 import java.nio.ByteOrder;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Logger;
 
 /**
  * Native Windows Win32/GDI+WDA frame source using JDK 25 FFM ({@code user32.dll}/{@code gdi32.dll})
@@ -22,6 +23,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class WindowsNativeFrameSource implements DesktopFrameCapturer.FrameSource {
     /** Win32 flag excluding a window from desktop capture (Windows 10 2004+). */
     public static final int WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+    private static final Logger LOG = Logger.getLogger(WindowsNativeFrameSource.class.getName());
+    private static final long MAX_FRAME_BYTES = 256L * 1024L * 1024L;
     private static final int SM_XVIRTUALSCREEN = 76;
     private static final int SM_YVIRTUALSCREEN = 77;
     private static final int SM_CXVIRTUALSCREEN = 78;
@@ -120,13 +123,23 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
             int vy = (int) h.getSystemMetrics().invokeExact(SM_YVIRTUALSCREEN);
             int width = (int) h.getSystemMetrics().invokeExact(SM_CXVIRTUALSCREEN);
             int height = (int) h.getSystemMetrics().invokeExact(SM_CYVIRTUALSCREEN);
-            if (width <= 0 || height <= 0 || (long) width * height > Integer.MAX_VALUE) {
+            if (!isAllowedFrameSize(width, height)) {
+                LOG.fine("Win32 capture rejected screen dimensions " + width + "x" + height);
                 return null;
             }
             return captureGdiRegion(arena, h, vx, vy, width, height);
         } catch (Throwable ex) {
+            LOG.fine("Win32 GDI capture failed; falling back to RobotFrameSource: " + ex.getMessage());
             return null;
         }
+    }
+
+    static boolean isAllowedFrameSize(int width, int height) {
+        if (width <= 0 || height <= 0) {
+            return false;
+        }
+        long pixels = (long) width * height;
+        return pixels <= Integer.MAX_VALUE && pixels <= MAX_FRAME_BYTES / 4L;
     }
 
     private static WinHandles resolveWinHandles(Arena arena) {
@@ -240,8 +253,9 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
             int vy = (int) gsm.invokeExact(SM_YVIRTUALSCREEN);
             int w = (int) gsm.invokeExact(SM_CXVIRTUALSCREEN);
             int h = (int) gsm.invokeExact(SM_CYVIRTUALSCREEN);
-            return (w > 0 && h > 0) ? new Rectangle(vx, vy, w, h) : new Rectangle();
+            return (w > 0 && h > 0) ? new Rectangle(vx, vy, w, h) : fallback.captureBounds();
         } catch (Throwable ex) {
+            LOG.fine("Win32 bounds lookup failed; using fallback: " + ex.getMessage());
             return fallback.captureBounds();
         }
     }

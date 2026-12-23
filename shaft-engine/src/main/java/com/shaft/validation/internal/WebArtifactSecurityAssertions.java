@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  */
 public final class WebArtifactSecurityAssertions {
     private static final Pattern WILDCARD_POST_MESSAGE =
-            Pattern.compile("postMessage\\s*\\(.*?,\\s*['\"]\\*['\"]\\s*\\)", Pattern.DOTALL);
+            Pattern.compile("postMessage\\s*\\([^)]*,\\s*['\"`]\\*['\"`]\\s*\\)");
 
     private WebArtifactSecurityAssertions() {
         throw new IllegalStateException("Utility class");

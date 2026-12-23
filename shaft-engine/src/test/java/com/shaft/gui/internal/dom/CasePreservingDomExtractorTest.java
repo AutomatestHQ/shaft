@@ -29,5 +29,8 @@ public class CasePreservingDomExtractorTest {
         Assert.assertFalse(CasePreservingDomExtractor.searchCasePreserving(nodes, "savechanges", 5).hasMore());
         Assert.assertEquals(CasePreservingDomExtractor.searchCasePreserving(nodes, "ApiKey", 5).matchCount(), 1);
         Assert.assertEquals(CasePreservingDomExtractor.searchCasePreserving(Arrays.asList(null, nodes.getFirst()), "SubmitBtn", 5).matchCount(), 1);
+        Assert.assertTrue(new CasePreservingDomExtractor.SearchResponse(200, "", 0, false, null).matches().isEmpty());
+        Assert.assertEquals(CasePreservingDomExtractor.searchCasePreserving(
+                List.of(new CasePreservingDomExtractor.InteractiveNode("BUTTON", null, null, "button")), null, 1).matchCount(), 1);
     }
 }

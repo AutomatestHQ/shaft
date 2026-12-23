@@ -42,8 +42,10 @@ public final class WindowsWindowBoundsLookup implements WindowBoundsLookup {
         int top = rect.get(ValueLayout.JAVA_INT, 4L);
         int right = rect.get(ValueLayout.JAVA_INT, 8L);
         int bottom = rect.get(ValueLayout.JAVA_INT, 12L);
-        return (right > left && bottom > top)
-                ? new Rectangle(left, top, right - left, bottom - top)
+        long w = (long) right - left;
+        long h = (long) bottom - top;
+        return (w > 0L && h > 0L && w <= Integer.MAX_VALUE && h <= Integer.MAX_VALUE)
+                ? new Rectangle(left, top, (int) w, (int) h)
                 : null;
     }
 }

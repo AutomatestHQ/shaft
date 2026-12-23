@@ -15,10 +15,13 @@ import java.util.Set;
  */
 public final class McpBrowserUrlPolicy {
     private static final int MAX_NESTED_DEPTH = 4;
-    private static final Set<String> BROAD_WILDCARDS = Set.of(
-            "*.google.com", "*.googleapis.com", "*.microsoft.com", "*.amazonaws.com", "*.cloudflare.com");
+    private static final int MAX_DECODE_PASSES = 4;
+    private static final Set<String> BROAD_WILDCARD_SUFFIXES = Set.of(
+            "google.com", "googleapis.com", "microsoft.com", "amazonaws.com", "cloudflare.com",
+            "github.io", "s3.amazonaws.com", "appspot.com", "azurewebsites.net", "cloudfront.net");
     private static final List<String> BOUNCE_HOST_MARKERS = List.of(
-            "translate.google.", "webcache.googleusercontent.com", "ampproject.org", "web.archive.org");
+            "translate.google.", "translate.goog", "webcache.googleusercontent.com",
+            "ampproject.org", "web.archive.org");
     private static final Set<String> REDIRECT_KEYS = Set.of(
             "u", "url", "redirect", "redirect_uri", "next", "return", "return_to", "dest", "target");
 
@@ -32,11 +35,20 @@ public final class McpBrowserUrlPolicy {
             return;
         }
         for (String pattern : patterns) {
-            String p = pattern == null ? "" : pattern.trim().toLowerCase(Locale.ROOT);
-            if (BROAD_WILDCARDS.contains(p)) {
+            String normalized = stripTrailingDots(pattern == null ? "" : pattern.trim().toLowerCase(Locale.ROOT));
+            if (isBroadWildcard(normalized)) {
                 throw new IllegalArgumentException("Broad multi-tenant wildcard rejected in allowlist: " + pattern);
             }
         }
+    }
+
+    private static boolean isBroadWildcard(String p) {
+        if ("*".equals(p) || !p.startsWith("*.")) {
+            return "*".equals(p);
+        }
+        String suffix = p.substring(2);
+        return BROAD_WILDCARD_SUFFIXES.stream()
+                .anyMatch(broad -> suffix.equals(broad) || suffix.endsWith("." + broad));
     }
 
     /** Returns {@code true} when {@code rawUrl} targets an allowed origin with no bounce-proxy bypass. */
@@ -46,10 +58,10 @@ public final class McpBrowserUrlPolicy {
 
     private static boolean isAllowed(@Nullable String rawUrl, @Nullable Set<String> exactAllowedHosts, int depth) {
         URI uri = parseHttpUri(rawUrl, exactAllowedHosts, depth);
-        if (uri == null || exactAllowedHosts == null) {
+        if (uri == null || exactAllowedHosts == null || uri.getRawUserInfo() != null) {
             return false;
         }
-        String host = lowerOrEmpty(uri.getHost());
+        String host = stripTrailingDots(lowerOrEmpty(uri.getHost()));
         if (host.isEmpty() || isBounceHost(host)) {
             return false;
         }
@@ -75,8 +87,16 @@ public final class McpBrowserUrlPolicy {
     private static boolean matchesExactHost(String host, Set<String> exactAllowedHosts) {
         return exactAllowedHosts.stream()
                 .filter(h -> h != null && !h.isBlank())
-                .map(h -> h.trim().toLowerCase(Locale.ROOT))
+                .map(h -> stripTrailingDots(h.trim().toLowerCase(Locale.ROOT)))
                 .anyMatch(host::equals);
+    }
+
+    private static String stripTrailingDots(String value) {
+        int end = value.length();
+        while (end > 0 && value.charAt(end - 1) == '.') {
+            end--;
+        }
+        return end == value.length() ? value : value.substring(0, end);
     }
 
     private static String lowerOrEmpty(@Nullable String value) {
@@ -109,7 +129,11 @@ public final class McpBrowserUrlPolicy {
         if (eq <= 0) {
             return false;
         }
-        String key = pair.substring(0, eq).toLowerCase(Locale.ROOT);
+        String rawKey = decodeBounded(pair.substring(0, eq));
+        if (rawKey == null) {
+            return true;
+        }
+        String key = rawKey.trim().toLowerCase(Locale.ROOT);
         if (!REDIRECT_KEYS.contains(key)) {
             return false;
         }
@@ -117,28 +141,47 @@ public final class McpBrowserUrlPolicy {
         if (decoded == null) {
             return true;
         }
+        return isUnsafeRedirectTarget(decoded, allowedHosts, depth);
+    }
+
+    private static boolean isUnsafeRedirectTarget(String decoded, Set<String> allowedHosts, int depth) {
         String candidate = normalizeRedirectCandidate(decoded);
         String lower = candidate.toLowerCase(Locale.ROOT);
-        boolean isHttp = lower.startsWith("http://") || lower.startsWith("https://");
-        return isHttp && !isAllowed(candidate, allowedHosts, depth + 1);
+        int schemeSep = lower.indexOf(':');
+        if (schemeSep > 0 && isSchemePrefix(lower.substring(0, schemeSep))) {
+            boolean isHttp = lower.startsWith("http://") || lower.startsWith("https://");
+            return !isHttp || !isAllowed(candidate, allowedHosts, depth + 1);
+        }
+        return false;
+    }
+
+    private static boolean isSchemePrefix(String candidate) {
+        for (int i = 0; i < candidate.length(); i++) {
+            char c = candidate.charAt(i);
+            boolean ok = Character.isLetterOrDigit(c) || c == '+' || c == '-' || c == '.';
+            if (!ok) {
+                return false;
+            }
+        }
+        return !candidate.isEmpty() && Character.isLetter(candidate.charAt(0));
     }
 
     private static String normalizeRedirectCandidate(String decoded) {
-        String candidate = decoded.trim();
+        String candidate = decoded.trim().replace('\\', '/');
         return candidate.startsWith("//") ? "https:" + candidate : candidate;
     }
 
     private static @Nullable String decodeBounded(String raw) {
         String current = raw;
         try {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < MAX_DECODE_PASSES; i++) {
                 String next = URLDecoder.decode(current, StandardCharsets.UTF_8);
                 if (next.equals(current)) {
                     return next;
                 }
                 current = next;
             }
-            return current;
+            return null;
         } catch (IllegalArgumentException ex) {
             return null;
         }

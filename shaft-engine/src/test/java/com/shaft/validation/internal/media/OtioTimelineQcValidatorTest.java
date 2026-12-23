@@ -195,5 +195,36 @@ public class OtioTimelineQcValidatorTest {
                 OtioTimelineQcValidator.ExactRational.ZERO,
                 new OtioTimelineQcValidator.ExactRational(BigInteger.ONE, BigInteger.ONE));
         Assert.assertEquals(ws.word(), "hi");
+        Assert.expectThrows(NumberFormatException.class,
+                () -> OtioTimelineQcValidator.ExactRational.fromJson(
+                        tools.jackson.databind.json.JsonMapper.builder().build().readTree("\"/5\"")));
+        Assert.expectThrows(NumberFormatException.class,
+                () -> OtioTimelineQcValidator.ExactRational.fromJson(
+                        tools.jackson.databind.json.JsonMapper.builder().build().readTree("\"5/\"")));
+        Assert.assertTrue(OtioTimelineQcValidator.validate(
+                "{\"OTIO_SCHEMA\":\"Timeline.1\",\"tracks\":{\"children\":[null,"
+                        + "{\"kind\":\"Video\",\"children\":[{\"source_range\":{\"duration\":{\"value\":3,\"rate\":1}}}]},"
+                        + "{\"kind\":\"Video\",\"children\":[{\"source_range\":{\"duration\":{\"value\":1,\"rate\":1}}}]}"
+                        + "]}}",
+                "   ").passed());
+        Assert.assertEquals(new OtioTimelineQcValidator.ExactRational(BigInteger.ZERO, BigInteger.ONE),
+                OtioTimelineQcValidator.ExactRational.ZERO);
+
+        // Security review regressions: bounded scale, zero denominator, depth limit, monotonic prevEnd.
+        Assert.assertFalse(OtioTimelineQcValidator.validate(
+                "{\"OTIO_SCHEMA\":\"Timeline.1\",\"tracks\":{\"children\":[{\"kind\":\"Video\",\"children\":["
+                        + "{\"source_range\":{\"duration\":{\"value\":\"1e5000\",\"rate\":1}}},"
+                        + "{\"source_range\":{\"duration\":{\"value\":\"1/0\",\"rate\":1}}}"
+                        + "]}]}}",
+                null).passed());
+        String deep = "{\"OTIO_SCHEMA\":\"Timeline.1\",\"extra\":" + "{\"n\":".repeat(70) + "{}" + "}".repeat(70) + "}";
+        Assert.assertFalse(OtioTimelineQcValidator.validate(deep, null).passed());
+        var monotonic = OtioTimelineQcValidator.validate(
+                "{\"OTIO_SCHEMA\":\"Timeline.1\",\"tracks\":{\"children\":[]}}",
+                "{\"license\":\"MIT\",\"words\":["
+                        + "{\"word\":\"a\",\"start\":\"0\",\"end\":\"5\"},"
+                        + "{\"word\":\"b\",\"start\":\"1\",\"end\":\"2\"},"
+                        + "{\"word\":\"c\",\"start\":\"3\",\"end\":\"4\"}]}");
+        Assert.assertTrue(monotonic.violations().stream().filter(v -> v.contains("overlapping")).count() >= 2);
     }
 }

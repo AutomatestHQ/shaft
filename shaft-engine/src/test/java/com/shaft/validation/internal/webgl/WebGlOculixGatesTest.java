@@ -43,5 +43,10 @@ public class WebGlOculixGatesTest {
         Assert.assertTrue(new WebGlDiagnosticsGate.GateResult(true, null).violations().isEmpty());
         Assert.assertTrue(WebGlDiagnosticsGate.evaluate(
                 new WebGlDiagnosticsGate.WebGlSnapshot(false, List.of(" "), false), true).passed());
+        Assert.assertTrue(ModelViewerSettleBarrier.browserReadyProbeScript().contains("model-viewer"));
+        Assert.expectThrows(IllegalArgumentException.class,
+                () -> WebGlFrameClockInjector.nonBidiFallbackStepScript(-1, 30.0));
+        Assert.assertTrue(WebGlFrameClockInjector.nonBidiFallbackStepScript(1, 0.0).contains("1,60.0"));
+        Assert.assertTrue(WebGlFrameClockInjector.nonBidiFallbackStepScript(1, Double.NaN).contains("1,60.0"));
     }
 }

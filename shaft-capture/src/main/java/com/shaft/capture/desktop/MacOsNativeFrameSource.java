@@ -16,12 +16,15 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.VarHandle;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Logger;
 
 /**
  * Native macOS CoreGraphics frame source using JDK 25 FFM ({@code CGWindowListCreateImage} /
  * {@code CGDisplayBounds}) with {@link RobotFrameSource} fallback when unavailable.
  */
 public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameSource {
+    private static final Logger LOG = Logger.getLogger(MacOsNativeFrameSource.class.getName());
+    private static final long MAX_FRAME_BYTES = 256L * 1024L * 1024L;
     private static final String CORE_GRAPHICS =
             "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
     private static final String CORE_FOUNDATION =
@@ -92,6 +95,7 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             MethodHandle imgWidth,
             MethodHandle imgHeight,
             MethodHandle imgBpr,
+            MethodHandle imgBpp,
             MethodHandle dataProvider,
             MethodHandle copyData,
             MethodHandle cgRelease,
@@ -122,10 +126,12 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             MemorySegment cgImg = (MemorySegment) h.createImage().invokeExact(
                     bounds, K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, K_CG_NULL_WINDOW_ID, K_CG_WINDOW_IMAGE_DEFAULT);
             if (cgImg.equals(MemorySegment.NULL)) {
+                LOG.fine("CGWindowListCreateImage returned NULL; falling back to RobotFrameSource");
                 return null;
             }
             return readAndReleaseCgImage(h, cgImg);
         } catch (Throwable ex) {
+            LOG.fine("CoreGraphics capture failed; falling back to RobotFrameSource: " + ex.getMessage());
             return null;
         }
     }
@@ -142,6 +148,7 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
                 downcall(linker, cg, "CGImageGetWidth", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
                 downcall(linker, cg, "CGImageGetHeight", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
                 downcall(linker, cg, "CGImageGetBytesPerRow", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
+                downcall(linker, cg, "CGImageGetBitsPerPixel", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
                 downcall(linker, cg, "CGImageGetDataProvider", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
                 downcall(linker, cg, "CGDataProviderCopyData", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
                 downcall(linker, cg, "CGImageRelease", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)),
@@ -160,14 +167,18 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             int w = (int) (long) h.imgWidth().invokeExact(cgImg);
             int hgt = (int) (long) h.imgHeight().invokeExact(cgImg);
             int bpr = (int) (long) h.imgBpr().invokeExact(cgImg);
+            int bpp = (int) (long) h.imgBpp().invokeExact(cgImg);
             requireValidGeometry(w, hgt, bpr);
+            if (bpp != 32) {
+                throw new IllegalStateException("Unsupported CGImage bpp=" + bpp);
+            }
             MemorySegment provider = requireNonNullSegment((MemorySegment) h.dataProvider().invokeExact(cgImg),
                     "CGImageGetDataProvider returned NULL");
             cfData = requireNonNullSegment((MemorySegment) h.copyData().invokeExact(provider),
                     "CGDataProviderCopyData returned NULL");
             long len = (long) h.cfDataLen().invokeExact(cfData);
-            if (len <= 0) {
-                throw new IllegalStateException("CFDataGetLength returned empty buffer");
+            if (len <= 0 || len > MAX_FRAME_BYTES || !hasSufficientBytes(len, w, hgt, bpr)) {
+                throw new IllegalStateException("CFDataGetLength invalid for CGImage geometry");
             }
             MemorySegment rawPtr = requireNonNullSegment((MemorySegment) h.cfDataPtr().invokeExact(cfData),
                     "CFDataGetBytePtr returned NULL");
@@ -181,9 +192,15 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
     }
 
     static void requireValidGeometry(int w, int h, int bpr) {
-        if (w <= 0 || h <= 0 || bpr <= 0 || (long) w * h > Integer.MAX_VALUE) {
+        if (w <= 0 || h <= 0 || bpr <= 0 || (long) bpr < (long) w * 4L
+                || (long) w * h > Integer.MAX_VALUE || (long) bpr > MAX_FRAME_BYTES / h) {
             throw new IllegalStateException("Invalid CGImage dimensions");
         }
+    }
+
+    static boolean hasSufficientBytes(long len, int w, int h, int bpr) {
+        long minBytes = (long) bpr * (h - 1L) + (long) w * 4L;
+        return len >= minBytes;
     }
 
     static MemorySegment requireNonNullSegment(MemorySegment seg, String msg) {
@@ -231,8 +248,9 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             int y = (int) Math.round((double) RECT_Y.get(bounds, 0L));
             int w = (int) Math.round((double) RECT_W.get(bounds, 0L));
             int h = (int) Math.round((double) RECT_H.get(bounds, 0L));
-            return (w > 0 && h > 0) ? new Rectangle(x, y, w, h) : new Rectangle();
+            return (w > 0 && h > 0) ? new Rectangle(x, y, w, h) : fallback.captureBounds();
         } catch (Throwable ex) {
+            LOG.fine("CoreGraphics bounds lookup failed; using fallback: " + ex.getMessage());
             return fallback.captureBounds();
         }
     }

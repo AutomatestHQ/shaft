@@ -65,5 +65,18 @@ public class GenerationFencedAriaSnapshotTest {
         Assert.expectThrows(IllegalStateException.class, () -> mgr.requireCurrentRef("g=2:e1"));
         GenerationFencedAriaSnapshot defaultMgr = new GenerationFencedAriaSnapshot();
         Assert.assertEquals(defaultMgr.currentGeneration(), 0L);
+        Assert.assertFalse(mgr.publish(List.of(new GenerationFencedAriaSnapshot.FrameFragment(
+                "root", "ok", List.of(" ", "")))).spilled());
+
+        // Failed spill must not advance generation or mutate active refs.
+        Path fileNotDir = Files.createTempFile("shaft-aria-not-dir", ".tmp");
+        try {
+            GenerationFencedAriaSnapshot failing = new GenerationFencedAriaSnapshot(256, fileNotDir);
+            Assert.expectThrows(java.io.IOException.class, () -> failing.publish(List.of(
+                    new GenerationFencedAriaSnapshot.FrameFragment("root", "y".repeat(400), List.of("e1")))));
+            Assert.assertEquals(failing.currentGeneration(), 0L);
+        } finally {
+            Files.deleteIfExists(fileNotDir);
+        }
     }
 }

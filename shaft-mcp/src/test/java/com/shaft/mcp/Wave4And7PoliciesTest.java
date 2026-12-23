@@ -200,13 +200,14 @@ class Wave4And7PoliciesTest {
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), hdr + "." + futurePay + ".AA", "POST", "https://mcp.example/mcp", null));
         String shortJtiPay = b64u.encodeToString(("{\"jti\":\"short\",\"htm\":\"POST\",\"htu\":\"https://mcp.example/mcp\",\"iat\":" + now + "}").getBytes(StandardCharsets.UTF_8));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), hdr + "." + shortJtiPay + ".AA", "POST", "https://mcp.example/mcp", null));
+        // assert-justified: security review HIGH-4/HIGH-5 now require jwk header present and reject blank expectedAth.
         String noJwkHdr = b64u.encodeToString("{\"typ\":\"dpop+jwt\",\"alg\":\"ES256\"}".getBytes(StandardCharsets.UTF_8));
         String noJwkPay = b64u.encodeToString(("{\"jti\":\"" + McpHttpDpopVerifier.generateJti()
                 + "\",\"htm\":\"POST\",\"htu\":\"https://mcp.example/mcp\",\"iat\":" + now + "}").getBytes(StandardCharsets.UTF_8));
         String noJwkInput = noJwkHdr + "." + noJwkPay;
         sig.initSign(kp.getPrivate());
         sig.update(noJwkInput.getBytes(StandardCharsets.UTF_8));
-        assertTrue(verifier.verifyCompactProof(kp.getPublic(), noJwkInput + "." + b64u.encodeToString(sig.sign()), "POST", "https://mcp.example/mcp", "  "));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), noJwkInput + "." + b64u.encodeToString(sig.sign()), "POST", "https://mcp.example/mcp", null));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), noJwkInput + ".AA", "GET", "https://mcp.example/mcp", null));
         String athJti = McpHttpDpopVerifier.generateJti();
         String athPay = b64u.encodeToString(("{\"jti\":\"" + athJti
@@ -215,7 +216,40 @@ class Wave4And7PoliciesTest {
         sig.initSign(kp.getPrivate());
         sig.update(athInput.getBytes(StandardCharsets.UTF_8));
         String athCompact = athInput + "." + b64u.encodeToString(sig.sign());
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), athCompact, "POST", "https://mcp.example/mcp", "  "));
         assertTrue(verifier.verifyCompactProof(kp.getPublic(), athCompact, "POST", "https://mcp.example/mcp", "hash123"));
+        // Reject private 'd' member, 'crit' header, padded base64url, and non-string/non-int claim types.
+        String privJwkHdr = b64u.encodeToString(("{\"typ\":\"dpop+jwt\",\"alg\":\"ES256\",\"jwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\""
+                + b64u.encodeToString(x32) + "\",\"y\":\"" + b64u.encodeToString(y32) + "\",\"d\":\"AAAA\"}}").getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), privJwkHdr + "." + pay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String critHdr = b64u.encodeToString(("{\"typ\":\"dpop+jwt\",\"alg\":\"ES256\",\"crit\":[\"exp\"],\"jwk\":" + jwkJson + "}").getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), critHdr + "." + pay + ".AA", "POST", "https://mcp.example/mcp", null));
+        String paddedSig = Base64.getUrlEncoder().encodeToString(new byte[64]);
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), athInput + "." + paddedSig, "POST", "https://mcp.example/mcp", "hash123"));
+        String badTypePay = b64u.encodeToString(("{\"jti\":123,\"htm\":\"POST\",\"htu\":\"https://mcp.example/mcp\",\"iat\":\"" + now + "\"}").getBytes(StandardCharsets.UTF_8));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), hdr + "." + badTypePay + ".AA", "POST", "https://mcp.example/mcp", null));
+
+        // Security review regressions: McpBrowserUrlPolicy, RecorderMaskingPolicy, SetupPlanBounds.
+        assertThrows(IllegalArgumentException.class, () -> McpBrowserUrlPolicy.validateAllowlist(List.of("*")));
+        assertThrows(IllegalArgumentException.class, () -> McpBrowserUrlPolicy.validateAllowlist(List.of("*.s3.amazonaws.com")));
+        assertThrows(IllegalArgumentException.class, () -> McpBrowserUrlPolicy.validateAllowlist(List.of("*.github.io")));
+        assertThrows(IllegalArgumentException.class, () -> McpBrowserUrlPolicy.validateAllowlist(List.of("*.google.com.")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://user@app.example.org/", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://evil.translate.goog/", Set.of("evil.translate.goog")));
+        assertTrue(McpBrowserUrlPolicy.isAllowed("https://app.example.org./", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://app.example.org/?%75=https://evil.example", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://app.example.org/?u=javascript:alert(1)", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://app.example.org/?u=data:text/html,hi", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://app.example.org/?u=file:///etc/passwd", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://app.example.org/?u=https:\\\\evil.example", Set.of("app.example.org")));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://app.example.org/?u=%252525252Ffoo", Set.of("app.example.org")));
+        assertFalse(RecorderMaskingPolicy.isSensitiveField("discard"));
+        assertFalse(RecorderMaskingPolicy.isSensitiveField("spinning"));
+        String maskedPhrase = RecorderMaskingPolicy.maskValue("note", "{\"password\": \"my secret phrase\"}", false);
+        assertFalse(maskedPhrase.contains("secret"));
+        assertFalse(maskedPhrase.contains("phrase"));
+        assertThrows(IllegalArgumentException.class, () -> SetupPlanBounds.issue("sha", "etag", 0));
+        assertThrows(IllegalArgumentException.class, () -> SetupPlanBounds.issue("sha", "etag", Long.MAX_VALUE));
 
         SetupPlanBounds bounds = SetupPlanBounds.issue("sha-a", "etag-1", 60);
         bounds.verify("sha-a", "etag-1", Instant.now().toEpochMilli());
@@ -377,9 +411,11 @@ class Wave4And7PoliciesTest {
         assertFalse(McpBrowserUrlPolicy.isAllowed(" ", Set.of("app.example.org")));
         assertTrue(McpBrowserUrlPolicy.isAllowed(
                 "http://app.example.org/a?u=//app.example.org/b", new java.util.HashSet<>(java.util.Arrays.asList("app.example.org", " ", null))));
-        assertTrue(McpBrowserUrlPolicy.isAllowed(
+        // assert-justified: security review HIGH-6 rejects non-http(s) schemes (ftp://) in redirect query parameters.
+        assertFalse(McpBrowserUrlPolicy.isAllowed(
                 "http://app.example.org/a?u=ftp://other.example/x", Set.of("app.example.org")));
-        assertTrue(McpBrowserUrlPolicy.isAllowed(
+        // assert-justified: security review HIGH-6 fails closed when redirect param still changes after MAX_DECODE_PASSES=4.
+        assertFalse(McpBrowserUrlPolicy.isAllowed(
                 "http://app.example.org/a?u=%2525252Ffoo", Set.of("app.example.org")));
 
         // Remaining pure-Java guard/policy/mapper/toolset branches.
@@ -425,5 +461,77 @@ class Wave4And7PoliciesTest {
         assertEquals(List.of(), LocalModelEditPolicy.unauthorizedNewImports(
                 "", " \nimport java.util.List;", Set.of()));
         assertFalse(LocalModelEditPolicy.supportsJsonSchema(null));
+
+        // Additional pass-6 pure-Java branch coverage across shaft-mcp policies.
+        assertEquals("diff", LocalModelEditPolicy.selectEditFormat(40, 200));
+        assertEquals("diff", LocalModelEditPolicy.selectEditFormat(0, 200));
+        assertEquals(List.of(), LocalModelEditPolicy.unauthorizedNewImports(
+                "import a.B;", "import a.B;\nimport com.shaft.X;", Set.of()));
+        assertEquals(List.of(), LocalModelEditPolicy.unauthorizedNewImports("", "import ;", Set.of()));
+
+        assertFalse(helper.initAgents(policy, "gemini", "sub-gemini", true).generatedFiles().isEmpty());
+        assertFalse(helper.initAgents(policy, "copilot", "sub-copilot", true).generatedFiles().isEmpty());
+        Files.writeString(temp.resolve("sub-opencode/.opencode/opencode.json"), "{\"share\":\"disabled\"}");
+        assertTrue(helper.initAgents(policy, "opencode", "sub-opencode", true).warnings().isEmpty());
+        Files.writeString(temp.resolve("sub-gemini/.gemini/settings.json"), "{\"trust\":false}");
+        assertTrue(helper.initAgents(policy, "gemini", "sub-gemini", true).warnings().stream()
+                .noneMatch(w -> w.contains("trust=true")));
+        Files.writeString(temp.resolve("sub-codex/AGENTS.md"), "small");
+        assertTrue(helper.initAgents(policy, "codex", "sub-codex", true).warnings().stream()
+                .noneMatch(w -> w.contains("28 KiB")));
+
+        assertTrue(DeviceCatalogResolver.resolveExact("Pixel 9", List.of(d1)).udidOrCodename().equals("emu-1"));
+        assertThrows(IllegalArgumentException.class, () -> DeviceCatalogResolver.resolveExact(null, List.of(d1)));
+        assertThrows(IllegalArgumentException.class, () -> DeviceCatalogResolver.resolveExact("other-name", List.of(d1)));
+        assertFalse(DeviceCatalogResolver.isBootReady("1", null));
+        assertEquals(2, DeviceCatalogResolver.teardownCommands(
+                java.util.Arrays.asList(null, 42L), "127.0.0.1:5555").size());
+        assertTrue(DeviceCatalogResolver.teardownCommands(List.of(), " ").isEmpty());
+
+        assertFalse(McpLocalAgentProcessPolicy.meetsOpenCodeFloor(" "));
+        assertFalse(McpLocalAgentProcessPolicy.meetsOpenCodeFloor("opencode 0.9.0"));
+        McpLocalAgentProcessPolicy.assertPromptNotInArgv(List.of("a"), null);
+
+        McpBrowserUrlPolicy.validateAllowlist(java.util.Arrays.asList(null, "a.test"));
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://a.test/", null));
+        assertTrue(McpBrowserUrlPolicy.isAllowed("https://a.test/path", Set.of("a.test")));
+        // assert-justified: security review HIGH-6 rejects non-http(s) schemes (mailto:) in redirect query parameters.
+        assertFalse(McpBrowserUrlPolicy.isAllowed("https://a.test/?u=mailto:x", Set.of("a.test")));
+
+        // Security review MEDIUM-7: structured JSON trust check + invalid JSON + oversized config cap.
+        Files.writeString(temp.resolve("sub-gemini/.gemini/settings.json"), "{\"note\":\"trust true\",\"trust\":\"true\"}");
+        assertTrue(helper.initAgents(policy, "gemini", "sub-gemini", true).warnings().stream()
+                .noneMatch(w -> w.contains("trust=true")));
+        Files.writeString(temp.resolve("sub-gemini/.gemini/settings.json"), "{\"mcpServers\":{\"x\":{\"trust\":true}}}");
+        assertTrue(helper.initAgents(policy, "gemini", "sub-gemini", true).warnings().stream()
+                .anyMatch(w -> w.contains("trust=true")));
+        Files.writeString(temp.resolve("sub-gemini/.gemini/settings.json"), "{bad-json");
+        assertTrue(helper.initAgents(policy, "gemini", "sub-gemini", true).warnings().stream()
+                .anyMatch(w -> w.contains("not valid JSON")));
+        Files.writeString(temp.resolve("sub-opencode/.opencode/opencode.json"), "x".repeat(260 * 1024));
+        assertTrue(helper.initAgents(policy, "opencode", "sub-opencode", true).warnings().stream()
+                .anyMatch(w -> w.contains("256 KiB")));
+
+        assertTrue(McpToolCatalogSearch.searchPage("", "all", 100, "200").get("nextCursor") == null);
+        assertEquals(5, McpToolCatalogSearch.searchPage("", "all", 5, " ").get("matchCount"));
+        var s1 = new McpSessionStuckDetector.StepSignature("x", "1", "1");
+        var s2 = new McpSessionStuckDetector.StepSignature("y", "2", "2");
+        var s3 = new McpSessionStuckDetector.StepSignature("z", "3", "3");
+        McpSessionStuckDetector det2 = new McpSessionStuckDetector();
+        assertFalse(det2.recordAndCheckStuck(s1));
+        assertFalse(det2.recordAndCheckStuck(s2));
+        assertFalse(det2.recordAndCheckStuck(s3));
+        assertFalse(det2.recordAndCheckStuck(s2));
+
+        assertTrue(JdkDirtyFileSymbolOverlay.parseSymbols(" ", "class FieldOnly { int x; }").stream()
+                .anyMatch(s -> s.name().equals("FieldOnly")));
+        assertTrue(JavaDiagnosticSettleBarrier.checkSyntax(null, "class NoName {}").ok());
+        assertEquals(syms1, overlay.symbolsFor(nestedFile, null));
+
+        // RSA key rejected by DPoP verifier (non-EC branch).
+        KeyPairGenerator rsaGen = KeyPairGenerator.getInstance("RSA");
+        rsaGen.initialize(2048);
+        assertFalse(new McpHttpDpopVerifier(60).verifyCompactProof(
+                rsaGen.generateKeyPair().getPublic(), "a.b.c", "POST", "https://mcp.example/mcp", null));
     }
 }

@@ -90,7 +90,7 @@ public final class CoreWebVitalsGate {
 
     private static void checkMetric(
             List<String> violations, String label, String unit, double value, double max, @Nullable String culprit) {
-        if (!Double.isFinite(value) || value < 0 || value > max) {
+        if (!Double.isFinite(max) || max < 0 || !Double.isFinite(value) || value < 0 || value > max) {
             String target = culprit == null ? "unknown" : culprit;
             violations.add(label + " " + value + unit + " invalid or > " + max + unit + " (culprit=" + target + ")");
         }

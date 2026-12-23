@@ -165,7 +165,8 @@ public class Wave7SecurityGuardsTest {
         Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://198.19.0.1/", Set.of()));
         Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://172.31.255.1/", Set.of()));
         Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[::1%25eth0]/", Set.of("[::1]")));
-        Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[64:ff9b:1::93.184.216.34]/", Set.of()));
+        // assert-justified: security review HIGH-7 blocks RFC 8215 local NAT64 64:ff9b:1::/48.
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[64:ff9b:1::93.184.216.34]/", Set.of()));
         Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[64:ff9b::10.0.0.1]/", Set.of()));
         Assert.assertTrue(BrowserEgressPolicyGuard.isEgressAllowed("http://[64:ff9b:2::1]/", Set.of()));
         Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("64:ff9b:2::1")));
@@ -174,7 +175,44 @@ public class Wave7SecurityGuardsTest {
         Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("2002:5db8:d822::1")));
         Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("fe00::1")));
         Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("fe80::1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("fec0::1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("::ffff:0:93.184.216.34")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("192.0.0.1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("192.0.2.1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("198.51.100.1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("203.0.113.1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("2001:db8::1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("2001:2::1")));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("0100::1")));
+        Assert.assertEquals(BrowserEgressPolicyGuard.resolveAllowedAddresses("http://93.184.216.34/", Set.of()).length, 1);
+        Assert.assertEquals(BrowserEgressPolicyGuard.resolveAllowedAddresses("http://192.0.2.1/", Set.of()).length, 0);
         Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[::1/", Set.of()));
         Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("mailto:a@example.org", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[93.184.216.34", Set.of()));
+        Assert.assertFalse(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("::0.0.1.0")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("::93.184.216.34")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("0:0:0:0:0:fffe:1:1")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("0065:ff9b::1")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("64:ff9b:0100::1")));
+        Assert.assertFalse(WebArtifactSecurityAssertions.checkSvgResponseHeaders(
+                Map.of("Content-Security-Policy", "default-src 'none'", "X-Content-Type-Options", "nosniff"),
+                List.of("sid=1; HttpOnly")).isEmpty());
+        Assert.assertTrue(WebArtifactSecurityAssertions.hasWildcardPostMessage("win.postMessage(payload, `*`)"));
+        Assert.assertFalse(WebArtifactSecurityAssertions.isPublicHttpUrl("http://"));
+        Assert.assertTrue(new com.shaft.gui.internal.perf.CoreWebVitalsGate.CwvVerdict(true, null).violations().isEmpty());
+        Assert.assertFalse(com.shaft.gui.internal.perf.CoreWebVitalsGate.evaluate(
+                new com.shaft.gui.internal.perf.CoreWebVitalsGate.CwvSnapshot(-1.0, null, 100, null, 50, null),
+                0.1, 2500, 200).passed());
+        Assert.assertFalse(com.shaft.gui.internal.perf.CoreWebVitalsGate.evaluate(
+                new com.shaft.gui.internal.perf.CoreWebVitalsGate.CwvSnapshot(0.05, null, 100, null, 50, null),
+                Double.NaN, 2500, 200).passed());
+        byte[] sha1Key = "12345678901234567890".getBytes(StandardCharsets.US_ASCII);
+        Assert.assertEquals(LocalVaultTotpGenerator.generate(sha1Key, 59L, 30L, 6, " ").length(), 6);
+        Assert.expectThrows(IllegalArgumentException.class,
+                () -> LocalVaultTotpGenerator.generate(null, 59L, 30L, 6, "HmacSHA1"));
+        Assert.expectThrows(IllegalArgumentException.class,
+                () -> LocalVaultTotpGenerator.generate(new byte[5], 59L, 30L, 6, "HmacSHA1"));
+        Assert.expectThrows(IllegalArgumentException.class,
+                () -> LocalVaultTotpGenerator.generate(sha1Key, -1L, 30L, 6, "HmacSHA1"));
     }
 }

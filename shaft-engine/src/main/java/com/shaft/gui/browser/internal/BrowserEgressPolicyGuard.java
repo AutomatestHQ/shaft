@@ -20,30 +20,61 @@ public final class BrowserEgressPolicyGuard {
 
     /** Returns {@code true} when {@code rawUrl} is permitted for egress given optional loopback host allowlist. */
     public static boolean isEgressAllowed(String rawUrl, Set<String> allowedLoopbackHosts) {
+        return resolveAllowedAddresses(rawUrl, allowedLoopbackHosts).length > 0;
+    }
+
+    /**
+     * Resolves and validates {@code rawUrl} once, returning pinned {@link InetAddress} targets so
+     * callers can connect directly to the validated IP (preventing DNS-rebinding TOCTOU).
+     * Returns an empty array when the URL or any resolved address is denied.
+     */
+    public static InetAddress[] resolveAllowedAddresses(String rawUrl, Set<String> allowedLoopbackHosts) {
+        String normalizedHost = parseNormalizedHttpHost(rawUrl);
+        if (normalizedHost.isEmpty()) {
+            return new InetAddress[0];
+        }
+        try {
+            boolean allowLoopback = isLoopbackAllowlisted(normalizedHost, allowedLoopbackHosts);
+            InetAddress[] resolved = InetAddress.getAllByName(normalizedHost);
+            return allAddressesAllowed(resolved, allowLoopback) ? resolved : new InetAddress[0];
+        } catch (Exception ex) {
+            return new InetAddress[0];
+        }
+    }
+
+    private static String parseNormalizedHttpHost(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return "";
+        }
         try {
             URI uri = URI.create(rawUrl);
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
             if (!"http".equals(scheme) && !"https".equals(scheme)) {
-                return false;
+                return "";
             }
             String host = uri.getHost();
-            if (host == null || host.isBlank()) {
-                return false;
-            }
-            String normalizedHost = normalizeHost(host);
-            boolean loopbackExplicitlyAllowed = allowedLoopbackHosts != null
-                    && allowedLoopbackHosts.stream()
-                    .map(BrowserEgressPolicyGuard::normalizeHost)
-                    .anyMatch(normalizedHost::equals);
-            for (InetAddress addr : InetAddress.getAllByName(normalizedHost)) {
-                if (!isAddressAllowed(addr, loopbackExplicitlyAllowed)) {
-                    return false;
-                }
-            }
-            return true;
-        } catch (Exception ex) {
+            return (host == null || host.isBlank()) ? "" : normalizeHost(host);
+        } catch (IllegalArgumentException ex) {
+            return "";
+        }
+    }
+
+    private static boolean isLoopbackAllowlisted(String normalizedHost, Set<String> allowedLoopbackHosts) {
+        return allowedLoopbackHosts != null && allowedLoopbackHosts.stream()
+                .map(BrowserEgressPolicyGuard::normalizeHost)
+                .anyMatch(normalizedHost::equals);
+    }
+
+    private static boolean allAddressesAllowed(InetAddress[] resolved, boolean allowLoopback) {
+        if (resolved.length == 0) {
             return false;
         }
+        for (InetAddress addr : resolved) {
+            if (!isAddressAllowed(addr, allowLoopback)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Returns {@code true} strictly when {@code addr} is a globally routable public address. */
@@ -77,8 +108,12 @@ public final class BrowserEgressPolicyGuard {
                 || matchesCidr(addr, 0xA83F8110L, 0xFFFFFFFFL) // 168.63.129.16/32 Azure WireServer
                 || matchesCidr(addr, 0xA9FE0000L, 0xFFFF0000L) // 169.254.0.0/16 Link-local + IMDS
                 || matchesCidr(addr, 0xAC100000L, 0xFFF00000L) // 172.16.0.0/12
+                || matchesCidr(addr, 0xC0000000L, 0xFFFFFF00L) // 192.0.0.0/24 IETF protocol
+                || matchesCidr(addr, 0xC0000200L, 0xFFFFFF00L) // 192.0.2.0/24 TEST-NET-1
                 || matchesCidr(addr, 0xC0A80000L, 0xFFFF0000L) // 192.168.0.0/16
                 || matchesCidr(addr, 0xC6120000L, 0xFFFE0000L) // 198.18.0.0/15 Benchmarking
+                || matchesCidr(addr, 0xC6336400L, 0xFFFFFF00L) // 198.51.100.0/24 TEST-NET-2
+                || matchesCidr(addr, 0xCB007100L, 0xFFFFFF00L) // 203.0.113.0/24 TEST-NET-3
                 || b0 >= 224;                                  // multicast/reserved
     }
 
@@ -90,7 +125,7 @@ public final class BrowserEgressPolicyGuard {
         if (hasLeadingZeroBytes(b, 12)) {
             return isEmbeddedOrLoopbackIpv6(b, allowLoopback);
         }
-        if (isIpv4Mapped(b) || isNat64(b)) {
+        if (isIpv4Mapped(b) || isNat64WellKnown(b)) {
             return isPublicIpv4(new byte[] {b[12], b[13], b[14], b[15]}, allowLoopback);
         }
         return !isBlockedIpv6Prefix(b);
@@ -119,28 +154,64 @@ public final class BrowserEgressPolicyGuard {
     private static boolean isBlockedIpv6Prefix(byte[] b) {
         int h0 = b[0] & 0xFF;
         int h1 = b[1] & 0xFF;
-        boolean ula = (h0 & 0xFE) == 0xFC;                          // fc00::/7 (incl. fd00:ec2::254)
-        boolean linkLocal = h0 == 0xFE && (h1 & 0xC0) == 0x80;      // fe80::/10
+        int h2 = b[2] & 0xFF;
+        int h3 = b[3] & 0xFF;
+        boolean ula = (h0 & 0xFE) == 0xFC;                                      // fc00::/7
+        boolean linkLocal = h0 == 0xFE && (h1 & 0xC0) == 0x80;                  // fe80::/10
+        boolean siteLocal = h0 == 0xFE && (h1 & 0xC0) == 0xC0;                  // fec0::/10 (deprecated)
         boolean multicast = h0 == 0xFF;
-        boolean sixToFour = h0 == 0x20 && h1 == 0x02;               // 2002::/16
-        boolean teredo = h0 == 0x20 && h1 == 0x01 && b[2] == 0 && b[3] == 0; // 2001::/32
-        return ula || linkLocal || multicast || sixToFour || teredo;
+        boolean discard = h0 == 0x01 && h1 == 0 && hasZeroSlice(b, 2, 8);       // 0100::/64
+        boolean sixToFour = h0 == 0x20 && h1 == 0x02;                           // 2002::/16
+        boolean localNat64 = isNat64Local(b);                                   // 64:ff9b:1::/48
+        boolean v4Translated = isIpv4Translated(b);                             // ::ffff:0:0:0/96 (RFC 2765)
+        boolean v6Special = h0 == 0x20 && h1 == 0x01 && isSpecial2001(h2, h3, b);
+        return ula || linkLocal || siteLocal || multicast || discard || sixToFour || localNat64 || v4Translated || v6Special;
+    }
+
+    private static boolean isSpecial2001(int h2, int h3, byte[] b) {
+        boolean teredo = h2 == 0x00 && h3 == 0x00;                              // 2001::/32
+        boolean doc = h2 == 0x0D && h3 == 0xB8;                                 // 2001:db8::/32
+        boolean bench = h2 == 0x00 && h3 == 0x02 && b[4] == 0 && b[5] == 0;     // 2001:2::/48
+        return teredo || doc || bench;
+    }
+
+    private static boolean hasZeroSlice(byte[] b, int from, int to) {
+        for (int i = from; i < to; i++) {
+            if (b[i] != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isIpv4Mapped(byte[] b) {
         return hasLeadingZeroBytes(b, 10) && (b[10] & 0xFF) == 0xFF && (b[11] & 0xFF) == 0xFF;
     }
 
-    private static boolean isNat64(byte[] b) {
-        // 64:ff9b::/96 and 64:ff9b:1::/48
-        if ((b[0] & 0xFF) != 0x00 || (b[1] & 0xFF) != 0x64
-                || (b[2] & 0xFF) != 0xFF || (b[3] & 0xFF) != 0x9B) {
-            return false;
-        }
-        return (b[4] == 0 && b[5] == 0) || (b[4] == 0 && b[5] == 1);
+    private static boolean isIpv4Translated(byte[] b) {
+        // ::ffff:0:0:0/96 (RFC 2765)
+        return hasLeadingZeroBytes(b, 8) && (b[8] & 0xFF) == 0xFF && (b[9] & 0xFF) == 0xFF
+                && b[10] == 0 && b[11] == 0;
+    }
+
+    private static boolean isNat64WellKnown(byte[] b) {
+        // 64:ff9b::/96 (RFC 6052)
+        return (b[0] & 0xFF) == 0x00 && (b[1] & 0xFF) == 0x64
+                && (b[2] & 0xFF) == 0xFF && (b[3] & 0xFF) == 0x9B
+                && hasZeroSlice(b, 4, 12);
+    }
+
+    private static boolean isNat64Local(byte[] b) {
+        // 64:ff9b:1::/48 (RFC 8215)
+        return (b[0] & 0xFF) == 0x00 && (b[1] & 0xFF) == 0x64
+                && (b[2] & 0xFF) == 0xFF && (b[3] & 0xFF) == 0x9B
+                && b[4] == 0 && b[5] == 1;
     }
 
     private static String normalizeHost(String host) {
+        if (host == null) {
+            return "";
+        }
         String h = host.trim();
         if (h.startsWith("[") && h.endsWith("]")) {
             h = h.substring(1, h.length() - 1);

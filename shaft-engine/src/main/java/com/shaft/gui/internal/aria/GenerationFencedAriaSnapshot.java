@@ -105,12 +105,13 @@ public final class GenerationFencedAriaSnapshot {
         List<FrameFragment> safe = fragments == null ? List.of() : new ArrayList<>(fragments);
         Map<String, String> nextRefs = new HashMap<>();
         String fullYaml = buildFullYaml(gen, safe, nextRefs);
-        state.set(new SnapshotState(gen, Map.copyOf(nextRefs)));
         String sha256 = sha256Hex(fullYaml);
         if (fullYaml.length() <= maxInlineChars) {
+            state.set(new SnapshotState(gen, Map.copyOf(nextRefs)));
             return new SnapshotEnvelope(gen, fullYaml, false, null, sha256, fullYaml.length(), safe.size());
         }
         Path target = spillIfConfigured(gen, sha256, fullYaml);
+        state.set(new SnapshotState(gen, Map.copyOf(nextRefs)));
         String inline = truncateWithSuffix(fullYaml, sha256, target);
         return new SnapshotEnvelope(gen, inline, true, target, sha256, fullYaml.length(), safe.size());
     }
@@ -140,9 +141,17 @@ public final class GenerationFencedAriaSnapshot {
         Files.createDirectories(spillDirectory);
         Path target = spillDirectory.resolve("aria-gen-" + gen + "-" + sha256.substring(0, 12) + ".yaml");
         Path tmp = createPrivateTempFile(spillDirectory);
-        Files.writeString(tmp, fullYaml, StandardCharsets.UTF_8);
-        Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        return target;
+        try {
+            Files.writeString(tmp, fullYaml, StandardCharsets.UTF_8);
+            Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return target;
+        } finally {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+                // Best-effort temp cleanup.
+            }
+        }
     }
 
     private static Path createPrivateTempFile(Path dir) throws IOException {
@@ -158,9 +167,11 @@ public final class GenerationFencedAriaSnapshot {
         String location = target == null ? "" : " -> " + target.toAbsolutePath();
         String suffix = "\n# ... spilled full snapshot (" + fullYaml.length()
                 + " chars, sha256=" + sha256.substring(0, 12) + ")" + location + "\n";
-        int keep = Math.max(0, maxInlineChars - suffix.length());
-        String inline = fullYaml.substring(0, keep) + suffix;
-        return inline.length() > maxInlineChars ? inline.substring(0, maxInlineChars) : inline;
+        if (suffix.length() >= maxInlineChars) {
+            return suffix.substring(0, maxInlineChars);
+        }
+        int keep = maxInlineChars - suffix.length();
+        return fullYaml.substring(0, keep) + suffix;
     }
 
     /**

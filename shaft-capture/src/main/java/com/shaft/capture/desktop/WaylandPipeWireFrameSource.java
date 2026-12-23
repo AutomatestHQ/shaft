@@ -10,14 +10,18 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 /**
  * Wayland ScreenCast PipeWire frame source preferring PipeWire portal node capture
@@ -25,6 +29,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@code restore_token} with owner-only {@code 0600} permissions.
  */
 public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.FrameSource {
+    private static final Logger LOG = Logger.getLogger(WaylandPipeWireFrameSource.class.getName());
+    private static final Pattern VALID_TOKEN = Pattern.compile("^[A-Za-z0-9._+/=-]{1,1024}$");
+    private static final long MAX_PNG_BYTES = 32L * 1024L * 1024L;
+    private static final long MAX_TOKEN_BYTES = 4_096L;
     private static final Set<PosixFilePermission> OWNER_RW = Set.of(
             PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
 
@@ -84,31 +92,55 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         if (restoreTokenFile == null || token == null || token.isBlank()) {
             return;
         }
-        if (Files.isSymbolicLink(restoreTokenFile)) {
+        String trimmed = validateTokenText(token);
+        Path dir = prepareTokenDirectory(restoreTokenFile);
+        writeTokenAtomically(dir, restoreTokenFile, trimmed);
+    }
+
+    private static String validateTokenText(String token) throws IOException {
+        String trimmed = token.trim();
+        if (!VALID_TOKEN.matcher(trimmed).matches()) {
+            throw new IOException("Invalid restore_token format.");
+        }
+        return trimmed;
+    }
+
+    private static Path prepareTokenDirectory(Path target) throws IOException {
+        if (Files.isSymbolicLink(target)) {
             throw new IOException("Refusing to overwrite symlink restore_token target.");
         }
-        Path parent = restoreTokenFile.toAbsolutePath().getParent();
+        Path parent = target.toAbsolutePath().getParent();
         Path dir = parent == null ? Path.of(".") : parent;
-        Files.createDirectories(dir);
-        Path tmp;
-        try {
-            tmp = Files.createTempFile(dir, ".pw-token-", ".tmp", PosixFilePermissions.asFileAttribute(OWNER_RW));
-        } catch (UnsupportedOperationException ignored) {
-            tmp = Files.createTempFile(dir, ".pw-token-", ".tmp");
+        if (Files.isSymbolicLink(dir)) {
+            throw new IOException("Refusing to write restore_token inside symlink directory.");
         }
+        Files.createDirectories(dir);
+        return dir;
+    }
+
+    private static void writeTokenAtomically(Path dir, Path target, String trimmed) throws IOException {
+        Path tmp = createPrivateTempToken(dir);
         try {
-            Files.writeString(tmp, token.trim(), StandardCharsets.UTF_8);
-            try {
-                Files.move(tmp, restoreTokenFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException ignored) {
-                Files.move(tmp, restoreTokenFile, StandardCopyOption.REPLACE_EXISTING);
-            }
+            Files.writeString(tmp, trimmed, StandardCharsets.UTF_8);
+            moveTokenReplacing(tmp, target);
         } finally {
-            try {
-                Files.deleteIfExists(tmp);
-            } catch (IOException ignored) {
-                // Best-effort temp cleanup.
-            }
+            deleteTempQuietly(tmp);
+        }
+    }
+
+    private static Path createPrivateTempToken(Path dir) throws IOException {
+        try {
+            return Files.createTempFile(dir, ".pw-token-", ".tmp", PosixFilePermissions.asFileAttribute(OWNER_RW));
+        } catch (UnsupportedOperationException ignored) {
+            return Files.createTempFile(dir, ".pw-token-", ".tmp");
+        }
+    }
+
+    private static void moveTokenReplacing(Path tmp, Path target) throws IOException {
+        try {
+            Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
@@ -118,13 +150,23 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
      * @return stored token or {@code null}
      */
     public @Nullable String loadRestoreToken() {
-        if (restoreTokenFile == null || !Files.isRegularFile(restoreTokenFile)) {
+        if (restoreTokenFile == null || Files.isSymbolicLink(restoreTokenFile)
+                || !Files.isRegularFile(restoreTokenFile, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
-        try {
-            String raw = Files.readString(restoreTokenFile, StandardCharsets.UTF_8).trim();
-            return raw.isEmpty() ? null : raw;
+        Path parent = restoreTokenFile.toAbsolutePath().getParent();
+        if (parent != null && Files.isSymbolicLink(parent)) {
+            return null;
+        }
+        try (var in = Files.newInputStream(restoreTokenFile, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = in.readNBytes((int) MAX_TOKEN_BYTES + 1);
+            if (bytes.length > MAX_TOKEN_BYTES) {
+                return null;
+            }
+            String raw = new String(bytes, StandardCharsets.UTF_8).trim();
+            return VALID_TOKEN.matcher(raw).matches() ? raw : null;
         } catch (IOException ex) {
+            LOG.fine("Failed to read restore_token: " + ex.getMessage());
             return null;
         }
     }
@@ -159,13 +201,22 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
                 "pipewiresrc", "path=" + nodeId, "num-buffers=1",
                 "!", "videoconvert", "!", "pngenc", "!", "filesink", "location=" + tmp);
         Process proc = new ProcessBuilder(argv).redirectErrorStream(true).start();
-        byte[] ignored = drainQuietly(proc.getInputStream());
+        CompletableFuture<byte[]> output = CompletableFuture.supplyAsync(() -> drainQuietly(proc.getInputStream()));
         if (!proc.waitFor(5, TimeUnit.SECONDS)) {
             proc.destroyForcibly();
+            output.cancel(true);
+            LOG.fine("PipeWire gst-launch timed out for node " + nodeId);
             return new byte[0];
         }
-        boolean ok = proc.exitValue() == 0 && Files.isRegularFile(tmp) && ignored != null;
-        return ok ? Files.readAllBytes(tmp) : new byte[0];
+        output.getNow(new byte[0]);
+        if (proc.exitValue() != 0 || !Files.isRegularFile(tmp, LinkOption.NOFOLLOW_LINKS)) {
+            return new byte[0];
+        }
+        long size = Files.size(tmp);
+        if (size <= 0L || size > MAX_PNG_BYTES) {
+            return new byte[0];
+        }
+        return Files.readAllBytes(tmp);
     }
 
     static void deleteTempQuietly(@Nullable Path tmp) {
@@ -193,7 +244,7 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
                         return img;
                     }
                 } catch (IOException ignored) {
-                    // Fall through to fallback.
+                    LOG.fine("Failed to decode PipeWire PNG frame: " + ignored.getMessage());
                 }
             }
         }

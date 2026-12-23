@@ -28,5 +28,9 @@ public class AndroidVirtualDisplayDoctorTest {
         Assert.assertFalse(AndroidVirtualDisplayDoctor.isFlagSecureBlackFrame(black, "fl=KEEP_SCREEN_ON"));
         black.setRGB(0, 0, 0xFFFFFF);
         Assert.assertFalse(AndroidVirtualDisplayDoctor.isFlagSecureBlackFrame(black, "fl=FLAG_SECURE"));
+        Assert.assertTrue(AndroidVirtualDisplayDoctor.findOrphanVirtualDisplays(null).isEmpty());
+        Assert.assertTrue(AndroidVirtualDisplayDoctor.findOrphanVirtualDisplays(" ").isEmpty());
+        Assert.assertFalse(AndroidVirtualDisplayDoctor.isFlagSecureBlackFrame(null, "fl=FLAG_SECURE"));
+        Assert.assertFalse(AndroidVirtualDisplayDoctor.isFlagSecureBlackFrame(black, null));
     }
 }
