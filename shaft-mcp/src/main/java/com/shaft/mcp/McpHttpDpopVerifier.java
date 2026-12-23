@@ -1,6 +1,7 @@
 package com.shaft.mcp;
 
 import org.jspecify.annotations.Nullable;
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -32,14 +33,17 @@ import java.util.regex.Pattern;
  */
 public final class McpHttpDpopVerifier {
     private static final SecureRandom RNG = new SecureRandom();
-    private static final JsonMapper MAPPER = JsonMapper.builder().build();
+    private static final JsonMapper MAPPER = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .build();
     private static final Pattern VALID_JTI = Pattern.compile("^[A-Za-z0-9_-]{22,128}$");
     private static final Pattern CANONICAL_B64U = Pattern.compile("^[A-Za-z0-9_-]+$");
     private static final long MAX_ALLOWED_SKEW_SECONDS = 300L;
-    private static final int MAX_REPLAY_ENTRIES_GLOBAL = 10_000;
+    private static final int MAX_REPLAY_ENTRIES_GLOBAL = 50_000;
     private static final int MAX_REPLAY_ENTRIES_PER_KEY = 1_000;
     private static final @Nullable ECParameterSpec P256_SPEC = loadP256Spec();
 
+    private final Object replayLock = new Object();
     private final Map<String, Map<String, Long>> seenByKey = new ConcurrentHashMap<>();
     private final long maxSkewSeconds;
 
@@ -87,7 +91,8 @@ public final class McpHttpDpopVerifier {
             String expectedHtu,
             @Nullable String expectedAth) {
         if (!(ecPublicKey instanceof ECPublicKey ecKey) || !isP256Key(ecKey)
-                || compactJwt == null || expectedHtm == null || expectedHtu == null
+                || compactJwt == null || expectedHtm == null || expectedHtm.isBlank()
+                || expectedHtu == null || expectedHtu.isBlank()
                 || (expectedAth != null && expectedAth.isBlank())) {
             return false;
         }
@@ -171,13 +176,25 @@ public final class McpHttpDpopVerifier {
         return verifier.verify(decodeCanonicalUrl(sigB64));
     }
 
-    private boolean recordJti(String keyId, String jti, long iat, long now) throws GeneralSecurityException {
-        evictExpired(now);
-        Map<String, Long> bucket = seenByKey.computeIfAbsent(keyId, k -> new ConcurrentHashMap<>());
-        if (bucket.size() >= MAX_REPLAY_ENTRIES_PER_KEY || totalReplayEntries() >= MAX_REPLAY_ENTRIES_GLOBAL) {
-            return false;
+    private boolean recordJti(String keyId, String jti, long iat, long now) {
+        // Atomic eviction + quota check + insert prevents orphan buckets and cap overshoot.
+        // Per-key quota isolates noisy clients; global cap is intentionally high (50k) as a memory bound.
+        synchronized (replayLock) {
+            evictExpired(now);
+            Map<String, Long> existing = seenByKey.get(keyId);
+            if (existing != null && existing.size() >= MAX_REPLAY_ENTRIES_PER_KEY) {
+                return false;
+            }
+            if (totalReplayEntries() >= MAX_REPLAY_ENTRIES_GLOBAL) {
+                return false;
+            }
+            Map<String, Long> bucket = existing != null ? existing : new ConcurrentHashMap<>();
+            if (bucket.putIfAbsent(jti, iat + maxSkewSeconds) != null) {
+                return false;
+            }
+            seenByKey.putIfAbsent(keyId, bucket);
+            return true;
         }
-        return bucket.putIfAbsent(jti, iat + maxSkewSeconds) == null;
     }
 
     private int totalReplayEntries() {

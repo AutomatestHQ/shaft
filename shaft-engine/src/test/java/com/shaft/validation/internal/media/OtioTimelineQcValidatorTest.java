@@ -226,5 +226,11 @@ public class OtioTimelineQcValidatorTest {
                         + "{\"word\":\"b\",\"start\":\"1\",\"end\":\"2\"},"
                         + "{\"word\":\"c\",\"start\":\"3\",\"end\":\"4\"}]}");
         Assert.assertTrue(monotonic.violations().stream().filter(v -> v.contains("overlapping")).count() >= 2);
+        Assert.assertFalse(OtioTimelineQcValidator.validate(
+                "{\"OTIO_SCHEMA\":\"Timeline.1\",\"tracks\":{\"children\":[{\"kind\":\"Video\",\"children\":["
+                        + "{\"source_range\":{\"duration\":{\"value\":{\"obj\":1},\"rate\":1}}},"
+                        + "{\"source_range\":{\"duration\":{\"value\":\"" + "9".repeat(2_100) + "\",\"rate\":1}}}"
+                        + "]}]}}",
+                null).passed());
     }
 }

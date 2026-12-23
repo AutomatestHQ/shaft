@@ -201,22 +201,39 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
                 "pipewiresrc", "path=" + nodeId, "num-buffers=1",
                 "!", "videoconvert", "!", "pngenc", "!", "filesink", "location=" + tmp);
         Process proc = new ProcessBuilder(argv).redirectErrorStream(true).start();
-        CompletableFuture<byte[]> output = CompletableFuture.supplyAsync(() -> drainQuietly(proc.getInputStream()));
-        if (!proc.waitFor(5, TimeUnit.SECONDS)) {
-            proc.destroyForcibly();
-            output.cancel(true);
-            LOG.fine("PipeWire gst-launch timed out for node " + nodeId);
-            return new byte[0];
+        try {
+            CompletableFuture<byte[]> output = CompletableFuture.supplyAsync(() -> drainQuietly(proc.getInputStream()));
+            if (!proc.waitFor(5, TimeUnit.SECONDS)) {
+                proc.destroyForcibly();
+                output.cancel(true);
+                LOG.fine("PipeWire gst-launch timed out for node " + nodeId);
+                return new byte[0];
+            }
+            output.getNow(new byte[0]);
+            if (proc.exitValue() != 0 || !Files.isRegularFile(tmp, LinkOption.NOFOLLOW_LINKS)) {
+                return new byte[0];
+            }
+            return readBoundedPng(tmp);
+        } finally {
+            closeProcessStreams(proc);
         }
-        output.getNow(new byte[0]);
-        if (proc.exitValue() != 0 || !Files.isRegularFile(tmp, LinkOption.NOFOLLOW_LINKS)) {
-            return new byte[0];
+    }
+
+    private static byte[] readBoundedPng(Path tmp) throws IOException {
+        try (var in = Files.newInputStream(tmp, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = in.readNBytes((int) MAX_PNG_BYTES + 1);
+            return (bytes.length == 0 || bytes.length > MAX_PNG_BYTES) ? new byte[0] : bytes;
         }
-        long size = Files.size(tmp);
-        if (size <= 0L || size > MAX_PNG_BYTES) {
-            return new byte[0];
+    }
+
+    private static void closeProcessStreams(Process proc) {
+        for (var stream : List.<java.io.Closeable>of(proc.getInputStream(), proc.getOutputStream(), proc.getErrorStream())) {
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+                // Best-effort stream cleanup.
+            }
         }
-        return Files.readAllBytes(tmp);
     }
 
     static void deleteTempQuietly(@Nullable Path tmp) {
@@ -260,11 +277,20 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
     }
 
     static byte[] drainQuietly(java.io.InputStream in) {
+        java.io.ByteArrayOutputStream retained = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4_096];
         try {
-            return in.readNBytes(65_536);
+            int read;
+            while ((read = in.read(buf)) != -1) {
+                int remaining = 65_536 - retained.size();
+                if (remaining > 0) {
+                    retained.write(buf, 0, Math.min(read, remaining));
+                }
+            }
         } catch (IOException ignored) {
-            return new byte[0];
+            // Best-effort drain.
         }
+        return retained.toByteArray();
     }
 
     private static Path defaultRestoreTokenPath() {

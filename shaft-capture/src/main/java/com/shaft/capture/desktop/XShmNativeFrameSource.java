@@ -28,6 +28,8 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
     private static final Logger LOG = Logger.getLogger(XShmNativeFrameSource.class.getName());
     private static final Object X_ERROR_LOCK = new Object();
     private static final AtomicBoolean X_ERROR_FLAG = new AtomicBoolean(false);
+    private static volatile long ACTIVE_ERROR_DISPLAY_ADDR;
+    private static volatile long PREV_ERROR_HANDLER_ADDR;
     private static final long MAX_FRAME_BYTES = 256L * 1024L * 1024L;
     private static final int Z_PIXMAP = 2;
     private static final int IPC_PRIVATE = 0;
@@ -114,9 +116,23 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
     }
 
     // Bound via MethodHandles.lookup().findStatic for XSetErrorHandler(Display*, XErrorEvent*) FFM upcall.
-    @SuppressWarnings({"UnusedMethod", "UnusedVariable"})
+    @SuppressWarnings("UnusedMethod")
     private static int onXError(MemorySegment dpy, MemorySegment errEvent) {
-        X_ERROR_FLAG.set(true);
+        if (dpy.address() == ACTIVE_ERROR_DISPLAY_ADDR) {
+            X_ERROR_FLAG.set(true);
+            return 0;
+        }
+        long prevAddr = PREV_ERROR_HANDLER_ADDR;
+        if (prevAddr != 0L) {
+            try {
+                MethodHandle prev = Linker.nativeLinker().downcallHandle(
+                        MemorySegment.ofAddress(prevAddr),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+                return (int) prev.invokeExact(dpy, errEvent);
+            } catch (Throwable ignored) {
+                return 0;
+            }
+        }
         return 0;
     }
 
@@ -156,10 +172,15 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
         if (setErrorHandler == null || errorHandlerStub == null) {
             return null;
         }
-        return (MemorySegment) setErrorHandler.invokeExact(errorHandlerStub);
+        ACTIVE_ERROR_DISPLAY_ADDR = display == null ? 0L : display.address();
+        MemorySegment prev = (MemorySegment) setErrorHandler.invokeExact(errorHandlerStub);
+        PREV_ERROR_HANDLER_ADDR = prev == null ? 0L : prev.address();
+        return prev;
     }
 
     private void restoreErrorHandler(@Nullable MemorySegment prev) throws Throwable {
+        ACTIVE_ERROR_DISPLAY_ADDR = 0L;
+        PREV_ERROR_HANDLER_ADDR = 0L;
         if (setErrorHandler != null && prev != null) {
             MemorySegment ignored = (MemorySegment) setErrorHandler.invokeExact(prev);
             discardStatus(ignored.equals(MemorySegment.NULL) ? 0 : 1);
@@ -193,7 +214,8 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
     }
 
     static void copyPixels(MemorySegment view, int[] dest, int width, int height, int bpp, int bytesPerLine) {
-        if (!isSupportedFrameLayout(width, height, bpp, bytesPerLine)) {
+        if (!isSupportedFrameLayout(width, height, bpp, bytesPerLine)
+                || dest.length < (long) width * height) {
             throw new IllegalArgumentException("Unsupported XShm frame layout: bpp=" + bpp + " stride=" + bytesPerLine);
         }
         long rowBytes = (long) width * 4L;
@@ -390,6 +412,9 @@ public final class XShmNativeFrameSource implements DesktopFrameCapturer.FrameSo
             } finally {
                 restoreErrorHandler(prev);
             }
+        }
+        if (attachFailed) {
+            shmAttached = false;
         }
         int rm = shmctl == null ? -1 : (int) shmctl.invokeExact(shmId, IPC_RMID, MemorySegment.NULL);
         if (rm == 0) {

@@ -72,8 +72,14 @@ public final class OtioTimelineQcValidator {
             if (node == null || node.isNull() || node.isMissingNode()) {
                 return ZERO;
             }
+            if (!node.isValueNode()) {
+                throw new IllegalArgumentException("Expected scalar JSON number or string");
+            }
+            String raw = node.asText().trim();
+            if (raw.length() > MAX_DECIMAL_SCALE * 2) {
+                throw new IllegalArgumentException("Rational token exceeds length bound");
+            }
             if (node.isString()) {
-                String raw = node.asText().trim();
                 int slash = raw.indexOf('/');
                 if (slash > 0 && slash < raw.length() - 1) {
                     BigInteger num = new BigInteger(raw.substring(0, slash).trim());
@@ -82,7 +88,7 @@ public final class OtioTimelineQcValidator {
                 }
                 return fromDecimal(new BigDecimal(raw));
             }
-            return fromDecimal(new BigDecimal(node.asText()));
+            return fromDecimal(new BigDecimal(raw));
         }
 
         /**

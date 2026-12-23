@@ -43,10 +43,19 @@ public final class McpBrowserUrlPolicy {
     }
 
     private static boolean isBroadWildcard(String p) {
-        if ("*".equals(p) || !p.startsWith("*.")) {
-            return "*".equals(p);
+        if (p.isEmpty()) {
+            return false;
+        }
+        if ("*".equals(p) || "*.".equals(p) || p.contains("**")) {
+            return true;
+        }
+        if (!p.startsWith("*.")) {
+            return p.indexOf('*') >= 0;
         }
         String suffix = p.substring(2);
+        if (suffix.indexOf('*') >= 0 || suffix.indexOf('.') < 0) {
+            return true;
+        }
         return BROAD_WILDCARD_SUFFIXES.stream()
                 .anyMatch(broad -> suffix.equals(broad) || suffix.endsWith("." + broad));
     }
@@ -145,12 +154,25 @@ public final class McpBrowserUrlPolicy {
     }
 
     private static boolean isUnsafeRedirectTarget(String decoded, Set<String> allowedHosts, int depth) {
+        if (containsAsciiControl(decoded)) {
+            return true;
+        }
         String candidate = normalizeRedirectCandidate(decoded);
         String lower = candidate.toLowerCase(Locale.ROOT);
         int schemeSep = lower.indexOf(':');
         if (schemeSep > 0 && isSchemePrefix(lower.substring(0, schemeSep))) {
             boolean isHttp = lower.startsWith("http://") || lower.startsWith("https://");
             return !isHttp || !isAllowed(candidate, allowedHosts, depth + 1);
+        }
+        return false;
+    }
+
+    private static boolean containsAsciiControl(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c <= 0x1F || c == 0x7F) {
+                return true;
+            }
         }
         return false;
     }

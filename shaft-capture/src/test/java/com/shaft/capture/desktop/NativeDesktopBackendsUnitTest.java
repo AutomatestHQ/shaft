@@ -308,4 +308,29 @@ class NativeDesktopBackendsUnitTest {
         String deepSway = "{\"nodes\":[".repeat(70) + "{\"id\":1,\"rect\":{\"x\":0,\"y\":0,\"width\":10,\"height\":10}}" + "]}".repeat(70);
         assertNull(WaylandWindowBoundsLookup.parseSwayTree(deepSway, 1L));
     }
+
+    @Test
+    void rejectsSymlinkRestoreTokenParentDirectory() throws Exception {
+        var fallback = new DesktopFrameCapturer.MockFrameSource(
+                new java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB));
+        Path dir = Files.createTempDirectory("shaft-pw-symdir");
+        Path realDir = Files.createDirectory(dir.resolve("real-pw-dir"));
+        Path linkDir = dir.resolve("link-pw-dir");
+        try {
+            Files.createSymbolicLink(linkDir, realDir);
+            WaylandPipeWireFrameSource linkedParent = new WaylandPipeWireFrameSource(null, linkDir.resolve("tok"), fallback);
+            org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class, () -> linkedParent.persistRestoreToken("tok-1"));
+            assertNull(linkedParent.loadRestoreToken());
+        } catch (UnsupportedOperationException ignored) {
+            // Non-symlink filesystem.
+        }
+        // Round-2 review regressions: short dest buffer rejected & >64KiB stdout drained to EOF while capped at 64KiB.
+        try (java.lang.foreign.Arena a = java.lang.foreign.Arena.ofConfined()) {
+            java.lang.foreign.MemorySegment seg = a.allocate(16L, 4L);
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> XShmNativeFrameSource.copyPixels(seg, new int[1], 2, 2, 32, 8));
+        }
+        byte[] large = new byte[80_000];
+        assertEquals(65_536, WaylandPipeWireFrameSource.drainQuietly(new java.io.ByteArrayInputStream(large)).length);
+    }
 }

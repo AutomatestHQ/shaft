@@ -214,5 +214,18 @@ public class Wave7SecurityGuardsTest {
                 () -> LocalVaultTotpGenerator.generate(new byte[5], 59L, 30L, 6, "HmacSHA1"));
         Assert.expectThrows(IllegalArgumentException.class,
                 () -> LocalVaultTotpGenerator.generate(sha1Key, -1L, 30L, 6, "HmacSHA1"));
+
+        // Pass-7 partial-branch coverage for BrowserEgressPolicyGuard.
+        Assert.assertEquals(BrowserEgressPolicyGuard.resolveAllowedAddresses("", Set.of()).length, 0);
+        Assert.assertEquals(BrowserEgressPolicyGuard.resolveAllowedAddresses("http://", Set.of()).length, 0);
+        Assert.assertEquals(BrowserEgressPolicyGuard.resolveAllowedAddresses("http://invalid.invalid.nonexistent/", Set.of()).length, 0);
+        Assert.assertFalse(BrowserEgressPolicyGuard.isEgressAllowed("http://[::1]:8080/", Set.of()));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("0101::1")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("0100:0:0:1::1")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("2001:0db9::1")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("2001:2:1::1")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("fe40::1")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("64:ff9b::1:93.184.216.34")));
+        Assert.assertTrue(BrowserEgressPolicyGuard.isPublicAddress(java.net.InetAddress.getByName("64:ff9b:0000:0001::1")));
     }
 }

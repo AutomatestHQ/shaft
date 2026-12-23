@@ -24,7 +24,7 @@ public final class RecorderMaskingPolicy {
             "(?i)(authorization\\s*[\"']?\\s*[:=]\\s*[\"']?)(?:bearer|basic|digest|token|apikey|aws4-hmac-sha256)\\s+[^\"'\\r\\n,;]+");
     private static final Pattern BEARER_STANDALONE = Pattern.compile("(?i)\\bbearer\\s+[A-Za-z0-9._~+/=-]+");
     private static final Pattern KV_SECRET_QUOTED = Pattern.compile(
-            "(?i)(?<!VAULT_)([\"']?)(password|passwd|passphrase|otp|totp|pin|cvv|cvc|token|secret|credential|private_key|client_secret|api[-_]?key|authorization|set-cookie|cookie|jwt|ssn)\\1\\s*([=:])\\s*([\"'])([^\"']+)\\4");
+            "(?i)(?<!VAULT_)([\"']?)(password|passwd|passphrase|otp|totp|pin|cvv|cvc|token|secret|credential|private_key|client_secret|api[-_]?key|authorization|set-cookie|cookie|jwt|ssn)\\1\\s*([=:])\\s*([\"'])((?:\\\\.|(?!\\4)[^\\\\])+)\\4");
     private static final Pattern KV_SECRET = Pattern.compile(
             "(?i)(?<!VAULT_)(?:^|(?<=[\\s&,;{]))(password|passwd|passphrase|otp|totp|pin|cvv|cvc|token|secret|credential|private_key|client_secret|api[-_]?key|authorization|set-cookie|cookie|jwt|ssn)\\s*([=:])\\s*([^\\r\\n,;&}]+)");
 

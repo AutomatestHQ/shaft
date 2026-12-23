@@ -154,18 +154,21 @@ public final class BrowserEgressPolicyGuard {
     private static boolean isBlockedIpv6Prefix(byte[] b) {
         int h0 = b[0] & 0xFF;
         int h1 = b[1] & 0xFF;
-        int h2 = b[2] & 0xFF;
-        int h3 = b[3] & 0xFF;
+        return isLocalOrReservedIpv6(h0, h1, b) || isTransitionOrSpecialIpv6(h0, h1, b);
+    }
+
+    private static boolean isLocalOrReservedIpv6(int h0, int h1, byte[] b) {
         boolean ula = (h0 & 0xFE) == 0xFC;                                      // fc00::/7
-        boolean linkLocal = h0 == 0xFE && (h1 & 0xC0) == 0x80;                  // fe80::/10
-        boolean siteLocal = h0 == 0xFE && (h1 & 0xC0) == 0xC0;                  // fec0::/10 (deprecated)
+        boolean linkOrSiteLocal = h0 == 0xFE && ((h1 & 0xC0) == 0x80 || (h1 & 0xC0) == 0xC0); // fe80::/10, fec0::/10
         boolean multicast = h0 == 0xFF;
         boolean discard = h0 == 0x01 && h1 == 0 && hasZeroSlice(b, 2, 8);       // 0100::/64
+        return ula || linkOrSiteLocal || multicast || discard;
+    }
+
+    private static boolean isTransitionOrSpecialIpv6(int h0, int h1, byte[] b) {
         boolean sixToFour = h0 == 0x20 && h1 == 0x02;                           // 2002::/16
-        boolean localNat64 = isNat64Local(b);                                   // 64:ff9b:1::/48
-        boolean v4Translated = isIpv4Translated(b);                             // ::ffff:0:0:0/96 (RFC 2765)
-        boolean v6Special = h0 == 0x20 && h1 == 0x01 && isSpecial2001(h2, h3, b);
-        return ula || linkLocal || siteLocal || multicast || discard || sixToFour || localNat64 || v4Translated || v6Special;
+        boolean v6Special = h0 == 0x20 && h1 == 0x01 && isSpecial2001(b[2] & 0xFF, b[3] & 0xFF, b);
+        return sixToFour || v6Special || isNat64Local(b) || isIpv4Translated(b);
     }
 
     private static boolean isSpecial2001(int h2, int h3, byte[] b) {

@@ -164,14 +164,18 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
     private static BufferedImage readAndReleaseCgImage(CgHandles h, MemorySegment cgImg) throws Throwable {
         MemorySegment cfData = MemorySegment.NULL;
         try {
-            int w = (int) (long) h.imgWidth().invokeExact(cgImg);
-            int hgt = (int) (long) h.imgHeight().invokeExact(cgImg);
-            int bpr = (int) (long) h.imgBpr().invokeExact(cgImg);
-            int bpp = (int) (long) h.imgBpp().invokeExact(cgImg);
-            requireValidGeometry(w, hgt, bpr);
-            if (bpp != 32) {
-                throw new IllegalStateException("Unsupported CGImage bpp=" + bpp);
+            long rawW = (long) h.imgWidth().invokeExact(cgImg);
+            long rawH = (long) h.imgHeight().invokeExact(cgImg);
+            long rawBpr = (long) h.imgBpr().invokeExact(cgImg);
+            long rawBpp = (long) h.imgBpp().invokeExact(cgImg);
+            if (rawW <= 0 || rawW > Integer.MAX_VALUE || rawH <= 0 || rawH > Integer.MAX_VALUE
+                    || rawBpr <= 0 || rawBpr > Integer.MAX_VALUE || rawBpp != 32L) {
+                throw new IllegalStateException("Invalid or unsupported CGImage metadata");
             }
+            int w = (int) rawW;
+            int hgt = (int) rawH;
+            int bpr = (int) rawBpr;
+            requireValidGeometry(w, hgt, bpr);
             MemorySegment provider = requireNonNullSegment((MemorySegment) h.dataProvider().invokeExact(cgImg),
                     "CGImageGetDataProvider returned NULL");
             cfData = requireNonNullSegment((MemorySegment) h.copyData().invokeExact(provider),
