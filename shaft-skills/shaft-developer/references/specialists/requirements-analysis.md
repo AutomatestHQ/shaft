@@ -31,3 +31,10 @@ Return traced criteria, a categorized gap register, ranked risks, open questions
 and the evidence needed for acceptance.
 
 For a map across more than one source, follow [the journey and coverage map](journey-coverage-map.md).
+
+- **Do NOT use for** Maven execution or Appium troubleshooting (route to [test-execution.md](test-execution.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

@@ -59,3 +59,10 @@ On resume: re-read the journal and live branch/PR state before redo.
 ## Boundary
 
 - English-only; say "a client mobile project"; no secrets.
+
+- **Do NOT use for** browser-only Playwright flows (route to [web-actions.md](web-actions.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

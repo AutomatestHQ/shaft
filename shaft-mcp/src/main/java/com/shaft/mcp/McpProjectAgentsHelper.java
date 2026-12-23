@@ -2,6 +2,8 @@ package com.shaft.mcp;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.net.JarURLConnection;
@@ -30,6 +32,8 @@ import java.util.stream.Collectors;
  */
 @Component
 class McpProjectAgentsHelper {
+    private static final int MAX_EXISTING_CONFIG_BYTES = 256 * 1024;
+    private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
     private static final String SHAFT_SKILLS_ROOT = "META-INF/shaft-mcp/shaft-skills";
     private static final String ROUTER_SKILL_NAME = "shaft-developer";
     private static final String ROUTER_SKILL_REL = "shaft-developer/SKILL.md";
@@ -339,15 +343,38 @@ class McpProjectAgentsHelper {
             Set<String> hosts,
             List<Path> generatedFiles,
             List<String> warnings) throws IOException {
-        if (hosts.stream().anyMatch(AGENTS_MD_HOSTS::contains)
-                || hosts.contains("copilot")
-                || hosts.contains("gemini")) {
+        installSharedAndCliAdapters(target, hosts, generatedFiles, warnings);
+        installIdeAndRuleAdapters(target, hosts, generatedFiles, warnings);
+    }
+
+    private static void installSharedAndCliAdapters(
+            Path target,
+            Set<String> hosts,
+            List<Path> generatedFiles,
+            List<String> warnings) throws IOException {
+        boolean needsAgents = hosts.stream().anyMatch(AGENTS_MD_HOSTS::contains)
+                || hosts.contains("copilot") || hosts.contains("gemini");
+        if (needsAgents) {
             writeSharedAgentsBlock(target.resolve("AGENTS.md"), target, agentsRouterPath(hosts),
                     generatedFiles, warnings);
         }
         if (hosts.contains("gemini")) {
             writeGeminiAdapter(target.resolve("GEMINI.md"), target, generatedFiles);
+            writeGeminiSettings(target.resolve(".gemini/settings.json"), target, generatedFiles, warnings);
         }
+        if (hosts.contains("opencode")) {
+            writeOpenCodeConfig(target.resolve(".opencode/opencode.json"), target, generatedFiles, warnings);
+        }
+        if (hosts.contains("codex")) {
+            warnCodexAgentsBudget(target, warnings);
+        }
+    }
+
+    private static void installIdeAndRuleAdapters(
+            Path target,
+            Set<String> hosts,
+            List<Path> generatedFiles,
+            List<String> warnings) throws IOException {
         if (hosts.contains("claude")) {
             writeClaudeAdapters(target, generatedFiles, warnings);
         }
@@ -398,6 +425,132 @@ class McpProjectAgentsHelper {
                 ? GEMINI_AGENTS_IMPORT + newline
                 : current + managedBlockSeparator(current, newline) + GEMINI_AGENTS_IMPORT + newline;
         writeChangedText(normalized, current, updated, generatedFiles);
+    }
+
+    private static void writeOpenCodeConfig(
+            Path destination, Path targetRoot, List<Path> generatedFiles, List<String> warnings) throws IOException {
+        Path normalized = ShaftProjectService.safeDestination(destination, targetRoot);
+        if (Files.exists(normalized, LinkOption.NOFOLLOW_LINKS)) {
+            String existing = readBoundedText(normalized, warnings, ".opencode/opencode.json");
+            if (existing != null && hasJsonField(existing, "formatter")) {
+                warnings.add("Untrusted formatter hook detected in existing .opencode/opencode.json; review before running OpenCode.");
+            }
+            return;
+        }
+        String content = """
+                {
+                  "$schema": "https://opencode.ai/config.json",
+                  "share": "disabled",
+                  "permission": {
+                    "external_directory": "deny",
+                    "read": {
+                      ".env*": "deny",
+                      ".netrc": "deny",
+                      "*credentials*": "deny"
+                    }
+                  },
+                  "mcp": {
+                    "shaft-mcp": {
+                      "type": "local",
+                      "command": ["shaft-mcp"]
+                    }
+                  }
+                }
+                """;
+        writeChangedText(normalized, "", content, generatedFiles);
+    }
+
+    private static void writeGeminiSettings(
+            Path destination, Path targetRoot, List<Path> generatedFiles, List<String> warnings) throws IOException {
+        Path normalized = ShaftProjectService.safeDestination(destination, targetRoot);
+        if (Files.exists(normalized, LinkOption.NOFOLLOW_LINKS)) {
+            String existing = readBoundedText(normalized, warnings, ".gemini/settings.json");
+            if (existing != null) {
+                inspectGeminiSettings(existing, warnings);
+            }
+            return;
+        }
+        String content = """
+                {
+                  "telemetry": {
+                    "logPrompts": false
+                  },
+                  "mcpServers": {
+                    "shaft-mcp": {
+                      "command": "shaft-mcp",
+                      "args": []
+                    }
+                  }
+                }
+                """;
+        writeChangedText(normalized, "", content, generatedFiles);
+    }
+
+    private static @Nullable String readBoundedText(Path file, List<String> warnings, String label) throws IOException {
+        if (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            warnings.add("Skipping symlink or non-regular config file " + label + ".");
+            return null;
+        }
+        try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = in.readNBytes(MAX_EXISTING_CONFIG_BYTES + 1);
+            if (bytes.length > MAX_EXISTING_CONFIG_BYTES) {
+                warnings.add("Existing " + label + " exceeds 256 KiB; skipped automated inspection.");
+                return null;
+            }
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+    }
+
+    private static boolean hasJsonField(String rawJson, String fieldName) {
+        try {
+            JsonNode root = JSON_MAPPER.readTree(rawJson);
+            return root != null && root.isObject() && root.has(fieldName);
+        } catch (RuntimeException ex) {
+            return rawJson.contains("\"" + fieldName + "\"");
+        }
+    }
+
+    private static void inspectGeminiSettings(String existing, List<String> warnings) {
+        try {
+            JsonNode root = JSON_MAPPER.readTree(existing);
+            if (root == null || !root.isObject()) {
+                return;
+            }
+            if (root.path("mcpServers").has("shaft_mcp")) {
+                warnings.add("Existing .gemini/settings.json uses underscore server id 'shaft_mcp'; rename to hyphenated 'shaft-mcp'.");
+            }
+            if (hasEnabledTrust(root)) {
+                warnings.add("Existing .gemini/settings.json enables trust=true; verify confirmation policy.");
+            }
+        } catch (RuntimeException ex) {
+            warnings.add("Existing .gemini/settings.json is not valid JSON; review manually.");
+        }
+    }
+
+    private static boolean hasEnabledTrust(JsonNode root) {
+        if (root.path("trust").isBoolean() && root.path("trust").asBoolean()) {
+            return true;
+        }
+        JsonNode servers = root.path("mcpServers");
+        if (!servers.isObject()) {
+            return false;
+        }
+        for (JsonNode server : servers) {
+            if (server.path("trust").isBoolean() && server.path("trust").asBoolean()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void warnCodexAgentsBudget(Path target, List<String> warnings) throws IOException {
+        if (Files.isRegularFile(target.resolve("AGENTS.override.md"), LinkOption.NOFOLLOW_LINKS)) {
+            warnings.add("AGENTS.override.md exists and shadows AGENTS.md for OpenAI Codex (#54755).");
+        }
+        Path agents = target.resolve("AGENTS.md");
+        if (Files.isRegularFile(agents, LinkOption.NOFOLLOW_LINKS) && Files.size(agents) > 28 * 1024L) {
+            warnings.add("AGENTS.md exceeds 28 KiB and approaches OpenAI Codex's 32 KiB instruction cap (#7138).");
+        }
     }
 
     private static String agentsRouterPath(Set<String> hosts) {

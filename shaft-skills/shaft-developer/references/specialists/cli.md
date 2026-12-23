@@ -76,3 +76,10 @@ definition for MCP hosts it did not configure.
 ## Boundary
 
 - Return authoritative guide evidence and current syntax, not an unverified implementation; route code, actions, locators, or assertions to their focused specialist.
+
+- **Do NOT use for** editing Java fluent test classes directly (route to [automated-test-authoring.md](automated-test-authoring.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

@@ -1,5 +1,6 @@
 package com.shaft.mcp;
 
+import com.shaft.capture.desktop.WaylandPipeWireFrameSource;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -565,6 +566,13 @@ public final class LinuxDisplayServerBridge {
             if (sessionHandle == null || sessionHandle.isBlank()) {
                 lastDiagnostic.set("Wayland ScreenCast session handle is missing.");
                 return new byte[0];
+            }
+            String nodeId = environment.get("SHAFT_PIPEWIRE_NODE_ID");
+            if (nodeId != null && nodeId.matches("\\d+")) {
+                byte[] pipeWirePng = WaylandPipeWireFrameSource.capturePipeWirePng(nodeId);
+                if (pipeWirePng.length > 0) {
+                    return pipeWirePng;
+                }
             }
             Path tmp = null;
             try {

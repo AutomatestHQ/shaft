@@ -54,3 +54,10 @@ An action that returns without an exception is not proof the control fired.
 ### Fluent chain boundary
 
 - Fluent composition does not choose the locator, page-object owner, or business oracle; route locator, page-object, and oracle decisions to [locator design](locator-design.md), [page objects](page-objects.md), and [assertions](assertions.md) before polishing the chain. Touch chains: [mobile actions](mobile-actions.md).
+
+- **Do NOT use for** native Android/iOS Appium gestures (route to [mobile-actions.md](mobile-actions.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

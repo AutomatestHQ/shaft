@@ -36,3 +36,10 @@ Report journey progress from the [journey and coverage map](journey-coverage-map
 
 - A delivery set is finished when each result passed, failed with a named id, or was blocked with a named id. An all-green filter must not build that report. Scenario status Done in the journey coverage map still needs a passing run. That sentence stays. An unclassified skip is not finished.
 - The delivery report lists each test name, with platform and language distinguishable. A pass count alone is not the report. A count that does not match the visible names fails the check.
+
+- **Do NOT use for** low-level stack-trace debugging (route to [failure-analysis.md](failure-analysis.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

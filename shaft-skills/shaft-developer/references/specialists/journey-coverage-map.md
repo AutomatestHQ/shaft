@@ -77,3 +77,10 @@ npx --yes @mermaid-js/mermaid-cli@11.4.2 mmdc -i journey.mmd -o journey.svg -p p
 ```
 
 The puppeteer config contains `"args": ["--no-sandbox"]`. A diagram that does not render is not committed.
+
+- **Do NOT use for** single-endpoint REST assertion syntax (route to [api-testing.md](api-testing.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

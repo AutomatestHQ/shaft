@@ -49,3 +49,10 @@ The [tool cache](../mcp-cache.md) lists service groups only; do not paste the ca
 ## Guide search
 
 When the client already exposes `shaft_guide_search`, call that tool by its exact name. Narrow the query, read a few matches, and cite the official URL. The full search practice and the `shaft-cli guide search` form are in [CLI guide search](cli.md#guide-search). Command forms: [shaft-cli commands](../shaft-cli-commands.md).
+
+- **Do NOT use for** offline Maven CLI flags without MCP tools (route to [cli.md](cli.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

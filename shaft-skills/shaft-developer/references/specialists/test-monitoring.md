@@ -37,3 +37,10 @@ exceptions, control actions, forecast, and completion status.
 - The verdict is the Surefire or TestNG report. Maven exit 0 is not success when `testFailureIgnore` is set.
 - One watcher reports a cohort copy or device loss. Do not poll a long suite with short waits.
 - Test selection follows [test execution](test-execution.md).
+
+- **Do NOT use for** code generation from recordings (route to [recording-codegen.md](recording-codegen.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

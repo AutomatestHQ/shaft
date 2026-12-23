@@ -42,14 +42,28 @@ final class McpToolCatalogSearch {
     private McpToolCatalogSearch() {
     }
 
+    static final int DEFERRAL_THRESHOLD = 50;
+
+    static boolean shouldDefer(int toolCount) {
+        return toolCount > DEFERRAL_THRESHOLD;
+    }
+
     static Map<String, Object> search(@Nullable String query, @Nullable String surface, int limit) {
+        return searchPage(query, surface, limit, null);
+    }
+
+    static Map<String, Object> searchPage(
+            @Nullable String query, @Nullable String surface, int limit, @Nullable String cursor) {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         String normalizedSurface = surface == null ? "" : surface.trim().toLowerCase(Locale.ROOT);
         int boundedLimit = Math.max(1, Math.min(limit <= 0 ? 20 : limit, 100));
+        int offset = parseOffset(cursor);
         List<String> tokens = splitTokens(normalizedQuery);
         List<ScoredMatch> scored = collectMatches(tokens, normalizedQuery, normalizedSurface);
+        int from = Math.min(offset, scored.size());
+        int to = Math.min(from + boundedLimit, scored.size());
         List<Map<String, String>> matches = new ArrayList<>();
-        for (int i = 0; i < Math.min(boundedLimit, scored.size()); i++) {
+        for (int i = from; i < to; i++) {
             ToolDescriptor entry = scored.get(i).entry();
             matches.add(Map.of(
                     "name", entry.name,
@@ -59,10 +73,30 @@ final class McpToolCatalogSearch {
         }
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("totalTools", CATALOG.size());
+        response.put("deferred", shouldDefer(CATALOG.size()));
         response.put("matchCount", matches.size());
+        response.put("totalMatches", scored.size());
+        if (to < scored.size()) {
+            response.put("nextCursor", String.valueOf(to));
+        }
         response.put("presets", McpToolsets.presetDefinitions());
         response.put("matches", matches);
         return response;
+    }
+
+    private static int parseOffset(@Nullable String cursor) {
+        if (cursor == null || cursor.isBlank()) {
+            return 0;
+        }
+        try {
+            int parsed = Integer.parseInt(cursor.trim());
+            if (parsed < 0) {
+                throw new IllegalArgumentException("Pagination cursor must be non-negative: " + cursor);
+            }
+            return parsed;
+        } catch (NumberFormatException ignored) {
+            throw new IllegalArgumentException("Invalid pagination cursor: " + cursor);
+        }
     }
 
     private static List<ScoredMatch> collectMatches(

@@ -31,3 +31,10 @@ For a map across more than one source, read [the journey and coverage map](journ
 
 Return concise case IDs, trace links, technique, priority, setup, data, steps,
 expected evidence, cleanup, and automation suitability.
+
+- **Do NOT use for** Allure post-run stakeholder summaries (route to [stakeholder-reporting.md](stakeholder-reporting.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

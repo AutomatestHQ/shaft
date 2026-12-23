@@ -29,3 +29,10 @@ Use when creating or refactoring reusable SHAFT page objects, component objects,
 ## Boundary
 
 - Keep a one-off interaction in the test until reuse or complexity earns an object; route locator ranking to `shaft-locator-design` and executable test assembly to `shaft-automated-test-authoring`.
+
+- **Do NOT use for** raw failure-trace root-cause triage (route to [failure-analysis.md](failure-analysis.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

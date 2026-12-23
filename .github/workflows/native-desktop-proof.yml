@@ -1,0 +1,169 @@
+name: Native Desktop Proof
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'shaft-capture/src/**/desktop/**'
+      - 'shaft-mcp/src/**/Desktop*'
+      - 'shaft-mcp/src/**/LinuxDisplayServerBridge.java'
+      - '.github/workflows/native-desktop-proof.yml'
+  pull_request:
+    paths:
+      - 'shaft-capture/src/**/desktop/**'
+      - 'shaft-mcp/src/**/Desktop*'
+      - 'shaft-mcp/src/**/LinuxDisplayServerBridge.java'
+      - '.github/workflows/native-desktop-proof.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-native-proof:
+    name: Linux X11 XShm Proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Install X11/Wayland/PipeWire/libei proof packages
+        run: |
+          sudo apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            xvfb weston pipewire gstreamer1.0-pipewire gstreamer1.0-tools gstreamer1.0-plugins-good \
+            libei-dev x11-xserver-utils libx11-dev libxext-dev
+      - name: Run Linux native desktop proof
+        run: |
+          mkdir -p target/native-desktop-proof
+          xvfb-run -a -s "-screen 0 1280x720x24" bash -c '
+            xrandr --listmonitors > target/native-desktop-proof/xrandr-monitors.txt 2>&1 || true
+            mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test -Dtest=NativeDesktopLinuxProofTest -Dallure.automaticallyOpen=false -DheadlessExecution=false
+          '
+          python3 -c "import glob, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); print(f'X11 proof surefire: files={len(xs)} executed={e} skipped={s} failed={f}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
+          cp -r shaft-capture/target/surefire-reports target/native-desktop-proof/surefire-x11 || true
+          rm -f shaft-capture/target/surefire-reports/TEST-*.xml
+          timeout 20 weston --backend=headless --socket=wayland-shaft-proof --width=1280 --height=720 > target/native-desktop-proof/weston.log 2>&1 &
+          WESTON_PID=$!
+          trap 'kill "$WESTON_PID" 2>/dev/null || true; wait "$WESTON_PID" 2>/dev/null || true' EXIT
+          sleep 2
+          xvfb-run -a -s "-screen 0 1280x720x24" env WAYLAND_DISPLAY=wayland-shaft-proof XDG_SESSION_TYPE=wayland \
+            mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test -Dtest=NativeDesktopLinuxProofTest -Dallure.automaticallyOpen=false -DheadlessExecution=false \
+            > target/native-desktop-proof/wayland-proof.log 2>&1 || {
+              echo "::warning::Wayland+Xwayland proof run failed; dumping wayland-proof.log and weston.log"
+              cat target/native-desktop-proof/wayland-proof.log || true
+              cat target/native-desktop-proof/weston.log || true
+              exit 1
+            }
+          python3 -c "import glob, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); print(f'Wayland+Xwayland proof surefire: files={len(xs)} executed={e} skipped={s} failed={f}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
+          cp -r shaft-capture/target/surefire-reports target/native-desktop-proof/ || true
+      - name: Upload Linux proof artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-desktop-linux-proof
+          path: target/native-desktop-proof/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload Linux proof coverage
+        if: always()
+        continue-on-error: true
+        uses: ./.github/actions/upload-jacoco-coverage
+        with:
+          codecov-token: ${{ secrets.CODECOV_TOKEN }}
+          source-id: native-desktop-proof-linux
+          flags: shaft-capture
+
+  windows-native-proof:
+    name: Windows Win32 GDI Proof
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Run Windows native desktop proof
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path target/native-desktop-proof | Out-Null
+          mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test '-Dtest=NativeDesktopWindowsProofTest' '-Dallure.automaticallyOpen=false' '-DheadlessExecution=false'
+          if (Test-Path shaft-capture/target/surefire-reports) {
+            Copy-Item -Recurse -Force shaft-capture/target/surefire-reports target/native-desktop-proof/
+          }
+      - name: Verify Windows proof executed tests
+        shell: bash
+        run: |
+          python3 -c "import glob, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopWindowsProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); print(f'Windows proof surefire: files={len(xs)} executed={e} skipped={s} failed={f}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
+      - name: Upload Windows proof artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-desktop-windows-proof
+          path: target/native-desktop-proof/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload Windows proof coverage
+        if: always()
+        continue-on-error: true
+        uses: ./.github/actions/upload-jacoco-coverage
+        with:
+          codecov-token: ${{ secrets.CODECOV_TOKEN }}
+          source-id: native-desktop-proof-windows
+          flags: shaft-capture
+
+  macos-native-proof:
+    name: macOS CoreGraphics Proof (fallback-aware)
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Run macOS native desktop proof
+        run: |
+          mkdir -p target/native-desktop-proof
+          mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test '-Dtest=NativeDesktopMacOsProofTest' '-Dallure.automaticallyOpen=false' '-DheadlessExecution=false'
+          python3 -c "import glob, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopMacOsProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); print(f'macOS proof surefire: files={len(xs)} executed={e} skipped={s} failed={f}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
+          cp -r shaft-capture/target/surefire-reports target/native-desktop-proof/ || true
+      - name: Upload macOS proof artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-desktop-macos-proof
+          path: target/native-desktop-proof/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload macOS proof coverage
+        if: always()
+        continue-on-error: true
+        uses: ./.github/actions/upload-jacoco-coverage
+        with:
+          codecov-token: ${{ secrets.CODECOV_TOKEN }}
+          source-id: native-desktop-proof-macos
+          flags: shaft-capture

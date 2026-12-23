@@ -27,3 +27,10 @@ Tool index: [tool catalog](../shaft-mcp-tools.md). Command forms: [CLI cache](..
 
 - Do not load `shaft-web-actions` or browser CSS/XPath locators for native OS desktop controls.
 - Route browser-hosted UI (including Electron WebViews once switched to DOM) to [web actions](web-actions.md), and command-line tools under test to [terminal and file testing](terminal-and-file-testing.md).
+
+- **Do NOT use for** web DOM or mobile Appium sessions (route to [web-actions.md](web-actions.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

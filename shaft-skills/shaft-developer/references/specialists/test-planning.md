@@ -31,3 +31,10 @@ Return plan scope, risk-to-coverage mapping, activities, dependencies, estimates
 criteria, measures, owners, and unresolved decisions.
 
 Record scenario progress with the [journey and coverage map](journey-coverage-map.md).
+
+- **Do NOT use for** low-level CLI command flags (route to [cli.md](cli.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

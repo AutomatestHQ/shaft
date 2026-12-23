@@ -26,3 +26,10 @@ Use when an approved live web, Playwright, native-mobile, mobile-web, Appium Ins
 
 - Recording produces evidence, not production-ready source; route persisted artifacts to `shaft-recording-codegen` and all proposed edits to `shaft-change-verification`.
 - IntelliJ Automation Live record is a client of the same MCP `capture_*` tools (and CLI `shaft capture`); there is no plugin-only recording protocol. Healer stays Reporting Stage 3.
+
+- **Do NOT use for** static requirements analysis (route to [requirements-analysis.md](requirements-analysis.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

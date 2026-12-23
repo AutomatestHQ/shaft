@@ -7,11 +7,17 @@ import java.awt.Rectangle;
 import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Aligns live desktop click coordinates through {@link MultiMonitorCoordinateMapper}.
  */
 public final class DesktopLiveCoordinateMapper {
+    private static final Pattern XRANDR_LIST_MONITOR = Pattern.compile(
+            "^\\s*\\d+:\\s+[+*]*(\\S+)\\s+(\\d+)(?:/\\d+)?x(\\d+)(?:/\\d+)?([+-]\\d+)([+-]\\d+).*$");
+    private static final Pattern XRANDR_QUERY_MONITOR = Pattern.compile(
+            "^(\\S+)\\s+connected(?:\\s+primary)?\\s+(\\d+)x(\\d+)([+-]\\d+)([+-]\\d+).*$");
     private DesktopLiveCoordinateMapper() {
         throw new IllegalStateException("Utility class");
     }
@@ -70,6 +76,40 @@ public final class DesktopLiveCoordinateMapper {
             return "";
         }
         return new MultiMonitorCoordinateMapper(monitors).geometryDigest();
+    }
+
+    /**
+     * Parses monitor geometry from {@code xrandr --listmonitors} or {@code xrandr --query} output.
+     *
+     * @param xrandrOutput raw {@code xrandr} stdout
+     * @return parsed monitors in output order (scale defaults to {@code 1.0})
+     */
+    public static List<MultiMonitorCoordinateMapper.Monitor> parseXrandrMonitors(String xrandrOutput) {
+        List<MultiMonitorCoordinateMapper.Monitor> monitors = new ArrayList<>();
+        if (xrandrOutput == null || xrandrOutput.isBlank()) {
+            return monitors;
+        }
+        for (String line : xrandrOutput.split("\\R", -1)) {
+            Matcher listMatcher = XRANDR_LIST_MONITOR.matcher(line);
+            Matcher matcher = listMatcher.matches() ? listMatcher : XRANDR_QUERY_MONITOR.matcher(line);
+            if (!matcher.matches()) {
+                continue;
+            }
+            try {
+                int width = Integer.parseInt(matcher.group(2));
+                int height = Integer.parseInt(matcher.group(3));
+                if (width <= 0 || height <= 0) {
+                    continue;
+                }
+                int originX = Integer.parseInt(matcher.group(4));
+                int originY = Integer.parseInt(matcher.group(5));
+                monitors.add(new MultiMonitorCoordinateMapper.Monitor(
+                        matcher.group(1), originX, originY, width, height, 1.0));
+            } catch (NumberFormatException ignored) {
+                // Skip malformed monitor line.
+            }
+        }
+        return monitors;
     }
 
     static List<MultiMonitorCoordinateMapper.Monitor> liveMonitors() {

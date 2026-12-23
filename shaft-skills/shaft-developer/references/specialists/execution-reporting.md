@@ -47,3 +47,10 @@ When triaging an executed suite locally or in CI, inspect `execution-summary.jso
 - No `/tmp` for evidence. Keep results, composed folders and reports under the project's `target/` (or another kept folder) until they are attached; `/tmp` is wiped on reboot (#7178).
 - Verify before publish: open the single-file HTML from `file://` in a headless browser and check every linked attachment is embedded and decodes (images render with a non-zero size) (#7178).
 - Where a host refuses `.html` (Azure DevOps PR attachments), re-run the secret scan on the HTML, then zip that one file alone: `zip -j AllureReport-<name>.zip AllureReport-<name>.html`; `unzip -l` shows exactly one entry. Never zip the report folder or `allure-results` (#7178).
+
+- **Do NOT use for** live test execution commands (route to [test-execution.md](test-execution.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.

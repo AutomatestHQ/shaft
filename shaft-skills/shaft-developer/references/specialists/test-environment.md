@@ -39,3 +39,10 @@ reset rules, evidence paths, drift status, and blockers.
 - Isolation between healthy tests clears app data in the same Appium session (`terminateApp`, `mobile: clearApp`, `activateApp`), never a new session, server, or emulator; device control is Appium-only, never `adb`, for cloud parity. Details: [mobile actions](mobile-actions.md) (#7071).
 - A mock proxy (for example mitmdump) is owned by the suite: start it in `@BeforeSuite`, stop it in `@AfterSuite(alwaysRun = true)` and a shutdown hook. Reset the device proxy in suite setup too, because a killed run leaves it pointing at a dead port. Name mocked tests `*Mocked` and keep at least one real-data assertion per feature (#7086).
 - Setup enables the tracked secret guard once per clone from the SHAFT template `shaft-engine/src/main/resources/examples/tools/git-hooks` (generated projects copy that directory to their hooksPath). Their `.gitignore` covers `*allure*.html`, `allure-results/` and `allure-report/`. Older projects copy both from the same template. Secret values stay in the gitignored files that `SECRET_GUARD_FILES` names (#7177).
+
+- **Do NOT use for** test assertion syntax (route to [assertions.md](assertions.md) instead).
+
+## Done Criteria
+- [ ] Task matches this specialist's scope and cites verified live SHAFT APIs/commands.
+- [ ] Required validation command or evidence check ran and passed (or exact blocker reported).
+- [ ] Zero secrets, guessed identifiers, or unrelated file edits were introduced.
