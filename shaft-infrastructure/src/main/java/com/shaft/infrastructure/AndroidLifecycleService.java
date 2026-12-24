@@ -3,9 +3,6 @@ package com.shaft.infrastructure;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -180,9 +177,9 @@ final class AndroidLifecycleService {
     }
 
     private ManagedEnvironment startNew(SetupPlan plan, SetupReceipt receipt, SetupOptions options) throws IOException {
-        requireAvailablePort(EMULATOR_CONSOLE_PORT, "Android emulator console");
-        requireAvailablePort(EMULATOR_ADB_PORT, "Android emulator adb");
-        requireAvailablePort(request.appiumPort(), "Appium");
+        LoopbackPortProbe.requireAvailablePort(EMULATOR_CONSOLE_PORT, "Android emulator console");
+        LoopbackPortProbe.requireAvailablePort(EMULATOR_ADB_PORT, "Android emulator adb");
+        LoopbackPortProbe.requireAvailablePort(request.appiumPort(), "Appium");
         Map<String, String> androidEnvironment = androidEnvironment();
         Set<String> removed = Set.of("APPIUM_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "ANDROID_AVD_HOME",
                 "ANDROID_SERIAL", "REPO_OS_OVERRIDE");
@@ -399,15 +396,6 @@ final class AndroidLifecycleService {
                 Optional.ofNullable(System.getenv("PATH")).orElse(""));
         return Map.of("ANDROID_HOME", layout.sdkRoot().toString(), "ANDROID_SDK_ROOT", layout.sdkRoot().toString(),
                 "ANDROID_AVD_HOME", layout.avdHome().toString(), "ANDROID_SERIAL", layout.serial(), "PATH", path);
-    }
-
-    private void requireAvailablePort(int port, String owner) throws IOException {
-        try (ServerSocket socket = new ServerSocket()) {
-            socket.setReuseAddress(false);
-            socket.bind(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port));
-        } catch (IOException occupied) {
-            throw new IOException(owner + " loopback port " + port + " is already occupied.", occupied);
-        }
     }
 
     private Optional<AndroidOwnedProcess> find(ProcessIdentity identity) throws IOException {

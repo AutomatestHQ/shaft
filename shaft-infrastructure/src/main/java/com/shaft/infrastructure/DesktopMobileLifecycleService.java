@@ -3,9 +3,6 @@ package com.shaft.infrastructure;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -121,7 +118,7 @@ final class DesktopMobileLifecycleService {
 
     private ManagedEnvironment startNew(SetupPlan plan, SetupReceipt receipt, SetupOptions options)
             throws IOException {
-        requireAvailablePort(appiumPort, "Appium");
+        LoopbackPortProbe.requireAvailablePort(appiumPort, "Appium");
         boolean shaftBootedSimulator = false;
         AndroidOwnedProcess appium = null;
         try {
@@ -294,15 +291,6 @@ final class DesktopMobileLifecycleService {
         }
     }
 
-    private void requireAvailablePort(int port, String owner) throws IOException {
-        try (ServerSocket socket = new ServerSocket()) {
-            socket.setReuseAddress(false);
-            socket.bind(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port));
-        } catch (IOException occupied) {
-            throw new IOException(owner + " loopback port " + port + " is already occupied.", occupied);
-        }
-    }
-
     private Optional<AndroidOwnedProcess> find(ProcessIdentity identity) throws IOException {
         if (identity == null) return Optional.empty();
         return runtime.find(identity.pid(), Instant.ofEpochMilli(identity.startEpochMilli()),
@@ -326,7 +314,7 @@ final class DesktopMobileLifecycleService {
 
     private void writeLease(DesktopMobileRuntimeLease lease) throws IOException {
         Files.createDirectories(paths.state());
-        Path temporary = Files.createTempFile(paths.state(), receiptStem() + "-runtime", ".tmp");
+        Path temporary = Files.createTempFile(paths.state(), "desktop-mobile-runtime-", ".tmp");
         try {
             Files.writeString(temporary, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(lease));
             VerifiedArtifactStore.move(temporary, leasePath());

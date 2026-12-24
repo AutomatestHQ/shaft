@@ -166,6 +166,22 @@ class ShardMergerTest {
         assertFalse(report.warnings().isEmpty());
     }
 
+    @Test
+    void speedboardEscapesUntrustedXmlCharactersAndMarksBrokenStatusAsFailed() throws Exception {
+        Path shard = writeShard("shard-<1>&\"x\"",
+                result("t1", "com.example.Xss.<script>&test", "broken", 0, 250));
+        writeExecutionIntelligence(shard, "LOCATOR", "HIGH", 1, 0, 0, "Summary with <b>tags</b> & quotes");
+
+        MergedReport report = ShardMerger.merge(List.of(shard), tempDir.resolve("merged"));
+        String html = Files.readString(report.speedboardHtmlPath(), StandardCharsets.UTF_8);
+
+        assertFalse(html.contains("<script>"), "Raw <script> tag must be escaped:\n" + html);
+        assertFalse(html.contains("<b>tags</b>"), "Raw <b> tag must be escaped:\n" + html);
+        assertTrue(html.contains("&lt;script&gt;&amp;test"), html);
+        assertTrue(html.contains("&lt;b&gt;tags&lt;/b&gt; &amp; quotes"), html);
+        assertTrue(html.contains("class=\"failed\">broken<"), html);
+    }
+
     private void writeTrace(Path shard, String testId, String indexJson) throws Exception {
         Path traceDirectory = Files.createDirectories(shard.resolve("shaft-traces").resolve(testId));
         Files.writeString(traceDirectory.resolve("index.json"), indexJson, StandardCharsets.UTF_8);

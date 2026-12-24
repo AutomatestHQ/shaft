@@ -7,6 +7,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +18,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamWriter;
 
 /**
  * Merges N per-shard blobs (raw Allure results + optional traces + optional doctor
@@ -206,84 +210,161 @@ public final class ShardMerger {
         return List.copyOf(clusters);
     }
 
+    private static final String SPEEDBOARD_STYLE =
+            "body{margin:24px}table{border-collapse:collapse;width:100%;margin:12px 0}"
+                    + "th,td{border:1px solid var(--shaft-border);padding:6px 10px;text-align:left}"
+                    + "th{background:var(--shaft-surface)}"
+                    + "tr.flaky{background:color-mix(in srgb, var(--shaft-warn) 20%, transparent)}"
+                    + ".failed{color:var(--shaft-fail)}.passed{color:var(--shaft-pass)}";
+
     private static void writeSpeedboard(
             Path destination, List<AllureResultSummary> results, List<FlakyCluster> flakyClusters, int shardCount,
             List<ShardIntelligence> shardIntelligence) {
         List<AllureResultSummary> slowestFirst = new ArrayList<>(results);
         slowestFirst.sort((a, b) -> Long.compare(b.durationMs(), a.durationMs()));
 
-        StringBuilder html = new StringBuilder();
-        html.append("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">")
-                .append("<title>SHAFT Merged Report Speedboard</title>")
-                // Converge the Doctor speedboard onto the shared SHAFT report theme (issue #3534):
-                // ReportHtmlTheme.style() supplies the canonical, theme-aware palette, and the
-                // speedboard-specific layout below draws its colors from that palette (border,
-                // surface, pass/fail/warn) instead of the former hardcoded off-palette hexes.
-                .append("<style>").append(ReportHtmlTheme.style())
-                .append("body{margin:24px}table{border-collapse:collapse;width:100%;margin:12px 0}")
-                .append("th,td{border:1px solid var(--shaft-border);padding:6px 10px;text-align:left}")
-                .append("th{background:var(--shaft-surface)}")
-                .append("tr.flaky{background:color-mix(in srgb, var(--shaft-warn) 20%, transparent)}")
-                .append(".failed{color:var(--shaft-fail)}.passed{color:var(--shaft-pass)}</style></head><body>")
-                .append("<h1>SHAFT Merged Report Speedboard</h1>")
-                .append("<p>Shards merged: ").append(shardCount)
-                .append(" &middot; Total results: ").append(results.size())
-                .append(" &middot; Flaky clusters: ").append(flakyClusters.size()).append("</p>");
-
-        html.append("<h2>Doctor triage across shards</h2>");
-        if (shardIntelligence.isEmpty()) {
-            html.append("<p>No per-shard execution-intelligence.json was available.</p>");
-        } else {
-            html.append("<table><tr><th>Shard</th><th>Primary Cause</th><th>Confidence</th>")
-                    .append("<th>Failing Attempts</th><th>Hidden Retry Failures</th><th>Recurring Failures</th>")
-                    .append("<th>Summary</th></tr>");
-            for (ShardIntelligence intelligence : shardIntelligence) {
-                html.append("<tr><td>").append(escape(intelligence.shardId())).append("</td><td>")
-                        .append(escape(intelligence.primaryCause())).append("</td><td>")
-                        .append(escape(intelligence.confidence())).append("</td><td>")
-                        .append(intelligence.failingAttempts()).append("</td><td>")
-                        .append(intelligence.hiddenRetryFailures()).append("</td><td>")
-                        .append(intelligence.recurringFailures()).append("</td><td>")
-                        .append(escape(intelligence.summary())).append("</td></tr>");
-            }
-            html.append("</table>");
-        }
-
-        html.append("<h2>Flaky clusters (inconsistent pass/fail across shards)</h2>");
-        if (flakyClusters.isEmpty()) {
-            html.append("<p>No flaky clusters detected.</p>");
-        } else {
-            html.append("<table><tr><th>Test</th><th>Passed</th><th>Failed</th><th>Shards</th></tr>");
-            for (FlakyCluster cluster : flakyClusters) {
-                html.append("<tr class=\"flaky\"><td>").append(escape(cluster.fullName())).append("</td><td>")
-                        .append(cluster.passedCount()).append("</td><td>").append(cluster.failedCount())
-                        .append("</td><td>").append(escape(String.join(", ", cluster.shardIds()))).append("</td></tr>");
-            }
-            html.append("</table>");
-        }
-
-        html.append("<h2>Slowest tests</h2><table><tr><th>Test</th><th>Duration (ms)</th><th>Status</th><th>Shard</th></tr>");
-        for (AllureResultSummary result : slowestFirst) {
-            String statusClass = "failed".equals(result.status()) || "broken".equals(result.status()) ? "failed" : "passed";
-            html.append("<tr><td>").append(escape(result.fullName())).append("</td><td>")
-                    .append(result.durationMs()).append("</td><td class=\"").append(statusClass).append("\">")
-                    .append(escape(result.status())).append("</td><td>").append(escape(result.shardId())).append("</td></tr>");
-        }
-        html.append("</table></body></html>\n");
-
+        String html = renderSpeedboardHtml(slowestFirst, flakyClusters, shardCount, shardIntelligence);
         try {
             Path parent = destination.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            Files.writeString(destination, html.toString(), StandardCharsets.UTF_8);
+            Files.writeString(destination, html, StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new IllegalStateException("Could not write speedboard HTML.", exception);
         }
     }
 
-    private static String escape(String value) {
-        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    private static String renderSpeedboardHtml(
+            List<AllureResultSummary> slowestFirst,
+            List<FlakyCluster> flakyClusters,
+            int shardCount,
+            List<ShardIntelligence> shardIntelligence) {
+        StringWriter out = new StringWriter();
+        out.write("<!doctype html>\n");
+        try {
+            XMLStreamWriter xml = XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(out);
+            try {
+                xml.writeStartElement("html");
+                xml.writeAttribute("lang", "en");
+                writeSpeedboardHead(xml, out);
+                xml.writeStartElement("body");
+                writeTextElement(xml, "h1", "SHAFT Merged Report Speedboard");
+                writeTextElement(xml, "p", "Shards merged: " + shardCount
+                        + " \u00B7 Total results: " + slowestFirst.size()
+                        + " \u00B7 Flaky clusters: " + flakyClusters.size());
+                writeDoctorTriageSection(xml, shardIntelligence);
+                writeFlakyClustersSection(xml, flakyClusters);
+                writeSlowestTestsSection(xml, slowestFirst);
+                xml.writeEndElement();
+                xml.writeEndElement();
+                xml.flush();
+            } finally {
+                xml.close();
+            }
+        } catch (XMLStreamException exception) {
+            throw new IllegalStateException("Could not render speedboard HTML.", exception);
+        }
+        out.write('\n');
+        return out.toString();
+    }
+
+    private static void writeSpeedboardHead(XMLStreamWriter xml, StringWriter out) throws XMLStreamException {
+        xml.writeStartElement("head");
+        xml.writeEmptyElement("meta");
+        xml.writeAttribute("charset", "utf-8");
+        writeTextElement(xml, "title", "SHAFT Merged Report Speedboard");
+        // Converge the Doctor speedboard onto the shared SHAFT report theme (issue #3534):
+        // ReportHtmlTheme.style() supplies the canonical, theme-aware palette, and the
+        // speedboard-specific layout below draws its colors from that palette (border,
+        // surface, pass/fail/warn) instead of the former hardcoded off-palette hexes.
+        xml.writeStartElement("style");
+        xml.writeCharacters("");
+        xml.flush();
+        out.write(ReportHtmlTheme.style());
+        out.write(SPEEDBOARD_STYLE);
+        xml.writeEndElement();
+        xml.writeEndElement();
+    }
+
+    private static void writeDoctorTriageSection(XMLStreamWriter xml, List<ShardIntelligence> shardIntelligence)
+            throws XMLStreamException {
+        writeTextElement(xml, "h2", "Doctor triage across shards");
+        if (shardIntelligence.isEmpty()) {
+            writeTextElement(xml, "p", "No per-shard execution-intelligence.json was available.");
+            return;
+        }
+        xml.writeStartElement("table");
+        writeHeaderRow(xml, "Shard", "Primary Cause", "Confidence",
+                "Failing Attempts", "Hidden Retry Failures", "Recurring Failures", "Summary");
+        for (ShardIntelligence intelligence : shardIntelligence) {
+            xml.writeStartElement("tr");
+            writeTextElement(xml, "td", intelligence.shardId());
+            writeTextElement(xml, "td", intelligence.primaryCause());
+            writeTextElement(xml, "td", intelligence.confidence());
+            writeTextElement(xml, "td", Integer.toString(intelligence.failingAttempts()));
+            writeTextElement(xml, "td", Integer.toString(intelligence.hiddenRetryFailures()));
+            writeTextElement(xml, "td", Integer.toString(intelligence.recurringFailures()));
+            writeTextElement(xml, "td", intelligence.summary());
+            xml.writeEndElement();
+        }
+        xml.writeEndElement();
+    }
+
+    private static void writeFlakyClustersSection(XMLStreamWriter xml, List<FlakyCluster> flakyClusters)
+            throws XMLStreamException {
+        writeTextElement(xml, "h2", "Flaky clusters (inconsistent pass/fail across shards)");
+        if (flakyClusters.isEmpty()) {
+            writeTextElement(xml, "p", "No flaky clusters detected.");
+            return;
+        }
+        xml.writeStartElement("table");
+        writeHeaderRow(xml, "Test", "Passed", "Failed", "Shards");
+        for (FlakyCluster cluster : flakyClusters) {
+            xml.writeStartElement("tr");
+            xml.writeAttribute("class", "flaky");
+            writeTextElement(xml, "td", cluster.fullName());
+            writeTextElement(xml, "td", Integer.toString(cluster.passedCount()));
+            writeTextElement(xml, "td", Integer.toString(cluster.failedCount()));
+            writeTextElement(xml, "td", String.join(", ", cluster.shardIds()));
+            xml.writeEndElement();
+        }
+        xml.writeEndElement();
+    }
+
+    private static void writeSlowestTestsSection(XMLStreamWriter xml, List<AllureResultSummary> slowestFirst)
+            throws XMLStreamException {
+        writeTextElement(xml, "h2", "Slowest tests");
+        xml.writeStartElement("table");
+        writeHeaderRow(xml, "Test", "Duration (ms)", "Status", "Shard");
+        for (AllureResultSummary result : slowestFirst) {
+            String statusClass = "failed".equals(result.status()) || "broken".equals(result.status())
+                    ? "failed" : "passed";
+            xml.writeStartElement("tr");
+            writeTextElement(xml, "td", result.fullName());
+            writeTextElement(xml, "td", Long.toString(result.durationMs()));
+            xml.writeStartElement("td");
+            xml.writeAttribute("class", statusClass);
+            xml.writeCharacters(result.status());
+            xml.writeEndElement();
+            writeTextElement(xml, "td", result.shardId());
+            xml.writeEndElement();
+        }
+        xml.writeEndElement();
+    }
+
+    private static void writeHeaderRow(XMLStreamWriter xml, String... headers) throws XMLStreamException {
+        xml.writeStartElement("tr");
+        for (String header : headers) {
+            writeTextElement(xml, "th", header);
+        }
+        xml.writeEndElement();
+    }
+
+    private static void writeTextElement(XMLStreamWriter xml, String tag, String text) throws XMLStreamException {
+        xml.writeStartElement(tag);
+        xml.writeCharacters(text);
+        xml.writeEndElement();
     }
 
     private record AllureResultSummary(String fullName, String status, long durationMs, String shardId) {

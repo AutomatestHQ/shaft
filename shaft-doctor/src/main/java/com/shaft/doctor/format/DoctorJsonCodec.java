@@ -219,7 +219,7 @@ public final class DoctorJsonCodec {
         Path temporary = null;
         try {
             Files.createDirectories(parent);
-            temporary = Files.createTempFile(parent, "." + absolute.getFileName(), ".tmp");
+            temporary = Files.createTempFile(parent, ".shaft-doctor-", ".tmp");
             Files.writeString(temporary, content, StandardCharsets.UTF_8);
             moveReplacing(temporary, absolute);
         } catch (IOException exception) {

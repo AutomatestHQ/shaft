@@ -89,7 +89,7 @@ public final class DoctorRepairService {
 
         String proposalId = proposalId(request.issueReference());
         String branchName = "codex/doctor-" + slug(request.issueReference()) + "-" + proposalId;
-        Path worktree = createWorktree(repository, resolvedBase, branchName, proposalId);
+        Path worktree = createWorktree(repository, resolvedBase, branchName);
         Path manifest = output.resolve("repair-proposal-" + proposalId + ".json");
         try {
             List<Path> approved = guard.allowedPaths(worktree, request.allowedPaths());
@@ -409,13 +409,12 @@ public final class DoctorRepairService {
     private Path createWorktree(
             Path repository,
             String baseSha,
-            String branchName,
-            String proposalId) {
+            String branchName) {
         recoverStaleWorktrees(repository);
         runRequired(List.of("git", "worktree", "prune"), repository, GIT_TIMEOUT,
                 "Stale Git worktrees could not be pruned.");
         try {
-            Path worktree = Files.createTempDirectory("shaft-doctor-" + proposalId + "-")
+            Path worktree = Files.createTempDirectory("shaft-doctor-worktree-")
                     .toAbsolutePath().normalize();
             Files.delete(worktree);
             RepairProcessRunner.ProcessResult added = processes.run(List.of(

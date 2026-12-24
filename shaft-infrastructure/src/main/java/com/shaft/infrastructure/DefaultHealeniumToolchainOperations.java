@@ -200,7 +200,8 @@ final class DefaultHealeniumToolchainOperations implements HealeniumToolchainOpe
 
     private static void writeAtomic(Path destination, byte[] bytes) throws IOException {
         Path parent = VerifiedArtifactStore.ensureParent(destination);
-        Path temporary = Files.createTempFile(parent, VerifiedArtifactStore.requireFileName(destination), ".tmp");
+        VerifiedArtifactStore.requireFileName(destination);
+        Path temporary = Files.createTempFile(parent, "healenium-", ".tmp");
         try {
             Files.write(temporary, bytes);
             VerifiedArtifactStore.move(temporary, destination);
