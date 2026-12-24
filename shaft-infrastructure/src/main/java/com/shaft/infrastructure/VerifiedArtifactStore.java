@@ -94,7 +94,7 @@ public final class VerifiedArtifactStore {
         if (Files.isSymbolicLink(destination)) {
             throw new IOException("Verified artifact cache entry must not be a symbolic link: " + destination);
         }
-        Path temporary = Files.createTempFile(downloads, sourceName, ".part");
+        Path temporary = Files.createTempFile(downloads, "artifact-", ".part");
         Path quarantine = downloads.resolve(destination.getFileName() + ".quarantine");
         long deadline = timeout == null ? Long.MAX_VALUE
                 : Math.addExact(System.nanoTime(), timeout.toNanos());

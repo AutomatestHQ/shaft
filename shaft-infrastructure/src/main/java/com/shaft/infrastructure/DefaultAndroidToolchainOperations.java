@@ -235,7 +235,7 @@ final class DefaultAndroidToolchainOperations implements AndroidToolchainOperati
             return;
         }
         Path parent = VerifiedArtifactStore.ensureParent(destination);
-        Path staging = Files.createTempDirectory(parent, request.avdName() + ".staging-");
+        Path staging = Files.createTempDirectory(parent, "android-avd.staging-");
         try {
             List<String> command = List.of(avdManager(sdkRoot()).toString(), "create", "avd", "--force",
                     "--name", request.avdName(), "--package", systemImage(), "--device", request.deviceProfile(),
@@ -550,7 +550,7 @@ final class DefaultAndroidToolchainOperations implements AndroidToolchainOperati
     private void writeAvdPointer(Path destination) throws IOException {
         Path pointer = avdHome().resolve(request.avdName() + ".ini");
         VerifiedArtifactStore.requireUnlinkedAncestors(pointer);
-        Path temporary = Files.createTempFile(avdHome(), request.avdName(), ".ini.tmp");
+        Path temporary = Files.createTempFile(avdHome(), "android-avd-", ".ini.tmp");
         try {
             Files.writeString(temporary, avdPointerContent(destination));
             VerifiedArtifactStore.move(temporary, pointer);

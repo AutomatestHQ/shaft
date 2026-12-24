@@ -176,8 +176,7 @@ final class OcrSetupProvider implements SetupProvider {
     private static void publish(Path cached, Path destination) throws IOException {
         VerifiedArtifactStore.requireUnlinkedAncestors(destination);
         String name = VerifiedArtifactStore.requireFileName(destination);
-        String expected = name + ".part";
-        Path temporary = Files.createTempFile(VerifiedArtifactStore.requireParent(destination), expected, "");
+        Path temporary = Files.createTempFile(VerifiedArtifactStore.requireParent(destination), "ocr-model-", ".part");
         Path quarantine = destination.resolveSibling(name + ".quarantine");
         try {
             Files.copy(cached, temporary, StandardCopyOption.REPLACE_EXISTING);

@@ -3,9 +3,6 @@ package com.shaft.infrastructure;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -113,9 +110,9 @@ final class SeleniumGridLifecycleService {
 
     private ManagedEnvironment startNew(SetupPlan plan, SetupReceipt receipt, SetupOptions options)
             throws IOException {
-        requireAvailablePort(4442, "Selenium Grid event-bus publish");
-        requireAvailablePort(4443, "Selenium Grid event-bus subscribe");
-        requireAvailablePort(scale.port(), "Selenium Grid");
+        LoopbackPortProbe.requireAvailablePort(4442, "Selenium Grid event-bus publish");
+        LoopbackPortProbe.requireAvailablePort(4443, "Selenium Grid event-bus subscribe");
+        LoopbackPortProbe.requireAvailablePort(scale.port(), "Selenium Grid");
         URI endpoint = URI.create("http://127.0.0.1:" + scale.port() + "/");
         try {
             operations.composeUp(composeFile(), SeleniumGridSetupPlanner.PROJECT, scale);
@@ -235,15 +232,6 @@ final class SeleniumGridLifecycleService {
             if (status.readiness() != SetupReadiness.READY) {
                 throw new IOException(action.target() + " is not ready: " + status.detail());
             }
-        }
-    }
-
-    private void requireAvailablePort(int port, String owner) throws IOException {
-        try (ServerSocket socket = new ServerSocket()) {
-            socket.setReuseAddress(false);
-            socket.bind(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port));
-        } catch (IOException occupied) {
-            throw new IOException(owner + " loopback port " + port + " is already occupied.", occupied);
         }
     }
 

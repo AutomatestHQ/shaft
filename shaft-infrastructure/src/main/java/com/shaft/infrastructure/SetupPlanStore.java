@@ -21,7 +21,8 @@ public final class SetupPlanStore {
         Path parent = absolute.getParent();
         if (parent == null) throw new IllegalArgumentException("Plan output must have a parent directory.");
         Files.createDirectories(parent);
-        Path temporary = Files.createTempFile(parent, VerifiedArtifactStore.requireFileName(absolute), ".tmp");
+        VerifiedArtifactStore.requireFileName(absolute);
+        Path temporary = Files.createTempFile(parent, "setup-plan-", ".tmp");
         try {
             Files.writeString(temporary, SetupPlanJson.write(plan), StandardCharsets.UTF_8);
             try {

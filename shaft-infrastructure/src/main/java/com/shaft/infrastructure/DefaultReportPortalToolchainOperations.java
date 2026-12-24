@@ -194,7 +194,8 @@ final class DefaultReportPortalToolchainOperations implements ReportPortalToolch
 
     private static void writeAtomic(Path destination, byte[] bytes) throws IOException {
         Path parent = VerifiedArtifactStore.ensureParent(destination);
-        Path temporary = Files.createTempFile(parent, VerifiedArtifactStore.requireFileName(destination), ".tmp");
+        VerifiedArtifactStore.requireFileName(destination);
+        Path temporary = Files.createTempFile(parent, "reportportal-", ".tmp");
         try {
             Files.write(temporary, bytes);
             VerifiedArtifactStore.move(temporary, destination);

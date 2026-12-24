@@ -55,6 +55,8 @@ jobs:
       - name: Mutation coverage
         env:
           MODULE: ${{ matrix.module }}
+          # Cap Maven orchestrator heap so host Maven + 3g PIT minion stay within 7 GiB runner RAM (#8498, #8527).
+          MAVEN_OPTS: "-Xmx1536m -XX:+ExitOnOutOfMemoryError"
         run: |
           PIT_ARGS=()
           case "$MODULE" in
@@ -76,17 +78,7 @@ jobs:
           mvn --batch-mode --no-transfer-progress -Ppitest -pl "$MODULE" org.pitest:pitest-maven:mutationCoverage "${PIT_ARGS[@]}"
       - name: Reap orphan PIT JVMs
         if: always()
-        run: |
-          pids=$(pgrep -f 'org.pitest|pitest-maven' || true)
-          if [ -n "$pids" ]; then
-            echo "Cleaning leftover PIT processes: $pids"
-            for pid in $pids; do
-              pkill -TERM -P "$pid" || true
-              kill "$pid" || true
-            done
-            sleep 2
-            pkill -KILL -f 'org.pitest|pitest-maven' || true
-          fi
+        run: python3 scripts/ci/reap_pit_orphans.py
       - name: Summary
         if: always()
         run: python3 scripts/ci/pit_diff_scope.py summary . | tee -a "$GITHUB_STEP_SUMMARY"

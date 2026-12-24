@@ -173,7 +173,7 @@ public final class PlaywrightSetupService {
 
         Path destination = browserRoot();
         Path parent = VerifiedArtifactStore.ensureParent(destination);
-        Path staging = Files.createTempDirectory(parent, hostPlatform.token() + ".staging-");
+        Path staging = Files.createTempDirectory(parent, "playwright.staging-");
         Path driverRoot = parent.resolve(".driver-" + java.util.UUID.randomUUID());
         try {
             try {

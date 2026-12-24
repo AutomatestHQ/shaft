@@ -502,7 +502,8 @@ public final class ReportingSetupService {
 
     private static Path stagingDirectory(Path destination) throws IOException {
         Path parent = VerifiedArtifactStore.ensureParent(destination);
-        return Files.createTempDirectory(parent, VerifiedArtifactStore.requireFileName(destination) + ".staging-");
+        VerifiedArtifactStore.requireFileName(destination);
+        return Files.createTempDirectory(parent, "reporting.staging-");
     }
 
     private static void publish(Path staging, Path destination) throws IOException {

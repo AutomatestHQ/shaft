@@ -3,9 +3,6 @@ package com.shaft.infrastructure;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -113,7 +110,7 @@ final class ReportPortalLifecycleService {
 
     private ManagedEnvironment startNew(SetupPlan plan, SetupReceipt receipt, SetupOptions options)
             throws IOException {
-        requireAvailablePort(scale.uiPort(), "ReportPortal UI");
+        LoopbackPortProbe.requireAvailablePort(scale.uiPort(), "ReportPortal UI");
         URI ui = URI.create("http://127.0.0.1:" + scale.uiPort() + "/ui/");
         try {
             operations.composeUp(composeFile(), ReportPortalSetupPlanner.PROJECT);
@@ -230,15 +227,6 @@ final class ReportPortalLifecycleService {
             if (status.readiness() != SetupReadiness.READY) {
                 throw new IOException(action.target() + " is not ready: " + status.detail());
             }
-        }
-    }
-
-    private void requireAvailablePort(int port, String owner) throws IOException {
-        try (ServerSocket socket = new ServerSocket()) {
-            socket.setReuseAddress(false);
-            socket.bind(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port));
-        } catch (IOException occupied) {
-            throw new IOException(owner + " loopback port " + port + " is already occupied.", occupied);
         }
     }
 
