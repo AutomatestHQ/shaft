@@ -37,7 +37,11 @@ class CheckWeeklyWorkflowLivenessTest(unittest.TestCase):
                     encoding="utf-8",
                 )
             (wf_dir / "manual.yml").write_text(
-                "name: Manual\non:\n  workflow_dispatch:\n",
+                "name: Manual\non:\n  workflow_dispatch:\njobs:\n  demo:\n    steps:\n      - run: echo 'cron: 0 0 * * *'\n",
+                encoding="utf-8",
+            )
+            (wf_dir / "bad_ts.yml").write_text(
+                "name: BadTs\non:\n  schedule:\n    - cron: \"30 2 * * 0\" # weekly\n",
                 encoding="utf-8",
             )
 
@@ -46,6 +50,12 @@ class CheckWeeklyWorkflowLivenessTest(unittest.TestCase):
                     raise subprocess.CalledProcessError(1, "gh")
                 if wf == "never.yml":
                     return None
+                if wf == "bad_ts.yml":
+                    return {
+                        "createdAt": "not-a-timestamp",
+                        "event": "schedule",
+                        "conclusion": "success",
+                    }
                 if wf == "stale.yml":
                     return {
                         "createdAt": "2026-10-25T07:47:37Z",
@@ -59,7 +69,7 @@ class CheckWeeklyWorkflowLivenessTest(unittest.TestCase):
                 }
 
             findings = liveness.check_workflows(
-                ("fresh.yml", "stale.yml", "never.yml", "err.yml", "manual.yml"),
+                ("fresh.yml", "stale.yml", "never.yml", "err.yml", "manual.yml", "bad_ts.yml"),
                 max_age_days=14,
                 workflows_dir=wf_dir,
                 now=now,
@@ -71,6 +81,10 @@ class CheckWeeklyWorkflowLivenessTest(unittest.TestCase):
         self.assertIn("never.yml: no scheduled runs", joined)
         self.assertIn("err.yml: gh run list failed", joined)
         self.assertIn("manual.yml: missing on.schedule cron trigger", joined)
+        self.assertIn("bad_ts.yml: malformed createdAt timestamp", joined)
+        md = liveness.format_report(findings)
+        self.assertTrue(md.startswith("### Weekly workflow liveness: stale\n"))
+        self.assertEqual("### Weekly workflow liveness: ok\n", liveness.format_report([]))
 
     def test_returns_empty_when_all_weekly_workflows_are_fresh(self) -> None:
         now = dt.datetime(2026, 12, 24, 22, 0)

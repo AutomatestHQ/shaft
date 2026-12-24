@@ -8,7 +8,6 @@ import os
 import re
 import signal
 import subprocess  # nosec B404 - fixed ps invocation
-import sys
 import time
 from dataclasses import dataclass
 from typing import Callable, Iterable
@@ -60,9 +59,9 @@ def parse_ps_output(output: str) -> list[ProcessInfo]:
 
 
 def ancestor_pids(processes: Iterable[ProcessInfo], start_pid: int) -> set[int]:
-    """Return ``start_pid`` plus all ancestor PIDs so the reaper never kills itself."""
+    """Return ``{0, 1}`` plus ``start_pid`` and all ancestor PIDs so the reaper never kills itself or init."""
     parent_by_pid = {p.pid: p.ppid for p in processes}
-    protected: set[int] = set()
+    protected: set[int] = {0, 1}
     cur = start_pid
     while cur > 1 and cur not in protected:
         protected.add(cur)
@@ -126,12 +125,16 @@ def reap_orphans(
 ) -> tuple[list[int], list[int]]:
     """Send SIGTERM then SIGKILL to leftover PIT/CLI orphan trees.
 
+    Tracks initial ``(pid, command)`` pairs so reparented surviving children
+    cannot escape ``SIGKILL`` if their parent exits during the grace window,
+    while ignoring recycled PIDs whose command changed.
     Returns ``(terminated_pids, killed_pids)``.
     """
     current_pid = os.getpid() if self_pid is None else self_pid
     targets = find_orphan_tree(list_fn(), self_pid=current_pid)
     if not targets:
         return [], []
+    initial_targets = {p.pid: p.command for p in targets}
     target_pids = [p.pid for p in targets]
     if dry_run:
         return target_pids, []
@@ -140,12 +143,22 @@ def reap_orphans(
     if sent_term and grace_seconds > 0:
         sleep_fn(grace_seconds)
 
-    survivors = {
-        p.pid for p in find_orphan_tree(list_fn(), self_pid=current_pid)
-    }
-    sent_kill = [
-        pid for pid in target_pids if pid in survivors and signal_fn(pid, signal.SIGKILL)
+    after_procs = list_fn()
+    after_protected = ancestor_pids(after_procs, current_pid)
+    after_by_pid = {p.pid: p.command for p in after_procs}
+    kill_order: list[int] = [
+        pid
+        for pid in target_pids
+        if pid not in after_protected
+        and after_by_pid.get(pid) == initial_targets[pid]
     ]
+    seen_kill = set(kill_order)
+    for proc in find_orphan_tree(after_procs, self_pid=current_pid):
+        if proc.pid not in seen_kill and proc.pid not in after_protected:
+            kill_order.append(proc.pid)
+            seen_kill.add(proc.pid)
+
+    sent_kill = [pid for pid in kill_order if signal_fn(pid, signal.SIGKILL)]
     return sent_term, sent_kill
 
 

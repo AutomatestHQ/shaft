@@ -72,6 +72,37 @@ class ReapPitOrphansTest(unittest.TestCase):
             signals,
         )
 
+    def test_reap_orphans_kills_reparented_surviving_child_after_parent_exits(self) -> None:
+        initial = [
+            reaper.ProcessInfo(100, 1, "java org.pitest.mutationtest.execute.MutationTestMinion"),
+            reaper.ProcessInfo(101, 100, "node playwright-driver"),
+            reaper.ProcessInfo(102, 100, "chrome --headless"),
+        ]
+        # Parent 100 exits cleanly on SIGTERM; child 101 survives and is reparented to PID 1;
+        # PID 102 exited and its PID was recycled by an unrelated process.
+        after_term = [
+            reaper.ProcessInfo(101, 1, "node playwright-driver"),
+            reaper.ProcessInfo(102, 1, "/usr/bin/unrelated-worker"),
+        ]
+        snapshots = iter([initial, after_term])
+        signals: list[tuple[int, int]] = []
+
+        terminated, killed = reaper.reap_orphans(
+            grace_seconds=0.5,
+            self_pid=999,
+            list_fn=lambda: next(snapshots),
+            signal_fn=lambda pid, sig: (signals.append((pid, sig)) or True),
+            sleep_fn=lambda _s: None,
+        )
+        self.assertEqual([101, 102, 100], terminated)
+        self.assertEqual([101], killed)
+        self.assertIn((101, signal.SIGKILL), signals)
+        self.assertNotIn((102, signal.SIGKILL), signals)
+
+    def test_ancestor_pids_always_protects_zero_and_init(self) -> None:
+        protected = reaper.ancestor_pids([reaper.ProcessInfo(50, 1, "python3 reaper")], 50)
+        self.assertTrue({0, 1, 50}.issubset(protected))
+
     def test_dry_run_reports_targets_without_signalling(self) -> None:
         procs = [
             reaper.ProcessInfo(77, 1, "java pitest-maven"),

@@ -6,12 +6,10 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import subprocess  # nosec B404 - fixed gh CLI invocation
-import sys
 from pathlib import Path
 from typing import Callable
-
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = ROOT / ".github" / "workflows"
@@ -27,23 +25,46 @@ WEEKLY_WORKFLOWS = (
     "upstream-watch.yml",
 )
 
+_CRON_LINE_RE = re.compile(
+    r"""^\s*-\s*cron\s*:\s*(?:'([^']+)'|"([^"]+)"|([^#\s][^#]*?))\s*(?:#.*)?$"""
+)
+
 
 def workflow_crons(workflow_path: Path) -> list[str]:
-    """Return all declared ``on.schedule[].cron`` entries for ``workflow_path``."""
+    """Return all declared ``on.schedule[].cron`` entries using stdlib parsing only."""
     if not workflow_path.is_file():
         return []
-    doc = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
-    if not isinstance(doc, dict):
-        return []
-    triggers = doc.get("on")
-    if triggers is None:
-        triggers = doc.get(True)
-    if not isinstance(triggers, dict):
-        return []
-    schedule = triggers.get("schedule")
-    if not isinstance(schedule, list):
-        return []
-    return [str(entry["cron"]) for entry in schedule if isinstance(entry, dict) and entry.get("cron")]
+    crons: list[str] = []
+    in_on = False
+    on_indent = -1
+    in_schedule = False
+    schedule_indent = -1
+    for raw in workflow_path.read_text(encoding="utf-8").splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if in_on and indent <= on_indent:
+            in_on = False
+            in_schedule = False
+        if not in_on:
+            if re.match(r"^(?:on|'on'|\"on\")\s*:", stripped):
+                in_on = True
+                on_indent = indent
+            continue
+        if in_schedule and indent <= schedule_indent and not stripped.startswith("-"):
+            in_schedule = False
+        if not in_schedule:
+            if re.match(r"^schedule\s*:", stripped):
+                in_schedule = True
+                schedule_indent = indent
+            continue
+        match = _CRON_LINE_RE.match(raw)
+        if match:
+            value = next(g for g in match.groups() if g is not None).strip()
+            if value:
+                crons.append(value)
+    return crons
 
 
 def _default_fetch_latest(repo: str, workflow: str) -> dict | None:
@@ -100,15 +121,29 @@ def check_workflows(
         if not latest or not latest.get("createdAt"):
             stale.append(f"{workflow}: no scheduled runs")
             continue
-        created = dt.datetime.fromisoformat(str(latest["createdAt"]).replace("Z", "+00:00"))
+        raw_created = str(latest["createdAt"])
+        try:
+            created = dt.datetime.fromisoformat(raw_created.replace("Z", "+00:00"))
+        except ValueError:
+            stale.append(f"{workflow}: malformed createdAt timestamp {raw_created!r}")
+            continue
         if created.tzinfo is None:
             created = created.replace(tzinfo=dt.timezone.utc)
         if created < cutoff:
             stale.append(
-                f"{workflow}: last scheduled run {latest['createdAt']} "
+                f"{workflow}: last scheduled run {raw_created} "
                 f"cron={','.join(crons)} conclusion={latest.get('conclusion') or 'in_progress'}"
             )
     return stale
+
+
+def format_report(stale: list[str]) -> str:
+    """Format a Markdown step-summary section for weekly workflow liveness."""
+    if stale:
+        lines = ["### Weekly workflow liveness: stale", ""]
+        lines.extend(f"- {item}" for item in stale)
+        return "\n".join(lines) + "\n"
+    return "### Weekly workflow liveness: ok\n"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -125,13 +160,8 @@ def main(argv: list[str] | None = None) -> int:
         workflows_dir=args.workflows_dir,
         now=now,
     )
-    if stale:
-        print("weekly workflow liveness: stale")
-        for item in stale:
-            print(item)
-        return 1
-    print("weekly workflow liveness: ok")
-    return 0
+    print(format_report(stale), end="")
+    return 1 if stale else 0
 
 
 if __name__ == "__main__":
