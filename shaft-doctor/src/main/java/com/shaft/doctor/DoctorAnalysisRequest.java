@@ -41,12 +41,12 @@ public record DoctorAnalysisRequest(
      * Creates a validated analysis request.
      */
     public DoctorAnalysisRequest {
-        inputPaths = inputPaths == null ? List.of() : inputPaths.stream()
-                .map(path -> path.toAbsolutePath().normalize()).toList();
-        historicalBundlePaths = historicalBundlePaths == null ? List.of() : historicalBundlePaths.stream()
-                .map(path -> path.toAbsolutePath().normalize()).toList();
-        allowedRoots = allowedRoots == null ? List.of() : allowedRoots.stream()
-                .map(path -> path.toAbsolutePath().normalize()).distinct().toList();
+        inputPaths = inputPaths == null ? List.of() : List.copyOf(inputPaths.stream()
+                .map(path -> path.toAbsolutePath().normalize()).toList());
+        historicalBundlePaths = historicalBundlePaths == null ? List.of() : List.copyOf(historicalBundlePaths.stream()
+                .map(path -> path.toAbsolutePath().normalize()).toList());
+        allowedRoots = allowedRoots == null ? List.of() : List.copyOf(allowedRoots.stream()
+                .map(path -> path.toAbsolutePath().normalize()).distinct().toList());
         if (inputPaths.isEmpty()) {
             throw new IllegalArgumentException("At least one explicit Doctor input path is required.");
         }

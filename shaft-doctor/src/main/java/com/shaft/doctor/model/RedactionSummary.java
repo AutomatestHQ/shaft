@@ -17,8 +17,8 @@ public record RedactionSummary(
      * Creates an immutable summary.
      */
     public RedactionSummary {
-        appliedRules = DoctorModelSupport.list(appliedRules).stream().sorted().toList();
-        removedFieldNames = DoctorModelSupport.list(removedFieldNames).stream().sorted().toList();
+        appliedRules = List.copyOf(DoctorModelSupport.list(appliedRules).stream().sorted().toList());
+        removedFieldNames = List.copyOf(DoctorModelSupport.list(removedFieldNames).stream().sorted().toList());
         if (omittedItems < 0) {
             throw new IllegalArgumentException("Omitted item count cannot be negative.");
         }

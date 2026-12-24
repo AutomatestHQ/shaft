@@ -24,7 +24,7 @@ public record Remediation(
         id = DoctorModelSupport.requireText(id, "Remediation ID");
         title = DoctorModelSupport.requireText(title, "Remediation title");
         action = DoctorModelSupport.requireText(action, "Remediation action");
-        findingIds = DoctorModelSupport.list(findingIds);
-        evidenceIds = DoctorModelSupport.list(evidenceIds);
+        findingIds = findingIds == null ? List.of() : List.copyOf(findingIds);
+        evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
     }
 }

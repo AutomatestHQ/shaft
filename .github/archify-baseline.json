@@ -1,11 +1,10 @@
 {
   "schema_version": 1,
-  "analyzed_files": 1290,
+  "analyzed_files": 1402,
   "max_import_cycle_files": 127,
   "max_function_complexity": 24,
   "rule_counts": {
     "complexity/function::info": 81,
-    "coupling/concentration::file": 1,
     "coupling/concentration::module_info": 1,
     "coupling/concentration::module_warning": 2,
     "coupling/import-cycle::warning": 3
@@ -16,7 +15,6 @@
     "shaft-cli::complexity/function::info": 1,
     "shaft-doctor::complexity/function::info": 6,
     "shaft-engine::complexity/function::info": 34,
-    "shaft-engine::coupling/concentration::file": 1,
     "shaft-engine::coupling/concentration::module_warning": 1,
     "shaft-engine::coupling/import-cycle::warning": 3,
     "shaft-infrastructure::complexity/function::info": 3,
@@ -27,9 +25,7 @@
     "shaft-pilot-core::coupling/concentration::module_warning": 1,
     "shaft-visual::complexity/function::info": 2
   },
-  "oversized_files": [
-    "shaft-engine/src/main/java/com/shaft/driver/SHAFT.java"
-  ],
+  "oversized_files": [],
   "notes": {
     "spike_ticket_3": "archify --baseline stores per-finding evidenceDigest.sha256 and re-raises accepted findings whenever any participating file changes (including all 214 files in the shaft-engine cycle or any edit to an oversized file); --new-only compares only against a prior findings.json without monotonic count locking or diff-scoped <=15 enforcement. This ratchet script replaces both.",
     "cross_check_ticket_6": "jdeps -verbose:class on compiled shaft-engine/target/classes confirms the shaft-engine SCC (134 bytecode-coupled classes vs 214 source-import files, because source imports and SHAFT.Properties references widen the source graph) and identifies LocatorBuilder<->ShaftLocator at bytecode level."

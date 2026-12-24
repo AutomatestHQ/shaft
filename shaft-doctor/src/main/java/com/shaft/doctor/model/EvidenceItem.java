@@ -42,7 +42,7 @@ public record EvidenceItem(
             throw new IllegalArgumentException("Evidence size cannot be negative.");
         }
         content = content == null ? null : content;
-        attributes = DoctorModelSupport.strings(attributes);
+        attributes = Map.copyOf(DoctorModelSupport.strings(attributes));
         if (provenance == null) {
             throw new IllegalArgumentException("Evidence provenance is required.");
         }

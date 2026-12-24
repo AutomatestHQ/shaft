@@ -55,9 +55,9 @@ public record RepairProposal(
      */
     public RepairProposal {
         patches = patches == null ? List.of() : List.copyOf(patches);
-        validationPlan = validationPlan == null ? List.of() : validationPlan.stream()
+        validationPlan = validationPlan == null ? List.of() : List.copyOf(validationPlan.stream()
                 .map(command -> command == null ? List.<String>of() : List.copyOf(command))
-                .toList();
+                .toList());
         validationResults = validationResults == null ? List.of() : List.copyOf(validationResults);
     }
 

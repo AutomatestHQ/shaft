@@ -29,13 +29,13 @@ public record EvidenceBundle(
     public EvidenceBundle {
         schemaVersion = DoctorModelSupport.requireText(schemaVersion, "Evidence schema version");
         bundleId = DoctorModelSupport.requireText(bundleId, "Bundle ID");
-        evidence = DoctorModelSupport.list(evidence);
+        evidence = evidence == null ? List.of() : List.copyOf(evidence);
         if (evidence.stream().map(EvidenceItem::id).distinct().count() != evidence.size()) {
             throw new IllegalArgumentException("Evidence IDs must be unique within a bundle.");
         }
         if (redaction == null) {
             redaction = new RedactionSummary(List.of(), List.of(), 0);
         }
-        metadata = DoctorModelSupport.strings(metadata);
+        metadata = Map.copyOf(DoctorModelSupport.strings(metadata));
     }
 }

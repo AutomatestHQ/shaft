@@ -12,10 +12,13 @@ import com.shaft.gui.internal.natural.NaturalActionExecutor;
 import com.shaft.gui.internal.natural.PlaywrightNaturalActionExecutor;
 import com.shaft.gui.playwright.internal.PlaywrightSession;
 import com.shaft.gui.playwright.internal.PlaywrightSessionFactory;
+import com.shaft.gui.playwright.internal.PlaywrightSessionManager;
+import io.appium.java_client.AppiumDriver;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.openqa.selenium.remote.RemoteWebDriver;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -288,6 +291,77 @@ public class SHAFTFacadeCoverageUnitTest {
             Assert.assertSame(pwDriver.act("Open settings", "tab"), pwDriver);
             pwNatural.verify(() -> PlaywrightNaturalActionExecutor.perform(session, "Open settings", "tab"));
         }
+    }
+
+    @Test
+    public void shaftWebDriverSupportShouldDecorateLocalOnlyWhenTrueNativeDisabled() {
+        org.openqa.selenium.WebDriver localDriver = Mockito.mock(org.openqa.selenium.WebDriver.class);
+        RemoteWebDriver remoteDriver = Mockito.mock(RemoteWebDriver.class);
+        AppiumDriver appiumDriver = Mockito.mock(AppiumDriver.class);
+
+        Assert.assertSame(ShaftWebDriverSupport.decorateDriver(remoteDriver, false), remoteDriver);
+        Assert.assertSame(ShaftWebDriverSupport.decorateDriver(appiumDriver, false), appiumDriver);
+        Assert.assertSame(ShaftWebDriverSupport.decorateDriver(localDriver, true), localDriver);
+
+        org.openqa.selenium.WebDriver decorated = ShaftWebDriverSupport.decorateDriver(localDriver, false);
+        Assert.assertNotNull(decorated);
+        Assert.assertNotSame(decorated, localDriver);
+
+        DriverFactoryHelper helper = Mockito.mock(DriverFactoryHelper.class);
+        Mockito.when(helper.getDriver()).thenReturn(remoteDriver);
+        try (MockedConstruction<DriverFactory> ignoredFactory = Mockito.mockConstruction(DriverFactory.class,
+                (factory, ctx) -> Mockito.when(factory.getHelper(remoteDriver)).thenReturn(helper))) {
+            SHAFT.GUI.WebDriver webDriver = new SHAFT.GUI.WebDriver(remoteDriver);
+            Assert.assertSame(webDriver.getDriver(), remoteDriver);
+        }
+    }
+
+    @Test
+    public void shaftPlaywrightSupportShouldHandleCreateAttachAndQuitPaths() {
+        com.microsoft.playwright.Browser browser = Mockito.mock(com.microsoft.playwright.Browser.class);
+        com.microsoft.playwright.BrowserContext context = Mockito.mock(com.microsoft.playwright.BrowserContext.class);
+        com.microsoft.playwright.Page page = Mockito.mock(com.microsoft.playwright.Page.class);
+        Mockito.when(page.context()).thenReturn(context);
+        Mockito.when(context.browser()).thenReturn(browser);
+
+        PlaywrightSession created = Mockito.mock(PlaywrightSession.class);
+        PlaywrightSession attached = Mockito.mock(PlaywrightSession.class);
+        Mockito.when(created.page()).thenReturn(page);
+        Mockito.when(attached.page()).thenReturn(page);
+        try (MockedStatic<PlaywrightSessionFactory> factory = Mockito.mockStatic(PlaywrightSessionFactory.class);
+             MockedStatic<PlaywrightSessionManager> manager = Mockito.mockStatic(PlaywrightSessionManager.class)) {
+            factory.when(PlaywrightSessionFactory::create).thenReturn(created);
+            factory.when(() -> PlaywrightSessionFactory.attach(null, browser, context, page)).thenReturn(attached);
+
+            SHAFT.GUI.Playwright defaultPw = new SHAFT.GUI.Playwright();
+            SHAFT.GUI.Playwright pagePw = new SHAFT.GUI.Playwright(page);
+            Assert.assertSame(defaultPw.getDriver(), page);
+            Assert.assertSame(pagePw.getDriver(), page);
+
+            manager.when(PlaywrightSessionManager::currentSession).thenReturn(created);
+            defaultPw.quit();
+            manager.verify(PlaywrightSessionManager::clearSession);
+
+            // Second quit after session cleared should be a safe no-op.
+            defaultPw.quit();
+
+            manager.when(PlaywrightSessionManager::currentSession).thenReturn(null);
+            pagePw.quit();
+            Mockito.verify(attached).close();
+        }
+    }
+
+    @Test
+    public void shaftGraphQlSupportShouldBuildPayloadWithOptionalFields() {
+        java.util.Map<String, Object> queryOnly = ShaftGraphQlSupport.buildRequestBody("{ ping }", null, null);
+        Assert.assertEquals(queryOnly.keySet(), java.util.Set.of("query"));
+        Assert.assertEquals(queryOnly.get("query"), "{ ping }");
+
+        java.util.Map<String, Object> full = ShaftGraphQlSupport.buildRequestBody(
+                "query Q { ping }", java.util.Map.of("id", 7), "fragment F on Query { ping }");
+        Assert.assertEquals(full.get("query"), "query Q { ping }");
+        Assert.assertEquals(full.get("variables"), java.util.Map.of("id", 7));
+        Assert.assertEquals(full.get("fragment"), "fragment F on Query { ping }");
     }
 
 }

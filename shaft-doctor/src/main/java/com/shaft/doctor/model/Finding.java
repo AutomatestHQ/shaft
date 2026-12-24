@@ -51,6 +51,6 @@ public record Finding(
         title = DoctorModelSupport.requireText(title, "Finding title");
         detail = DoctorModelSupport.requireText(detail, "Finding detail");
         ruleId = DoctorModelSupport.requireText(ruleId, "Rule ID");
-        evidenceIds = DoctorModelSupport.list(evidenceIds);
+        evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
     }
 }
