@@ -63,11 +63,11 @@ public record DoctorAdvisory(
          */
         public ProviderAnalysis {
             schemaVersion = DoctorModelSupport.requireText(schemaVersion, "Advisory analysis schema version");
-            observations = DoctorModelSupport.list(observations);
-            hypotheses = DoctorModelSupport.list(hypotheses);
-            missingEvidence = DoctorModelSupport.list(missingEvidence);
-            recommendedActions = DoctorModelSupport.list(recommendedActions);
-            limitations = DoctorModelSupport.list(limitations);
+            observations = observations == null ? List.of() : List.copyOf(observations);
+            hypotheses = hypotheses == null ? List.of() : List.copyOf(hypotheses);
+            missingEvidence = missingEvidence == null ? List.of() : List.copyOf(missingEvidence);
+            recommendedActions = recommendedActions == null ? List.of() : List.copyOf(recommendedActions);
+            limitations = limitations == null ? List.of() : List.copyOf(limitations);
         }
 
         /**
@@ -94,7 +94,7 @@ public record DoctorAdvisory(
          */
         public Observation {
             statement = DoctorModelSupport.requireText(statement, "Advisory observation");
-            evidenceIds = DoctorModelSupport.list(evidenceIds);
+            evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
         }
     }
 
@@ -122,7 +122,7 @@ public record DoctorAdvisory(
             causeCategory = causeCategory == null ? CauseCategory.UNKNOWN : causeCategory;
             statement = DoctorModelSupport.requireText(statement, "Advisory hypothesis");
             confidence = confidence == null ? Confidence.UNKNOWN : confidence;
-            evidenceIds = DoctorModelSupport.list(evidenceIds);
+            evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
         }
     }
 
@@ -196,7 +196,7 @@ public record DoctorAdvisory(
         public RecommendedAction {
             title = DoctorModelSupport.requireText(title, "Advisory action title");
             action = DoctorModelSupport.requireText(action, "Advisory action");
-            evidenceIds = DoctorModelSupport.list(evidenceIds);
+            evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
             if ((operation == null) != (target == null)) {
                 throw new IllegalArgumentException("Advisory operation and target must be supplied together.");
             }
@@ -268,7 +268,7 @@ public record DoctorAdvisory(
             }
             usage = usage == null ? AiUsage.empty() : usage;
             fallbackReason = DoctorModelSupport.text(fallbackReason);
-            warnings = DoctorModelSupport.list(warnings);
+            warnings = warnings == null ? List.of() : List.copyOf(warnings);
         }
 
         /**

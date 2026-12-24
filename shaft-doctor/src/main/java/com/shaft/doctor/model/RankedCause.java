@@ -33,7 +33,7 @@ public record RankedCause(
         trustPercentage = Math.max(0, Math.min(100, trustPercentage));
         confidence = confidence == null ? Confidence.UNKNOWN : confidence;
         rationale = DoctorModelSupport.requireText(rationale, "Ranked cause rationale");
-        evidenceIds = DoctorModelSupport.list(evidenceIds);
+        evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
         fixPrompt = DoctorModelSupport.requireText(fixPrompt, "Ranked cause fix prompt");
     }
 }

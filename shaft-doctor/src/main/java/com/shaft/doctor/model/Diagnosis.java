@@ -39,14 +39,14 @@ public record Diagnosis(
     public Diagnosis {
         schemaVersion = DoctorModelSupport.requireText(schemaVersion, "Diagnosis schema version");
         primaryCause = primaryCause == null ? CauseCategory.UNKNOWN : primaryCause;
-        contributingCauses = DoctorModelSupport.list(contributingCauses);
+        contributingCauses = contributingCauses == null ? List.of() : List.copyOf(contributingCauses);
         confidence = confidence == null ? Confidence.UNKNOWN : confidence;
         summary = DoctorModelSupport.requireText(summary, "Diagnosis summary");
         rationale = DoctorModelSupport.requireText(rationale, "Diagnosis rationale");
-        findings = DoctorModelSupport.list(findings);
-        remediations = DoctorModelSupport.list(remediations);
-        missingEvidence = DoctorModelSupport.list(missingEvidence);
-        rankedCauses = DoctorModelSupport.list(rankedCauses);
+        findings = findings == null ? List.of() : List.copyOf(findings);
+        remediations = remediations == null ? List.of() : List.copyOf(remediations);
+        missingEvidence = missingEvidence == null ? List.of() : List.copyOf(missingEvidence);
+        rankedCauses = rankedCauses == null ? List.of() : List.copyOf(rankedCauses);
     }
 
     /**

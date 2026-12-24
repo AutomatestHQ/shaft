@@ -39,6 +39,6 @@ public record DoctorTriage(
         recurringFailures = Math.max(0, recurringFailures);
         primarySignature = DoctorModelSupport.text(primarySignature);
         summary = DoctorModelSupport.requireText(summary, "Triage summary");
-        evidenceIds = DoctorModelSupport.list(evidenceIds);
+        evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
     }
 }

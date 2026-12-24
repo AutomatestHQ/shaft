@@ -174,7 +174,7 @@ public final class ConfirmedCauseLabelModels {
             causeCategory = causeCategory == null ? CauseCategory.UNKNOWN : causeCategory;
             displayAlias = text(displayAlias);
             storePath = text(storePath);
-            warnings = listOf(warnings);
+            warnings = warnings == null ? List.of() : List.copyOf(warnings);
         }
     }
 
@@ -188,9 +188,5 @@ public final class ConfirmedCauseLabelModels {
             throw new IllegalArgumentException(label + " is required.");
         }
         return cleaned;
-    }
-
-    private static List<String> listOf(List<String> values) {
-        return values == null ? List.of() : List.copyOf(values);
     }
 }
