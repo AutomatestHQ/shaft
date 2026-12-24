@@ -183,6 +183,7 @@ class NativeDesktopBackendsUnitTest {
         assertNull(new WaylandPipeWireFrameSource(null, emptyTok, fallback).loadRestoreToken());
         new WaylandPipeWireFrameSource(null, null, fallback).persistRestoreToken("ignored");
         assertEquals(0, WaylandPipeWireFrameSource.capturePipeWirePng("999999999").length);
+        assertEquals(0, WaylandPipeWireFrameSource.capturePipeWirePng("99999999999999999999999999").length);
         assertEquals(true, WaylandPipeWireFrameSource.isWaylandEnv("wayland-0", null));
         assertEquals(true, WaylandPipeWireFrameSource.isWaylandEnv(" ", "wayland"));
         assertEquals(false, WaylandPipeWireFrameSource.isWaylandEnv(null, "x11"));

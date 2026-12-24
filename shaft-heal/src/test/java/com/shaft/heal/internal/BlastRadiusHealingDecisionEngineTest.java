@@ -31,6 +31,7 @@ public class BlastRadiusHealingDecisionEngineTest {
         Assert.assertEquals(low.decision().status(), HealingDecision.Status.RECOVERED);
         Assert.assertEquals(high.decision().status(), HealingDecision.Status.BELOW_THRESHOLD);
         Assert.assertTrue(high.decision().reason().contains("HIGH_BLAST_RADIUS_REVIEW"));
+        Assert.assertTrue(high.decision().reason().contains("impactedTests=20"));
     }
 
     private static HealingConfiguration configuration() {

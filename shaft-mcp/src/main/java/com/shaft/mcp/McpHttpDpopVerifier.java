@@ -91,9 +91,7 @@ public final class McpHttpDpopVerifier {
             String expectedHtu,
             @Nullable String expectedAth) {
         if (!(ecPublicKey instanceof ECPublicKey ecKey) || !isP256Key(ecKey)
-                || compactJwt == null || expectedHtm == null || expectedHtm.isBlank()
-                || expectedHtu == null || expectedHtu.isBlank()
-                || (expectedAth != null && expectedAth.isBlank())) {
+                || !hasValidProofInputs(compactJwt, expectedHtm, expectedHtu, expectedAth)) {
             return false;
         }
         String[] parts = compactJwt.split("\\.", -1);
@@ -115,6 +113,17 @@ public final class McpHttpDpopVerifier {
         } catch (GeneralSecurityException | tools.jackson.core.JacksonException | IllegalArgumentException ex) {
             return false;
         }
+    }
+
+    private static boolean hasValidProofInputs(
+            @Nullable String compactJwt,
+            @Nullable String expectedHtm,
+            @Nullable String expectedHtu,
+            @Nullable String expectedAth) {
+        return compactJwt != null
+                && expectedHtm != null && !expectedHtm.isBlank()
+                && expectedHtu != null && !expectedHtu.isBlank()
+                && (expectedAth == null || !expectedAth.isBlank());
     }
 
     private static boolean isP256Key(ECPublicKey key) {

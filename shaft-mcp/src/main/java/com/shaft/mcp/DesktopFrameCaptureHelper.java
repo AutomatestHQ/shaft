@@ -22,15 +22,19 @@ public final class DesktopFrameCaptureHelper {
     }
 
     /**
-     * Captures one ROI frame through the mockable SPI.
+     * Captures one ROI frame through the mockable SPI when {@code frame} is provided,
+     * or delegates to {@link #captureLive(Rectangle, Set)} when {@code frame} is {@code null}.
      *
-     * @param frame source frame
+     * @param frame source frame, or {@code null} to capture via the active native backend
      * @param roi crop rectangle
      * @param excludedWindowIds HUD window ids
      * @return capture result
      */
     public static DesktopFrameCapturer.CaptureResult capture(
-            BufferedImage frame, Rectangle roi, Set<Long> excludedWindowIds) {
+            @Nullable BufferedImage frame, Rectangle roi, Set<Long> excludedWindowIds) {
+        if (frame == null) {
+            return captureLive(roi, excludedWindowIds);
+        }
         DesktopFrameCapturer capturer = new DesktopFrameCapturer(new DesktopFrameCapturer.MockFrameSource(frame));
         return capturer.capture(new DesktopFrameCapturer.CaptureRequest(roi, 1.0, excludedWindowIds));
     }

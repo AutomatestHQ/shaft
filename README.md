@@ -107,10 +107,11 @@ Run `mvn test`. The Allure report opens with every step, screenshot, and log.
 
 ## Automatest Open-Source Ecosystem
 
-**SHAFT Engine** is built and maintained by **[Automatest](https://www.automatest.org/)** ([GitHub @AutomatestHQ](https://github.com/AutomatestHQ) · [Unified Docs Portal](https://docs.automatest.org/)) alongside two open-source sibling projects for AI-assisted engineering and QA:
+**SHAFT Engine** is built and maintained by **[Automatest](https://www.automatest.org/)** ([GitHub @AutomatestHQ](https://github.com/AutomatestHQ) · [Unified Docs Portal](https://docs.automatest.org/)) alongside three open-source sibling projects for AI-assisted engineering and QA:
 
 - **[ChaosEngine](https://github.com/AutomatestHQ/chaos-engine)** ([Docs](https://docs.automatest.org/chaos/)) — End-to-end engineering & QA harness for AI coding agents (structured planning, TDD, adversarial fresh-context code review, `mempalace` episodic recall, and `graphify` architecture indexing), paired natively with SHAFT's 3-tier cached `shaft-skills`, AppCDS `shaft-cli`, and 218-tool `shaft-mcp` across Claude Code, Codex, Gemini CLI, Grok, Copilot, Cursor, Antigravity, and OpenCode.
 - **[ChaosTerminal](https://github.com/AutomatestHQ/chaos-terminal)** — Companion mobile & desktop agent terminal by [Automatest](https://www.automatest.org/) for zero-trust mTLS workstation and remote AI coding sessions.
+- **[ChaosCut](https://github.com/AutomatestHQ/chaos-cut)** — Brand-clean agentic video, motion-graphics, studio voice de-echo, and Shorts/course production engine.
 
 ## Where to next
 

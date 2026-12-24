@@ -44,7 +44,22 @@ final class ReverseCallerIndex {
         } catch (IOException ignored) {
             return 0;
         }
-        return hits;
+        return Math.max(hits, scipIndexHits(root, locator));
+    }
+
+    private static int scipIndexHits(Path root, String locator) {
+        Path scipIndex = root.resolve(".shaft").resolve("scip.index");
+        if (!Files.isRegularFile(scipIndex)) {
+            return 0;
+        }
+        String shortNeedle = needle(locator);
+        try (Stream<String> lines = Files.lines(scipIndex, StandardCharsets.UTF_8)) {
+            return (int) lines
+                    .filter(line -> line.contains(locator) || line.contains(shortNeedle))
+                    .count();
+        } catch (IOException ignored) {
+            return 0;
+        }
     }
 
     private static Path scanRoot() {

@@ -72,6 +72,7 @@ public class ElementsHelperCoverageUnitTest {
 
     @AfterMethod(alwaysRun = true)
     public void tearDown() {
+        SHAFT.Properties.flags.set().forceCheckElementLocatorIsUnique(true);
         Properties.clearForCurrentThread();
     }
 

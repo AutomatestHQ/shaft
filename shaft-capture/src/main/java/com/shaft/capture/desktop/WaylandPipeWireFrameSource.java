@@ -181,10 +181,16 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         if (nodeId == null || !nodeId.matches("\\d+")) {
             return new byte[0];
         }
+        long numericNodeId;
+        try {
+            numericNodeId = Long.parseLong(nodeId);
+        } catch (NumberFormatException ex) {
+            return new byte[0];
+        }
         Path tmp = null;
         try {
             tmp = Files.createTempFile("shaft-pw-", ".png");
-            return runGstCapture(nodeId, tmp);
+            return runGstCapture(numericNodeId, tmp);
         } catch (IOException | InterruptedException ex) {
             if (ex instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -195,21 +201,23 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         }
     }
 
-    private static byte[] runGstCapture(String nodeId, Path tmp) throws IOException, InterruptedException {
-        List<String> argv = List.of(
+    private static byte[] runGstCapture(long numericNodeId, Path tmp) throws IOException, InterruptedException {
+        String pathProp = "path=".concat(Long.toString(numericNodeId));
+        Process proc = new ProcessBuilder(
                 "gst-launch-1.0", "-q",
-                "pipewiresrc", "path=" + nodeId, "num-buffers=1",
-                "!", "videoconvert", "!", "pngenc", "!", "filesink", "location=" + tmp);
-        Process proc = new ProcessBuilder(argv).redirectErrorStream(true).start();
+                "pipewiresrc", pathProp, "num-buffers=1",
+                "!", "videoconvert", "!", "pngenc", "!", "fdsink", "fd=1")
+                .redirectOutput(ProcessBuilder.Redirect.to(tmp.toFile()))
+                .start();
         try {
-            CompletableFuture<byte[]> output = CompletableFuture.supplyAsync(() -> drainQuietly(proc.getInputStream()));
+            CompletableFuture<byte[]> errOutput = CompletableFuture.supplyAsync(() -> drainQuietly(proc.getErrorStream()));
             if (!proc.waitFor(5, TimeUnit.SECONDS)) {
                 proc.destroyForcibly();
-                output.cancel(true);
-                LOG.fine("PipeWire gst-launch timed out for node " + nodeId);
+                errOutput.cancel(true);
+                LOG.fine("PipeWire gst-launch timed out for node " + numericNodeId);
                 return new byte[0];
             }
-            output.getNow(new byte[0]);
+            errOutput.getNow(new byte[0]);
             if (proc.exitValue() != 0 || !Files.isRegularFile(tmp, LinkOption.NOFOLLOW_LINKS)) {
                 return new byte[0];
             }

@@ -167,4 +167,28 @@ public class BlastRadiusLookupTest {
             }
         }
     }
+
+    @Test
+    public void scipIndexReferencesEnrichBlastRadiusFanIn() throws Exception {
+        Path root = Files.createTempDirectory("shaft-blast-scip");
+        Path scipDir = root.resolve(".shaft");
+        Files.createDirectories(scipDir);
+        Path scip = scipDir.resolve("scip.index");
+        Files.writeString(scip, "CheckoutTest#pay By.id: checkout-pay\nOrderTest#pay checkout-pay\nOtherTest#noop other\n");
+        String previous = System.getProperty("shaft.heal.blastRadiusRoot");
+        System.setProperty("shaft.heal.blastRadiusRoot", root.toString());
+        try {
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("By.id: checkout-pay"), 2);
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("missing-scip-ref"), 0);
+            Assert.assertTrue(scip.toFile().setReadable(false, false));
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("By.id: checkout-pay"), 0);
+        } finally {
+            scip.toFile().setReadable(true, false);
+            if (previous == null) {
+                System.clearProperty("shaft.heal.blastRadiusRoot");
+            } else {
+                System.setProperty("shaft.heal.blastRadiusRoot", previous);
+            }
+        }
+    }
 }
