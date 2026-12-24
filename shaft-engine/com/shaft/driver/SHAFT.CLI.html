@@ -75,12 +75,7 @@
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public static class </span><span class="element-name type-name-label">SHAFT.CLI</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
-<div class="block">Provides access to command-line and file-system operations.
-
-<p><b>Usage example:</b>
-<pre><code>SHAFT.CLI.terminal().performTerminalCommand("echo hello");
-SHAFT.CLI.file().readFile("path/to/file.txt");
-</code></pre></div>
+<div class="block">Provides access to command-line and file-system operations.</div>
 </div>
 </section>
 <section class="summary">
@@ -104,7 +99,7 @@ SHAFT.CLI.file().readFile("path/to/file.txt");
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="../cli/TerminalActions.html" title="class in com.shaft.cli">TerminalActions</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#remoteTerminal(com.shaft.cli.SshConnectionOptions)" class="member-name-link">remoteTerminal</a><wbr>(<a href="../cli/SshConnectionOptions.html" title="class in com.shaft.cli">SshConnectionOptions</a>&nbsp;options)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Creates a reusable remote terminal from <a href="../cli/SshConnectionOptions.html" title="class in com.shaft.cli"><code>SshConnectionOptions</code></a>.</div>
+<div class="block">Creates a reusable remote terminal from validated <a href="../cli/SshConnectionOptions.html" title="class in com.shaft.cli"><code>SshConnectionOptions</code></a>.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="../cli/TerminalActions.html" title="class in com.shaft.cli">TerminalActions</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#remoteTerminal(java.lang.String,int,java.lang.String,java.lang.String,java.lang.String)" class="member-name-link">remoteTerminal</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sshHostName,
@@ -113,8 +108,7 @@ SHAFT.CLI.file().readFile("path/to/file.txt");
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sshKeyFileFolderName,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sshKeyFileName)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Creates a new remote terminal actions instance that reuses one SSH session
-across multiple command executions until <a href="../cli/TerminalActions.html#quit()"><code>TerminalActions.quit()</code></a> is called.</div>
+<div class="block">Creates a reusable remote SSH terminal actions instance.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="../cli/TerminalActions.html" title="class in com.shaft.cli">TerminalActions</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#remoteTerminal(java.lang.String,int,java.lang.String,java.lang.String,java.lang.String,boolean)" class="member-name-link">remoteTerminal</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sshHostName,
@@ -124,8 +118,7 @@ across multiple command executions until <a href="../cli/TerminalActions.html#qu
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sshKeyFileName,
  boolean&nbsp;verbose)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Creates a reusable remote terminal that optionally streams command output lines
-to discrete logs while the remote command is still running.</div>
+<div class="block">Creates a reusable remote SSH terminal with optional live output logging.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="../cli/TerminalActions.html" title="class in com.shaft.cli">TerminalActions</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#terminal()" class="member-name-link">terminal</a>()</code></div>
@@ -155,10 +148,6 @@ to discrete logs while the remote command is still running.</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="../cli/TerminalActions.html" title="class in com.shaft.cli">TerminalActions</a></span>&nbsp;<span class="element-name">terminal</span>()</div>
 <div class="block">Creates a new terminal actions instance for executing shell commands.</div>
-<dl class="notes">
-<dt>Returns:</dt>
-<dd>a <a href="../cli/TerminalActions.html" title="class in com.shaft.cli"><code>TerminalActions</code></a> instance</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -171,18 +160,7 @@ to discrete logs while the remote command is still running.</div>
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sshUsername,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sshKeyFileFolderName,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sshKeyFileName)</span></div>
-<div class="block">Creates a new remote terminal actions instance that reuses one SSH session
-across multiple command executions until <a href="../cli/TerminalActions.html#quit()"><code>TerminalActions.quit()</code></a> is called.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>sshHostName</code> - the IP address or host name for the remote machine</dd>
-<dd><code>sshPortNumber</code> - the SSH service port on the target machine</dd>
-<dd><code>sshUsername</code> - the username used to access the target machine</dd>
-<dd><code>sshKeyFileFolderName</code> - the directory that holds the SSH key file</dd>
-<dd><code>sshKeyFileName</code> - the SSH key file name</dd>
-<dt>Returns:</dt>
-<dd>a reusable remote <a href="../cli/TerminalActions.html" title="class in com.shaft.cli"><code>TerminalActions</code></a> instance</dd>
-</dl>
+<div class="block">Creates a reusable remote SSH terminal actions instance.</div>
 </div>
 </section>
 </li>
@@ -196,19 +174,7 @@ across multiple command executions until <a href="../cli/TerminalActions.html#qu
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sshKeyFileFolderName,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sshKeyFileName,
  boolean&nbsp;verbose)</span></div>
-<div class="block">Creates a reusable remote terminal that optionally streams command output lines
-to discrete logs while the remote command is still running.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>sshHostName</code> - the IP address or host name for the remote machine</dd>
-<dd><code>sshPortNumber</code> - the SSH service port on the target machine</dd>
-<dd><code>sshUsername</code> - the username used to access the target machine</dd>
-<dd><code>sshKeyFileFolderName</code> - the directory that holds the SSH key file</dd>
-<dd><code>sshKeyFileName</code> - the SSH key file name</dd>
-<dd><code>verbose</code> - when <code>true</code>, each output line is logged as it is read</dd>
-<dt>Returns:</dt>
-<dd>a reusable remote <a href="../cli/TerminalActions.html" title="class in com.shaft.cli"><code>TerminalActions</code></a> instance</dd>
-</dl>
+<div class="block">Creates a reusable remote SSH terminal with optional live output logging.</div>
 </div>
 </section>
 </li>
@@ -217,13 +183,7 @@ to discrete logs while the remote command is still running.</div>
 <h3>remoteTerminal</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="../cli/TerminalActions.html" title="class in com.shaft.cli">TerminalActions</a></span>&nbsp;<span class="element-name">remoteTerminal</span><wbr><span class="parameters">(<a href="../cli/SshConnectionOptions.html" title="class in com.shaft.cli">SshConnectionOptions</a>&nbsp;options)</span></div>
-<div class="block">Creates a reusable remote terminal from <a href="../cli/SshConnectionOptions.html" title="class in com.shaft.cli"><code>SshConnectionOptions</code></a>.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>options</code> - validated SSH connection options</dd>
-<dt>Returns:</dt>
-<dd>a reusable remote <a href="../cli/TerminalActions.html" title="class in com.shaft.cli"><code>TerminalActions</code></a> instance</dd>
-</dl>
+<div class="block">Creates a reusable remote terminal from validated <a href="../cli/SshConnectionOptions.html" title="class in com.shaft.cli"><code>SshConnectionOptions</code></a>.</div>
 </div>
 </section>
 </li>
@@ -233,10 +193,6 @@ to discrete logs while the remote command is still running.</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="../cli/FileActions.html" title="class in com.shaft.cli">FileActions</a></span>&nbsp;<span class="element-name">file</span>()</div>
 <div class="block">Creates a new file actions instance for file-system operations.</div>
-<dl class="notes">
-<dt>Returns:</dt>
-<dd>a <a href="../cli/FileActions.html" title="class in com.shaft.cli"><code>FileActions</code></a> instance</dd>
-</dl>
 </div>
 </section>
 </li>

@@ -118,14 +118,13 @@ as <code>shaft-mcp</code> never import <code>com.shaft.driver.internal..</code>.
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="SHAFT.API.html" title="class in com.shaft.driver">SHAFT.API</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Manages a REST API session and exposes a fluent interface for building
-and executing HTTP requests (GET, POST, PUT, PATCH, DELETE).</div>
+and executing HTTP, GraphQL, and gRPC requests.</div>
 </div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="SHAFT.Auth.html" title="class in com.shaft.driver">SHAFT.Auth</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Playwright-style cached-authentication helper: runs a login <code>flow</code> once per <code>name</code>
-and caches the resulting browser storage state (cookies + <code>localStorage</code>) to disk so that
-subsequent calls &mdash; including from other tests or threads &mdash; can reuse the same
-authenticated session instead of repeating the UI login.</div>
+and caches the resulting browser storage state (cookies + <code>localStorage</code>) under
+<a href="../properties/internal/Paths.html#authCache()"><code>Paths.authCache()</code></a> with per-name serialization.</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="SHAFT.CLI.html" title="class in com.shaft.driver">SHAFT.CLI</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
@@ -182,12 +181,11 @@ handling, and assertions.</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="SHAFT.Report.html" title="class in com.shaft.driver">SHAFT.Report</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
-<div class="block">Utility class for emitting log messages and attaching artifacts to
-the Allure execution report.</div>
+<div class="block">Utility class for emitting log messages and attaching artifacts to the Allure report.</div>
 </div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="SHAFT.TestData.html" title="class in com.shaft.driver">SHAFT.TestData</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
-<div class="block">Provides test data readers for various file formats.</div>
+<div class="block">Provides test data readers for JSON, Excel, CSV, and YAML files.</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="SHAFT.TestData.CSV.html" title="class in com.shaft.driver">SHAFT.TestData.CSV</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
@@ -207,8 +205,7 @@ the Allure execution report.</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="SHAFT.Validations.html" title="class in com.shaft.driver">SHAFT.Validations</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
-<div class="block">Provides standalone assertion and verification builders for use outside
-of a WebDriver context (e.g., API response validation, object comparison).</div>
+<div class="block">Provides standalone hard-assertion and soft-verification builders.</div>
 </div>
 </div>
 </div>

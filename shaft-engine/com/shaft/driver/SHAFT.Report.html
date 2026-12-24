@@ -76,13 +76,7 @@
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public static class </span><span class="element-name type-name-label">SHAFT.Report</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
-<div class="block">Utility class for emitting log messages and attaching artifacts to
-the Allure execution report.
-
-<p><b>Usage example:</b>
-<pre><code>SHAFT.Report.report("Step completed successfully");
-SHAFT.Report.attach("text/plain", "response.json", responseBody);
-</code></pre></div>
+<div class="block">Utility class for emitting log messages and attaching artifacts to the Allure report.</div>
 </div>
 </section>
 <section class="summary">
@@ -103,7 +97,7 @@ SHAFT.Report.attach("text/plain", "response.json", responseBody);
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;attachmentName,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/InputStream.html" title="class or interface in java.io" class="external-link">InputStream</a>&nbsp;attachmentContent)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Attaches a binary artifact (e.g., an image) to the Allure report.</div>
+<div class="block">Attaches a binary artifact stream to the Allure report.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#attach(java.lang.String,java.lang.String,java.lang.String)" class="member-name-link">attach</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;attachmentType,
@@ -115,14 +109,13 @@ SHAFT.Report.attach("text/plain", "response.json", responseBody);
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#generateAllureReport(java.nio.file.Path)" class="member-name-link">generateAllureReport</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;resultsDirectory)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Rebuilds SHAFT's Allure report from an existing results directory without running tests, for
-example a folder that merges several runs.</div>
+<div class="block">Rebuilds SHAFT's Allure report from an existing results directory without running tests,
+using the managed Allure 3 CLI and <code>allure.*</code> settings.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#log(java.lang.String)" class="member-name-link">log</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;message)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Logs a message discretely (visible in the execution log file but not
-as a report step).</div>
+<div class="block">Logs a discrete message to the execution log file without creating a report step.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#report(java.lang.String)" class="member-name-link">report</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;message)</code></div>
@@ -133,8 +126,7 @@ as a report step).</div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#report(java.lang.String,io.qameta.allure.model.Status)" class="member-name-link">report</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;message,
  io.qameta.allure.model.Status&nbsp;stepStatus)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Logs a message as a visible step in the Allure execution report,
-rendered with the exact provided status instead of the current test status.</div>
+<div class="block">Logs a visible Allure report step with the exact provided status.</div>
 </div>
 </div>
 </div>
@@ -158,12 +150,7 @@ rendered with the exact provided status instead of the current test status.</div
 <h3>log</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">log</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;message)</span></div>
-<div class="block">Logs a message discretely (visible in the execution log file but not
-as a report step).</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>message</code> - the message to log</dd>
-</dl>
+<div class="block">Logs a discrete message to the execution log file without creating a report step.</div>
 </div>
 </section>
 </li>
@@ -173,10 +160,6 @@ as a report step).</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">report</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;message)</span></div>
 <div class="block">Logs a message as a visible step in the Allure execution report.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>message</code> - the message to report</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -186,16 +169,7 @@ as a report step).</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">report</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;message,
  io.qameta.allure.model.Status&nbsp;stepStatus)</span></div>
-<div class="block">Logs a message as a visible step in the Allure execution report,
-rendered with the exact provided status instead of the current test status.
-Failed and broken steps remain visible even while discrete logging is enabled.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>message</code> - the message to report</dd>
-<dd><code>stepStatus</code> - the exact status to render for this step
-                  (e.g., <code>Status.PASSED</code>,
-                  <code>Status.FAILED</code>)</dd>
-</dl>
+<div class="block">Logs a visible Allure report step with the exact provided status.</div>
 </div>
 </section>
 </li>
@@ -207,12 +181,6 @@ Failed and broken steps remain visible even while discrete logging is enabled.</
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;attachmentName,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;attachmentContent)</span></div>
 <div class="block">Attaches a string artifact to the Allure report.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>attachmentType</code> - the MIME type of the attachment (e.g., <code>"text/plain"</code>)</dd>
-<dd><code>attachmentName</code> - a human-readable name for the attachment</dd>
-<dd><code>attachmentContent</code> - the content to attach</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -223,13 +191,7 @@ Failed and broken steps remain visible even while discrete logging is enabled.</
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">attach</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;attachmentType,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;attachmentName,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/InputStream.html" title="class or interface in java.io" class="external-link">InputStream</a>&nbsp;attachmentContent)</span></div>
-<div class="block">Attaches a binary artifact (e.g., an image) to the Allure report.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>attachmentType</code> - the MIME type of the attachment (e.g., <code>"image/png"</code>)</dd>
-<dd><code>attachmentName</code> - a human-readable name for the attachment</dd>
-<dd><code>attachmentContent</code> - an <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/InputStream.html" title="class or interface in java.io" class="external-link"><code>InputStream</code></a> providing the binary content</dd>
-</dl>
+<div class="block">Attaches a binary artifact stream to the Allure report.</div>
 </div>
 </section>
 </li>
@@ -238,31 +200,14 @@ Failed and broken steps remain visible even while discrete logging is enabled.</
 <h3>generateAllureReport</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></span>&nbsp;<span class="element-name">generateAllureReport</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;resultsDirectory)</span></div>
-<div class="block">Rebuilds SHAFT's Allure report from an existing results directory without running tests, for
-example a folder that merges several runs. Uses the managed Allure 3 CLI, the
-<code>allure.*</code> settings (single-file mode, logo, theme) and SHAFT's report patch. Never
-cleans the results, never rewrites <code>environment.xml</code>, and warns about attachment files
-the results reference but the directory lacks.
-
-<p>This method runs in the current JVM and its signature stays source-compatible. An
-out-of-process launcher, including a consumer script that regenerates the report, must use
-<a href="../tools/io/AllureReportLaunch.html" title="class in com.shaft.tools.io"><code>AllureReportLaunch</code></a>: resolve <code>JAVA_HOME</code> to a JDK whose
-major version is at least <a href="../tools/io/AllureReportLaunch.html#engineJavaMajor()"><code>AllureReportLaunch.engineJavaMajor()</code></a>
-(class-file major 69, Java 25), rebuild the Maven classpath without <code>-o</code> unless
-<code>shaft-engine</code> is already in the local repository, fail when
-<code>com/shaft/driver/SHAFT.class</code> is absent, and pass <code>-cp</code> through a
-<code>java @argfile</code> so a Windows command line stays within the process limit.
-Opening that single-file HTML in Chromium uses
-<a href="../tools/io/AllureHtmlChrome.html" title="class in com.shaft.tools.io"><code>AllureHtmlChrome</code></a>, which tries <code>CHROME_PATH</code>, then system
-Chrome, and lists Playwright's cache only when that directory exists.
-
-<pre><code>Path report = SHAFT.Report.generateAllureReport(Path.of("target/merged-allure-results"));
-</code></pre></div>
+<div class="block">Rebuilds SHAFT's Allure report from an existing results directory without running tests,
+using the managed Allure 3 CLI and <code>allure.*</code> settings. Out-of-process launchers
+must use <a href="../tools/io/AllureReportLaunch.html" title="class in com.shaft.tools.io"><code>AllureReportLaunch</code></a> and <a href="../tools/io/AllureHtmlChrome.html" title="class in com.shaft.tools.io"><code>AllureHtmlChrome</code></a>.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
-<dd><code>resultsDirectory</code> - the Allure results directory; the report is written to its parent's <code>allure-report</code> folder</dd>
+<dd><code>resultsDirectory</code> - existing Allure results directory</dd>
 <dt>Returns:</dt>
-<dd>the generated HTML report</dd>
+<dd>the generated HTML report path</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IllegalArgumentException.html" title="class or interface in java.lang" class="external-link">IllegalArgumentException</a></code> - when <code>resultsDirectory</code> is not an existing directory</dd>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IllegalStateException.html" title="class or interface in java.lang" class="external-link">IllegalStateException</a></code> - when the Allure CLI could not be resolved or produced no report</dd>

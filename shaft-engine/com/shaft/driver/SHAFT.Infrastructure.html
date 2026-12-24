@@ -94,8 +94,7 @@
 <div class="type-signature"><span class="modifiers">public static final class </span><span class="element-name type-name-label">SHAFT.Infrastructure</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
 <div class="block">Plans, diagnoses, verifies, and explicitly provisions SHAFT-owned local infrastructure.
-Read-only methods use <a href="../properties/internal/Properties.html#infrastructure"><code>Properties.infrastructure</code></a>; mutation always requires an exact
-<a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupApproval.html" title="class or interface in com.shaft.infrastructure" class="external-link"><code>SetupApproval</code></a> for the supplied plan.</div>
+Mutation always requires an exact <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupApproval.html" title="class or interface in com.shaft.infrastructure" class="external-link"><code>SetupApproval</code></a> for the plan.</div>
 </div>
 </section>
 <section class="summary">
@@ -130,14 +129,14 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#install(com.shaft.infrastructure.SetupPlan,com.shaft.infrastructure.SetupApproval)" class="member-name-link">install</a><wbr>(<a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupPlan.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupPlan</a>&nbsp;plan,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupApproval.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupApproval</a>&nbsp;approval)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Installs an approved setup plan.</div>
+<div class="block">Installs an approved setup plan using current options.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupReceipt.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupReceipt</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#install(com.shaft.infrastructure.SetupPlan,com.shaft.infrastructure.SetupApproval,com.shaft.infrastructure.SetupOptions)" class="member-name-link">install</a><wbr>(<a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupPlan.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupPlan</a>&nbsp;plan,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupApproval.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupApproval</a>&nbsp;approval,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a>&nbsp;options)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Installs an approved setup plan, reporting progress as it runs.</div>
+<div class="block">Installs an approved setup plan with the given options.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupReceipt.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupReceipt</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#install(com.shaft.infrastructure.SetupPlan,com.shaft.infrastructure.SetupApproval,com.shaft.infrastructure.SetupOptions,com.shaft.infrastructure.AndroidSetupRequest)" class="member-name-link">install</a><wbr>(<a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupPlan.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupPlan</a>&nbsp;plan,
@@ -145,7 +144,7 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a>&nbsp;options,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/AndroidSetupRequest.html" title="class or interface in com.shaft.infrastructure" class="external-link">AndroidSetupRequest</a>&nbsp;request)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Installs an approved setup plan with the given options, reporting progress as it runs.</div>
+<div class="block">Installs an approved setup plan for the given Android request.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupReceipt.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupReceipt</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#install(com.shaft.infrastructure.SetupPlan,com.shaft.infrastructure.SetupApproval,com.shaft.infrastructure.SetupOptions,com.shaft.infrastructure.SetupSelection)" class="member-name-link">install</a><wbr>(<a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupPlan.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupPlan</a>&nbsp;plan,
@@ -153,7 +152,7 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a>&nbsp;options,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupSelection.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupSelection</a>&nbsp;selection)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Installs an approved setup plan with the given options.</div>
+<div class="block">Installs an approved setup plan for the selected components.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#options()" class="member-name-link">options</a>()</code></div>
@@ -186,14 +185,14 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#start(com.shaft.infrastructure.SetupPlan,com.shaft.infrastructure.SetupApproval)" class="member-name-link">start</a><wbr>(<a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupPlan.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupPlan</a>&nbsp;plan,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupApproval.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupApproval</a>&nbsp;approval)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Installs an approved setup plan if needed and starts the services it owns.</div>
+<div class="block">Installs an approved setup plan if needed and starts its managed services.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/ManagedEnvironment.html" title="class or interface in com.shaft.infrastructure" class="external-link">ManagedEnvironment</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#start(com.shaft.infrastructure.SetupPlan,com.shaft.infrastructure.SetupApproval,com.shaft.infrastructure.SetupOptions)" class="member-name-link">start</a><wbr>(<a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupPlan.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupPlan</a>&nbsp;plan,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupApproval.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupApproval</a>&nbsp;approval,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a>&nbsp;options)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Installs an approved setup plan if needed and starts its services, reporting progress.</div>
+<div class="block">Installs an approved setup plan if needed and starts its services with the given options.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/ManagedEnvironment.html" title="class or interface in com.shaft.infrastructure" class="external-link">ManagedEnvironment</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#start(com.shaft.infrastructure.SetupPlan,com.shaft.infrastructure.SetupApproval,com.shaft.infrastructure.SetupOptions,com.shaft.infrastructure.AndroidSetupRequest)" class="member-name-link">start</a><wbr>(<a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupPlan.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupPlan</a>&nbsp;plan,
@@ -201,7 +200,7 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a>&nbsp;options,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/AndroidSetupRequest.html" title="class or interface in com.shaft.infrastructure" class="external-link">AndroidSetupRequest</a>&nbsp;request)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Installs an approved setup plan if needed and starts its services with the given options.</div>
+<div class="block">Installs an approved setup plan if needed and starts its services for an Android request.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupReport.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupReport</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#status()" class="member-name-link">status</a>()</code></div>
@@ -412,10 +411,8 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupReceipt.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupReceipt</a></span>&nbsp;<span class="element-name">install</span><wbr><span class="parameters">(<a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupPlan.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupPlan</a>&nbsp;plan,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupApproval.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupApproval</a>&nbsp;approval)</span>
                             throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
-<div class="block">Installs an approved setup plan.</div>
+<div class="block">Installs an approved setup plan using current options.</div>
 <dl class="notes">
-<dt>Returns:</dt>
-<dd>a receipt describing what was installed</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code></dd>
 </dl>
@@ -430,10 +427,8 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupApproval.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupApproval</a>&nbsp;approval,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a>&nbsp;options)</span>
                             throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
-<div class="block">Installs an approved setup plan, reporting progress as it runs.</div>
+<div class="block">Installs an approved setup plan with the given options.</div>
 <dl class="notes">
-<dt>Returns:</dt>
-<dd>a receipt describing what was installed</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code></dd>
 </dl>
@@ -449,10 +444,8 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a>&nbsp;options,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupSelection.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupSelection</a>&nbsp;selection)</span>
                             throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
-<div class="block">Installs an approved setup plan with the given options.</div>
+<div class="block">Installs an approved setup plan for the selected components.</div>
 <dl class="notes">
-<dt>Returns:</dt>
-<dd>a receipt describing what was installed</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code></dd>
 </dl>
@@ -468,10 +461,8 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a>&nbsp;options,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/AndroidSetupRequest.html" title="class or interface in com.shaft.infrastructure" class="external-link">AndroidSetupRequest</a>&nbsp;request)</span>
                             throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
-<div class="block">Installs an approved setup plan with the given options, reporting progress as it runs.</div>
+<div class="block">Installs an approved setup plan for the given Android request.</div>
 <dl class="notes">
-<dt>Returns:</dt>
-<dd>a receipt describing what was installed</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code></dd>
 </dl>
@@ -485,10 +476,8 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/ManagedEnvironment.html" title="class or interface in com.shaft.infrastructure" class="external-link">ManagedEnvironment</a></span>&nbsp;<span class="element-name">start</span><wbr><span class="parameters">(<a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupPlan.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupPlan</a>&nbsp;plan,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupApproval.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupApproval</a>&nbsp;approval)</span>
                                 throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
-<div class="block">Installs an approved setup plan if needed and starts the services it owns.</div>
+<div class="block">Installs an approved setup plan if needed and starts its managed services.</div>
 <dl class="notes">
-<dt>Returns:</dt>
-<dd>the managed environment to stop when done</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code></dd>
 </dl>
@@ -503,10 +492,8 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupApproval.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupApproval</a>&nbsp;approval,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a>&nbsp;options)</span>
                                 throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
-<div class="block">Installs an approved setup plan if needed and starts its services, reporting progress.</div>
+<div class="block">Installs an approved setup plan if needed and starts its services with the given options.</div>
 <dl class="notes">
-<dt>Returns:</dt>
-<dd>the managed environment to stop when done</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code></dd>
 </dl>
@@ -522,10 +509,8 @@ Read-only methods use <a href="../properties/internal/Properties.html#infrastruc
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/SetupOptions.html" title="class or interface in com.shaft.infrastructure" class="external-link">SetupOptions</a>&nbsp;options,
  <a href="https://docs.automatest.org/shaft/shaft-infrastructure/apidocs/com/shaft/infrastructure/AndroidSetupRequest.html" title="class or interface in com.shaft.infrastructure" class="external-link">AndroidSetupRequest</a>&nbsp;request)</span>
                                 throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
-<div class="block">Installs an approved setup plan if needed and starts its services with the given options.</div>
+<div class="block">Installs an approved setup plan if needed and starts its services for an Android request.</div>
 <dl class="notes">
-<dt>Returns:</dt>
-<dd>the managed environment to stop when done</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code></dd>
 </dl>

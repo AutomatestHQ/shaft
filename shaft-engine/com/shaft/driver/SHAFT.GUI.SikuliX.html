@@ -85,9 +85,8 @@
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
 <div class="block">Entry point for optional SikuliX image-based desktop automation.
 
-<p>Add <code>io.github.shafthq:shaft-sikulix</code> to the project before
-creating this class. Without that optional module SHAFT throws a
-dependency-specific error instead of a generic class loading failure.</p></div>
+<p>Requires <code>io.github.shafthq:shaft-sikulix</code>; without it SHAFT throws
+a dependency-specific <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IllegalStateException.html" title="class or interface in java.lang" class="external-link"><code>IllegalStateException</code></a>.</p></div>
 </div>
 </section>
 <section class="summary">
@@ -218,12 +217,6 @@ dependency-specific error instead of a generic class loading failure.</p></div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="SHAFT.GUI.SikuliX.html" title="class in com.shaft.driver">SHAFT.GUI.SikuliX</a></span>&nbsp;<span class="element-name">getInstance</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;applicationName)</span></div>
 <div class="block">Creates a SikuliX driver attached to an opened desktop application window.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>applicationName</code> - name or partial name of the target application window</dd>
-<dt>Returns:</dt>
-<dd>a SikuliX driver facade</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -242,10 +235,6 @@ dependency-specific error instead of a generic class loading failure.</p></div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="SHAFT.GUI.SikuliX.SikuliActions.html" title="class in com.shaft.driver">SHAFT.GUI.SikuliX.SikuliActions</a></span>&nbsp;<span class="element-name">element</span>()</div>
 <div class="block">Returns a SikuliX action facade.</div>
-<dl class="notes">
-<dt>Returns:</dt>
-<dd>SikuliX action facade</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -255,10 +244,6 @@ dependency-specific error instead of a generic class loading failure.</p></div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span>&nbsp;<span class="element-name">getDriver</span>()</div>
 <div class="block">Returns the native SikuliX app handle, or <code>null</code> for screen-only actions.</div>
-<dl class="notes">
-<dt>Returns:</dt>
-<dd>native SikuliX app handle</dd>
-</dl>
 </div>
 </section>
 </li>

@@ -73,37 +73,8 @@
 <div class="type-signature"><span class="modifiers">public static class </span><span class="element-name type-name-label">SHAFT.Auth</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
 <div class="block">Playwright-style cached-authentication helper: runs a login <code>flow</code> once per <code>name</code>
-and caches the resulting browser storage state (cookies + <code>localStorage</code>) to disk so that
-subsequent calls &mdash; including from other tests or threads &mdash; can reuse the same
-authenticated session instead of repeating the UI login.
-
-<p>The cache is a JSON file per <code>name</code>, written in the same schema as
-<a href="../gui/browser/BrowserActions.html#saveStorageState(java.lang.String)"><code>BrowserActions.saveStorageState(String)</code></a>, stored under
-<a href="../properties/internal/Paths.html#authCache()"><code>Paths.authCache()</code></a> (default <code>target/auth-cache/</code>).
-
-<p><b>Staleness policy:</b> deliberately simple &mdash; the cache is considered valid as long as
-the file exists; there is no TTL/max-age check. This keeps the feature minimal while still
-solving the common case (run the login once per suite). To force a re-login, delete the file
-returned by <a href="#stateFile(java.lang.String)"><code>stateFile(String)</code></a> or call <code>setup</code> with a different <code>name</code>.
-
-<p><b>Thread-safety:</b> test suites frequently run in parallel, so concurrent <code>setup</code> calls
-for the <em>same</em> <code>name</code> are serialized on a per-name lock &mdash; only the first caller
-actually runs <code>flow</code>; every other concurrent caller blocks until it finishes and then sees
-the now-cached file. Calls for different names never block each other.
-
-<p><b>Usage example:</b>
-<pre><code>// Once per suite (e.g. in a @BeforeSuite), run the login flow and cache its storage state:
-SHAFT.Auth.setup("standardUser", driver -&gt; {
-    driver.browser().navigateToURL("https://example.com/login");
-    driver.element().type(By.id("username"), "standard_user");
-    driver.element().type(By.id("password"), "secret_sauce");
-    driver.element().click(By.id("login-button"));
-});
-
-// In every test, reuse the cached session instead of logging in again:
-SHAFT.Properties.web.set().storageStatePath(SHAFT.Auth.stateFile("standardUser"));
-SHAFT.GUI.WebDriver driver = new SHAFT.GUI.WebDriver();
-</code></pre></div>
+and caches the resulting browser storage state (cookies + <code>localStorage</code>) under
+<a href="../properties/internal/Paths.html#authCache()"><code>Paths.authCache()</code></a> with per-name serialization.</div>
 <dl class="notes">
 <dt>See Also:</dt>
 <dd>
@@ -132,13 +103,13 @@ SHAFT.GUI.WebDriver driver = new SHAFT.GUI.WebDriver();
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#setup(java.lang.String,java.util.function.Consumer)" class="member-name-link">setup</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Consumer.html" title="class or interface in java.util.function" class="external-link">Consumer</a>&lt;<a href="SHAFT.GUI.WebDriver.html" title="class in com.shaft.driver">SHAFT.GUI.WebDriver</a>&gt;&nbsp;flow)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Runs <code>flow</code> once per <code>name</code> and caches its resulting storage state, or reuses an
-already-cached storage state on subsequent calls.</div>
+<div class="block">Runs <code>flow</code> once per <code>name</code> and caches its storage state, or reuses
+an already-cached state on subsequent calls.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#stateFile(java.lang.String)" class="member-name-link">stateFile</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Returns the cache file for <code>name</code>, whether or not it currently exists.</div>
+<div class="block">Returns the JSON storage-state cache file path for <code>name</code>.</div>
 </div>
 </div>
 </div>
@@ -162,16 +133,7 @@ already-cached storage state on subsequent calls.</div>
 <h3>stateFile</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">stateFile</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name)</span></div>
-<div class="block">Returns the cache file for <code>name</code>, whether or not it currently exists. Feed the result
-to <a href="../properties/internal/Web.SetProperty.html#storageStatePath(java.lang.String)"><code>Web.SetProperty.storageStatePath(String)</code></a> or
-<a href="../gui/browser/BrowserActions.html#loadStorageState(java.lang.String)"><code>BrowserActions.loadStorageState(String)</code></a> to reuse a cached
-session.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>name</code> - the auth-cache name (e.g. a user role such as <code>"adminUser"</code>)</dd>
-<dt>Returns:</dt>
-<dd>the absolute-or-relative path of the JSON cache file for <code>name</code></dd>
-</dl>
+<div class="block">Returns the JSON storage-state cache file path for <code>name</code>.</div>
 </div>
 </section>
 </li>
@@ -181,20 +143,8 @@ session.</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">setup</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Consumer.html" title="class or interface in java.util.function" class="external-link">Consumer</a>&lt;<a href="SHAFT.GUI.WebDriver.html" title="class in com.shaft.driver">SHAFT.GUI.WebDriver</a>&gt;&nbsp;flow)</span></div>
-<div class="block">Runs <code>flow</code> once per <code>name</code> and caches its resulting storage state, or reuses an
-already-cached storage state on subsequent calls.
-
-<p>On a cache miss, this creates a new <a href="SHAFT.GUI.WebDriver.html" title="class in com.shaft.driver"><code>SHAFT.GUI.WebDriver</code></a>, runs <code>flow</code> against it,
-saves its storage state to <a href="#stateFile(java.lang.String)"><code>stateFile(String)</code></a>, and quits the driver &mdash; even if
-<code>flow</code> throws. On a cache hit, <code>flow</code> is not invoked at all.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>name</code> - the auth-cache name to set up (e.g. a user role such as <code>"standardUser"</code>)</dd>
-<dd><code>flow</code> - the login flow to run against a fresh <a href="SHAFT.GUI.WebDriver.html" title="class in com.shaft.driver"><code>SHAFT.GUI.WebDriver</code></a> on a cache miss</dd>
-<dt>Returns:</dt>
-<dd>the path of the (now guaranteed to exist) storage-state cache file for <code>name</code>;
-same value as <a href="#stateFile(java.lang.String)"><code>stateFile(String)</code></a></dd>
-</dl>
+<div class="block">Runs <code>flow</code> once per <code>name</code> and caches its storage state, or reuses
+an already-cached state on subsequent calls.</div>
 </div>
 </section>
 </li>

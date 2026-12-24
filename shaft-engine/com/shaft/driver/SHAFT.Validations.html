@@ -72,13 +72,7 @@
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public static class </span><span class="element-name type-name-label">SHAFT.Validations</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
-<div class="block">Provides standalone assertion and verification builders for use outside
-of a WebDriver context (e.g., API response validation, object comparison).
-
-<p><b>Usage example:</b>
-<pre><code>SHAFT.Validations.assertThat().object(actualValue).isEqualTo(expectedValue);
-SHAFT.Validations.verifyThat().number(count).isGreaterThan(0);
-</code></pre></div>
+<div class="block">Provides standalone hard-assertion and soft-verification builders.</div>
 </div>
 </section>
 <section class="summary">
@@ -97,12 +91,12 @@ SHAFT.Validations.verifyThat().number(count).isGreaterThan(0);
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="internal/WizardHelpers.StandaloneAssertions.html" title="class in com.shaft.driver.internal">WizardHelpers.StandaloneAssertions</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#assertThat()" class="member-name-link">assertThat</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Starts building a hard assertion.</div>
+<div class="block">Starts building a hard assertion that fails immediately on mismatch.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="internal/WizardHelpers.StandaloneVerifications.html" title="class in com.shaft.driver.internal">WizardHelpers.StandaloneVerifications</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#verifyThat()" class="member-name-link">verifyThat</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Starts building a soft verification.</div>
+<div class="block">Starts building a soft verification collected at the end of the test.</div>
 </div>
 </div>
 </div>
@@ -126,12 +120,7 @@ SHAFT.Validations.verifyThat().number(count).isGreaterThan(0);
 <h3>assertThat</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="internal/WizardHelpers.StandaloneAssertions.html" title="class in com.shaft.driver.internal">WizardHelpers.StandaloneAssertions</a></span>&nbsp;<span class="element-name">assertThat</span>()</div>
-<div class="block">Starts building a hard assertion. The test fails immediately if the
-assertion does not pass.</div>
-<dl class="notes">
-<dt>Returns:</dt>
-<dd>a <a href="internal/WizardHelpers.StandaloneAssertions.html" title="class in com.shaft.driver.internal"><code>WizardHelpers.StandaloneAssertions</code></a> builder</dd>
-</dl>
+<div class="block">Starts building a hard assertion that fails immediately on mismatch.</div>
 </div>
 </section>
 </li>
@@ -140,12 +129,7 @@ assertion does not pass.</div>
 <h3>verifyThat</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="internal/WizardHelpers.StandaloneVerifications.html" title="class in com.shaft.driver.internal">WizardHelpers.StandaloneVerifications</a></span>&nbsp;<span class="element-name">verifyThat</span>()</div>
-<div class="block">Starts building a soft verification. Failures are collected and reported
-at the end of the test without stopping execution.</div>
-<dl class="notes">
-<dt>Returns:</dt>
-<dd>a <a href="internal/WizardHelpers.StandaloneVerifications.html" title="class in com.shaft.driver.internal"><code>WizardHelpers.StandaloneVerifications</code></a> builder</dd>
-</dl>
+<div class="block">Starts building a soft verification collected at the end of the test.</div>
 </div>
 </section>
 </li>

@@ -90,13 +90,7 @@
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public static class </span><span class="element-name type-name-label">SHAFT.DB</span>
 <span class="extends-implements">extends <a href="../db/DatabaseActions.html" title="class in com.shaft.db">DatabaseActions</a></span></div>
-<div class="block">Provides database connectivity and query execution.
-
-<p><b>Usage example:</b>
-<pre><code>SHAFT.DB db = new SHAFT.DB(DatabaseActions.DatabaseType.MY_SQL,
-        "localhost", "3306", "mydb", "user", "pass");
-ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
-</code></pre></div>
+<div class="block">Provides database connectivity and query execution.</div>
 <dl class="notes">
 <dt>See Also:</dt>
 <dd>
@@ -173,7 +167,7 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;username,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;password)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Factory method creating a database helper from an arbitrary JDBC URL and optional credentials.</div>
+<div class="block">Factory method creating a database helper from a JDBC URL and optional credentials.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#getColumn(java.sql.ResultSet,java.lang.String)" class="member-name-link">getColumn</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/ResultSet.html" title="class or interface in java.sql" class="external-link">ResultSet</a>&nbsp;resultSet,
@@ -189,7 +183,7 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;username,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;password)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Factory method for creating a database connection.</div>
+<div class="block">Factory method for creating a database connection from individual parameters.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="SHAFT.DB.html" title="class in com.shaft.driver">SHAFT.DB</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#getInstance(java.lang.String)" class="member-name-link">getInstance</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;customConnectionString)</code></div>
@@ -239,10 +233,6 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DB</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;customConnectionString)</span></div>
 <div class="block">Creates a new database connection using a custom JDBC connection string.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>customConnectionString</code> - a full JDBC connection URL</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -254,12 +244,6 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;username,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;password)</span></div>
 <div class="block">Creates a new database helper backed by a JDBC URL and optional credentials.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>jdbcUrl</code> - JDBC URL</dd>
-<dd><code>username</code> - optional username</dd>
-<dd><code>password</code> - optional password</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -269,10 +253,6 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DB</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link">DataSource</a>&nbsp;dataSource)</span></div>
 <div class="block">Creates a new database helper backed by an existing <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/javax/sql/DataSource.html" title="class or interface in javax.sql" class="external-link"><code>DataSource</code></a>.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>dataSource</code> - JDBC data source</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -287,15 +267,6 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;username,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;password)</span></div>
 <div class="block">Creates a new database connection using individual connection parameters.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>databaseType</code> - the target database type</dd>
-<dd><code>ip</code> - the host address of the database server</dd>
-<dd><code>port</code> - the port number</dd>
-<dd><code>name</code> - the database name</dd>
-<dd><code>username</code> - the authentication username</dd>
-<dd><code>password</code> - the authentication password</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -314,7 +285,7 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="SHAFT.DB.html" title="class in com.shaft.driver">SHAFT.DB</a></span>&nbsp;<span class="element-name">fromJdbcUrl</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;jdbcUrl,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;username,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;password)</span></div>
-<div class="block">Factory method creating a database helper from an arbitrary JDBC URL and optional credentials.</div>
+<div class="block">Factory method creating a database helper from a JDBC URL and optional credentials.</div>
 </div>
 </section>
 </li>
@@ -337,18 +308,7 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;username,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;password)</span></div>
-<div class="block">Factory method for creating a database connection.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>databaseType</code> - the target database type</dd>
-<dd><code>ip</code> - the host address of the database server</dd>
-<dd><code>port</code> - the port number</dd>
-<dd><code>name</code> - the database name</dd>
-<dd><code>username</code> - the authentication username</dd>
-<dd><code>password</code> - the authentication password</dd>
-<dt>Returns:</dt>
-<dd>a new <a href="SHAFT.DB.html" title="class in com.shaft.driver"><code>SHAFT.DB</code></a> instance</dd>
-</dl>
+<div class="block">Factory method for creating a database connection from individual parameters.</div>
 </div>
 </section>
 </li>
@@ -358,12 +318,6 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="SHAFT.DB.html" title="class in com.shaft.driver">SHAFT.DB</a></span>&nbsp;<span class="element-name">getInstance</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;customConnectionString)</span></div>
 <div class="block">Factory method for creating a database connection with a custom JDBC URL.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>customConnectionString</code> - a full JDBC connection URL</dd>
-<dt>Returns:</dt>
-<dd>a new <a href="SHAFT.DB.html" title="class in com.shaft.driver"><code>SHAFT.DB</code></a> instance</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -373,12 +327,6 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">getResult</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/ResultSet.html" title="class or interface in java.sql" class="external-link">ResultSet</a>&nbsp;resultSet)</span></div>
 <div class="block">Converts the entire <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/ResultSet.html" title="class or interface in java.sql" class="external-link"><code>ResultSet</code></a> into a string representation.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>resultSet</code> - the query result set</dd>
-<dt>Returns:</dt>
-<dd>all result data as a string</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -389,13 +337,6 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">getColumn</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/ResultSet.html" title="class or interface in java.sql" class="external-link">ResultSet</a>&nbsp;resultSet,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;columnName)</span></div>
 <div class="block">Extracts the values of a specific column from the result set.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>resultSet</code> - the query result set</dd>
-<dd><code>columnName</code> - the name of the column to extract</dd>
-<dt>Returns:</dt>
-<dd>the column values as a string</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -407,14 +348,6 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;columnName,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;knownCellValue)</span></div>
 <div class="block">Retrieves a row matching the specified column value.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>resultSet</code> - the query result set</dd>
-<dd><code>columnName</code> - the column to search in</dd>
-<dd><code>knownCellValue</code> - the value to match</dd>
-<dt>Returns:</dt>
-<dd>the matching row data as a string</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -424,12 +357,6 @@ ResultSet rs = db.executeSelectQuery("SELECT * FROM users");
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">getRowCount</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/ResultSet.html" title="class or interface in java.sql" class="external-link">ResultSet</a>&nbsp;resultSet)</span></div>
 <div class="block">Returns the total number of rows in the result set.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>resultSet</code> - the query result set</dd>
-<dt>Returns:</dt>
-<dd>the row count</dd>
-</dl>
 </div>
 </section>
 </li>

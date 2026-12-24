@@ -75,17 +75,7 @@
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public static class </span><span class="element-name type-name-label">SHAFT.Contracts</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
-<div class="block">Controls current-thread HTTP contract recording and validation for browser and API traffic.
-
-<p><b>Usage example:</b>
-<pre><code>SHAFT.Contracts.startRecording("src/test/resources/contracts/checkout.json", "/api/checkout");
-api.post("/api/checkout").setRequestBody(order);
-SHAFT.Contracts.stopRecording();
-
-SHAFT.Contracts.startAssertMode("src/test/resources/contracts/checkout.json");
-api.post("/api/checkout").setRequestBody(order);
-SHAFT.Contracts.stopValidation();
-</code></pre></div>
+<div class="block">Controls current-thread HTTP contract recording and validation for browser and API traffic.</div>
 </div>
 </section>
 <section class="summary">
@@ -153,11 +143,6 @@ SHAFT.Contracts.stopValidation();
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">startRecording</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;contractFilePath,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>...&nbsp;urlContains)</span></div>
 <div class="block">Starts recording selected browser and SHAFT API HTTP traffic for the current thread.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>contractFilePath</code> - destination JSON contract path</dd>
-<dd><code>urlContains</code> - optional URL fragments used to select recorded traffic</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -177,11 +162,6 @@ SHAFT.Contracts.stopValidation();
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">startAssertMode</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;contractFilePath,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>...&nbsp;urlContains)</span></div>
 <div class="block">Starts hard-assert validation against a recorded HTTP contract for the current thread.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>contractFilePath</code> - source JSON contract path</dd>
-<dd><code>urlContains</code> - optional URL fragments used to select validated traffic</dd>
-</dl>
 </div>
 </section>
 </li>
@@ -192,11 +172,6 @@ SHAFT.Contracts.stopValidation();
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">startVerifyMode</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;contractFilePath,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>...&nbsp;urlContains)</span></div>
 <div class="block">Starts soft-verify validation against a recorded HTTP contract for the current thread.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>contractFilePath</code> - source JSON contract path</dd>
-<dd><code>urlContains</code> - optional URL fragments used to select validated traffic</dd>
-</dl>
 </div>
 </section>
 </li>

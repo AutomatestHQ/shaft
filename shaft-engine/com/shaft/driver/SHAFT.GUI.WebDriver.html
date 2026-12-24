@@ -100,19 +100,7 @@
 implements <a href="SHAFT.GUI.Driver.html" title="interface in com.shaft.driver">SHAFT.GUI.Driver</a></span></div>
 <div class="block">Manages a Selenium/Appium WebDriver session and exposes fluent actions
 for browser navigation, element interaction, touch gestures, alert
-handling, and assertions.
-
-<p>Create one instance per test method (typically in a <code>@BeforeMethod</code>),
-perform actions via the fluent API, and call <a href="#quit()"><code>quit()</code></a> in
-<code>@AfterMethod</code> to release resources.
-
-<p><b>Usage example:</b>
-<pre><code>SHAFT.GUI.WebDriver driver = new SHAFT.GUI.WebDriver();
-driver.browser().navigateToURL("https://example.com");
-driver.element().click(By.id("submit"));
-driver.assertThat().browser().title().contains("Success");
-driver.quit();
-</code></pre></div>
+handling, and assertions.</div>
 <dl class="notes">
 <dt>See Also:</dt>
 <dd>
@@ -137,8 +125,7 @@ driver.quit();
 <div class="col-first even-row-color"><code>class&nbsp;</code></div>
 <div class="col-second even-row-color"><code><a href="SHAFT.GUI.WebDriver.Async.html" class="type-name-link" title="class in com.shaft.driver">SHAFT.GUI.WebDriver.Async</a></code></div>
 <div class="col-last even-row-color">
-<div class="block">Provides asynchronous element actions that run without blocking the
-calling thread.</div>
+<div class="block">Provides asynchronous element actions that run without blocking the calling thread.</div>
 </div>
 </div>
 </section>
@@ -153,8 +140,7 @@ calling thread.</div>
 <div class="table-header col-last">Description</div>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E()" class="member-name-link">WebDriver</a>()</code></div>
 <div class="col-last even-row-color">
-<div class="block">Creates a new WebDriver session using the browser type configured in
-the execution properties.</div>
+<div class="block">Creates a new WebDriver session using the configured browser type.</div>
 </div>
 <div class="col-constructor-name odd-row-color"><code><a href="#%3Cinit%3E(com.shaft.driver.DriverFactory.DriverType)" class="member-name-link">WebDriver</a><wbr>(<a href="DriverFactory.DriverType.html" title="enum class in com.shaft.driver">DriverFactory.DriverType</a>&nbsp;driverType)</code></div>
 <div class="col-last odd-row-color">
@@ -163,13 +149,11 @@ the execution properties.</div>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(com.shaft.driver.DriverFactory.DriverType,org.openqa.selenium.MutableCapabilities)" class="member-name-link">WebDriver</a><wbr>(<a href="DriverFactory.DriverType.html" title="enum class in com.shaft.driver">DriverFactory.DriverType</a>&nbsp;driverType,
  org.openqa.selenium.MutableCapabilities&nbsp;mutableCapabilities)</code></div>
 <div class="col-last even-row-color">
-<div class="block">Creates a new WebDriver session with the specified driver type and
-custom capabilities.</div>
+<div class="block">Creates a new WebDriver session with the specified driver type and capabilities.</div>
 </div>
 <div class="col-constructor-name odd-row-color"><code><a href="#%3Cinit%3E(org.openqa.selenium.WebDriver)" class="member-name-link">WebDriver</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
 <div class="col-last odd-row-color">
-<div class="block">Wraps an existing Selenium WebDriver instance for use with SHAFT's
-fluent API.</div>
+<div class="block">Wraps an existing Selenium WebDriver instance for use with SHAFT's fluent API.</div>
 </div>
 </div>
 </section>
@@ -194,64 +178,58 @@ fluent API.</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../gui/element/AlertActions.html" title="class in com.shaft.gui.element">AlertActions</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#alert()" class="member-name-link">alert</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns an alert actions object for interacting with JavaScript alert,
-confirm, and prompt dialogs.</div>
+<div class="block">Returns alert actions scoped to this driver session.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="internal/WizardHelpers.WebDriverAssertions.html" title="class in com.shaft.driver.internal">WizardHelpers.WebDriverAssertions</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#assertThat()" class="member-name-link">assertThat</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Starts building a hard assertion (the test fails immediately on mismatch).</div>
+<div class="block">Starts building a hard assertion for this driver session.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="SHAFT.GUI.WebDriver.Async.html" title="class in com.shaft.driver">SHAFT.GUI.WebDriver.Async</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#async()" class="member-name-link">async</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns an async-actions entry point for performing element interactions
-asynchronously.</div>
+<div class="block">Returns an async-actions entry point scoped to this driver session.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../gui/browser/BrowserActions.html" title="class in com.shaft.gui.browser">BrowserActions</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#browser()" class="member-name-link">browser</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns a browser actions object for navigation, window management,
-cookies, and screenshots.</div>
+<div class="block">Returns browser actions scoped to this driver session.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../gui/capabilities/AutomationCapabilities.html" title="class in com.shaft.gui.capabilities">AutomationCapabilities</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#capabilities()" class="member-name-link">capabilities</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Terminates the current WebDriver session and releases all associated
-resources.</div>
+<div class="block">Returns an immutable snapshot of the automation features available to this session.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../gui/element/internal/Actions.html" title="class in com.shaft.gui.element.internal">Actions</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#element()" class="member-name-link">element</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns an element actions object for interacting with web elements
-(click, type, select, etc.).</div>
+<div class="block">Returns element actions scoped to this driver session.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>org.openqa.selenium.WebDriver</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getDriver()" class="member-name-link">getDriver</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the current Selenium WebDriver instance for custom manipulation.</div>
+<div class="block">Returns the underlying Selenium WebDriver instance, applying event-firing
+decoration for local non-remote drivers when true-native mode is disabled.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../gui/mobile/MobileActions.html" title="class in com.shaft.gui.mobile">MobileActions</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#mobile()" class="member-name-link">mobile</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns categorized native-mobile application, device, gesture, context, and evidence actions.</div>
+<div class="block">Returns categorized native-mobile actions scoped to this driver session.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#quit()" class="member-name-link">quit</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Terminates the underlying driver session.</div>
+<div class="block">Terminates the current WebDriver session and releases its resources.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../gui/element/TouchActions.html" title="class in com.shaft.gui.element">TouchActions</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#touch()" class="member-name-link">touch</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns a touch actions object for mobile gesture interactions
-(swipe, tap, pinch, etc.).</div>
+<div class="block">Returns touch gesture actions scoped to this driver session.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="internal/WizardHelpers.WebDriverVerifications.html" title="class in com.shaft.driver.internal">WizardHelpers.WebDriverVerifications</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#verifyThat()" class="member-name-link">verifyThat</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Starts building a soft verification (failures are collected and reported
-at the end of the test).</div>
+<div class="block">Starts building a soft verification for this driver session.</div>
 </div>
 </div>
 </div>
@@ -278,8 +256,7 @@ at the end of the test).</div>
 <h3>WebDriver</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">WebDriver</span>()</div>
-<div class="block">Creates a new WebDriver session using the browser type configured in
-the execution properties.</div>
+<div class="block">Creates a new WebDriver session using the configured browser type.</div>
 </div>
 </section>
 </li>
@@ -291,9 +268,7 @@ the execution properties.</div>
 <div class="block">Creates a new WebDriver session with the specified driver type.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
-<dd><code>driverType</code> - the type of driver to create (e.g.,
-                  <a href="DriverFactory.DriverType.html#CHROME"><code>DriverFactory.DriverType.CHROME</code></a>,
-                  <a href="DriverFactory.DriverType.html#FIREFOX"><code>DriverFactory.DriverType.FIREFOX</code></a>)</dd>
+<dd><code>driverType</code> - the type of driver to create</dd>
 </dl>
 </div>
 </section>
@@ -304,8 +279,7 @@ the execution properties.</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">WebDriver</span><wbr><span class="parameters">(<a href="DriverFactory.DriverType.html" title="enum class in com.shaft.driver">DriverFactory.DriverType</a>&nbsp;driverType,
  org.openqa.selenium.MutableCapabilities&nbsp;mutableCapabilities)</span></div>
-<div class="block">Creates a new WebDriver session with the specified driver type and
-custom capabilities.</div>
+<div class="block">Creates a new WebDriver session with the specified driver type and capabilities.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>driverType</code> - the type of driver to create</dd>
@@ -319,8 +293,7 @@ custom capabilities.</div>
 <h3>WebDriver</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">WebDriver</span><wbr><span class="parameters">(org.openqa.selenium.WebDriver&nbsp;driver)</span></div>
-<div class="block">Wraps an existing Selenium WebDriver instance for use with SHAFT's
-fluent API.</div>
+<div class="block">Wraps an existing Selenium WebDriver instance for use with SHAFT's fluent API.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>driver</code> - an already-initialized Selenium WebDriver instance</dd>
@@ -341,9 +314,14 @@ fluent API.</div>
 <h3>capabilities</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../gui/capabilities/AutomationCapabilities.html" title="class in com.shaft.gui.capabilities">AutomationCapabilities</a></span>&nbsp;<span class="element-name">capabilities</span>()</div>
-<div class="block">Terminates the current WebDriver session and releases all associated
-resources. Should be called in <code>@AfterMethod</code> (TestNG) or
-<code>@AfterEach</code> (JUnit 5).</div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../gui/driver/DriverContract.html#capabilities()">DriverContract</a></code></span></div>
+<div class="block">Returns an immutable snapshot of the automation features available to this session.
+
+<p>The default is deliberately fail-closed so existing implementations gain no unsupported
+behavior. As with any Java interface method addition, an implementation that also inherits
+an unrelated same-signature method with an incompatible return type must resolve that source
+conflict explicitly. Competing unrelated default implementations also require an explicit
+override even when their return types match.</p></div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#capabilities()">capabilities</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
@@ -358,8 +336,7 @@ resources. Should be called in <code>@AfterMethod</code> (TestNG) or
 <h3>quit</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">quit</span>()</div>
-<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../gui/driver/DriverContract.html#quit()">DriverContract</a></code></span></div>
-<div class="block">Terminates the underlying driver session.</div>
+<div class="block">Terminates the current WebDriver session and releases its resources.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#quit()">quit</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
@@ -372,13 +349,12 @@ resources. Should be called in <code>@AfterMethod</code> (TestNG) or
 <h3>element</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../gui/element/internal/Actions.html" title="class in com.shaft.gui.element.internal">Actions</a></span>&nbsp;<span class="element-name">element</span>()</div>
-<div class="block">Returns an element actions object for interacting with web elements
-(click, type, select, etc.).</div>
+<div class="block">Returns element actions scoped to this driver session.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#element()">element</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
 <dt>Returns:</dt>
-<dd>an <a href="../gui/element/internal/Actions.html" title="class in com.shaft.gui.element.internal"><code>Actions</code></a> instance scoped to this driver session</dd>
+<dd>element actions facade</dd>
 </dl>
 </div>
 </section>
@@ -388,13 +364,12 @@ resources. Should be called in <code>@AfterMethod</code> (TestNG) or
 <h3>touch</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../gui/element/TouchActions.html" title="class in com.shaft.gui.element">TouchActions</a></span>&nbsp;<span class="element-name">touch</span>()</div>
-<div class="block">Returns a touch actions object for mobile gesture interactions
-(swipe, tap, pinch, etc.).</div>
+<div class="block">Returns touch gesture actions scoped to this driver session.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#touch()">touch</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
 <dt>Returns:</dt>
-<dd>a <a href="../gui/element/TouchActions.html" title="class in com.shaft.gui.element"><code>TouchActions</code></a> instance scoped to this driver session</dd>
+<dd>touch actions facade</dd>
 </dl>
 </div>
 </section>
@@ -404,12 +379,12 @@ resources. Should be called in <code>@AfterMethod</code> (TestNG) or
 <h3>mobile</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../gui/mobile/MobileActions.html" title="class in com.shaft.gui.mobile">MobileActions</a></span>&nbsp;<span class="element-name">mobile</span>()</div>
-<div class="block">Returns categorized native-mobile application, device, gesture, context, and evidence actions.</div>
+<div class="block">Returns categorized native-mobile actions scoped to this driver session.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#mobile()">mobile</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
 <dt>Returns:</dt>
-<dd>mobile actions facade scoped to this driver session</dd>
+<dd>mobile actions facade</dd>
 </dl>
 </div>
 </section>
@@ -419,13 +394,12 @@ resources. Should be called in <code>@AfterMethod</code> (TestNG) or
 <h3>browser</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../gui/browser/BrowserActions.html" title="class in com.shaft.gui.browser">BrowserActions</a></span>&nbsp;<span class="element-name">browser</span>()</div>
-<div class="block">Returns a browser actions object for navigation, window management,
-cookies, and screenshots.</div>
+<div class="block">Returns browser actions scoped to this driver session.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#browser()">browser</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
 <dt>Returns:</dt>
-<dd>a <a href="../gui/browser/BrowserActions.html" title="class in com.shaft.gui.browser"><code>BrowserActions</code></a> instance scoped to this driver session</dd>
+<dd>browser actions facade</dd>
 </dl>
 </div>
 </section>
@@ -436,16 +410,7 @@ cookies, and screenshots.</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="SHAFT.GUI.WebDriver.html" title="class in com.shaft.driver">SHAFT.GUI.WebDriver</a></span>&nbsp;<span class="element-name">act</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;intent,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>...&nbsp;args)</span></div>
-<div class="block">Performs an enabled natural-language browser, element, or touch action.
-
-<p>The intent is first converted into a structured SHAFT action plan,
-validated against the configured trust threshold, and then executed
-through the normal deterministic SHAFT action APIs. User-supplied
-arguments are passed to the plan as data values and are not included in
-natural-action report messages.</p>
-
-<pre><code>driver.act("Login with valid credentials", username, password);
-</code></pre></div>
+<div class="block">Performs an enabled natural-language browser, element, or touch action.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#act(java.lang.String,java.lang.Object...)">act</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
@@ -465,13 +430,12 @@ natural-action report messages.</p>
 <h3>alert</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../gui/element/AlertActions.html" title="class in com.shaft.gui.element">AlertActions</a></span>&nbsp;<span class="element-name">alert</span>()</div>
-<div class="block">Returns an alert actions object for interacting with JavaScript alert,
-confirm, and prompt dialogs.</div>
+<div class="block">Returns alert actions scoped to this driver session.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#alert()">alert</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
 <dt>Returns:</dt>
-<dd>an <a href="../gui/element/AlertActions.html" title="class in com.shaft.gui.element"><code>AlertActions</code></a> instance scoped to this driver session</dd>
+<dd>alert actions facade</dd>
 </dl>
 </div>
 </section>
@@ -481,13 +445,12 @@ confirm, and prompt dialogs.</div>
 <h3>assertThat</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="internal/WizardHelpers.WebDriverAssertions.html" title="class in com.shaft.driver.internal">WizardHelpers.WebDriverAssertions</a></span>&nbsp;<span class="element-name">assertThat</span>()</div>
-<div class="block">Starts building a hard assertion (the test fails immediately on mismatch).</div>
+<div class="block">Starts building a hard assertion for this driver session.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#assertThat()">assertThat</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
 <dt>Returns:</dt>
-<dd>a <a href="internal/WizardHelpers.WebDriverAssertions.html" title="class in com.shaft.driver.internal"><code>WizardHelpers.WebDriverAssertions</code></a> builder for browser,
-        element, and other assertions</dd>
+<dd>driver assertions facade</dd>
 </dl>
 </div>
 </section>
@@ -497,13 +460,12 @@ confirm, and prompt dialogs.</div>
 <h3>verifyThat</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="internal/WizardHelpers.WebDriverVerifications.html" title="class in com.shaft.driver.internal">WizardHelpers.WebDriverVerifications</a></span>&nbsp;<span class="element-name">verifyThat</span>()</div>
-<div class="block">Starts building a soft verification (failures are collected and reported
-at the end of the test).</div>
+<div class="block">Starts building a soft verification for this driver session.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#verifyThat()">verifyThat</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
 <dt>Returns:</dt>
-<dd>a <a href="internal/WizardHelpers.WebDriverVerifications.html" title="class in com.shaft.driver.internal"><code>WizardHelpers.WebDriverVerifications</code></a> builder</dd>
+<dd>driver verifications facade</dd>
 </dl>
 </div>
 </section>
@@ -513,18 +475,13 @@ at the end of the test).</div>
 <h3>getDriver</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">org.openqa.selenium.WebDriver</span>&nbsp;<span class="element-name">getDriver</span>()</div>
-<div class="block">Returns the current Selenium WebDriver instance for custom manipulation.
-
-<p>Note: Event-firing decoration is only applied for non-remote, non-Appium
-drivers when <code>enableTrueNativeMode</code> is disabled. Because most local
-Selenium drivers extend <code>RemoteWebDriver</code>, they will typically be
-returned undecorated.</p></div>
+<div class="block">Returns the underlying Selenium WebDriver instance, applying event-firing
+decoration for local non-remote drivers when true-native mode is disabled.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../gui/driver/DriverContract.html#getDriver()">getDriver</a></code>&nbsp;in interface&nbsp;<code><a href="../gui/driver/DriverContract.html" title="interface in com.shaft.gui.driver">DriverContract</a></code></dd>
 <dt>Returns:</dt>
-<dd>the underlying <code>WebDriver</code> instance for
-        this session</dd>
+<dd>the live backend driver object</dd>
 </dl>
 </div>
 </section>
@@ -534,12 +491,7 @@ returned undecorated.</p></div>
 <h3>async</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="SHAFT.GUI.WebDriver.Async.html" title="class in com.shaft.driver">SHAFT.GUI.WebDriver.Async</a></span>&nbsp;<span class="element-name">async</span>()</div>
-<div class="block">Returns an async-actions entry point for performing element interactions
-asynchronously.</div>
-<dl class="notes">
-<dt>Returns:</dt>
-<dd>an <a href="SHAFT.GUI.WebDriver.Async.html" title="class in com.shaft.driver"><code>SHAFT.GUI.WebDriver.Async</code></a> instance scoped to this driver session</dd>
-</dl>
+<div class="block">Returns an async-actions entry point scoped to this driver session.</div>
 </div>
 </section>
 </li>

@@ -75,26 +75,9 @@
 <div class="block">The main entry point for the SHAFT test automation framework.
 
 <p>SHAFT provides a unified, fluent API for automating Web, Mobile, API, CLI,
-and Database interactions. All subsystems are accessed through nested static
-classes:
-<ul>
-  <li><a href="SHAFT.GUI.html" title="class in com.shaft.driver"><code>SHAFT.GUI</code></a> &ndash; Browser, element, touch, alert, and SikuliX actions.</li>
-  <li><a href="SHAFT.API.html" title="class in com.shaft.driver"><code>SHAFT.API</code></a> &ndash; RESTful API interactions via REST Assured.</li>
-  <li><a href="SHAFT.Auth.html" title="class in com.shaft.driver"><code>SHAFT.Auth</code></a> &ndash; Cached-login setup that reuses a saved browser storage state.</li>
-  <li><a href="SHAFT.CLI.html" title="class in com.shaft.driver"><code>SHAFT.CLI</code></a> &ndash; Terminal and file-system operations.</li>
-  <li><a href="SHAFT.DB.html" title="class in com.shaft.driver"><code>SHAFT.DB</code></a>  &ndash; Database queries and result handling.</li>
-  <li><a href="SHAFT.Validations.html" title="class in com.shaft.driver"><code>SHAFT.Validations</code></a> &ndash; Standalone hard and soft assertions.</li>
-  <li><a href="SHAFT.TestData.html" title="class in com.shaft.driver"><code>SHAFT.TestData</code></a> &ndash; JSON, Excel, CSV, and YAML test-data readers.</li>
-  <li><a href="SHAFT.Properties.html" title="class in com.shaft.driver"><code>SHAFT.Properties</code></a> &ndash; Runtime configuration management.</li>
-  <li><a href="SHAFT.Report.html" title="class in com.shaft.driver"><code>SHAFT.Report</code></a> &ndash; Custom logging and attachments for Allure reports.</li>
-</ul>
-
-<p><b>Quick-start example:</b>
-<pre><code>SHAFT.GUI.WebDriver driver = new SHAFT.GUI.WebDriver();
-driver.browser().navigateToURL("https://example.com")
-      .and().assertThat().browser().title().contains("Example");
-driver.quit();
-</code></pre></div>
+and Database interactions through nested static classes: <a href="SHAFT.GUI.html" title="class in com.shaft.driver"><code>SHAFT.GUI</code></a>, <a href="SHAFT.API.html" title="class in com.shaft.driver"><code>SHAFT.API</code></a>,
+<a href="SHAFT.Auth.html" title="class in com.shaft.driver"><code>SHAFT.Auth</code></a>, <a href="SHAFT.Contracts.html" title="class in com.shaft.driver"><code>SHAFT.Contracts</code></a>, <a href="SHAFT.CLI.html" title="class in com.shaft.driver"><code>SHAFT.CLI</code></a>, <a href="SHAFT.DB.html" title="class in com.shaft.driver"><code>SHAFT.DB</code></a>, <a href="SHAFT.Validations.html" title="class in com.shaft.driver"><code>SHAFT.Validations</code></a>,
+<a href="SHAFT.TestData.html" title="class in com.shaft.driver"><code>SHAFT.TestData</code></a>, <a href="SHAFT.Properties.html" title="class in com.shaft.driver"><code>SHAFT.Properties</code></a>, <a href="SHAFT.Infrastructure.html" title="class in com.shaft.driver"><code>SHAFT.Infrastructure</code></a>, and <a href="SHAFT.Report.html" title="class in com.shaft.driver"><code>SHAFT.Report</code></a>.</p></div>
 <dl class="notes">
 <dt>See Also:</dt>
 <dd>
@@ -122,15 +105,14 @@ driver.quit();
 <div class="col-second even-row-color"><code><a href="SHAFT.API.html" class="type-name-link" title="class in com.shaft.driver">SHAFT.API</a></code></div>
 <div class="col-last even-row-color">
 <div class="block">Manages a REST API session and exposes a fluent interface for building
-and executing HTTP requests (GET, POST, PUT, PATCH, DELETE).</div>
+and executing HTTP, GraphQL, and gRPC requests.</div>
 </div>
 <div class="col-first odd-row-color"><code>static class&nbsp;</code></div>
 <div class="col-second odd-row-color"><code><a href="SHAFT.Auth.html" class="type-name-link" title="class in com.shaft.driver">SHAFT.Auth</a></code></div>
 <div class="col-last odd-row-color">
 <div class="block">Playwright-style cached-authentication helper: runs a login <code>flow</code> once per <code>name</code>
-and caches the resulting browser storage state (cookies + <code>localStorage</code>) to disk so that
-subsequent calls &mdash; including from other tests or threads &mdash; can reuse the same
-authenticated session instead of repeating the UI login.</div>
+and caches the resulting browser storage state (cookies + <code>localStorage</code>) under
+<a href="../properties/internal/Paths.html#authCache()"><code>Paths.authCache()</code></a> with per-name serialization.</div>
 </div>
 <div class="col-first even-row-color"><code>static class&nbsp;</code></div>
 <div class="col-second even-row-color"><code><a href="SHAFT.CLI.html" class="type-name-link" title="class in com.shaft.driver">SHAFT.CLI</a></code></div>
@@ -165,19 +147,17 @@ authenticated session instead of repeating the UI login.</div>
 <div class="col-first even-row-color"><code>static class&nbsp;</code></div>
 <div class="col-second even-row-color"><code><a href="SHAFT.Report.html" class="type-name-link" title="class in com.shaft.driver">SHAFT.Report</a></code></div>
 <div class="col-last even-row-color">
-<div class="block">Utility class for emitting log messages and attaching artifacts to
-the Allure execution report.</div>
+<div class="block">Utility class for emitting log messages and attaching artifacts to the Allure report.</div>
 </div>
 <div class="col-first odd-row-color"><code>static class&nbsp;</code></div>
 <div class="col-second odd-row-color"><code><a href="SHAFT.TestData.html" class="type-name-link" title="class in com.shaft.driver">SHAFT.TestData</a></code></div>
 <div class="col-last odd-row-color">
-<div class="block">Provides test data readers for various file formats.</div>
+<div class="block">Provides test data readers for JSON, Excel, CSV, and YAML files.</div>
 </div>
 <div class="col-first even-row-color"><code>static class&nbsp;</code></div>
 <div class="col-second even-row-color"><code><a href="SHAFT.Validations.html" class="type-name-link" title="class in com.shaft.driver">SHAFT.Validations</a></code></div>
 <div class="col-last even-row-color">
-<div class="block">Provides standalone assertion and verification builders for use outside
-of a WebDriver context (e.g., API response validation, object comparison).</div>
+<div class="block">Provides standalone hard-assertion and soft-verification builders.</div>
 </div>
 </div>
 </section>
