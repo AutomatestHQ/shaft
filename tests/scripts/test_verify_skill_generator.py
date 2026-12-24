@@ -149,6 +149,38 @@ class VerifySkillGeneratorTests(unittest.TestCase):
             self.assertEqual(drift_proc.returncode, 1)
             self.assertEqual(json.loads(drift_proc.stdout)["status"], "drift")
 
+    def test_multimodule_scan_skips_ignored_dirs_and_escapes_yaml_description(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "multi"
+            repo.mkdir()
+            (repo / "pom.xml").write_text(
+                '<project><artifactId>Quoted "App": Name</artifactId></project>\n',
+                encoding="utf-8",
+            )
+            mod_src = repo / "mod-a" / "src" / "test" / "java" / "com" / "example"
+            mod_src.mkdir(parents=True)
+            (mod_src / "ApiTest.java").write_text("class ApiTest { SHAFT.API api; }\n", encoding="utf-8")
+            mod_props = repo / "mod-a" / "src" / "main" / "resources" / "properties"
+            mod_props.mkdir(parents=True)
+            (mod_props / "custom.properties").write_text("k=v\n", encoding="utf-8")
+
+            ignored_src = repo / "target" / "src" / "test" / "java"
+            ignored_src.mkdir(parents=True)
+            (ignored_src / "IgnoredTest.java").write_text("class IgnoredTest { SHAFT.DB db; }\n", encoding="utf-8")
+
+            res = vsg.generate_verify_skill(repo)
+            interview = res["interview"]
+            self.assertEqual(interview["surfaces"], ["SHAFT.API"])
+            self.assertEqual(
+                interview["properties_files"],
+                ["mod-a/src/main/resources/properties/custom.properties"],
+            )
+            skill_md = Path(res["skill_md"]).read_text(encoding="utf-8")
+            self.assertIn(
+                'description: "Manual-only verification skill for Quoted \\"App\\": Name (maven)."',
+                skill_md,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

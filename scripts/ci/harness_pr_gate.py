@@ -234,6 +234,9 @@ CHECKS = {
             "tests.scripts.test_pr_scope_check",
             "tests.scripts.test_session_worktree",
             "tests.scripts.test_jacoco_diff_coverage",
+            "tests.scripts.test_check_patch_coverage",
+            "tests.scripts.test_verify_skill_generator",
+            "tests.scripts.test_skill_forge_interop",
         ),
     ),
     "setup-aggregator-contract": Check(
@@ -776,6 +779,12 @@ SURFACE_PATTERNS = {
         "tests/scripts/test_verify_user_guide_dispatch.py",
         "scripts/ci/jacoco_diff_coverage.py",
         "tests/scripts/test_jacoco_diff_coverage.py",
+        "scripts/ci/check_patch_coverage.py",
+        "tests/scripts/test_check_patch_coverage.py",
+        "scripts/ci/verify_skill_generator.py",
+        "tests/scripts/test_verify_skill_generator.py",
+        "scripts/ci/skill_forge_interop.py",
+        "tests/scripts/test_skill_forge_interop.py",
 
     ),
     "documentation": (

@@ -86,8 +86,11 @@ class CheckPatchCoverageTests(unittest.TestCase):
 
     def test_partial_branch_java_and_python_diffs(self) -> None:
         diff = (
+            "diff --git a/shaft-demo/src/main/java/com/shaft/demo/Sample.java "
+            "b/shaft-demo/src/main/java/com/shaft/demo/Sample.java\n"
             "+++ b/shaft-demo/src/main/java/com/shaft/demo/Sample.java\n"
             "@@ -11,0 +12,1 @@\n"
+            "diff --git a/scripts/ci/demo.py b/scripts/ci/demo.py\n"
             "+++ b/scripts/ci/demo.py\n"
             "@@ -4,0 +5,2 @@\n"
         )
@@ -108,8 +111,11 @@ class CheckPatchCoverageTests(unittest.TestCase):
 
     def test_deleted_only_diff_passes(self) -> None:
         diff = (
+            "diff --git a/shaft-demo/src/main/java/com/shaft/demo/Sample.java "
+            "b/shaft-demo/src/main/java/com/shaft/demo/Sample.java\n"
             "+++ b/shaft-demo/src/main/java/com/shaft/demo/Sample.java\n"
             "@@ -10,3 +9,0 @@\n"
+            "diff --git a/scripts/ci/demo.py b/scripts/ci/demo.py\n"
             "+++ b/scripts/ci/demo.py\n"
             "@@ -5,2 +4,0 @@\n"
         )
@@ -162,6 +168,37 @@ class CheckPatchCoverageTests(unittest.TestCase):
         payload = json.loads(proc.stdout)
         self.assertTrue(payload["passed"])
         self.assertEqual(payload["linesCovered"], 1)
+
+    def test_added_plus_plus_line_inside_hunk_does_not_corrupt_file_state(self) -> None:
+        diff = (
+            "diff --git a/scripts/ci/demo.py b/scripts/ci/demo.py\n"
+            "--- a/scripts/ci/demo.py\n"
+            "+++ b/scripts/ci/demo.py\n"
+            "@@ -4,0 +5,1 @@\n"
+            "+++ b/fake.py\n"
+            "@@ -6,0 +7,1 @@\n"
+            "+x = 1\n"
+        )
+        parsed = check_patch_coverage.parse_diff_lines_for_ext(diff, ".py")
+        self.assertEqual(parsed, {"scripts/ci/demo.py": {5, 7}})
+
+    def test_below_threshold_boundary_fails_even_when_aggregate_passes(self) -> None:
+        from unittest import mock
+
+        default_stats = check_patch_coverage.jdc.BoundaryStats("default", lines_covered=10, lines_missed=0)
+        mcp_stats = check_patch_coverage.jdc.BoundaryStats("shaft-mcp", lines_covered=1, lines_missed=1)
+        fake_report = check_patch_coverage.jdc.DiffCoverageReport(
+            threshold=80.0,
+            boundaries={"default": default_stats, "shaft-mcp": mcp_stats},
+            missing_modules=[],
+            uncovered_lines=[],
+            total_changed_lines=12,
+        )
+        with mock.patch.object(check_patch_coverage.jdc, "evaluate_diff_coverage", return_value=fake_report):
+            result = check_patch_coverage.evaluate_patch_coverage(Path("."), threshold=80.0)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["belowThresholdBoundaries"], ["shaft-mcp"])
+        self.assertGreaterEqual(result["coveragePct"], 80.0)
 
 
 if __name__ == "__main__":

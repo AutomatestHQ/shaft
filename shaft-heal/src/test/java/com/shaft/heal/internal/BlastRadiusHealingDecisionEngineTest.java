@@ -32,6 +32,15 @@ public class BlastRadiusHealingDecisionEngineTest {
         Assert.assertEquals(high.decision().status(), HealingDecision.Status.BELOW_THRESHOLD);
         Assert.assertTrue(high.decision().reason().contains("HIGH_BLAST_RADIUS_REVIEW"));
         Assert.assertTrue(high.decision().reason().contains("impactedTests=20"));
+
+        RankedCandidate highConfidence = candidate("b", 0.99);
+        HealingDecisionEngine.DecisionResult highConfReview = HealingDecisionEngine.decide(
+                List.of(highConfidence), configuration, true, 20);
+        Assert.assertEquals(highConfReview.decision().status(), HealingDecision.Status.BELOW_THRESHOLD);
+        Assert.assertNull(highConfReview.selected());
+        Assert.assertTrue(highConfReview.decision().reason().contains("HIGH_BLAST_RADIUS_REVIEW"));
+        Assert.assertTrue(highConfReview.decision().reason().contains("impactedTests=20"));
+        Assert.assertTrue(highConfReview.decision().reason().contains("requires review before auto-commit"));
     }
 
     private static HealingConfiguration configuration() {

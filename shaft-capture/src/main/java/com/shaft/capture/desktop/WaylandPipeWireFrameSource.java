@@ -209,9 +209,14 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
                 "!", "videoconvert", "!", "pngenc", "!", "fdsink", "fd=1")
                 .redirectOutput(ProcessBuilder.Redirect.to(tmp.toFile()))
                 .start();
+        return collectProcessPng(proc, numericNodeId, tmp, 5_000L);
+    }
+
+    static byte[] collectProcessPng(Process proc, long numericNodeId, Path tmp, long timeoutMillis)
+            throws IOException, InterruptedException {
         try {
             CompletableFuture<byte[]> errOutput = CompletableFuture.supplyAsync(() -> drainQuietly(proc.getErrorStream()));
-            if (!proc.waitFor(5, TimeUnit.SECONDS)) {
+            if (!proc.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
                 proc.destroyForcibly();
                 errOutput.cancel(true);
                 LOG.fine("PipeWire gst-launch timed out for node " + numericNodeId);

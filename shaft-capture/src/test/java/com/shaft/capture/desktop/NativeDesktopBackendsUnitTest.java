@@ -334,4 +334,72 @@ class NativeDesktopBackendsUnitTest {
         byte[] large = new byte[80_000];
         assertEquals(65_536, WaylandPipeWireFrameSource.drainQuietly(new java.io.ByteArrayInputStream(large)).length);
     }
+
+    @Test
+    void coversPipeWireProcessCollectionBranches() throws Exception {
+        Path dir = Files.createTempDirectory("shaft-pw-proc");
+        Path outPng = dir.resolve("frame.png");
+        byte[] samplePng = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        Files.write(outPng, samplePng);
+
+        java.util.concurrent.atomic.AtomicBoolean destroyed = new java.util.concurrent.atomic.AtomicBoolean();
+        Process timedOut = stubProcess(false, 0, destroyed);
+        assertEquals(0, WaylandPipeWireFrameSource.collectProcessPng(timedOut, 42L, outPng, 5L).length);
+        assertEquals(true, destroyed.get());
+
+        Process failed = stubProcess(true, 1, new java.util.concurrent.atomic.AtomicBoolean());
+        assertEquals(0, WaylandPipeWireFrameSource.collectProcessPng(failed, 42L, outPng, 5L).length);
+
+        Process missingFile = stubProcess(true, 0, new java.util.concurrent.atomic.AtomicBoolean());
+        assertEquals(0, WaylandPipeWireFrameSource.collectProcessPng(missingFile, 42L, dir.resolve("absent.png"), 5L).length);
+
+        Process succeeded = stubProcess(true, 0, new java.util.concurrent.atomic.AtomicBoolean());
+        byte[] captured = WaylandPipeWireFrameSource.collectProcessPng(succeeded, 42L, outPng, 5L);
+        assertEquals(samplePng.length, captured.length);
+    }
+
+    private static Process stubProcess(boolean finished, int exitCode, java.util.concurrent.atomic.AtomicBoolean destroyed) {
+        return new Process() {
+            @Override
+            public java.io.OutputStream getOutputStream() {
+                return java.io.OutputStream.nullOutputStream();
+            }
+
+            @Override
+            public java.io.InputStream getInputStream() {
+                return java.io.InputStream.nullInputStream();
+            }
+
+            @Override
+            public java.io.InputStream getErrorStream() {
+                return new java.io.ByteArrayInputStream("warn".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+
+            @Override
+            public int waitFor() {
+                return exitCode;
+            }
+
+            @Override
+            public boolean waitFor(long timeout, java.util.concurrent.TimeUnit unit) {
+                return finished;
+            }
+
+            @Override
+            public int exitValue() {
+                return exitCode;
+            }
+
+            @Override
+            public void destroy() {
+                destroyed.set(true);
+            }
+
+            @Override
+            public Process destroyForcibly() {
+                destroyed.set(true);
+                return this;
+            }
+        };
+    }
 }

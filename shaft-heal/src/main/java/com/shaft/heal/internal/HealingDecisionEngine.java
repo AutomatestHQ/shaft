@@ -106,7 +106,8 @@ final class HealingDecisionEngine {
         if (com.shaft.heal.BlastRadiusScorer.highBlastRadius(impactedTestCount)) {
             return new DecisionResult(
                     new HealingDecision(HealingDecision.Status.BELOW_THRESHOLD, "", confidence,
-                            "HIGH_BLAST_RADIUS_REVIEW: shared locator fan-in requires review before auto-commit.",
+                            "HIGH_BLAST_RADIUS_REVIEW (impactedTests=" + impactedTestCount
+                                    + "): shared locator fan-in requires review before auto-commit.",
                             true, true),
                     null);
         }

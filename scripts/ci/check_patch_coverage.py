@@ -25,7 +25,7 @@ if str(SCRIPT_DIR) not in sys.path:
 import jacoco_diff_coverage as jdc  # noqa: E402
 
 DEFAULT_THRESHOLD = 80.0
-_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+_HUNK_RE = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 _COND_COV_RE = re.compile(r"\((\d+)/(\d+)\)")
 
 
@@ -55,18 +55,41 @@ def parse_diff_lines_for_ext(diff_text: str, suffix: str) -> dict[str, set[int]]
     """Parse ``git diff -U0`` output into ``{rel_path: {added_or_modified_lines}}``."""
     changed: dict[str, set[int]] = {}
     current: str | None = None
+    old_rem = 0
+    new_rem = 0
     for line in diff_text.splitlines():
+        if line.startswith("diff --git "):
+            current = None
+            old_rem = 0
+            new_rem = 0
+            continue
+        if old_rem > 0 or new_rem > 0:
+            if line.startswith("+") and new_rem > 0:
+                new_rem -= 1
+                continue
+            if line.startswith("-") and old_rem > 0:
+                old_rem -= 1
+                continue
+            if line.startswith(" ") and old_rem > 0 and new_rem > 0:
+                old_rem -= 1
+                new_rem -= 1
+                continue
+            if line.startswith("\\"):
+                continue
+            old_rem = 0
+            new_rem = 0
         if line.startswith("+++ "):
             raw = line[4:].strip()
             rel = raw[2:] if raw.startswith("b/") else None
             current = rel if rel and rel.endswith(suffix) else None
             continue
         match = _HUNK_RE.match(line)
-        if current and match:
-            start = int(match.group(1))
-            count = int(match.group(2) or "1")
-            if count > 0:
-                changed.setdefault(current, set()).update(range(start, start + count))
+        if match:
+            old_rem = int(match.group(1) if match.group(1) is not None else "1")
+            start = int(match.group(2))
+            new_rem = int(match.group(3) if match.group(3) is not None else "1")
+            if current and new_rem > 0:
+                changed.setdefault(current, set()).update(range(start, start + new_rem))
     return changed
 
 
@@ -166,6 +189,7 @@ def evaluate_patch_coverage(
     """Compute combined Java + optional Python patch coverage against ``threshold``."""
     uncovered: list[dict[str, Any]] = []
     missing_modules: list[str] = []
+    below_threshold_boundaries: list[str] = []
     lc = lm = bc = bm = 0
 
     if jacoco_xml is not None:
@@ -177,6 +201,7 @@ def evaluate_patch_coverage(
     elif diff_text is None:
         report = jdc.evaluate_diff_coverage(root, base=base, threshold=threshold)
         missing_modules = list(report.missing_modules)
+        below_threshold_boundaries = list(report.below_threshold_boundaries)
         for stats in report.boundaries.values():
             lc += stats.lines_covered
             lm += stats.lines_missed
@@ -198,7 +223,11 @@ def evaluate_patch_coverage(
         uncovered.extend(p_unc)
 
     metrics = PatchMetrics(lc, lm, bc, bm)
-    passed = not missing_modules and (metrics.total == 0 or metrics.coverage_pct >= threshold)
+    passed = (
+        not missing_modules
+        and not below_threshold_boundaries
+        and (metrics.total == 0 or metrics.coverage_pct >= threshold)
+    )
     return {
         "threshold": float(threshold),
         "passed": passed,
@@ -210,6 +239,7 @@ def evaluate_patch_coverage(
         "branchesCovered": metrics.branches_covered,
         "branchesMissed": metrics.branches_missed,
         "missingModules": missing_modules,
+        "belowThresholdBoundaries": below_threshold_boundaries,
         "uncoveredLines": uncovered,
     }
 
@@ -250,6 +280,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         for mod in result["missingModules"]:
             print(f"  missing JaCoCo report for module: {mod}", file=sys.stderr)
+        for boundary in result["belowThresholdBoundaries"]:
+            print(f"  boundary below threshold: {boundary}", file=sys.stderr)
         for item in result["uncoveredLines"]:
             print(f"  uncovered {item['file']}:{item['line']} ({item['detail']})")
 

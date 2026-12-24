@@ -14,7 +14,6 @@ import argparse
 import hashlib
 import json
 import re
-import sys
 import xml.etree.ElementTree as ET  # nosec B405 - local repository pom.xml only.
 from pathlib import Path
 from typing import Any
@@ -36,6 +35,7 @@ _FRAMEWORK_MARKERS: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 _GRADLE_ROOT_NAME_RE = re.compile(r"""rootProject\.name\s*=\s*["']([^"']+)["']""")
 _DIGEST_RE = re.compile(r"<!--\s*interview-sha256:\s*([0-9a-f]{64})\s*-->")
+_SKIP_DIRS: frozenset[str] = frozenset({"target", ".git", "node_modules"})
 
 
 def _slugify(name: str) -> str:
@@ -66,14 +66,29 @@ def _extract_gradle_project_name(repo_root: Path) -> str | None:
     return None
 
 
+def _module_roots(repo_root: Path) -> list[Path]:
+    roots = [repo_root]
+    for child in sorted(repo_root.iterdir()):
+        if (
+            child.is_dir()
+            and not child.is_symlink()
+            and child.name not in _SKIP_DIRS
+            and not child.name.startswith(".")
+            and (child / "src").is_dir()
+        ):
+            roots.append(child)
+    return roots
+
+
 def _collect_source_files(repo_root: Path) -> list[Path]:
     found: list[Path] = []
-    for scope in ("main", "test"):
-        for lang in ("java", "kotlin"):
-            base = repo_root / "src" / scope / lang
-            if base.is_dir():
-                for ext in ("*.java", "*.kt"):
-                    found.extend(p for p in base.rglob(ext) if p.is_file())
+    for module_root in _module_roots(repo_root):
+        for scope in ("main", "test"):
+            for lang in ("java", "kotlin"):
+                base = module_root / "src" / scope / lang
+                if base.is_dir():
+                    for ext in ("*.java", "*.kt"):
+                        found.extend(p for p in base.rglob(ext) if p.is_file())
     return sorted(set(found))
 
 
@@ -101,10 +116,11 @@ def interview_repo(repo_root: Path) -> dict[str, Any]:
         project_name = root.name
 
     prop_paths: list[Path] = []
-    for rel_dir in ("src/test/resources/properties", "src/main/resources/properties"):
-        prop_dir = root / rel_dir
-        if prop_dir.is_dir():
-            prop_paths.extend(p for p in prop_dir.glob("*.properties") if p.is_file())
+    for module_root in _module_roots(root):
+        for rel_dir in ("src/test/resources/properties", "src/main/resources/properties"):
+            prop_dir = module_root / rel_dir
+            if prop_dir.is_dir():
+                prop_paths.extend(p for p in prop_dir.glob("*.properties") if p.is_file())
     prop_paths = sorted(set(prop_paths))
     properties_files = [p.relative_to(root).as_posix() for p in prop_paths]
 
@@ -160,11 +176,12 @@ def _render_skill_md(interview: dict[str, Any]) -> str:
     frameworks = ", ".join(interview["frameworks"]) or "none detected"
     props = ", ".join(interview["properties_files"]) or "none detected"
     artifact_dir = f"artifacts/verify-{slug}/"
+    description = json.dumps(f"Manual-only verification skill for {name} ({build_system}).")
 
     return (
         "---\n"
         f"name: verify-{slug}\n"
-        f'description: "Manual-only verification skill for {name} ({build_system})."\n'
+        f"description: {description}\n"
         "disable-model-invocation: true\n"
         "---\n\n"
         f"<!-- interview-sha256: {interview['interview_sha256']} -->\n\n"
