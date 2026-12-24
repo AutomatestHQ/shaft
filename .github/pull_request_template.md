@@ -24,6 +24,7 @@ retrieve:
 ## 🔗 Related Issue(s)
 
 > Link any related issues (use `Closes #<number>` to auto-close on merge, or `Related to #<number>` for partial fixes).
+> **Closing-keyword guard (`validate_pr_closing_keywords.py`):** never write negated closing verbs adjacent to an issue number (e.g., avoid `"does not fix #N"` — GitHub still auto-closes `#N` on merge; use bare `#N` or `Related to #N`), never put a closing keyword on `nightly-failure:*` trackers or intentionally deferred issues, and always fill in `## Riskiest assumption` above.
 
 - Closes #
 

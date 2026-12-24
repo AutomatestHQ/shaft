@@ -173,9 +173,12 @@ class Wave4And7PoliciesTest {
         assertFalse(McpHttpDpopVerifier.isRemoteToolsetAllowed("  ", Set.of("web")));
         assertFalse(McpHttpDpopVerifier.isRemoteToolsetAllowed("web", null));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), "not-a-jwt", "POST", "https://mcp.example/mcp", null));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), null, "POST", "https://mcp.example/mcp", null));
         assertFalse(verifier.verifyCompactProof(null, compact, "POST", "https://mcp.example/mcp", null));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, null, "https://mcp.example/mcp", null));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, "  ", "https://mcp.example/mcp", null));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, "POST", null, null));
+        assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, "POST", "  ", null));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, "POST", "https://other.example/mcp", null));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), compact, "POST", "https://mcp.example/mcp", "ath-mismatch"));
         assertFalse(verifier.verifyCompactProof(kp.getPublic(), "%%%.%%%.%%%", "POST", "https://mcp.example/mcp", null));

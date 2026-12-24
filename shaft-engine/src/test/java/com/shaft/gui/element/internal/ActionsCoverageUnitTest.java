@@ -103,6 +103,7 @@ public class ActionsCoverageUnitTest {
 
     @AfterMethod(alwaysRun = true)
     public void cleanupThreadLocalState() {
+        SHAFT.Properties.flags.set().forceCheckElementLocatorIsUnique(true);
         LocatorBuilder.cleanup();
         ShadowLocatorBuilder.cleanup();
         FlakeProfiler.reset();

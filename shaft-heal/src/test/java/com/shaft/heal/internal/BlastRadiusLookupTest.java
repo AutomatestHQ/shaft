@@ -167,4 +167,82 @@ public class BlastRadiusLookupTest {
             }
         }
     }
+
+    @Test
+    public void scipIndexReferencesEnrichBlastRadiusFanIn() throws Exception {
+        Path root = Files.createTempDirectory("shaft-blast-scip");
+        Path scipDir = root.resolve(".shaft");
+        Files.createDirectories(scipDir);
+        Path scip = scipDir.resolve("scip.index");
+        Files.writeString(scip, "CheckoutTest#pay By.id: checkout-pay\nOrderTest#pay checkout-pay\nOtherTest#noop other\n");
+        String previous = System.getProperty("shaft.heal.blastRadiusRoot");
+        System.setProperty("shaft.heal.blastRadiusRoot", root.toString());
+        try {
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("By.id: checkout-pay"), 2);
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("missing-scip-ref"), 0);
+            Assert.assertTrue(scip.toFile().setReadable(false, false));
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("By.id: checkout-pay"), 0);
+        } finally {
+            scip.toFile().setReadable(true, false);
+            if (previous == null) {
+                System.clearProperty("shaft.heal.blastRadiusRoot");
+            } else {
+                System.setProperty("shaft.heal.blastRadiusRoot", previous);
+            }
+        }
+    }
+
+    @Test
+    public void scipIndexRejectsBinaryInvalidUtf8SymlinksAndOversizedFiles() throws Exception {
+        String previous = System.getProperty("shaft.heal.blastRadiusRoot");
+        try {
+            // Binary / invalid UTF-8 SCIP index returns 0 without throwing UncheckedIOException.
+            Path binaryRoot = Files.createTempDirectory("shaft-blast-scip-bin");
+            Path binaryDir = Files.createDirectories(binaryRoot.resolve(".shaft"));
+            Files.write(binaryDir.resolve("scip.index"), new byte[]{(byte) 0xFF, (byte) 0xFE, 0x00, (byte) 0x80, 0x0A});
+            System.setProperty("shaft.heal.blastRadiusRoot", binaryRoot.toString());
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 0);
+
+            // Oversized (> 4 MiB) SCIP index returns 0.
+            Path bigRoot = Files.createTempDirectory("shaft-blast-scip-big");
+            Path bigDir = Files.createDirectories(bigRoot.resolve(".shaft"));
+            byte[] oversized = new byte[4 * 1024 * 1024 + 16];
+            byte[] marker = "checkout-pay\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+            System.arraycopy(marker, 0, oversized, 0, marker.length);
+            Files.write(bigDir.resolve("scip.index"), oversized);
+            System.setProperty("shaft.heal.blastRadiusRoot", bigRoot.toString());
+            Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 0);
+
+            // Symlinked scip.index returns 0.
+            Path symFileRoot = Files.createTempDirectory("shaft-blast-scip-symfile");
+            Path targetFile = symFileRoot.resolve("real-scip.index");
+            Files.writeString(targetFile, "CheckoutTest#pay checkout-pay\n");
+            Path symFileDir = Files.createDirectories(symFileRoot.resolve(".shaft"));
+            try {
+                Files.createSymbolicLink(symFileDir.resolve("scip.index"), targetFile);
+                System.setProperty("shaft.heal.blastRadiusRoot", symFileRoot.toString());
+                Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 0);
+            } catch (UnsupportedOperationException ignored) {
+                // Non-symlink filesystem.
+            }
+
+            // Symlinked .shaft directory returns 0.
+            Path symDirRoot = Files.createTempDirectory("shaft-blast-scip-symdir");
+            Path realDir = Files.createDirectories(symDirRoot.resolve("real-shaft"));
+            Files.writeString(realDir.resolve("scip.index"), "CheckoutTest#pay checkout-pay\n");
+            try {
+                Files.createSymbolicLink(symDirRoot.resolve(".shaft"), realDir);
+                System.setProperty("shaft.heal.blastRadiusRoot", symDirRoot.toString());
+                Assert.assertEquals(ReverseCallerIndex.impactedTests("checkout-pay"), 0);
+            } catch (UnsupportedOperationException ignored) {
+                // Non-symlink filesystem.
+            }
+        } finally {
+            if (previous == null) {
+                System.clearProperty("shaft.heal.blastRadiusRoot");
+            } else {
+                System.setProperty("shaft.heal.blastRadiusRoot", previous);
+            }
+        }
+    }
 }

@@ -50,6 +50,12 @@ class DesktopLiveWiringTest {
         assertNull(DesktopFrameCaptureHelper.roiFromFocusedRegion("1,2,x,4"));
         BufferedImage captured = DesktopFrameCaptureHelper.capture(frame, new Rectangle(0, 0, 2, 2), java.util.Set.of()).image();
         assertEquals(2, captured.getWidth());
+        try {
+            var delegated = DesktopFrameCaptureHelper.capture(null, new Rectangle(0, 0, 2, 2), java.util.Set.of());
+            assertTrue(delegated.image().getWidth() > 0 && delegated.image().getHeight() > 0);
+        } catch (IllegalStateException expectedWhenHeadless) {
+            assertTrue(expectedWhenHeadless.getMessage() != null);
+        }
         if (java.awt.GraphicsEnvironment.isHeadless()) {
             try {
                 var live = DesktopFrameCaptureHelper.captureLive(null, java.util.Set.of());

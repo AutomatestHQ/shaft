@@ -76,9 +76,9 @@ class SkillForgeInteropTests(unittest.TestCase):
             result = skill_forge_interop.eval_candidate(path, REPO_ROOT)
         self.assertEqual(result["status"], "reject")
         codes = {d["code"] for d in result["defects"]}
-        self.assertTrue(
-            {"l1-budget", "risk-score-exceeded", "blocking-finding", "g2-privacy-leak"}
-            <= codes
+        self.assertGreaterEqual(
+            codes,
+            {"l1-budget", "risk-score-exceeded", "blocking-finding", "g2-privacy-leak"},
         )
         self.assertEqual(result["chaos_engine_actions"]["evolve"], "blocked")
 

@@ -1,8 +1,10 @@
 package com.shaft.heal.internal;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.stream.Stream;
@@ -13,6 +15,7 @@ import java.util.stream.Stream;
  */
 final class ReverseCallerIndex {
     private static final int MAX_FILES = 4_000;
+    private static final int MAX_SCIP_BYTES = 4 * 1024 * 1024;
 
     private ReverseCallerIndex() {
         throw new IllegalStateException("Utility class");
@@ -44,7 +47,38 @@ final class ReverseCallerIndex {
         } catch (IOException ignored) {
             return 0;
         }
-        return hits;
+        return Math.max(hits, scipIndexHits(root, locator));
+    }
+
+    private static int scipIndexHits(Path root, String locator) {
+        Path scipDir = root.resolve(".shaft");
+        Path scipIndex = scipDir.resolve("scip.index");
+        if (Files.isSymbolicLink(scipDir)
+                || Files.isSymbolicLink(scipIndex)
+                || !Files.isRegularFile(scipIndex, LinkOption.NOFOLLOW_LINKS)) {
+            return 0;
+        }
+        String shortNeedle = needle(locator);
+        try {
+            if (Files.size(scipIndex) > MAX_SCIP_BYTES) {
+                return 0;
+            }
+            byte[] bytes;
+            try (var in = Files.newInputStream(scipIndex, LinkOption.NOFOLLOW_LINKS)) {
+                bytes = in.readNBytes(MAX_SCIP_BYTES + 1);
+            }
+            if (bytes.length > MAX_SCIP_BYTES) {
+                return 0;
+            }
+            String text = new String(bytes, StandardCharsets.ISO_8859_1);
+            long count = text.lines()
+                    .filter(line -> line.contains(locator) || line.contains(shortNeedle))
+                    .limit(MAX_FILES)
+                    .count();
+            return (int) Math.min(count, MAX_FILES);
+        } catch (IOException | UncheckedIOException ignored) {
+            return 0;
+        }
     }
 
     private static Path scanRoot() {

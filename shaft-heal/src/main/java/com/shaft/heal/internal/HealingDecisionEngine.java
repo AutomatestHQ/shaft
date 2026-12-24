@@ -82,7 +82,8 @@ final class HealingDecisionEngine {
             // Issue #4194: a low-confidence best candidate is the wired trigger for a reviewable
             // SHAFT Doctor advisory proposal -- never an auto-applied replacement.
             String reason = com.shaft.heal.BlastRadiusScorer.highBlastRadius(impactedTestCount)
-                    ? "HIGH_BLAST_RADIUS_REVIEW: shared locator fan-in raised the required confidence."
+                    ? "HIGH_BLAST_RADIUS_REVIEW (impactedTests=" + impactedTestCount
+                            + "): shared locator fan-in raised the required confidence."
                     : "The best deterministic candidate did not meet the minimum confidence.";
             return new DecisionResult(
                     new HealingDecision(HealingDecision.Status.BELOW_THRESHOLD, "", confidence,
@@ -105,7 +106,8 @@ final class HealingDecisionEngine {
         if (com.shaft.heal.BlastRadiusScorer.highBlastRadius(impactedTestCount)) {
             return new DecisionResult(
                     new HealingDecision(HealingDecision.Status.BELOW_THRESHOLD, "", confidence,
-                            "HIGH_BLAST_RADIUS_REVIEW: shared locator fan-in requires review before auto-commit.",
+                            "HIGH_BLAST_RADIUS_REVIEW (impactedTests=" + impactedTestCount
+                                    + "): shared locator fan-in requires review before auto-commit.",
                             true, true),
                     null);
         }
