@@ -8,6 +8,7 @@
 <meta name="description" content="declaration: package: com.shaft.tools.internal.support, class: ReportHtmlTheme">
 <meta name="generator" content="javadoc/ClassWriter">
 <link rel="stylesheet" type="text/css" href="../../../../../resource-files/stylesheet.css">
+<link rel="stylesheet" type="text/css" href="../../../../../resource-files/caliber-javadoc.css">
 <script type="text/javascript" src="../../../../../script-files/script.js"></script>
 </head>
 <body class="class-declaration-page">
@@ -26,7 +27,7 @@
 <li><a href="../../../../../index.html">Overview</a></li>
 <li class="nav-bar-cell1-rev">Class</li>
 </ul>
-<div class="about-language">SHAFT_Engine, 10.4.20261217</div>
+<div class="about-language">SHAFT Engine 10.4.20261217 · Automatest</div>
 </div>
 </div>
 <div class="sub-nav">
@@ -48,6 +49,8 @@
 <li><a href="#method-summary" tabindex="0">Method Summary</a></li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
+<li><a href="#caliberMarkSvg()" tabindex="0">caliberMarkSvg()</a></li>
+<li><a href="#caliberFaviconDataUri()" tabindex="0">caliberFaviconDataUri()</a></li>
 <li><a href="#style()" tabindex="0">style()</a></li>
 <li><a href="#escapeHtml(java.lang.String)" tabindex="0">escapeHtml(String)</a></li>
 <li><a href="#statusClass(java.lang.String)" tabindex="0">statusClass(String)</a></li>
@@ -85,6 +88,16 @@
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#caliberFaviconDataUri()" class="member-name-link">caliberFaviconDataUri</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the offline <code>32x32</code> <code>rx="7.5"</code> Caliber SHAFT favicon data URI.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#caliberMarkSvg()" class="member-name-link">caliberMarkSvg</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the inline Caliber v2.0 (<code>caliber-v1</code>) two-tone SHAFT SVG mark.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#escapeHtml(java.lang.String)" class="member-name-link">escapeHtml</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Escapes user-supplied text for safe embedding in generated report HTML.</div>
@@ -116,6 +129,32 @@
 <section class="method-details" id="method-detail">
 <h2>Method Details</h2>
 <ul class="member-list">
+<li>
+<section class="detail" id="caliberMarkSvg()">
+<h3>caliberMarkSvg</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">caliberMarkSvg</span>()</div>
+<div class="block">Returns the inline Caliber v2.0 (<code>caliber-v1</code>) two-tone SHAFT SVG mark.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>self-contained SVG markup with zero external network references</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="caliberFaviconDataUri()">
+<h3>caliberFaviconDataUri</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">caliberFaviconDataUri</span>()</div>
+<div class="block">Returns the offline <code>32x32</code> <code>rx="7.5"</code> Caliber SHAFT favicon data URI.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>SVG data URI for generated HTML report favicons</dd>
+</dl>
+</div>
+</section>
+</li>
 <li>
 <section class="detail" id="style()">
 <h3>style</h3>
