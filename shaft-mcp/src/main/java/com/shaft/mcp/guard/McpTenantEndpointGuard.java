@@ -522,15 +522,19 @@ public final class McpTenantEndpointGuard {
     }
 
     private static int parseIpv4Octet(String segment) {
-        if (segment.isEmpty() || segment.length() > 3 || segment.charAt(0) == '+' || segment.charAt(0) == '-') {
+        int len = segment.length();
+        if (len == 0 || len > 3 || (len > 1 && segment.charAt(0) == '0')) {
             return -1;
         }
-        try {
-            int val = Integer.parseInt(segment);
-            return val <= 255 ? val : -1;
-        } catch (NumberFormatException ignored) {
-            return -1;
+        int val = 0;
+        for (int i = 0; i < len; i++) {
+            char c = segment.charAt(i);
+            if (c < '0' || c > '9') {
+                return -1;
+            }
+            val = val * 10 + (c - '0');
         }
+        return val <= 255 ? val : -1;
     }
 
     private static boolean isDisallowedIpv4Bytes(byte[] raw, boolean allowLoopback) {
