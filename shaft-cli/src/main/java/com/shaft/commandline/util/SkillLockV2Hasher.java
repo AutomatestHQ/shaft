@@ -35,18 +35,36 @@ public final class SkillLockV2Hasher {
 
     /**
      * Immutable file entry used for deterministic {@code skills-lock.json} v2 hashing.
-     *
-     * @param relativePath slash-normalized relative path
-     * @param content      raw file bytes
      */
-    public record SkillFileEntry(String relativePath, byte[] content) {
-        /** Defensive-copy constructor for immutable file bytes. */
-        public SkillFileEntry {
-            content = content.clone();
+    public static final class SkillFileEntry {
+        private final String relativePath;
+        private final byte[] content;
+
+        /**
+         * Creates an immutable file entry with a defensive copy of its bytes.
+         *
+         * @param relativePath slash-normalized relative path
+         * @param content      raw file bytes
+         */
+        public SkillFileEntry(String relativePath, byte[] content) {
+            this.relativePath = relativePath;
+            this.content = content.clone();
         }
 
-        /** Returns a defensive copy of the raw file bytes. */
-        @Override
+        /**
+         * Returns the slash-normalized relative path.
+         *
+         * @return relative path inside the skill folder
+         */
+        public String relativePath() {
+            return relativePath;
+        }
+
+        /**
+         * Returns a defensive copy of the raw file bytes.
+         *
+         * @return cloned file bytes
+         */
         public byte[] content() {
             return content.clone();
         }
@@ -59,23 +77,21 @@ public final class SkillLockV2Hasher {
      * @return 64-character lowercase hex SHA-256 digest
      */
     public static String hashEntries(List<SkillFileEntry> entries) {
-        record Prepared(byte[] pathBytes, byte[] body) {
-        }
-        List<Prepared> prepared = new ArrayList<>(entries.size());
+        List<PreparedEntry> prepared = new ArrayList<>(entries.size());
         for (SkillFileEntry entry : entries) {
             String normalizedPath = stripLeadingSlashes(entry.relativePath().replace('\\', '/'));
-            prepared.add(new Prepared(
+            prepared.add(new PreparedEntry(
                     normalizedPath.getBytes(StandardCharsets.UTF_8),
                     normalizeLineEndings(entry.content())));
         }
-        prepared.sort(Comparator.comparing(Prepared::pathBytes, Arrays::compareUnsigned));
+        prepared.sort(Comparator.comparing(item -> item.pathBytes, Arrays::compareUnsigned));
         MessageDigest sha256 = sha256Digest();
-        for (Prepared item : prepared) {
-            sha256.update(item.pathBytes());
+        for (PreparedEntry item : prepared) {
+            sha256.update(item.pathBytes);
             sha256.update((byte) 0);
-            sha256.update(Integer.toString(item.body().length).getBytes(StandardCharsets.US_ASCII));
+            sha256.update(Integer.toString(item.body.length).getBytes(StandardCharsets.US_ASCII));
             sha256.update((byte) 0);
-            sha256.update(item.body());
+            sha256.update(item.body);
         }
         return HexFormat.of().formatHex(sha256.digest());
     }
@@ -232,6 +248,16 @@ public final class SkillLockV2Hasher {
             }
         }
         return out.toByteArray();
+    }
+
+    private static final class PreparedEntry {
+        private final byte[] pathBytes;
+        private final byte[] body;
+
+        private PreparedEntry(byte[] pathBytes, byte[] body) {
+            this.pathBytes = pathBytes;
+            this.body = body;
+        }
     }
 
     private record ChildResolution(boolean directory, Path realPath) {

@@ -19,11 +19,13 @@ class SkillLockV2HasherTest {
         assertEquals(
                 "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
                 SkillLockV2Hasher.hashEntries(List.of()));
+        SkillLockV2Hasher.SkillFileEntry single = new SkillLockV2Hasher.SkillFileEntry(
+                "SKILL.md", "# hi\r\n".getBytes(StandardCharsets.UTF_8));
+        assertEquals("SKILL.md", single.relativePath());
+        assertArrayEquals("# hi\r\n".getBytes(StandardCharsets.UTF_8), single.content());
         assertEquals(
                 "93c36952d8843b33e68ae970ebabcc03e1687c9bb0dd1ecaf357060318952f55",
-                SkillLockV2Hasher.hashEntries(List.of(
-                        new SkillLockV2Hasher.SkillFileEntry(
-                                "SKILL.md", "# hi\r\n".getBytes(StandardCharsets.UTF_8)))));
+                SkillLockV2Hasher.hashEntries(List.of(single)));
         assertEquals(
                 "b22c4d22aa319d2924312fa18fcbfedc88fa89c74dbd8f298c683e1caf7b7f24",
                 SkillLockV2Hasher.hashEntries(List.of(
