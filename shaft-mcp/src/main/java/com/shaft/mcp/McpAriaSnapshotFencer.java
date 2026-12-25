@@ -205,6 +205,9 @@ public final class McpAriaSnapshotFencer {
             boolean includeBoxes,
             int maxInlineBytes,
             @Nullable Path workspaceRoot) throws IOException {
+        if (generation < 1) {
+            throw new IllegalArgumentException("Snapshot generation must be >= 1, got: " + generation);
+        }
         int limitBytes = maxInlineBytes > 0 ? maxInlineBytes : DEFAULT_MAX_INLINE_BYTES;
         Document doc = Jsoup.parse(html == null ? "" : html, baseUrl == null ? "" : baseUrl);
         List<IndexedNode> nodes = new ArrayList<>();
@@ -241,6 +244,9 @@ public final class McpAriaSnapshotFencer {
             long generation,
             int maxInlineBytes,
             @Nullable Path workspaceRoot) throws IOException {
+        if (generation < 1) {
+            throw new IllegalArgumentException("Snapshot generation must be >= 1, got: " + generation);
+        }
         int limitBytes = maxInlineBytes > 0 ? maxInlineBytes : DEFAULT_MAX_INLINE_BYTES;
         String cleaned = "# generation: " + generation + "\n" + stripCursorPointerNoise(rawYaml);
         byte[] bytes = cleaned.getBytes(StandardCharsets.UTF_8);

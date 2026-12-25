@@ -128,14 +128,14 @@ public final class McpActionCache {
         return out.toString();
     }
 
-    /** Strips tracking/analytics query params and redacts sensitive URL params/userinfo. */
+    /** Strips tracking/analytics query params, omits userinfo/fragment, and redacts sensitive params. */
     public static String normalizeUrl(@Nullable String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank()) {
             return "";
         }
-        String redacted = McpBrowserSecurityGuard.redactUrlParams(rawUrl.trim());
+        String trimmed = rawUrl.trim();
         try {
-            URI uri = URI.create(redacted);
+            URI uri = URI.create(trimmed);
             StringBuilder out = new StringBuilder();
             appendNormalizedOrigin(out, uri);
             String path = uri.getRawPath();
@@ -144,9 +144,9 @@ public final class McpActionCache {
             if (!filteredQuery.isEmpty()) {
                 out.append('?').append(filteredQuery);
             }
-            return out.toString();
+            return McpBrowserSecurityGuard.redactUrlParams(out.toString());
         } catch (IllegalArgumentException ex) {
-            return redacted;
+            return McpBrowserSecurityGuard.redactUrlParams(trimmed);
         }
     }
 
@@ -346,14 +346,15 @@ public final class McpActionCache {
 
     private void writeAllAtomically(Map<String, CacheEntry> entries) throws IOException {
         Path parent = verifyConfinedCacheDir(true);
+        Path target = parent.resolve(Objects.requireNonNull(suiteFile.getFileName(), "suiteFile name"));
         String json = MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(entries);
         Path tmp = Files.createTempFile(parent, ".act-cache-", ".tmp");
         try {
             Files.writeString(tmp, json, StandardCharsets.UTF_8);
             try {
-                Files.move(tmp, suiteFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(tmp, suiteFile, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
             }
         } finally {
             Files.deleteIfExists(tmp);

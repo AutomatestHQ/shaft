@@ -3,6 +3,8 @@ package com.shaft.mcp;
 import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -12,7 +14,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -27,8 +28,7 @@ public final class McpBrowserSecurityGuard {
             "access_token", "id_token", "refresh_token", "code", "token", "state",
             "api_key", "apikey", "secret", "client_secret", "password", "passwd");
     private static final Pattern IPV4_LOOPBACK = Pattern.compile("^127(?:\\.\\d{1,3}){3}$");
-    private static final Pattern PORT_DIGITS = Pattern.compile("^\\d{1,5}$");
-    private static final Pattern USERINFO_IN_URL = Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]*://)([^/?#@]+)@(.*)$");
+    private static final Pattern PORT_DIGITS = Pattern.compile("^[1-9]\\d{0,4}$");
 
     private McpBrowserSecurityGuard() {
         throw new IllegalStateException("Utility class");
@@ -377,8 +377,27 @@ public final class McpBrowserSecurityGuard {
     }
 
     private static String maskUserInfo(String rawUrl) {
-        Matcher matcher = USERINFO_IN_URL.matcher(rawUrl);
-        return matcher.matches() ? matcher.group(1) + "[REDACTED]@" + matcher.group(3) : rawUrl;
+        int schemeSep = rawUrl.indexOf("://");
+        if (schemeSep <= 0) {
+            return rawUrl;
+        }
+        int authorityStart = schemeSep + 3;
+        int authorityEnd = findAuthorityEnd(rawUrl, authorityStart);
+        int at = rawUrl.lastIndexOf('@', authorityEnd - 1);
+        if (at < authorityStart) {
+            return rawUrl;
+        }
+        return rawUrl.substring(0, authorityStart) + "[REDACTED]@" + rawUrl.substring(at + 1);
+    }
+
+    private static int findAuthorityEnd(String rawUrl, int start) {
+        for (int i = start; i < rawUrl.length(); i++) {
+            char c = rawUrl.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                return i;
+            }
+        }
+        return rawUrl.length();
     }
 
     private static String redactFragment(String fragment) {
@@ -406,8 +425,20 @@ public final class McpBrowserSecurityGuard {
         if (eq <= 0) {
             return pair;
         }
-        String key = pair.substring(0, eq).trim().toLowerCase(Locale.ROOT);
-        return REDACTED_URL_PARAMS.contains(key) ? pair.substring(0, eq) + "=[REDACTED]" : pair;
+        String rawKey = pair.substring(0, eq);
+        String decodedKey = safePercentDecode(rawKey).trim().toLowerCase(Locale.ROOT);
+        return REDACTED_URL_PARAMS.contains(decodedKey) ? rawKey + "=[REDACTED]" : pair;
+    }
+
+    private static String safePercentDecode(String value) {
+        if (value.indexOf('%') < 0) {
+            return value;
+        }
+        try {
+            return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException malformed) {
+            return value;
+        }
     }
 
     private static boolean isHostPermitted(String host, @Nullable Set<String> extraAllowedHosts) {
@@ -431,6 +462,9 @@ public final class McpBrowserSecurityGuard {
             return false;
         }
         for (String octet : host.split("\\.", -1)) {
+            if (octet.length() > 1 && octet.charAt(0) == '0') {
+                return false;
+            }
             int val = Integer.parseInt(octet);
             if (val < 0 || val > 255) {
                 return false;

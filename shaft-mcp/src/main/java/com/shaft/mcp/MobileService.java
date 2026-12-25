@@ -190,7 +190,8 @@ public class MobileService {
                 customDevice ? width + "x" + height : effectiveDevice,
                 browserType.name(),
                 true,
-                List.of(webEmulationSetupBlock(targetUrl, browserType, effectiveDevice, width, height, pixelRatio,
+                List.of(webEmulationSetupBlock(McpBrowserSecurityGuard.redactUrlIfEnabled(targetUrl),
+                        browserType, effectiveDevice, width, height, pixelRatio,
                         userAgent, headless)),
                 customDevice ? List.of() : List.of("Device names must match Chrome/Edge DevTools emulation names."),
                 mobileDeviceProfile(browserType.name()));

@@ -123,7 +123,7 @@ public class PlannerService {
                 (outputPath == null || outputPath.isBlank()) ? "target/shaft-explore/explore-bundle.json" : outputPath,
                 "explore bundle output");
         java.util.Map<String, Object> bundle = new java.util.LinkedHashMap<>();
-        bundle.put("targetUrl", targetUrl);
+        bundle.put("targetUrl", McpBrowserSecurityGuard.redactUrlIfEnabled(targetUrl));
         bundle.put("goal", goal == null ? "" : goal);
         bundle.put("executionMode", mode.name());
         bundle.put("pagesVisited", planResult.pagesVisited());
@@ -184,7 +184,11 @@ public class PlannerService {
      */
     McpTestPlanExploreResult crawl(String targetUrl, String goal, int maxDepth, int maxPages) {
         String startUrl = requireUrl(targetUrl);
+        if (startUrl.contains(":")) {
+            McpBrowserSecurityGuard.validateNavigationUrl(startUrl);
+        }
         URI origin = originOf(startUrl);
+        McpBrowserSecurityGuard.validateNavigationUrl(startUrl);
         String normalizedStart = normalizeUrl(startUrl);
         if (normalizedStart == null) {
             throw new IllegalArgumentException("test_plan_explore requires a valid targetUrl.");
@@ -225,11 +229,8 @@ public class PlannerService {
             state.pageBudgetSkipped++;
             return;
         }
-        PlannerPageSnapshot snapshot;
-        try {
-            snapshot = pageInspector.inspect(entry.url());
-        } catch (RuntimeException failure) {
-            state.warnings.add("Skipped page " + entry.url() + " after an inspection failure: " + failure.getMessage());
+        PlannerPageSnapshot snapshot = inspectOrRecordFailure(state, entry.url());
+        if (snapshot == null) {
             return;
         }
         String visitedKey = normalizeUrl(snapshot.url() == null || snapshot.url().isBlank()
@@ -242,6 +243,17 @@ public class PlannerService {
         }
         if (entry.depth() < depthLimit) {
             enqueueLinks(state, snapshot, origin, entry.depth());
+        }
+    }
+
+    private @org.jspecify.annotations.Nullable PlannerPageSnapshot inspectOrRecordFailure(CrawlState state, String url) {
+        try {
+            return pageInspector.inspect(url);
+        } catch (SecurityException ex) {
+            throw ex;
+        } catch (RuntimeException failure) {
+            state.warnings.add("Skipped page " + url + " after an inspection failure: " + failure.getMessage());
+            return null;
         }
     }
 
@@ -302,13 +314,14 @@ public class PlannerService {
         SHAFT.GUI.WebDriver driver = getDriver();
         driver.browser().navigateToURL(url);
         WebDriver seleniumDriver = driver.getDriver();
-        String currentUrl = seleniumDriver.getCurrentUrl();
+        String currentUrl = McpBrowserSecurityGuard.redactUrlIfEnabled(seleniumDriver.getCurrentUrl());
         String title = seleniumDriver.getTitle();
         String dom = seleniumDriver.getPageSource();
         return buildSnapshot(currentUrl, title, dom == null ? "" : dom);
     }
 
     private static void restoreLiveDriver(String url) {
+        McpBrowserSecurityGuard.validateNavigationUrl(url);
         // Best-effort: exploration already succeeded, so a failure to restore the starting page
         // must never fail the tool call.
         try {

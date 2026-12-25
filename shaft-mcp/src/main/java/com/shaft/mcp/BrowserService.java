@@ -987,7 +987,7 @@ public class BrowserService {
         browser.generateLightHouseReport();
         return Map.of(
                 "activeEngine", McpEngineSessionState.activeEngine().name(),
-                "url", text(url),
+                "url", text(McpBrowserSecurityGuard.redactUrlIfEnabled(url)),
                 "performanceReportFolder", System.getProperty("PerformanceReportFolderPath", "performanceReport/"),
                 "generated", true);
     }

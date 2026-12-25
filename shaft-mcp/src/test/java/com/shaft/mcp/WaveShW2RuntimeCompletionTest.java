@@ -711,4 +711,65 @@ class WaveShW2RuntimeCompletionTest {
                 McpMobileSpatialAndQuiescence.parseAndroidBounds("[-20,-10][100,50]").orElseThrow());
         assertTrue(McpMobileSpatialAndQuiescence.parseAndroidBounds("[999999999999,0][1,1]").isEmpty());
     }
+
+    @Test
+    void sh8627R2SecurityAndXmlRegressionSuite() throws Exception {
+        // P0-1: PlannerService blocks file://localhost/etc/passwd before crawl loop and rethrows SecurityException.
+        PlannerService planner = new PlannerService(
+                McpWorkspacePolicy.of(temp),
+                url -> {
+                    throw new SecurityException("blocked-in-inspector");
+                },
+                url -> {
+                });
+        assertThrows(SecurityException.class,
+                () -> planner.crawl("file://localhost/etc/passwd", "read", 1, 1));
+        assertThrows(SecurityException.class,
+                () -> planner.crawl("https://app.example/start", "read", 1, 1));
+
+        // P1-1: Unicode \u0130stanbul + quote-aware label="Next >" / label="foo/>" + lowercase tag + closing space.
+        String trickyXml = "<App title=\"\u0130stanbul\">"
+                + "<xcuielementtypewebview label=\"Next >\" alt=\"foo/>\">"
+                + "<XCUIElementTypeOther/>".repeat(30)
+                + "</xcuielementtypewebview ><XCUIElementTypeButton/></App>";
+        String boundedTricky = McpMobileSpatialAndQuiescence.boundWkWebViewHierarchy(trickyXml, 80);
+        assertTrue(boundedTricky.startsWith("<App title=\"\u0130stanbul\"><xcuielementtypewebview label=\"Next >\" alt=\"foo/>\"><!-- WKWebView"));
+        assertTrue(boundedTricky.endsWith("</xcuielementtypewebview><XCUIElementTypeButton/></App>"));
+
+        // P1-2: Percent-decoded query/fragment redaction + malformed % safe fallback + user:p@ss@host authority scan.
+        assertEquals(
+                "https://app.example/cb?%61ccess_token=[REDACTED]&%ZZ=1#t=1&%74oken=[REDACTED]",
+                McpBrowserSecurityGuard.redactUrlParams(
+                        "https://app.example/cb?%61ccess_token=secret1&%ZZ=1#t=1&%74oken=secret2"));
+        assertEquals(
+                "https://[REDACTED]@host.test/path",
+                McpBrowserSecurityGuard.redactUrlParams("https://user:p@ss@host.test/path"));
+        assertEquals(
+                "https://[REDACTED]@host.test/path",
+                McpBrowserSecurityGuard.redactUrlParams("https://user:a\nb@host.test/path"));
+
+        // P1-3: McpActionCache.normalizeUrl parses raw URI first, stripping userinfo & analytics cleanly.
+        assertEquals(
+                "https://example.com/login",
+                McpActionCache.normalizeUrl("https://demo@example.com/login?utm_source=google#sec"));
+        assertEquals(
+                "https://example.com/cb?token=[REDACTED]",
+                McpActionCache.normalizeUrl("https://demo:pw@example.com/cb?utm_medium=ad&token=abc"));
+
+        // P2-1: Reject leading-zero port (080) and leading-zero IPv4 loopback octet (127.0.0.01).
+        assertFalse(McpBrowserSecurityGuard.isAllowedHttpHostAndOrigin("localhost:080", null, Set.of()));
+        assertFalse(McpBrowserSecurityGuard.isSecureLoopbackCookieHost("127.0.0.01"));
+        assertFalse(McpBrowserSecurityGuard.isAllowedHttpHostAndOrigin("127.0.0.01:8081", null, Set.of()));
+
+        // P2-2: 64-bit width/height overflow guard + inverted bounds clamping.
+        assertTrue(McpMobileSpatialAndQuiescence.parseAndroidBounds("[-2000000000,0][2000000000,10]").isEmpty());
+        assertEquals(new McpMobileSpatialAndQuiescence.Rect(50, 50, 0, 0),
+                McpMobileSpatialAndQuiescence.parseAndroidBounds("[50,50][10,10]").orElseThrow());
+
+        // P2-3: generation < 1 rejected at entry of buildFromHtml and fenceRawYaml even without spill.
+        assertThrows(IllegalArgumentException.class,
+                () -> McpAriaSnapshotFencer.buildFromHtml("<button>A</button>", "https://a.test/", 0L, 0, List.of(), false, 4096, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> McpAriaSnapshotFencer.fenceRawYaml("- button \"A\"", 0L, 4096, null));
+    }
 }

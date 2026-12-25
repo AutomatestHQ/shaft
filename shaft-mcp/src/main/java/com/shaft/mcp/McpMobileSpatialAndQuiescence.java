@@ -36,8 +36,7 @@ public final class McpMobileSpatialAndQuiescence {
     public static final int DEFAULT_MAX_WKWEBVIEW_NODES = 64;
 
     private static final Pattern ANDROID_BOUNDS = Pattern.compile("\\[(-?\\d+),(-?\\d+)]\\[(-?\\d+),(-?\\d+)]");
-    private static final String WKWEBVIEW_OPEN = "<xcuielementtypewebview";
-    private static final String WKWEBVIEW_CLOSE = "</xcuielementtypewebview>";
+    private static final String WKWEBVIEW_TAG = "XCUIElementTypeWebView";
 
     private McpMobileSpatialAndQuiescence() {
         throw new IllegalStateException("Utility class");
@@ -128,7 +127,12 @@ public final class McpMobileSpatialAndQuiescence {
             int y1 = Integer.parseInt(m.group(2));
             int x2 = Integer.parseInt(m.group(3));
             int y2 = Integer.parseInt(m.group(4));
-            return Optional.of(new Rect(x1, y1, Math.max(0, x2 - x1), Math.max(0, y2 - y1)));
+            long width = (long) x2 - (long) x1;
+            long height = (long) y2 - (long) y1;
+            if (width > Integer.MAX_VALUE || height > Integer.MAX_VALUE) {
+                return Optional.empty();
+            }
+            return Optional.of(new Rect(x1, y1, (int) Math.max(0L, width), (int) Math.max(0L, height)));
         } catch (NumberFormatException overflow) {
             return Optional.empty();
         }
@@ -324,35 +328,36 @@ public final class McpMobileSpatialAndQuiescence {
     }
 
     /**
-     * Bounds iOS {@code XCUIElementTypeWebView} / cross-origin iframe hierarchy dumps using a
-     * depth-tracking balanced tag scanner so nested WebViews stay well-formed XML (Maestro #2293).
+     * Bounds iOS {@code XCUIElementTypeWebView} / cross-origin iframe hierarchy dumps using an
+     * ASCII case-insensitive, quote-aware, depth-tracking balanced tag scanner so Unicode case
+     * expansion (e.g. {@code \u0130}) and attribute {@code >}/{@code />} characters never corrupt
+     * XML structure (Maestro #2293).
      */
     public static String boundWkWebViewHierarchy(@Nullable String xmlSource, int maxWebViewChars) {
         if (xmlSource == null || xmlSource.isEmpty()) {
             return "";
         }
         int cap = maxWebViewChars <= 0 ? DEFAULT_MAX_WKWEBVIEW_NODES * 128 : maxWebViewChars;
-        String lower = xmlSource.toLowerCase(Locale.ROOT);
         StringBuilder out = new StringBuilder(xmlSource.length());
         int cursor = 0;
         while (cursor < xmlSource.length()) {
-            int openStart = findNextWebViewOpen(lower, cursor);
+            int openStart = findNextWebViewOpen(xmlSource, cursor);
             if (openStart < 0) {
                 out.append(xmlSource, cursor, xmlSource.length());
                 break;
             }
             out.append(xmlSource, cursor, openStart);
-            int openEnd = xmlSource.indexOf('>', openStart);
+            int openEnd = findTagCloseQuoteAware(xmlSource, openStart + 1);
             if (openEnd < 0) {
                 out.append(xmlSource, openStart, xmlSource.length());
                 break;
             }
-            if (xmlSource.charAt(openEnd - 1) == '/') {
+            if (isSelfClosingTag(xmlSource, openStart, openEnd)) {
                 out.append(xmlSource, openStart, openEnd + 1);
                 cursor = openEnd + 1;
                 continue;
             }
-            int closeEnd = findMatchingWebViewCloseEnd(lower, openEnd + 1);
+            int closeEnd = findMatchingWebViewCloseEnd(xmlSource, openEnd + 1);
             if (closeEnd < 0) {
                 out.append(xmlSource, openStart, xmlSource.length());
                 break;
@@ -363,52 +368,127 @@ public final class McpMobileSpatialAndQuiescence {
         return out.toString();
     }
 
-    private static int findNextWebViewOpen(String lower, int from) {
+    private static int findNextWebViewOpen(String xml, int from) {
+        int tagLen = WKWEBVIEW_TAG.length();
         int idx = from;
-        while (true) {
-            int hit = lower.indexOf(WKWEBVIEW_OPEN, idx);
-            if (hit < 0) {
+        while (idx < xml.length()) {
+            int lt = xml.indexOf('<', idx);
+            if (lt < 0 || lt + 1 + tagLen >= xml.length()) {
                 return -1;
             }
-            int after = hit + WKWEBVIEW_OPEN.length();
-            if (after >= lower.length()) {
-                return -1;
+            if (asciiMatchesIgnoreCase(xml, lt + 1, WKWEBVIEW_TAG)) {
+                char next = xml.charAt(lt + 1 + tagLen);
+                if (next == '>' || next == '/' || Character.isWhitespace(next)) {
+                    return lt;
+                }
             }
-            char next = lower.charAt(after);
-            if (next == '>' || next == '/' || Character.isWhitespace(next)) {
-                return hit;
-            }
-            idx = after;
+            idx = lt + 1;
         }
+        return -1;
     }
 
-    private static int findMatchingWebViewCloseEnd(String lower, int start) {
+    private static int findNextWebViewClose(String xml, int from) {
+        int tagLen = WKWEBVIEW_TAG.length();
+        int idx = from;
+        while (idx < xml.length()) {
+            int lt = xml.indexOf("</", idx);
+            if (lt < 0 || lt + 2 + tagLen >= xml.length()) {
+                return -1;
+            }
+            if (asciiMatchesIgnoreCase(xml, lt + 2, WKWEBVIEW_TAG)) {
+                int end = skipAsciiWhitespace(xml, lt + 2 + tagLen);
+                if (end < xml.length() && xml.charAt(end) == '>') {
+                    return lt;
+                }
+            }
+            idx = lt + 2;
+        }
+        return -1;
+    }
+
+    private static int findMatchingWebViewCloseEnd(String xml, int start) {
         int depth = 1;
         int pos = start;
-        while (pos < lower.length()) {
-            int nextOpen = findNextWebViewOpen(lower, pos);
-            int nextClose = lower.indexOf(WKWEBVIEW_CLOSE, pos);
+        while (pos < xml.length()) {
+            int nextOpen = findNextWebViewOpen(xml, pos);
+            int nextClose = findNextWebViewClose(xml, pos);
             if (nextClose < 0) {
                 return -1;
             }
             if (nextOpen >= 0 && nextOpen < nextClose) {
-                int openEnd = lower.indexOf('>', nextOpen);
+                int openEnd = findTagCloseQuoteAware(xml, nextOpen + 1);
                 if (openEnd < 0) {
                     return -1;
                 }
-                if (lower.charAt(openEnd - 1) != '/') {
+                if (!isSelfClosingTag(xml, nextOpen, openEnd)) {
                     depth++;
                 }
                 pos = openEnd + 1;
             } else {
+                int closeEnd = xml.indexOf('>', nextClose + 2 + WKWEBVIEW_TAG.length());
+                if (closeEnd < 0) {
+                    return -1;
+                }
                 depth--;
-                pos = nextClose + WKWEBVIEW_CLOSE.length();
+                pos = closeEnd + 1;
                 if (depth == 0) {
                     return pos;
                 }
             }
         }
         return -1;
+    }
+
+    private static int findTagCloseQuoteAware(String xml, int start) {
+        char quote = 0;
+        for (int i = start; i < xml.length(); i++) {
+            char c = xml.charAt(i);
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == '>') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isSelfClosingTag(String xml, int openStart, int openEnd) {
+        int prev = openEnd - 1;
+        while (prev > openStart && Character.isWhitespace(xml.charAt(prev))) {
+            prev--;
+        }
+        return prev > openStart && xml.charAt(prev) == '/';
+    }
+
+    private static boolean asciiMatchesIgnoreCase(String text, int offset, String asciiTarget) {
+        int len = asciiTarget.length();
+        if (offset < 0 || offset + len > text.length()) {
+            return false;
+        }
+        for (int i = 0; i < len; i++) {
+            char a = text.charAt(offset + i);
+            char b = asciiTarget.charAt(i);
+            if (a != b && toAsciiLower(a) != toAsciiLower(b)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static char toAsciiLower(char c) {
+        return (c >= 'A' && c <= 'Z') ? (char) (c + 32) : c;
+    }
+
+    private static int skipAsciiWhitespace(String text, int index) {
+        int i = index;
+        while (i < text.length() && Character.isWhitespace(text.charAt(i))) {
+            i++;
+        }
+        return i;
     }
 
     private static void appendBoundedWebViewBlock(
@@ -419,10 +499,13 @@ public final class McpMobileSpatialAndQuiescence {
             return;
         }
         String openTag = xmlSource.substring(openStart, openEnd + 1);
+        String exactTagName = xmlSource.substring(openStart + 1, openStart + 1 + WKWEBVIEW_TAG.length());
         out.append(openTag)
                 .append("<!-- WKWebView cross-origin subtree truncated (")
                 .append(totalLen)
-                .append(" chars) --></XCUIElementTypeWebView>");
+                .append(" chars) --></")
+                .append(exactTagName)
+                .append('>');
     }
 
     private static Optional<MobileNode> nearest(

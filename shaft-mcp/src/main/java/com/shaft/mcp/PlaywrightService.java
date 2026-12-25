@@ -826,12 +826,24 @@ public class PlaywrightService {
     }
 
     private void executeRecorded(McpMobileRecordedAction action) {
+        String actionName = action.action();
+        Map<String, String> parameters = action.parameters();
+        if (executeRecordedBrowserAction(actionName, parameters)) {
+            return;
+        }
         locatorStrategy strategy = action.locatorStrategy().isBlank()
                 ? null
                 : locatorStrategy.valueOf(action.locatorStrategy());
         String locatorValue = action.locatorValue();
-        Map<String, String> parameters = action.parameters();
-        switch (action.action()) {
+        if (executeRecordedPrimaryElementAction(actionName, strategy, locatorValue, parameters)
+                || executeRecordedSecondaryElementAction(actionName, strategy, locatorValue, parameters)) {
+            return;
+        }
+        throw new IllegalArgumentException("Unsupported Playwright recording action: " + actionName);
+    }
+
+    private boolean executeRecordedBrowserAction(String actionName, Map<String, String> parameters) {
+        switch (actionName) {
             case "navigate" -> {
                 String url = parameters.get("url");
                 McpBrowserSecurityGuard.validateNavigationUrl(url);
@@ -843,23 +855,51 @@ public class PlaywrightService {
             case "set_window_size" -> getDriver().browser().setWindowSize(
                     Integer.parseInt(parameters.get("width")),
                     Integer.parseInt(parameters.get("height")));
-            case "new_window" -> {
-                String url = parameters.get("url");
-                McpBrowserSecurityGuard.validateNavigationUrl(url);
-                if ("WINDOW".equals(parameters.get("windowType"))) {
-                    getDriver().browser().openNewWindow(url);
-                } else {
-                    getDriver().browser().openNewTab(url);
-                }
+            case "new_window" -> openRecordedNewWindow(parameters);
+            default -> {
+                return false;
             }
+        }
+        return true;
+    }
+
+    private void openRecordedNewWindow(Map<String, String> parameters) {
+        String url = parameters.get("url");
+        McpBrowserSecurityGuard.validateNavigationUrl(url);
+        if ("WINDOW".equals(parameters.get("windowType"))) {
+            getDriver().browser().openNewWindow(url);
+        } else {
+            getDriver().browser().openNewTab(url);
+        }
+    }
+
+    private boolean executeRecordedPrimaryElementAction(
+            String actionName,
+            @Nullable locatorStrategy strategy,
+            String locatorValue,
+            Map<String, String> parameters) {
+        switch (actionName) {
             case "click" -> getDriver().element().click(getLocator(strategy, locatorValue));
             case "click_js" -> getDriver().element().clickUsingJavascript(getLocator(strategy, locatorValue));
             case "double_click" -> getDriver().element().doubleClick(getLocator(strategy, locatorValue));
             case "hover" -> getDriver().element().hover(getLocator(strategy, locatorValue));
             case "type" -> getDriver().element().type(getLocator(strategy, locatorValue), parameters.get("value"));
+            case "append_text" -> getDriver().element().typeAppend(getLocator(strategy, locatorValue), parameters.get("value"));
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean executeRecordedSecondaryElementAction(
+            String actionName,
+            @Nullable locatorStrategy strategy,
+            String locatorValue,
+            Map<String, String> parameters) {
+        switch (actionName) {
             case "click_semantic" -> getDriver().element().click(semanticClickableLocator(locatorValue));
             case "type_semantic" -> getDriver().element().type(semanticInputLocator(locatorValue), parameters.get("value"));
-            case "append_text" -> getDriver().element().typeAppend(getLocator(strategy, locatorValue), parameters.get("value"));
             case "set_value_js" -> getDriver().element().setValueUsingJavaScript(
                     getLocator(strategy, locatorValue), parameters.get("value"));
             case "clear" -> getDriver().element().clear(getLocator(strategy, locatorValue));
@@ -868,8 +908,11 @@ public class PlaywrightService {
             case "drag_and_drop" -> getDriver().element().dragAndDrop(
                     getLocator(strategy, locatorValue),
                     getLocator(locatorStrategy.valueOf(parameters.get("targetStrategy")), parameters.get("targetValue")));
-            default -> throw new IllegalArgumentException("Unsupported Playwright recording action: " + action.action());
+            default -> {
+                return false;
+            }
         }
+        return true;
     }
 
     private McpMobileActionResult recordLocator(
