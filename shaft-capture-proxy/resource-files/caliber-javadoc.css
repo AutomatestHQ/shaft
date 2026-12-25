@@ -11,7 +11,7 @@
   --border-color: #CBD5E1;
   --body-background-color: #FFFFFF;
   --body-text-color: #0F172A;
-  --table-header-color: #E2E8F0;
+  --table-header-color: #CBD5E1;
 }
 
 .top-nav,
@@ -33,7 +33,8 @@
 .top-nav a:focus,
 .top-nav .nav-list a:hover,
 .top-nav .nav-list a:focus {
-  color: #8CC8FF;
+  color: #CBD5E1;
+  text-decoration: underline;
 }
 
 .nav-bar-cell1-rev {
