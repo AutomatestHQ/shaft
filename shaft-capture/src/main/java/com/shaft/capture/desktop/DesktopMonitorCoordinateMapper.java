@@ -241,9 +241,18 @@ public final class DesktopMonitorCoordinateMapper {
         requireFinite(lx, ly);
         LogicalMonitor target = findByLogical(lx, ly);
         Monitor m = target.monitor();
-        int px = m.physicalX() + (int) Math.round((lx - target.logicalX()) * m.scale());
-        int py = m.physicalY() + (int) Math.round((ly - target.logicalY()) * m.scale());
-        return new int[]{px, py};
+        long rawPx = m.physicalX() + Math.round((lx - target.logicalX()) * m.scale());
+        long rawPy = m.physicalY() + Math.round((ly - target.logicalY()) * m.scale());
+        if (target.containsLogical(lx, ly)) {
+            int maxPx = m.physicalX() + m.physicalWidth() - 1;
+            int maxPy = m.physicalY() + m.physicalHeight() - 1;
+            return new int[]{
+                    (int) Math.max(m.physicalX(), Math.min(rawPx, maxPx)),
+                    (int) Math.max(m.physicalY(), Math.min(rawPy, maxPy))};
+        }
+        int clampedX = (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, rawPx));
+        int clampedY = (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, rawPy));
+        return new int[]{clampedX, clampedY};
     }
 
     /**
@@ -405,23 +414,27 @@ public final class DesktopMonitorCoordinateMapper {
 
     private static @Nullable LogicalMonitor placeIfAdjacent(LogicalMonitor base, Monitor cand) {
         Monitor bm = base.monitor();
-        if (cand.physicalX() == bm.physicalX() + bm.physicalWidth()) {
-            double ly = base.logicalY() + (cand.physicalY() - bm.physicalY()) / cand.scale();
+        boolean verticalSpanOverlaps = cand.physicalY() + cand.physicalHeight() > bm.physicalY()
+                && cand.physicalY() < bm.physicalY() + bm.physicalHeight();
+        boolean horizontalSpanOverlaps = cand.physicalX() + cand.physicalWidth() > bm.physicalX()
+                && cand.physicalX() < bm.physicalX() + bm.physicalWidth();
+        if (verticalSpanOverlaps && cand.physicalX() == bm.physicalX() + bm.physicalWidth()) {
+            double ly = base.logicalY() + (cand.physicalY() - bm.physicalY()) / bm.scale();
             return new LogicalMonitor(cand, base.logicalX() + base.logicalWidth(), ly,
                     cand.logicalWidth(), cand.logicalHeight());
         }
-        if (cand.physicalX() + cand.physicalWidth() == bm.physicalX()) {
-            double ly = base.logicalY() + (cand.physicalY() - bm.physicalY()) / cand.scale();
+        if (verticalSpanOverlaps && cand.physicalX() + cand.physicalWidth() == bm.physicalX()) {
+            double ly = base.logicalY() + (cand.physicalY() - bm.physicalY()) / bm.scale();
             return new LogicalMonitor(cand, base.logicalX() - cand.logicalWidth(), ly,
                     cand.logicalWidth(), cand.logicalHeight());
         }
-        if (cand.physicalY() == bm.physicalY() + bm.physicalHeight()) {
-            double lx = base.logicalX() + (cand.physicalX() - bm.physicalX()) / cand.scale();
+        if (horizontalSpanOverlaps && cand.physicalY() == bm.physicalY() + bm.physicalHeight()) {
+            double lx = base.logicalX() + (cand.physicalX() - bm.physicalX()) / bm.scale();
             return new LogicalMonitor(cand, lx, base.logicalY() + base.logicalHeight(),
                     cand.logicalWidth(), cand.logicalHeight());
         }
-        if (cand.physicalY() + cand.physicalHeight() == bm.physicalY()) {
-            double lx = base.logicalX() + (cand.physicalX() - bm.physicalX()) / cand.scale();
+        if (horizontalSpanOverlaps && cand.physicalY() + cand.physicalHeight() == bm.physicalY()) {
+            double lx = base.logicalX() + (cand.physicalX() - bm.physicalX()) / bm.scale();
             return new LogicalMonitor(cand, lx, base.logicalY() - cand.logicalHeight(),
                     cand.logicalWidth(), cand.logicalHeight());
         }

@@ -164,7 +164,7 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
     /**
      * Extracts window bounds for {@code windowId} from GNOME Shell {@code Introspect.GetWindows}
      * GVariant output (using a quote- and brace-aware scanner immune to titles containing
-     * {@code &#125;} or spoofed dicts) or a GNOME window-list JSON fallback.
+     * closing braces or spoofed dicts) or a GNOME window-list JSON fallback.
      *
      * @param raw GVariant or JSON output
      * @param windowId numeric GNOME window id
@@ -179,11 +179,11 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
             return parseGnomeJson(trimmed, windowId);
         }
         String body = extractGVariantWindowDict(trimmed, windowId);
-        return body == null ? null : parseGVariantRect(stripQuotedValues(body));
+        return body == null ? null : parseTopLevelGVariantRect(body);
     }
 
     static @Nullable String extractGVariantWindowDict(String text, long windowId) {
-        int outerOpen = text.indexOf('{');
+        int outerOpen = findOuterDictOpen(text);
         if (outerOpen < 0) {
             return null;
         }
@@ -210,6 +210,24 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
             i = dictEnd + 1;
         }
         return null;
+    }
+
+    /** Skips optional leading {@code (} and {@code @type} GVariant annotation before the outer dict opening brace. */
+    private static int findOuterDictOpen(String text) {
+        int i = 0;
+        int len = text.length();
+        while (i < len && (Character.isWhitespace(text.charAt(i)) || text.charAt(i) == '(')) {
+            i++;
+        }
+        if (i < len && text.charAt(i) == '@') {
+            while (i < len && !Character.isWhitespace(text.charAt(i))) {
+                i++;
+            }
+            while (i < len && Character.isWhitespace(text.charAt(i))) {
+                i++;
+            }
+        }
+        return (i < len && text.charAt(i) == '{') ? i : -1;
     }
 
     private static boolean matchesWindowKey(String rawKey, long windowId) {
@@ -258,25 +276,46 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         return -1;
     }
 
-    /** Replaces quoted string values inside {@code <'...'>} so spoofed fields inside titles cannot match. */
-    private static String stripQuotedValues(String body) {
-        StringBuilder out = new StringBuilder(body.length());
+    /**
+     * Parses only top-level {@code 'x'|'y'|'width'|'height': <int>} entries at brace/bracket
+     * depth 0, skipping all quoted strings and nested dict/array values.
+     */
+    private static @Nullable Rectangle parseTopLevelGVariantRect(String body) {
+        StringBuilder topLevel = new StringBuilder(body.length());
+        int braceDepth = 0;
+        int bracketDepth = 0;
         int i = 0;
         while (i < body.length()) {
-            if (body.charAt(i) == '<' && i + 1 < body.length()
-                    && (body.charAt(i + 1) == '\'' || body.charAt(i + 1) == '"')) {
-                char quote = body.charAt(i + 1);
-                out.append("<>");
-                i = skipQuoted(body, i + 2, quote);
+            char c = body.charAt(i);
+            if (c == '<' && braceDepth == 0 && bracketDepth == 0
+                    && i + 1 < body.length() && (body.charAt(i + 1) == '\'' || body.charAt(i + 1) == '"')) {
+                topLevel.append("<>");
+                i = skipQuoted(body, i + 2, body.charAt(i + 1));
                 if (i < body.length() && body.charAt(i) == '>') {
                     i++;
                 }
+            } else if ((c == '\'' || c == '"') && (braceDepth > 0 || bracketDepth > 0)) {
+                i = skipQuoted(body, i + 1, c);
+            } else if (c == '{') {
+                braceDepth++;
+                i++;
+            } else if (c == '}') {
+                braceDepth = Math.max(0, braceDepth - 1);
+                i++;
+            } else if (c == '[') {
+                bracketDepth++;
+                i++;
+            } else if (c == ']') {
+                bracketDepth = Math.max(0, bracketDepth - 1);
+                i++;
             } else {
-                out.append(body.charAt(i));
+                if (braceDepth == 0 && bracketDepth == 0) {
+                    topLevel.append(c);
+                }
                 i++;
             }
         }
-        return out.toString();
+        return parseGVariantRect(topLevel.toString());
     }
 
     private static int skipQuoted(String text, int start, char quote) {

@@ -1,22 +1,23 @@
 package com.shaft.capture.desktop;
 
+import org.jspecify.annotations.Nullable;
+
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Runs short-lived host commands with asynchronous bounded stdout/stderr draining,
- * strict timeout termination, and deterministic stream cleanup.
+ * Runs short-lived host commands with asynchronous virtual-thread bounded stdout/stderr draining,
+ * strict timeout termination, bounded reap wait, and deterministic stream cleanup.
  */
 final class BoundedProcessRunner {
     static final int DEFAULT_MAX_STDERR_BYTES = 65_536;
+    private static final long REAP_WAIT_MILLIS = 250L;
 
     record Outcome(int exitCode, String stdout, boolean timedOut) {
     }
@@ -27,31 +28,35 @@ final class BoundedProcessRunner {
 
     static Outcome run(ProcessBuilder builder, long timeoutMillis, int maxStdoutBytes) {
         Process proc = null;
-        CompletableFuture<byte[]> stdoutFuture = null;
-        CompletableFuture<byte[]> stderrFuture = null;
+        Thread stdoutThread = null;
+        Thread stderrThread = null;
+        AtomicReference<byte[]> outRef = new AtomicReference<>(new byte[0]);
         try {
             proc = builder.redirectErrorStream(false).start();
             Process started = proc;
-            stdoutFuture = CompletableFuture.supplyAsync(() -> drainBounded(started.getInputStream(), maxStdoutBytes));
-            stderrFuture = CompletableFuture.supplyAsync(
+            stdoutThread = Thread.ofVirtual().start(
+                    () -> outRef.set(drainBounded(started.getInputStream(), maxStdoutBytes)));
+            stderrThread = Thread.ofVirtual().start(
                     () -> drainBounded(started.getErrorStream(), DEFAULT_MAX_STDERR_BYTES));
             if (!started.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
-                started.destroyForcibly();
-                cancelQuietly(stdoutFuture, stderrFuture);
+                terminateAndReap(started);
+                interruptThreads(stdoutThread, stderrThread);
                 return new Outcome(-1, "", true);
             }
-            byte[] out = stdoutFuture.get(1, TimeUnit.SECONDS);
-            stderrFuture.get(1, TimeUnit.SECONDS);
-            return new Outcome(started.exitValue(), new String(out, StandardCharsets.UTF_8), false);
-        } catch (IOException | ExecutionException | TimeoutException ex) {
-            destroyAndCancel(proc, stdoutFuture, stderrFuture);
-            return new Outcome(-1, "", ex instanceof TimeoutException);
+            stdoutThread.join(1_000L);
+            stderrThread.join(1_000L);
+            return new Outcome(started.exitValue(), new String(outRef.get(), StandardCharsets.UTF_8), false);
+        } catch (IOException ex) {
+            terminateAndReap(proc);
+            interruptThreads(stdoutThread, stderrThread);
+            return new Outcome(-1, "", false);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            destroyAndCancel(proc, stdoutFuture, stderrFuture);
+            terminateAndReap(proc);
+            interruptThreads(stdoutThread, stderrThread);
             return new Outcome(-1, "", true);
         } finally {
-            closeStreamsAndDestroyIfAlive(proc);
+            closeStreamsAndReapIfAlive(proc);
         }
     }
 
@@ -72,33 +77,33 @@ final class BoundedProcessRunner {
         return retained.toByteArray();
     }
 
-    private static void destroyAndCancel(
-            Process proc,
-            CompletableFuture<byte[]> stdoutFuture,
-            CompletableFuture<byte[]> stderrFuture) {
-        if (proc != null) {
-            proc.destroyForcibly();
+    private static void terminateAndReap(@Nullable Process proc) {
+        if (proc == null) {
+            return;
         }
-        cancelQuietly(stdoutFuture, stderrFuture);
-    }
-
-    private static void cancelQuietly(
-            CompletableFuture<byte[]> stdoutFuture,
-            CompletableFuture<byte[]> stderrFuture) {
-        if (stdoutFuture != null) {
-            stdoutFuture.cancel(true);
-        }
-        if (stderrFuture != null) {
-            stderrFuture.cancel(true);
+        proc.destroyForcibly();
+        try {
+            proc.waitFor(REAP_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
         }
     }
 
-    private static void closeStreamsAndDestroyIfAlive(Process proc) {
+    private static void interruptThreads(@Nullable Thread t1, @Nullable Thread t2) {
+        if (t1 != null) {
+            t1.interrupt();
+        }
+        if (t2 != null) {
+            t2.interrupt();
+        }
+    }
+
+    private static void closeStreamsAndReapIfAlive(@Nullable Process proc) {
         if (proc == null) {
             return;
         }
         if (proc.isAlive()) {
-            proc.destroyForcibly();
+            terminateAndReap(proc);
         }
         for (Closeable c : List.<Closeable>of(proc.getInputStream(), proc.getOutputStream(), proc.getErrorStream())) {
             try {

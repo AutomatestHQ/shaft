@@ -71,17 +71,74 @@ class NativeDesktopWindowsProofTest {
             WindowsWindowBoundsLookup boundsLookup = new WindowsWindowBoundsLookup();
             Rectangle bounds = boundsLookup.bounds(hwnd);
             assertNotNull(bounds, "WindowsWindowBoundsLookup must resolve real HUD HWND bounds");
-            source.setExcludedWindowIds(Set.of(hwnd));
-            DesktopFrameCapturer capturer = new DesktopFrameCapturer(source, boundsLookup);
-            BufferedImage excluded = capturer.capture(
-                    new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hwnd))).image();
             Rectangle origin = source.captureBounds();
-            int cx = Math.min(excluded.getWidth() - 1, Math.max(0, bounds.x - origin.x + bounds.width / 2));
-            int cy = Math.min(excluded.getHeight() - 1, Math.max(0, bounds.y - origin.y + bounds.height / 2));
-            assertEquals(0xFF000000, excluded.getRGB(cx, cy));
+            BufferedImage raw = waitForMagentaFrame(source, bounds, origin);
+            int rawHits = countColor(raw, Color.MAGENTA.getRGB(), bounds, origin);
+            assertTrue(rawHits > 0, "Raw Windows capture must contain magenta HUD pixels before exclusion");
+
+            assertTrue(WindowsNativeFrameSource.excludeWindowFromCapture(hwnd),
+                    "SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) must succeed for HUD HWND");
+            source.setExcludedWindowIds(Set.of(hwnd));
+            BufferedImage nativeExcluded = waitForZeroMagentaFrame(source, bounds, origin);
+            int nativeExcludedHits = countColor(nativeExcluded, Color.MAGENTA.getRGB(), bounds, origin);
+            assertEquals(0, nativeExcludedHits,
+                    "Native Windows capture after WDA_EXCLUDEFROMCAPTURE must contain zero magenta pixels");
+
+            Path outDir = NativeDesktopTimingReport.resolveOutputDirectory();
+            NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
+                    "session", "windows",
+                    "backend", source.backendName(),
+                    "hwnd", hwnd,
+                    "raw_hud_pixels", rawHits,
+                    "native_excluded_hud_pixels", nativeExcludedHits));
         } finally {
             hud.dispose();
         }
+    }
+
+    private static BufferedImage waitForMagentaFrame(
+            WindowsNativeFrameSource source, Rectangle bounds, Rectangle origin) {
+        long deadline = System.nanoTime() + 2_000_000_000L;
+        BufferedImage last = source.capture();
+        while (System.nanoTime() - deadline < 0L) {
+            if (countColor(last, Color.MAGENTA.getRGB(), bounds, origin) > 0) {
+                return last;
+            }
+            Thread.onSpinWait();
+            last = source.capture();
+        }
+        return last;
+    }
+
+    private static BufferedImage waitForZeroMagentaFrame(
+            WindowsNativeFrameSource source, Rectangle bounds, Rectangle origin) {
+        long deadline = System.nanoTime() + 2_000_000_000L;
+        BufferedImage last = source.capture();
+        while (System.nanoTime() - deadline < 0L) {
+            if (countColor(last, Color.MAGENTA.getRGB(), bounds, origin) == 0) {
+                return last;
+            }
+            Thread.onSpinWait();
+            last = source.capture();
+        }
+        return last;
+    }
+
+    private static int countColor(BufferedImage image, int rgb, Rectangle bounds, Rectangle origin) {
+        int hits = 0;
+        int x0 = Math.max(0, bounds.x - origin.x);
+        int y0 = Math.max(0, bounds.y - origin.y);
+        int x1 = Math.min(image.getWidth(), x0 + bounds.width);
+        int y1 = Math.min(image.getHeight(), y0 + bounds.height);
+        int expected = rgb | 0xFF000000;
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                if ((image.getRGB(x, y) | 0xFF000000) == expected) {
+                    hits++;
+                }
+            }
+        }
+        return hits;
     }
 
     private static long waitForHwndByTitle(String title) throws Throwable {

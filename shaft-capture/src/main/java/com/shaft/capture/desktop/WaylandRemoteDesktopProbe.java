@@ -143,7 +143,7 @@ public final class WaylandRemoteDesktopProbe {
         return new ProofTranscript(libeiLoaded, true, eisOk, false, false, clickOk, typeOk, hotkeyOk, diag);
     }
 
-    private record ActiveSession(String handle, int streamNodeId) {
+    private record ActiveSession(String handle, @Nullable Integer streamNodeId) {
     }
 
     private static @Nullable ActiveSession startSession(PortalDbusClient dbus) throws IOException {
@@ -167,6 +167,13 @@ public final class WaylandRemoteDesktopProbe {
         if (selected.code() != 0) {
             return null;
         }
+        // Attach a ScreenCast source before Start so NotifyPointerMotionAbsolute receives a real PipeWire stream ID.
+        Map<String, PortalDbusClient.Variant> sourceOpts = new LinkedHashMap<>();
+        sourceOpts.put("handle_token", PortalDbusClient.Variant.str(token + "src"));
+        sourceOpts.put("types", PortalDbusClient.Variant.uint32(1));
+        dbus.callPortalRequest(
+                PortalDbusClient.SCREENCAST_IFACE, "SelectSources", "oa{sv}",
+                PortalDbusClient.encodeObjectAndDict(session, sourceOpts));
         PortalDbusClient.PortalResponse started = dbus.callPortalRequest(
                 PortalDbusClient.REMOTEDESKTOP_IFACE, "Start", "osa{sv}",
                 PortalDbusClient.encodeStartArgs(session, "",
@@ -174,16 +181,22 @@ public final class WaylandRemoteDesktopProbe {
         if (started.code() != 0) {
             return null;
         }
-        Integer streamNode = started.streamNodeId();
-        int streamId = streamNode == null ? 0 : streamNode;
-        return new ActiveSession(session, streamId);
+        return new ActiveSession(session, started.streamNodeId());
     }
 
-    static boolean injectClick(PortalDbusClient dbus, String session, int streamNodeId, double x, double y)
+    static boolean injectClick(
+            PortalDbusClient dbus, String session, @Nullable Integer streamNodeId, double x, double y)
             throws IOException {
-        boolean moved = dbus.callPortalVoid(
-                PortalDbusClient.REMOTEDESKTOP_IFACE, "NotifyPointerMotionAbsolute", "oa{sv}udd",
-                PortalDbusClient.encodePointerMotionAbs(session, streamNodeId, x, y));
+        boolean moved;
+        if (streamNodeId != null && streamNodeId > 0) {
+            moved = dbus.callPortalVoid(
+                    PortalDbusClient.REMOTEDESKTOP_IFACE, "NotifyPointerMotionAbsolute", "oa{sv}udd",
+                    PortalDbusClient.encodePointerMotionAbs(session, streamNodeId, x, y));
+        } else {
+            moved = dbus.callPortalVoid(
+                    PortalDbusClient.REMOTEDESKTOP_IFACE, "NotifyPointerMotion", "oa{sv}dd",
+                    PortalDbusClient.encodePointerMotionRel(session, x, y));
+        }
         return moved && notifyButton(dbus, session, 1) && notifyButton(dbus, session, 0);
     }
 

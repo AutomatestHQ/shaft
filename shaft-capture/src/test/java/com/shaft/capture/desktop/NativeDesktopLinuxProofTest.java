@@ -35,6 +35,8 @@ class NativeDesktopLinuxProofTest {
 
     @Test
     void capturesSub10msViaXShmAndReportsTiming() throws Exception {
+        Assumptions.assumeFalse(WaylandPipeWireFrameSource.isWaylandSession(),
+                "XShm timing proof requires native X11 session without WAYLAND_DISPLAY");
         try (XShmNativeFrameSource source = new XShmNativeFrameSource()) {
             BufferedImage warm = source.capture();
             assertNotNull(warm);
@@ -45,9 +47,8 @@ class NativeDesktopLinuxProofTest {
                 assertNotNull(img);
                 samples[i] = source.lastCaptureNanos();
             }
-            boolean wayland = WaylandPipeWireFrameSource.isWaylandSession();
             Map<String, Object> details = new LinkedHashMap<>();
-            details.put("wayland_session", wayland);
+            details.put("wayland_session", false);
             details.put("xshm_native_available", source.isNativeAvailable());
             NativeDesktopTimingReport.TimingSummary summary = NativeDesktopTimingReport.summarize(
                     "linux", source.backendName(), warm.getWidth(), warm.getHeight(), samples, details);
@@ -57,10 +58,8 @@ class NativeDesktopLinuxProofTest {
                     + " median_ms=" + String.format(Locale.ROOT, "%.3f", summary.medianMs())
                     + " p95_ms=" + String.format(Locale.ROOT, "%.3f", summary.p95Ms())
                     + " report=" + report);
-            if (!wayland) {
-                assertEquals("xshm", source.backendName(), "X11 proof must not degrade to robot-fallback");
-                assertTrue(summary.medianMs() < 10.0, "XShm median exceeded 10ms: " + summary.medianMs());
-            }
+            assertEquals("xshm", source.backendName(), "X11 proof must not degrade to robot-fallback");
+            assertTrue(summary.medianMs() < 10.0, "XShm median exceeded 10ms: " + summary.medianMs());
         }
     }
 
@@ -221,24 +220,25 @@ class NativeDesktopLinuxProofTest {
             assertFalse(requireLive, "Live Wayland compositor HUD window bounds could not be resolved");
             Assumptions.assumeTrue(false, "No live Wayland compositor HUD window available on headless runner");
         }
-        WaylandPipeWireFrameSource pw = new WaylandPipeWireFrameSource();
-        BufferedImage raw = pw.capture();
-        if (!"wayland-pipewire".equals(pw.backendName())) {
-            assertFalse(requireLive, "Live Wayland HUD proof requires wayland-pipewire backend, got: " + pw.backendName());
-            Assumptions.assumeTrue(false, "PipeWire ScreenCast portal stream unavailable on headless runner");
+        try (WaylandPipeWireFrameSource pw = new WaylandPipeWireFrameSource()) {
+            BufferedImage raw = pw.capture();
+            if (!"wayland-pipewire".equals(pw.backendName())) {
+                assertFalse(requireLive, "Live Wayland HUD proof requires wayland-pipewire backend, got: " + pw.backendName());
+                Assumptions.assumeTrue(false, "PipeWire ScreenCast portal stream unavailable on headless runner");
+            }
+            DesktopFrameCapturer capturer = new DesktopFrameCapturer(pw, lookup);
+            BufferedImage excluded = capturer.capture(
+                    new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hudId))).image();
+            int cx = Math.min(excluded.getWidth() - 1, Math.max(0, bounds.x + bounds.width / 2));
+            int cy = Math.min(excluded.getHeight() - 1, Math.max(0, bounds.y + bounds.height / 2));
+            assertEquals(0xFF000000, excluded.getRGB(cx, cy));
+            NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
+                    "session", "wayland",
+                    "backend", pw.backendName(),
+                    "window_id", hudId,
+                    "raw_width", raw.getWidth(),
+                    "masked_center_argb", String.format(Locale.ROOT, "0x%08X", excluded.getRGB(cx, cy))));
         }
-        DesktopFrameCapturer capturer = new DesktopFrameCapturer(pw, lookup);
-        BufferedImage excluded = capturer.capture(
-                new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hudId))).image();
-        int cx = Math.min(excluded.getWidth() - 1, Math.max(0, bounds.x + bounds.width / 2));
-        int cy = Math.min(excluded.getHeight() - 1, Math.max(0, bounds.y + bounds.height / 2));
-        assertEquals(0xFF000000, excluded.getRGB(cx, cy));
-        NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
-                "session", "wayland",
-                "backend", pw.backendName(),
-                "window_id", hudId,
-                "raw_width", raw.getWidth(),
-                "masked_center_argb", String.format(Locale.ROOT, "0x%08X", excluded.getRGB(cx, cy))));
     }
 
     private static BufferedImage waitForMagentaFrame(XShmNativeFrameSource source, Rectangle bounds) {

@@ -15,14 +15,18 @@ import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HexFormat;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
- * Minimal pure-JDK 25 persistent D-Bus session-bus client over {@link UnixDomainSocketAddress}
+ * Pure-JDK 25 persistent D-Bus session-bus client over {@link UnixDomainSocketAddress}
  * supporting {@code xdg-desktop-portal} {@code ScreenCast} and {@code RemoteDesktop} async
  * {@code Request::Response} handshakes on a single connection (zero external dependencies).
  */
@@ -44,7 +48,10 @@ final class PortalDbusClient implements AutoCloseable {
     private static final String RESPONSE_MATCH =
             "type='signal',sender='org.freedesktop.portal.Desktop',"
                     + "interface='org.freedesktop.portal.Request',member='Response'";
+    private static final Pattern SASL_OK = Pattern.compile("^OK [0-9a-fA-F]{32}$");
     private static final int MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_QUEUED_SIGNALS = 64;
+    private static final int MAX_SKIP_DEPTH = 16;
     private static final long DEFAULT_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(5);
 
     /** Typed D-Bus variant value ({@code "s"}, {@code "u"}, {@code "o"}). */
@@ -59,6 +66,7 @@ final class PortalDbusClient implements AutoCloseable {
     }
 
     /** Decoded D-Bus message envelope. */
+    @SuppressWarnings("ArrayRecordComponent")
     record Message(
             byte type,
             int serial,
@@ -67,8 +75,10 @@ final class PortalDbusClient implements AutoCloseable {
             @Nullable String iface,
             @Nullable String member,
             @Nullable String errorName,
+            @Nullable String sender,
             String signature,
-            byte[] body) {
+            byte[] body,
+            ByteOrder order) {
     }
 
     /** Parsed {@code org.freedesktop.portal.Request::Response} signal payload. */
@@ -81,8 +91,10 @@ final class PortalDbusClient implements AutoCloseable {
 
     private final SocketChannel channel;
     private final long timeoutNanos;
+    private final Deque<Message> queuedSignals = new ArrayDeque<>();
     private int nextSerial = 1;
     private boolean subscribed;
+    private @Nullable String portalOwnerName;
 
     private PortalDbusClient(SocketChannel channel, long timeoutNanos) {
         this.channel = channel;
@@ -91,29 +103,42 @@ final class PortalDbusClient implements AutoCloseable {
 
     /**
      * Connects to the session D-Bus socket from {@code DBUS_SESSION_BUS_ADDRESS} (or
-     * {@code $XDG_RUNTIME_DIR/bus}), authenticates via {@code AUTH EXTERNAL}, and calls {@code Hello}.
+     * {@code $XDG_RUNTIME_DIR/bus} only when {@code DBUS_SESSION_BUS_ADDRESS} is unset/blank),
+     * authenticates via {@code AUTH EXTERNAL}, and calls {@code Hello}.
      *
-     * @return connected client, or {@code null} when no Unix session bus is reachable
+     * @return connected client, or {@code null} when no valid Unix session bus is reachable
      */
     static @Nullable PortalDbusClient connectDefault() {
         Path sock = resolveSessionBusPath(System.getenv("DBUS_SESSION_BUS_ADDRESS"), System.getenv("XDG_RUNTIME_DIR"));
-        if (sock == null || !Files.exists(sock)) {
+        String uid = resolveUid();
+        if (sock == null || uid == null || !isSafeUnixSocketPath(sock)) {
             return null;
         }
         try {
-            return connect(sock, resolveUid(), DEFAULT_TIMEOUT_NANOS);
+            return connect(sock, uid, DEFAULT_TIMEOUT_NANOS);
         } catch (IOException ex) {
             return null;
         }
     }
 
+    static boolean isSafeUnixSocketPath(Path sock) {
+        return sock.isAbsolute() && !Files.isSymbolicLink(sock) && Files.exists(sock);
+    }
+
     static PortalDbusClient connect(Path socketPath, String uid, long timeoutNanos) throws IOException {
+        if (!isSafeUnixSocketPath(socketPath)) {
+            throw new IOException("Refusing unsafe or missing D-Bus socket path: " + socketPath);
+        }
         SocketChannel ch = SocketChannel.open(StandardProtocolFamily.UNIX);
         boolean ok = false;
         try {
-            ch.connect(UnixDomainSocketAddress.of(socketPath));
             ch.configureBlocking(false);
             long deadline = System.nanoTime() + timeoutNanos;
+            if (!ch.connect(UnixDomainSocketAddress.of(socketPath))) {
+                while (!ch.finishConnect()) {
+                    awaitReady(ch, SelectionKey.OP_CONNECT, deadline);
+                }
+            }
             authenticateExternal(ch, uid, deadline);
             PortalDbusClient client = new PortalDbusClient(ch, timeoutNanos);
             Message helloReply = client.call(DBUS_DEST, DBUS_PATH, DBUS_DEST, "Hello", "", new byte[0]);
@@ -131,7 +156,7 @@ final class PortalDbusClient implements AutoCloseable {
 
     static @Nullable Path resolveSessionBusPath(@Nullable String busAddr, @Nullable String xdgRuntimeDir) {
         if (busAddr != null && !busAddr.isBlank()) {
-            for (String entry : busAddr.split(";")) {
+            for (String entry : busAddr.split(";", -1)) {
                 String trimmed = entry.trim();
                 if (trimmed.startsWith("unix:")) {
                     String path = extractUnixPath(trimmed.substring(5));
@@ -140,6 +165,7 @@ final class PortalDbusClient implements AutoCloseable {
                     }
                 }
             }
+            return null;
         }
         if (xdgRuntimeDir != null && !xdgRuntimeDir.isBlank()) {
             return Path.of(xdgRuntimeDir.trim(), "bus");
@@ -148,7 +174,7 @@ final class PortalDbusClient implements AutoCloseable {
     }
 
     private static @Nullable String extractUnixPath(String params) {
-        for (String kv : params.split(",")) {
+        for (String kv : params.split(",", -1)) {
             if (kv.startsWith("path=")) {
                 String raw = kv.substring(5).trim();
                 return raw.isEmpty() ? null : raw;
@@ -157,16 +183,23 @@ final class PortalDbusClient implements AutoCloseable {
         return null;
     }
 
-    private static String resolveUid() {
+    static @Nullable String resolveUid() {
         try {
             Object uid = Files.getAttribute(Path.of("/proc/self"), "unix:uid");
             if (uid != null) {
-                return uid.toString();
+                String s = uid.toString().trim();
+                if (s.matches("\\d+")) {
+                    return s;
+                }
             }
         } catch (IOException | UnsupportedOperationException ignored) {
-            // Fall back to default UID string.
+            // Fail closed when UID cannot be determined.
         }
-        return "1000";
+        return null;
+    }
+
+    static boolean isValidSaslOkLine(@Nullable String line) {
+        return line != null && SASL_OK.matcher(line).matches();
     }
 
     private static void authenticateExternal(SocketChannel ch, String uid, long deadlineNanos) throws IOException {
@@ -174,7 +207,7 @@ final class PortalDbusClient implements AutoCloseable {
         byte[] auth = ("\0AUTH EXTERNAL " + hexUid + "\r\n").getBytes(StandardCharsets.US_ASCII);
         writeFully(ch, auth, deadlineNanos);
         String line = readAsciiLine(ch, deadlineNanos);
-        if (!line.startsWith("OK ")) {
+        if (!isValidSaslOkLine(line)) {
             throw new IOException("D-Bus AUTH EXTERNAL rejected: " + line);
         }
         writeFully(ch, "BEGIN\r\n".getBytes(StandardCharsets.US_ASCII), deadlineNanos);
@@ -190,6 +223,12 @@ final class PortalDbusClient implements AutoCloseable {
         if (reply.type() != MSG_METHOD_RETURN) {
             throw new IOException("AddMatch failed: " + reply.errorName());
         }
+        Writer ownerArg = new Writer();
+        ownerArg.writeString(PORTAL_DEST);
+        Message ownerReply = call(DBUS_DEST, DBUS_PATH, DBUS_DEST, "GetNameOwner", "s", ownerArg.toBytes());
+        if (ownerReply.type() == MSG_METHOD_RETURN && ownerReply.body().length > 0) {
+            portalOwnerName = new Reader(ownerReply.body(), ownerReply.order()).readString();
+        }
         subscribed = true;
     }
 
@@ -198,7 +237,7 @@ final class PortalDbusClient implements AutoCloseable {
         if (reply.type() != MSG_METHOD_RETURN || reply.body().length == 0) {
             return "";
         }
-        return new Reader(reply.body()).readString();
+        return new Reader(reply.body(), reply.order()).readString();
     }
 
     PortalResponse callPortalRequest(String iface, String member, String signature, byte[] body) throws IOException {
@@ -207,7 +246,7 @@ final class PortalDbusClient implements AutoCloseable {
         if (reply.type() != MSG_METHOD_RETURN) {
             return new PortalResponse(2, null, null, null);
         }
-        String requestPath = new Reader(reply.body()).readString();
+        String requestPath = new Reader(reply.body(), reply.order()).readString();
         return awaitRequestResponse(requestPath);
     }
 
@@ -222,35 +261,72 @@ final class PortalDbusClient implements AutoCloseable {
         byte[] msg = encodeMessage(MSG_METHOD_CALL, serial, 0, dest, path, iface, member, signature, body);
         long deadline = System.nanoTime() + timeoutNanos;
         writeFully(channel, msg, deadline);
-        while (System.nanoTime() < deadline) {
+        while (System.nanoTime() - deadline < 0L) {
             Message incoming = readMessage(deadline);
             if ((incoming.type() == MSG_METHOD_RETURN || incoming.type() == MSG_ERROR)
                     && incoming.replySerial() == serial) {
                 return incoming;
             }
+            if (incoming.type() == MSG_SIGNAL) {
+                enqueueSignal(incoming);
+            }
         }
         throw new IOException("Timed out waiting for D-Bus reply to " + iface + "." + member);
     }
 
+    private void enqueueSignal(Message signal) {
+        if (queuedSignals.size() >= MAX_QUEUED_SIGNALS) {
+            queuedSignals.pollFirst();
+        }
+        queuedSignals.addLast(signal);
+    }
+
     private PortalResponse awaitRequestResponse(String requestPath) throws IOException {
+        Message cached = takeMatchingSignal(requestPath);
+        if (cached != null) {
+            return decodePortalResponse(cached.body(), cached.order());
+        }
         long deadline = System.nanoTime() + timeoutNanos;
-        while (System.nanoTime() < deadline) {
+        while (System.nanoTime() - deadline < 0L) {
             Message msg = readMessage(deadline);
-            if (msg.type() == MSG_SIGNAL
-                    && REQUEST_IFACE.equals(msg.iface())
-                    && "Response".equals(msg.member())
-                    && requestPath.equals(msg.path())) {
-                return decodePortalResponse(msg.body());
+            if (matchesPortalResponse(msg, requestPath)) {
+                return decodePortalResponse(msg.body(), msg.order());
+            }
+            if (msg.type() == MSG_SIGNAL) {
+                enqueueSignal(msg);
             }
         }
         return new PortalResponse(2, null, null, null);
     }
 
-    static PortalResponse decodePortalResponse(byte[] body) throws IOException {
-        Reader r = new Reader(body);
+    private @Nullable Message takeMatchingSignal(String requestPath) {
+        Iterator<Message> it = queuedSignals.iterator();
+        while (it.hasNext()) {
+            Message msg = it.next();
+            if (matchesPortalResponse(msg, requestPath)) {
+                it.remove();
+                return msg;
+            }
+        }
+        return null;
+    }
+
+    private boolean matchesPortalResponse(Message msg, String requestPath) {
+        if (msg.type() != MSG_SIGNAL
+                || !REQUEST_IFACE.equals(msg.iface())
+                || !"Response".equals(msg.member())
+                || !requestPath.equals(msg.path())) {
+            return false;
+        }
+        return portalOwnerName == null || portalOwnerName.equals(msg.sender());
+    }
+
+    static PortalResponse decodePortalResponse(byte[] body, ByteOrder order) throws IOException {
+        Reader r = new Reader(body, order);
         int code = r.readInt();
         int dictLen = r.readInt();
         r.align(8);
+        r.ensure(dictLen);
         int dictEnd = r.pos() + dictLen;
         String sessionHandle = null;
         String restoreToken = null;
@@ -266,7 +342,7 @@ final class PortalDbusClient implements AutoCloseable {
             } else if ("streams".equals(key) && "a(ua{sv})".equals(sig)) {
                 streamNodeId = readFirstStreamNodeId(r);
             } else {
-                r.skipValue(sig);
+                r.skipValue(sig, 0);
             }
         }
         return new PortalResponse(code, sessionHandle, restoreToken, streamNodeId);
@@ -275,6 +351,7 @@ final class PortalDbusClient implements AutoCloseable {
     private static @Nullable Integer readFirstStreamNodeId(Reader r) throws IOException {
         int arrayLen = r.readInt();
         r.align(8);
+        r.ensure(arrayLen);
         int end = r.pos() + arrayLen;
         Integer first = null;
         while (r.pos() < end) {
@@ -319,6 +396,15 @@ final class PortalDbusClient implements AutoCloseable {
         return w.toBytes();
     }
 
+    static byte[] encodePointerMotionRel(String sessionHandle, double dx, double dy) {
+        Writer w = new Writer();
+        w.writeString(sessionHandle);
+        w.writeDict(Map.of());
+        w.writeDouble(dx);
+        w.writeDouble(dy);
+        return w.toBytes();
+    }
+
     static byte[] encodeIntUintAction(String sessionHandle, int code, int state) {
         Writer w = new Writer();
         w.writeString(sessionHandle);
@@ -338,6 +424,20 @@ final class PortalDbusClient implements AutoCloseable {
             @Nullable String member,
             @Nullable String signature,
             byte[] body) {
+        return encodeMessageWithSender(type, serial, replySerial, dest, path, iface, member, null, signature, body);
+    }
+
+    static byte[] encodeMessageWithSender(
+            byte type,
+            int serial,
+            int replySerial,
+            @Nullable String dest,
+            @Nullable String path,
+            @Nullable String iface,
+            @Nullable String member,
+            @Nullable String sender,
+            @Nullable String signature,
+            byte[] body) {
         Writer fields = new Writer();
         if (path != null) {
             fields.writeHeaderField((byte) 1, "o", path);
@@ -353,6 +453,9 @@ final class PortalDbusClient implements AutoCloseable {
         }
         if (dest != null) {
             fields.writeHeaderField((byte) 6, "s", dest);
+        }
+        if (sender != null) {
+            fields.writeHeaderField((byte) 7, "s", sender);
         }
         if (signature != null && !signature.isEmpty()) {
             fields.writeHeaderFieldSig((byte) 8, signature);
@@ -372,52 +475,97 @@ final class PortalDbusClient implements AutoCloseable {
         return msg.toBytes();
     }
 
+    static void validateFrameSizes(int bodyLen, int fieldsLen) throws IOException {
+        if (bodyLen < 0 || fieldsLen < 0
+                || bodyLen > MAX_MESSAGE_BYTES || fieldsLen > MAX_MESSAGE_BYTES
+                || (long) bodyLen + fieldsLen > MAX_MESSAGE_BYTES) {
+            throw new IOException("D-Bus message exceeds bounds: body=" + bodyLen + " fields=" + fieldsLen);
+        }
+    }
+
     private Message readMessage(long deadlineNanos) throws IOException {
         byte[] prefix = readFully(channel, 16, deadlineNanos);
-        ByteBuffer hdr = ByteBuffer.wrap(prefix).order(ByteOrder.LITTLE_ENDIAN);
-        byte endian = hdr.get();
-        if (endian != (byte) 'l') {
+        byte endian = prefix[0];
+        ByteOrder order;
+        if (endian == (byte) 'l') {
+            order = ByteOrder.LITTLE_ENDIAN;
+        } else if (endian == (byte) 'B') {
+            order = ByteOrder.BIG_ENDIAN;
+        } else {
             throw new IOException("Unsupported D-Bus endianness: " + endian);
         }
+        ByteBuffer hdr = ByteBuffer.wrap(prefix).order(order);
+        hdr.get();
         byte type = hdr.get();
         hdr.get();
         hdr.get();
         int bodyLen = hdr.getInt();
         int serial = hdr.getInt();
         int fieldsLen = hdr.getInt();
-        if (bodyLen < 0 || fieldsLen < 0 || bodyLen + fieldsLen > MAX_MESSAGE_BYTES) {
-            throw new IOException("D-Bus message exceeds bounds");
-        }
+        validateFrameSizes(bodyLen, fieldsLen);
         int pad = (8 - ((16 + fieldsLen) % 8)) % 8;
         byte[] fieldBuf = readFully(channel, fieldsLen + pad, deadlineNanos);
         byte[] body = bodyLen > 0 ? readFully(channel, bodyLen, deadlineNanos) : new byte[0];
-        return parseHeaderFields(type, serial, fieldBuf, fieldsLen, body);
+        return parseHeaderFields(type, serial, fieldBuf, fieldsLen, body, order);
     }
 
-    private static Message parseHeaderFields(
-            byte type, int serial, byte[] fieldBuf, int fieldsLen, byte[] body) throws IOException {
-        Reader r = new Reader(fieldBuf);
+    static Message parseHeaderFields(
+            byte type, int serial, byte[] fieldBuf, int fieldsLen, byte[] body, ByteOrder order)
+            throws IOException {
+        if (fieldsLen < 0 || fieldsLen > fieldBuf.length) {
+            throw new EOFException("Header fields length exceeds buffer");
+        }
+        Reader r = new Reader(fieldBuf, fieldsLen, order);
         int replySerial = 0;
         String path = null;
         String iface = null;
         String member = null;
         String errorName = null;
+        String sender = null;
         String signature = "";
         while (r.pos() < fieldsLen) {
             r.align(8);
             byte code = r.readByte();
             String vsig = r.readSignature();
             switch (code) {
-                case 1 -> path = r.readString();
-                case 2 -> iface = r.readString();
-                case 3 -> member = r.readString();
-                case 4 -> errorName = r.readString();
-                case 5 -> replySerial = r.readInt();
-                case 8 -> signature = r.readSignature();
-                default -> r.skipValue(vsig);
+                case 1 -> {
+                    requireHeaderSig(code, "o", vsig);
+                    path = r.readString();
+                }
+                case 2 -> {
+                    requireHeaderSig(code, "s", vsig);
+                    iface = r.readString();
+                }
+                case 3 -> {
+                    requireHeaderSig(code, "s", vsig);
+                    member = r.readString();
+                }
+                case 4 -> {
+                    requireHeaderSig(code, "s", vsig);
+                    errorName = r.readString();
+                }
+                case 5 -> {
+                    requireHeaderSig(code, "u", vsig);
+                    replySerial = r.readInt();
+                }
+                case 7 -> {
+                    requireHeaderSig(code, "s", vsig);
+                    sender = r.readString();
+                }
+                case 8 -> {
+                    requireHeaderSig(code, "g", vsig);
+                    signature = r.readSignature();
+                }
+                default -> r.skipValue(vsig, 0);
             }
         }
-        return new Message(type, serial, replySerial, path, iface, member, errorName, signature, body);
+        return new Message(type, serial, replySerial, path, iface, member, errorName, sender, signature, body, order);
+    }
+
+    private static void requireHeaderSig(byte code, String expected, String actual) throws IOException {
+        if (!expected.equals(actual)) {
+            throw new IOException("Invalid D-Bus header field " + code + " signature: " + actual);
+        }
     }
 
     private static void writeFully(SocketChannel ch, byte[] data, long deadlineNanos) throws IOException {
@@ -467,10 +615,11 @@ final class PortalDbusClient implements AutoCloseable {
     }
 
     private static void awaitReady(SocketChannel ch, int ops, long deadlineNanos) throws IOException {
-        long remMillis = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
-        if (remMillis <= 0L) {
+        long remNanos = deadlineNanos - System.nanoTime();
+        if (remNanos <= 0L) {
             throw new IOException("D-Bus socket I/O timed out");
         }
+        long remMillis = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remNanos));
         try (Selector selector = Selector.open()) {
             ch.register(selector, ops);
             if (selector.select(remMillis) == 0) {
@@ -581,20 +730,34 @@ final class PortalDbusClient implements AutoCloseable {
 
     static final class Reader {
         private final byte[] buf;
+        private final int limit;
+        private final ByteOrder order;
         private int pos;
 
         Reader(byte[] buf) {
+            this(buf, buf.length, ByteOrder.LITTLE_ENDIAN);
+        }
+
+        Reader(byte[] buf, ByteOrder order) {
+            this(buf, buf.length, order);
+        }
+
+        Reader(byte[] buf, int limit, ByteOrder order) {
             this.buf = buf;
+            this.limit = Math.min(limit, buf.length);
+            this.order = order;
         }
 
         int pos() {
             return pos;
         }
 
-        void align(int boundary) {
+        void align(int boundary) throws IOException {
             int rem = pos % boundary;
             if (rem != 0) {
-                pos += boundary - rem;
+                int pad = boundary - rem;
+                ensure(pad);
+                pos += pad;
             }
         }
 
@@ -606,17 +769,30 @@ final class PortalDbusClient implements AutoCloseable {
         int readInt() throws IOException {
             align(4);
             ensure(4);
-            int v = (buf[pos] & 0xFF)
-                    | ((buf[pos + 1] & 0xFF) << 8)
-                    | ((buf[pos + 2] & 0xFF) << 16)
-                    | ((buf[pos + 3] & 0xFF) << 24);
+            int v;
+            if (order == ByteOrder.LITTLE_ENDIAN) {
+                v = (buf[pos] & 0xFF)
+                        | ((buf[pos + 1] & 0xFF) << 8)
+                        | ((buf[pos + 2] & 0xFF) << 16)
+                        | ((buf[pos + 3] & 0xFF) << 24);
+            } else {
+                v = ((buf[pos] & 0xFF) << 24)
+                        | ((buf[pos + 1] & 0xFF) << 16)
+                        | ((buf[pos + 2] & 0xFF) << 8)
+                        | (buf[pos + 3] & 0xFF);
+            }
             pos += 4;
             return v;
         }
 
         String readString() throws IOException {
             int len = readInt();
-            ensure(len + 1);
+            if (len < 0 || len > limit - pos - 1) {
+                throw new EOFException("Invalid D-Bus string length: " + len);
+            }
+            if (buf[pos + len] != 0) {
+                throw new IOException("Missing NUL terminator on D-Bus string");
+            }
             String s = new String(buf, pos, len, StandardCharsets.UTF_8);
             pos += len + 1;
             return s;
@@ -624,7 +800,12 @@ final class PortalDbusClient implements AutoCloseable {
 
         String readSignature() throws IOException {
             int len = readByte() & 0xFF;
-            ensure(len + 1);
+            if (len > limit - pos - 1) {
+                throw new EOFException("Invalid D-Bus signature length: " + len);
+            }
+            if (buf[pos + len] != 0) {
+                throw new IOException("Missing NUL terminator on D-Bus signature");
+            }
             String s = new String(buf, pos, len, StandardCharsets.US_ASCII);
             pos += len + 1;
             return s;
@@ -637,7 +818,10 @@ final class PortalDbusClient implements AutoCloseable {
             pos += len;
         }
 
-        void skipValue(String sig) throws IOException {
+        void skipValue(String sig, int depth) throws IOException {
+            if (depth > MAX_SKIP_DEPTH) {
+                throw new IOException("D-Bus type nesting exceeded limit");
+            }
             switch (sig) {
                 case "s", "o" -> readString();
                 case "g" -> readSignature();
@@ -653,11 +837,12 @@ final class PortalDbusClient implements AutoCloseable {
                     ensure(8);
                     pos += 8;
                 }
-                default -> skipArrayOrCompound(sig);
+                case "v" -> skipValue(readSignature(), depth + 1);
+                default -> skipCompound(sig, depth + 1);
             }
         }
 
-        private void skipArrayOrCompound(String sig) throws IOException {
+        private void skipCompound(String sig, int depth) throws IOException {
             if (sig.startsWith("a")) {
                 int len = readInt();
                 int elemAlign = (sig.startsWith("a{") || sig.startsWith("a(") || sig.startsWith("ax")
@@ -667,12 +852,49 @@ final class PortalDbusClient implements AutoCloseable {
                 pos += len;
                 return;
             }
+            if (sig.startsWith("(") && sig.endsWith(")")) {
+                align(8);
+                skipStructMembers(sig.substring(1, sig.length() - 1), depth);
+                return;
+            }
             throw new IOException("Unsupported D-Bus variant signature: " + sig);
         }
 
-        private void ensure(int need) throws IOException {
-            if (need < 0 || pos + need > buf.length) {
-                throw new EOFException("Truncated D-Bus payload");
+        private void skipStructMembers(String members, int depth) throws IOException {
+            int i = 0;
+            while (i < members.length()) {
+                int next = nextCompleteTypeEnd(members, i);
+                skipValue(members.substring(i, next), depth);
+                i = next;
+            }
+        }
+
+        private static int nextCompleteTypeEnd(String sig, int start) throws IOException {
+            char c = sig.charAt(start);
+            if (c == 'a') {
+                if (start + 1 >= sig.length()) {
+                    throw new IOException("Truncated array signature");
+                }
+                return nextCompleteTypeEnd(sig, start + 1);
+            }
+            if (c == '(' || c == '{') {
+                char close = c == '(' ? ')' : '}';
+                int depth = 0;
+                for (int i = start; i < sig.length(); i++) {
+                    if (sig.charAt(i) == c) {
+                        depth++;
+                    } else if (sig.charAt(i) == close && --depth == 0) {
+                        return i + 1;
+                    }
+                }
+                throw new IOException("Unclosed compound signature: " + sig);
+            }
+            return start + 1;
+        }
+
+        void ensure(int need) throws IOException {
+            if (need < 0 || need > limit - pos) {
+                throw new EOFException("Truncated D-Bus payload: need=" + need);
             }
         }
     }
