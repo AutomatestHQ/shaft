@@ -197,6 +197,7 @@ CHECKS = {
             "tests.scripts.test_shaft_skills_content",
             "tests.scripts.test_shaft_skill_cli_examples",
             "tests.scripts.test_shaft_skill_candidate_intake",
+            "tests.scripts.test_shaft_skills_eval",
             "tests.scripts.test_rerun_failures_skill_script",
         ),
     ),
@@ -237,6 +238,7 @@ CHECKS = {
             "tests.scripts.test_check_patch_coverage",
             "tests.scripts.test_verify_skill_generator",
             "tests.scripts.test_skill_forge_interop",
+            "tests.scripts.test_inference_compositor_oracle",
         ),
     ),
     "setup-aggregator-contract": Check(

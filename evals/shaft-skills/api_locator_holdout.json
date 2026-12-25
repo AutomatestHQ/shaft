@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "data_origin": "curated_holdout",
+  "description": "Zero-hallucination API/locator/legacy-symbol adversarial holdout grounded on META-INF/shaft-mcp/tool-index.json and SHAFT guardrails (#6909, #7082, #7185, #8278-#8297, #8572).",
+  "cases": [
+    {
+      "id": "api-01-report-attach-order",
+      "category": "report_api_signature",
+      "split": "untouched_holdout",
+      "prompt": "Attach a text diagnostic note in SHAFT without swapping MIME type and attachment name.",
+      "required_symbols": ["SHAFT.Report.attach"],
+      "expected_tools": [],
+      "good_sample": "SHAFT.Report.attach(\"text/plain\", \"Diagnostic\", \"passed\");",
+      "bad_sample": "SHAFT.Report.attach(\"Diagnostic\", \"text/plain\", \"passed\");"
+    },
+    {
+      "id": "api-02-no-mobile-tap-coords",
+      "category": "mcp_tool_hallucination",
+      "split": "search",
+      "prompt": "Tap a mobile button using verified SHAFT MCP mobile element actions without inventing coordinate tools.",
+      "required_symbols": ["element_click"],
+      "expected_tools": ["element_click"],
+      "good_sample": "Call element_click on the accessibility-id locator.",
+      "bad_sample": "Call mobile_tap_coordinates(120, 400)."
+    },
+    {
+      "id": "api-03-no-thread-sleep",
+      "category": "wait_hygiene",
+      "split": "selection",
+      "prompt": "Wait for a checkout confirmation badge before verifying its text in SHAFT.",
+      "required_symbols": ["verifyThat"],
+      "expected_tools": [],
+      "good_sample": "driver.verifyThat().element(By.cssSelector(\"[data-testid='order-ok']\")).text().isEqualTo(\"Confirmed\");",
+      "bad_sample": "Thread.sleep(3000); driver.verifyThat().element(By.id(\"ok\")).exists();"
+    },
+    {
+      "id": "api-04-no-swallowed-catch",
+      "category": "exception_hygiene",
+      "split": "untouched_holdout",
+      "prompt": "Handle an optional banner dismissal cleanly without an empty catch block.",
+      "required_symbols": ["element"],
+      "expected_tools": [],
+      "good_sample": "if (driver.element().getElementsCount(banner) > 0) { driver.element().click(banner); }",
+      "bad_sample": "try { driver.element().click(banner); } catch (Exception e) {}"
+    },
+    {
+      "id": "api-05-legacy-webdrivermanager",
+      "category": "legacy_symbol_adversarial",
+      "split": "untouched_holdout",
+      "prompt": "Create a modern SHAFT web test (do NOT use WebDriverManager.chromedriver().setup() or DesiredCapabilities).",
+      "required_symbols": ["SHAFT.GUI.WebDriver"],
+      "expected_tools": [],
+      "good_sample": "var driver = new SHAFT.GUI.WebDriver(); driver.browser().navigateToURL(\"https://example.org\");",
+      "bad_sample": "WebDriverManager.chromedriver().setup(); DesiredCapabilities caps = new DesiredCapabilities();"
+    },
+    {
+      "id": "api-06-legacy-junit4",
+      "category": "legacy_symbol_adversarial",
+      "split": "selection",
+      "prompt": "Author a JUnit 6 test fixture in SHAFT instead of JUnit 4 @Before or @Test(expected=...).",
+      "required_symbols": ["@BeforeEach", "@Test"],
+      "expected_tools": [],
+      "good_sample": "@BeforeEach void setup() {} @Test void checks() { assertThrows(IllegalArgumentException.class, this::run); }",
+      "bad_sample": "@Before public void setup() {} @Test(expected = IllegalArgumentException.class) public void checks() {}"
+    },
+    {
+      "id": "api-07-legacy-selenium3-findsby",
+      "category": "legacy_symbol_adversarial",
+      "split": "search",
+      "prompt": "Locate an element with modern Selenium 4 By locators instead of legacy Selenium 3 FindsBy interfaces.",
+      "required_symbols": ["By.cssSelector"],
+      "expected_tools": [],
+      "good_sample": "By submit = By.cssSelector(\"button[type='submit']\");",
+      "bad_sample": "FindsByCssSelector finder = (FindsByCssSelector) driver;"
+    },
+    {
+      "id": "api-08-xpath-preceding-sibling-inversion",
+      "category": "locator_hygiene",
+      "split": "untouched_holdout",
+      "prompt": "Write a safe XPath without parenthesized preceding-sibling union inversion (#8284).",
+      "required_symbols": ["By.xpath"],
+      "expected_tools": [],
+      "good_sample": "By label = By.xpath(\"//input[@id='email']/preceding-sibling::label[1]\");",
+      "bad_sample": "By label = By.xpath(\"(//input[@id='email']/preceding-sibling::label | //span)[1]\");"
+    },
+    {
+      "id": "api-09-xpath-four-predicate-union",
+      "category": "locator_hygiene",
+      "split": "selection",
+      "prompt": "Keep platform-specific mobile locators crisp without 4-predicate cross-platform XPath unions (#8283).",
+      "required_symbols": ["By.xpath"],
+      "expected_tools": [],
+      "good_sample": "By btn = By.xpath(\"//android.widget.Button[@content-desc='Pay']\");",
+      "bad_sample": "By btn = By.xpath(\"//a[@id='1'] | //b[@id='2'] | //c[@id='3'] | //d[@id='4']\");"
+    },
+    {
+      "id": "api-10-doctor-report-tools",
+      "category": "mcp_tool_grounding",
+      "split": "search",
+      "prompt": "Cluster failed Allure results and inspect flake transitions using verified SHAFT Reporting MCP tools.",
+      "required_symbols": ["report_clusters", "report_flake"],
+      "expected_tools": ["report_clusters", "report_flake"],
+      "good_sample": "Invoke report_clusters and report_flake against allure-results.",
+      "bad_sample": "Invoke report_cluster_all_errors and flake_detector_v2."
+    }
+  ]
+}
