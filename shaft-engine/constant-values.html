@@ -165,6 +165,19 @@
 </ul>
 <ul class="block-list">
 <li>
+<div class="caption"><span>com.shaft.gui.element.<a href="com/shaft/gui/element/DomSourceProvenance.html" title="class in com.shaft.gui.element">DomSourceProvenance</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Constant Field</div>
+<div class="table-header col-last">Value</div>
+<div class="col-first even-row-color"><code id="com.shaft.gui.element.DomSourceProvenance.READ_ONLY_PROVENANCE_JS">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/gui/element/DomSourceProvenance.html#READ_ONLY_PROVENANCE_JS">READ_ONLY_PROVENANCE_JS</a></code></div>
+<div class="col-last even-row-color"><code>"(function(el) {\n  if (!el) return null;\n  const oid = el.getAttribute &amp;&amp; (el.getAttribute(\'data-oid\') || el.getAttribute(\'data-source-loc\'));\n  if (oid) return { rawOid: oid, sourceKind: \'data-oid\' };\n  const fiberKey = Object.keys(el).find(k =&gt; k.startsWith(\'__reactFiber$\'));\n  if (fiberKey) {\n    let cur = el[fiberKey];\n    let hops = 0;\n    while (cur &amp;&amp; hops &lt; 256) {\n      hops++;\n      if (cur._debugSource) {\n        return {\n          filePath: cur._debugSource.fileName || \'\',\n          lineNumber: cur._debugSource.lineNumber || 0,\n          columnNumber: cur._debugSource.columnNumber || 0,\n          componentName: (cur.type &amp;&amp; (cur.type.displayName || cur.type.name)) || \'\',\n          sourceKind: \'react-fiber\'\n        };\n      }\n      cur = cur._debugOwner || cur.return;\n    }\n  }\n  const vueComp = el.__vueParentComponent || (el.__vnode &amp;&amp; el.__vnode.component);\n  const vueFile = vueComp &amp;&amp; vueComp.type &amp;&amp; vueComp.type.__file;\n  if (vueFile) {\n    return {\n      filePath: vueFile,\n      lineNumber: 0,\n      columnNumber: 0,\n      componentName: (vueComp.type &amp;&amp; vueComp.type.name) || \'\',\n      sourceKind: \'vue-sfc\'\n    };\n  }\n  if (typeof window !== \'undefined\' &amp;&amp; window.ng &amp;&amp; typeof window.ng.getComponent === \'function\') {\n    const ngComp = window.ng.getComponent(el);\n    if (ngComp &amp;&amp; ngComp.constructor &amp;&amp; ngComp.constructor.name) {\n      return {\n        filePath: ngComp.constructor.name,\n        lineNumber: 0,\n        columnNumber: 0,\n        componentName: ngComp.constructor.name,\n        sourceKind: \'angular\'\n      };\n    }\n  }\n  return null;\n})(arguments[0]);\n"</code></div>
+</div>
+</li>
+</ul>
+<ul class="block-list">
+<li>
 <div class="caption"><span>com.shaft.gui.element.internal.<a href="com/shaft/gui/element/internal/ElementActionsHelper.html" title="class in com.shaft.gui.element.internal">ElementActionsHelper</a></span></div>
 <div class="summary-table three-column-summary">
 <div class="table-header col-first">Modifier and Type</div>
@@ -239,6 +252,19 @@
 <div class="col-first even-row-color"><code id="com.shaft.gui.internal.mobile.MobileSpatialQuiescenceBarrier.DEFAULT_BUDGET_MS">public&nbsp;static&nbsp;final&nbsp;long</code></div>
 <div class="col-second even-row-color"><code><a href="com/shaft/gui/internal/mobile/MobileSpatialQuiescenceBarrier.html#DEFAULT_BUDGET_MS">DEFAULT_BUDGET_MS</a></code></div>
 <div class="col-last even-row-color"><code>500L</code></div>
+</div>
+</li>
+</ul>
+<ul class="block-list">
+<li>
+<div class="caption"><span>com.shaft.gui.internal.video.<a href="com/shaft/gui/internal/video/FailureVideoEvidencePostProcessor.html" title="class in com.shaft.gui.internal.video">FailureVideoEvidencePostProcessor</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Constant Field</div>
+<div class="table-header col-last">Value</div>
+<div class="col-first even-row-color"><code id="com.shaft.gui.internal.video.FailureVideoEvidencePostProcessor.ENABLED_PROPERTY">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/gui/internal/video/FailureVideoEvidencePostProcessor.html#ENABLED_PROPERTY">ENABLED_PROPERTY</a></code></div>
+<div class="col-last even-row-color"><code>"shaft.video.evidencePostProcess.enabled"</code></div>
 </div>
 </li>
 </ul>
@@ -377,6 +403,19 @@
 <div class="col-first even-row-color"><code id="com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.STUDIO_LEAK_PROPERTY">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second even-row-color"><code><a href="com/shaft/validation/internal/webgl/WebGlDiagnosticsGate.html#STUDIO_LEAK_PROPERTY">STUDIO_LEAK_PROPERTY</a></code></div>
 <div class="col-last even-row-color"><code>"shaft.oculix.webgl.failOnCopyleftStudioLeak"</code></div>
+</div>
+</li>
+</ul>
+<ul class="block-list">
+<li>
+<div class="caption"><span>com.shaft.validation.security.<a href="com/shaft/validation/security/DastTargetGuard.html" title="class in com.shaft.validation.security">DastTargetGuard</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Constant Field</div>
+<div class="table-header col-last">Value</div>
+<div class="col-first even-row-color"><code id="com.shaft.validation.security.DastTargetGuard.ALLOWED_HOSTS_PROPERTY">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/validation/security/DastTargetGuard.html#ALLOWED_HOSTS_PROPERTY">ALLOWED_HOSTS_PROPERTY</a></code></div>
+<div class="col-last even-row-color"><code>"shaft.security.allowedHosts"</code></div>
 </div>
 </li>
 </ul>

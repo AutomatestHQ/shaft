@@ -54,9 +54,12 @@ com.shaft.tools.io.internal
 com.shaft.tools.io.internal.agui
 com.shaft.tools.io.pdf
 com.shaft.tools.io.trace
+com.shaft.tools.lint
+com.shaft.tools.lint.internal
 com.shaft.validation
 com.shaft.validation.accessibility
 com.shaft.validation.internal
 com.shaft.validation.internal.media
 com.shaft.validation.internal.webgl
 com.shaft.validation.media
+com.shaft.validation.security

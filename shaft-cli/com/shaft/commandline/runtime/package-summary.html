@@ -92,38 +92,43 @@
 <div class="block">Builds a tool-arguments JSON object from either a <code>--args '{...}'</code> JSON string or repeated
 <code>key=value</code> pairs.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab1"><a href="CaptureDelegate.html" title="interface in com.shaft.commandline.runtime">CaptureDelegate</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab1">
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="BriefJsonEnvelope.html" title="class in com.shaft.commandline.runtime">BriefJsonEnvelope</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Compact <code>--json-brief</code> (&lt;= 600 B on green calls) and structured failure envelopes for
+<code>shaft-cli</code>, guaranteeing zero raw Java stack traces on stdout when JSON output is active.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab1"><a href="CaptureDelegate.html" title="interface in com.shaft.commandline.runtime">CaptureDelegate</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab1">
 <div class="block">Seam over the standalone <code>CaptureCli</code> engine (file-to-code codegen, no MCP session), so
 <code>codegen</code> can be unit-tested without exercising the real generator.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="ConnectionFactory.html" title="class in com.shaft.commandline.runtime">ConnectionFactory</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="ConnectionFactory.html" title="class in com.shaft.commandline.runtime">ConnectionFactory</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Chooses the MCP transport for a command per the routing rule: if a daemon session is live, connect
 to it over streamable HTTP (so browser/device state persists); otherwise spawn an ephemeral stdio
 child.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="InProcessStatelessEngine.html" title="class in com.shaft.commandline.runtime">InProcessStatelessEngine</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="InProcessStatelessEngine.html" title="class in com.shaft.commandline.runtime">InProcessStatelessEngine</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">In-process direct execution engine for stateless SHAFT CLI commands (api, db, file, terminal,
 tools_search) that bypasses spawning a Spring Boot child JVM for sub-second CLI turnaround.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab4"><a href="InProcessStatelessEngine.ExecutionResult.html" title="class in com.shaft.commandline.runtime">InProcessStatelessEngine.ExecutionResult</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="InProcessStatelessEngine.ExecutionResult.html" title="class in com.shaft.commandline.runtime">InProcessStatelessEngine.ExecutionResult</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Result of executing a stateless tool in-process with deterministic CLI exit code.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab1"><a href="McpConnector.html" title="interface in com.shaft.commandline.runtime">McpConnector</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab1">
+<div class="col-first even-row-color class-summary class-summary-tab1"><a href="McpConnector.html" title="interface in com.shaft.commandline.runtime">McpConnector</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab1">
 <div class="block">Supplies a connected <a href="../mcp/McpClient.html" title="interface in com.shaft.commandline.mcp"><code>McpClient</code></a> for a command, applying the HTTP-vs-stdio routing rule.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="ToolInvoker.html" title="class in com.shaft.commandline.runtime">ToolInvoker</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="ToolInvoker.html" title="class in com.shaft.commandline.runtime">ToolInvoker</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Shared execution path behind <code>call</code> and every curated CLI surface: supports zero-boot
 in-process stateless execution, named daemon HTTP sessions, auto-session startup, compact
 envelopes, and deterministic exit codes (0 pass, 1 fail, 2 usage/guardrail, 3 env, 4 heal).</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="ToolOptions.html" title="class in com.shaft.commandline.runtime">ToolOptions</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="ToolOptions.html" title="class in com.shaft.commandline.runtime">ToolOptions</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Shared options mixed into every tool-invoking command.</div>
 </div>
 </div>

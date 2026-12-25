@@ -79,6 +79,16 @@
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Class</div>
 <div class="table-header col-last">Description</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="AcpErrorMapper.html" title="class in com.shaft.mcp">AcpErrorMapper</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Maps SHAFT MCP / AI provider failures to Agent Client Protocol (<code>schema-v1.39.1</code>)
+JSON-RPC error codes, including <code>-32003</code> for LLM/provider quota &amp; rate-limit
+exhaustion (OpenCode v2.6.7 <code>#73743</code>, #8611 / #8613).</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="AcpErrorMapper.AcpError.html" title="class in com.shaft.mcp">AcpErrorMapper.AcpError</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Structured ACP JSON-RPC error descriptor.</div>
+</div>
 <div class="col-first even-row-color class-summary class-summary-tab3"><a href="ActiveEngine.html" title="enum class in com.shaft.mcp">ActiveEngine</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab3">
 <div class="block">The MCP session's currently active automation engine, tracked by <a href="EngineService.html" title="class in com.shaft.mcp"><code>EngineService</code></a> so
@@ -406,6 +416,24 @@ window-crop Set-of-Mark (SOM) coordinate fallback targets.</div>
 <div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpAriaSnapshotFencer.ParsedRef.html" title="class in com.shaft.mcp">McpAriaSnapshotFencer.ParsedRef</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Parsed composite ref address <code>g&lt;generation&gt;:f&lt;frameOrdinal&gt;-e&lt;nodeSequence&gt;</code>.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="McpBatchPolicyEnforcer.html" title="class in com.shaft.mcp">McpBatchPolicyEnforcer</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Per-call authorization enforcer for batched <code>shaft-mcp</code> tool sequences (closing the
+Kilo Code <code>CVE-2026-79403</code> scripted batch bypass and <code>GHSA-f2g4</code> sensitive-arg
+dry-run visibility gap, #8611 / #8613).</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpBatchPolicyEnforcer.BatchPolicyDecision.html" title="class in com.shaft.mcp">McpBatchPolicyEnforcer.BatchPolicyDecision</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Aggregate batch authorization evaluation result.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="McpBatchPolicyEnforcer.BatchStep.html" title="class in com.shaft.mcp">McpBatchPolicyEnforcer.BatchStep</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="block">One step inside a batched MCP call sequence.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="McpBatchPolicyEnforcer.StepDryRunSummary.html" title="class in com.shaft.mcp">McpBatchPolicyEnforcer.StepDryRunSummary</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Per-step pre-execution dry-run summary listing parameter keys and redacting secret values.</div>
 </div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="McpBrowserSecurityGuard.html" title="class in com.shaft.mcp">McpBrowserSecurityGuard</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
@@ -839,6 +867,17 @@ placeholders prior to disk or trace persistence.</div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="ShaftProjectService.html" title="class in com.shaft.mcp">ShaftProjectService</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">MCP project lifecycle tools backed by existing SHAFT generator assets and upgrader scripts.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="SpecCliMcpContractVerifier.html" title="class in com.shaft.mcp">SpecCliMcpContractVerifier</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">SPEC CLI-to-MCP schema drift verifier checking 1:1 parameter names, JSON Schema types,
+required fields, and <code>readOnlyHint</code>/<code>destructiveHint</code> annotations across live
+Spring AI <code>@Tool</code>/<code>@McpTool</code> definitions, <code>META-INF/shaft-mcp/tool-index.json</code>,
+and <code>META-INF/shaft-cli/command-index.json</code> (#8612 / #8613).</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="SpecCliMcpContractVerifier.VerificationReport.html" title="class in com.shaft.mcp">SpecCliMcpContractVerifier.VerificationReport</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="block">Immutable parity report returned by <a href="SpecCliMcpContractVerifier.html#verify(java.util.List,java.util.List,java.nio.file.Path)"><code>SpecCliMcpContractVerifier.verify(List, List, Path)</code></a>.</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="StreamableHttpPingCoordinator.html" title="class in com.shaft.mcp">StreamableHttpPingCoordinator</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">

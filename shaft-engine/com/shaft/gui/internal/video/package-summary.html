@@ -60,7 +60,7 @@
 <ul class="summary-list">
 <li>
 <div id="class-summary">
-<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="class-summary-tab0" role="tab" aria-selected="true" aria-controls="class-summary.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary', 2)" class="active-table-tab">All Classes and Interfaces</button><button id="class-summary-tab1" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab1', 2)" class="table-tab">Interfaces</button><button id="class-summary-tab2" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab2', 2)" class="table-tab">Classes</button></div>
+<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="class-summary-tab0" role="tab" aria-selected="true" aria-controls="class-summary.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary', 2)" class="active-table-tab">All Classes and Interfaces</button><button id="class-summary-tab1" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab1', 2)" class="table-tab">Interfaces</button><button id="class-summary-tab2" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab2', 2)" class="table-tab">Classes</button><button id="class-summary-tab4" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab4', 2)" class="table-tab">Record Classes</button></div>
 <div id="class-summary.tabpanel" role="tabpanel" aria-labelledby="class-summary-tab0">
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Class</div>
@@ -68,6 +68,32 @@
 <div class="col-first even-row-color class-summary class-summary-tab1"><a href="DesktopVideoRecordingProvider.html" title="interface in com.shaft.gui.internal.video">DesktopVideoRecordingProvider</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab1">
 <div class="block">SHAFT-owned contract for desktop screen-recording implementations.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="FailureVideoEvidencePostProcessor.html" title="class in com.shaft.gui.internal.video">FailureVideoEvidencePostProcessor</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Pure-<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ProcessBuilder.html" title="class or interface in java.lang" class="external-link"><code>ProcessBuilder</code></a> (zero-shell) post-failure video smart-cut, 3x2 <code>look</code> contact
+sheet renderer, and 3-state VDC (<code>measured | not_measured | unverified</code>) receipt generator
+(#8612 / #8613).</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab1"><a href="FailureVideoEvidencePostProcessor.CommandExecutor.html" title="interface in com.shaft.gui.internal.video">FailureVideoEvidencePostProcessor.CommandExecutor</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab1">
+<div class="block">Abstraction over <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ProcessBuilder.html" title="class or interface in java.lang" class="external-link"><code>ProcessBuilder</code></a> for deterministic unit testing without shelling out.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="FailureVideoEvidencePostProcessor.CommandOutput.html" title="class in com.shaft.gui.internal.video">FailureVideoEvidencePostProcessor.CommandOutput</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Process execution output returned by <a href="FailureVideoEvidencePostProcessor.CommandExecutor.html" title="interface in com.shaft.gui.internal.video"><code>FailureVideoEvidencePostProcessor.CommandExecutor</code></a>.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="FailureVideoEvidencePostProcessor.PostProcessResult.html" title="class in com.shaft.gui.internal.video">FailureVideoEvidencePostProcessor.PostProcessResult</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="block">Structured outcome returned by <a href="FailureVideoEvidencePostProcessor.html#processFailureVideo(java.nio.file.Path,java.nio.file.Path,java.lang.String,double,java.lang.String)"><code>FailureVideoEvidencePostProcessor.processFailureVideo(Path, Path, String, double, String)</code></a>.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="FailureVideoEvidencePostProcessor.ProbeMetadata.html" title="class in com.shaft.gui.internal.video">FailureVideoEvidencePostProcessor.ProbeMetadata</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Probe metadata extracted from <code>ffprobe</code>.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="FailureVideoEvidencePostProcessor.VerificationCheck.html" title="class in com.shaft.gui.internal.video">FailureVideoEvidencePostProcessor.VerificationCheck</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="block">Single VDC verification entry (<code>measured</code> or <code>not_measured</code>).</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="RecordManager.html" title="class in com.shaft.gui.internal.video">RecordManager</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
