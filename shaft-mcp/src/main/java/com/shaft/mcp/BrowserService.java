@@ -767,16 +767,76 @@ public class BrowserService {
         }
     }
 
-    /** Handles a JavaScript alert, confirm, or prompt dialog (accept, dismiss, getText, or type). */
+    /**
+     * Evaluates deterministic WCAG 2.2 AA contrast, sticky-header focus-occlusion, and {@code ar-EG}
+     * RTL/bidi oracles and optionally returns the bundled 8-persona and {@code D1}-{@code D6} drift packs.
+     *
+     * @param foregroundHex foreground hex RGB color (default {@code #111111})
+     * @param backgroundHex background hex RGB color (default {@code #FFFFFF})
+     * @param largeText whether WCAG large-text 3:1 contrast threshold applies
+     * @param focusY focused element top y in CSS pixels
+     * @param focusHeight focused element height in CSS pixels
+     * @param headerBottomY sticky header bottom y in CSS pixels
+     * @param localeTag BCP 47 locale tag such as {@code ar-EG}
+     * @param direction computed CSS direction ({@code rtl} or {@code ltr})
+     * @param inlineLtrWrapped whether inline Latin tokens are wrapped in {@code bdi} or {@code dir=ltr}
+     * @param firstLogicalX first logical item x-coordinate for RTL order checks
+     * @param lastLogicalX last logical item x-coordinate for RTL order checks
+     * @param includePersonas include the 8-persona exploratory pack when true
+     * @param includeDriftTasks include the D1-D6 AutomatestBench drift corpus when true
+     * @return deterministic oracle evaluation payload
+     */
+    @Tool(name = "browser_accessibility_oracles", description = "evaluates deterministic WCAG 2.2 AA contrast, sticky-header focus occlusion, ar-EG RTL/bidi oracles, and the 8-persona / D1-D6 drift packs")
+    public Map<String, Object> accessibilityOracles(
+            @ToolParam(required = false, description = "foreground hex RGB color, e.g. #111111") @Nullable String foregroundHex,
+            @ToolParam(required = false, description = "background hex RGB color, e.g. #FFFFFF") @Nullable String backgroundHex,
+            @ToolParam(required = false, description = "true for WCAG large-text 3:1 threshold") @Nullable Boolean largeText,
+            @ToolParam(required = false, description = "focused control top y in CSS px") @Nullable Double focusY,
+            @ToolParam(required = false, description = "focused control height in CSS px") @Nullable Double focusHeight,
+            @ToolParam(required = false, description = "sticky header bottom y in CSS px") @Nullable Double headerBottomY,
+            @ToolParam(required = false, description = "BCP 47 locale tag, e.g. ar-EG") @Nullable String localeTag,
+            @ToolParam(required = false, description = "computed CSS direction: rtl or ltr") @Nullable String direction,
+            @ToolParam(required = false, description = "true when inline Latin tokens are bidi-isolated") @Nullable Boolean inlineLtrWrapped,
+            @ToolParam(required = false, description = "first logical item x coordinate") @Nullable Double firstLogicalX,
+            @ToolParam(required = false, description = "last logical item x coordinate") @Nullable Double lastLogicalX,
+            @ToolParam(required = false, description = "include 8-persona exploratory pack") @Nullable Boolean includePersonas,
+            @ToolParam(required = false, description = "include D1-D6 drift corpus") @Nullable Boolean includeDriftTasks) {
+        return McpAccessibilityOracleHelper.evaluate(
+                foregroundHex, backgroundHex, largeText, focusY, focusHeight, headerBottomY,
+                localeTag, direction, inlineLtrWrapped, firstLogicalX, lastLogicalX,
+                includePersonas, includeDriftTasks);
+    }
+
+    /** Handles a JavaScript alert, confirm, or prompt dialog (accept, dismiss, getText, type, or FIFO enqueue). */
     @Tool(name = "browser_handle_alert", description = "handles a JavaScript alert, confirm, or prompt dialog: accept, dismiss, getText, or type")
     public Map<String, Object> handleAlert(
             @ToolParam(required = false) @Nullable String action,
             @ToolParam(required = false, description = "text to enter for prompt dialogs") String promptText) {
-        BrowserActionsContract browser = activeBrowser();
         String op = action == null ? "accept" : action.trim().toLowerCase(Locale.ROOT);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("activeEngine", McpEngineSessionState.activeEngine().name());
         result.put("action", op);
+        switch (op) {
+            case "enqueue_accept" -> {
+                com.shaft.gui.browser.DialogQueue.enqueueNext("confirm", true, "");
+                result.put("queuedCount", com.shaft.gui.browser.DialogQueue.pending());
+                return result;
+            }
+            case "enqueue_dismiss" -> {
+                com.shaft.gui.browser.DialogQueue.enqueueNext("confirm", false, "");
+                result.put("queuedCount", com.shaft.gui.browser.DialogQueue.pending());
+                return result;
+            }
+            case "enqueue_prompt" -> {
+                com.shaft.gui.browser.DialogQueue.enqueueNext("prompt", true, promptText == null ? "" : promptText);
+                result.put("queuedCount", com.shaft.gui.browser.DialogQueue.pending());
+                return result;
+            }
+            default -> {
+                // Live dialog action below.
+            }
+        }
+        BrowserActionsContract browser = activeBrowser();
         switch (op) {
             case "dismiss" -> browser.dialog().current().dismiss();
             case "gettext", "text" -> result.put("text", browser.dialog().current().text());
@@ -823,11 +883,22 @@ public class BrowserService {
                 out.put("currentHandle", browser.getWindowHandle());
             }
             case "close" -> {
+                String previousActive = safeWindowHandle(browser);
                 if (target != null && !target.isBlank()) {
                     browser.switchToWindow(target);
                 }
                 browser.closeCurrentWindow();
-                out.put("handles", browser.getWindowHandles());
+                List<String> remaining = browser.getWindowHandles();
+                if (!remaining.isEmpty()) {
+                    String survivor = (previousActive != null && !previousActive.isBlank()
+                            && remaining.contains(previousActive)
+                            && !previousActive.equals(target))
+                            ? previousActive
+                            : remaining.getFirst();
+                    browser.switchToWindow(survivor);
+                    out.put("currentHandle", survivor);
+                }
+                out.put("handles", remaining);
             }
             default -> {
                 out.put("currentHandle", safeWindowHandle(browser));

@@ -19,10 +19,22 @@ class ShaftCodeExploreSubgraphBudgetTest {
         assertTrue(fallback.contains("uncompiled") || fallback.contains("missing"));
 
         Path src = temp.resolve("LoginPage.java");
-        Files.writeString(src, "public class LoginPage {\n  public void login() {}\n  public void pay() {}\n}\n");
+        Files.writeString(src, """
+                public class LoginPage {
+                  private static final By LOGIN_BUTTON = By.id("login");
+                  @BeforeEach void setup() {}
+                  public void login() {}
+                  public void pay() {}
+                }
+                """);
+        Files.writeString(temp.resolve("LoginFlowTest.java"),
+                "class LoginFlowTest {\n  @" + "Test void verifiesLogin() { new LoginPage().login(); }\n}\n");
         String packet = ShaftCodeExploreSlicer.explore(temp, "login", 6, 16_000);
         assertTrue(packet.length() <= 16_000);
         assertTrue(packet.contains("LoginPage"));
+        assertTrue(packet.contains("[locator]"));
+        assertTrue(packet.contains("[fixture]"));
+        assertTrue(packet.contains("dependentTests: LoginFlowTest.java"));
         String viaService = new CodingPartnerService(McpWorkspacePolicy.of(temp))
                 .shaftCodeExplore("login", 6, 16_000);
         assertTrue(viaService.contains("LoginPage"));

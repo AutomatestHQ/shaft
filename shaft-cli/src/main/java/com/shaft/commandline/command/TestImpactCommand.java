@@ -66,16 +66,42 @@ public final class TestImpactCommand implements Callable<Integer> {
         Set<String> seeds = new LinkedHashSet<>(changed);
         seeds.addAll(changedClassNodes(sincePaths, graph));
         Set<String> impacted = AsmBytecodeGraphExtractor.impactedTests(graph, seeds, maxHops);
+        List<String> selectors = impacted.stream()
+                .map(TestImpactCommand::toJunitMethodSelector)
+                .distinct()
+                .toList();
         if ("maven-Dtest".equals(format)) {
-            out.println(String.join(",", impacted));
+            out.println(String.join(",", selectors));
         } else if ("junit-select".equals(format)) {
-            for (String test : impacted) {
-                out.println(test);
+            for (String selector : selectors) {
+                out.println(selector);
             }
         } else {
-            out.println(impacted);
+            out.println(com.shaft.commandline.util.Json.MAPPER.writeValueAsString(impacted));
         }
         return 0;
+    }
+
+    /**
+     * Converts a canonical ASM test method node id (such as {@code com/foo/BarTest#baz()V})
+     * into a runnable Maven {@code -Dtest} / JUnit 6 method selector ({@code com.foo.BarTest#baz}).
+     *
+     * @param asmNodeId canonical ASM method node id
+     * @return runnable {@code fqcn#method} selector
+     */
+    public static String toJunitMethodSelector(String asmNodeId) {
+        if (asmNodeId == null || asmNodeId.isBlank()) {
+            return "";
+        }
+        int hash = asmNodeId.indexOf('#');
+        if (hash < 0) {
+            return asmNodeId.replace('/', '.');
+        }
+        String className = asmNodeId.substring(0, hash).replace('/', '.');
+        String memberAndDesc = asmNodeId.substring(hash + 1);
+        int paren = memberAndDesc.indexOf('(');
+        String methodName = paren >= 0 ? memberAndDesc.substring(0, paren) : memberAndDesc;
+        return className + "#" + methodName;
     }
 
     /**

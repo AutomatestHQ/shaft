@@ -67,14 +67,14 @@ public final class EcrTraceCompiler {
         src.append("class GeneratedEcrTest {\n");
         src.append("  @Test void replay() {\n");
         if (!trace.auth().vaultKey().isBlank()) {
-            src.append("    loginFromVault(\"").append(trace.auth().vaultKey()).append("\");\n");
+            src.append("    loginFromVault(\"").append(escapeJava(trace.auth().vaultKey())).append("\");\n");
         }
         if (!trace.auth().otpVaultKey().isBlank()) {
-            src.append("    otpFromVault(\"").append(trace.auth().otpVaultKey()).append("\");\n");
+            src.append("    otpFromVault(\"").append(escapeJava(trace.auth().otpVaultKey())).append("\");\n");
         }
         for (EcrTrace.EcrStep step : steps) {
             src.append("    page.").append(step.action()).append("(")
-                    .append("\"").append(step.locator()).append("\");\n");
+                    .append("\"").append(escapeJava(step.locator())).append("\");\n");
         }
         src.append("  }\n}\n");
         return src.toString();
@@ -89,10 +89,31 @@ public final class EcrTraceCompiler {
         src.append("class GeneratedEcrPage {\n");
         for (String locator : locators.keySet()) {
             src.append("  static final String ").append(safeName(locator)).append(" = \"")
-                    .append(locator).append("\";\n");
+                    .append(escapeJava(locator)).append("\";\n");
         }
         src.append("}\n");
         return src.toString();
+    }
+
+    private static String escapeJava(String rawValue) {
+        StringBuilder out = new StringBuilder(rawValue.length());
+        for (int i = 0; i < rawValue.length(); i++) {
+            char ch = rawValue.charAt(i);
+            if (ch == '\\') {
+                out.append("\\\\");
+            } else if (ch == '"') {
+                out.append("\\\"");
+            } else if (ch == '\n') {
+                out.append("\\n");
+            } else if (ch == '\r') {
+                out.append("\\r");
+            } else if (ch == '\t') {
+                out.append("\\t");
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
     }
 
     private static String safeName(String locator) {

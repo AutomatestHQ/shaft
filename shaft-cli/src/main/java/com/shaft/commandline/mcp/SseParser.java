@@ -48,4 +48,43 @@ public final class SseParser {
         }
         return data.toString();
     }
+
+    /**
+     * Splits a multi-event ChaosHub AG-UI SSE stream ({@code /api/v1/agui/runs/{runId}/stream})
+     * into individual JSON event payloads separated by blank lines.
+     *
+     * @param body raw SSE stream body
+     * @return ordered list of non-blank event payloads
+     */
+    public static java.util.List<String> parseAguiEvents(String body) {
+        if (body == null || body.isBlank()) {
+            return java.util.List.of();
+        }
+        java.util.List<String> events = new java.util.ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        for (String line : body.split("\n", -1)) {
+            String trimmed = line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
+            if (trimmed.isEmpty()) {
+                flushEvent(current, events);
+            } else if (trimmed.startsWith("data:")) {
+                String payload = trimmed.substring("data:".length());
+                if (payload.startsWith(" ")) {
+                    payload = payload.substring(1);
+                }
+                if (!current.isEmpty()) {
+                    current.append('\n');
+                }
+                current.append(payload);
+            }
+        }
+        flushEvent(current, events);
+        return java.util.List.copyOf(events);
+    }
+
+    private static void flushEvent(StringBuilder current, java.util.List<String> events) {
+        if (!current.isEmpty()) {
+            events.add(current.toString());
+            current.setLength(0);
+        }
+    }
 }

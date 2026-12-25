@@ -75,19 +75,66 @@ public final class ChaosHubAguiEmitter {
         emit("STEP_FINISHED", Map.of("runId", RUN_ID.get(), "stepName", ChaosHubAguiSanitizer.hash(stepName)));
     }
 
+    /**
+     * Emits an INV-03 sanitized {@code chaoshub:shaft_autoheal} custom event with default impact metadata.
+     *
+     * @param sourceLocation caller source site (hashed, never emitted raw)
+     * @param originalLocator original locator expression (hashed, never emitted raw)
+     * @param healedLocator healed locator expression (hashed, never emitted raw)
+     * @param confidence confidence score
+     */
     public static void autoHeal(String sourceLocation, String originalLocator, String healedLocator, double confidence) {
+        autoHeal(sourceLocation, originalLocator, healedLocator, "self-heal",
+                confidence, 0.0d, 0, false, 0L, 1, 1, 1, "asm");
+    }
+
+    /**
+     * Emits an INV-03 sanitized {@code chaoshub:shaft_autoheal} custom event enriched with blast-radius impact fields.
+     *
+     * @param sourceLocation caller source site (hashed, never emitted raw)
+     * @param originalLocator original locator expression (hashed, never emitted raw)
+     * @param healedLocator healed locator expression (hashed, never emitted raw)
+     * @param healingStrategy healing strategy label
+     * @param confidenceScore final confidence score
+     * @param confidenceDelta confidence delta
+     * @param retryAttempt retry attempt count
+     * @param quarantineCandidate whether the test is a quarantine candidate
+     * @param elapsedMs elapsed healing milliseconds
+     * @param impactedTestCount reverse-caller fan-in count
+     * @param directCallersCount direct caller count
+     * @param blastRadiusDepth reverse-closure depth
+     * @param graphProvenance graph provenance ({@code asm} or {@code scip})
+     */
+    public static void autoHeal(
+            String sourceLocation,
+            String originalLocator,
+            String healedLocator,
+            String healingStrategy,
+            double confidenceScore,
+            double confidenceDelta,
+            int retryAttempt,
+            boolean quarantineCandidate,
+            long elapsedMs,
+            int impactedTestCount,
+            int directCallersCount,
+            int blastRadiusDepth,
+            String graphProvenance) {
         Map<String, Object> value = ChaosHubAguiSanitizer.autoHealValue(
                 RUN_ID.get(),
                 Thread.currentThread().getName(),
                 sourceLocation,
                 originalLocator,
                 healedLocator,
-                "self-heal",
-                confidence,
-                0.0d,
-                0,
-                false,
-                0L);
+                healingStrategy,
+                confidenceScore,
+                confidenceDelta,
+                retryAttempt,
+                quarantineCandidate,
+                elapsedMs,
+                impactedTestCount,
+                directCallersCount,
+                blastRadiusDepth,
+                graphProvenance);
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("type", "CUSTOM");
         event.put("name", "chaoshub:shaft_autoheal");
@@ -207,7 +254,25 @@ public final class ChaosHubAguiEmitter {
         }
     }
 
-    private static String escape(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    private static String escape(String rawText) {
+        StringBuilder out = new StringBuilder(rawText.length());
+        for (int i = 0; i < rawText.length(); i++) {
+            char ch = rawText.charAt(i);
+            switch (ch) {
+                case '\\' -> out.append("\\\\");
+                case '"' -> out.append("\\\"");
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                default -> {
+                    if (ch < 0x20) {
+                        out.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) ch));
+                    } else {
+                        out.append(ch);
+                    }
+                }
+            }
+        }
+        return out.toString();
     }
 }

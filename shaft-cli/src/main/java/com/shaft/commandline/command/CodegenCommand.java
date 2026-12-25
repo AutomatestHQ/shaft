@@ -92,22 +92,16 @@ public final class CodegenCommand implements Callable<Integer> {
     }
 
     private int compileEcrCheck() {
-        String ecrPath = null;
-        for (int i = 0; i < passthrough.size(); i++) {
-            String token = passthrough.get(i);
-            if (token.startsWith("--ecr=")) {
-                ecrPath = token.substring("--ecr=".length());
-            } else if ("--ecr".equals(token) && i + 1 < passthrough.size()) {
-                ecrPath = passthrough.get(i + 1);
-            }
-        }
-        if (ecrPath == null || ecrPath.isBlank()) {
+        String ecrPath = optionValue("--ecr");
+        String outDir = optionValue("--out");
+        boolean checkOnly = passthrough.contains("--check");
+        if (ecrPath.isBlank()) {
             spec.commandLine().getErr().println("shaft-cli codegen --check requires --ecr <trace.json>");
             return 2;
         }
         try {
-            String json = Files.readString(Path.of(ecrPath));
-            com.shaft.capture.ecr.EcrTrace trace = parseEcr(json);
+            String rawJson = Files.readString(Path.of(ecrPath));
+            com.shaft.capture.ecr.EcrTrace trace = com.shaft.capture.ecr.EcrTraceRecorder.fromJson(rawJson);
             com.shaft.capture.ecr.EcrTraceCompiler.Compiled first =
                     com.shaft.capture.ecr.EcrTraceCompiler.compile(trace);
             com.shaft.capture.ecr.EcrTraceCompiler.Compiled second =
@@ -115,6 +109,9 @@ public final class CodegenCommand implements Callable<Integer> {
             if (com.shaft.capture.ecr.EcrTraceCompiler.drifted(first.bytes(), second.bytes())) {
                 spec.commandLine().getErr().println("ECR compile drifted between consecutive runs.");
                 return 1;
+            }
+            if (!outDir.isBlank()) {
+                return handleEcrOutput(Path.of(outDir), first, checkOnly);
             }
             spec.commandLine().getOut().println(first.testJava());
             return 0;
@@ -124,23 +121,47 @@ public final class CodegenCommand implements Callable<Integer> {
         }
     }
 
-    private static com.shaft.capture.ecr.EcrTrace parseEcr(String json) {
-        tools.jackson.databind.JsonNode root = com.shaft.commandline.util.Json.MAPPER.readTree(json);
-        List<com.shaft.capture.ecr.EcrTrace.EcrStep> steps = new ArrayList<>();
-        for (tools.jackson.databind.JsonNode step : root.path("steps")) {
-            steps.add(new com.shaft.capture.ecr.EcrTrace.EcrStep(
-                    step.path("action").asText(),
-                    step.path("locator").asText(),
-                    step.path("matchCount").asInt(1),
-                    step.path("value").asText("")));
+    private int handleEcrOutput(
+            Path outputDir,
+            com.shaft.capture.ecr.EcrTraceCompiler.Compiled compiled,
+            boolean checkOnly) throws IOException {
+        Path testFile = outputDir.resolve("GeneratedEcrTest.java");
+        Path pageFile = outputDir.resolve("GeneratedEcrPage.java");
+        if (checkOnly) {
+            if (!Files.isRegularFile(testFile) || !Files.isRegularFile(pageFile)) {
+                spec.commandLine().getErr().println("ECR drift detected: expected generated files missing in " + outputDir);
+                return 1;
+            }
+            com.shaft.capture.ecr.EcrTraceCompiler.Compiled existing =
+                    new com.shaft.capture.ecr.EcrTraceCompiler.Compiled(
+                            Files.readString(testFile),
+                            Files.readString(pageFile));
+            if (com.shaft.capture.ecr.EcrTraceCompiler.drifted(existing.bytes(), compiled.bytes())) {
+                spec.commandLine().getErr().println("ECR drift detected against existing files in " + outputDir);
+                return 1;
+            }
+            spec.commandLine().getOut().println("ECR_UP_TO_DATE");
+            return 0;
         }
-        tools.jackson.databind.JsonNode auth = root.path("auth");
-        return new com.shaft.capture.ecr.EcrTrace(
-                root.path("schema").asText(com.shaft.capture.ecr.EcrTrace.SCHEMA),
-                steps,
-                new com.shaft.capture.ecr.EcrTrace.AuthPrefix(
-                        auth.path("vaultKey").asText(""),
-                        auth.path("otpVaultKey").asText("")));
+        Files.createDirectories(outputDir);
+        Files.writeString(testFile, compiled.testJava());
+        Files.writeString(pageFile, compiled.pageObjectJava());
+        spec.commandLine().getOut().println(testFile);
+        return 0;
+    }
+
+    private String optionValue(String flag) {
+        String prefix = flag + "=";
+        for (int i = 0; i < passthrough.size(); i++) {
+            String token = passthrough.get(i);
+            if (token.startsWith(prefix)) {
+                return token.substring(prefix.length());
+            }
+            if (flag.equals(token) && i + 1 < passthrough.size()) {
+                return passthrough.get(i + 1);
+            }
+        }
+        return "";
     }
 
     private static boolean isSessionToken(String token) {

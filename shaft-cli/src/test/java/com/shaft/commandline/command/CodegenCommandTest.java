@@ -147,6 +147,44 @@ class CodegenCommandTest {
         assertTrue(err.toString().contains("ECR check failed"));
     }
 
+    @Test
+    void ecrOutWritesAndCheckDetectsOnDiskDrift() throws Exception {
+        Path trace = temp.resolve("trace.json");
+        Path outDir = temp.resolve("gen-out");
+        Files.writeString(trace, """
+                {"schema":"shaft.ecr.trace/v1","steps":[{"action":"click","locator":"login","matchCount":1,"value":""}],"auth":{"vaultKey":"vault:password","otpVaultKey":"vault:otp"}}
+                """);
+        StringWriter missingErr = new StringWriter();
+        int missingExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+                .setErr(new PrintWriter(missingErr, true))
+                .execute("--check", "--ecr", trace.toString(), "--out", outDir.toString());
+        assertEquals(1, missingExit);
+        assertTrue(missingErr.toString().contains("missing"));
+
+        StringWriter writeOut = new StringWriter();
+        int writeExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+                .setOut(new PrintWriter(writeOut, true))
+                .execute("--ecr", trace.toString(), "--out=" + outDir);
+        assertEquals(0, writeExit);
+        assertTrue(Files.isRegularFile(outDir.resolve("GeneratedEcrTest.java")));
+        assertTrue(Files.isRegularFile(outDir.resolve("GeneratedEcrPage.java")));
+
+        StringWriter okOut = new StringWriter();
+        int checkOk = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+                .setOut(new PrintWriter(okOut, true))
+                .execute("--check", "--ecr", trace.toString(), "--out", outDir.toString());
+        assertEquals(0, checkOk);
+        assertTrue(okOut.toString().contains("ECR_UP_TO_DATE"));
+
+        Files.writeString(outDir.resolve("GeneratedEcrTest.java"), "// drifted\n");
+        StringWriter driftErr = new StringWriter();
+        int checkDrift = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+                .setErr(new PrintWriter(driftErr, true))
+                .execute("--check", "--ecr", trace.toString(), "--out", outDir.toString());
+        assertEquals(1, checkDrift);
+        assertTrue(driftErr.toString().contains("ECR drift detected"));
+    }
+
     private static final class RecordingDelegate implements CaptureDelegate {
         private final int exitCode;
         private List<String> lastArgs;

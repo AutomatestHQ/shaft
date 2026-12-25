@@ -141,4 +141,54 @@ public class ChaosHubAguiEmitterUnitTest {
             server.stop(0);
         }
     }
+
+    @Test
+    public void inv03ScrubsBearerTokensEmailPiiAndControlCharsAndEmitsBlastRadius() throws Exception {
+        String scrubbed = ChaosHubAguiSanitizer.scrub(
+                "user alice@example.com Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig LoginTest.java:19 <b>dom</b>");
+        Assert.assertFalse(scrubbed.contains("alice@example.com"), scrubbed);
+        Assert.assertFalse(scrubbed.contains("eyJhbGciOiJIUzI1NiJ9"), scrubbed);
+        Assert.assertFalse(scrubbed.contains("LoginTest.java:19"), scrubbed);
+        Assert.assertFalse(scrubbed.contains("<b>"), scrubbed);
+
+        String escapedJson = ChaosHubAguiEmitter.toJson(Map.of("msg", "line1\nline2\r\t\u0007end"));
+        Assert.assertTrue(escapedJson.contains("\\n"), escapedJson);
+        Assert.assertTrue(escapedJson.contains("\\r"), escapedJson);
+        Assert.assertTrue(escapedJson.contains("\\t"), escapedJson);
+        Assert.assertTrue(escapedJson.contains("\\u0007"), escapedJson);
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        StringBuilder captured = new StringBuilder();
+        java.util.concurrent.CountDownLatch received = new java.util.concurrent.CountDownLatch(1);
+        server.createContext("/agui", exchange -> {
+            byte[] body = exchange.getRequestBody().readAllBytes();
+            synchronized (captured) {
+                captured.append(new String(body, StandardCharsets.UTF_8)).append('\n');
+            }
+            received.countDown();
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            SHAFT.Properties.flags.set()
+                    .chaosHubAguiEnabled(true)
+                    .chaosHubAguiEndpoint("http://127.0.0.1:" + server.getAddress().getPort() + "/agui");
+            com.shaft.tools.io.internal.ExecutionSummaryReport.recordHealedLocator(
+                    "CheckoutTest.java:77", "#old-pay", "#new-pay", 0.94, 14, 5, 3, "scip");
+            com.shaft.tools.io.internal.ExecutionSummaryReport.recordHealedLocator(
+                    "CheckoutTest.java:78", "#old-btn", "#new-btn", 0.88);
+            com.shaft.tools.io.internal.ExecutionSummaryReport.recordHealedLocator(
+                    "CheckoutTest.java:79", "", "#new-btn", 0.88);
+            Assert.assertTrue(received.await(2, java.util.concurrent.TimeUnit.SECONDS), "expected AG-UI POST");
+            String sent = captured.toString();
+            Assert.assertTrue(sent.contains("\"impactedTestCount\":14"), sent);
+            Assert.assertTrue(sent.contains("\"directCallersCount\":5"), sent);
+            Assert.assertTrue(sent.contains("\"blastRadiusDepth\":3"), sent);
+            Assert.assertTrue(sent.contains("\"graphProvenance\":\"scip\""), sent);
+            Assert.assertFalse(sent.contains("CheckoutTest.java:77"), sent);
+        } finally {
+            server.stop(0);
+        }
+    }
 }

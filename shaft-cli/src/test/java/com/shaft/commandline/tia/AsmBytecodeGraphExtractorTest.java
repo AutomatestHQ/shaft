@@ -81,6 +81,11 @@ class AsmBytecodeGraphExtractorTest {
                     }
 
                     @Override
+                    public void visitFieldInsn(int opcode, String owner, String name, String descriptor) {
+                        visited.add("visitFieldInsn");
+                    }
+
+                    @Override
                     public void visitInvokeDynamicInsn(String name, String descriptor, org.objectweb.asm.Handle bootstrapMethodHandle, Object... bootstrapMethodArguments) {
                         visited.add("visitInvokeDynamicInsn");
                     }
@@ -118,6 +123,10 @@ class AsmBytecodeGraphExtractorTest {
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.kind() == AsmBytecodeGraphExtractor.RefKind.INSTANTIATES));
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.kind() == AsmBytecodeGraphExtractor.RefKind.CALLS));
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.kind() == AsmBytecodeGraphExtractor.RefKind.CONTAINS));
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.kind() == AsmBytecodeGraphExtractor.RefKind.REFERENCES
+                && edge.to().contains("Child#login")));
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.kind() == AsmBytecodeGraphExtractor.RefKind.CALLS
+                && edge.to().contains("lambda$run$")));
         assertTrue(AsmBytecodeGraphExtractor.scan((Path[]) null).nodes().isEmpty());
         assertEquals("Sample", AsmBytecodeGraphExtractor.nodeId("Sample", " ", null));
         assertTrue(AsmBytecodeGraphExtractor.impactedTests(graph, Set.of("Child"), 0).isEmpty()

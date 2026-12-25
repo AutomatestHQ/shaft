@@ -5,7 +5,7 @@ Use when implementing or repairing executable SHAFT Java tests for web, mobile, 
 ## Ten practices
 
 1. Start from reviewed requirements, risks, and test cases; encode one observable behavior and oracle per test. [`ISTQB-CTFL`]
-2. Search current repository tests, fixtures, page/API objects, properties, and runner conventions before adding files or dependencies. [`SELENIUM-PRACTICES`, `SHAFT-GUIDE`]
+2. Search current repository tests, fixtures, page/API objects, properties, and runner conventions before adding files or dependencies; call `shaft_code_explore(query, maxFiles=6, maxChars=16000)` first to retrieve PageObjects, `By` locator fields, `@BeforeEach` fixtures, and dependent tests in one `<4K`-token packet instead of scanning raw Java files. [`SELENIUM-PRACTICES`, `SHAFT-GUIDE`, `SHAFT-MCP`]
 3. Ground unfamiliar SHAFT syntax with `shaft_guide_search` and current repository exemplars; never write an API from memory. [`SHAFT-GUIDE`, `SHAFT-MCP`]
 4. Use the public SHAFT facade for the target surface: `SHAFT.GUI`, `SHAFT.API`, `SHAFT.DB`, `SHAFT.Validations`, or supported CLI actions. [`SHAFT-GUIDE`]
 5. Keep setup, action, oracle, and cleanup visible; make tests independent, deterministic, parallel-safe, and explicit about required external infrastructure. [`ISTQB-CTFL`, `SELENIUM-PRACTICES`]

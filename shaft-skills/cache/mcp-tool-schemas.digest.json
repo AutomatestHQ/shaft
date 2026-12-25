@@ -1,5 +1,5 @@
 {
-  "digestSha256": "97226e4353641ae3df9e46a2cb2d6e038fa39f1039868f11bb35a9f60d4fafd4",
+  "digestSha256": "84349ded70f118ce14eb86e3c2d3cc024a302ee7ace14c5c86abbcd2bad49ed9",
   "presets": {
     "api-db": [
       "api",
@@ -68,14 +68,14 @@
     "TraceService": "trace",
     "VisualMcpService": "visual"
   },
-  "sourceSchemaSha256": "f1b883f7aa8d4b0ecd92e61e32ac271f3090896c63cf122aca08f49fa0e96926",
+  "sourceSchemaSha256": "928405b7627cce9fadc83a037b8d664f2d8ad64f5ebba45db3459493fcfc48f8",
   "statelessCount": 22,
   "tier3DeltaProtocol": {
     "elementRefPrefix": "@e",
     "etagHeader": "x-shaft-snapshot-etag",
     "unchangedField": "unchanged"
   },
-  "toolCount": 218,
+  "toolCount": 219,
   "tools": {
     "allure_generate_report": "(allureResultPaths?,+2?)",
     "allure_inspect_evidence": "(allureResultsPath?,+3?)",
@@ -91,6 +91,7 @@
     "autobot_provider_models": "(model?,provider?)",
     "autobot_provider_status": "(model?,provider?)",
     "browser_accessibility_audit": "(wcagTags?)",
+    "browser_accessibility_oracles": "(backgroundHex?,+12?)",
     "browser_aria_snapshot": "(locatorStrategy?,locatorValue?)",
     "browser_console_logs": "(clear?,+2?)",
     "browser_cookies": "(action?,+2?)",

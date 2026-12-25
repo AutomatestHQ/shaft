@@ -74,6 +74,12 @@
       "deprecated": false
     },
     {
+      "name": "browser_accessibility_oracles",
+      "mutation": false,
+      "sensitive": false,
+      "deprecated": false
+    },
+    {
       "name": "browser_aria_snapshot",
       "mutation": false,
       "sensitive": true,

@@ -26,5 +26,13 @@ class ScipJavaPositionalOverloadBridgeTest {
         assertEquals("com/shaft/Sample", ScipJavaPositionalOverloadBridge.toAsmInternalName("com/shaft/Sample"));
         assertTrue(ScipJavaPositionalOverloadBridge.join("Sample", null).isEmpty());
         assertTrue(ScipJavaPositionalOverloadBridge.dedupe(null).isEmpty());
+        assertTrue(ScipJavaPositionalOverloadBridge.JDK25_ADD_EXPORTS_LINE.contains("javac.model=ALL-UNNAMED"));
+        assertTrue(ScipJavaPositionalOverloadBridge.JDK25_ADD_EXPORTS_LINE.contains("javac.code=ALL-UNNAMED"));
+        assertTrue(!ScipJavaPositionalOverloadBridge.JDK25_ADD_EXPORTS_LINE.contains("\n"));
+        List<AsmBytecodeGraphExtractor.Edge> merged = ScipJavaPositionalOverloadBridge.unionImplementationEdges(
+                List.of(new AsmBytecodeGraphExtractor.Edge("a", "b", AsmBytecodeGraphExtractor.RefKind.CALLS)),
+                List.of(new AsmBytecodeGraphExtractor.Edge("Impl", "Iface", AsmBytecodeGraphExtractor.RefKind.EXTENDS)));
+        assertEquals(2, merged.size());
+        assertEquals(0, ScipJavaPositionalOverloadBridge.unionImplementationEdges(null, null).size());
     }
 }

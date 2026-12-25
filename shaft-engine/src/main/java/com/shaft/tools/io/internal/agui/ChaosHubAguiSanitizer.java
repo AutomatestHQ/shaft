@@ -19,6 +19,10 @@ public final class ChaosHubAguiSanitizer {
     private static final Pattern HTML = Pattern.compile("(?is)<[^>]+>");
     private static final Pattern SECRET = Pattern.compile(
             "(?i)(password|passwd|secret|token|authorization|api[_-]?key)\\s*[:=]\\s*\\S+");
+    private static final Pattern BEARER_TOKEN = Pattern.compile(
+            "(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}");
+    private static final Pattern EMAIL_PII = Pattern.compile(
+            "\\b[A-Za-z0-9._%+-]++@[A-Za-z0-9.-]++\\.[A-Za-z]{2,}\\b");
 
     private ChaosHubAguiSanitizer() {
         throw new IllegalStateException("Utility class");
@@ -45,6 +49,8 @@ public final class ChaosHubAguiSanitizer {
         String scrubbed = SOURCE_LOCATION.matcher(value).replaceAll("");
         scrubbed = HTML.matcher(scrubbed).replaceAll("");
         scrubbed = SECRET.matcher(scrubbed).replaceAll("");
+        scrubbed = BEARER_TOKEN.matcher(scrubbed).replaceAll("");
+        scrubbed = EMAIL_PII.matcher(scrubbed).replaceAll("");
         return scrubbed.trim();
     }
 

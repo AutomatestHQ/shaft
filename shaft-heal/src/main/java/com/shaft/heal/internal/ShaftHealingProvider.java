@@ -324,6 +324,21 @@ public class ShaftHealingProvider implements HealingProvider {
                     pending.history().contextMetadata(),
                     pending.selected().report().fingerprint(),
                     visualReference.isBlank() ? pending.history().visualReference() : visualReference);
+            com.shaft.heal.BlastRadiusScorer.Impact impact = BlastRadiusLookup.impactFor(pending.history());
+            com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.autoHeal(
+                    pending.history().pageKey(),
+                    pending.history().originalLocator(),
+                    pending.selected().report().proposedLocator(),
+                    "self-heal",
+                    updated.decision().confidence(),
+                    0.0d,
+                    updated.ladder().rungsAttempted(),
+                    false,
+                    updated.ladder().elapsedMillis(),
+                    impact.impactedTestCount(),
+                    impact.directCallersCount(),
+                    impact.blastRadiusDepth(),
+                    impact.graphProvenance());
         }
     }
 

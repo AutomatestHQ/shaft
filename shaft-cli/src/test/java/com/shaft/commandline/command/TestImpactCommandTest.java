@@ -71,7 +71,8 @@ class TestImpactCommandTest {
                 .execute("--classes", classes.toString(), "--test-classes", classes.toString(),
                         "--changed", login, "--format", "json", "--max-hops", "5");
         assertEquals(0, jsonExit);
-        assertTrue(json.toString().contains("coversLogin"));
+        assertTrue(json.toString().trim().startsWith("["));
+        assertTrue(json.toString().contains("\"Sample#coversLogin()V\""));
 
         StringWriter maven = new StringWriter();
         int mavenExit = new CommandLine(new TestImpactCommand())
@@ -79,7 +80,7 @@ class TestImpactCommandTest {
                 .execute("--classes", classes.toString(), "--test-classes", temp.resolve("missing").toString(),
                         "--changed", login, "--format", "maven-Dtest");
         assertEquals(0, mavenExit);
-        assertTrue(maven.toString().contains("coversLogin"));
+        assertEquals("Sample#coversLogin", maven.toString().trim());
 
         StringWriter junit = new StringWriter();
         int junitExit = new CommandLine(new TestImpactCommand())
@@ -87,7 +88,10 @@ class TestImpactCommandTest {
                 .execute("--classes", classes.toString(), "--test-classes", classes.toString(),
                         "--changed", login, "--format", "junit-select");
         assertEquals(0, junitExit);
-        assertTrue(junit.toString().contains("coversLogin"));
+        assertEquals("Sample#coversLogin", junit.toString().trim());
+        assertEquals("com.foo.BarTest#baz", TestImpactCommand.toJunitMethodSelector("com/foo/BarTest#baz()V"));
+        assertEquals("com.foo.BarTest", TestImpactCommand.toJunitMethodSelector("com/foo/BarTest"));
+        assertEquals("", TestImpactCommand.toJunitMethodSelector(" "));
     }
 
     @Test

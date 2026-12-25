@@ -1,0 +1,11 @@
+{
+  "schema": "shaft.drift/v1",
+  "tasks": [
+    {"id": "D1", "kind": "locator_rename", "negative_oracle": false},
+    {"id": "D2", "kind": "layout_shift", "negative_oracle": false},
+    {"id": "D3", "kind": "copy_edit", "negative_oracle": false},
+    {"id": "D4", "kind": "delayed_spinner", "negative_oracle": false},
+    {"id": "D5", "kind": "theme_swap", "negative_oracle": false},
+    {"id": "D6", "kind": "product_bug", "negative_oracle": true}
+  ]
+}

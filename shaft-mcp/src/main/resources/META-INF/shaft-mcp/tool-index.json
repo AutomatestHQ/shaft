@@ -738,6 +738,117 @@
       "example": null
     },
     {
+      "name": "browser_accessibility_oracles",
+      "service": "BrowserService",
+      "description": "evaluates deterministic WCAG 2.2 AA contrast, sticky-header focus occlusion, ar-EG RTL/bidi oracles, and the 8-persona / D1-D6 drift packs",
+      "params": [
+        {
+          "name": "backgroundHex",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "description": "background hex RGB color, e.g. #FFFFFF"
+        },
+        {
+          "name": "direction",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "description": "computed CSS direction: rtl or ltr"
+        },
+        {
+          "name": "firstLogicalX",
+          "type": "number",
+          "required": false,
+          "default": null,
+          "description": "first logical item x coordinate"
+        },
+        {
+          "name": "focusHeight",
+          "type": "number",
+          "required": false,
+          "default": null,
+          "description": "focused control height in CSS px"
+        },
+        {
+          "name": "focusY",
+          "type": "number",
+          "required": false,
+          "default": null,
+          "description": "focused control top y in CSS px"
+        },
+        {
+          "name": "foregroundHex",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "description": "foreground hex RGB color, e.g. #111111"
+        },
+        {
+          "name": "headerBottomY",
+          "type": "number",
+          "required": false,
+          "default": null,
+          "description": "sticky header bottom y in CSS px"
+        },
+        {
+          "name": "includeDriftTasks",
+          "type": "boolean",
+          "required": false,
+          "default": null,
+          "description": "include D1-D6 drift corpus"
+        },
+        {
+          "name": "includePersonas",
+          "type": "boolean",
+          "required": false,
+          "default": null,
+          "description": "include 8-persona exploratory pack"
+        },
+        {
+          "name": "inlineLtrWrapped",
+          "type": "boolean",
+          "required": false,
+          "default": null,
+          "description": "true when inline Latin tokens are bidi-isolated"
+        },
+        {
+          "name": "largeText",
+          "type": "boolean",
+          "required": false,
+          "default": null,
+          "description": "true for WCAG large-text 3:1 threshold"
+        },
+        {
+          "name": "lastLogicalX",
+          "type": "number",
+          "required": false,
+          "default": null,
+          "description": "last logical item x coordinate"
+        },
+        {
+          "name": "localeTag",
+          "type": "string",
+          "required": false,
+          "default": null,
+          "description": "BCP 47 locale tag, e.g. ar-EG"
+        }
+      ],
+      "mutation": false,
+      "mutability": "READ_ONLY",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "sensitive": false,
+      "intentKeywords": [],
+      "slashAlias": null,
+      "cliCommand": null,
+      "example": null
+    },
+    {
       "name": "browser_aria_snapshot",
       "service": "BrowserService",
       "description": "captures an accessible-name-tree aria snapshot (YAML) of the whole page, or of one element when a locator is supplied; dispatches to the active engine",

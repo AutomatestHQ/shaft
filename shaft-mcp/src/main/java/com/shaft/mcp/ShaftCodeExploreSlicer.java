@@ -9,8 +9,10 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -19,7 +21,14 @@ import java.util.regex.Pattern;
  */
 public final class ShaftCodeExploreSlicer {
     private static final Pattern METHOD = Pattern.compile(
-            "(?m)^\\s*(?:public|protected|private)?\\s+[\\w.<>,\\[\\] ?]+\\s+(\\w+)\\s*\\(");
+            "(?m)^\\s*+(?:public|protected|private)?\\s++[\\w.<>,\\[\\] ?]++\\s++(\\w++)\\s*+\\(");
+    private static final Pattern LOCATOR_FIELD = Pattern.compile(
+            "(?m)^\\s*+(?:private|protected|public)?\\s*+(?:static\\s++)?(?:final\\s++)?By\\s++(\\w++)\\b");
+    private static final Pattern FIXTURE_MARKER = Pattern.compile(
+            "(?m)^\\s*+@(?:BeforeEach|BeforeMethod|BeforeAll|BeforeClass)\\b");
+    private static final Pattern TEST_MARKER = Pattern.compile(
+            "(?m)^\\s*+@(?:Test|ParameterizedTest)\\b");
+    private static final Pattern TOKEN_SPLIT = Pattern.compile("[^a-z0-9]++");
     private static final int DEFAULT_MAX_CHARS = 16_000;
     private static final int DEFAULT_MAX_FILES = 6;
 
@@ -43,57 +52,57 @@ public final class ShaftCodeExploreSlicer {
             return "shaft_code_explore: project is uncompiled or missing; no subgraph available.";
         }
         String needle = query == null ? "" : query.toLowerCase(Locale.ROOT);
-        List<Hit> hits;
+        List<JavaSource> allSources;
         try {
-            hits = collectHits(root, needle);
+            allSources = collectSources(root);
         } catch (IOException exception) {
             return "shaft_code_explore: scan failed; returning empty subgraph.";
         }
-        hits.sort(Comparator.comparingInt(Hit::score).reversed().thenComparing(hit -> hit.path().toString()));
-        return renderPacket(hits, fileCap, charCap);
+        List<Hit> hits = rankHits(allSources, needle);
+        return renderPacket(hits, allSources, fileCap, charCap);
     }
 
-    private static List<Hit> collectHits(Path root, String needle) throws IOException {
-        List<Hit> hits = new ArrayList<>();
+    private static List<JavaSource> collectSources(Path root) throws IOException {
+        List<JavaSource> sources = new ArrayList<>();
         Files.walkFileTree(root, new SimpleFileVisitor<>() {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                Hit hit = hitFor(file, needle);
-                if (hit != null) {
-                    hits.add(hit);
+                Path fileName = file.getFileName();
+                if (fileName == null || !fileName.toString().endsWith(".java")) {
+                    return FileVisitResult.CONTINUE;
+                }
+                try {
+                    String content = Files.readString(file, StandardCharsets.UTF_8);
+                    sources.add(new JavaSource(file, fileName.toString(), content));
+                } catch (IOException ignored) {
+                    // Skip unreadable files.
                 }
                 return FileVisitResult.CONTINUE;
             }
         });
+        return sources;
+    }
+
+    private static List<Hit> rankHits(List<JavaSource> allSources, String needle) {
+        List<Hit> hits = new ArrayList<>();
+        for (JavaSource entry : allSources) {
+            int score = score(entry.content(), entry.fileName(), needle);
+            if (score > 0 || needle.isBlank()) {
+                hits.add(new Hit(entry.file(), entry.fileName(), entry.content(), score));
+            }
+        }
+        hits.sort(Comparator.comparingInt(Hit::score).reversed().thenComparing(hit -> hit.path().toString()));
         return hits;
     }
 
-    private static Hit hitFor(Path file, String needle) {
-        Path fileName = file.getFileName();
-        if (fileName == null || !fileName.toString().endsWith(".java")) {
-            return null;
-        }
-        String source;
-        try {
-            source = Files.readString(file, StandardCharsets.UTF_8);
-        } catch (IOException exception) {
-            return null;
-        }
-        int score = score(source, file, needle);
-        if (score > 0 || needle.isBlank()) {
-            return new Hit(file, source, score);
-        }
-        return null;
-    }
-
-    private static String renderPacket(List<Hit> hits, int fileCap, int charCap) {
+    private static String renderPacket(List<Hit> hits, List<JavaSource> allSources, int fileCap, int charCap) {
         StringBuilder packet = new StringBuilder();
         int files = 0;
         for (Hit hit : hits) {
             if (files >= fileCap || packet.length() >= charCap) {
                 break;
             }
-            String slice = slice(hit);
+            String slice = slice(hit, allSources);
             if (packet.length() + slice.length() > charCap) {
                 slice = slice.substring(0, Math.max(0, charCap - packet.length()));
             }
@@ -106,36 +115,76 @@ public final class ShaftCodeExploreSlicer {
         return packet.toString();
     }
 
-    private static int score(String source, Path file, String needle) {
+    private static int score(String source, String fileName, String needle) {
         if (needle.isBlank()) {
             return 1;
         }
-        Path fileName = file.getFileName();
-        String hay = ((fileName == null ? "" : fileName.toString()) + "\n" + source).toLowerCase(Locale.ROOT);
+        String hay = (fileName + "\n" + source).toLowerCase(Locale.ROOT);
         int score = 0;
-        for (String token : Pattern.compile("[^a-z0-9]+").split(needle, -1)) {
+        for (String token : TOKEN_SPLIT.split(needle, -1)) {
             if (!token.isBlank() && hay.contains(token)) {
                 score += 2;
             }
         }
-        if (hay.contains("page") || hay.contains("by.")) {
+        if (score > 0 && (hay.contains("page") || hay.contains("by.") || hay.contains("verifythat"))) {
             score += 1;
         }
         return score;
     }
 
-    private static String slice(Hit hit) {
+    private static String slice(Hit hit, List<JavaSource> allSources) {
         StringBuilder out = new StringBuilder();
-        out.append(hit.path().getFileName()).append('\n');
+        out.append(hit.fileName()).append('\n');
         String[] lines = hit.source().split("\\R", -1);
-        Matcher matcher = METHOD.matcher(hit.source());
+        appendMatches(out, hit.source(), lines, LOCATOR_FIELD, 6, "locator");
+        appendMatches(out, hit.source(), lines, FIXTURE_MARKER, 4, "fixture");
+        appendMatches(out, hit.source(), lines, METHOD, 12, "");
+        appendDependentTests(out, hit, allSources);
+        return out.toString();
+    }
+
+    private static void appendMatches(
+            StringBuilder out,
+            String source,
+            String[] lines,
+            Pattern pattern,
+            int maxMatches,
+            String label) {
+        Matcher matcher = pattern.matcher(source);
         int emitted = 0;
-        while (matcher.find() && emitted < 12) {
-            int line = lineOf(hit.source(), matcher.start());
-            out.append(line).append(": ").append(lines[Math.max(0, line - 1)].trim()).append('\n');
+        while (matcher.find() && emitted < maxMatches) {
+            int line = lineOf(source, matcher.start());
+            out.append(line).append(": ");
+            if (!label.isEmpty()) {
+                out.append('[').append(label).append("] ");
+            }
+            out.append(lines[Math.max(0, line - 1)].trim()).append('\n');
             emitted++;
         }
-        return out.toString();
+    }
+
+    private static void appendDependentTests(StringBuilder out, Hit hit, List<JavaSource> allSources) {
+        String simpleType = hit.fileName().endsWith(".java")
+                ? hit.fileName().substring(0, hit.fileName().length() - ".java".length())
+                : hit.fileName();
+        if (simpleType.isBlank()) {
+            return;
+        }
+        Set<String> tests = new LinkedHashSet<>();
+        for (JavaSource candidate : allSources) {
+            if (candidate.file().equals(hit.path())) {
+                continue;
+            }
+            if (candidate.content().contains(simpleType) && TEST_MARKER.matcher(candidate.content()).find()) {
+                tests.add(candidate.fileName());
+                if (tests.size() >= 6) {
+                    break;
+                }
+            }
+        }
+        if (!tests.isEmpty()) {
+            out.append("  dependentTests: ").append(String.join(", ", tests)).append('\n');
+        }
     }
 
     private static int lineOf(String source, int offset) {
@@ -148,6 +197,9 @@ public final class ShaftCodeExploreSlicer {
         return line;
     }
 
-    private record Hit(Path path, String source, int score) {
+    private record JavaSource(Path file, String fileName, String content) {
+    }
+
+    private record Hit(Path path, String fileName, String source, int score) {
     }
 }

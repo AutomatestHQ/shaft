@@ -100,6 +100,7 @@ public class AllureListener implements StepLifecycleListener, FixtureLifecycleLi
     public void afterStepStart(StepResult result) {
         sourceCodeAttachment.started(result, this::getLifecycle);
         com.shaft.tools.io.internal.OpenTelemetryTracing.start("step", result.getName());
+        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepStarted(result.getName());
         StepLifecycleListener.super.afterStepStart(result);
     }
 
@@ -145,6 +146,7 @@ public class AllureListener implements StepLifecycleListener, FixtureLifecycleLi
     @Override
     public void afterStepStop(StepResult result) {
         com.shaft.tools.io.internal.OpenTelemetryTracing.stop(result.getStatus(), result.getStatusDetails());
+        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepFinished(result.getName());
         var iTestResult = TestNGListener.getITestResult();
         if (iTestResult != null) {
             TestNGListenerHelper.updateConfigurationMethods(iTestResult);

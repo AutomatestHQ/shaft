@@ -139,6 +139,31 @@ public class ExecutionSummaryReport {
 
     /** Records a successful self-healing recovery event for inclusion in HTML/Markdown/JSON/CLI summaries. */
     public static void recordHealedLocator(String sourceLocation, String originalLocator, String healedLocator, double confidence) {
+        recordHealedLocator(sourceLocation, originalLocator, healedLocator, confidence, 1, 1, 1, "asm");
+    }
+
+    /**
+     * Records a successful self-healing recovery event along with blast-radius impact metadata for
+     * opt-in INV-03 sanitized AG-UI telemetry.
+     *
+     * @param sourceLocation caller source site
+     * @param originalLocator original locator expression
+     * @param healedLocator healed locator expression
+     * @param confidence provider confidence score
+     * @param impactedTestCount reverse-caller fan-in count
+     * @param directCallersCount direct caller count
+     * @param blastRadiusDepth reverse-closure depth
+     * @param graphProvenance graph provenance ({@code asm} or {@code scip})
+     */
+    public static void recordHealedLocator(
+            String sourceLocation,
+            String originalLocator,
+            String healedLocator,
+            double confidence,
+            int impactedTestCount,
+            int directCallersCount,
+            int blastRadiusDepth,
+            String graphProvenance) {
         String safeOrig = nonNull(originalLocator);
         String safeHealed = nonNull(healedLocator);
         if (safeOrig.isBlank() || safeHealed.isBlank()) {
@@ -146,7 +171,10 @@ public class ExecutionSummaryReport {
         }
         String diff = "- By.locator: " + safeOrig + System.lineSeparator() + "+ By.locator: " + safeHealed;
         healedLocators.add(new HealedLocatorRecord(nonNull(sourceLocation), safeOrig, safeHealed, confidence, diff));
-        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.autoHeal(sourceLocation, safeOrig, safeHealed, confidence);
+        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.autoHeal(
+                sourceLocation, safeOrig, safeHealed, "self-heal",
+                confidence, 0.0d, 0, false, 0L,
+                impactedTestCount, directCallersCount, blastRadiusDepth, graphProvenance);
         String currentKey = activeCaseKey.get();
         if (currentKey != null && !currentKey.isBlank()) {
             caseHealedCounts.computeIfAbsent(currentKey, ignored -> new AtomicInteger(0)).incrementAndGet();

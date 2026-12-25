@@ -417,6 +417,7 @@ public class JunitListener implements LauncherSessionListener {
             skippedTests.clear();
             countsTracker.clear();
             ExecutionLifecycleHelper.engineSetup(ProjectStructureManager.RunType.JUNIT);
+            com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.runStarted();
             isEngineReady = true;
         }
 
@@ -428,6 +429,7 @@ public class JunitListener implements LauncherSessionListener {
             }
             activeForCurrentPlan = false;
             try {
+                com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.runFinished();
                 engineTearDown();
             } finally {
                 if (activePlans.updateAndGet(v -> Math.max(0, v - 1)) == 0) {
@@ -473,6 +475,7 @@ public class JunitListener implements LauncherSessionListener {
                 ReportContext.setStatus(Status.PASSED);
                 JunitListenerHelper.setTestName(testIdentifier);
                 ExecutionLifecycleHelper.logTestInformation(info);
+                com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepStarted(testIdentifier.getUniqueId());
             }
         }
 
@@ -512,6 +515,7 @@ public class JunitListener implements LauncherSessionListener {
                     }
                 }
             } finally {
+                com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepFinished(testIdentifier.getUniqueId());
                 JunitListenerHelper.clearTestName();
                 ReportContext.clearPreservingSensitiveEvidence();
             }
