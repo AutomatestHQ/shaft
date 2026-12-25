@@ -25,7 +25,6 @@ import os
 import re
 import stat
 import struct
-import sys
 import zlib
 from pathlib import Path
 from typing import Any, Sequence
