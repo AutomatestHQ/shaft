@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -54,12 +55,21 @@ final class McpToolCatalogSearch {
 
     static Map<String, Object> searchPage(
             @Nullable String query, @Nullable String surface, int limit, @Nullable String cursor) {
+        return searchPage(query, surface, limit, cursor, Set.of());
+    }
+
+    static Map<String, Object> searchPage(
+            @Nullable String query,
+            @Nullable String surface,
+            int limit,
+            @Nullable String cursor,
+            @Nullable Set<String> allowedToolNames) {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         String normalizedSurface = surface == null ? "" : surface.trim().toLowerCase(Locale.ROOT);
         int boundedLimit = Math.max(1, Math.min(limit <= 0 ? 20 : limit, 100));
         int offset = parseOffset(cursor);
         List<String> tokens = splitTokens(normalizedQuery);
-        List<ScoredMatch> scored = collectMatches(tokens, normalizedQuery, normalizedSurface);
+        List<ScoredMatch> scored = collectMatches(tokens, normalizedQuery, normalizedSurface, allowedToolNames);
         int from = Math.min(offset, scored.size());
         int to = Math.min(from + boundedLimit, scored.size());
         List<Map<String, String>> matches = new ArrayList<>();
@@ -71,9 +81,12 @@ final class McpToolCatalogSearch {
                     "service", entry.serviceClass,
                     "description", entry.description));
         }
+        int totalVisible = (allowedToolNames == null || allowedToolNames.isEmpty())
+                ? CATALOG.size()
+                : (int) CATALOG.stream().filter(e -> allowedToolNames.contains(e.name.toLowerCase(Locale.ROOT))).count();
         Map<String, Object> response = new LinkedHashMap<>();
-        response.put("totalTools", CATALOG.size());
-        response.put("deferred", shouldDefer(CATALOG.size()));
+        response.put("totalTools", totalVisible);
+        response.put("deferred", shouldDefer(totalVisible));
         response.put("matchCount", matches.size());
         response.put("totalMatches", scored.size());
         if (to < scored.size()) {
@@ -100,9 +113,13 @@ final class McpToolCatalogSearch {
     }
 
     private static List<ScoredMatch> collectMatches(
-            List<String> tokens, String rawQuery, String normalizedSurface) {
+            List<String> tokens, String rawQuery, String normalizedSurface, @Nullable Set<String> allowedToolNames) {
+        boolean filterStage = allowedToolNames != null && !allowedToolNames.isEmpty();
         List<ScoredMatch> scored = new ArrayList<>();
         for (ToolDescriptor entry : CATALOG) {
+            if (filterStage && !allowedToolNames.contains(entry.name.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
             if (!isSurfaceAllowed(entry, normalizedSurface)) {
                 continue;
             }

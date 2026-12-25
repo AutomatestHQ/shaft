@@ -86,8 +86,8 @@ final class McpHttpHostOriginFilter extends OncePerRequestFilter {
             return Set.of();
         }
         Set<String> hosts = new LinkedHashSet<>();
-        for (String token : csv.split(",", -1)) {
-            String trimmed = token.trim();
+        for (String item : csv.split(",", -1)) {
+            String trimmed = item.trim();
             if (!trimmed.isEmpty()) {
                 hosts.add(trimmed);
             }
@@ -122,27 +122,33 @@ final class McpHttpHostOriginFilter extends OncePerRequestFilter {
     }
 
     private boolean verifyDpop(HttpServletRequest request, PublicKey key) {
+        if (hasMultipleHeaderValues(request, "DPoP") || hasMultipleHeaderValues(request, "Authorization")) {
+            return false;
+        }
         String proof = request.getHeader("DPoP");
         if (proof == null || proof.isBlank()) {
             return false;
         }
-        String htm = request.getMethod();
-        String htu = request.getRequestURL().toString();
-        String expectedAth = extractExpectedAth(request.getHeader("Authorization"));
-        return dpopVerifier.verifyCompactProof(key, proof.trim(), htm, htu, expectedAth);
+        String authHeader = request.getHeader("Authorization");
+        String expectedAth = null;
+        if (authHeader != null) {
+            expectedAth = extractDpopAth(authHeader);
+            if (expectedAth == null) {
+                return false;
+            }
+        }
+        return dpopVerifier.verifyCompactProof(
+                key, proof.trim(), request.getMethod(), request.getRequestURL().toString(), expectedAth);
     }
 
-    private static @Nullable String extractExpectedAth(@Nullable String authHeader) {
-        if (authHeader == null || authHeader.isBlank()) {
-            return null;
-        }
+    private static @Nullable String extractDpopAth(String authHeader) {
         String trimmed = authHeader.trim();
         int space = trimmed.indexOf(' ');
         if (space <= 0) {
             return null;
         }
         String scheme = trimmed.substring(0, space).toLowerCase(Locale.ROOT);
-        if (!"dpop".equals(scheme) && !"bearer".equals(scheme)) {
+        if (!"dpop".equals(scheme)) {
             return null;
         }
         String rawValue = trimmed.substring(space + 1).trim();
@@ -164,16 +170,18 @@ final class McpHttpHostOriginFilter extends OncePerRequestFilter {
         if (pingCoordinator.pendingCount() == 0 || !"POST".equalsIgnoreCase(request.getMethod())) {
             return request;
         }
-        byte[] body = request.getInputStream().readNBytes(MAX_INSPECTABLE_PING_BYTES + 1);
-        if (body.length > MAX_INSPECTABLE_PING_BYTES) {
-            return new CachedBodyRequest(request, body);
+        ServletInputStream source = request.getInputStream();
+        byte[] prefix = source.readNBytes(MAX_INSPECTABLE_PING_BYTES + 1);
+        if (prefix.length > MAX_INSPECTABLE_PING_BYTES) {
+            return new CachedBodyRequest(request, prefix, source);
         }
-        String correlatedId = extractClientReplyId(body);
-        if (correlatedId != null && pingCoordinator.handleClientReply(correlatedId) == 202) {
+        String sessionId = request.getHeader("Mcp-Session-Id");
+        String correlatedId = extractClientReplyId(prefix);
+        if (correlatedId != null && pingCoordinator.handleClientReply(sessionId, correlatedId) == 202) {
             response.setStatus(HttpServletResponse.SC_ACCEPTED);
             return null;
         }
-        return new CachedBodyRequest(request, body);
+        return new CachedBodyRequest(request, prefix, null);
     }
 
     private static @Nullable String extractClientReplyId(byte[] body) {
@@ -235,47 +243,83 @@ final class McpHttpHostOriginFilter extends OncePerRequestFilter {
     }
 
     private static final class CachedBodyRequest extends HttpServletRequestWrapper {
-        private final byte[] body;
+        private final byte[] prefix;
+        private final @Nullable ServletInputStream remainder;
 
-        private CachedBodyRequest(HttpServletRequest request, byte[] body) {
+        private CachedBodyRequest(
+                HttpServletRequest request, byte[] prefix, @Nullable ServletInputStream remainder) {
             super(request);
-            this.body = body;
+            this.prefix = prefix;
+            this.remainder = remainder;
         }
 
         @Override
         public ServletInputStream getInputStream() {
-            ByteArrayInputStream bais = new ByteArrayInputStream(body);
-            return new ServletInputStream() {
-                @Override
-                public boolean isFinished() {
-                    return bais.available() == 0;
-                }
-
-                @Override
-                public boolean isReady() {
-                    return true;
-                }
-
-                @Override
-                public void setReadListener(ReadListener readListener) {
-                    // Synchronous buffered request body.
-                }
-
-                @Override
-                public int read() {
-                    return bais.read();
-                }
-
-                @Override
-                public int read(byte[] b, int off, int len) {
-                    return bais.read(b, off, len);
-                }
-            };
+            ByteArrayInputStream bais = new ByteArrayInputStream(prefix);
+            return new SplicedServletInputStream(bais, remainder);
         }
 
         @Override
         public BufferedReader getReader() {
             return new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
+        }
+    }
+
+    private static final class SplicedServletInputStream extends ServletInputStream {
+        private final ByteArrayInputStream prefix;
+        private final @Nullable ServletInputStream remainder;
+        private boolean remainderEof;
+
+        private SplicedServletInputStream(
+                ByteArrayInputStream prefix, @Nullable ServletInputStream remainder) {
+            this.prefix = prefix;
+            this.remainder = remainder;
+            this.remainderEof = remainder == null;
+        }
+
+        @Override
+        public boolean isFinished() {
+            return prefix.available() == 0 && (remainderEof || (remainder != null && remainder.isFinished()));
+        }
+
+        @Override
+        public boolean isReady() {
+            return prefix.available() > 0 || remainder == null || remainder.isReady();
+        }
+
+        @Override
+        public void setReadListener(ReadListener readListener) {
+            if (remainder != null && readListener != null) {
+                remainder.setReadListener(readListener);
+            }
+        }
+
+        @Override
+        public int read() throws IOException {
+            int next = prefix.read();
+            if (next != -1 || remainder == null) {
+                return next;
+            }
+            int tail = remainder.read();
+            if (tail == -1) {
+                remainderEof = true;
+            }
+            return tail;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (prefix.available() > 0) {
+                return prefix.read(b, off, len);
+            }
+            if (remainder == null) {
+                return -1;
+            }
+            int read = remainder.read(b, off, len);
+            if (read == -1) {
+                remainderEof = true;
+            }
+            return read;
         }
     }
 }

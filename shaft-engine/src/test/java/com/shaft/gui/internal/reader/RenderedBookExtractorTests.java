@@ -13,9 +13,15 @@ class RenderedBookExtractorTests {
 
     @Test
     void ssrfSameOriginGuardAndFourTierTocDiscovery() {
+        // P0-2: Shadow-DOM flattener recurses light-DOM, escapes text/attrs, handles void tags, caps depth & cycles
         assertTrue(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("assignedNodes"));
         assertTrue(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("shadowRoot"));
+        assertTrue(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("WeakSet"));
+        assertTrue(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("d > 64"));
+        assertTrue(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("&amp;"));
+        assertFalse(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("n.outerHTML"));
 
+        // P0-4: SSRF same-origin guard blocks trailing dots, octal/int/hex IPs, CGNAT, ULA, 0/8, benchmark, .internal
         assertTrue(RenderedBookExtractor.isSafeSameOrigin("https://docs.example.test/a", "/guide"));
         assertTrue(RenderedBookExtractor.isSafeSameOrigin("http://docs.example.test:80/a", "http://docs.example.test/b"));
         assertTrue(RenderedBookExtractor.isSafeSameOrigin("https://93.184.216.34/a", "/b"));
@@ -26,11 +32,23 @@ class RenderedBookExtractorTests {
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("https://docs.example.test/", "https://user:pass@docs.example.test/x"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("https://docs.example.test/", "javascript:alert(1)"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://localhost/a", "/b"));
-        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://printer.local/a", "/b"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://localhost./a", "/b"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://sub.localhost./a", "/b"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://printer.local./a", "/b"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://svc.internal/a", "/b"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://127.0.0.1/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://0177.0.0.1/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://2130706433/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://0x7f000001/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://0.1.2.3/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://100.64.0.1/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://192.0.0.1/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://198.18.0.1/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://10.0.0.1/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://169.254.169.254/", "/latest"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[::1]/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[fc00::1]/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[fd12:3456::1]/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("not a url :::", "/a"));
 
         List<RenderedBookExtractor.TocEntry> llms = RenderedBookExtractor.discoverToc(
@@ -73,7 +91,7 @@ class RenderedBookExtractorTests {
     }
 
     @Test
-    void markdownMathConversionAndRagChunking() {
+    void markdownMathConversionLinkNeutralizationAndRagChunking() {
         String html = String.join("\n",
                 "<article>",
                 "  <h1>Guide</h1>",
@@ -81,6 +99,9 @@ class RenderedBookExtractorTests {
                 "  <p>",
                 "    <a href='https://docs.example.test/b#sec'>Page B</a>",
                 "    <a href='https://other.example.test/x'>External</a>",
+                "    <a href='javascript:alert(1)'>BadJS</a>",
+                "    <a href='data:text/html,hi'>BadData</a>",
+                "    <a href='http://[malformed uri'>Malformed</a>",
                 "    <span class='katex'><annotation encoding='application/x-tex'>E=mc^2</annotation></span>",
                 "  </p>",
                 "  <mjx-container display='true'><mjx-math data-latex='a^2+b^2=c^2'></mjx-math></mjx-container>",
@@ -106,6 +127,11 @@ class RenderedBookExtractorTests {
                 html, "https://docs.example.test/a", Map.of("https://docs.example.test/b", "b"));
         assertTrue(md.contains("[Page B](#b-sec)"), md);
         assertTrue(md.contains("[External](https://other.example.test/x)"), md);
+        // P1-5: javascript: and data: links neutralized and malformed hrefs never throw
+        assertTrue(md.contains("[BadJS](#)"), md);
+        assertTrue(md.contains("[BadData](#)"), md);
+        assertFalse(md.contains("javascript:alert"), md);
+        assertTrue(md.contains("[Malformed](http://[malformed uri)"), md);
         assertTrue(md.contains("$E=mc^2$"), md);
         assertTrue(md.contains("$$a^2+b^2=c^2$$"), md);
         assertTrue(md.contains("$$\\int_0^1 x dx$$"), md);
@@ -116,6 +142,20 @@ class RenderedBookExtractorTests {
         assertTrue(md.contains("> Note line"), md);
         assertTrue(md.contains("- Item 1"), md);
         assertTrue(md.contains("| K | V |\n| --- | --- |\n| r1 |  |"), md);
+
+        // P0-1 regression: buffered short prose BEFORE a code/TeX block MUST be preserved (never wiped!)
+        List<RenderedBookExtractor.Chunk> preserved = RenderedBookExtractor.chunkForRag(
+                "# Sec\n\nShort intro.\n\n```java\nint a = 1;\n```", 100, 4);
+        assertTrue(preserved.stream().anyMatch(c -> c.text().contains("Short intro.")),
+                () -> "Short intro prose before code block was wiped: " + preserved);
+        assertTrue(preserved.stream().anyMatch(c -> c.text().equals("```java\nint a = 1;\n```")),
+                () -> "Code block missing: " + preserved);
+
+        // P2-4 regression: inline $$ and #not-a-heading must not corrupt blocks/breadcrumbs
+        List<RenderedBookExtractor.Chunk> inlineCheck = RenderedBookExtractor.chunkForRag(
+                "# Real\n\n#notHeading price is $$5.\n\n####### Seven", 100, 0);
+        assertTrue(inlineCheck.stream().allMatch(c -> "Real".equals(c.breadcrumb())),
+                () -> "Invalid heading corrupted breadcrumb: " + inlineCheck);
 
         String ragInput = "# Top\n\n## Sub\n\nAlpha beta gamma delta epsilon zeta.\n\n"
                 + "Eta theta iota kappa lambda mu.\n\n"

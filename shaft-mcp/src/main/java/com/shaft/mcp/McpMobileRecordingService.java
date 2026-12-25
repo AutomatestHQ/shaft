@@ -193,6 +193,9 @@ final class McpMobileRecordingService {
             }
             warnings.add("Sensitive value omitted; this action requires manual value replacement before replay.");
         }
+        String persistedCode = sensitiveStored
+                ? javaCode
+                : sanitizeRecordedCode(redactedJavaCode, parameters, safeParameters);
         String stepId = "m" + recording.nextStepId();
         McpMobileRecordedAction recorded = new McpMobileRecordedAction(
                 stepId,
@@ -202,7 +205,7 @@ final class McpMobileRecordingService {
                 locatorStrategy == null ? "" : locatorStrategy.name(),
                 locatorValue,
                 safeParameters,
-                sensitiveStored ? javaCode : redactedJavaCode,
+                persistedCode,
                 sensitiveStored,
                 warnings,
                 0,
@@ -234,6 +237,21 @@ final class McpMobileRecordingService {
             out.put(key, RecorderMaskingPolicy.maskValue(field, val, includeSensitiveValues));
         });
         return Map.copyOf(out);
+    }
+
+    private static String sanitizeRecordedCode(
+            String redactedJavaCode, Map<String, String> rawParameters, Map<String, String> safeParameters) {
+        String sanitized = redactedJavaCode == null ? "" : redactedJavaCode;
+        if (rawParameters != null) {
+            for (Map.Entry<String, String> entry : rawParameters.entrySet()) {
+                String rawVal = entry.getValue();
+                if (rawVal != null && !rawVal.isEmpty()) {
+                    String replacement = safeParameters.getOrDefault(entry.getKey(), "{{VAULT_SECRET:REDACTED}}");
+                    sanitized = sanitized.replace(rawVal, replacement);
+                }
+            }
+        }
+        return RecorderMaskingPolicy.maskValue("", sanitized, false);
     }
 
     synchronized void recordWarning(String warning) {

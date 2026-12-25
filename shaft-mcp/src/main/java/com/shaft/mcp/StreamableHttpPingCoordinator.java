@@ -1,9 +1,12 @@
 package com.shaft.mcp;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.Instant;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Correlates server-initiated Streamable-HTTP JSON-RPC {@code ping}/elicitation requests so client
@@ -15,8 +18,9 @@ public final class StreamableHttpPingCoordinator {
     public static final String CACHE_CONTROL_HEADER = "private, no-store";
     /** JSON-RPC method-not-found error code returned for out-of-stage direct {@code tools/call}. */
     public static final int JSON_RPC_METHOD_NOT_FOUND = -32601;
+    static final int MAX_PENDING_REQUESTS = 4_096;
 
-    private final Map<String, Long> pendingRequestIds = new ConcurrentHashMap<>();
+    private final Map<String, Long> pendingRequestIds = new LinkedHashMap<>();
     private final long ttlSeconds;
 
     /** Creates a coordinator evicting pending IDs older than {@code ttlSeconds}. */
@@ -26,12 +30,25 @@ public final class StreamableHttpPingCoordinator {
 
     /** Registers a server-to-client request ID awaiting a client POST response. */
     public void registerOutgoingRequest(String requestId) {
+        registerOutgoingRequest(null, requestId);
+    }
+
+    /** Registers a session-scoped server-to-client request ID awaiting a client POST response. */
+    public synchronized void registerOutgoingRequest(@Nullable String sessionId, String requestId) {
         if (requestId == null || requestId.isBlank()) {
             return;
         }
         long now = Instant.now().getEpochSecond();
         pendingRequestIds.entrySet().removeIf(e -> now - e.getValue() > ttlSeconds);
-        pendingRequestIds.put(requestId, now);
+        String key = scopedKey(sessionId, requestId);
+        if (!pendingRequestIds.containsKey(key) && pendingRequestIds.size() >= MAX_PENDING_REQUESTS) {
+            Iterator<String> oldest = pendingRequestIds.keySet().iterator();
+            if (oldest.hasNext()) {
+                oldest.next();
+                oldest.remove();
+            }
+        }
+        pendingRequestIds.put(key, now);
     }
 
     /**
@@ -39,10 +56,18 @@ public final class StreamableHttpPingCoordinator {
      * pending server-initiated request ID, else {@code 400}.
      */
     public int handleClientReply(String requestId) {
+        return handleClientReply(null, requestId);
+    }
+
+    /**
+     * Returns HTTP status code for an incoming session-scoped client reply: {@code 202} when
+     * matching a live pending server-initiated request ID for that session, else {@code 400}.
+     */
+    public synchronized int handleClientReply(@Nullable String sessionId, String requestId) {
         if (requestId == null || requestId.isBlank()) {
             return 400;
         }
-        Long issued = pendingRequestIds.remove(requestId);
+        Long issued = pendingRequestIds.remove(scopedKey(sessionId, requestId));
         if (issued == null) {
             return 400;
         }
@@ -58,7 +83,12 @@ public final class StreamableHttpPingCoordinator {
     }
 
     /** Returns count of currently pending correlated IDs. */
-    public int pendingCount() {
+    public synchronized int pendingCount() {
         return pendingRequestIds.size();
+    }
+
+    private static String scopedKey(@Nullable String sessionId, String requestId) {
+        String s = sessionId == null ? "" : sessionId.trim();
+        return s + "\0" + requestId.trim();
     }
 }

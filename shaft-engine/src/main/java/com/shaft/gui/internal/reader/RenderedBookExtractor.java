@@ -52,14 +52,27 @@ public final class RenderedBookExtractor {
     public record Chunk(String breadcrumb, String text) {
     }
 
-    /** Shadow-DOM and {@code <slot>} flattener executed in BiDi prior to HTML capture (strips shadow style/link). */
+    /**
+     * Shadow-DOM and {@code <slot>} flattener executed in BiDi prior to HTML capture.
+     * Recurses light-DOM children when {@code !n.shadowRoot}, escapes text and attribute values,
+     * handles HTML void elements, strips shadow {@code <style>}/{@code <link rel="stylesheet">},
+     * caps recursion depth at 64, and guards cycles via {@code WeakSet}.
+     */
     public static final String SHADOW_DOM_FLATTEN_JS =
-            "(() => { const s = (n) => { if (n.nodeType === 3) return n.nodeValue || ''; if (n.nodeType !== 1) return ''; "
-                    + "const t = n.localName; if (t === 'slot' && n.assignedNodes) { const a = n.assignedNodes({flatten:true}); "
-                    + "return (a.length ? a : [...n.childNodes]).map(s).join(''); } if (!n.shadowRoot) return n.outerHTML; "
-                    + "const kids = [...n.shadowRoot.childNodes].filter(c => !(c.nodeType === 1 && (c.localName === 'style' "
-                    + "|| (c.localName === 'link' && c.rel === 'stylesheet')))).map(s).join(''); return `<${t}>${kids}</${t}>`; }; "
-                    + "return s(document.documentElement); })()";
+            "(() => { const V = new Set(['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']); "
+                    + "const esc = (v) => String(v || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); "
+                    + "const escA = (v) => esc(v).replace(/\"/g,'&quot;'); "
+                    + "const seen = new WeakSet(); "
+                    + "const s = (n, d) => { if (!n || d > 64) return ''; if (n.nodeType === 3) return esc(n.nodeValue); "
+                    + "if (n.nodeType !== 1 || seen.has(n)) return ''; seen.add(n); const t = n.localName; "
+                    + "if (t === 'slot' && n.assignedNodes) { const a = n.assignedNodes({flatten:true}); "
+                    + "return (a.length ? a : [...n.childNodes]).map(c => s(c, d + 1)).join(''); } "
+                    + "const attrs = [...(n.attributes || [])].map(a => ` ${a.name}=\"${escA(a.value)}\"`).join(''); "
+                    + "if (V.has(t) && !n.shadowRoot) return `<${t}${attrs}>`; "
+                    + "const src = n.shadowRoot ? [...n.shadowRoot.childNodes].filter(c => !(c.nodeType === 1 && (c.localName === 'style' "
+                    + "|| (c.localName === 'link' && c.rel === 'stylesheet')))) : [...n.childNodes]; "
+                    + "return `<${t}${attrs}>${src.map(c => s(c, d + 1)).join('')}</${t}>`; }; "
+                    + "return s(document.documentElement, 0); })()";
 
     private static final Pattern TOC = Pattern.compile("toc|contents|sidebar|docs|guide|chapter", Pattern.CASE_INSENSITIVE);
     private static final Pattern CHROME = Pattern.compile("header|footer|cookie|social|login|breadcrumb", Pattern.CASE_INSENSITIVE);
@@ -67,8 +80,10 @@ public final class RenderedBookExtractor {
     private static final Pattern SITEMAP_LOC = Pattern.compile("<loc>[ \\t\\r\\n]*+([^<]++)</loc>", Pattern.CASE_INSENSITIVE);
     private static final Pattern CODE_LANG = Pattern.compile("language-([\\w+-]+)");
     private static final Pattern IPV4_LITERAL = Pattern.compile("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}");
+    private static final Pattern NUMERIC_OR_HEX_HOST = Pattern.compile("^(?:\\d+|0x[0-9a-f]+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern HORIZONTAL_SPACE = Pattern.compile("[ \\t]++");
     private static final Pattern MULTI_NEWLINE = Pattern.compile("\\n{3,}");
+    private static final int MAX_SCAN_CONTAINERS = 512;
 
     private RenderedBookExtractor() {
         throw new IllegalStateException("Utility class");
@@ -76,7 +91,8 @@ public final class RenderedBookExtractor {
 
     /**
      * Verifies {@code candidateUrl} resolves to the exact same public HTTP(S) origin as {@code baseUrl},
-     * rejecting loopback, RFC-1918, link-local, multicast, {@code localhost}, {@code .local}, and userinfo URLs.
+     * rejecting loopback, RFC-1918, CGNAT, link-local, ULA, multicast, {@code localhost}, {@code .local},
+     * {@code .internal}, obfuscated numeric/octal/hex IPs, and userinfo URLs.
      *
      * @param baseUrl base page URL
      * @param candidateUrl relative or absolute candidate URL
@@ -89,10 +105,7 @@ public final class RenderedBookExtractor {
         try {
             URI base = URI.create(baseUrl.trim());
             URI candidate = base.resolve(candidateUrl.trim());
-            if (!isSameHttpOrigin(base, candidate)) {
-                return false;
-            }
-            return isPublicHost(hostOf(candidate));
+            return isSameHttpOrigin(base, candidate) && isPublicHost(hostOf(candidate));
         } catch (IllegalArgumentException ex) {
             return false;
         }
@@ -108,21 +121,83 @@ public final class RenderedBookExtractor {
                 && portOf(base) == portOf(candidate);
     }
 
-    private static boolean isPublicHost(String host) {
-        if (host.isEmpty() || "localhost".equals(host) || host.endsWith(".local")) {
+    private static boolean isPublicHost(String rawHost) {
+        String host = stripTrailingDots(rawHost);
+        if (isReservedHostName(host) || isObfuscatedNumericHost(host)) {
             return false;
         }
         if (IPV4_LITERAL.matcher(host).matches() || host.contains(":")) {
-            try {
-                InetAddress addr = InetAddress.getByName(host);
-                return !(addr.isLoopbackAddress() || addr.isSiteLocalAddress()
-                        || addr.isLinkLocalAddress() || addr.isAnyLocalAddress()
-                        || addr.isMulticastAddress());
-            } catch (UnknownHostException ex) {
-                return false;
-            }
+            return isPublicIpLiteral(host);
         }
         return true;
+    }
+
+    private static boolean isReservedHostName(String host) {
+        return host.isEmpty()
+                || "localhost".equals(host)
+                || host.endsWith(".localhost")
+                || host.endsWith(".local")
+                || host.endsWith(".internal");
+    }
+
+    private static boolean isObfuscatedNumericHost(String host) {
+        if (NUMERIC_OR_HEX_HOST.matcher(host).matches()) {
+            return true;
+        }
+        if (host.indexOf('.') < 0 || host.indexOf(':') >= 0) {
+            return false;
+        }
+        String[] parts = host.split("\\.", -1);
+        boolean hasObfuscation = false;
+        for (String part : parts) {
+            if (!NUMERIC_OR_HEX_HOST.matcher(part).matches()) {
+                return false;
+            }
+            if (isObfuscatedNumericLabel(part)) {
+                hasObfuscation = true;
+            }
+        }
+        return hasObfuscation || parts.length != 4;
+    }
+
+    private static boolean isObfuscatedNumericLabel(String part) {
+        return (part.length() > 1 && part.charAt(0) == '0')
+                || part.startsWith("0x")
+                || part.startsWith("0X");
+    }
+
+    private static boolean isPublicIpLiteral(String host) {
+        try {
+            InetAddress addr = InetAddress.getByName(host);
+            if (addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress()
+                    || addr.isAnyLocalAddress() || addr.isMulticastAddress()) {
+                return false;
+            }
+            return !isPrivateOrSpecialRange(addr.getAddress());
+        } catch (UnknownHostException ex) {
+            return false;
+        }
+    }
+
+    private static boolean isPrivateOrSpecialRange(byte[] bytes) {
+        if (bytes.length == 4) {
+            int b0 = bytes[0] & 0xFF;
+            int b1 = bytes[1] & 0xFF;
+            int b2 = bytes[2] & 0xFF;
+            return b0 == 0
+                    || (b0 == 100 && (b1 & 0xC0) == 64)
+                    || (b0 == 192 && b1 == 0 && b2 == 0)
+                    || (b0 == 198 && (b1 == 18 || b1 == 19));
+        }
+        return bytes.length == 16 && (bytes[0] & 0xFE) == 0xFC;
+    }
+
+    private static String stripTrailingDots(String value) {
+        int end = value.length();
+        while (end > 0 && value.charAt(end - 1) == '.') {
+            end--;
+        }
+        return end == value.length() ? value : value.substring(0, end);
     }
 
     private static String hostOf(URI uri) {
@@ -131,7 +206,7 @@ public final class RenderedBookExtractor {
             return "";
         }
         String stripped = raw.startsWith("[") && raw.endsWith("]") ? raw.substring(1, raw.length() - 1) : raw;
-        return stripped.toLowerCase(Locale.ROOT);
+        return stripTrailingDots(stripped.toLowerCase(Locale.ROOT));
     }
 
     private static int portOf(URI uri) {
@@ -197,23 +272,32 @@ public final class RenderedBookExtractor {
     private static @Nullable Element findBestNavigationContainer(Document doc) {
         Element best = null;
         double bestScore = 0.0;
-        int bestLen = Integer.MAX_VALUE;
+        int bestSize = Integer.MAX_VALUE;
+        int scanned = 0;
         for (Element el : doc.select("nav,aside,div,section,ul")) {
-            int links = el.select("a[href]").size();
+            if (++scanned > MAX_SCAN_CONTAINERS) {
+                break;
+            }
+            int links = el.getElementsByTag("a").size();
             if (links == 0) {
                 continue;
             }
-            String attrs = el.tagName() + " " + el.className() + " " + el.id() + " " + el.attr("role");
-            double score = links * (TOC.matcher(attrs).find() ? 1.5 : 1.0)
-                    * (CHROME.matcher(attrs).find() ? 0.3 : 1.0);
-            int htmlLen = el.html().length();
-            if (score > bestScore || (best != null && htmlLen < bestLen && score * 10.0 >= bestScore * 8.0)) {
+            double score = scoreNavCandidate(el, links);
+            int nodeCount = el.getAllElements().size();
+            if (score > bestScore || (best != null && nodeCount < bestSize && score * 10.0 >= bestScore * 8.0)) {
                 best = el;
                 bestScore = score;
-                bestLen = htmlLen;
+                bestSize = nodeCount;
             }
         }
         return best;
+    }
+
+    private static double scoreNavCandidate(Element el, int links) {
+        String attrs = el.tagName() + " " + el.className() + " " + el.id() + " " + el.attr("role");
+        double tocBoost = TOC.matcher(attrs).find() ? 1.5 : 1.0;
+        double chromePenalty = CHROME.matcher(attrs).find() ? 0.3 : 1.0;
+        return links * tocBoost * chromePenalty;
     }
 
     private static void addEntry(
@@ -325,7 +409,11 @@ public final class RenderedBookExtractor {
     private static Element selectMainContent(Document doc) {
         Element root = doc.body();
         double bestScore = -1.0;
+        int scanned = 0;
         for (Element candidate : doc.select("article,main,section,div")) {
+            if (++scanned > MAX_SCAN_CONTAINERS) {
+                break;
+            }
             if (candidate.hasClass("mermaid") || candidate.hasClass("callout")) {
                 continue;
             }
@@ -334,7 +422,11 @@ public final class RenderedBookExtractor {
                 continue;
             }
             int commas = countCommas(text);
-            double linkDensity = Math.min(1.0, (double) candidate.select("a").text().length() / text.length());
+            int anchorChars = 0;
+            for (Element link : candidate.getElementsByTag("a")) {
+                anchorChars += link.text().length();
+            }
+            double linkDensity = Math.min(1.0, (double) anchorChars / text.length());
             double score = (1.0 + commas + Math.min(text.length() / 100.0, 3.0)) * (1.0 - linkDensity);
             if (score > bestScore) {
                 bestScore = score;
@@ -413,12 +505,17 @@ public final class RenderedBookExtractor {
     }
 
     private static void renderLink(Element anchor, String pageUrl, Map<String, String> slugMap, StringBuilder out) {
-        String href = anchor.attr("href");
-        String resolved = URI.create(pageUrl).resolve(href.isEmpty() ? pageUrl : href).toString();
+        String href = anchor.attr("href").trim();
+        String label = anchor.text().trim();
+        if (isUnsafeLinkScheme(href)) {
+            out.append('[').append(label).append("](#)");
+            return;
+        }
+        String resolved = resolveHrefSafely(pageUrl, href);
         int hashIdx = resolved.indexOf('#');
         String basePart = hashIdx >= 0 ? resolved.substring(0, hashIdx) : resolved;
         String fragPart = hashIdx >= 0 ? resolved.substring(hashIdx + 1) : "";
-        out.append('[').append(anchor.text().trim());
+        out.append('[').append(label);
         if (slugMap.containsKey(basePart)) {
             out.append("](#").append(slugMap.get(basePart));
             if (!fragPart.isEmpty()) {
@@ -427,6 +524,19 @@ public final class RenderedBookExtractor {
             out.append(')');
         } else {
             out.append("](").append(href).append(')');
+        }
+    }
+
+    private static boolean isUnsafeLinkScheme(String href) {
+        String compact = href.replaceAll("[\\s\\u0000-\\u001F]+", "").toLowerCase(Locale.ROOT);
+        return compact.startsWith("javascript:") || compact.startsWith("data:") || compact.startsWith("vbscript:");
+    }
+
+    private static String resolveHrefSafely(String pageUrl, String href) {
+        try {
+            return URI.create(pageUrl).resolve(href.isEmpty() ? pageUrl : href).toString();
+        } catch (IllegalArgumentException ex) {
+            return href;
         }
     }
 
@@ -476,7 +586,8 @@ public final class RenderedBookExtractor {
         int i = 0;
         int textStart = 0;
         while (i < len) {
-            if (md.startsWith("```", i) || md.startsWith("$$", i)) {
+            boolean atLineStart = i == 0 || md.charAt(i - 1) == '\n';
+            if (atLineStart && (md.startsWith("```", i) || md.startsWith("$$", i))) {
                 String delim = md.startsWith("```", i) ? "```" : "$$";
                 if (i > textStart) {
                     blocks.add(md.substring(textStart, i));
@@ -512,6 +623,9 @@ public final class RenderedBookExtractor {
         while (level < block.length() && block.charAt(level) == '#') {
             level++;
         }
+        if (level < 1 || level > 6 || level >= block.length() || block.charAt(level) != ' ') {
+            return;
+        }
         while (headings.size() >= level) {
             headings.removeLast();
         }
@@ -525,7 +639,7 @@ public final class RenderedBookExtractor {
             List<String> headings, List<String> buffer, int[] bufTokens, String[] tail, List<Chunk> out) {
         int blockTokens = estimateTokens(block);
         if (block.startsWith("```") || block.startsWith("$$")) {
-            if (bufTokens[0] + blockTokens > maxTokens) {
+            if (!buffer.isEmpty()) {
                 flush(out, headings, buffer, false, overlapTokens, tail[0]);
             }
             buffer.clear();

@@ -47,10 +47,17 @@ public final class GatewayMcpService {
     @Autowired(required = false)
     private @Nullable ApplicationContext applicationContext;
 
+    private static final int MAX_STUCK_SESSIONS = 1_024;
     private final @Nullable List<Object> explicitServices;
     private final BooleanSupplier readOnlyMode;
     private final Set<String> stageAllowedTools;
-    private final McpSessionStuckDetector stuckDetector = new McpSessionStuckDetector();
+    private final Map<String, McpSessionStuckDetector> stuckBySession = Collections.synchronizedMap(
+            new LinkedHashMap<>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, McpSessionStuckDetector> eldest) {
+                    return size() > MAX_STUCK_SESSIONS;
+                }
+            });
     private volatile @Nullable Map<String, ToolCallback> cachedCallbacks;
     private volatile @Nullable CaptureService cachedCaptureService;
     private volatile @Nullable Map<String, JsonNode> cachedIndexByName;
@@ -74,16 +81,17 @@ public final class GatewayMcpService {
     GatewayMcpService(
             @Nullable List<Object> targetServices,
             BooleanSupplier readOnlyMode,
-            Set<String> stageAllowedTools) {
+            @Nullable Set<String> stageAllowedTools) {
         this.explicitServices = targetServices == null ? List.of() : List.copyOf(targetServices);
         this.readOnlyMode = readOnlyMode;
-        this.stageAllowedTools = stageAllowedTools == null ? Set.of() : Set.copyOf(stageAllowedTools);
+        this.stageAllowedTools = normalizeStageTools(stageAllowedTools);
     }
 
     /** Lists registered domain toolsets, counts, and presets without loading tool schemas. */
     @Tool(name = "shaft_list_toolsets", description = "Lists SHAFT MCP toolsets, counts, and presets.")
     public Map<String, Object> listToolsets() {
-        Map<String, JsonNode> byName = toolIndexByName();
+        Set<String> activeStage = activeStageAllowedTools();
+        Map<String, JsonNode> byName = filterByStage(toolIndexByName(), activeStage);
         Map<String, Integer> serviceCounts = new LinkedHashMap<>();
         for (JsonNode entry : byName.values()) {
             String svc = entry.path("service").asText("");
@@ -97,17 +105,21 @@ public final class GatewayMcpService {
                 continue;
             }
             String className = entry.getValue().getSimpleName();
+            int count = serviceCounts.getOrDefault(className, 0);
+            if (!activeStage.isEmpty() && count == 0) {
+                continue;
+            }
             toolsets.add(Map.of(
                     "toolset", entry.getKey(),
                     "service", className,
-                    "toolCount", serviceCounts.getOrDefault(className, 0)));
+                    "toolCount", count));
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("schemaVersion", "1.0");
         out.put("totalDomainTools", byName.values().stream()
                 .filter(n -> !"GatewayMcpService".equals(n.path("service").asText("")))
                 .count());
-        out.put("toolsManifestSha256", computeToolsManifestSha256(byName));
+        out.put("toolsManifestSha256", computeToolsManifestSha256(byName, activeStage));
         out.put("presets", McpToolsets.presetDefinitions());
         out.put("toolsets", toolsets);
         return out;
@@ -129,7 +141,7 @@ public final class GatewayMcpService {
             @ToolParam(required = false, description = "Max results") @Nullable Integer limit,
             @ToolParam(required = false, description = "Next page cursor") @Nullable String cursor) {
         int bounded = limit == null ? 10 : Math.max(1, Math.min(limit, 50));
-        return McpToolCatalogSearch.searchPage(query, toolset, bounded, cursor);
+        return McpToolCatalogSearch.searchPage(query, toolset, bounded, cursor, activeStageAllowedTools());
     }
 
     /** Returns parameter schema, description, and CLI syntax for a single tool name. */
@@ -137,6 +149,10 @@ public final class GatewayMcpService {
     public Map<String, Object> describeTool(
             @ToolParam(description = "Exact tool name") String name) {
         String target = requireToolName(name);
+        Set<String> activeStage = activeStageAllowedTools();
+        if (!activeStage.isEmpty()) {
+            StreamableHttpPingCoordinator.requireAllowedStageTool(target, activeStage);
+        }
         JsonNode entry = toolIndexByName().get(target);
         if (entry == null) {
             throw new IllegalArgumentException("Unknown SHAFT MCP tool: `" + target + "`" + didYouMean(target, toolIndexByName().keySet()) + ".");
@@ -170,7 +186,7 @@ public final class GatewayMcpService {
         Map<String, Object> safeArgs = arguments == null ? Collections.emptyMap() : arguments;
         validateArguments(target, safeArgs);
         if ("capture_generate_replay".equals(target)) {
-            return dispatchCaptureReplay(safeArgs);
+            return applySessionGuards(target, safeArgs, dispatchCaptureReplay(safeArgs));
         }
         ToolCallback callback = callbackMap().get(target);
         if (callback == null) {
@@ -181,14 +197,24 @@ public final class GatewayMcpService {
     }
 
     void resetStuckDetector() {
-        stuckDetector.reset();
+        McpSessionStuckDetector detector = stuckBySession.get(McpSessionRegistry.currentSessionId());
+        if (detector != null) {
+            detector.reset();
+        }
+    }
+
+    private McpSessionStuckDetector sessionStuckDetector() {
+        String sessionKey = McpSessionRegistry.currentSessionId();
+        synchronized (stuckBySession) {
+            return stuckBySession.computeIfAbsent(sessionKey, k -> new McpSessionStuckDetector());
+        }
     }
 
     private Object applySessionGuards(String target, Map<String, Object> safeArgs, Object result) {
         if (isInteractiveLoopAction(target)) {
             String argsDigest = shortSha256(String.valueOf(safeArgs));
             String resultDigest = shortSha256(String.valueOf(result));
-            if (stuckDetector.recordAndCheckStuck(
+            if (sessionStuckDetector().recordAndCheckStuck(
                     new McpSessionStuckDetector.StepSignature(target, argsDigest, resultDigest))) {
                 return Map.of(
                         "status", "failed",
@@ -210,19 +236,52 @@ public final class GatewayMcpService {
     }
 
     private static Object annotateTaintIfMatched(Object result) {
-        if (!(result instanceof Map<?, ?> map)) {
-            return result;
+        if (result == null) {
+            return Map.of();
         }
-        ObservationTaintTagger.TaintAnnotation taint = ObservationTaintTagger.tag(String.valueOf(map));
+        ObservationTaintTagger.TaintAnnotation taint = ObservationTaintTagger.tag(String.valueOf(result));
         if (taint.atrMatches().isEmpty()) {
             return result;
         }
-        Map<String, Object> copy = new LinkedHashMap<>();
-        map.forEach((k, v) -> copy.put(String.valueOf(k), v));
-        copy.put("_observationTaint", Map.of(
+        Map<String, Object> taintBlock = Map.of(
                 "untrustedSource", taint.untrustedSource(),
-                "atrMatches", taint.atrMatches()));
-        return copy;
+                "atrMatches", taint.atrMatches());
+        if (result instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            map.forEach((k, v) -> copy.put(String.valueOf(k), v));
+            copy.put("_observationTaint", taintBlock);
+            return copy;
+        }
+        if (result instanceof List<?> || result instanceof String) {
+            return Map.of("result", result, "_observationTaint", taintBlock);
+        }
+        return result;
+    }
+
+    private static Map<String, JsonNode> filterByStage(Map<String, JsonNode> byName, Set<String> activeStage) {
+        if (activeStage.isEmpty()) {
+            return byName;
+        }
+        Map<String, JsonNode> filtered = new LinkedHashMap<>();
+        byName.forEach((k, v) -> {
+            if (activeStage.contains(k.toLowerCase(Locale.ROOT))) {
+                filtered.put(k, v);
+            }
+        });
+        return filtered;
+    }
+
+    private static Set<String> normalizeStageTools(@Nullable Set<String> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String name : raw) {
+            if (name != null && !name.isBlank()) {
+                normalized.add(name.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        return Set.copyOf(normalized);
     }
 
     private Set<String> activeStageAllowedTools() {
@@ -247,7 +306,23 @@ public final class GatewayMcpService {
         return Set.copyOf(allowed);
     }
 
-    private static String computeToolsManifestSha256(Map<String, JsonNode> byName) {
+    private String computeToolsManifestSha256(Map<String, JsonNode> byName, Set<String> activeStage) {
+        Map<String, ToolCallback> live = callbackMap();
+        if (!live.isEmpty()) {
+            ComposableMcpToolset liveToolset = ComposableMcpToolset.of(live)
+                    .filtered(name -> activeStage.isEmpty() || activeStage.contains(name.toLowerCase(Locale.ROOT)));
+            List<ToolManifestDigest.ToolEntry> liveEntries = new ArrayList<>();
+            for (String name : liveToolset.names()) {
+                ToolCallback cb = live.get(name);
+                if (cb != null) {
+                    var def = cb.getToolDefinition();
+                    liveEntries.add(new ToolManifestDigest.ToolEntry(def.name(), def.description(), def.inputSchema()));
+                }
+            }
+            if (!liveEntries.isEmpty()) {
+                return ToolManifestDigest.sha256(liveEntries);
+            }
+        }
         ComposableMcpToolset domainToolset = ComposableMcpToolset.of(byName)
                 .filtered(name -> {
                     JsonNode entry = byName.get(name);

@@ -35,6 +35,7 @@ COPY --from=builder /build/shaft-mcp-lib /app/lib
 
 EXPOSE 8081
 ENV SPRING_PROFILES_ACTIVE=http
+# Bind container interface for ingress/port-forwarding; configure SHAFT_MCP_ALLOWED_HOSTS and shaft.mcp.http.dpop.public-key-pem for hosted non-loopback deployments.
 ENV SHAFT_MCP_HTTP_BIND=0.0.0.0
 
 CMD ["java", "-XX:+UseSerialGC", "-Xms128m", "-Xmx384m", "-XX:MaxMetaspaceSize=64m", "-XX:+TieredCompilation", "-XX:TieredStopAtLevel=1", "-Dspring.main.lazy-initialization=true", "-DheadlessExecution=true", "-Dlogback.statusListenerClass=ch.qos.logback.core.status.NopStatusListener", "-cp", "/app/shaft-mcp.jar:/app/lib/*", "com.shaft.mcp.ShaftMcpApplication"]

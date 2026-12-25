@@ -118,10 +118,7 @@ public class TerminalFileMcpService {
         String resolvedMode = (mode == null || mode.isBlank()) ? "text" : mode.trim().toLowerCase(Locale.ROOT);
         int cap = Math.max(1, Math.min(maxChars == null ? MAX_OUTPUT_CHARS : maxChars, 64_000));
         try {
-            FileReadTracker tracker = ensureFileReadTracker();
-            if (tracker != null) {
-                tracker.recordRead(resolved);
-            }
+            recordReadIfTrackingEnabled(resolved);
             return switch (resolvedMode) {
                 case "checksum", "sha256" -> Map.of(
                         "path", resolved.toString(),
@@ -162,9 +159,8 @@ public class TerminalFileMcpService {
             } else {
                 Files.writeString(dest, body, StandardCharsets.UTF_8);
             }
-            FileReadTracker tracker = ensureFileReadTracker();
-            if (tracker != null && Files.exists(dest)) {
-                tracker.recordRead(dest);
+            if (Files.exists(dest)) {
+                recordReadIfTrackingEnabled(dest);
             }
             return Map.of("path", dest.toString(), "bytesWritten", body.getBytes(StandardCharsets.UTF_8).length,
                     "appended", Boolean.TRUE.equals(append));
@@ -173,7 +169,17 @@ public class TerminalFileMcpService {
         }
     }
 
-    private @Nullable FileReadTracker ensureFileReadTracker() throws IOException {
+    private void recordReadIfTrackingEnabled(Path target) throws IOException {
+        if (!Boolean.getBoolean("shaft.mcp.requireReadBeforeEdit")) {
+            return;
+        }
+        FileReadTracker tracker = ensureFileReadTracker();
+        if (tracker != null) {
+            tracker.recordRead(target);
+        }
+    }
+
+    private synchronized @Nullable FileReadTracker ensureFileReadTracker() throws IOException {
         FileReadTracker current = fileReadTracker;
         if (current != null) {
             return current;

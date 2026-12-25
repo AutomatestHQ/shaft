@@ -746,7 +746,7 @@ public class CodingPartnerService {
         if (!unauthorized.isEmpty()) {
             warnings.add("Unauthorized new Java import(s) blocked by #5058 guard: " + String.join(", ", unauthorized));
         }
-        if (relativeTarget.endsWith(".java") && exists && previewSource.contains("class ")) {
+        if (relativeTarget.endsWith(".java") && exists) {
             JavaDiagnosticSettleBarrier.DiagnosticReport diag =
                     JavaDiagnosticSettleBarrier.checkSyntax(relativeTarget, previewSource);
             if (!diag.ok()) {
