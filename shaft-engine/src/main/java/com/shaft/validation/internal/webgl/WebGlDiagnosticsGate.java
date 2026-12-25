@@ -83,7 +83,10 @@ public final class WebGlDiagnosticsGate {
      * @return probe JavaScript
      */
     public static String probeScript() {
-        return "return (function(){var c=document.querySelector('canvas');"
+        return "return (function(){var cs=document.querySelectorAll('canvas');"
+                + "for(var i=0;i<cs.length;i++){var ctx=cs[i].getContext('webgl2')||cs[i].getContext('webgl');"
+                + "if(ctx&&typeof ctx.__shaftDrainPending==='function'){ctx.__shaftDrainPending();}}"
+                + "var c=cs[0]||null;"
                 + "var g=c&&(c.getContext('webgl2')||c.getContext('webgl'));"
                 + "var dbg=g&&g.getExtension&&g.getExtension('WEBGL_debug_renderer_info');"
                 + "var glErr=g&&typeof g.getError==='function'?g.getError():0;"

@@ -106,4 +106,18 @@ class WaveMediaEtsRsiMcpTest {
         assertEquals("null", McpEfficiencyFormatter.canonicalJson(null));
         assertTrue(McpEfficiencyFormatter.canonicalJson("a\"b\\c\nd\re\tf").contains("\\\""));
     }
+
+    @Test
+    void codeExploreSlicerRanksLexicalMatchBeyondFirst128Files() throws Exception {
+        Path manyDir = Files.createDirectories(temp.resolve("many"));
+        for (int i = 0; i < 135; i++) {
+            String name = String.format("A%03dNoise.java", i);
+            Files.writeString(manyDir.resolve(name),
+                    "public class A" + String.format("%03d", i) + "Noise { public void noop() {} }\n");
+        }
+        Files.writeString(manyDir.resolve("Z999UniqueTarget.java"),
+                "public class Z999UniqueTarget { public void rareCheckoutProbe() {} }\n");
+        String packet = ShaftCodeExploreSlicer.explore(manyDir, "rareCheckoutProbe", 4, 16_000);
+        assertTrue(packet.contains("Z999UniqueTarget"), packet);
+    }
 }

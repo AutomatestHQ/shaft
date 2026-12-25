@@ -199,10 +199,16 @@ public class AdaptivePortfolioCascadeTest {
                         "v1",
                         CoarseToFineTransitionCascade.ReplanAction.ABORT_FAIL_CLOSED,
                         5L,
-                        Map.of("hdr", "\u001B[31mBearer eyJhbGciOiJIUzI1NiJ9 token=mySecret123"));
+                        Map.of("hdr", "\u001B[31mBearer eyJhbGciOiJIUzI1NiJ9 Basic dXNlcjpwYXNz token tok_999 "
+                                + "apikey key_888 \"secret\":\"my spaced secret value\" 'password':'single quoted secret' token=mySecret123"));
         String cleaned = artifacts.sanitizedDiagnostics().get("hdr");
         Assert.assertFalse(cleaned.contains("\u001B[31m"));
         Assert.assertFalse(cleaned.contains("eyJhbGciOiJIUzI1NiJ9"));
+        Assert.assertFalse(cleaned.contains("dXNlcjpwYXNz"));
+        Assert.assertFalse(cleaned.contains("tok_999"));
+        Assert.assertFalse(cleaned.contains("key_888"));
+        Assert.assertFalse(cleaned.contains("my spaced secret value"));
+        Assert.assertFalse(cleaned.contains("single quoted secret"));
         Assert.assertFalse(cleaned.contains("mySecret123"));
         Assert.assertEquals(CoarseToFineTransitionCascade.scrubDiagnostic(null), "");
         Assert.assertEquals(CoarseToFineTransitionCascade.scrubDiagnostic(""), "");

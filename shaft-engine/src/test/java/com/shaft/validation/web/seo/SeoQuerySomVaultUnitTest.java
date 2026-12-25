@@ -58,6 +58,27 @@ public class SeoQuerySomVaultUnitTest {
                 "https://example.org", "https://example.org", "index", List.of(),
                 Map.of("og:title", "T", "og:description", "D"), Map.of());
         Assert.assertFalse(DomSeoGeoValidator.evaluate(noLd, DomSeoGeoValidator.SeoPolicy.strictProduction()).passed());
+
+        DomSeoGeoValidator.SeoSnapshot validComplexLd = new DomSeoGeoValidator.SeoSnapshot(
+                "https://example.org", "https://example.org", "index",
+                List.of("{\"@context\":{\"@vocab\":\"https://schema.org\"},\"@type\":[\"TechArticle\",\"HowTo\"]}"),
+                Map.of("og:title", "T", "og:description", "D"), Map.of());
+        Assert.assertTrue(DomSeoGeoValidator.evaluate(validComplexLd, DomSeoGeoValidator.SeoPolicy.strictProduction()).passed());
+
+        for (String invalidLd : List.of(
+                "{\"@context\":\"\",\"@type\":\"Article\"}",
+                "{\"@context\":[],\"@type\":\"Article\"}",
+                "{\"@context\":{},\"@type\":\"Article\"}",
+                "{\"@context\":\"https://schema.org\",\"@type\":\"\"}",
+                "{\"@context\":\"https://schema.org\",\"@type\":[\"Article\",\" \"]}",
+                "{\"@context\":\"https://schema.org\",\"@type\":123}")) {
+            DomSeoGeoValidator.SeoSnapshot badShape = new DomSeoGeoValidator.SeoSnapshot(
+                    "https://example.org", "https://example.org", "index",
+                    List.of(invalidLd), Map.of("og:title", "T", "og:description", "D"), Map.of());
+            Assert.assertFalse(
+                    DomSeoGeoValidator.evaluate(badShape, DomSeoGeoValidator.SeoPolicy.strictProduction()).passed(),
+                    "Expected invalid JSON-LD to fail: " + invalidLd);
+        }
     }
 
     @Test
@@ -127,18 +148,35 @@ public class SeoQuerySomVaultUnitTest {
         Assert.assertEquals(offscreenSkipped.redactedBoxes(), 0);
         Assert.assertFalse(offscreenSkipped.gridFallbackApplied());
 
+        ZeroMutationDualSomRenderer.SomRenderResult hugeOverflowClamped = ZeroMutationDualSomRenderer.render(
+                frame,
+                List.of(new ZeroMutationDualSomRenderer.BoundingMark(1, 10, 10, Integer.MAX_VALUE, Integer.MAX_VALUE, false)),
+                1);
+        Assert.assertEquals(hugeOverflowClamped.paintedMarks(), 1);
+
         String raw = "<html>token=MyVaultSecret999 Authorization: Bearer tok_REAL_SECRET Basic dXNlcjpwYXNz "
+                + "Bearer mySecret!tail99 key2=sk-1234567890$TAIL99 gkey=AIza1234567890/tail99 "
                 + "Cookie: sid=secretCookie123\n key=AIzaSyTest1234567890 gh=ghp_123456789012345678901234 aws=AKIAIOSFODNN7EXAMPLE</html>";
-        String redacted = VaultTraceRedactor.redact(raw, List.of("MyVaultSecret999", "tok", "vault", "a"));
+        String redacted = VaultTraceRedactor.redact(
+                raw, List.of("MyVaultSecret999", "tok", "mySecret", "Secret!tail", "vault", "a"));
         Assert.assertFalse(redacted.contains("MyVaultSecret999"));
         Assert.assertFalse(redacted.contains("tok_REAL_SECRET"));
         Assert.assertFalse(redacted.contains("dXNlcjpwYXNz"));
+        Assert.assertFalse(redacted.contains("mySecret"));
+        Assert.assertFalse(redacted.contains("!tail99"));
+        Assert.assertFalse(redacted.contains("$TAIL99"));
+        Assert.assertFalse(redacted.contains("/tail99"));
         Assert.assertFalse(redacted.contains("secretCookie123"));
         Assert.assertFalse(redacted.contains("AIzaSyTest1234567890"));
         Assert.assertFalse(redacted.contains("ghp_123456789012345678901234"));
         Assert.assertFalse(redacted.contains("AKIAIOSFODNN7EXAMPLE"));
         Assert.assertFalse(redacted.contains("[vault:[vault:"));
         Assert.assertTrue(redacted.contains(VaultTraceRedactor.vaultToken("MyVaultSecret999")));
+        String caseCheck = VaultTraceRedactor.redact(
+                "safeLower=akia1234567890123456 lowerSecret=myuppersecret999", List.of("MyUpperSecret999"));
+        Assert.assertTrue(caseCheck.contains("safeLower=akia1234567890123456"));
+        Assert.assertTrue(caseCheck.contains("lowerSecret=myuppersecret999"));
+        Assert.assertEquals(caseCheck, "safeLower=akia1234567890123456 lowerSecret=myuppersecret999");
         Assert.assertEquals(VaultTraceRedactor.redact(null, List.of("x")), "");
     }
 }

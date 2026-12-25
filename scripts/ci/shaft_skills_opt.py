@@ -70,7 +70,12 @@ def evaluate_ee_te_transfer_matrix(
         deltas: dict[str, float | None] = {}
         failures: list[str] = []
         for tier, base_raw in sorted(baseline_scores.items()):
-            base = float(base_raw)
+            try:
+                base = float(base_raw)
+            except (TypeError, ValueError):
+                deltas[tier] = None
+                failures.append(tier)
+                continue
             if not math.isfinite(base) or tier not in tier_scores:
                 deltas[tier] = None
                 failures.append(tier)

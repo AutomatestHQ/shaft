@@ -145,6 +145,10 @@ public final class ShaftCodeExploreSlicer {
     }
 
     private static List<Hit> rankWithPpr(List<JavaSource> candidates, Map<String, Integer> lexicalScores) {
+        candidates.sort(Comparator
+                .comparingInt((JavaSource s) -> lexicalScores.getOrDefault(s.file().toString(), 0))
+                .reversed()
+                .thenComparing(s -> s.file().toString()));
         List<JavaSource> pprScope = candidates.size() <= 128 ? candidates : candidates.subList(0, 128);
         List<String> nodeIds = new ArrayList<>(pprScope.size());
         Map<String, Double> seeds = new LinkedHashMap<>(pprScope.size() * 2);

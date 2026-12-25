@@ -18,17 +18,19 @@ import java.util.regex.Pattern;
  * redactor for Allure attachments, HAR logs, and MCP responses (#8597).
  */
 public final class VaultTraceRedactor {
-    private static final String BUILTIN_SECRET_REGEX =
-            "(?i)Bearer[ \\t]++[A-Za-z0-9._~+/=-]++"
-                    + "|(?i)Basic[ \\t]++[A-Za-z0-9+/=]++"
-                    + "|(?i)(?:Set-Cookie|Cookie)[ \\t]*+:[ \\t]*+[^\\r\\n]++"
+    private static final Pattern BUILTIN_PATTERN = Pattern.compile(
+            "(?i:Bearer)[ \\t]++[^\\s\"'<>]++"
+                    + "|(?i:Basic)[ \\t]++[A-Za-z0-9+/=]++"
+                    + "|(?i:Set-Cookie|Cookie)[ \\t]*+:[ \\t]*+[^\\r\\n]++"
                     + "|eyJ[A-Za-z0-9_-]{8,}+\\.[A-Za-z0-9_-]{8,}+\\.[A-Za-z0-9_-]{8,}+"
                     + "|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}+"
                     + "|github_pat_[A-Za-z0-9_]{20,}+"
                     + "|AKIA[0-9A-Z]{16}"
-                    + "|AIza[0-9A-Za-z_-]{10,}+"
-                    + "|sk-[A-Za-z0-9_-]{10,}+";
-    private static final Pattern BUILTIN_PATTERN = Pattern.compile(BUILTIN_SECRET_REGEX);
+                    + "|AIza[^\\s\"'<>]{10,}+"
+                    + "|sk-[^\\s\"'<>]{10,}+");
+
+    private record Span(int start, int end) {
+    }
 
     private VaultTraceRedactor() {
         throw new IllegalStateException("Utility class");
@@ -51,9 +53,10 @@ public final class VaultTraceRedactor {
     }
 
     /**
-     * Redacts structured credential patterns (Bearer/Basic/Cookie/JWT/GitHub/AWS/Google/sk-)
-     * and registered vault secrets in a single non-overlapping pass so emitted
-     * {@code [vault:<sha256-8>]} tokens are never re-scanned or expanded.
+     * Collects structured credential spans (Bearer/Basic/Cookie/JWT/GitHub/AWS/Google/sk-)
+     * and literal {@code vaultSecrets} spans separately, merges overlapping intervals, and
+     * replaces them in one left-to-right pass so emitted {@code [vault:<sha256-8>]} tokens
+     * are never re-scanned or leaked.
      *
      * @param payload raw report, HTML, JSON, HAR, or log string
      * @param vaultSecrets registered secret values to replace with {@code [vault:<sha256-8>]}
@@ -63,34 +66,67 @@ public final class VaultTraceRedactor {
         if (payload == null || payload.isEmpty()) {
             return "";
         }
-        Pattern combined = buildCombinedPattern(vaultSecrets);
-        Matcher matcher = combined.matcher(payload);
-        StringBuilder out = new StringBuilder(payload.length());
-        while (matcher.find()) {
-            matcher.appendReplacement(out, Matcher.quoteReplacement(vaultToken(matcher.group())));
+        List<Span> spans = new ArrayList<>();
+        collectBuiltinSpans(payload, spans);
+        collectLiteralSpans(payload, vaultSecrets, spans);
+        if (spans.isEmpty()) {
+            return payload;
         }
-        matcher.appendTail(out);
+        List<Span> merged = mergeSpans(spans);
+        StringBuilder out = new StringBuilder(payload.length());
+        int cursor = 0;
+        for (Span span : merged) {
+            out.append(payload, cursor, span.start());
+            out.append(vaultToken(payload.substring(span.start(), span.end())));
+            cursor = span.end();
+        }
+        out.append(payload, cursor, payload.length());
         return out.toString();
     }
 
-    private static Pattern buildCombinedPattern(@Nullable Collection<String> vaultSecrets) {
-        if (vaultSecrets == null || vaultSecrets.isEmpty()) {
-            return BUILTIN_PATTERN;
+    private static void collectBuiltinSpans(String payload, List<Span> spans) {
+        Matcher matcher = BUILTIN_PATTERN.matcher(payload);
+        while (matcher.find()) {
+            spans.add(new Span(matcher.start(), matcher.end()));
         }
-        List<String> literals = new ArrayList<>();
+    }
+
+    private static void collectLiteralSpans(
+            String payload, @Nullable Collection<String> vaultSecrets, List<Span> spans) {
+        if (vaultSecrets == null || vaultSecrets.isEmpty()) {
+            return;
+        }
         for (String secret : vaultSecrets) {
-            if (secret != null && !secret.isEmpty() && !literals.contains(secret)) {
-                literals.add(secret);
+            if (secret == null || secret.isEmpty()) {
+                continue;
+            }
+            int from = 0;
+            while (from < payload.length()) {
+                int idx = payload.indexOf(secret, from);
+                if (idx < 0) {
+                    break;
+                }
+                spans.add(new Span(idx, idx + secret.length()));
+                from = idx + secret.length();
             }
         }
-        if (literals.isEmpty()) {
-            return BUILTIN_PATTERN;
+    }
+
+    private static List<Span> mergeSpans(List<Span> spans) {
+        spans.sort(Comparator.comparingInt(Span::start)
+                .thenComparing(Comparator.comparingInt(Span::end).reversed()));
+        List<Span> merged = new ArrayList<>(spans.size());
+        Span current = spans.get(0);
+        for (int i = 1; i < spans.size(); i++) {
+            Span next = spans.get(i);
+            if (next.start() <= current.end()) {
+                current = new Span(current.start(), Math.max(current.end(), next.end()));
+            } else {
+                merged.add(current);
+                current = next;
+            }
         }
-        literals.sort(Comparator.comparingInt(String::length).reversed());
-        StringBuilder regex = new StringBuilder(BUILTIN_SECRET_REGEX);
-        for (String secret : literals) {
-            regex.append('|').append(Pattern.quote(secret));
-        }
-        return Pattern.compile(regex.toString());
+        merged.add(current);
+        return merged;
     }
 }

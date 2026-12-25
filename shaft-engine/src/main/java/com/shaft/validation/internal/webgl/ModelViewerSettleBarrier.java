@@ -42,7 +42,8 @@ public final class ModelViewerSettleBarrier {
                 + "if(mvs.some(function(el){return !el.loaded||!el.modelIsVisible;}))return false;"
                 + "var cs=[];collect(document,'canvas',cs);"
                 + "for(var i=0;i<cs.length;i++){var g=cs[i].getContext('webgl2')||cs[i].getContext('webgl');"
-                + "if(g){var ext=g.getExtension&&g.getExtension('KHR_parallel_shader_compile');"
+                + "if(g){if(typeof g.__shaftDrainPending==='function'&&!g.__shaftDrainPending()){return false;}"
+                + "var ext=g.getExtension&&g.getExtension('KHR_parallel_shader_compile');"
                 + "if(ext&&g.__shaftLastProgram&&g.getProgramParameter(g.__shaftLastProgram,ext.COMPLETION_STATUS_KHR)===false){return false;}"
                 + "if(typeof g.finish==='function'){g.finish();}}}"
                 + "return true;})();";
@@ -73,12 +74,14 @@ public final class ModelViewerSettleBarrier {
             } else {
                 consecutiveIdle = 0;
             }
-            if ((System.nanoTime() - startNs) >= budgetNs) {
-                return new SettleStatus(false, checks, (System.nanoTime() - startNs) / 1_000_000L);
+            long elapsedNs = System.nanoTime() - startNs;
+            if (elapsedNs >= budgetNs) {
+                return new SettleStatus(false, checks, elapsedNs / 1_000_000L);
             }
             if (pollIntervalMs > 0) {
+                long remainingMs = Math.max(1L, (budgetNs - elapsedNs) / 1_000_000L);
                 try {
-                    Thread.sleep(pollIntervalMs);
+                    Thread.sleep(Math.min(pollIntervalMs, remainingMs));
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                     return new SettleStatus(false, checks, (System.nanoTime() - startNs) / 1_000_000L);

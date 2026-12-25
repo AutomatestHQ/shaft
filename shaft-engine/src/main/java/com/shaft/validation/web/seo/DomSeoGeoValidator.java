@@ -168,9 +168,35 @@ public final class DomSeoGeoValidator {
     }
 
     private static boolean hasContextAndType(JsonNode obj) {
-        JsonNode ctx = obj.get("@context");
-        JsonNode type = obj.get("@type");
-        return ctx != null && !ctx.isNull() && type != null && !type.isNull();
+        return isValidJsonLdContext(obj.get("@context")) && isValidJsonLdType(obj.get("@type"));
+    }
+
+    private static boolean isValidJsonLdContext(@Nullable JsonNode ctx) {
+        if (ctx == null || ctx.isNull()) {
+            return false;
+        }
+        if (ctx.isString()) {
+            return !ctx.asString().isBlank();
+        }
+        return (ctx.isObject() || ctx.isArray()) && !ctx.isEmpty();
+    }
+
+    private static boolean isValidJsonLdType(@Nullable JsonNode type) {
+        if (type == null || type.isNull()) {
+            return false;
+        }
+        if (type.isString()) {
+            return !type.asString().isBlank();
+        }
+        if (type.isArray() && !type.isEmpty()) {
+            for (JsonNode item : type) {
+                if (!item.isString() || item.asString().isBlank()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     private static boolean isValidHttpUrl(@Nullable String raw) {

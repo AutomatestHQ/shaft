@@ -40,9 +40,9 @@ class CalibratedDecisionTriageClientTest {
         assertEquals(0.70d, CalibratedDecisionTriageClient.DEFAULT_MIN_CONFIDENCE, 1e-6);
         assertEquals(25L * 1024L * 1024L, CalibratedDecisionTriageClient.MAX_INLINE_VIDEO_BYTES);
         assertEquals("", CalibratedDecisionTriageClient.scrubSecrets(null));
-        assertFalse(CalibratedDecisionTriageClient.scrubSecrets("Bearer tok123 AIzaSyKey9876543210").contains("tok123"));
-        String quotedScrub = CalibratedDecisionTriageClient.scrubSecrets("{\"api_key\":\"super_secret_quoted_123\"}");
-        assertFalse(quotedScrub.contains("super_secret_quoted_123"));
+        assertFalse(CalibratedDecisionTriageClient.scrubSecrets("Bearer tok123 Basic dXNlcjpwYXNz AIzaSyKey9876543210").contains("dXNlcjpwYXNz"));
+        String quotedScrub = CalibratedDecisionTriageClient.scrubSecrets("{\"api_key\":\"super secret with spaces 123\"}");
+        assertFalse(quotedScrub.contains("super secret with spaces 123"));
 
         CalibratedDecisionTriageClient.TriageConfig defaultProps = CalibratedDecisionTriageClient.fromSystemProperties();
         assertFalse(defaultProps.enabled());
@@ -55,6 +55,16 @@ class CalibratedDecisionTriageClientTest {
                 true, URI.create("https://example.org/decide?key=secret"), "k",
                 Duration.ofSeconds(1), Duration.ofSeconds(1), 0.70d);
         assertTrue(CalibratedDecisionTriageClient.classifyHttp("err", queryLeak).diagnostic().contains("query string"));
+
+        CalibratedDecisionTriageClient.TriageConfig fragLeak = new CalibratedDecisionTriageClient.TriageConfig(
+                true, URI.create("https://example.org/decide#frag"), "k",
+                Duration.ofSeconds(1), Duration.ofSeconds(1), 0.70d);
+        assertTrue(CalibratedDecisionTriageClient.classifyHttp("err", fragLeak).diagnostic().contains("fragments"));
+
+        CalibratedDecisionTriageClient.TriageConfig userInfoLeak = new CalibratedDecisionTriageClient.TriageConfig(
+                true, URI.create("https://user:pass@example.org/decide"), "k",
+                Duration.ofSeconds(1), Duration.ofSeconds(1), 0.70d);
+        assertTrue(CalibratedDecisionTriageClient.classifyHttp("err", userInfoLeak).diagnostic().contains("userinfo"));
     }
 
     @Test
@@ -130,8 +140,10 @@ class CalibratedDecisionTriageClientTest {
             assertEquals(CalibratedDecisionTriageClient.TriageChoice.UNCLASSIFIED_REVIEW_REQUIRED, low.choice());
 
             mode.set("401");
+            CalibratedDecisionTriageClient.TriageConfig shortKeyCfg = new CalibratedDecisionTriageClient.TriageConfig(
+                    true, uri, "A", Duration.ofSeconds(2), Duration.ofSeconds(2), 0.70d);
             CalibratedDecisionTriageClient.TriageVerdict authErr =
-                    CalibratedDecisionTriageClient.classifyHttp("err", cfg);
+                    CalibratedDecisionTriageClient.classifyHttp("err", shortKeyCfg);
             assertTrue(authErr.abstained());
             assertTrue(authErr.diagnostic().contains("AUTH_UNAUTHORIZED"));
             assertFalse(authErr.diagnostic().contains("AIzaSySecretLeak999999999"));
@@ -185,7 +197,14 @@ class CalibratedDecisionTriageClientTest {
         assertTrue(large.trimRequired());
         assertEquals(0.0d, large.startSeconds(), 0.001d);
         assertEquals(12.0d, large.durationSeconds(), 0.001d);
+        assertTrue(large.ffmpegCommand().contains("-protocol_whitelist"));
+        assertTrue(large.ffmpegCommand().contains("file"));
         assertTrue(large.ffmpegCommand().contains("yuv420p"));
+        IllegalArgumentException protoEx = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> CalibratedDecisionTriageClient.planFailureTailClip(
+                        Path.of("http://evil.example/a.mp4"), Path.of("out.mp4"), 10.0d, 5.0d, 30_000_000L));
+        assertTrue(protoEx.getMessage().contains("Protocol-prefixed"));
 
         assertTrue(CalibratedDecisionTriageClient.classifyHttpError(400, "").contains("BAD_REQUEST"));
         assertTrue(CalibratedDecisionTriageClient.classifyHttpError(403, "").contains("AUTH_FORBIDDEN"));

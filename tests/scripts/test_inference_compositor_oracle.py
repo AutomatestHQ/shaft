@@ -31,6 +31,8 @@ class InferenceCompositorOracleTest(unittest.TestCase):
         self.assertTrue(oracle.evaluate_verify_row_cost(2.6, 3.0, 0.05)["ok"])
         self.assertFalse(oracle.evaluate_verify_row_cost(2.05, 3.0, 0.05)["ok"])
         self.assertFalse(oracle.evaluate_verify_row_cost(float("nan"), 3.0)["ok"])
+        self.assertFalse(oracle.evaluate_verify_row_cost(None, 3.0)["ok"])
+        self.assertFalse(oracle.evaluate_verify_row_cost("bad", 3.0)["ok"])
 
     def test_double_speculation_detector(self) -> None:
         self.assertTrue(oracle.detect_double_speculation(["llama-server", "--mtp"])["ok"])
@@ -57,6 +59,15 @@ class InferenceCompositorOracleTest(unittest.TestCase):
         none_ids[0]["token_ids"] = None
         self.assertTrue(oracle.evaluate_abba_parity(none_ids)["ok"])
         self.assertEqual("invalid_min_speedup", oracle.evaluate_abba_parity(self._legs(), min_speedup=float("nan"))["reason"])
+        null_tps = self._legs()
+        null_tps[0]["tok_per_s"] = None
+        self.assertFalse(oracle.evaluate_abba_parity(null_tps)["ok"])
+        bad_ulp = self._legs()
+        bad_ulp[1]["max_ulp"] = "not-an-int"
+        self.assertFalse(oracle.evaluate_abba_parity(bad_ulp)["ok"])
+        null_ulp = self._legs()
+        null_ulp[1]["max_ulp"] = None
+        self.assertFalse(oracle.evaluate_abba_parity(null_ulp)["ok"])
 
     def test_xkv1_slot_integrity(self) -> None:
         desc = {"model": "qwen3-8b", "quant": "Q4_K_M", "rope": "yarn", "gdn": 1}

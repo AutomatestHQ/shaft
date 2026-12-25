@@ -26,12 +26,13 @@ import java.util.regex.Pattern;
  * {@code shaft-doctor} (#8572).
  *
  * <p>Never makes external network calls unless {@code shaft.doctor.ai.enabled=true} and a valid
- * {@code http}/{@code https} endpoint (without query string) and header key are supplied.
- * Enforces explicit per-request HTTP timeouts, {@code 1 MiB} response-body streaming cap,
- * header-only {@code x-goog-api-key} transport, literal + pattern 7-class error scrubbing,
- * spread-aware confidence abstention ({@code < 0.70} default -&gt;
- * {@link TriageChoice#UNCLASSIFIED_REVIEW_REQUIRED}), and shell-free normalized {@code ffmpeg}
- * failure-tail clip windowing for oversized videos ({@code > 25 MiB}).</p>
+ * {@code http}/{@code https} endpoint (without query string, fragment, or userinfo) and header
+ * key are supplied. Enforces explicit per-request HTTP timeouts, {@code Redirect.NEVER},
+ * {@code 1 MiB} response-body streaming cap, header-only {@code x-goog-api-key} transport,
+ * pre-format literal + pattern 7-class error scrubbing, spread-aware confidence abstention
+ * ({@code < 0.70} default -&gt; {@link TriageChoice#UNCLASSIFIED_REVIEW_REQUIRED}), and
+ * shell-free {@code -protocol_whitelist file} {@code ffmpeg} failure-tail clip windowing for
+ * oversized videos ({@code > 25 MiB}).</p>
  */
 public final class CalibratedDecisionTriageClient {
     /** Opt-in system property gating external calibrated decision calls (default {@code false}). */
@@ -45,9 +46,12 @@ public final class CalibratedDecisionTriageClient {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern GOOGLE_KEY_PATTERN = Pattern.compile("AIza[0-9A-Za-z_-]{10,}+");
-    private static final Pattern BEARER_PATTERN = Pattern.compile("(?i)(bearer[ \\t]++)[A-Za-z0-9._~+/=-]++");
+    private static final Pattern BEARER_PATTERN = Pattern.compile(
+            "(?i)((?:bearer|basic)[ \\t]++)[A-Za-z0-9._~+/=-]++");
     private static final Pattern SECRET_KV_PATTERN = Pattern.compile(
-            "(?i)(x-goog-api-key|api[_-]?key|token|password|secret)([\"']?[ \\t]*+[:=][ \\t]*+[\"']?)[^\\s,;&\"'\\]}]+");
+            "(?i)(x-goog-api-key|api[_-]?key|token|password|secret)"
+                    + "([\"']?[ \\t]*+[:=][ \\t]*+)(?:\"(?:[^\"\\\\]++|\\\\.)*+\"|'(?:[^'\\\\]++|\\\\.)*+'|[^\\s,;&\"'\\]}]++)");
+    private static final Pattern PROTOCOL_PREFIX_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]++:");
 
     /** Bounded failure-triage classification choices. */
     public enum TriageChoice {
@@ -62,7 +66,7 @@ public final class CalibratedDecisionTriageClient {
      * Explicit opt-in configuration for calibrated decision calls.
      *
      * @param enabled must be {@code true} before any outbound HTTP call is attempted
-     * @param endpoint target Decisions API endpoint URI ({@code http}/{@code https}, no query string)
+     * @param endpoint target Decisions API endpoint URI ({@code http}/{@code https}, no query/fragment/userinfo)
      * @param apiKey API key transmitted exclusively via {@code x-goog-api-key} header
      * @param connectTimeout TCP/TLS connect timeout
      * @param requestTimeout explicit per-request read/response timeout
@@ -156,7 +160,7 @@ public final class CalibratedDecisionTriageClient {
 
     /**
      * Classifies failure evidence using the opt-in Decisions HTTP API with explicit per-call timeout,
-     * {@code 1 MiB} bounded streaming read, and header-only API key delivery.
+     * {@code Redirect.NEVER}, {@code 1 MiB} bounded streaming read, and header-only API key delivery.
      *
      * @param evidenceSummary bounded failure evidence text
      * @param config opt-in triage configuration
@@ -178,6 +182,7 @@ public final class CalibratedDecisionTriageClient {
         String payload = buildRequestPayload(evidenceSummary);
         try (HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(config.connectTimeout())
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .build()) {
             HttpRequest request = HttpRequest.newBuilder(endpoint)
                     .timeout(config.requestTimeout())
@@ -188,17 +193,18 @@ public final class CalibratedDecisionTriageClient {
                     .build();
             HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
             String body = readBoundedBody(response.body(), MAX_RESPONSE_BYTES);
+            String scrubbedBody = scrubLiteral(body, apiKey);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                return abstain(scrubLiteral(classifyHttpError(response.statusCode(), body), apiKey));
+                return abstain(classifyHttpError(response.statusCode(), scrubbedBody));
             }
-            return parseDecisionJson(body, config.minConfidence());
+            return parseDecisionJson(scrubbedBody, config.minConfidence());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            return abstain(scrubLiteral("TIMEOUT_OR_INTERRUPTED: " + scrubSecrets(ex.getMessage()), apiKey));
+            return abstain("TIMEOUT_OR_INTERRUPTED: " + scrubLiteral(ex.getMessage(), apiKey));
         } catch (IOException ex) {
-            return abstain(scrubLiteral("NETWORK_OR_TIMEOUT_ERROR: " + scrubSecrets(ex.getMessage()), apiKey));
+            return abstain("NETWORK_OR_TIMEOUT_ERROR: " + scrubLiteral(ex.getMessage(), apiKey));
         } catch (RuntimeException ex) {
-            return abstain(scrubLiteral("CLIENT_ERROR: " + scrubSecrets(ex.getMessage()), apiKey));
+            return abstain("CLIENT_ERROR: " + scrubLiteral(ex.getMessage(), apiKey));
         }
     }
 
@@ -210,8 +216,14 @@ public final class CalibratedDecisionTriageClient {
         if (endpoint.getHost() == null || endpoint.getHost().isBlank()) {
             return "CONFIG_ERROR: endpoint host is missing";
         }
+        if (endpoint.getRawUserInfo() != null) {
+            return "CONFIG_ERROR: endpoint must not contain userinfo credentials";
+        }
         if (endpoint.getRawQuery() != null) {
             return "CONFIG_ERROR: endpoint must not contain query string parameters (use x-goog-api-key header)";
+        }
+        if (endpoint.getRawFragment() != null) {
+            return "CONFIG_ERROR: endpoint must not contain URI fragments";
         }
         return null;
     }
@@ -323,13 +335,14 @@ public final class CalibratedDecisionTriageClient {
                 "--stream=false",
                 "-o", "json",
                 "--jq", ".",
-                "--input", safeCliPath(evidenceFile));
+                "--input", safeLocalPath(evidenceFile));
     }
 
     /**
      * Plans a shell-free {@code ffmpeg} failure-tail clip when a video exceeds {@code 25 MiB},
-     * computing {@code start = max(0.0, totalDurationSeconds - windowSeconds)} without hardcoding 10s
-     * and normalizing paths so leading {@code -} names cannot be parsed as options.
+     * computing {@code start = max(0.0, totalDurationSeconds - windowSeconds)}, rejecting
+     * protocol-prefixed paths (for example {@code http:}, {@code concat:}), and pinning
+     * {@code -protocol_whitelist file}.
      *
      * @param inputVideo source recording path
      * @param outputClip destination MP4 clip path
@@ -344,8 +357,8 @@ public final class CalibratedDecisionTriageClient {
             double totalDurationSeconds,
             double windowSeconds,
             long fileBytes) {
-        Objects.requireNonNull(inputVideo, "inputVideo");
-        Objects.requireNonNull(outputClip, "outputClip");
+        String safeIn = safeLocalPath(Objects.requireNonNull(inputVideo, "inputVideo"));
+        String safeOut = safeLocalPath(Objects.requireNonNull(outputClip, "outputClip"));
         double safeTotal = (Double.isFinite(totalDurationSeconds) && totalDurationSeconds > 0.0d)
                 ? totalDurationSeconds : 0.0d;
         double safeWindow = (Double.isFinite(windowSeconds) && windowSeconds > 0.0d)
@@ -358,17 +371,21 @@ public final class CalibratedDecisionTriageClient {
         List<String> cmd = List.of(
                 "ffmpeg", "-y",
                 "-ss", String.format(Locale.ROOT, "%.3f", start),
-                "-i", safeCliPath(inputVideo),
+                "-protocol_whitelist", "file",
+                "-i", safeIn,
                 "-t", String.format(Locale.ROOT, "%.3f", duration),
                 "-pix_fmt", "yuv420p",
                 "-movflags", "+faststart",
-                safeCliPath(outputClip));
+                safeOut);
         return new FailureTailClipPlan(true, start, duration, cmd);
     }
 
-    private static String safeCliPath(Path path) {
-        String normalized = path.toAbsolutePath().normalize().toString();
-        return normalized.startsWith("-") ? "./" + normalized : normalized;
+    private static String safeLocalPath(Path path) {
+        String raw = path.toString();
+        if (PROTOCOL_PREFIX_PATTERN.matcher(raw).find()) {
+            throw new IllegalArgumentException("Protocol-prefixed path rejected: " + raw);
+        }
+        return path.toAbsolutePath().normalize().toString();
     }
 
     /**
@@ -396,7 +413,7 @@ public final class CalibratedDecisionTriageClient {
     }
 
     /**
-     * Redacts Google API keys ({@code AIza...}), Bearer tokens, and quoted/unquoted secret key-value fields.
+     * Redacts Google API keys ({@code AIza...}), Bearer/Basic tokens, and quoted/unquoted secret key-value fields.
      *
      * @param raw potentially sensitive text
      * @return scrubbed text safe for logs and Allure attachments
@@ -410,12 +427,13 @@ public final class CalibratedDecisionTriageClient {
         return SECRET_KV_PATTERN.matcher(s).replaceAll("$1$2[REDACTED]");
     }
 
-    private static String scrubLiteral(String text, @Nullable String secret) {
-        String cleaned = scrubSecrets(text);
-        if (secret != null && !secret.isBlank()) {
-            cleaned = cleaned.replace(secret, "[REDACTED_KEY]");
+    private static String scrubLiteral(@Nullable String text, @Nullable String secret) {
+        if (text == null || text.isEmpty()) {
+            return "";
         }
-        return cleaned;
+        String replaced = (secret != null && !secret.isBlank())
+                ? text.replace(secret, "[REDACTED_KEY]") : text;
+        return scrubSecrets(replaced);
     }
 
     private static @Nullable URI parseOptionalUri(@Nullable String raw) {

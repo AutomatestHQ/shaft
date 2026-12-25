@@ -66,35 +66,43 @@ public final class McpEfficiencyFormatter {
         } else if (value instanceof String s) {
             sb.append('"').append(escapeJson(s)).append('"');
         } else if (value instanceof Map<?, ?> map) {
-            TreeMap<String, Object> sorted = new TreeMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                if (entry.getKey() != null) {
-                    sorted.put(String.valueOf(entry.getKey()), entry.getValue());
-                }
-            }
-            sb.append('{');
-            int i = 0;
-            for (Map.Entry<String, Object> entry : sorted.entrySet()) {
-                if (i++ > 0) {
-                    sb.append(',');
-                }
-                sb.append('"').append(escapeJson(entry.getKey())).append("\":");
-                appendCanonical(sb, entry.getValue());
-            }
-            sb.append('}');
+            appendMap(sb, map);
         } else if (value instanceof Iterable<?> iterable) {
-            sb.append('[');
-            int i = 0;
-            for (Object item : iterable) {
-                if (i++ > 0) {
-                    sb.append(',');
-                }
-                appendCanonical(sb, item);
-            }
-            sb.append(']');
+            appendIterable(sb, iterable);
         } else {
             sb.append('"').append(escapeJson(String.valueOf(value))).append('"');
         }
+    }
+
+    private static void appendMap(StringBuilder sb, Map<?, ?> map) {
+        TreeMap<String, Object> sorted = new TreeMap<>();
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (entry.getKey() != null) {
+                sorted.put(String.valueOf(entry.getKey()), entry.getValue());
+            }
+        }
+        sb.append('{');
+        int i = 0;
+        for (Map.Entry<String, Object> entry : sorted.entrySet()) {
+            if (i++ > 0) {
+                sb.append(',');
+            }
+            sb.append('"').append(escapeJson(entry.getKey())).append("\":");
+            appendCanonical(sb, entry.getValue());
+        }
+        sb.append('}');
+    }
+
+    private static void appendIterable(StringBuilder sb, Iterable<?> iterable) {
+        sb.append('[');
+        int i = 0;
+        for (Object item : iterable) {
+            if (i++ > 0) {
+                sb.append(',');
+            }
+            appendCanonical(sb, item);
+        }
+        sb.append(']');
     }
 
     /**

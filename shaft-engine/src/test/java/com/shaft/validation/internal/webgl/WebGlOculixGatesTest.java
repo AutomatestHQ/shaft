@@ -77,11 +77,21 @@ public class WebGlOculixGatesTest {
         Assert.assertTrue(preload.contains("cancelAnimationFrame="));
         Assert.assertTrue(preload.contains("ctx.__shaftLastProgram=p"));
         Assert.assertTrue(preload.contains("COMPILE_STATUS"));
+        Assert.assertTrue(preload.contains("__shaftPendingShaders"));
+        Assert.assertTrue(preload.contains("__shaftPendingPrograms"));
+        Assert.assertTrue(preload.contains("__shaftDrainPending"));
         Assert.assertTrue(ModelViewerSettleBarrier.browserReadyProbeScript().contains("!el.loaded||!el.modelIsVisible"));
+        Assert.assertTrue(ModelViewerSettleBarrier.browserReadyProbeScript().contains("__shaftDrainPending"));
+        Assert.assertTrue(WebGlDiagnosticsGate.probeScript().contains("__shaftDrainPending"));
         NullPointerException nullProbe = Assert.expectThrows(
                 NullPointerException.class, () -> ModelViewerSettleBarrier.awaitSettle(null, 100L, 1L));
         Assert.assertTrue(nullProbe.getMessage().contains("readyProbe"));
         Assert.assertTrue(ModelViewerSettleBarrier.awaitSettle(() -> true, Long.MAX_VALUE, 0L).settled());
+        long cappedStartMs = System.nanoTime() / 1_000_000L;
+        ModelViewerSettleBarrier.SettleStatus capped = ModelViewerSettleBarrier.awaitSettle(() -> false, 20L, 5000L);
+        long cappedElapsedMs = (System.nanoTime() / 1_000_000L) - cappedStartMs;
+        Assert.assertFalse(capped.settled());
+        Assert.assertTrue(cappedElapsedMs < 1000L, "poll sleep should be capped to remaining budget, got " + cappedElapsedMs + "ms");
 
         WebGlDiagnosticsGate.GpuTelemetry nanGpu = new WebGlDiagnosticsGate.GpuTelemetry(
                 "V", "R", 100, 100, 100, 100, 1, 0, Double.NaN);

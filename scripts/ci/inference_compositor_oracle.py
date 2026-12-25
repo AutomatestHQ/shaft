@@ -28,15 +28,20 @@ _EXTERNAL_DRAFT_FLAGS = ("--model-draft", "--draft-model", "--draft", "--spec-ty
 
 def evaluate_verify_row_cost(expected_accepted: float, verify_cost_cw: float, delta: float = 0.05) -> dict[str, Any]:
     """Check the verify-row cost law: E[a] > c_W - 1 + delta."""
-    if not all(math.isfinite(x) for x in (expected_accepted, verify_cost_cw, delta)):
+    try:
+        vals = [float(x) for x in (expected_accepted, verify_cost_cw, delta)]
+    except (TypeError, ValueError):
         return {"ok": False, "reason": "non_finite_input"}
-    threshold = verify_cost_cw - 1.0 + delta
-    ok = expected_accepted > threshold
+    if not all(math.isfinite(x) for x in vals):
+        return {"ok": False, "reason": "non_finite_input"}
+    exp_acc, cw, dlt = vals
+    threshold = cw - 1.0 + dlt
+    ok = exp_acc > threshold
     return {
         "ok": ok,
-        "expected_accepted": expected_accepted,
+        "expected_accepted": exp_acc,
         "threshold": round(threshold, 6),
-        "margin": round(expected_accepted - threshold, 6),
+        "margin": round(exp_acc - threshold, 6),
         "reason": "ok" if ok else "cost_law_violation",
     }
 
@@ -75,7 +80,10 @@ def evaluate_abba_parity(
         return {"ok": False, "reason": "invalid_min_speedup"}
     if [leg.get("label") for leg in legs] != ["A", "B", "B", "A"]:
         return {"ok": False, "reason": "invalid_abba_order"}
-    tps = [float(leg.get("tok_per_s", 0.0)) for leg in legs]
+    try:
+        tps = [float(leg.get("tok_per_s")) for leg in legs]
+    except (TypeError, ValueError):
+        return {"ok": False, "reason": "invalid_throughput"}
     if any(not math.isfinite(v) or v <= 0.0 for v in tps):
         return {"ok": False, "reason": "invalid_throughput"}
     a1, b1, b2, a2 = tps
@@ -87,7 +95,13 @@ def evaluate_abba_parity(
     reasons: list[str] = []
     if not valid_shas or len(a_shas) != 1 or len(b_shas) != 1 or a_shas != b_shas:
         reasons.append("token_sha_mismatch")
-    max_ulp = max(int(leg.get("max_ulp", 0)) for leg in legs)
+    try:
+        ulps = [int(leg["max_ulp"]) if "max_ulp" in leg else 0 for leg in legs]
+    except (TypeError, ValueError):
+        return {"ok": False, "reason": "invalid_max_ulp"}
+    if any(u < 0 for u in ulps):
+        return {"ok": False, "reason": "invalid_max_ulp"}
+    max_ulp = max(ulps)
     if max_ulp > ulp_budget:
         reasons.append("ulp_budget_exceeded")
     if any(detect_degenerate_loop(list(leg.get("token_ids") or [])) for leg in legs):

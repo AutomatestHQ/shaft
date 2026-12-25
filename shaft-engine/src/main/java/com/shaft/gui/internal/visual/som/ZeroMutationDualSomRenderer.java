@@ -103,8 +103,8 @@ public final class ZeroMutationDualSomRenderer {
                 }
                 int x1 = Math.max(0, mark.x());
                 int y1 = Math.max(0, mark.y());
-                int x2 = Math.min(copy.getWidth(), mark.x() + mark.width());
-                int y2 = Math.min(copy.getHeight(), mark.y() + mark.height());
+                int x2 = (int) Math.min(copy.getWidth(), (long) mark.x() + mark.width());
+                int y2 = (int) Math.min(copy.getHeight(), (long) mark.y() + mark.height());
                 if (x2 <= x1 || y2 <= y1) {
                     continue;
                 }

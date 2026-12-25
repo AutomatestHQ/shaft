@@ -22,10 +22,12 @@ public final class CoarseToFineTransitionCascade {
     public static final int MAX_PORTFOLIO_VARIANTS = 4;
 
     private static final Pattern ANSI_ESCAPE_PATTERN = Pattern.compile("\u001B\\[[;\\d]*[ -/]*[@-~]");
-    private static final Pattern BEARER_PATTERN = Pattern.compile("(?i)(bearer[ \\t]++)[A-Za-z0-9._~+/=-]++");
+    private static final Pattern BEARER_PATTERN = Pattern.compile(
+            "(?i)((?:bearer|basic|token|apikey)[ \\t]++)[A-Za-z0-9._~+/=-]++");
     private static final Pattern STANDALONE_KEY_PATTERN = Pattern.compile("(?:AIza[0-9A-Za-z_-]{10,}+|sk-[A-Za-z0-9_-]{10,}+)");
     private static final Pattern SECRET_KV_PATTERN = Pattern.compile(
-            "(?i)(token|password|passwd|secret|api[_-]?key|authorization)([\"']?[ \\t]*+[:=][ \\t]*+[\"']?)[^\\s,;\"'\\]}]+");
+            "(?i)(token|password|passwd|secret|api[_-]?key|authorization)"
+                    + "([\"']?[ \\t]*+[:=][ \\t]*+)(?:\"(?:[^\"\\\\]++|\\\\.)*+\"|'(?:[^'\\\\]++|\\\\.)*+'|[^\\s,;\"'\\]}]++)");
 
     /** Three-stage coarse-to-fine transition ladder. */
     public enum CascadeStage {
