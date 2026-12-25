@@ -41,8 +41,8 @@ public record ProviderConfiguration(
      * Creates validated provider configuration.
      */
     public ProviderConfiguration {
-        id = Objects.requireNonNull(id, "id");
-        endpoint = Objects.requireNonNull(endpoint, "endpoint");
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(endpoint, "endpoint");
         model = Objects.requireNonNullElse(model, "").trim();
         apiKeyEnvironmentVariable = Objects.requireNonNullElse(apiKeyEnvironmentVariable, "").trim();
         processingLocation = processingLocation == null ? ProcessingLocation.NONE : processingLocation;

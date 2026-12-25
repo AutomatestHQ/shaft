@@ -4,11 +4,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
+import java.nio.channels.ClosedChannelException;
+import java.nio.channels.ServerSocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,11 +19,14 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VerifiedArtifactMirrorTest {
@@ -66,6 +72,30 @@ class VerifiedArtifactMirrorTest {
             assertEquals(200, rawRequestStatus(mirror.baseUri(), 100));
             assertEquals(431, rawRequestStatus(mirror.baseUri(), 101));
         }
+    }
+
+    @Test
+    void closesChannelAndShutsDownExecutorWhenStartupFails(@TempDir Path temp) throws Exception {
+        Path artifact = Files.writeString(temp.resolve("browser.zip"), "verified archive");
+        InetAddress loopback = InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
+
+        ServerSocketChannel openChannel = ServerSocketChannel.open();
+        ExecutorService rejectedExecutor = Executors.newSingleThreadExecutor();
+        rejectedExecutor.shutdownNow();
+        assertThrows(RejectedExecutionException.class, () -> VerifiedArtifactMirror.openWithChannel(
+                Map.of("/browser.zip", artifact), openChannel, loopback, () -> rejectedExecutor));
+        assertFalse(openChannel.isOpen());
+        assertTrue(rejectedExecutor.isShutdown());
+
+        ServerSocketChannel closedChannel = ServerSocketChannel.open();
+        closedChannel.close();
+        AtomicBoolean factoryCalled = new AtomicBoolean();
+        assertThrows(ClosedChannelException.class, () -> VerifiedArtifactMirror.openWithChannel(
+                Map.of("/browser.zip", artifact), closedChannel, loopback, () -> {
+                    factoryCalled.set(true);
+                    return Executors.newSingleThreadExecutor();
+                }));
+        assertFalse(factoryCalled.get());
     }
 
     private static int rawRequestStatus(URI base, int headerCount) throws Exception {

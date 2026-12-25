@@ -146,7 +146,7 @@ public final class NetworkBodyStore {
         Path temporary = null;
         try {
             Files.createDirectories(absolute.getParent());
-            temporary = Files.createTempFile(absolute.getParent(), "." + absolute.getFileName(), ".tmp");
+            temporary = Files.createTempFile(absolute.getParent(), ".shaft-capture-body-", ".tmp");
             Files.write(temporary, data);
             moveReplacing(temporary, absolute);
         } finally {

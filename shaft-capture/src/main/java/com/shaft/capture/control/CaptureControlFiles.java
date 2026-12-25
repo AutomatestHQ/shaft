@@ -231,7 +231,7 @@ public final class CaptureControlFiles {
         Path temporary = null;
         try {
             Files.createDirectories(path.getParent());
-            temporary = Files.createTempFile(path.getParent(), "." + path.getFileName(), ".tmp");
+            temporary = Files.createTempFile(path.getParent(), ".shaft-capture-control-", ".tmp");
             if (restricted) {
                 restrict(temporary);
             }

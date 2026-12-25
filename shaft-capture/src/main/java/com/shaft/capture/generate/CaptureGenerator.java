@@ -26,7 +26,6 @@ import java.util.function.BiConsumer;
  * Deterministic pipeline that validates, renders, compiles, replays, and reports generated SHAFT tests.
  */
 public final class CaptureGenerator {
-    private static final BiConsumer<Double, String> NO_OP_PROGRESS = (fraction, message) -> { };
     // The deterministic-source render is fingerprinted (SHA-256) to detect drift between a
     // control-flow/enrichment PREVIEW and its later APPLY (issue #4172).
     private static final Path FINGERPRINT_HEALING_HISTORY_PATH =
@@ -74,6 +73,10 @@ public final class CaptureGenerator {
         return generate(request, CodegenBackend.WEBDRIVER);
     }
 
+    private static void ignoreProgress(Double fraction, String message) {
+        // Default no-op progress sink when callers do not supply a callback.
+    }
+
     /**
      * Generates, validates, and reports one SHAFT TestNG test for a selected GUI backend.
      *
@@ -82,7 +85,7 @@ public final class CaptureGenerator {
      * @return generated artifacts and report
      */
     public CaptureGenerationResult generate(CaptureGenerationRequest request, CodegenBackend backend) {
-        return generate(request, backend, NO_OP_PROGRESS);
+        return generate(request, backend, CaptureGenerator::ignoreProgress);
     }
 
     /**
@@ -98,7 +101,7 @@ public final class CaptureGenerator {
     public CaptureGenerationResult generate(
             CaptureGenerationRequest request, CodegenBackend backend, BiConsumer<Double, String> progress) {
         Objects.requireNonNull(request, "request");
-        BiConsumer<Double, String> reporter = progress == null ? NO_OP_PROGRESS : progress;
+        BiConsumer<Double, String> reporter = progress == null ? CaptureGenerator::ignoreProgress : progress;
         CodegenBackend targetBackend = backend == null ? CodegenBackend.WEBDRIVER : backend;
         Path sessionPath = request.sessionPath().toAbsolutePath().normalize();
         Path outputRoot = request.outputDirectory().toAbsolutePath().normalize();

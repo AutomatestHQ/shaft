@@ -5,10 +5,11 @@ import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.Socket;
-import java.net.SocketException;
+import java.net.StandardSocketOptions;
 import java.net.URI;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,18 +20,22 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 /** Ephemeral loopback-only HTTP mirror for already verified setup artifacts. */
 final class VerifiedArtifactMirror implements AutoCloseable {
     private static final int MAXIMUM_HTTP_LINE_BYTES = 8 * 1024;
     private static final int MAXIMUM_HTTP_HEADERS = 100;
-    private final ServerSocket server;
+    private final ServerSocketChannel server;
+    private final int localPort;
     private final ExecutorService executor;
     private final Map<String, Path> artifacts;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private VerifiedArtifactMirror(ServerSocket server, ExecutorService executor, Map<String, Path> artifacts) {
+    private VerifiedArtifactMirror(
+            ServerSocketChannel server, int localPort, ExecutorService executor, Map<String, Path> artifacts) {
         this.server = server;
+        this.localPort = localPort;
         this.executor = executor;
         this.artifacts = artifacts;
     }
@@ -56,30 +61,52 @@ final class VerifiedArtifactMirror implements AutoCloseable {
         if (verified.isEmpty()) throw new IllegalArgumentException("Artifact mirror must not be empty.");
 
         InetAddress loopback = InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
-        ServerSocket server = new ServerSocket();
-        server.setReuseAddress(true);
-        server.bind(new InetSocketAddress(loopback, 0));
-        ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "shaft-playwright-artifact-mirror");
-            thread.setDaemon(true);
-            return thread;
-        });
-        VerifiedArtifactMirror mirror = new VerifiedArtifactMirror(server, executor, Map.copyOf(verified));
-        executor.execute(mirror::serve);
-        return mirror;
+        return openWithChannel(Map.copyOf(verified), ServerSocketChannel.open(), loopback, () ->
+                Executors.newSingleThreadExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "shaft-playwright-artifact-mirror");
+                    thread.setDaemon(true);
+                    return thread;
+                }));
+    }
+
+    static VerifiedArtifactMirror openWithChannel(
+            Map<String, Path> verified,
+            ServerSocketChannel server,
+            InetAddress loopback,
+            Supplier<ExecutorService> executorFactory) throws IOException {
+        try {
+            server.setOption(StandardSocketOptions.SO_REUSEADDR, true);
+            server.bind(new InetSocketAddress(loopback, 0));
+            int localPort = ((InetSocketAddress) server.getLocalAddress()).getPort();
+            ExecutorService executor = executorFactory.get();
+            VerifiedArtifactMirror mirror = new VerifiedArtifactMirror(server, localPort, executor, verified);
+            try {
+                executor.execute(mirror::serve);
+            } catch (Throwable failure) {
+                executor.shutdownNow();
+                throw failure;
+            }
+            return mirror;
+        } catch (Throwable failure) {
+            try {
+                server.close();
+            } catch (IOException suppressed) {
+                failure.addSuppressed(suppressed);
+            }
+            throw failure;
+        }
     }
 
     URI baseUri() {
-        return URI.create("http://127.0.0.1:" + server.getLocalPort());
+        return URI.create("http://127.0.0.1:" + localPort);
     }
 
     private void serve() {
         while (!closed.get()) {
-            try (Socket connection = server.accept()) {
+            try (SocketChannel channel = server.accept();
+                 Socket connection = channel.socket()) {
                 connection.setSoTimeout(30_000);
                 handle(connection);
-            } catch (SocketException stopped) {
-                if (!closed.get()) throw new IllegalStateException("Playwright artifact mirror socket failed.", stopped);
             } catch (IOException failure) {
                 if (!closed.get()) throw new IllegalStateException("Playwright artifact mirror request failed.", failure);
             }

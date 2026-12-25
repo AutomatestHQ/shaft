@@ -182,8 +182,8 @@ final class CaptureEventPipeline implements AutoCloseable {
                 case "click" -> pendingClicks.put(targetKey(signal), signal);
                 case "navigation" -> {
                     if (signal.dataString("navigationSource").isBlank()) {
-                        pendingNavigations.put(
-                                "navigation-" + (++pendingNavigationSequence), signal);
+                        long seq = ++pendingNavigationSequence;
+                        pendingNavigations.put("navigation-" + seq, signal);
                     } else {
                         // history/user_annotation/user_traversal/user_reported are authoritative
                         // (user_traversal in particular must never be delayed or swallowed): keep

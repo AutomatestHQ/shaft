@@ -84,7 +84,7 @@ public record HistoryRecord(
                         "",
                         "")
                 : contextMetadata;
-        fingerprint = Objects.requireNonNull(fingerprint, "fingerprint");
+        Objects.requireNonNull(fingerprint, "fingerprint");
         visualReference = Objects.requireNonNullElse(visualReference, "");
         updatedAt = Objects.requireNonNullElse(updatedAt, "");
         checksum = Objects.requireNonNullElse(checksum, "");

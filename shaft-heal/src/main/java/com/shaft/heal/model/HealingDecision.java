@@ -36,7 +36,7 @@ public record HealingDecision(
      * Creates an immutable decision.
      */
     public HealingDecision {
-        status = Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(status, "status");
         selectedCandidateId = Objects.requireNonNullElse(selectedCandidateId, "");
         confidence = Math.max(0, Math.min(1, confidence));
         reason = Objects.requireNonNullElse(reason, "");

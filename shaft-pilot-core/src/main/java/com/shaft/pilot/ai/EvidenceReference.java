@@ -16,7 +16,7 @@ public record EvidenceReference(String id, EvidenceCategory category, String med
      */
     public EvidenceReference {
         id = Objects.requireNonNullElse(id, "");
-        category = Objects.requireNonNull(category, "category");
+        Objects.requireNonNull(category, "category");
         mediaType = Objects.requireNonNullElse(mediaType, "text/plain");
         content = Objects.requireNonNullElse(content, "");
     }

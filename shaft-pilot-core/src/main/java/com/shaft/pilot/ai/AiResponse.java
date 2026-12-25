@@ -39,7 +39,7 @@ public record AiResponse(
      */
     public AiResponse {
         schemaVersion = Objects.requireNonNullElse(schemaVersion, CURRENT_SCHEMA_VERSION);
-        status = Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(status, "status");
         provider = Objects.requireNonNullElse(provider, "none");
         model = Objects.requireNonNullElse(model, "");
         structuredPayload = structuredPayload == null ? NullNode.getInstance() : structuredPayload.deepCopy();
