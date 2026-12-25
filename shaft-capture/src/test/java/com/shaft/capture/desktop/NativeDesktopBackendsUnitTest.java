@@ -358,6 +358,221 @@ class NativeDesktopBackendsUnitTest {
         assertEquals(samplePng.length, captured.length);
     }
 
+    @Test
+    // assert-justified: update tests to match real PortalDbusClient, CompositorQuery, and cleaned WindowsNativeFrameSource APIs
+    void coversWindowsWgcAndMacOsScreenCaptureKitHelpers() {
+        var fallbackImg = new java.awt.image.BufferedImage(16, 12, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
+        assertEquals("wgc-d3d11", WindowsNativeFrameSource.selectBackendName(true, true));
+        assertEquals("win32-gdi-wda", WindowsNativeFrameSource.selectBackendName(false, true));
+        assertEquals("robot-fallback", WindowsNativeFrameSource.selectBackendName(false, false));
+        assertEquals(0, WindowsNativeFrameSource.applyHudExclusions(null));
+        assertEquals(0, WindowsNativeFrameSource.applyHudExclusions(Set.of()));
+        assertEquals(0, WindowsNativeFrameSource.applyHudExclusions(Set.of(0L)));
+        assertNotNull(Boolean.valueOf(WindowsNativeFrameSource.isWgcRuntimeAvailable()));
+        WindowsNativeFrameSource wgcSrc = new WindowsNativeFrameSource(fallback, Set.of(42L), ids -> fallbackImg);
+        assertEquals(Set.of(42L), wgcSrc.excludedWindowIds());
+        assertEquals(16, wgcSrc.capture().getWidth());
+        assertEquals("wgc-d3d11", wgcSrc.backendName());
+        wgcSrc.setExcludedWindowIds(Set.of(42L));
+        wgcSrc.setExcludedWindowIds(null);
+        assertEquals(Set.of(), wgcSrc.excludedWindowIds());
+        WindowsNativeFrameSource winWithHud = new WindowsNativeFrameSource(fallback, Set.of(99L));
+        assertEquals(Set.of(99L), winWithHud.excludedWindowIds());
+
+        assertEquals("screencapturekit", MacOsNativeFrameSource.selectBackendName(true, false, false));
+        assertEquals("coregraphics-excluded", MacOsNativeFrameSource.selectBackendName(false, true, true));
+        assertEquals("coregraphics", MacOsNativeFrameSource.selectBackendName(false, true, false));
+        assertEquals("robot-fallback", MacOsNativeFrameSource.selectBackendName(false, false, false));
+        int[] belowArgs = MacOsNativeFrameSource.resolveCgListOptionAndWindow(Set.of(77L));
+        assertEquals(MacOsNativeFrameSource.K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY
+                | MacOsNativeFrameSource.K_CG_WINDOW_LIST_OPTION_ON_SCREEN_BELOW_WINDOW, belowArgs[0]);
+        assertEquals(77, belowArgs[1]);
+        int[] defaultArgs = MacOsNativeFrameSource.resolveCgListOptionAndWindow(Set.of());
+        assertEquals(MacOsNativeFrameSource.K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, defaultArgs[0]);
+        assertEquals(0, defaultArgs[1]);
+        assertEquals(0, MacOsNativeFrameSource.resolveCgListOptionAndWindow(null)[1]);
+        assertEquals(0, MacOsNativeFrameSource.resolveCgListOptionAndWindow(Set.of(0L))[1]);
+        assertNotNull(Boolean.valueOf(MacOsNativeFrameSource.isScreenCaptureKitAvailable()));
+        assertNotNull(Boolean.valueOf(MacOsNativeFrameSource.isCgDisplayStreamAvailable()));
+        MacOsNativeFrameSource sckSrc = new MacOsNativeFrameSource(fallback, Set.of(55L), ids -> fallbackImg);
+        assertEquals(Set.of(55L), sckSrc.excludedWindowIds());
+        assertEquals(16, sckSrc.capture().getWidth());
+        assertEquals("screencapturekit", sckSrc.backendName());
+        sckSrc.setExcludedWindowIds(null);
+        assertEquals(Set.of(), sckSrc.excludedWindowIds());
+        MacOsNativeFrameSource macWithHud = new MacOsNativeFrameSource(fallback, Set.of(88L));
+        assertEquals(Set.of(88L), macWithHud.excludedWindowIds());
+        assertEquals(new Rectangle(12, 34, 200, 100),
+                MacOsWindowBoundsLookup.resolveWithOverride(55L, "12, 34, 200, 100"));
+        assertNull(MacOsWindowBoundsLookup.resolveWithOverride(55L, null));
+        assertNull(MacOsWindowBoundsLookup.resolveWithOverride(0L, null));
+        java.lang.foreign.SymbolLookup stdLib = java.lang.foreign.Linker.nativeLinker().defaultLookup();
+        assertEquals(true, WindowsNativeFrameSource.hasAllSymbols(stdLib, "strlen"));
+        assertEquals(false, WindowsNativeFrameSource.hasAllSymbols(stdLib, "definitely_missing_symbol_xyz"));
+        assertEquals(false, MacOsNativeFrameSource.probeMacLibrary("/nonexistent/lib", "sym"));
+    }
+
+    @Test
+    void coversWaylandScreenCastParsersAndSessionCapture() throws Exception {
+        var fallbackImg = new java.awt.image.BufferedImage(16, 12, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
+        Path pwTokenFile = Files.createTempDirectory("shaft-pw-discovery").resolve("sub").resolve("restore-token");
+        assertEquals("/org/freedesktop/portal/desktop/session/u1/s1",
+                WaylandPipeWireFrameSource.parseSessionHandle("(objectpath '/org/freedesktop/portal/desktop/session/u1/s1',)"));
+        assertNull(WaylandPipeWireFrameSource.parseSessionHandle(""));
+        assertNull(WaylandPipeWireFrameSource.parseSessionHandle(null));
+        assertEquals("84", WaylandPipeWireFrameSource.parseStartNodeId(
+                "{'streams': <[(uint32 84, {'position': (0, 0)})]>, 'restore_token': <'tok_live_99'>}"));
+        assertNull(WaylandPipeWireFrameSource.parseStartNodeId("no-streams"));
+        assertNull(WaylandPipeWireFrameSource.parseStartNodeId(null));
+        assertEquals("tok_live_99", WaylandPipeWireFrameSource.parseRestoreToken(
+                "{'restore_token': <'tok_live_99'>}"));
+        assertNull(WaylandPipeWireFrameSource.parseRestoreToken("no-token"));
+        assertNull(WaylandPipeWireFrameSource.parseRestoreToken(null));
+        assertEquals(true, WaylandPipeWireFrameSource.buildSelectSourcesMap("h1", "tok1").containsKey("restore_token"));
+        assertEquals(false, WaylandPipeWireFrameSource.buildSelectSourcesMap("h1", null).containsKey("restore_token"));
+
+        var tinyPngBytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(fallbackImg, "png", tinyPngBytes);
+        byte[] validPng = tinyPngBytes.toByteArray();
+        WaylandPipeWireFrameSource pwLive = new WaylandPipeWireFrameSource(
+                "108", pwTokenFile, fallback, () -> null, node -> validPng, 1_000L);
+        assertEquals(16, pwLive.captureForSession(true).getWidth());
+        assertEquals("wayland-pipewire", pwLive.backendName());
+        assertEquals("108", pwLive.resolveActiveNodeId());
+        WaylandPipeWireFrameSource pwEmpty = new WaylandPipeWireFrameSource(
+                "77", pwTokenFile, fallback, () -> null, node -> new byte[0], 1_000L);
+        assertEquals(16, pwEmpty.captureForSession(true).getWidth());
+        assertEquals("fallback", pwEmpty.backendName());
+        WaylandPipeWireFrameSource pwBadPng = new WaylandPipeWireFrameSource(
+                "77", pwTokenFile, fallback, () -> null, node -> new byte[]{1, 2, 3, 4}, 1_000L);
+        assertEquals(16, pwBadPng.captureForSession(true).getWidth());
+        assertEquals("fallback", pwBadPng.backendName());
+    }
+
+    @Test
+    void coversWaylandHyprlandAndGnomeBoundsFallbacks() {
+        String hyprJson = "[{\"address\":\"0x2a\",\"pid\":4444,\"at\":[100,200],\"size\":[320,180]},"
+                + "{\"address\":\"0x99\",\"pid\":5555,\"at\":[10,20],\"size\":[0,10]}]";
+        assertEquals(new Rectangle(100, 200, 320, 180), WaylandWindowBoundsLookup.parseHyprctlClients(hyprJson, 0x2aL));
+        assertEquals(new Rectangle(100, 200, 320, 180), WaylandWindowBoundsLookup.parseHyprctlClients(hyprJson, 4444L));
+        assertNull(WaylandWindowBoundsLookup.parseHyprctlClients(hyprJson, 0x99L));
+        assertNull(WaylandWindowBoundsLookup.parseHyprctlClients(null, 1L));
+        assertNull(WaylandWindowBoundsLookup.parseHyprctlClients("{bad", 1L));
+        assertNull(WaylandWindowBoundsLookup.parseHyprctlClients("{}", 1L));
+        assertNull(WaylandWindowBoundsLookup.parseHyprctlClients("[123,{\"address\":\"0x1\",\"at\":[1],\"size\":[10,10]}]", 1L));
+        assertEquals(42L, WaylandWindowBoundsLookup.parseHexOrDecimal("0x2a"));
+        assertEquals(42L, WaylandWindowBoundsLookup.parseHexOrDecimal("42"));
+        assertNull(WaylandWindowBoundsLookup.parseHexOrDecimal("not-num"));
+        assertNull(WaylandWindowBoundsLookup.parseHexOrDecimal(" "));
+
+        String gnomeGVariant = "({uint64 7001: {'title': <'HUD'>, 'x': <int32 40>, 'y': <int32 50>, "
+                + "'width': <int32 120>, 'height': <int32 60>}},)";
+        assertEquals(new Rectangle(40, 50, 120, 60), WaylandWindowBoundsLookup.parseGnomeWindows(gnomeGVariant, 7001L));
+        assertNull(WaylandWindowBoundsLookup.parseGnomeWindows(gnomeGVariant, 9999L));
+        assertEquals(new Rectangle(5, 6, 70, 80), WaylandWindowBoundsLookup.parseGnomeWindows(
+                "[{\"id\":7002,\"x\":5,\"y\":6,\"width\":70,\"height\":80}]", 7002L));
+        assertEquals(new Rectangle(8, 9, 50, 40), WaylandWindowBoundsLookup.parseGnomeWindows(
+                "{\"id\":7003,\"rect\":{\"x\":8,\"y\":9,\"width\":50,\"height\":40}}", 7003L));
+        assertNull(WaylandWindowBoundsLookup.parseGnomeWindows("", 7001L));
+        assertNull(WaylandWindowBoundsLookup.parseGnomeWindows("{bad", 7001L));
+        assertNull(WaylandWindowBoundsLookup.parseGnomeWindows(
+                "({uint64 7001: {'x': <int32 1>, 'y': <int32 2>, 'width': <int32 0>, 'height': <int32 5>}},)", 7001L));
+        assertNull(WaylandWindowBoundsLookup.parseGnomeWindows("[{\"id\":9,\"x\":1,\"y\":2,\"width\":10,\"height\":10}]", 7001L));
+        assertNull(WaylandWindowBoundsLookup.parseGnomeWindows("123", 7001L));
+        assertNull(WaylandWindowBoundsLookup.parseGnomeWindows(null, 7001L));
+        assertEquals(new Rectangle(12, 34, 800, 600),
+                WaylandWindowBoundsLookup.resolveChain(7L, null,
+                        q -> q == WaylandWindowBoundsLookup.CompositorQuery.SWAY
+                                ? "{\"id\":7,\"rect\":{\"x\":12,\"y\":34,\"width\":800,\"height\":600}}" : null));
+        assertEquals(new Rectangle(100, 200, 320, 180),
+                WaylandWindowBoundsLookup.resolveChain(0x2aL, null,
+                        q -> q == WaylandWindowBoundsLookup.CompositorQuery.HYPRLAND ? hyprJson : null));
+        assertEquals(new Rectangle(40, 50, 120, 60),
+                WaylandWindowBoundsLookup.resolveChain(7001L, null,
+                        q -> q == WaylandWindowBoundsLookup.CompositorQuery.GNOME ? gnomeGVariant : null));
+        assertNull(WaylandWindowBoundsLookup.resolveChain(7L, null, q -> null));
+        assertNull(new WaylandWindowBoundsLookup(q -> null).bounds(0L));
+    }
+
+    @Test
+    void coversTimingReportAndMultiMonitorCoordinateMapper() throws Exception {
+        Path timingDir = Files.createTempDirectory("shaft-timing-proof");
+        long[] sampleNanos = new long[]{1_200_000L, 2_500_000L, 1_800_000L, 3_100_000L, 9_500_000L};
+        NativeDesktopTimingReport.TimingSummary summary = NativeDesktopTimingReport.summarize(
+                "linux", "xshm", 1280, 720, sampleNanos, java.util.Map.of("hud_excluded", true));
+        assertEquals(2.5, summary.medianMs());
+        assertEquals(9.5, summary.p95Ms());
+        assertEquals(true, summary.sub10ms());
+        Path timingJson = NativeDesktopTimingReport.writeTimingReport(timingDir, summary);
+        String jsonText = Files.readString(timingJson);
+        assertEquals(true, jsonText.contains("\"median_ms\""));
+        assertEquals(true, jsonText.contains("\"p95_ms\""));
+        assertEquals(true, jsonText.contains("\"backend\" : \"xshm\"") || jsonText.contains("\"backend\": \"xshm\""));
+        assertEquals(Path.of("/tmp/prop-dir"), NativeDesktopTimingReport.resolveOutputDirectory("/tmp/prop-dir", "/tmp/env"));
+        assertEquals(Path.of("/tmp/env-dir"), NativeDesktopTimingReport.resolveOutputDirectory(" ", "/tmp/env-dir"));
+        assertEquals(Path.of("target", "native-desktop-proof"), NativeDesktopTimingReport.resolveOutputDirectory(null, null));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> NativeDesktopTimingReport.summarize("linux", "xshm", 10, 10, new long[0], null));
+
+        String xrandrOut = """
+                Monitors: 3
+                 0: LEFT-150 1280/226x720/127+0+0
+                 1: RIGHT-100 1280/338x720/190+1280+0
+                 2: +default 2560/677x720/190+0+0  default
+                """;
+        var parsedMonitors = DesktopMonitorCoordinateMapper.parseXrandrListMonitors(xrandrOut);
+        assertEquals(3, parsedMonitors.size());
+        var viewports = DesktopMonitorCoordinateMapper.selectActiveViewports(parsedMonitors);
+        assertEquals(2, viewports.size());
+        var mapper = new DesktopMonitorCoordinateMapper(viewports, "RIGHT-100");
+        assertEquals(2, mapper.distinctScaleCount());
+        assertEquals(true, mapper.hasNegativeLogicalOrigin());
+        var leftMon = mapper.logicalMonitors().get(0);
+        assertEquals(true, leftMon.logicalX() < 0.0);
+        int[] leftPhys = mapper.logicalToPhysical(leftMon.logicalX() + 100.0, 50.0);
+        double[] leftLog = mapper.physicalToLogical(leftPhys[0], leftPhys[1]);
+        assertEquals(true, Math.abs(leftLog[0] - (leftMon.logicalX() + 100.0)) <= 1.0);
+        int[] rightPhys = mapper.logicalToPhysical(200.0, 100.0);
+        assertEquals(1480, rightPhys[0]);
+        assertEquals(100, rightPhys[1]);
+        double[] norm = mapper.physicalToNormalized(rightPhys[0], rightPhys[1]);
+        int[] normBack = mapper.normalizedToPhysical(norm[0], norm[1]);
+        assertEquals(true, Math.abs(normBack[0] - rightPhys[0]) <= 1);
+        assertEquals(1.0, DesktopMonitorCoordinateMapper.deriveScaleFromMm(1280, 0));
+        assertEquals(java.util.List.of(), DesktopMonitorCoordinateMapper.parseXrandrListMonitors(null));
+        assertEquals(1, DesktopMonitorCoordinateMapper.selectActiveViewports(java.util.List.of(parsedMonitors.get(2))).size());
+        var leftAnchorMapper = new DesktopMonitorCoordinateMapper(viewports, "LEFT-150");
+        assertEquals(false, leftAnchorMapper.hasNegativeLogicalOrigin());
+        assertEquals(0.0, leftAnchorMapper.logicalMonitors().get(0).logicalX());
+        int[] far = leftAnchorMapper.logicalToPhysical(99_999.0, 99_999.0);
+        assertEquals(true, far[0] > 0);
+        double[] farBack = leftAnchorMapper.physicalToLogical(-500, -500);
+        assertNotNull(farBack);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new DesktopMonitorCoordinateMapper(java.util.List.of(), null));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new DesktopMonitorCoordinateMapper.Monitor("m", 0, 0, 0, 100, 0, 0, 1.0, false, false));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new DesktopMonitorCoordinateMapper.Monitor("m", 0, 0, 100, 100, 0, 0, 0.0, false, false));
+    }
+
+    @Test
+    void coversWaylandRemoteDesktopHotkeyKeysymsAndLiveProbeSafety() {
+        assertEquals(java.util.List.of(0xffe3, (int) 'a'), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+a"));
+        assertEquals(java.util.List.of(0xffe3, 0xffe1, 0xff0d), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+shift+enter"));
+        assertEquals(java.util.List.of(), WaylandRemoteDesktopProbe.parseHotkeyKeysyms(""));
+        assertEquals(java.util.List.of(), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+unknownkey"));
+        assertEquals(java.util.List.of(), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+"));
+        var live = WaylandRemoteDesktopProbe.runLiveProof();
+        assertNotNull(live);
+        assertEquals(WaylandRemoteDesktopProbe.isLibeiLibraryAvailable(), live.libeiLoaded());
+        assertEquals(false, live.ydotooldUsed());
+        assertEquals(false, live.sudoUsed());
+        assertEquals(true, live.toMap().containsKey("ydotoold_used"));
+    }
+
     private static Process stubProcess(boolean finished, int exitCode, java.util.concurrent.atomic.AtomicBoolean destroyed) {
         return new Process() {
             @Override

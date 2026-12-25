@@ -15,31 +15,74 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Wayland ScreenCast PipeWire frame source preferring PipeWire portal node capture
- * ({@code gst-launch-1.0 pipewiresrc}) over {@code grim}, and persisting the portal
- * {@code restore_token} with owner-only {@code 0600} permissions.
+ * ({@code gst-launch-1.0 pipewiresrc}) with automatic {@code xdg-desktop-portal} ScreenCast
+ * {@code CreateSession}/{@code SelectSources}/{@code Start} {@code node_id} discovery over a
+ * retained persistent D-Bus Unix-socket connection, persisting the portal {@code restore_token}
+ * with owner-only {@code 0600} permissions in a {@code 0700} dir.
  */
-public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.FrameSource {
+public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.FrameSource, AutoCloseable {
     private static final Logger LOG = Logger.getLogger(WaylandPipeWireFrameSource.class.getName());
     private static final Pattern VALID_TOKEN = Pattern.compile("^[A-Za-z0-9._+/=-]{1,1024}$");
+    private static final Pattern SESSION_HANDLE_PATTERN =
+            Pattern.compile("(/org/freedesktop/portal/desktop/session/[A-Za-z0-9_/-]+)");
+    private static final Pattern STREAM_NODE_ID_PATTERN =
+            Pattern.compile("streams['\"]?\\s*[:=,]?\\s*<?\\[\\s*\\((?:uint32\\s+)?(\\d+)");
+    private static final Pattern RESTORE_TOKEN_EXTRACT =
+            Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*[<'\"]*([A-Za-z0-9._+/=-]{1,1024})");
     private static final long MAX_PNG_BYTES = 32L * 1024L * 1024L;
     private static final long MAX_TOKEN_BYTES = 4_096L;
+    private static final long DEFAULT_DISCOVERY_BACKOFF_NANOS = TimeUnit.SECONDS.toNanos(10);
     private static final Set<PosixFilePermission> OWNER_RW = Set.of(
             PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
+    private static final Set<PosixFilePermission> OWNER_RWX = Set.of(
+            PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE);
+
+    /**
+     * Outcome of an automatic {@code xdg-desktop-portal} ScreenCast discovery handshake.
+     *
+     * @param sessionHandle active ScreenCast session object path
+     * @param nodeId discovered PipeWire stream {@code node_id}, or {@code null}
+     * @param restoreToken newly minted {@code restore_token}, or {@code null}
+     * @param pipeWireRemoteOpened whether an SCM_RIGHTS PipeWire remote FD was opened
+     *     (always {@code false} on pure-JDK sockets without {@code NEGOTIATE_UNIX_FD})
+     */
+    public record ScreenCastDiscovery(
+            @Nullable String sessionHandle,
+            @Nullable String nodeId,
+            @Nullable String restoreToken,
+            boolean pipeWireRemoteOpened) {
+    }
+
+    @FunctionalInterface
+    interface PipeWirePngCapturer {
+        byte[] capture(String nodeId);
+    }
 
     private final @Nullable String pipeWireNodeId;
     private final @Nullable Path restoreTokenFile;
     private final DesktopFrameCapturer.FrameSource fallback;
+    private final Supplier<@Nullable PortalDbusClient> dbusClientFactory;
+    private final PipeWirePngCapturer pngCapturer;
+    private final long discoveryBackoffNanos;
     private final AtomicLong lastCaptureNanos = new AtomicLong(-1L);
+    private final Object sessionLock = new Object();
+    private @Nullable PortalDbusClient retainedDbus;
+    private volatile @Nullable String discoveredNodeId;
+    private volatile long nextDiscoveryAllowedNanos;
     private volatile String activeBackend = "fallback";
 
     /** Creates a PipeWire source reading optional node id from {@code SHAFT_PIPEWIRE_NODE_ID}. */
@@ -58,9 +101,24 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
             @Nullable String pipeWireNodeId,
             @Nullable Path restoreTokenFile,
             DesktopFrameCapturer.FrameSource fallback) {
+        this(pipeWireNodeId, restoreTokenFile, fallback,
+                PortalDbusClient::connectDefault, WaylandPipeWireFrameSource::capturePipeWirePng,
+                DEFAULT_DISCOVERY_BACKOFF_NANOS);
+    }
+
+    WaylandPipeWireFrameSource(
+            @Nullable String pipeWireNodeId,
+            @Nullable Path restoreTokenFile,
+            DesktopFrameCapturer.FrameSource fallback,
+            Supplier<@Nullable PortalDbusClient> dbusClientFactory,
+            PipeWirePngCapturer pngCapturer,
+            long discoveryBackoffNanos) {
         this.pipeWireNodeId = pipeWireNodeId;
         this.restoreTokenFile = restoreTokenFile;
         this.fallback = fallback;
+        this.dbusClientFactory = dbusClientFactory;
+        this.pngCapturer = pngCapturer;
+        this.discoveryBackoffNanos = Math.max(0L, discoveryBackoffNanos);
     }
 
     /** Returns {@code true} when running in a Wayland session. */
@@ -83,7 +141,8 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
     }
 
     /**
-     * Persists a portal {@code restore_token} with owner-only {@code 0600} POSIX permissions.
+     * Persists a portal {@code restore_token} with owner-only {@code 0600} POSIX permissions
+     * inside an owner-only {@code 0700} parent directory.
      *
      * @param token opaque portal restore token
      * @throws IOException when writing fails
@@ -114,8 +173,28 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         if (Files.isSymbolicLink(dir)) {
             throw new IOException("Refusing to write restore_token inside symlink directory.");
         }
-        Files.createDirectories(dir);
+        boolean existed = Files.exists(dir, LinkOption.NOFOLLOW_LINKS);
+        createOwnerOnlyDirectory(dir);
+        if (!existed) {
+            setOwnerOnlyDirPermsQuietly(dir);
+        }
         return dir;
+    }
+
+    private static void createOwnerOnlyDirectory(Path dir) throws IOException {
+        try {
+            Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(OWNER_RWX));
+        } catch (UnsupportedOperationException ignored) {
+            Files.createDirectories(dir);
+        }
+    }
+
+    private static void setOwnerOnlyDirPermsQuietly(Path dir) {
+        try {
+            Files.setPosixFilePermissions(dir, OWNER_RWX);
+        } catch (IOException | UnsupportedOperationException ignored) {
+            // Best-effort on non-POSIX filesystems.
+        }
     }
 
     private static void writeTokenAtomically(Path dir, Path target, String trimmed) throws IOException {
@@ -133,6 +212,14 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
             return Files.createTempFile(dir, ".pw-token-", ".tmp", PosixFilePermissions.asFileAttribute(OWNER_RW));
         } catch (UnsupportedOperationException ignored) {
             return Files.createTempFile(dir, ".pw-token-", ".tmp");
+        }
+    }
+
+    private static Path createPrivateTempPng() throws IOException {
+        try {
+            return Files.createTempFile("shaft-pw-", ".png", PosixFilePermissions.asFileAttribute(OWNER_RW));
+        } catch (UnsupportedOperationException ignored) {
+            return Files.createTempFile("shaft-pw-", ".png");
         }
     }
 
@@ -189,7 +276,7 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         }
         Path tmp = null;
         try {
-            tmp = Files.createTempFile("shaft-pw-", ".png");
+            tmp = createPrivateTempPng();
             return runGstCapture(numericNodeId, tmp);
         } catch (IOException | InterruptedException ex) {
             if (ex instanceof InterruptedException) {
@@ -214,20 +301,22 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
 
     static byte[] collectProcessPng(Process proc, long numericNodeId, Path tmp, long timeoutMillis)
             throws IOException, InterruptedException {
+        Thread errThread = Thread.ofVirtual().start(() -> drainQuietly(proc.getErrorStream()));
         try {
-            CompletableFuture<byte[]> errOutput = CompletableFuture.supplyAsync(() -> drainQuietly(proc.getErrorStream()));
             if (!proc.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
                 proc.destroyForcibly();
-                errOutput.cancel(true);
+                proc.waitFor(250L, TimeUnit.MILLISECONDS);
+                errThread.interrupt();
                 LOG.fine("PipeWire gst-launch timed out for node " + numericNodeId);
                 return new byte[0];
             }
-            errOutput.getNow(new byte[0]);
+            errThread.join(1_000L);
             if (proc.exitValue() != 0 || !Files.isRegularFile(tmp, LinkOption.NOFOLLOW_LINKS)) {
                 return new byte[0];
             }
             return readBoundedPng(tmp);
         } finally {
+            errThread.interrupt();
             closeProcessStreams(proc);
         }
     }
@@ -240,6 +329,9 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
     }
 
     private static void closeProcessStreams(Process proc) {
+        if (proc.isAlive()) {
+            proc.destroyForcibly();
+        }
         for (var stream : List.<java.io.Closeable>of(proc.getInputStream(), proc.getOutputStream(), proc.getErrorStream())) {
             try {
                 stream.close();
@@ -260,21 +352,158 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         }
     }
 
+    /**
+     * Performs automatic {@code xdg-desktop-portal} ScreenCast {@code CreateSession},
+     * {@code SelectSources}, and {@code Start} discovery on a retained persistent D-Bus
+     * session-bus connection, keeping the session alive until {@link #close()} or session reset
+     * and persisting any returned {@code restore_token} with {@code 0600} permissions.
+     *
+     * @return discovery outcome containing the PipeWire {@code node_id} when available
+     */
+    public ScreenCastDiscovery discoverPortalStream() {
+        synchronized (sessionLock) {
+            closeRetainedSessionLocked();
+            PortalDbusClient dbus = dbusClientFactory.get();
+            if (dbus == null) {
+                return new ScreenCastDiscovery(null, null, null, false);
+            }
+            try {
+                ScreenCastDiscovery result = runScreenCastHandshake(dbus);
+                if (result.nodeId() != null) {
+                    this.retainedDbus = dbus;
+                    this.discoveredNodeId = result.nodeId();
+                    return result;
+                }
+                closeDbusQuietly(dbus);
+                return result;
+            } catch (IOException ex) {
+                closeDbusQuietly(dbus);
+                LOG.fine("Wayland ScreenCast D-Bus handshake failed: " + ex.getMessage());
+                return new ScreenCastDiscovery(null, null, null, false);
+            }
+        }
+    }
+
+    private ScreenCastDiscovery runScreenCastHandshake(PortalDbusClient dbus) throws IOException {
+        String existingToken = loadRestoreToken();
+        String handle = "shaft" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        Map<String, PortalDbusClient.Variant> createOpts = new LinkedHashMap<>();
+        createOpts.put("handle_token", PortalDbusClient.Variant.str(handle + "c"));
+        createOpts.put("session_handle_token", PortalDbusClient.Variant.str(handle));
+        PortalDbusClient.PortalResponse created = dbus.callPortalRequest(
+                PortalDbusClient.SCREENCAST_IFACE, "CreateSession", "a{sv}",
+                PortalDbusClient.encodeDict(createOpts));
+        String session = created.sessionHandle();
+        if (created.code() != 0 || session == null) {
+            return new ScreenCastDiscovery(null, null, null, false);
+        }
+        Map<String, PortalDbusClient.Variant> selectOpts = buildSelectSourcesMap(handle, existingToken);
+        PortalDbusClient.PortalResponse selected = dbus.callPortalRequest(
+                PortalDbusClient.SCREENCAST_IFACE, "SelectSources", "oa{sv}",
+                PortalDbusClient.encodeObjectAndDict(session, selectOpts));
+        if (selected.code() != 0) {
+            return new ScreenCastDiscovery(session, null, null, false);
+        }
+        PortalDbusClient.PortalResponse started = dbus.callPortalRequest(
+                PortalDbusClient.SCREENCAST_IFACE, "Start", "osa{sv}",
+                PortalDbusClient.encodeStartArgs(session, "",
+                        Map.of("handle_token", PortalDbusClient.Variant.str(handle + "st"))));
+        if (started.code() != 0) {
+            return new ScreenCastDiscovery(session, null, null, false);
+        }
+        Integer streamNode = started.streamNodeId();
+        String nodeId = streamNode == null ? null : Integer.toUnsignedString(streamNode);
+        String mintedToken = sanitizeToken(started.restoreToken());
+        persistMintedTokenQuietly(mintedToken);
+        // Pure-JDK UnixDomainSocketAddress does not negotiate SCM_RIGHTS FD passing; report false honestly.
+        return new ScreenCastDiscovery(session, nodeId, mintedToken, false);
+    }
+
+    static Map<String, PortalDbusClient.Variant> buildSelectSourcesMap(String handle, @Nullable String restoreToken) {
+        Map<String, PortalDbusClient.Variant> opts = new LinkedHashMap<>();
+        opts.put("handle_token", PortalDbusClient.Variant.str(handle + "s"));
+        opts.put("types", PortalDbusClient.Variant.uint32(1));
+        opts.put("persist_mode", PortalDbusClient.Variant.uint32(2));
+        if (restoreToken != null && VALID_TOKEN.matcher(restoreToken).matches()) {
+            opts.put("restore_token", PortalDbusClient.Variant.str(restoreToken));
+        }
+        return opts;
+    }
+
+    static @Nullable String parseSessionHandle(@Nullable String output) {
+        if (output == null || output.isBlank()) {
+            return null;
+        }
+        Matcher m = SESSION_HANDLE_PATTERN.matcher(output);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /**
+     * Extracts a PipeWire stream {@code node_id} from a portal {@code ScreenCast.Start} response.
+     *
+     * @param output raw GVariant response text
+     * @return numeric node id, or {@code null} when absent
+     */
+    public static @Nullable String parseStartNodeId(@Nullable String output) {
+        if (output == null || output.isBlank()) {
+            return null;
+        }
+        Matcher m = STREAM_NODE_ID_PATTERN.matcher(output);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /**
+     * Extracts a ScreenCast {@code restore_token} from a portal response.
+     *
+     * @param output raw GVariant response text
+     * @return validated restore token, or {@code null}
+     */
+    public static @Nullable String parseRestoreToken(@Nullable String output) {
+        if (output == null || output.isBlank()) {
+            return null;
+        }
+        Matcher m = RESTORE_TOKEN_EXTRACT.matcher(output);
+        return m.find() ? sanitizeToken(m.group(1)) : null;
+    }
+
+    private static @Nullable String sanitizeToken(@Nullable String candidate) {
+        if (candidate == null) {
+            return null;
+        }
+        String trimmed = candidate.trim();
+        return VALID_TOKEN.matcher(trimmed).matches() ? trimmed : null;
+    }
+
+    private void persistMintedTokenQuietly(@Nullable String mintedToken) {
+        if (mintedToken == null) {
+            return;
+        }
+        try {
+            persistRestoreToken(mintedToken);
+        } catch (IOException ex) {
+            LOG.fine("Failed to persist discovered restore_token: " + ex.getMessage());
+        }
+    }
+
     @Override
     public BufferedImage capture() {
+        return captureForSession(isWaylandSession());
+    }
+
+    BufferedImage captureForSession(boolean waylandSession) {
         long start = System.nanoTime();
-        if (isWaylandSession() && pipeWireNodeId != null && pipeWireNodeId.matches("\\d+")) {
-            byte[] png = capturePipeWirePng(pipeWireNodeId);
-            if (png.length > 0) {
-                try {
-                    BufferedImage img = ImageIO.read(new ByteArrayInputStream(png));
-                    if (img != null) {
-                        activeBackend = "wayland-pipewire";
-                        lastCaptureNanos.set(System.nanoTime() - start);
-                        return img;
-                    }
-                } catch (IOException ignored) {
-                    LOG.fine("Failed to decode PipeWire PNG frame: " + ignored.getMessage());
+        if (waylandSession) {
+            String activeNode = resolveActiveNodeId();
+            if (activeNode != null && activeNode.matches("\\d+")) {
+                byte[] png = pngCapturer.capture(activeNode);
+                BufferedImage decoded = decodePngQuietly(png);
+                if (decoded != null) {
+                    activeBackend = "wayland-pipewire";
+                    lastCaptureNanos.set(System.nanoTime() - start);
+                    return decoded;
+                }
+                if (pipeWireNodeId == null) {
+                    invalidateDiscoveredSession();
                 }
             }
         }
@@ -284,26 +513,84 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         return img;
     }
 
+    private static @Nullable BufferedImage decodePngQuietly(byte[] png) {
+        if (png.length == 0) {
+            return null;
+        }
+        try {
+            return ImageIO.read(new ByteArrayInputStream(png));
+        } catch (IOException ignored) {
+            LOG.fine("Failed to decode PipeWire PNG frame: " + ignored.getMessage());
+            return null;
+        }
+    }
+
+    @Nullable String resolveActiveNodeId() {
+        if (pipeWireNodeId != null && pipeWireNodeId.matches("\\d+")) {
+            return pipeWireNodeId;
+        }
+        String cached = discoveredNodeId;
+        if (cached != null) {
+            return cached;
+        }
+        long now = System.nanoTime();
+        if (nextDiscoveryAllowedNanos != 0L && now - nextDiscoveryAllowedNanos < 0L) {
+            return null;
+        }
+        String node = discoverPortalStream().nodeId();
+        if (node == null && discoveryBackoffNanos > 0L) {
+            nextDiscoveryAllowedNanos = now + discoveryBackoffNanos;
+        }
+        return node;
+    }
+
+    boolean hasRetainedSession() {
+        synchronized (sessionLock) {
+            return retainedDbus != null;
+        }
+    }
+
+    private void invalidateDiscoveredSession() {
+        synchronized (sessionLock) {
+            discoveredNodeId = null;
+            closeRetainedSessionLocked();
+            if (discoveryBackoffNanos > 0L) {
+                nextDiscoveryAllowedNanos = System.nanoTime() + discoveryBackoffNanos;
+            }
+        }
+    }
+
+    /** Closes any retained persistent D-Bus ScreenCast portal session. */
+    @Override
+    public void close() {
+        synchronized (sessionLock) {
+            discoveredNodeId = null;
+            closeRetainedSessionLocked();
+        }
+    }
+
+    private void closeRetainedSessionLocked() {
+        if (retainedDbus != null) {
+            closeDbusQuietly(retainedDbus);
+            retainedDbus = null;
+        }
+    }
+
+    private static void closeDbusQuietly(PortalDbusClient dbus) {
+        try {
+            dbus.close();
+        } catch (IOException ignored) {
+            // Best-effort socket cleanup.
+        }
+    }
+
     @Override
     public Rectangle captureBounds() {
         return fallback.captureBounds();
     }
 
     static byte[] drainQuietly(java.io.InputStream in) {
-        java.io.ByteArrayOutputStream retained = new java.io.ByteArrayOutputStream();
-        byte[] buf = new byte[4_096];
-        try {
-            int read;
-            while ((read = in.read(buf)) != -1) {
-                int remaining = 65_536 - retained.size();
-                if (remaining > 0) {
-                    retained.write(buf, 0, Math.min(read, remaining));
-                }
-            }
-        } catch (IOException ignored) {
-            // Best-effort drain.
-        }
-        return retained.toByteArray();
+        return BoundedProcessRunner.drainBounded(in, BoundedProcessRunner.DEFAULT_MAX_STDERR_BYTES);
     }
 
     private static Path defaultRestoreTokenPath() {

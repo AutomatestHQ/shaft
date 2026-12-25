@@ -43,31 +43,84 @@ jobs:
         run: |
           sudo apt-get update
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            xvfb weston pipewire gstreamer1.0-pipewire gstreamer1.0-tools gstreamer1.0-plugins-good \
-            libei-dev x11-xserver-utils libx11-dev libxext-dev
+            xvfb xserver-xephyr x11-utils weston sway pipewire gstreamer1.0-pipewire \
+            gstreamer1.0-tools gstreamer1.0-plugins-good xdg-desktop-portal xdg-desktop-portal-wlr \
+            dbus-x11 libei-dev libxtst6 x11-xserver-utils libx11-dev libxext-dev
       - name: Run Linux native desktop proof
         run: |
+          set -euo pipefail
           mkdir -p target/native-desktop-proof
-          xvfb-run -a -s "-screen 0 1280x720x24" bash -c '
-            xrandr --listmonitors > target/native-desktop-proof/xrandr-monitors.txt 2>&1 || true
-            mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test -Dtest=NativeDesktopLinuxProofTest -Dallure.automaticallyOpen=false -DheadlessExecution=false
+          xvfb-run -a -s "-screen 0 2560x720x24" bash -c '
+            set -euo pipefail
+            Xephyr :89 -screen 2560x720 -ac -noreset > target/native-desktop-proof/xephyr.log 2>&1 &
+            XEPHYR_PID=$!
+            trap "kill $XEPHYR_PID 2>/dev/null || true; wait $XEPHYR_PID 2>/dev/null || true" EXIT
+            ready=0
+            for _ in $(seq 1 50); do
+              if DISPLAY=:89 xrandr --query >/dev/null 2>&1; then
+                ready=1
+                break
+              fi
+              sleep 0.2
+            done
+            if [ "$ready" -ne 1 ]; then
+              echo "Xephyr :89 failed to become ready"
+              cat target/native-desktop-proof/xephyr.log || true
+              exit 1
+            fi
+            export DISPLAY=:89
+            unset WAYLAND_DISPLAY XDG_SESSION_TYPE
+            xrandr --setmonitor LEFT-150 1280/226x720/127+0+0 none
+            xrandr --setmonitor RIGHT-100 1280/338x720/190+1280+0 none
+            xrandr --listmonitors > target/native-desktop-proof/xrandr-monitors.txt 2>&1
+            SHAFT_REQUIRE_LIVE_MULTIMONITOR=true mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test \
+              -Dtest=NativeDesktopLinuxProofTest \
+              -Dshaft.nativeProof.outputDir="${PWD}/target/native-desktop-proof" \
+              -Dallure.automaticallyOpen=false -DheadlessExecution=false
           '
-          python3 -c "import glob, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); print(f'X11 proof surefire: files={len(xs)} executed={e} skipped={s} failed={f}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
+          python3 -c "import glob, json, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); timing = json.load(open('target/native-desktop-proof/timing.json')); assert 'median_ms' in timing and 'p95_ms' in timing and timing.get('backend') == 'xshm'; print(f'X11 proof surefire: files={len(xs)} executed={e} skipped={s} failed={f} timing={timing}'); sys.exit(0 if e >= 4 and s == 0 and f == 0 else 1)"
           cp -r shaft-capture/target/surefire-reports target/native-desktop-proof/surefire-x11 || true
           rm -f shaft-capture/target/surefire-reports/TEST-*.xml
-          timeout 20 weston --backend=headless --socket=wayland-shaft-proof --width=1280 --height=720 > target/native-desktop-proof/weston.log 2>&1 &
+          WAYLAND_XDG_DIR="$(mktemp -d)"
+          chmod 700 "$WAYLAND_XDG_DIR"
+          export XDG_RUNTIME_DIR="$WAYLAND_XDG_DIR"
+          timeout 180 weston --backend=headless --socket=wayland-shaft-proof --width=1280 --height=720 > target/native-desktop-proof/weston.log 2>&1 &
           WESTON_PID=$!
-          trap 'kill "$WESTON_PID" 2>/dev/null || true; wait "$WESTON_PID" 2>/dev/null || true' EXIT
-          sleep 2
-          xvfb-run -a -s "-screen 0 1280x720x24" env WAYLAND_DISPLAY=wayland-shaft-proof XDG_SESSION_TYPE=wayland \
-            mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test -Dtest=NativeDesktopLinuxProofTest -Dallure.automaticallyOpen=false -DheadlessExecution=false \
-            > target/native-desktop-proof/wayland-proof.log 2>&1 || {
-              echo "::warning::Wayland+Xwayland proof run failed; dumping wayland-proof.log and weston.log"
+          trap 'kill "$WESTON_PID" 2>/dev/null || true; wait "$WESTON_PID" 2>/dev/null || true; rm -rf "$WAYLAND_XDG_DIR"' EXIT
+          weston_ready=0
+          for _ in $(seq 1 50); do
+            if [ -S "${XDG_RUNTIME_DIR}/wayland-shaft-proof" ]; then
+              weston_ready=1
+              break
+            fi
+            sleep 0.2
+          done
+          if [ "$weston_ready" -ne 1 ]; then
+            echo "Weston headless socket ${XDG_RUNTIME_DIR}/wayland-shaft-proof did not appear"
+            cat target/native-desktop-proof/weston.log || true
+            exit 1
+          fi
+          mkdir -p target/native-desktop-proof/wayland
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x720x24" bash -c '
+            set -euo pipefail
+            export WAYLAND_DISPLAY=wayland-shaft-proof
+            export XDG_SESSION_TYPE=wayland
+            if [ -x /usr/libexec/xdg-desktop-portal ]; then
+              /usr/libexec/xdg-desktop-portal > target/native-desktop-proof/wayland/portal.log 2>&1 &
+              PORTAL_PID=$!
+              trap "kill $PORTAL_PID 2>/dev/null || true" EXIT
+            fi
+            mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test \
+              -Dtest=NativeDesktopLinuxProofTest#probesRootlessWaylandRemoteDesktopAndLibei \
+              -Dshaft.nativeProof.outputDir="${PWD}/target/native-desktop-proof/wayland" \
+              -Dallure.automaticallyOpen=false -DheadlessExecution=false
+          ' > target/native-desktop-proof/wayland-proof.log 2>&1 || {
+              echo "::warning::Wayland proof run failed; dumping wayland-proof.log and weston.log"
               cat target/native-desktop-proof/wayland-proof.log || true
               cat target/native-desktop-proof/weston.log || true
               exit 1
             }
-          python3 -c "import glob, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); print(f'Wayland+Xwayland proof surefire: files={len(xs)} executed={e} skipped={s} failed={f}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
+          python3 -c "import glob, json, os, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); wl = json.load(open('target/native-desktop-proof/wayland/wayland-input-proof.json')); assert wl.get('ydotoold_used') is False and wl.get('sudo_used') is False; tp = 'target/native-desktop-proof/wayland/timing.json'; assert (not os.path.exists(tp)) or json.load(open(tp)).get('backend') != 'robot-fallback'; print(f'Wayland proof surefire: files={len(xs)} executed={e} skipped={s} failed={f} wl={wl}'); sys.exit(0 if e >= 1 and s == 0 and f == 0 else 1)"
           cp -r shaft-capture/target/surefire-reports target/native-desktop-proof/ || true
       - name: Upload Linux proof artifact
         if: always()
@@ -105,14 +158,20 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path target/native-desktop-proof | Out-Null
-          mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test '-Dtest=NativeDesktopWindowsProofTest' '-Dallure.automaticallyOpen=false' '-DheadlessExecution=false'
+          $proofDir = (Resolve-Path target/native-desktop-proof).Path
+          mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test '-Dtest=NativeDesktopWindowsProofTest' "-Dshaft.nativeProof.outputDir=$proofDir" '-Dallure.automaticallyOpen=false' '-DheadlessExecution=false'
+          $mvnExit = $LASTEXITCODE
           if (Test-Path shaft-capture/target/surefire-reports) {
             Copy-Item -Recurse -Force shaft-capture/target/surefire-reports target/native-desktop-proof/
+          }
+          if ($mvnExit -ne 0) {
+            exit $mvnExit
           }
       - name: Verify Windows proof executed tests
         shell: bash
         run: |
-          python3 -c "import glob, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopWindowsProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); print(f'Windows proof surefire: files={len(xs)} executed={e} skipped={s} failed={f}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
+          set -euo pipefail
+          python3 -c "import glob, json, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopWindowsProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); timing = json.load(open('target/native-desktop-proof/timing.json')); assert 'median_ms' in timing and 'p95_ms' in timing and timing.get('backend') not in (None, '', 'robot-fallback'); print(f'Windows proof surefire: files={len(xs)} executed={e} skipped={s} failed={f} timing={timing}'); sys.exit(0 if e >= 1 and s == 0 and f == 0 else 1)"
       - name: Upload Windows proof artifact
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -131,7 +190,7 @@ jobs:
           flags: shaft-capture
 
   macos-native-proof:
-    name: macOS CoreGraphics Proof (fallback-aware)
+    name: macOS CoreGraphics Proof (native backend required)
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -147,9 +206,10 @@ jobs:
           cache: maven
       - name: Run macOS native desktop proof
         run: |
+          set -euo pipefail
           mkdir -p target/native-desktop-proof
-          mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test '-Dtest=NativeDesktopMacOsProofTest' '-Dallure.automaticallyOpen=false' '-DheadlessExecution=false'
-          python3 -c "import glob, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopMacOsProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); print(f'macOS proof surefire: files={len(xs)} executed={e} skipped={s} failed={f}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
+          mvn -B -ntp -pl shaft-capture -Pnative-desktop-proof test '-Dtest=NativeDesktopMacOsProofTest' "-Dshaft.nativeProof.outputDir=${PWD}/target/native-desktop-proof" '-Dallure.automaticallyOpen=false' '-DheadlessExecution=false'
+          python3 -c "import glob, json, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopMacOsProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); timing = json.load(open('target/native-desktop-proof/timing.json')); assert 'median_ms' in timing and 'p95_ms' in timing and timing.get('backend') not in (None, '', 'robot-fallback'); print(f'macOS proof surefire: files={len(xs)} executed={e} skipped={s} failed={f} timing={timing}'); sys.exit(0 if e >= 1 and s == 0 and f == 0 else 1)"
           cp -r shaft-capture/target/surefire-reports target/native-desktop-proof/ || true
       - name: Upload macOS proof artifact
         if: always()

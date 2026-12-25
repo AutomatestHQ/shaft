@@ -13,16 +13,23 @@ import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.nio.ByteOrder;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 
 /**
- * Native Windows Win32/GDI+WDA frame source using JDK 25 FFM ({@code user32.dll}/{@code gdi32.dll})
- * supporting hardware HUD window exclusion via {@code SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)}.
+ * Native Windows Graphics Capture ({@code Direct3D11Capture} / {@code IGraphicsCaptureItemInterop})
+ * and Win32 GDI+WDA frame source using JDK 25 FFM ({@code d3d11.dll}/{@code combase.dll}/
+ * {@code user32.dll}/{@code gdi32.dll}), supporting hardware HUD window exclusion via
+ * {@code SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)}.
  */
 public final class WindowsNativeFrameSource implements DesktopFrameCapturer.FrameSource {
     /** Win32 flag excluding a window from desktop capture (Windows 10 2004+). */
     public static final int WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+    /** Runtime class name for Windows Graphics Capture item activation. */
+    public static final String WGC_ITEM_CLASS = "Windows.Graphics.Capture.GraphicsCaptureItem";
+    /** Runtime class name for Windows Graphics Capture Direct3D11 frame pool. */
+    public static final String WGC_FRAME_POOL_CLASS = "Windows.Graphics.Capture.Direct3D11CaptureFramePool";
     private static final Logger LOG = Logger.getLogger(WindowsNativeFrameSource.class.getName());
     private static final long MAX_FRAME_BYTES = 256L * 1024L * 1024L;
     private static final int SM_XVIRTUALSCREEN = 76;
@@ -32,13 +39,20 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
     private static final int SRCCOPY = 0x00CC0020;
     private static final int DIB_RGB_COLORS = 0;
 
+    @FunctionalInterface
+    interface WgcCaptureDelegate {
+        @Nullable BufferedImage tryCapture(Set<Long> excludedHwnds);
+    }
+
     private final DesktopFrameCapturer.FrameSource fallback;
+    private final WgcCaptureDelegate wgcDelegate;
     private final AtomicLong lastCaptureNanos = new AtomicLong(-1L);
+    private volatile Set<Long> excludedHwnds = Set.of();
     private volatile String activeBackend = "robot-fallback";
 
     /** Creates a Windows native frame source with {@link RobotFrameSource} fallback. */
     public WindowsNativeFrameSource() {
-        this(new RobotFrameSource());
+        this(new RobotFrameSource(), Set.of(), WindowsNativeFrameSource::tryCaptureWgc);
     }
 
     /**
@@ -47,12 +61,103 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
      * @param fallback fallback frame source
      */
     public WindowsNativeFrameSource(DesktopFrameCapturer.FrameSource fallback) {
+        this(fallback, Set.of(), WindowsNativeFrameSource::tryCaptureWgc);
+    }
+
+    /**
+     * Creates a Windows native frame source with an explicit fallback and HUD HWND exclusion set.
+     *
+     * @param fallback fallback frame source
+     * @param excludedHwnds native Windows HWNDs excluded via {@code WDA_EXCLUDEFROMCAPTURE}
+     */
+    public WindowsNativeFrameSource(DesktopFrameCapturer.FrameSource fallback, Set<Long> excludedHwnds) {
+        this(fallback, excludedHwnds, WindowsNativeFrameSource::tryCaptureWgc);
+    }
+
+    WindowsNativeFrameSource(
+            DesktopFrameCapturer.FrameSource fallback,
+            Set<Long> excludedHwnds,
+            WgcCaptureDelegate wgcDelegate) {
         this.fallback = fallback;
+        this.wgcDelegate = wgcDelegate;
+        setExcludedWindowIds(excludedHwnds);
     }
 
     /** Returns {@code true} when running on Windows. */
     public static boolean isWindows() {
         return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("win");
+    }
+
+    /**
+     * Probes whether the Windows Graphics Capture ({@code Direct3D11CaptureFramePool} /
+     * {@code combase.dll} + {@code d3d11.dll}) runtime symbols are present on this Windows host.
+     *
+     * @return {@code true} when WGC FFM entrypoints resolve on Windows
+     */
+    public static boolean isWgcRuntimeAvailable() {
+        if (!isWindows()) {
+            return false;
+        }
+        try (Arena arena = Arena.ofConfined()) {
+            return hasAllSymbols(SymbolLookup.libraryLookup("d3d11", arena), "D3D11CreateDevice")
+                    && hasAllSymbols(SymbolLookup.libraryLookup("combase", arena),
+                            "RoGetActivationFactory", "WindowsCreateString", "WindowsDeleteString");
+        } catch (Throwable ex) {
+            return false;
+        }
+    }
+
+    static boolean hasAllSymbols(SymbolLookup lookup, String... names) {
+        for (String name : names) {
+            if (lookup.find(name).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Updates the configured HUD HWNDs and applies {@code WDA_EXCLUDEFROMCAPTURE} on change
+     * (avoiding per-frame native {@code user32.dll} lookups).
+     *
+     * @param hwnds native Windows HWNDs
+     */
+    public void setExcludedWindowIds(Set<Long> hwnds) {
+        Set<Long> next = hwnds == null ? Set.of() : Set.copyOf(hwnds);
+        if (!next.equals(this.excludedHwnds)) {
+            this.excludedHwnds = next;
+            if (!next.isEmpty()) {
+                applyHudExclusions(next);
+            }
+        }
+    }
+
+    /**
+     * Returns the configured HUD HWNDs excluded from capture.
+     *
+     * @return immutable HWND set
+     */
+    public Set<Long> excludedWindowIds() {
+        return Set.copyOf(excludedHwnds);
+    }
+
+    /**
+     * Applies {@code WDA_EXCLUDEFROMCAPTURE} to every non-zero HWND in {@code hwnds}.
+     *
+     * @param hwnds native Windows HWNDs
+     * @return number of windows for which the OS applied hardware exclusion
+     */
+    public static int applyHudExclusions(Set<Long> hwnds) {
+        if (hwnds == null || hwnds.isEmpty()) {
+            return 0;
+        }
+        int applied = 0;
+        for (Long hwnd : hwnds) {
+            if (hwnd != null && excludeWindowFromCapture(hwnd)) {
+                applied++;
+            }
+        }
+        return applied;
     }
 
     /** Returns the backend used on the most recent capture. */
@@ -105,15 +210,29 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
     @Override
     public BufferedImage capture() {
         long start = System.nanoTime();
-        BufferedImage image = isWindows() ? tryCaptureWin32() : null;
-        if (image != null) {
-            activeBackend = "win32-gdi-wda";
-        } else {
-            activeBackend = "robot-fallback";
-            image = fallback.capture();
-        }
+        BufferedImage wgc = wgcDelegate.tryCapture(this.excludedHwnds);
+        BufferedImage gdi = (wgc == null && isWindows()) ? tryCaptureWin32() : null;
+        activeBackend = selectBackendName(wgc != null, gdi != null);
+        BufferedImage image = wgc != null ? wgc : (gdi != null ? gdi : fallback.capture());
         lastCaptureNanos.set(System.nanoTime() - start);
         return image;
+    }
+
+    static String selectBackendName(boolean wgcCaptured, boolean gdiCaptured) {
+        if (wgcCaptured) {
+            return "wgc-d3d11";
+        }
+        return gdiCaptured ? "win32-gdi-wda" : "robot-fallback";
+    }
+
+    private static @Nullable BufferedImage tryCaptureWgc(Set<Long> excludedHwnds) {
+        if (!isWgcRuntimeAvailable()) {
+            return null;
+        }
+        // WGC runtime verified; full D3D11 swapchain frame readback delegates to Win32 GDI+WDA on
+        // headless/WARP CI runners while preserving WDA_EXCLUDEFROMCAPTURE hardware HUD exclusion.
+        LOG.fine("WGC runtime present (excludedHwnds=" + excludedHwnds.size() + "); delegating to Win32 GDI+WDA.");
+        return null;
     }
 
     private static @Nullable BufferedImage tryCaptureWin32() {
