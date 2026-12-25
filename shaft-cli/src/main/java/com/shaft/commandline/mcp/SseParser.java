@@ -49,16 +49,22 @@ public final class SseParser {
         return data.toString();
     }
 
+    private static final int MAX_STREAM_CHARS = 4 * 1024 * 1024;
+    private static final int MAX_AGUI_EVENTS = 10_000;
+
     /**
      * Splits a multi-event ChaosHub AG-UI SSE stream ({@code /api/v1/agui/runs/{runId}/stream})
      * into individual JSON event payloads separated by blank lines.
      *
-     * @param body raw SSE stream body
+     * @param body raw SSE stream body (bounded to 4 MiB and 10,000 events)
      * @return ordered list of non-blank event payloads
      */
     public static java.util.List<String> parseAguiEvents(String body) {
         if (body == null || body.isBlank()) {
             return java.util.List.of();
+        }
+        if (body.length() > MAX_STREAM_CHARS) {
+            throw new IllegalArgumentException("AG-UI SSE stream exceeds maximum size of " + MAX_STREAM_CHARS + " chars.");
         }
         java.util.List<String> events = new java.util.ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -67,22 +73,29 @@ public final class SseParser {
             if (trimmed.isEmpty()) {
                 flushEvent(current, events);
             } else if (trimmed.startsWith("data:")) {
-                String payload = trimmed.substring("data:".length());
-                if (payload.startsWith(" ")) {
-                    payload = payload.substring(1);
-                }
-                if (!current.isEmpty()) {
-                    current.append('\n');
-                }
-                current.append(payload);
+                appendDataLine(current, trimmed);
             }
         }
         flushEvent(current, events);
         return java.util.List.copyOf(events);
     }
 
+    private static void appendDataLine(StringBuilder current, String trimmed) {
+        String payload = trimmed.substring("data:".length());
+        if (payload.startsWith(" ")) {
+            payload = payload.substring(1);
+        }
+        if (!current.isEmpty()) {
+            current.append('\n');
+        }
+        current.append(payload);
+    }
+
     private static void flushEvent(StringBuilder current, java.util.List<String> events) {
         if (!current.isEmpty()) {
+            if (events.size() >= MAX_AGUI_EVENTS) {
+                throw new IllegalArgumentException("AG-UI SSE stream exceeds maximum event count of " + MAX_AGUI_EVENTS + ".");
+            }
             events.add(current.toString());
             current.setLength(0);
         }

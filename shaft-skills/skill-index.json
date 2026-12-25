@@ -810,7 +810,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 10924,
+      "bytes": 10973,
       "hopDistance": 2,
       "keywords": [
         "tools",
@@ -822,7 +822,7 @@
         "browserservice"
       ],
       "path": "shaft-developer/references/tools/tools-web-desktop.md",
-      "sha256": "6d55051da0312a3790299fbdce9c8a7a7d588745eeba9ad3dda424266361ac26",
+      "sha256": "79cee580226f0548fc82267409bb147c40a67c4f0ceb0f229d2df404113676fe",
       "tier": "L2"
     },
     {

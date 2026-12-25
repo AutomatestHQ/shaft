@@ -51,13 +51,13 @@ class McpToolsetsTieringTest {
                         "core12", false, null, false, rawSpecs);
         assertTrue(core12Specs.isEmpty());
 
-        // 3. SHAFT_MCP_FULL=1 advertises all 218 non-alias tools (217 callbacks + 1 @McpTool)
+        // 3. SHAFT_MCP_FULL=1 advertises all 219 non-alias tools (218 callbacks + 1 @McpTool)
         List<ToolCallback> fullCallbacks = McpToolsets.exposeCallbacks("", true, null, false, grouped);
         @SuppressWarnings("unchecked")
         List<McpServerFeatures.SyncToolSpecification> fullSpecs =
                 (List<McpServerFeatures.SyncToolSpecification>) McpToolsets.exposeToolSpecs(
                         "", true, null, false, rawSpecs);
-        assertEquals(218, fullCallbacks.size() + fullSpecs.size());
+        assertEquals(219, fullCallbacks.size() + fullSpecs.size());
 
         // 4. SHAFT_MCP_TOOLS exact subset & typo fail-fast with closest tool suggestion
         List<ToolCallback> custom = McpToolsets.exposeCallbacks(

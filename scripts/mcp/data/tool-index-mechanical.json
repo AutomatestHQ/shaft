@@ -593,7 +593,7 @@
   }, {
     "name" : "browser_handle_alert",
     "service" : "BrowserService",
-    "description" : "handles a JavaScript alert, confirm, or prompt dialog: accept, dismiss, getText, or type",
+    "description" : "handles a JS dialog (accept, dismiss, getText, type) or queues a pre-click FIFO handler (enqueue_accept, enqueue_dismiss, enqueue_prompt)",
     "params" : [ {
       "name" : "action",
       "type" : "string",

@@ -67,7 +67,7 @@ public final class CodegenCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        if (passthrough.stream().anyMatch(token -> "--check".equals(token) || token.startsWith("--ecr"))) {
+        if (passthrough.stream().anyMatch(CodegenCommand::isEcrFlag)) {
             return compileEcrCheck();
         }
         List<String> args = new ArrayList<>();
@@ -125,29 +125,63 @@ public final class CodegenCommand implements Callable<Integer> {
             Path outputDir,
             com.shaft.capture.ecr.EcrTraceCompiler.Compiled compiled,
             boolean checkOnly) throws IOException {
-        Path testFile = outputDir.resolve("GeneratedEcrTest.java");
-        Path pageFile = outputDir.resolve("GeneratedEcrPage.java");
-        if (checkOnly) {
-            if (!Files.isRegularFile(testFile) || !Files.isRegularFile(pageFile)) {
-                spec.commandLine().getErr().println("ECR drift detected: expected generated files missing in " + outputDir);
-                return 1;
-            }
-            com.shaft.capture.ecr.EcrTraceCompiler.Compiled existing =
-                    new com.shaft.capture.ecr.EcrTraceCompiler.Compiled(
-                            Files.readString(testFile),
-                            Files.readString(pageFile));
-            if (com.shaft.capture.ecr.EcrTraceCompiler.drifted(existing.bytes(), compiled.bytes())) {
-                spec.commandLine().getErr().println("ECR drift detected against existing files in " + outputDir);
-                return 1;
-            }
-            spec.commandLine().getOut().println("ECR_UP_TO_DATE");
-            return 0;
+        Path normalizedOut = outputDir.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(normalizedOut)) {
+            throw new IOException("Refusing to use symlinked output directory: " + outputDir);
         }
-        Files.createDirectories(outputDir);
+        Path testFile = resolveSafeChild(normalizedOut, "GeneratedEcrTest.java");
+        Path pageFile = resolveSafeChild(normalizedOut, "GeneratedEcrPage.java");
+        if (checkOnly) {
+            return checkOnDiskDrift(outputDir, testFile, pageFile, compiled);
+        }
+        Files.createDirectories(normalizedOut);
+        ensureNotSymlink(testFile);
+        ensureNotSymlink(pageFile);
         Files.writeString(testFile, compiled.testJava());
         Files.writeString(pageFile, compiled.pageObjectJava());
         spec.commandLine().getOut().println(testFile);
         return 0;
+    }
+
+    private int checkOnDiskDrift(
+            Path outputDir,
+            Path testFile,
+            Path pageFile,
+            com.shaft.capture.ecr.EcrTraceCompiler.Compiled compiled) throws IOException {
+        if (!Files.isRegularFile(testFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || !Files.isRegularFile(pageFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            spec.commandLine().getErr().println("ECR drift detected: expected generated files missing in " + outputDir);
+            return 1;
+        }
+        com.shaft.capture.ecr.EcrTraceCompiler.Compiled existing =
+                new com.shaft.capture.ecr.EcrTraceCompiler.Compiled(
+                        Files.readString(testFile),
+                        Files.readString(pageFile));
+        if (com.shaft.capture.ecr.EcrTraceCompiler.drifted(existing.bytes(), compiled.bytes())) {
+            spec.commandLine().getErr().println("ECR drift detected against existing files in " + outputDir);
+            return 1;
+        }
+        spec.commandLine().getOut().println("ECR_UP_TO_DATE");
+        return 0;
+    }
+
+    private static Path resolveSafeChild(Path normalizedOut, String fileName) throws IOException {
+        Path child = normalizedOut.resolve(fileName).normalize();
+        if (!child.startsWith(normalizedOut)) {
+            throw new IOException("Refusing path outside output directory: " + child);
+        }
+        ensureNotSymlink(child);
+        return child;
+    }
+
+    private static void ensureNotSymlink(Path target) throws IOException {
+        if (Files.isSymbolicLink(target)) {
+            throw new IOException("Refusing symlink target: " + target);
+        }
+    }
+
+    private static boolean isEcrFlag(String token) {
+        return "--check".equals(token) || "--ecr".equals(token) || token.startsWith("--ecr=");
     }
 
     private String optionValue(String flag) {
@@ -155,13 +189,17 @@ public final class CodegenCommand implements Callable<Integer> {
         for (int i = 0; i < passthrough.size(); i++) {
             String token = passthrough.get(i);
             if (token.startsWith(prefix)) {
-                return token.substring(prefix.length());
+                return nonFlagValue(token.substring(prefix.length()));
             }
             if (flag.equals(token) && i + 1 < passthrough.size()) {
-                return passthrough.get(i + 1);
+                return nonFlagValue(passthrough.get(i + 1));
             }
         }
         return "";
+    }
+
+    private static String nonFlagValue(String candidate) {
+        return candidate.startsWith("-") ? "" : candidate;
     }
 
     private static boolean isSessionToken(String token) {

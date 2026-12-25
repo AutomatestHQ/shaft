@@ -5,6 +5,7 @@ import tools.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -15,6 +16,7 @@ import java.util.regex.Pattern;
  */
 public final class HealWitnessDiagnostics {
     private static final int MAX_REPAIR_ATTEMPTS = 2;
+    private static final Set<String> ALLOWED_WITNESS_KINDS = Set.of("DOM", "OCULIX", "OS_PREDICATE");
     private static final Pattern IMPACTED_TESTS = Pattern.compile("impactedTests=(\\d++)");
 
     private HealWitnessDiagnostics() {
@@ -68,30 +70,9 @@ public final class HealWitnessDiagnostics {
             findings.add("HIGH_BLAST_RADIUS_REVIEW: shared locator impacts " + impacted
                     + " tests and requires human review before replacement.");
         }
-        JsonNode witnessNode = healReport.path("oracleLockWitness");
-        boolean witnessOk = true;
-        String witnessKind = "NONE";
-        int repairAttempts = 0;
-        if (witnessNode != null && witnessNode.isObject()) {
-            witnessKind = witnessNode.path("kind").asText("DOM").toUpperCase(Locale.ROOT);
-            repairAttempts = witnessNode.path("repairAttempts").asInt(0);
-            boolean verified = witnessNode.path("verified").asBoolean(false);
-            boolean productPassed = witnessNode.path("productAssertionPassed").asBoolean(true);
-            if (repairAttempts < 0 || repairAttempts > MAX_REPAIR_ATTEMPTS) {
-                witnessOk = false;
-                findings.add("Oracle-lock repair attempts (" + repairAttempts + ") exceeded bound k<=2.");
-            }
-            if (!productPassed) {
-                witnessOk = false;
-                findings.add("D6 product assertion failed; refusing locator replacement to prevent false green.");
-            }
-            if (!verified) {
-                witnessOk = false;
-                findings.add("Post-step " + witnessKind + " state witness was not verified.");
-            }
-        }
-        boolean allowed = !highBlast && witnessOk;
-        return new Summary(allowed, highBlast, impacted, witnessOk, witnessKind, repairAttempts, findings);
+        WitnessCheck witness = inspectWitness(healReport.path("oracleLockWitness"), findings);
+        boolean allowed = !highBlast && witness.ok();
+        return new Summary(allowed, highBlast, impacted, witness.ok(), witness.kind(), witness.repairAttempts(), findings);
     }
 
     /**
@@ -104,6 +85,63 @@ public final class HealWitnessDiagnostics {
         if (!summary.proposalAllowed()) {
             throw new IllegalArgumentException(String.join(" ", summary.findings()));
         }
+    }
+
+    private record WitnessCheck(boolean ok, String kind, int repairAttempts) {
+    }
+
+    private static WitnessCheck inspectWitness(JsonNode witnessNode, List<String> findings) {
+        if (witnessNode == null || witnessNode.isMissingNode() || witnessNode.isNull()) {
+            return new WitnessCheck(true, "NONE", 0);
+        }
+        if (!witnessNode.isObject()) {
+            findings.add("Malformed oracleLockWitness: expected JSON object.");
+            return new WitnessCheck(false, "INVALID", 0);
+        }
+        String kind = parseWitnessKind(witnessNode.path("kind"), findings);
+        int repairAttempts = parseRepairAttempts(witnessNode.path("repairAttempts"), findings);
+        boolean flagsOk = validateWitnessFlags(witnessNode, kind, findings);
+        boolean ok = !"INVALID".equals(kind) && repairAttempts >= 0 && repairAttempts <= MAX_REPAIR_ATTEMPTS && flagsOk;
+        return new WitnessCheck(ok, kind, Math.max(0, repairAttempts));
+    }
+
+    private static String parseWitnessKind(JsonNode kindNode, List<String> findings) {
+        String kind = kindNode.asText("").trim().toUpperCase(Locale.ROOT);
+        if (ALLOWED_WITNESS_KINDS.contains(kind)) {
+            return kind;
+        }
+        findings.add("Unsupported oracle-lock witness kind: " + (kind.isEmpty() ? "<missing>" : kind));
+        return "INVALID";
+    }
+
+    private static boolean validateWitnessFlags(JsonNode witnessNode, String kind, List<String> findings) {
+        boolean ok = true;
+        JsonNode productNode = witnessNode.path("productAssertionPassed");
+        if (!productNode.isBoolean() || !productNode.booleanValue()) {
+            ok = false;
+            findings.add("D6 product assertion did not explicitly pass; refusing locator replacement to prevent false green.");
+        }
+        JsonNode verifiedNode = witnessNode.path("verified");
+        if (!verifiedNode.isBoolean() || !verifiedNode.booleanValue()) {
+            ok = false;
+            findings.add("Post-step " + kind + " state witness was not verified.");
+        }
+        return ok;
+    }
+
+    private static int parseRepairAttempts(JsonNode attemptsNode, List<String> findings) {
+        if (attemptsNode == null || attemptsNode.isMissingNode() || attemptsNode.isNull()) {
+            return 0;
+        }
+        if (!attemptsNode.isIntegralNumber() || !attemptsNode.canConvertToInt()) {
+            findings.add("Oracle-lock repairAttempts must be an integer within 0..2.");
+            return -1;
+        }
+        int attempts = attemptsNode.asInt();
+        if (attempts < 0 || attempts > MAX_REPAIR_ATTEMPTS) {
+            findings.add("Oracle-lock repair attempts (" + attempts + ") exceeded bound k<=2.");
+        }
+        return attempts;
     }
 
     private static int parseImpactedTests(JsonNode healReport, String reason) {

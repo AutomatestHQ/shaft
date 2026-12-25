@@ -30,7 +30,13 @@ class TestImpactCommandTest {
                 .setOut(new PrintWriter(out, true))
                 .execute("--since", "pom.xml");
         assertEquals(0, exit);
-        assertTrue(out.toString().contains("FULL_MODULE"));
+        assertEquals("\"FULL_MODULE\"", out.toString().trim());
+        StringWriter plainOut = new StringWriter();
+        int plainExit = new CommandLine(new TestImpactCommand())
+                .setOut(new PrintWriter(plainOut, true))
+                .execute("--since", "pom.xml", "--format", "maven-Dtest");
+        assertEquals(0, plainExit);
+        assertEquals("FULL_MODULE", plainOut.toString().trim());
         assertTrue(TestImpactCommand.requiresFullModule(List.of("module.properties")));
         assertFalse(TestImpactCommand.requiresFullModule(null));
         assertFalse(TestImpactCommand.requiresFullModule(List.of("Sample.java")));

@@ -29,12 +29,17 @@ class ShaftCodeExploreSubgraphBudgetTest {
                 """);
         Files.writeString(temp.resolve("LoginFlowTest.java"),
                 "class LoginFlowTest {\n  @" + "Test void verifiesLogin() { new LoginPage().login(); }\n}\n");
+        Path gitDir = Files.createDirectories(temp.resolve(".git"));
+        Files.writeString(gitDir.resolve("IgnoredLogin.java"), "public class IgnoredLogin { public void login() {} }\n");
         String packet = ShaftCodeExploreSlicer.explore(temp, "login", 6, 16_000);
         assertTrue(packet.length() <= 16_000);
         assertTrue(packet.contains("LoginPage"));
         assertTrue(packet.contains("[locator]"));
         assertTrue(packet.contains("[fixture]"));
+        assertTrue(packet.contains("public void login()"), packet);
+        assertTrue(packet.contains("public void pay()"), packet);
         assertTrue(packet.contains("dependentTests: LoginFlowTest.java"));
+        org.junit.jupiter.api.Assertions.assertFalse(packet.contains("IgnoredLogin"));
         String viaService = new CodingPartnerService(McpWorkspacePolicy.of(temp))
                 .shaftCodeExplore("login", 6, 16_000);
         assertTrue(viaService.contains("LoginPage"));

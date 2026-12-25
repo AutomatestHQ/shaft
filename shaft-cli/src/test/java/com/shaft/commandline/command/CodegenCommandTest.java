@@ -183,6 +183,25 @@ class CodegenCommandTest {
                 .execute("--check", "--ecr", trace.toString(), "--out", outDir.toString());
         assertEquals(1, checkDrift);
         assertTrue(driftErr.toString().contains("ECR drift detected"));
+
+        StringWriter flagErr = new StringWriter();
+        int flagValueExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+                .setErr(new PrintWriter(flagErr, true))
+                .execute("--ecr", "--check");
+        assertEquals(2, flagValueExit);
+
+        Path symlinkOut = temp.resolve("symlink-out");
+        try {
+            Files.createSymbolicLink(symlinkOut, outDir);
+            StringWriter symErr = new StringWriter();
+            int symExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+                    .setErr(new PrintWriter(symErr, true))
+                    .execute("--ecr", trace.toString(), "--out", symlinkOut.toString());
+            assertEquals(1, symExit);
+            assertTrue(symErr.toString().contains("symlink"));
+        } catch (UnsupportedOperationException ignored) {
+            // Non-symlink filesystem.
+        }
     }
 
     private static final class RecordingDelegate implements CaptureDelegate {

@@ -53,12 +53,12 @@ public final class TestImpactCommand implements Callable<Integer> {
         List<String> sincePaths = List.of();
         if (since != null && !since.isBlank()) {
             if (requiresFullModule(List.of(since))) {
-                out.println("FULL_MODULE");
+                emitFullModule(out);
                 return 0;
             }
             sincePaths = gitChangedPaths(since);
             if (requiresFullModule(sincePaths)) {
-                out.println("FULL_MODULE");
+                emitFullModule(out);
                 return 0;
             }
         }
@@ -200,7 +200,18 @@ public final class TestImpactCommand implements Callable<Integer> {
                 }
             }
         }
-        process.waitFor();
+        int exitCode = process.waitFor();
+        if (exitCode != 0) {
+            throw new IllegalStateException("git diff failed for ref '" + safeRef + "' with exit code " + exitCode);
+        }
         return paths;
+    }
+
+    private void emitFullModule(PrintWriter out) {
+        if ("json".equals(format)) {
+            out.println(com.shaft.commandline.util.Json.MAPPER.writeValueAsString("FULL_MODULE"));
+        } else {
+            out.println("FULL_MODULE");
+        }
     }
 }

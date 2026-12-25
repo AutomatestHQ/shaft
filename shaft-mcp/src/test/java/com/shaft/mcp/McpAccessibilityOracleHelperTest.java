@@ -66,22 +66,38 @@ class McpAccessibilityOracleHelperTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> McpAccessibilityOracleHelper.parseRgb("#1234", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> McpAccessibilityOracleHelper.parseRgb("-12345", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> McpAccessibilityOracleHelper.parseRgb("+12345", 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.accessibilityOracles(null, null, null, Double.NaN, 10.0, 64.0,
+                        null, null, null, null, null, null, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.accessibilityOracles(null, null, null, 10.0, 10.0, Double.POSITIVE_INFINITY,
+                        null, null, null, null, null, null, null));
     }
 
     @Test
     void handleAlertSupportsFifoQueueEnqueueActions() {
         BrowserService service = new BrowserService();
-        int before = DialogQueue.pending();
-        Map<String, Object> accept = service.handleAlert("enqueue_accept", null);
-        assertEquals(before + 1, accept.get("queuedCount"));
-        Map<String, Object> dismiss = service.handleAlert("enqueue_dismiss", null);
-        assertEquals(before + 2, dismiss.get("queuedCount"));
-        Map<String, Object> prompt = service.handleAlert("enqueue_prompt", "42");
-        assertEquals(before + 3, prompt.get("queuedCount"));
+        DialogQueue.clear();
+        try {
+            int before = DialogQueue.pending();
+            Map<String, Object> accept = service.handleAlert("enqueue_accept", null);
+            assertEquals(before + 1, accept.get("queuedCount"));
+            Map<String, Object> dismiss = service.handleAlert("enqueue_dismiss", null);
+            assertEquals(before + 2, dismiss.get("queuedCount"));
+            Map<String, Object> prompt = service.handleAlert("enqueue_prompt", "42");
+            assertEquals(before + 3, prompt.get("queuedCount"));
+        } finally {
+            DialogQueue.clear();
+        }
+        assertEquals(0, DialogQueue.pending());
     }
 
     @Test
-    void manageTabsCloseRestoresSurvivingWindowHandle() {
+    void manageTabsCloseRestoresSurvivingWindowHandleAndToleratesLastTabClose() {
         BrowserActions webBrowser = mock(BrowserActions.class);
         SHAFT.GUI.WebDriver shaftDriver = mock(SHAFT.GUI.WebDriver.class);
         when(shaftDriver.browser()).thenReturn(webBrowser);
@@ -97,6 +113,24 @@ class McpAccessibilityOracleHelperTest {
             verify(webBrowser).switchToWindow("win-popup");
             verify(webBrowser).closeCurrentWindow();
             verify(webBrowser).switchToWindow("win-main");
+
+            when(webBrowser.getWindowHandles()).thenThrow(new org.openqa.selenium.NoSuchSessionException("closed"));
+            Map<String, Object> lastTab = service.manageTabs("close", null);
+            assertEquals(List.of(), lastTab.get("handles"));
+            assertFalse(lastTab.containsKey("currentHandle"));
+
+            org.mockito.Mockito.doReturn(List.of("win-0", "win-1")).when(webBrowser).getWindowHandles();
+            when(webBrowser.getWindowHandle()).thenReturn("win-1");
+            Map<String, Object> switched = service.manageTabs("switch", "1");
+            assertEquals("win-1", switched.get("currentHandle"));
+            verify(webBrowser).switchToWindow("win-1");
+
+            Map<String, Object> opened = service.manageTabs("new", "https://example.test/tab");
+            assertEquals(List.of("win-0", "win-1"), opened.get("handles"));
+            verify(webBrowser).openNewTab("https://example.test/tab");
+
+            Map<String, Object> listed = service.manageTabs(null, null);
+            assertEquals("win-1", listed.get("currentHandle"));
         }
     }
 }

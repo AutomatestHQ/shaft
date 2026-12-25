@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -18,8 +19,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Opt-in, default-off ChaosHub AG-UI 1.0 emitter. Disabled mode allocates no threads or sockets.
- * HTTP failures fail open so user suites never fail because of the sink.
+ * Opt-in, default-off ChaosHub AG-UI 1.0 emitter. Disabled mode allocates no threads, sockets,
+ * UUIDs, or payload maps. HTTP failures fail open so user suites never fail because of the sink.
  */
 public final class ChaosHubAguiEmitter {
     static final String STREAM_PATH_TEMPLATE = "/api/v1/agui/runs/%s/stream";
@@ -28,7 +29,17 @@ public final class ChaosHubAguiEmitter {
     private static final Object EXECUTOR_LOCK = new Object();
     private static final Object CLIENT_LOCK = new Object();
     private static final AtomicInteger ALLOCATIONS = new AtomicInteger();
-    private static final ThreadLocal<String> RUN_ID = ThreadLocal.withInitial(() -> UUID.randomUUID().toString());
+    private static final ThreadLocal<String> RUN_ID = new ThreadLocal<>();
+    private static final ThreadLocal<StagedImpact> STAGED_IMPACT = new ThreadLocal<>();
+
+    private record StagedImpact(
+            int impactedTestCount,
+            int directCallersCount,
+            int blastRadiusDepth,
+            String graphProvenance,
+            int retryAttempt,
+            long elapsedMs) {
+    }
 
     private ChaosHubAguiEmitter() {
         throw new IllegalStateException("Utility class");
@@ -49,6 +60,11 @@ public final class ChaosHubAguiEmitter {
         return ALLOCATIONS.get();
     }
 
+    /** Visible for tests: whether a run id is currently allocated on this thread. */
+    static boolean hasRunIdOnCurrentThread() {
+        return RUN_ID.get() != null;
+    }
+
     static void resetForTests() {
         ExecutorService executor = EXECUTOR.getAndSet(null);
         if (executor != null) {
@@ -57,26 +73,74 @@ public final class ChaosHubAguiEmitter {
         CLIENT.set(null);
         ALLOCATIONS.set(0);
         RUN_ID.remove();
-    }
-
-    public static void runStarted() {
-        emit("RUN_STARTED", Map.of("runId", RUN_ID.get()));
-    }
-
-    public static void runFinished() {
-        emit("RUN_FINISHED", Map.of("runId", RUN_ID.get()));
-    }
-
-    public static void stepStarted(String stepName) {
-        emit("STEP_STARTED", Map.of("runId", RUN_ID.get(), "stepName", ChaosHubAguiSanitizer.hash(stepName)));
-    }
-
-    public static void stepFinished(String stepName) {
-        emit("STEP_FINISHED", Map.of("runId", RUN_ID.get(), "stepName", ChaosHubAguiSanitizer.hash(stepName)));
+        STAGED_IMPACT.remove();
     }
 
     /**
-     * Emits an INV-03 sanitized {@code chaoshub:shaft_autoheal} custom event with default impact metadata.
+     * Stages blast-radius metadata on the current thread for the next {@code autoHeal} emission
+     * so one single enriched event is posted without duplicate default-impact frames.
+     *
+     * @param impactedTestCount reverse-caller fan-in count
+     * @param directCallersCount direct caller count
+     * @param blastRadiusDepth reverse-closure depth
+     * @param graphProvenance graph provenance ({@code asm} or {@code scip})
+     * @param retryAttempt ladder rungs / retry attempt count
+     * @param elapsedMs elapsed healing milliseconds
+     */
+    public static void stageBlastRadius(
+            int impactedTestCount,
+            int directCallersCount,
+            int blastRadiusDepth,
+            String graphProvenance,
+            int retryAttempt,
+            long elapsedMs) {
+        if (!enabled()) {
+            return;
+        }
+        STAGED_IMPACT.set(new StagedImpact(
+                impactedTestCount, directCallersCount, blastRadiusDepth, graphProvenance, retryAttempt, elapsedMs));
+    }
+
+    /** Emits {@code RUN_STARTED} when AG-UI telemetry is enabled. */
+    public static void runStarted() {
+        if (!enabled()) {
+            return;
+        }
+        emit("RUN_STARTED", Map.of("runId", currentRunId()));
+    }
+
+    /** Emits {@code RUN_FINISHED} and releases thread-local run state when enabled. */
+    public static void runFinished() {
+        if (!enabled()) {
+            return;
+        }
+        try {
+            emit("RUN_FINISHED", Map.of("runId", currentRunId()));
+        } finally {
+            RUN_ID.remove();
+            STAGED_IMPACT.remove();
+        }
+    }
+
+    /** Emits {@code STEP_STARTED} with a SHA-256 hashed step name when enabled. */
+    public static void stepStarted(String stepName) {
+        if (!enabled()) {
+            return;
+        }
+        emit("STEP_STARTED", Map.of("runId", currentRunId(), "stepName", ChaosHubAguiSanitizer.hash(stepName)));
+    }
+
+    /** Emits {@code STEP_FINISHED} with a SHA-256 hashed step name when enabled. */
+    public static void stepFinished(String stepName) {
+        if (!enabled()) {
+            return;
+        }
+        emit("STEP_FINISHED", Map.of("runId", currentRunId(), "stepName", ChaosHubAguiSanitizer.hash(stepName)));
+    }
+
+    /**
+     * Emits an INV-03 sanitized {@code chaoshub:shaft_autoheal} custom event, consuming any staged
+     * blast-radius metadata on the current thread.
      *
      * @param sourceLocation caller source site (hashed, never emitted raw)
      * @param originalLocator original locator expression (hashed, never emitted raw)
@@ -84,6 +148,18 @@ public final class ChaosHubAguiEmitter {
      * @param confidence confidence score
      */
     public static void autoHeal(String sourceLocation, String originalLocator, String healedLocator, double confidence) {
+        if (!enabled()) {
+            return;
+        }
+        StagedImpact staged = STAGED_IMPACT.get();
+        if (staged != null) {
+            STAGED_IMPACT.remove();
+            autoHeal(sourceLocation, originalLocator, healedLocator, "self-heal",
+                    confidence, 0.0d, staged.retryAttempt(), false, staged.elapsedMs(),
+                    staged.impactedTestCount(), staged.directCallersCount(),
+                    staged.blastRadiusDepth(), staged.graphProvenance());
+            return;
+        }
         autoHeal(sourceLocation, originalLocator, healedLocator, "self-heal",
                 confidence, 0.0d, 0, false, 0L, 1, 1, 1, "asm");
     }
@@ -119,8 +195,12 @@ public final class ChaosHubAguiEmitter {
             int directCallersCount,
             int blastRadiusDepth,
             String graphProvenance) {
+        if (!enabled()) {
+            return;
+        }
+        STAGED_IMPACT.remove();
         Map<String, Object> value = ChaosHubAguiSanitizer.autoHealValue(
-                RUN_ID.get(),
+                currentRunId(),
                 Thread.currentThread().getName(),
                 sourceLocation,
                 originalLocator,
@@ -148,6 +228,15 @@ public final class ChaosHubAguiEmitter {
         return json.toString();
     }
 
+    private static String currentRunId() {
+        String existing = RUN_ID.get();
+        if (existing == null) {
+            existing = UUID.randomUUID().toString();
+            RUN_ID.set(existing);
+        }
+        return existing;
+    }
+
     private static void emit(String type, Map<String, ?> payload) {
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("type", type);
@@ -156,9 +245,6 @@ public final class ChaosHubAguiEmitter {
     }
 
     private static void emitEvent(Map<String, ?> event) {
-        if (!enabled()) {
-            return;
-        }
         String endpoint = endpoint();
         if (endpoint.isBlank()) {
             return;
@@ -231,26 +317,41 @@ public final class ChaosHubAguiEmitter {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static void appendJson(StringBuilder json, Object value) {
         if (value == null) {
             json.append("null");
         } else if (value instanceof Map<?, ?> map) {
-            json.append('{');
-            boolean first = true;
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                if (!first) {
-                    json.append(',');
-                }
-                first = false;
-                json.append('"').append(escape(String.valueOf(entry.getKey()))).append("\":");
-                appendJson(json, entry.getValue());
-            }
-            json.append('}');
-        } else if (value instanceof Boolean || value instanceof Number) {
+            appendMap(json, map);
+        } else if (value instanceof Boolean) {
             json.append(value);
+        } else if (value instanceof Number number) {
+            appendNumber(json, number);
         } else {
             json.append('"').append(escape(String.valueOf(value))).append('"');
+        }
+    }
+
+    private static void appendMap(StringBuilder json, Map<?, ?> map) {
+        json.append('{');
+        boolean first = true;
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (!first) {
+                json.append(',');
+            }
+            first = false;
+            json.append('"').append(escape(String.valueOf(entry.getKey()))).append("\":");
+            appendJson(json, entry.getValue());
+        }
+        json.append('}');
+    }
+
+    private static void appendNumber(StringBuilder json, Number number) {
+        if (number instanceof Double d && !Double.isFinite(d)) {
+            json.append("null");
+        } else if (number instanceof Float f && !Float.isFinite(f)) {
+            json.append("null");
+        } else {
+            json.append(number);
         }
     }
 
@@ -266,7 +367,7 @@ public final class ChaosHubAguiEmitter {
                 case '\t' -> out.append("\\t");
                 default -> {
                     if (ch < 0x20) {
-                        out.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) ch));
+                        out.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
                     } else {
                         out.append(ch);
                     }

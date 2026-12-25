@@ -8,12 +8,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Read-only MCP facade for deterministic WCAG 2.2 AA contrast, sticky-header focus-occlusion,
  * {@code ar-EG} RTL/bidi oracles, and the bundled 8-persona / {@code D1}-{@code D6} drift pack.
  */
 final class McpAccessibilityOracleHelper {
+    private static final Pattern HEX_RGB = Pattern.compile("[0-9A-Fa-f]{6}");
+
     private McpAccessibilityOracleHelper() {
         throw new IllegalStateException("Utility class");
     }
@@ -34,6 +37,8 @@ final class McpAccessibilityOracleHelper {
             @Nullable Boolean includeDriftTasks) {
         String resolvedLocale = resolveLocale(localeTag);
         String resolvedDir = resolveDirection(direction, resolvedLocale);
+        double resolvedFirstX = requireFinite(firstLogicalX, 900.0d, "firstLogicalX");
+        double resolvedLastX = requireFinite(lastLogicalX, 100.0d, "lastLogicalX");
         AccessibilityPersonaPack.OracleReport report = AccessibilityPersonaPack.evaluateOracles(
                 parseRgb(foregroundHex, 0x111111),
                 parseRgb(backgroundHex, 0xFFFFFF),
@@ -43,8 +48,8 @@ final class McpAccessibilityOracleHelper {
                 resolvedLocale,
                 resolvedDir,
                 inlineLtrWrapped == null || inlineLtrWrapped,
-                firstLogicalX == null ? 900.0d : firstLogicalX,
-                lastLogicalX == null ? 100.0d : lastLogicalX);
+                resolvedFirstX,
+                resolvedLastX);
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("passed", report.passed());
@@ -65,14 +70,27 @@ final class McpAccessibilityOracleHelper {
         if (focusY == null || focusHeight == null) {
             return null;
         }
-        return new FocusOcclusionOracle.Box(0.0d, focusY, 120.0d, Math.max(1.0d, focusHeight));
+        double y = requireFinite(focusY, 0.0d, "focusY");
+        double height = requireFinite(focusHeight, 1.0d, "focusHeight");
+        return new FocusOcclusionOracle.Box(0.0d, y, 120.0d, Math.max(1.0d, height));
     }
 
     private static FocusOcclusionOracle.@Nullable Box buildHeaderBox(@Nullable Double headerBottomY) {
         if (headerBottomY == null) {
             return null;
         }
-        return new FocusOcclusionOracle.Box(0.0d, 0.0d, 1_440.0d, Math.max(0.0d, headerBottomY));
+        double bottom = requireFinite(headerBottomY, 0.0d, "headerBottomY");
+        return new FocusOcclusionOracle.Box(0.0d, 0.0d, 1_440.0d, Math.max(0.0d, bottom));
+    }
+
+    private static double requireFinite(@Nullable Double value, double fallback, String fieldName) {
+        if (value == null) {
+            return fallback;
+        }
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException(fieldName + " must be finite, got: " + value);
+        }
+        return value;
     }
 
     private static String resolveLocale(@Nullable String localeTag) {
@@ -119,7 +137,7 @@ final class McpAccessibilityOracleHelper {
         if (trimmed.length() == 3) {
             trimmed = expandShortHex(trimmed);
         }
-        if (trimmed.length() != 6) {
+        if (!HEX_RGB.matcher(trimmed).matches()) {
             throw new IllegalArgumentException("Expected 6-digit hex RGB color, got: " + hex);
         }
         return Integer.parseInt(trimmed, 16);

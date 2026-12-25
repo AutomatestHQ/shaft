@@ -46,5 +46,7 @@ class SseParserTest {
                 SseParser.parseAguiEvents(stream));
         assertEquals(java.util.List.of(), SseParser.parseAguiEvents("   "));
         assertEquals(java.util.List.of(), SseParser.parseAguiEvents(null));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> SseParser.parseAguiEvents("a".repeat(4 * 1024 * 1024 + 1)));
     }
 }

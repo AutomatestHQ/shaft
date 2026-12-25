@@ -60,5 +60,17 @@ class HealWitnessDiagnosticsTest {
         HealWitnessDiagnostics.Summary missing = HealWitnessDiagnostics.inspect(null);
         assertFalse(missing.proposalAllowed());
         assertEquals("NONE", missing.witnessKind());
+
+        JsonNode malformedWitness = JSON.readTree("""
+                {"decision": {"status": "RECOVERED"}, "oracleLockWitness": "not-an-object"}
+                """);
+        assertFalse(HealWitnessDiagnostics.inspect(malformedWitness).proposalAllowed());
+
+        JsonNode omittedProductFlag = JSON.readTree("""
+                {"decision": {"status": "RECOVERED"}, "oracleLockWitness": {"kind": "INVALID", "verified": true, "repairAttempts": "bad"}}
+                """);
+        HealWitnessDiagnostics.Summary omittedSummary = HealWitnessDiagnostics.inspect(omittedProductFlag);
+        assertFalse(omittedSummary.proposalAllowed());
+        assertTrue(omittedSummary.findings().size() >= 3);
     }
 }

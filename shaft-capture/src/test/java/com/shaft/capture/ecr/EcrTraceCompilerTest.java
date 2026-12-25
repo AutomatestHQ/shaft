@@ -46,5 +46,37 @@ class EcrTraceCompilerTest {
         assertTrue(wrong.validate().stream().anyMatch(error -> error.contains("secret")));
         assertFalse(new EcrTrace.AuthPrefix("vault:user", "").containsPlaintextSecret());
         assertTrue(new EcrTrace.AuthPrefix("user-123456", "").containsPlaintextSecret());
+        assertTrue(new EcrTrace.AuthPrefix("plaintext-password", "").containsPlaintextSecret());
+    }
+
+    @Test
+    void rejectsCodeInjectionMultilineOtpAndDeduplicatesCollidingFieldNames() {
+        EcrTrace injected = new EcrTrace(EcrTrace.SCHEMA, List.of(
+                new EcrTrace.EcrStep(
+                        "click(\"\"); new java.lang.\\u0050rocess\\u0042uilder(\"id\").start(); //",
+                        "#login", 1, "")),
+                EcrTrace.AuthPrefix.none());
+        assertTrue(injected.validate().stream().anyMatch(e -> e.contains("unsupported action verb")));
+        assertThrows(IllegalArgumentException.class, () -> EcrTraceCompiler.compile(injected));
+
+        EcrTrace multilineOtp = new EcrTrace(EcrTrace.SCHEMA, List.of(
+                new EcrTrace.EcrStep("type", "#otp", 1, "abc\n123456"),
+                new EcrTrace.EcrStep("type", "#tok", 1, "Bearer secretTokenValue")),
+                EcrTrace.AuthPrefix.none());
+        assertEquals(2, multilineOtp.validate().size());
+
+        EcrTrace collisionsAndBidi = new EcrTrace(EcrTrace.SCHEMA, List.of(
+                new EcrTrace.EcrStep("click", "#login-btn", 1, ""),
+                new EcrTrace.EcrStep("click", "#login_btn", 1, ""),
+                new EcrTrace.EcrStep("type", "#bidi\u202E\u2028\u2029\u007F\u0007", 1, "")),
+                EcrTrace.AuthPrefix.none());
+        EcrTraceCompiler.Compiled compiled = EcrTraceCompiler.compile(collisionsAndBidi);
+        assertTrue(compiled.pageObjectJava().contains("LOC__login_btn "));
+        assertTrue(compiled.pageObjectJava().contains("LOC__login_btn_2 "));
+        assertTrue(compiled.testJava().contains("\\u202e"));
+        assertTrue(compiled.testJava().contains("\\u2028"));
+        assertTrue(compiled.testJava().contains("\\u2029"));
+        assertTrue(compiled.testJava().contains("\\u007f"));
+        assertTrue(compiled.testJava().contains("\\u0007"));
     }
 }

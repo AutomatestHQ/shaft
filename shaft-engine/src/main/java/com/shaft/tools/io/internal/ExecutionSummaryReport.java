@@ -139,7 +139,13 @@ public class ExecutionSummaryReport {
 
     /** Records a successful self-healing recovery event for inclusion in HTML/Markdown/JSON/CLI summaries. */
     public static void recordHealedLocator(String sourceLocation, String originalLocator, String healedLocator, double confidence) {
-        recordHealedLocator(sourceLocation, originalLocator, healedLocator, confidence, 1, 1, 1, "asm");
+        String safeOrig = nonNull(originalLocator);
+        String safeHealed = nonNull(healedLocator);
+        if (safeOrig.isBlank() || safeHealed.isBlank()) {
+            return;
+        }
+        recordHealedEntry(sourceLocation, safeOrig, safeHealed, confidence);
+        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.autoHeal(sourceLocation, safeOrig, safeHealed, confidence);
     }
 
     /**
@@ -169,12 +175,17 @@ public class ExecutionSummaryReport {
         if (safeOrig.isBlank() || safeHealed.isBlank()) {
             return;
         }
-        String diff = "- By.locator: " + safeOrig + System.lineSeparator() + "+ By.locator: " + safeHealed;
-        healedLocators.add(new HealedLocatorRecord(nonNull(sourceLocation), safeOrig, safeHealed, confidence, diff));
+        recordHealedEntry(sourceLocation, safeOrig, safeHealed, confidence);
         com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.autoHeal(
                 sourceLocation, safeOrig, safeHealed, "self-heal",
                 confidence, 0.0d, 0, false, 0L,
                 impactedTestCount, directCallersCount, blastRadiusDepth, graphProvenance);
+    }
+
+    private static void recordHealedEntry(
+            String sourceLocation, String safeOrig, String safeHealed, double confidence) {
+        String diff = "- By.locator: " + safeOrig + System.lineSeparator() + "+ By.locator: " + safeHealed;
+        healedLocators.add(new HealedLocatorRecord(nonNull(sourceLocation), safeOrig, safeHealed, confidence, diff));
         String currentKey = activeCaseKey.get();
         if (currentKey != null && !currentKey.isBlank()) {
             caseHealedCounts.computeIfAbsent(currentKey, ignored -> new AtomicInteger(0)).incrementAndGet();
