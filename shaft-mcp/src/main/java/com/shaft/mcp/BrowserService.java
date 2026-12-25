@@ -128,6 +128,7 @@ public class BrowserService {
      * Navigates the current browser to the URL, optionally in a new window.
      */
     public void navigate(String targetUrl, @ToolParam(required = false) Boolean newWindow) {
+        McpBrowserSecurityGuard.validateNavigationUrl(targetUrl, Boolean.getBoolean("shaft.mcp.allowFileUrls"));
         try {
             BrowserActionsContract browser = activeBrowser();
             if (Boolean.TRUE.equals(newWindow)) {
@@ -702,9 +703,12 @@ public class BrowserService {
             boolean wholePage = locatorStrategy == null || locatorValue == null || locatorValue.isBlank();
             By locator = wholePage ? By.tagName("html") : getLocator(locatorStrategy, locatorValue);
             String snapshot = elementActions().ariaSnapshot(locator);
-            logger.info("Aria snapshot captured (wholePage: {}, characters: {}).",
-                    wholePage, snapshot == null ? 0 : snapshot.length());
-            return snapshot;
+            long gen = McpSessionRegistry.currentSession().nextSnapshotGeneration();
+            String fenced = McpAriaSnapshotFencer.fenceRawYamlInline(
+                    snapshot, gen, McpAriaSnapshotFencer.DEFAULT_MAX_INLINE_BYTES, workspacePolicy.root());
+            logger.info("Aria snapshot captured (wholePage: {}, generation: {}, characters: {}).",
+                    wholePage, gen, fenced.length());
+            return fenced;
         } catch (Exception e) {
             logger.error("Failed to capture aria snapshot.", e);
             throw e;

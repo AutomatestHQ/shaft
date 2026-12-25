@@ -593,7 +593,8 @@ public class MobileService {
             currentContext = contextDriver.getContext();
         }
         String source = seleniumDriver.getPageSource();
-        String safeSource = source == null ? "" : source;
+        String safeSource = McpMobileSpatialAndQuiescence.boundWkWebViewHierarchy(
+                source == null ? "" : source, 0);
         int limit = maxCharacters <= 0 ? DEFAULT_SOURCE_CHARACTER_LIMIT : maxCharacters;
         boolean truncated = safeSource.length() > limit;
         return new McpMobileContextSnapshot(
@@ -623,7 +624,8 @@ public class MobileService {
             currentContext = contextDriver.getContext();
         }
         String source = seleniumDriver.getPageSource();
-        String safeSource = source == null ? "" : source;
+        String safeSource = McpMobileSpatialAndQuiescence.boundWkWebViewHierarchy(
+                source == null ? "" : source, 0);
         int limit = maxCharacters <= 0 ? DEFAULT_SOURCE_CHARACTER_LIMIT : maxCharacters;
         boolean truncated = safeSource.length() > limit;
         logger.info("Mobile accessibility tree/source retrieved (characters: {}, truncated: {})",

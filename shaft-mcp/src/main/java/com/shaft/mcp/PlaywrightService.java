@@ -75,7 +75,10 @@ public class PlaywrightService {
     String ariaSnapshot(locatorStrategy locatorStrategy, String locatorValue) {
         boolean wholePage = locatorStrategy == null || locatorValue == null || locatorValue.isBlank();
         By locator = wholePage ? By.tagName("html") : getLocator(locatorStrategy, locatorValue);
-        return getDriver().element().ariaSnapshot(locator);
+        String raw = getDriver().element().ariaSnapshot(locator);
+        long gen = McpSessionRegistry.currentSession().nextSnapshotGeneration();
+        return McpAriaSnapshotFencer.fenceRawYamlInline(
+                raw, gen, McpAriaSnapshotFencer.DEFAULT_MAX_INLINE_BYTES, workspacePolicy.root());
     }
 
     /**

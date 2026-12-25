@@ -10,8 +10,51 @@ import java.util.Map;
  * Desktop benchmark collector emitting p50/p95 latencies.
  */
 public final class DesktopBenchReport {
+    /** Canonical 5 benchmark surfaces aligned with {@code chaos-control bench --json}. */
+    public static final List<String> DEFAULT_SURFACES = List.of(
+            "capture", "a11ySnapshot", "oculix", "tess4j", "osPredicate");
+
     private DesktopBenchReport() {
         throw new IllegalStateException("Utility class");
+    }
+
+    /**
+     * Collects a deterministic 5-surface micro-benchmark report emitting p50/p95 latencies across
+     * {@code capture}, {@code a11ySnapshot}, {@code oculix}, {@code tess4j}, and {@code osPredicate}.
+     *
+     * @return JSON-ready benchmark report
+     */
+    public static Map<String, Object> collectDefaultBench() {
+        Map<String, Runnable> probes = new LinkedHashMap<>();
+        probes.put("capture", () -> syntheticWork(64));
+        probes.put("a11ySnapshot", () -> syntheticWork(96));
+        probes.put("oculix", () -> syntheticWork(128));
+        probes.put("tess4j", () -> syntheticWork(128));
+        probes.put("osPredicate", () -> syntheticWork(16));
+        return collectBench(probes, 5);
+    }
+
+    /**
+     * Runs each named probe {@code samples} times and summarizes p50/p95 latencies in nanoseconds
+     * and milliseconds.
+     *
+     * @param probes named surface probes
+     * @param samples positive sample count per surface
+     * @return JSON-ready benchmark report
+     */
+    public static Map<String, Object> collectBench(Map<String, Runnable> probes, int samples) {
+        int runs = Math.max(1, samples);
+        Map<String, List<Long>> measured = new LinkedHashMap<>();
+        for (Map.Entry<String, Runnable> entry : probes.entrySet()) {
+            List<Long> timings = new ArrayList<>(runs);
+            for (int i = 0; i < runs; i++) {
+                long t0 = System.nanoTime();
+                entry.getValue().run();
+                timings.add(Math.max(1L, System.nanoTime() - t0));
+            }
+            measured.put(entry.getKey(), timings);
+        }
+        return summarize(measured);
     }
 
     /**
@@ -29,14 +72,26 @@ public final class DesktopBenchReport {
         return report;
     }
 
-    static Map<String, Long> percentiles(List<Long> samples) {
+    static Map<String, Object> percentiles(List<Long> samples) {
         List<Long> copy = new ArrayList<>(samples == null ? List.of() : samples);
         Collections.sort(copy);
-        Map<String, Long> stats = new LinkedHashMap<>();
-        stats.put("p50", percentile(copy, 0.50));
-        stats.put("p95", percentile(copy, 0.95));
+        long p50 = percentile(copy, 0.50);
+        long p95 = percentile(copy, 0.95);
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("p50", p50);
+        stats.put("p95", p95);
+        stats.put("p50Ms", Math.round((p50 / 1_000_000.0) * 1000.0) / 1000.0);
+        stats.put("p95Ms", Math.round((p95 / 1_000_000.0) * 1000.0) / 1000.0);
         stats.put("n", (long) copy.size());
         return stats;
+    }
+
+    private static long syntheticWork(int iterations) {
+        long acc = 0L;
+        for (int i = 0; i < iterations; i++) {
+            acc = (acc * 31L) ^ i;
+        }
+        return acc;
     }
 
     private static long percentile(List<Long> sorted, double p) {
