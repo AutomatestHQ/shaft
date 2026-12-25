@@ -263,9 +263,12 @@ class Wave2SurfaceServicesTest {
 
         McpSessionContext expiring = McpSessionRegistry.session("wave2-expiring");
         expiring.setIdleTtl(Duration.ofSeconds(30));
+        McpSessionRegistry.selectSession("wave2-expiring");
         int pruned = McpSessionRegistry.pruneExpired(java.time.Instant.now().plusSeconds(120));
         assertTrue(pruned >= 1);
         assertEquals(null, McpSessionRegistry.existingSession("wave2-expiring"));
+        assertEquals("default", McpSessionRegistry.currentSessionId());
+        assertEquals("default", McpSessionRegistry.currentSession().sessionId);
     }
 
     @Test

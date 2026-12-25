@@ -53,6 +53,8 @@ final class McpSessionRegistry {
     private static final ConcurrentHashMap<String, McpSessionContext> SESSIONS = new ConcurrentHashMap<>();
     private static final ThreadLocal<String> ACTIVE_SESSION_ID = new ThreadLocal<>();
     private static final AtomicReference<String> DEFAULT_SELECTED_SESSION_ID = new AtomicReference<>(DEFAULT_SESSION_ID);
+    /** Guards atomic SESSIONS + DEFAULT_SELECTED_SESSION_ID transitions (no I/O or close() while held). */
+    private static final Object LIFECYCLE_LOCK = new Object();
 
     static {
         SESSIONS.putIfAbsent(DEFAULT_SESSION_ID, new McpSessionContext(DEFAULT_SESSION_ID, false, DEFAULT_IDLE_TTL));
@@ -74,11 +76,19 @@ final class McpSessionRegistry {
 
     /** Returns the session bound to the current execution scope, selected session, or {@value #DEFAULT_SESSION_ID}. */
     static McpSessionContext currentSession() {
-        return session(currentSessionId());
+        synchronized (LIFECYCLE_LOCK) {
+            return sessionLocked(currentSessionId());
+        }
     }
 
     /** Returns or creates the named session (defaults to {@value #DEFAULT_SESSION_ID}). */
     static McpSessionContext session(@Nullable String sessionId) {
+        synchronized (LIFECYCLE_LOCK) {
+            return sessionLocked(sessionId);
+        }
+    }
+
+    private static McpSessionContext sessionLocked(@Nullable String sessionId) {
         String resolved = normalizeSessionId(sessionId);
         McpSessionContext context = SESSIONS.computeIfAbsent(
                 resolved,
@@ -103,9 +113,11 @@ final class McpSessionRegistry {
 
     /** Selects the active fallback session for requests that omit sessionId. */
     static McpSessionContext selectSession(@Nullable String sessionId) {
-        McpSessionContext ctx = session(sessionId);
-        DEFAULT_SELECTED_SESSION_ID.set(ctx.sessionId);
-        return ctx;
+        synchronized (LIFECYCLE_LOCK) {
+            McpSessionContext ctx = sessionLocked(sessionId);
+            DEFAULT_SELECTED_SESSION_ID.set(ctx.sessionId);
+            return ctx;
+        }
     }
 
     /**
@@ -124,10 +136,13 @@ final class McpSessionRegistry {
             PropertyCatalog.clearThreadLocal();
             return new SessionScope(previous, previousProperties, previousPlaywright, temp, true);
         }
-        String resolved = (sessionId == null || sessionId.isBlank())
-                ? currentSessionId()
-                : normalizeSessionId(sessionId);
-        McpSessionContext target = session(resolved);
+        McpSessionContext target;
+        synchronized (LIFECYCLE_LOCK) {
+            String resolved = (sessionId == null || sessionId.isBlank())
+                    ? currentSessionId()
+                    : normalizeSessionId(sessionId);
+            target = sessionLocked(resolved);
+        }
         ACTIVE_SESSION_ID.set(target.sessionId);
         PropertyCatalog.restoreThreadLocal(target.snapshotProperties());
         PlaywrightSessionFacade.SessionHandle detached = target.detachedPlaywrightSession();
@@ -184,10 +199,13 @@ final class McpSessionRegistry {
      */
     static boolean closeSession(@Nullable String sessionId) {
         String normalized = normalizeSessionId(sessionId);
-        DEFAULT_SELECTED_SESSION_ID.compareAndSet(normalized, DEFAULT_SESSION_ID);
-        McpSessionContext removed = DEFAULT_SESSION_ID.equals(normalized)
-                ? SESSIONS.get(DEFAULT_SESSION_ID)
-                : SESSIONS.remove(normalized);
+        McpSessionContext removed;
+        synchronized (LIFECYCLE_LOCK) {
+            DEFAULT_SELECTED_SESSION_ID.compareAndSet(normalized, DEFAULT_SESSION_ID);
+            removed = DEFAULT_SESSION_ID.equals(normalized)
+                    ? SESSIONS.get(DEFAULT_SESSION_ID)
+                    : SESSIONS.remove(normalized);
+        }
         if (removed == null) {
             return false;
         }
@@ -209,20 +227,24 @@ final class McpSessionRegistry {
      * quit and their descriptor file is deleted.
      */
     static int pruneExpired(Instant now) {
-        int closed = 0;
-        for (Map.Entry<String, McpSessionContext> entry : List.copyOf(SESSIONS.entrySet())) {
-            McpSessionContext ctx = entry.getValue();
-            if (ctx.isExpired(now) && SESSIONS.remove(entry.getKey(), ctx)) {
-                DEFAULT_SELECTED_SESSION_ID.compareAndSet(ctx.sessionId, DEFAULT_SESSION_ID);
-                boolean liveAttach = ctx.shouldDetachOnClose();
-                ctx.close();
-                if (!liveAttach && isValidSessionId(ctx.sessionId)) {
-                    deleteDriverDescriptor(ctx.sessionId);
+        List<McpSessionContext> evicted = new ArrayList<>();
+        synchronized (LIFECYCLE_LOCK) {
+            for (Map.Entry<String, McpSessionContext> entry : List.copyOf(SESSIONS.entrySet())) {
+                McpSessionContext ctx = entry.getValue();
+                if (ctx.isExpired(now) && SESSIONS.remove(entry.getKey(), ctx)) {
+                    DEFAULT_SELECTED_SESSION_ID.compareAndSet(ctx.sessionId, DEFAULT_SESSION_ID);
+                    evicted.add(ctx);
                 }
-                closed++;
             }
         }
-        return closed;
+        for (McpSessionContext ctx : evicted) {
+            boolean liveAttach = ctx.shouldDetachOnClose();
+            ctx.close();
+            if (!liveAttach && isValidSessionId(ctx.sessionId)) {
+                deleteDriverDescriptor(ctx.sessionId);
+            }
+        }
+        return evicted.size();
     }
 
     static Path sessionsBaseDir() {
