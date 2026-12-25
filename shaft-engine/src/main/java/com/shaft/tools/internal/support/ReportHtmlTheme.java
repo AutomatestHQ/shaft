@@ -71,8 +71,12 @@ public final class ReportHtmlTheme {
                   --shaft-fail: #c53030;
                   --shaft-shadow: 0 18px 45px rgba(15, 23, 42, .12);
                 }
+                :root[data-theme="light"] {
+                  color-scheme: light;
+                }
                 @media (prefers-color-scheme: dark) {
                   :root:not([data-theme="light"]) {
+                    color-scheme: dark;
                     --shaft-primary: #8cc8ff;
                     --shaft-primary-rgb: 140, 200, 255;
                     --shaft-deep: #0f172a;
@@ -92,6 +96,7 @@ public final class ReportHtmlTheme {
                   }
                 }
                 :root[data-theme="dark"] {
+                  color-scheme: dark;
                   --shaft-primary: #8cc8ff;
                   --shaft-primary-rgb: 140, 200, 255;
                   --shaft-deep: #0f172a;
@@ -215,9 +220,23 @@ public final class ReportHtmlTheme {
                   font-weight: 700;
                   overflow-wrap: anywhere;
                 }
-                .status-chip.pass, .status-chip.passed { color: var(--shaft-pass); background: rgba(20, 128, 74, .1); }
-                .status-chip.warn, .status-chip.warning, .status-chip.skipped { color: var(--shaft-warn); background: rgba(183, 121, 31, .12); }
+                .status-chip.pass, .status-chip.passed { color: #14532d; background: rgba(20, 128, 74, .1); }
+                .status-chip.warn, .status-chip.warning, .status-chip.skipped { color: #7c4a03; background: rgba(183, 121, 31, .12); }
                 .status-chip.fail, .status-chip.failed, .status-chip.error { color: var(--shaft-fail); background: rgba(197, 48, 48, .1); }
+                @media (prefers-color-scheme: dark) {
+                  :root:not([data-theme="light"]) .status-chip.pass,
+                  :root:not([data-theme="light"]) .status-chip.passed { color: var(--shaft-pass); }
+                  :root:not([data-theme="light"]) .status-chip.warn,
+                  :root:not([data-theme="light"]) .status-chip.warning,
+                  :root:not([data-theme="light"]) .status-chip.skipped,
+                  :root:not([data-theme="light"]) .status-chip.healed { color: var(--shaft-warn); }
+                }
+                :root[data-theme="dark"] .status-chip.pass,
+                :root[data-theme="dark"] .status-chip.passed { color: var(--shaft-pass); }
+                :root[data-theme="dark"] .status-chip.warn,
+                :root[data-theme="dark"] .status-chip.warning,
+                :root[data-theme="dark"] .status-chip.skipped,
+                :root[data-theme="dark"] .status-chip.healed { color: var(--shaft-warn); }
                 .toolbar {
                   display: flex;
                   flex-wrap: wrap;
@@ -348,7 +367,7 @@ public final class ReportHtmlTheme {
                   border-color: var(--shaft-primary);
                   color: var(--shaft-on-primary);
                 }
-                .status-chip.healed { color: var(--shaft-warn); background: rgba(183, 121, 31, .16); border-color: rgba(183, 121, 31, .42); }
+                .status-chip.healed { color: #7c4a03; background: rgba(183, 121, 31, .16); border-color: rgba(183, 121, 31, .42); }
                 .copy-btn { min-height: 28px; padding: 4px 10px; font-size: 12px; }
                 @media (max-width: 760px) {
                   .report-header-inner { align-items: flex-start; }

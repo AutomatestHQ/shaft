@@ -166,11 +166,21 @@ class Sample {
 PMD_NPATH = {"sequential": 12, "loops": 54, "tryAndTernary": 7, "switched": 4, "switchStatement": 4, "lambdas": 6}
 
 
-def java_findings(source: str, lines: set[int] | None = None, baseline: str | None = None) -> list[str]:
+def java_findings(
+    source: str,
+    lines: set[int] | None = None,
+    baseline: str | None = None,
+    display: str = "Sample.java",
+) -> list[str]:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Sample.java"
         path.write_text(source, encoding="utf-8")
-        return MODULE.java_findings(path, lines or {0}, "Sample.java", baseline)
+        return MODULE.java_findings(path, lines or {0}, display, baseline)
+
+
+def complex_method(branches: int) -> str:
+    body = "\n".join(f"        else if (a == {index}) {{ a++; }}" for index in range(1, branches))
+    return f"class Cc {{\n    int complex(int a) {{\n        if (a == 0) {{ a++; }}\n{body}\n        return a;\n    }}\n}}\n"
 
 
 def wide_method(branches: int) -> str:
@@ -182,6 +192,98 @@ class JavaNpathPreflightTest(unittest.TestCase):
     def test_estimator_matches_pmd(self):
         npath = {name: value for name, _first, _last, value in MODULE._java_npath().methods(JAVA_SAMPLE)}
         self.assertEqual(npath, PMD_NPATH)
+
+    def test_java_complexity_over_gate_is_flagged_with_baseline_parity(self):
+        self.assertEqual(java_findings(complex_method(14)), [])  # CC = 15
+        found = java_findings(complex_method(15))  # CC = 16
+        self.assertTrue(any("java-complexity: `Cc.complex/1` is 16 (gate 15)" in item for item in found), found)
+        self.assertEqual(java_findings(complex_method(15), {3}, baseline=complex_method(15)), [])
+        grown = java_findings(complex_method(16), {3}, baseline=complex_method(15))
+        self.assertTrue(any("java-complexity: `Cc.complex/1` is 17 (gate 15)" in item for item in grown), grown)
+        # Overloaded methods do not collide in baseline comparison.
+        overloaded = (
+            "class O {\n"
+            + complex_method(15).splitlines()[1] + "\n"
+            + "\n".join(complex_method(15).splitlines()[2:-2]) + "\n"
+            + "    int complex(int a, int b) { return a + b; }\n}\n"
+        )
+        self.assertEqual(java_findings(overloaded, {20}, baseline=overloaded), [])
+        # Record compact constructor, enum constant with args, local class method, and contextual `record`.
+        branches = " ".join(f"if (a == {i}) a++;" for i in range(15))
+        compact = f"record R(int a) {{ R {{ {branches} }} }}\n"
+        self.assertTrue(any("java-complexity: `R.R/compact` is 16" in item for item in java_findings(compact)))
+        enum_body = f"enum E {{ A(1) {{ void m(int a) {{ {branches} }} }}; E(int x) {{}} void m(int a) {{}} }}\n"
+        self.assertTrue(any("java-complexity: `E.m/1` is 16" in item for item in java_findings(enum_body)))
+        local_cls = f"class Outer {{ void outer() {{ class Local {{ void h(int a) {{ {branches} }} }} }} }}\n"
+        self.assertTrue(any("java-complexity: `Outer.Local.h/1` is 16" in item for item in java_findings(local_cls)))
+        switch_rec = f"class S {{ int f(Object o, int a) {{ return switch (o) {{ case String record when record.isEmpty() -> {{ {branches} yield a; }} default -> 0; }}; }} }}\n"
+        self.assertTrue(any("java-complexity: `S.f/2`" in item for item in java_findings(switch_rec)))
+
+    def test_java_javadoc_html_entity_gate(self):
+        bad = (
+            "class Doc {\n"
+            "  /** Parses A & B and List<String>. */\n"
+            "  void parse() {}\n"
+            "}\n"
+        )
+        found = java_findings(bad)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("java-javadoc-html-entity", found[0])
+        self.assertIn("unescaped `&`", found[0])
+        self.assertIn("unescaped `<` or `>`", found[0])
+        invalid_ent = "class Doc { /** Bad &notanentity; and <a href=\"x?a=1&b=2\">link</a>. */ void f() {} }\n"
+        self.assertTrue(any("unescaped `&`" in item for item in java_findings(invalid_ent)))
+        unclosed = "class Doc { /** {@code oops */ void f() {} }\n"
+        self.assertTrue(any("unclosed inline Javadoc tag" in item for item in java_findings(unclosed)))
+        # HTML comment tokens inside `{@code}` must not swallow subsequent lines.
+        tricky_comment = "class Doc {\n  /** {@code <!-- start }\n   * Real A & B error\n   * {@code end --> } */\n  void f() {}\n}\n"
+        self.assertTrue(any("unescaped `&`" in item for item in java_findings(tricky_comment)))
+        good = (
+            "class Doc {\n"
+            "  /**\n"
+            "   * Parses A &amp; B using {@code don't break a < b && c > d}, {@literal \"}, and {@snippet : x < y } (in -> out).\n"
+            "   * @param <T> element type\n"
+            "   * <p>See <a\n"
+            "   *   href=\"https://example.com\">docs</a>.</p>\n"
+            "   */\n"
+            "  void parse() {}\n"
+            "}\n"
+        )
+        self.assertEqual(java_findings(good), [])
+        # String literal containing Javadoc-like text is ignored.
+        str_lit = 'class Doc { String s = "/** A & B */"; }\n'
+        self.assertEqual(java_findings(str_lit), [])
+
+    def test_java_test_global_property_leak_guard(self):
+        bad = (
+            "import static com.shaft.properties.internal.ThreadLocalPropertiesManager.setGlobalProperty;\n"
+            "class PropTest {\n"
+            "  private final static String BROWSER = \"targetBrowserName\";\n"
+            "  void t() {\n"
+            "    ThreadLocalPropertiesManager . setGlobalProperty(\n"
+            "        \"headlessExecution\", \"false\");\n"
+            "    setGlobalProperty(BROWSER, \"chrome\");\n"
+            "    String doc = \"ThreadLocalPropertiesManager.setGlobalProperty(\\\"headlessExecution\\\", \\\"false\\\")\";\n"
+            "  }\n"
+            "}\n"
+        )
+        found = java_findings(bad, display="shaft-engine/src/test/java/PropTest.java")
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("headlessExecution", found[0])
+        self.assertIn("targetBrowserName", found[1])
+        # Editing only the key line of a multiline call is caught.
+        multiline_hit = java_findings(bad, lines={6}, display="shaft-engine/src/test/java/PropTest.java")
+        self.assertEqual(len(multiline_hit), 1, multiline_hit)
+        # Synthetic keys and main source files are allowed.
+        good = (
+            "class PropTest {\n"
+            "  void t() {\n"
+            "    ThreadLocalPropertiesManager.setGlobalProperty(\"shaft.test.precedenceKey\", \"false\");\n"
+            "  }\n"
+            "}\n"
+        )
+        self.assertEqual(java_findings(good, display="shaft-engine/src/test/java/PropTest.java"), [])
+        self.assertEqual(java_findings(bad, display="shaft-engine/src/main/java/PropProd.java"), [])
 
     def test_method_over_the_gate_is_flagged(self):
         self.assertEqual(java_findings(wide_method(7)), [])  # 2^7 = 128

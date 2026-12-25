@@ -20,8 +20,8 @@ public record BrandPack(
         @Nullable String logoMimeType,
         @Nullable Path allureCssPath) {
 
-    /** Default SHAFT Cyan accent color. */
-    public static final String DEFAULT_ACCENT_COLOR = "#0891B2";
+    /** Default SHAFT Krypton Sapphire accent color (Caliber v2.0). */
+    public static final String DEFAULT_ACCENT_COLOR = "#005596";
 
     /** Strict hex color pattern ({@code #RRGGBB}). */
     public static final Pattern HEX_COLOR = Pattern.compile("^#[0-9A-Fa-f]{6}$");

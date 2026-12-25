@@ -1687,6 +1687,14 @@ function toggleTheme(){
   applyTheme(theme);
 }
 themeToggle.addEventListener('click', toggleTheme);
+if (window.matchMedia) {
+  const schemeQuery = matchMedia('(prefers-color-scheme: dark)');
+  const onSchemeChange = () => {
+    if (!document.documentElement.dataset.theme) applyTheme(null);
+  };
+  if (schemeQuery.addEventListener) schemeQuery.addEventListener('change', onSchemeChange);
+  else if (schemeQuery.addListener) schemeQuery.addListener(onSchemeChange);
+}
 window.addEventListener('message', event => {
   const theme = event.data && typeof event.data === 'object' ? event.data.shaftTraceTheme : null;
   if (event.source === window.parent && (theme === 'dark' || theme === 'light')) applyTheme(theme);

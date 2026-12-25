@@ -35,6 +35,8 @@ COPY --from=builder /build/shaft-mcp-lib /app/lib
 
 EXPOSE 8080
 ENV SPRING_PROFILES_ACTIVE=http
+# Bind container interface for Fly.io proxy routing; McpHttpHostOriginFilter still enforces Host/Origin (#8631, #8633).
+ENV SHAFT_MCP_HTTP_BIND=0.0.0.0
 
 ENTRYPOINT ["dumb-init", "--"]
 CMD ["java", "-XX:+UseSerialGC", "-Xms128m", "-Xmx384m", "-XX:MaxMetaspaceSize=64m", "-XX:+TieredCompilation", "-XX:TieredStopAtLevel=1", "-Dspring.main.lazy-initialization=true", "-DheadlessExecution=true", "-Dlogback.statusListenerClass=ch.qos.logback.core.status.NopStatusListener", "-cp", "/app/shaft-mcp.jar:/app/lib/*", "com.shaft.mcp.ShaftMcpApplication"]

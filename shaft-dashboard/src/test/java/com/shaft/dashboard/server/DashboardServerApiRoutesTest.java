@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,9 +41,16 @@ class DashboardServerApiRoutesTest {
         String token = server.getSessionToken();
         HttpClient http = HttpClient.newHttpClient();
         try {
-            for (String p : new String[]{"/styles.css", "/api.js", "/hud.js", "/app.js", "/runner.js", "/results.js", "/pipelines.js"}) {
+            for (String p : new String[]{"/theme.js", "/styles.css", "/api.js", "/hud.js", "/app.js", "/runner.js", "/results.js", "/pipelines.js"}) {
                 assertEquals(200, get(http, port, p).statusCode(), p);
             }
+            String dashboardCss = get(http, port, "/styles.css").body().toLowerCase(Locale.ROOT);
+            assertTrue(dashboardCss.contains("#00335c") && dashboardCss.contains("#005596"));
+            assertTrue(dashboardCss.contains("prefers-color-scheme: dark") && dashboardCss.contains(":root[data-theme=\"dark\"]"));
+            assertFalse(dashboardCss.contains("#c4162a") || dashboardCss.contains("#526378")
+                    || dashboardCss.contains("#0891b2") || dashboardCss.contains("#22d3ee"));
+            String dashboardHtml = get(http, port, "/").body();
+            assertTrue(dashboardHtml.contains("id=\"dashboard-theme-select\"") && dashboardHtml.contains("src=\"/theme.js\""));
             assertEquals(404, get(http, port, "/does-not-exist.js").statusCode());
             assertEquals(400, get(http, port, "/..%2Fsecret.txt").statusCode());
             assertEquals(404, get(http, port, "/api/results/allure-report").statusCode());

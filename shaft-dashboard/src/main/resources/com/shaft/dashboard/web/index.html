@@ -7,6 +7,7 @@
   <meta name="shaft-auth-mode" content="{{SHAFT_AUTH_MODE}}">
   <title>SHAFT Local Execution Dashboard</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/theme.js"></script>
 </head>
 <body>
   <header class="app-header">
@@ -14,9 +15,11 @@
       <div class="brand-cluster">
         <div class="brand-logo-wrap" aria-hidden="true">
           <img id="brand-logo-img" class="brand-logo-custom hidden" alt="Project Brand Logo">
-          <svg id="brand-logo-default" viewBox="0 0 36 36" width="32" height="32" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="2" y="2" width="32" height="32" rx="8" fill="#0B1B2B" stroke="#22D3EE" stroke-width="2"/>
-            <path d="M20 7L11 19H18L16 29L25 17H18L20 7Z" fill="#22D3EE"/>
+          <svg id="brand-logo-default" viewBox="0 0 1024 1024" width="32" height="32" data-geometry="caliber-v1" data-product="shaft" role="img" aria-label="SHAFT Engine" xmlns="http://www.w3.org/2000/svg">
+            <rect width="1024" height="1024" rx="220" fill="#FFFFFF"/>
+            <path fill="#00335C" d="M 288 256 L 368 176 H 748 L 840 268 V 356 H 696 V 316 H 392 Z"/>
+            <path fill="#00335C" d="M 736 768 L 656 848 H 276 L 184 756 V 668 H 328 V 708 H 632 Z"/>
+            <path fill="#005596" d="M 184 352 L 256 280 L 840 618 V 672 L 768 744 L 184 406 Z"/>
           </svg>
         </div>
         <div class="brand-text">
@@ -35,6 +38,11 @@
       </nav>
 
       <div class="header-status">
+        <select id="dashboard-theme-select" class="input-sm workspace-select" aria-label="Color theme mode">
+          <option value="system">Theme: System</option>
+          <option value="light">Theme: Light</option>
+          <option value="dark">Theme: Dark</option>
+        </select>
         <div class="workspace-switcher-wrap">
           <select id="workspace-select" class="input-sm workspace-select" aria-label="Active workspace"></select>
           <button type="button" id="btn-manage-workspaces" class="btn btn-secondary btn-xs">Workspaces</button>
@@ -693,7 +701,7 @@
     <div id="hud-body" class="hud-body">
       <div id="hud-progress-track" class="pw-progress-track hidden"><div class="pw-progress-beam"></div></div>
       <div id="hud-metrics" class="hud-metrics"></div>
-      <div id="hud-phase" class="muted" style="color:#94A3B8;font-size:11.5px;margin-top:6px;"></div>
+      <div id="hud-phase" class="hud-phase"></div>
       <pre id="hud-log-tail" class="hud-log-tail hidden"></pre>
       <div class="btn-group" style="margin-top:8px;">
         <button type="button" id="hud-open-console" class="btn btn-primary btn-xs">View Console</button>

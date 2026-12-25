@@ -161,6 +161,12 @@ final class AllureManagerThemePatches {
 
     static final String ALLURE_THEME_COLORS_STYLE = """
             <style id="shaft-allure-theme-colors">
+            :root {
+              color-scheme: light dark;
+            }
+            :root[data-theme="light"] {
+              color-scheme: light;
+            }
             :root:not([data-theme="dark"]) {
               --color-text-primary: #00335c;
               --color-text-secondary: #0f172a;
@@ -207,7 +213,57 @@ final class AllureManagerThemePatches {
               --color-tag-default-bg: rgba(200, 214, 231, 0.65);
               --color-tag-default-text: #00335c;
             }
+            @media (prefers-color-scheme: dark) {
+              :root:not([data-theme="light"]) {
+                color-scheme: dark;
+                --color-text-primary: #f5fdff;
+                --color-text-secondary: #dff5f4;
+                --color-text-muted: #c8d6e7;
+                --color-text-inverse: #f5fdff;
+                --color-text-inverse-secondary: #dff5f4;
+                --color-text-on-accent: #0f172a;
+                --color-icon-primary: #f5fdff;
+                --color-icon-secondary: #dff5f4;
+                --color-icon-muted: #c8d6e7;
+                --color-border-subtle: rgba(223, 245, 244, 0.10);
+                --color-border-default: rgba(223, 245, 244, 0.18);
+                --color-border-medium: rgba(223, 245, 244, 0.28);
+                --color-border-control: rgba(223, 245, 244, 0.28);
+                --color-border-strong: #dff5f4;
+                --color-focus-ring: #8cc8ff;
+                --color-control-bg: rgba(223, 245, 244, 0.08);
+                --color-control-bg-hover: rgba(223, 245, 244, 0.13);
+                --color-control-bg-active: rgba(223, 245, 244, 0.18);
+                --color-control-bg-ghost-hover: rgba(140, 200, 255, 0.10);
+                --color-control-bg-ghost-active: rgba(140, 200, 255, 0.16);
+                --color-nav-item-bg-hover: rgba(140, 200, 255, 0.10);
+                --color-nav-item-bg-active: rgba(140, 200, 255, 0.16);
+                --color-nav-item-bg-active-hover: rgba(140, 200, 255, 0.22);
+                --color-nav-item-text-active: #8cc8ff;
+                --color-nav-item-icon-active: #8cc8ff;
+                --color-row-bg-hover: rgba(140, 200, 255, 0.08);
+                --color-row-bg-selected: rgba(140, 200, 255, 0.12);
+                --color-row-bg-selected-hover: rgba(140, 200, 255, 0.18);
+                --color-sorter-fg-active: #8cc8ff;
+                --color-link-text: #8cc8ff;
+                --color-link-text-hover: #b3dcff;
+                --color-link-text-active: #d9eeff;
+                --color-intent-primary-bg: #8cc8ff;
+                --color-intent-primary-bg-hover: #b3dcff;
+                --color-intent-primary-bg-active: #d9eeff;
+                --color-intent-primary-text: #8cc8ff;
+                --color-intent-primary-on-bg: #0f172a;
+                --color-chart-categorical-1: #8cc8ff;
+                --color-chart-categorical-2: #dff5f4;
+                --color-chart-categorical-3: #00335c;
+                --color-chart-categorical-4: #f5fdff;
+                --color-chart-categorical-5: #c8d6e7;
+                --color-tag-default-bg: rgba(223, 245, 244, 0.10);
+                --color-tag-default-text: #f5fdff;
+              }
+            }
             :root[data-theme="dark"] {
+              color-scheme: dark;
               --color-text-primary: #f5fdff;
               --color-text-secondary: #dff5f4;
               --color-text-muted: #c8d6e7;
@@ -351,7 +407,17 @@ final class AllureManagerThemePatches {
                 height: 100%;
                 border: 0;
                 border-radius: 15px;
-                background: #fff;
+                background: #f7f9fb;
+            }
+
+            @media (prefers-color-scheme: dark) {
+                :root:not([data-theme="light"]) #shaft-overview-frame {
+                    background: #0f172a;
+                }
+            }
+
+            :root[data-theme="dark"] #shaft-overview-frame {
+                background: #0f172a;
             }
 
             @media (max-width: 640px) {
@@ -381,6 +447,7 @@ final class AllureManagerThemePatches {
                 function openPanel() {
                     backdrop.style.display = 'flex';
                     root.classList.add('shaft-overview-open');
+                    if (window.shaftSyncThemeFrames) window.shaftSyncThemeFrames();
                 }
 
                 function closePanel() {
@@ -413,8 +480,13 @@ final class AllureManagerThemePatches {
               box-sizing: border-box;
               padding: 10px 24px;
               font-family: inherit;
-              background: var(--color-bg-canvas, #ffffff);
+              background: #ffffff;
               border-bottom: 1px solid var(--color-border-subtle, rgba(0, 51, 92, 0.10));
+            }
+
+            :root[data-theme="light"] #shaft-header-buttons {
+              background: #ffffff;
+              border-bottom-color: rgba(0, 51, 92, 0.10);
             }
 
             .shaft-header-brand {
@@ -428,9 +500,61 @@ final class AllureManagerThemePatches {
               object-fit: contain;
             }
 
+            @media (prefers-color-scheme: dark) {
+              :root:not([data-theme="light"]) #shaft-header-buttons {
+                background: #0f172a;
+                border-bottom-color: rgba(223, 245, 244, 0.14);
+              }
+
+              :root:not([data-theme="light"]) .shaft-header-brand {
+                background: #ffffff;
+                border-color: rgba(255, 255, 255, 0.24);
+              }
+            }
+
+            :root[data-theme="dark"] #shaft-header-buttons {
+              background: #0f172a;
+              border-bottom-color: rgba(223, 245, 244, 0.14);
+            }
+
             :root[data-theme="dark"] .shaft-header-brand {
               background: #ffffff;
               border-color: rgba(255, 255, 255, 0.24);
+            }
+
+            .shaft-theme-select {
+              padding: 5px 10px;
+              border-radius: 999px;
+              font-family: inherit;
+              font-size: 13px;
+              font-weight: 600;
+              line-height: 1.2;
+              background: var(--color-control-bg, rgba(200, 214, 231, 0.55));
+              color: var(--color-text-primary, #00335c);
+              border: 1px solid var(--color-border-default, rgba(0, 51, 92, 0.18));
+              cursor: pointer;
+            }
+
+            .shaft-theme-select:focus-visible {
+              outline: 2px solid var(--color-focus-ring, #005596);
+              outline-offset: 2px;
+            }
+
+            .shaft-theme-select option {
+              background: #ffffff;
+              color: #0f172a;
+            }
+
+            @media (prefers-color-scheme: dark) {
+              :root:not([data-theme="light"]) .shaft-theme-select option {
+                background: #00335c;
+                color: #f5fdff;
+              }
+            }
+
+            :root[data-theme="dark"] .shaft-theme-select option {
+              background: #00335c;
+              color: #f5fdff;
             }
 
             .shaft-header-btn {
@@ -520,17 +644,109 @@ final class AllureManagerThemePatches {
                 + ALLURE_OVERVIEW_PANEL_SCRIPT;
     }
 
+    private static final String ALLURE_THEME_SCRIPT = """
+            <script id="shaft-theme-script">
+            (function () {
+              var root = document.documentElement;
+              var select = document.getElementById('shaft-theme-select');
+              var key = 'shaft-report-theme';
+              var frameSelector = '#shaft-overview-frame, iframe.attachment__iframe, iframe.shaft-allure-html-preview';
+              function currentMode() {
+                var attr = root.getAttribute('data-theme');
+                return (attr === 'dark' || attr === 'light') ? attr : 'system';
+              }
+              function syncOverviewFrame(mode) {
+                var frame = document.getElementById('shaft-overview-frame');
+                try {
+                  if (frame && frame.contentDocument && frame.contentDocument.documentElement) {
+                    var docRoot = frame.contentDocument.documentElement;
+                    if (mode === 'system') { docRoot.removeAttribute('data-theme'); }
+                    else { docRoot.setAttribute('data-theme', mode); }
+                  }
+                } catch (e) {}
+              }
+              function postThemeToFrame(frame, mode) {
+                var effective = mode === 'system'
+                  ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+                  : mode;
+                try {
+                  if (frame && frame.contentWindow) {
+                    frame.contentWindow.postMessage({ shaftTraceTheme: effective }, '*');
+                  }
+                } catch (e) {}
+              }
+              function bindFrameSync(frame) {
+                if (!frame || frame.getAttribute('data-shaft-theme-bound') === 'true') { return; }
+                frame.setAttribute('data-shaft-theme-bound', 'true');
+                var syncOne = function () {
+                  var m = currentMode();
+                  if (frame.id === 'shaft-overview-frame') { syncOverviewFrame(m); }
+                  else { postThemeToFrame(frame, m); }
+                };
+                frame.addEventListener('load', syncOne);
+                syncOne();
+              }
+              function syncAllFrames(mode) {
+                var activeMode = mode || currentMode();
+                syncOverviewFrame(activeMode);
+                document.querySelectorAll(frameSelector).forEach(function (frame) {
+                  bindFrameSync(frame);
+                  if (frame.id !== 'shaft-overview-frame') { postThemeToFrame(frame, activeMode); }
+                });
+              }
+              function applyMode(mode) {
+                var valid = (mode === 'dark' || mode === 'light') ? mode : 'system';
+                if (valid === 'system') { root.removeAttribute('data-theme'); }
+                else { root.setAttribute('data-theme', valid); }
+                if (select) { select.value = valid; }
+                syncAllFrames(valid);
+                return valid;
+              }
+              window.shaftSyncThemeFrames = syncAllFrames;
+              var initial = 'system';
+              try { initial = localStorage.getItem(key) || 'system'; } catch (e) {}
+              applyMode(initial);
+              if (select) {
+                select.addEventListener('change', function () {
+                  var next = applyMode(select.value);
+                  try { localStorage.setItem(key, next); } catch (e) {}
+                });
+              }
+              document.addEventListener('DOMContentLoaded', function () { syncAllFrames(); });
+              if (window.MutationObserver) {
+                new MutationObserver(function () {
+                  document.querySelectorAll(frameSelector).forEach(bindFrameSync);
+                }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+              }
+              if (window.matchMedia) {
+                var mq = window.matchMedia('(prefers-color-scheme: dark)');
+                var onChange = function () {
+                  if (!root.hasAttribute('data-theme')) { applyMode('system'); }
+                };
+                if (mq.addEventListener) { mq.addEventListener('change', onChange); }
+                else if (mq.addListener) { mq.addListener(onChange); }
+              }
+            })();
+            </script>
+            """;
+
     static String allureHeaderButtonsPatch() {
         return ALLURE_HEADER_BUTTONS_STYLE
                 + "<div id=\"" + ALLURE_HEADER_BUTTONS_ID + "\">"
                 + "<img class=\"shaft-header-brand\" src=\"" + shaftHeaderLogoDataUri()
                 + "\" width=\"32\" height=\"32\" alt=\"SHAFT logo\">"
+                + "<select id=\"shaft-theme-select\" class=\"shaft-theme-select\" aria-label=\"Color theme mode\">"
+                + "<option value=\"system\">Theme: System</option>"
+                + "<option value=\"light\">Theme: Light</option>"
+                + "<option value=\"dark\">Theme: Dark</option>"
+                + "</select>"
                 + "<a class=\"shaft-header-btn shaft-header-btn--primary\" href=\"https://docs.automatest.org\""
                 + " target=\"_blank\" rel=\"noopener\">User Guide</a>"
                 + "<a class=\"shaft-header-btn shaft-header-btn--secondary\" href=\"https://github.com/AutomatestHQ/shaft\""
                 + " target=\"_blank\" rel=\"noopener\" aria-label=\"Star SHAFT on GitHub\">"
                 + "<span class=\"shaft-header-btn-star\" aria-hidden=\"true\">&#9733;</span> Star SHAFT</a>"
-                + "</div>";
+                + "</div>"
+                + ALLURE_THEME_SCRIPT;
     }
 
     static String shaftHeaderLogoDataUri() {

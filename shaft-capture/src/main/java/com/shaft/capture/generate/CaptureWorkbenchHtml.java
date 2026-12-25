@@ -54,8 +54,10 @@ final class CaptureWorkbenchHtml {
                   <meta name="viewport" content="width=device-width, initial-scale=1">
                   <title>SHAFT Capture Workbench</title>
                   <style>
-                    :root { color-scheme: light dark; --shaft-primary:#006ec0; --shaft-primary-rgb:0,110,192; --shaft-deep:#102a31; --shaft-deep-alt:#181f2a; --shaft-muted:#c8d6e7; --shaft-on-dark:#ffffff; --shaft-bg:#f7f9fb; --shaft-surface:#ffffff; --shaft-text:#17202a; --shaft-text-muted:#5f6f81; --shaft-border:#d9e2ec; --shaft-shadow:0 18px 45px rgba(24,31,42,.12); }
-                    @media (prefers-color-scheme: dark) { :root { --shaft-primary:#4cc2ff; --shaft-primary-rgb:76,194,255; --shaft-deep:#07111f; --shaft-deep-alt:#102a31; --shaft-muted:#dff5f4; --shaft-on-dark:#f5fdff; --shaft-bg:#07111f; --shaft-surface:#102a31; --shaft-text:#f5fdff; --shaft-text-muted:#c8d6e7; --shaft-border:rgba(223,245,244,.24); --shaft-shadow:0 18px 45px rgba(0,0,0,.34); } }
+                    :root { color-scheme: light dark; --shaft-primary:#005596; --shaft-primary-rgb:0,85,150; --shaft-deep:#00335c; --shaft-deep-alt:#0f172a; --shaft-muted:#c8d6e7; --shaft-on-dark:#ffffff; --shaft-on-primary:#ffffff; --shaft-bg:#f7f9fb; --shaft-surface:#ffffff; --shaft-text:#0f172a; --shaft-text-muted:#475569; --shaft-border:#cbd5e1; --shaft-shadow:0 18px 45px rgba(15,23,42,.12); }
+                    :root[data-theme="light"] { color-scheme: light; }
+                    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --shaft-primary:#8cc8ff; --shaft-primary-rgb:140,200,255; --shaft-deep:#0f172a; --shaft-deep-alt:#00335c; --shaft-muted:#dff5f4; --shaft-on-dark:#f5fdff; --shaft-on-primary:#0f172a; --shaft-bg:#0f172a; --shaft-surface:#00335c; --shaft-text:#f5fdff; --shaft-text-muted:#c8d6e7; --shaft-border:rgba(223,245,244,.24); --shaft-shadow:0 18px 45px rgba(0,0,0,.34); } }
+                    :root[data-theme="dark"] { color-scheme: dark; --shaft-primary:#8cc8ff; --shaft-primary-rgb:140,200,255; --shaft-deep:#0f172a; --shaft-deep-alt:#00335c; --shaft-muted:#dff5f4; --shaft-on-dark:#f5fdff; --shaft-on-primary:#0f172a; --shaft-bg:#0f172a; --shaft-surface:#00335c; --shaft-text:#f5fdff; --shaft-text-muted:#c8d6e7; --shaft-border:rgba(223,245,244,.24); --shaft-shadow:0 18px 45px rgba(0,0,0,.34); }
                     * { box-sizing: border-box; }
                     html, body { width: 100%%; min-width: 0; overflow-x: hidden; }
                     body { font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; color: var(--shaft-text); background: var(--shaft-bg); font-size: 14px; line-height: 1.5; }
@@ -71,7 +73,9 @@ final class CaptureWorkbenchHtml {
                     label { display: block; margin: 8px 0 4px; color: var(--shaft-text-muted); font-weight: 600; }
                     input, select, textarea { width: 100%%; box-sizing: border-box; min-height: 38px; padding: 8px 10px; border: 1px solid var(--shaft-border); border-radius: 8px; background: var(--shaft-surface); color: var(--shaft-text); font: inherit; }
                     textarea { min-height: 420px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
-                    button { margin-top: 10px; min-height: 38px; padding: 8px 12px; border: 1px solid var(--shaft-primary); border-radius: 8px; background: var(--shaft-primary); color: var(--shaft-on-dark); font-weight: 700; cursor: pointer; }
+                    button { margin-top: 10px; min-height: 38px; padding: 8px 12px; border: 1px solid var(--shaft-primary); border-radius: 8px; background: var(--shaft-primary); color: var(--shaft-on-primary); font-weight: 700; cursor: pointer; }
+                    .theme-select { margin-left: auto; width: auto; min-height: 34px; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.12); color: var(--shaft-on-dark); font-size: 12px; font-weight: 600; cursor: pointer; }
+                    .theme-select option { background: var(--shaft-surface); color: var(--shaft-text); }
                     pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--shaft-deep); color: var(--shaft-on-dark); border-radius: 8px; }
                     table { width: 100%%; max-width: 100%%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
                     th, td { border-bottom: 1px solid var(--shaft-border); padding: 10px 12px; text-align: left; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
@@ -80,14 +84,48 @@ final class CaptureWorkbenchHtml {
                     .table-wrap { max-width: 100%%; overflow-x: hidden; overflow-y: visible; border: 1px solid var(--shaft-border); border-radius: 8px; }
                     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
                   </style>
+                  <script>
+                    (function () {
+                      try {
+                        var saved = localStorage.getItem('shaft-report-theme');
+                        if (saved === 'dark' || saved === 'light') {
+                          document.documentElement.setAttribute('data-theme', saved);
+                        }
+                      } catch (e) {}
+                    })();
+                  </script>
                 </head>
                 <body>
                   <header>
                     <div><span class="brand-mark">S</span><div>
                       <h1>SHAFT Capture Workbench</h1>
                       <p class="subtitle">Session %s · <span class="status-chip">review score %d</span> <span class="status-chip">%s</span></p>
-                    </div></div>
+                    </div>
+                    <select id="shaft-theme-select" class="theme-select" aria-label="Color theme mode">
+                      <option value="system">Theme: System</option>
+                      <option value="light">Theme: Light</option>
+                      <option value="dark">Theme: Dark</option>
+                    </select></div>
                   </header>
+                  <script>
+                    (function () {
+                      var root = document.documentElement, sel = document.getElementById('shaft-theme-select'), k = 'shaft-report-theme';
+                      function apply(m) {
+                        var v = (m === 'light' || m === 'dark') ? m : 'system';
+                        if (v === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', v);
+                        if (sel) sel.value = v;
+                        return v;
+                      }
+                      var init = 'system'; try { init = localStorage.getItem(k) || 'system'; } catch (e) {}
+                      apply(init);
+                      if (sel) sel.addEventListener('change', function () { var n = apply(sel.value); try { localStorage.setItem(k, n); } catch (e) {} });
+                      if (window.matchMedia) {
+                        var mq = window.matchMedia('(prefers-color-scheme: dark)');
+                        var fn = function () { if (!root.hasAttribute('data-theme')) apply('system'); };
+                        if (mq.addEventListener) mq.addEventListener('change', fn); else if (mq.addListener) mq.addListener(fn);
+                      }
+                    })();
+                  </script>
                   <main>
                     <section>
                       <h2>Review Summary</h2>

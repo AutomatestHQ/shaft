@@ -14,8 +14,15 @@ a branch changes, before the push:
 
 and, on the Java methods a branch changes:
 
+- java-complexity: a method whose estimated McCabe cyclomatic complexity exceeds
+  the gate (Archify parity, <= 15)
 - npath: a method whose PMD NPath exceeds the gate (Codacy NPathComplexity),
   estimated by ``scripts/ci/java_npath.py``
+- java-javadoc-html-entity: unescaped ``&``, ``<``, or ``>`` inside Javadoc
+  comments (outside ``{@code ...}`` / ``{@literal ...}`` / valid HTML tags/entities)
+- java-test-global-property-leak: ``ThreadLocalPropertiesManager.setGlobalProperty``
+  in ``src/test/`` targeting real SHAFT runtime keys
+  (``headlessExecution``, ``targetBrowserName``, ``executionAddress``)
 - java-length-gt-zero: ``Assert.assertTrue(x.length() > 0)`` /
   ``x.size() > 0`` (GitHub code-quality "Container size compared to zero" /
   "Useless comparison"); prefer ``assertFalse(x.isEmpty())``
@@ -30,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import html.entities
 import importlib.util
 import re
 import shutil
@@ -45,6 +53,39 @@ _JAVA_LENGTH_GT_ZERO = re.compile(
     r"assertTrue\s*\(\s*[^;]*?\.(?:length|size)\s*\(\s*\)\s*>\s*0\s*\)",
     re.IGNORECASE,
 )
+_FORBIDDEN_TEST_GLOBAL_PROPS = frozenset({"headlessExecution", "targetBrowserName", "executionAddress"})
+_JAVA_COMMENT_OR_STRING = re.compile(
+    r'"""(?:\\.|(?!""")[\s\S])*?(?:"""|\Z)'
+    r'|"(?:\\.|[^"\\\n])*"'
+    r"|'(?:\\.|[^'\\\n])*'"
+    r"|//[^\n]*"
+    r"|/\*\*[\s\S]*?\*/"
+    r"|/\*[\s\S]*?\*/"
+)
+_JAVA_STRING_CONST = re.compile(
+    r"\b(?:private|protected|public)?\s*(?:static\s+final|final\s+static)\s+String\s+([A-Za-z_$][\w$]*)\s*=\s*\"((?:\\.|[^\"\\])*)\"\s*;"
+)
+_SET_GLOBAL_PROPERTY = re.compile(
+    r"\bThreadLocalPropertiesManager\s*\.\s*setGlobalProperty\s*\(([^;)]*)\)"
+)
+_SET_GLOBAL_PROPERTY_BARE = re.compile(
+    r"(?<![.\w$])setGlobalProperty\s*\(([^;)]*)\)"
+)
+_STATIC_IMPORT_SET_GLOBAL = re.compile(
+    r"\bimport\s+static\s+(?:[A-Za-z_][\w$.]*\.)?ThreadLocalPropertiesManager\s*\.\s*(?:setGlobalProperty|\*)\s*;"
+)
+_HTML_ENTITY_CANDIDATE = re.compile(r"&([a-zA-Z][a-zA-Z0-9]*|#\d+|#x[0-9a-fA-F]+);")
+_HTML_TAG = re.compile(r"</?([a-zA-Z][a-zA-Z0-9-]*)(?:\s+(?:\"[^\"]*\"|'[^']*'|[^<>])*)?/?>")
+_JAVADOC_HTML_TAGS = frozenset({
+    "a", "abbr", "article", "aside", "b", "blockquote", "br", "button", "caption", "cite",
+    "code", "col", "colgroup", "dd", "del", "details", "dfn", "div", "dl", "dt", "em",
+    "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
+    "i", "img", "ins", "kbd", "li", "main", "mark", "nav", "ol", "p", "pre", "q", "s",
+    "samp", "section", "small", "span", "strong", "sub", "summary", "sup", "table",
+    "tbody", "td", "tfoot", "th", "thead", "tr", "tt", "u", "ul", "var",
+})
+_HTML5_ENTITY_NAMES = frozenset(html.entities.html5.keys())
+_JAVA_CC_TOKENS = frozenset({"if", "for", "while", "catch", "case", "&&", "||"})
 _SOURCES = (".py", ".java")
 _SET_ACCESSIBLE = re.compile(r"\.setAccessible\s*\(\s*true\s*\)")
 _IMPORT_SIMPLE = re.compile(r"^\s*import\s+(?!static\b)([a-zA-Z0-9_.]+\.([A-Z][A-Za-z0-9_]*))\s*;")
@@ -330,25 +371,358 @@ def _npaths(source: str) -> list[tuple[str, int, int, int]]:
         return []  # unparseable Java: leave it to CI rather than block the push
 
 
+_TYPE_DECL_NEXT = frozenset({"{", "<", "(", "extends", "implements", "permits"})
+_TYPE_DECL_PREV_FORBIDDEN = frozenset({"case", ",", "|", "&", "new", "instanceof", "return", "throw"})
+
+
+def _is_type_decl(jn, toks: list[str], index: int) -> bool:
+    if toks[index] not in jn._TYPES or index + 1 >= len(toks) or not toks[index + 1].isidentifier():
+        return False
+    if index > 0 and toks[index - 1] in _TYPE_DECL_PREV_FORBIDDEN:
+        return False
+    if index + 2 >= len(toks) or toks[index + 2] not in _TYPE_DECL_NEXT:
+        return False
+    return "{" in toks[index + 2:]
+
+
+def _java_cc_score(jn, toks: list[str]) -> int:
+    score = 1
+    index = 0
+    while index < len(toks):
+        tok = toks[index]
+        # Exclude nested local type bodies; they are scored as separate members.
+        if _is_type_decl(jn, toks, index):
+            body = toks.index("{", index)
+            index = jn._close(toks, body) + 1
+            continue
+        if tok in _JAVA_CC_TOKENS or (tok == "?" and jn._is_ternary(toks, index)):
+            score += 1
+        index += 1
+    return score
+
+
+def _param_arity(jn, header: list[str], open_idx: int) -> int:
+    close_idx = jn._close(header, open_idx)
+    inner = header[open_idx + 1:close_idx]
+    if not inner:
+        return 0
+    return len(jn._split(inner, ","))
+
+
+def _nested_local_type_members(
+    jn, body_toks: list[str], body_lines: list[int], qual_name: str
+) -> list[tuple[str, int, int, int]]:
+    out: list[tuple[str, int, int, int]] = []
+    index = 0
+    while index < len(body_toks):
+        if _is_type_decl(jn, body_toks, index):
+            body = body_toks.index("{", index)
+            end = jn._close(body_toks, body)
+            nested_name = body_toks[index + 1]
+            nested_qual = f"{qual_name}.{nested_name}" if qual_name else nested_name
+            out.extend(_java_cc_members(jn, body_toks[body + 1:end], body_lines[body + 1:end], nested_name, body_toks[index] == "enum", nested_qual))
+            index = end + 1
+        else:
+            index += 1
+    return out
+
+
+def _java_cc_members(
+    jn,
+    toks: list[str],
+    lines: list[int],
+    enclosing_name: str = "",
+    is_enum: bool = False,
+    qual_name: str = "",
+) -> list[tuple[str, int, int, int]]:
+    out: list[tuple[str, int, int, int]] = []
+    prefix = qual_name or enclosing_name
+    index = start = 0
+    while index < len(toks):
+        tok = toks[index]
+        if tok == "@" and index + 1 < len(toks) and toks[index + 1] != "interface":
+            after = jn._skip_annotation(toks, index)
+            start = after if start == index else start
+            index = after
+            continue
+        if _is_type_decl(jn, toks, index):
+            body = toks.index("{", index)
+            end = jn._close(toks, body)
+            nested_name = toks[index + 1]
+            nested_qual = f"{prefix}.{nested_name}" if prefix else nested_name
+            out.extend(_java_cc_members(jn, toks[body + 1:end], lines[body + 1:end], nested_name, tok == "enum", nested_qual))
+            index = start = end + 1
+        elif tok in ("=", ";"):
+            index = start = jn._statement_end(toks, index) if tok == "=" else index + 1
+        elif tok == "{":
+            found = _java_cc_method(jn, toks, lines, start, index, enclosing_name, is_enum, prefix)
+            end = jn._close(toks, index)
+            if found is not None:
+                out.append(found)
+                out.extend(_nested_local_type_members(jn, toks[index + 1:end], lines[index + 1:end], prefix))
+            elif is_enum:
+                out.extend(_java_cc_members(jn, toks[index + 1:end], lines[index + 1:end], enclosing_name, False, prefix))
+            index = start = end + 1
+        else:
+            index = jn._close(toks, index) + 1 if tok in ("(", "[") else index + 1
+    return out
+
+
+def _java_cc_method(
+    jn,
+    toks: list[str],
+    lines: list[int],
+    start: int,
+    index: int,
+    enclosing_name: str,
+    is_enum: bool = False,
+    qual_name: str = "",
+):
+    header = toks[start:index]
+    opens = jn._top_level(header, lambda _i, tok: tok == "(")
+    if opens and opens[0] > 0:
+        name = header[opens[0] - 1]
+        # Enum constant with constructor args: `A(1) { ... }` (no return type before name).
+        if is_enum and opens[0] == 1 and name != enclosing_name:
+            return None
+        arity = _param_arity(jn, header, opens[0])
+        end = jn._close(toks, index)
+        sig = f"{qual_name}.{name}/{arity}" if qual_name else f"{name}/{arity}"
+        return (
+            sig,
+            lines[start + opens[0] - 1],
+            lines[end],
+            _java_cc_score(jn, toks[index + 1:end]),
+        )
+    # Record compact constructor: `public R { ... }` or `R { ... }`.
+    if enclosing_name and header and header[-1] == enclosing_name and all(t != "class" for t in header):
+        end = jn._close(toks, index)
+        sig = f"{qual_name}.{enclosing_name}/compact" if qual_name else f"{enclosing_name}/compact"
+        return (
+            sig,
+            lines[index - 1],
+            lines[end],
+            _java_cc_score(jn, toks[index + 1:end]),
+        )
+    return None
+
+
+def java_complexities(source: str) -> list[tuple[str, int, int, int]]:
+    """Estimated McCabe cyclomatic complexity per Java method (Archify parity, keyed by Qual.name/arity)."""
+    try:
+        jn = _java_npath()
+        pairs = jn.tokenize(source)
+        toks = [tok for tok, _line in pairs]
+        lines = [line for _tok, line in pairs]
+        out: list[tuple[str, int, int, int]] = []
+        index = 0
+        while index < len(toks):
+            if _is_type_decl(jn, toks, index):
+                body = toks.index("{", index)
+                end = jn._close(toks, body)
+                name = toks[index + 1]
+                out.extend(_java_cc_members(jn, toks[body + 1:end], lines[body + 1:end], name, toks[index] == "enum", name))
+                index = end + 1
+            else:
+                index += 1
+        return out
+    except (ValueError, IndexError, RecursionError):
+        return []  # unparseable Java: leave it to CI rather than block the push
+
+
+def _blank_preserving_newlines(text: str) -> str:
+    return "".join("\n" if ch == "\n" else " " for ch in text)
+
+
+def _scan_inline_tag_end(text: str, start: int) -> int | None:
+    cursor, depth = start + 1, 1
+    while cursor < len(text) and depth > 0:
+        ch = text[cursor]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        cursor += 1
+    return cursor if depth == 0 else None
+
+
+def _strip_inline_javadoc_tags(text: str) -> tuple[str, list[int]]:
+    """Blank out ``{@code ...}``, ``{@literal ...}``, ``{@snippet ...}``, then HTML comments."""
+    out: list[str] = []
+    unclosed_offsets: list[int] = []
+    idx = 0
+    while idx < len(text):
+        match = re.search(r"\{@(?:code|literal|snippet)\s", text[idx:])
+        if not match:
+            out.append(text[idx:])
+            break
+        start = idx + match.start()
+        out.append(text[idx:start])
+        end = _scan_inline_tag_end(text, start)
+        if end is None:
+            unclosed_offsets.append(text.count("\n", 0, start))
+            out.append(_blank_preserving_newlines(text[start : start + match.end() - match.start()]))
+            idx = start + match.end() - match.start()
+            continue
+        out.append(_blank_preserving_newlines(text[start:end]))
+        idx = end
+    stripped = re.sub(r"<!--[\s\S]*?-->", lambda m: _blank_preserving_newlines(m.group(0)), "".join(out))
+    return stripped, unclosed_offsets
+
+
+def _has_invalid_entity(text: str) -> bool:
+    remaining = _HTML_ENTITY_CANDIDATE.sub(
+        lambda m: "" if (m.group(1).startswith("#") or (m.group(1) + ";") in _HTML5_ENTITY_NAMES) else m.group(0),
+        text,
+    )
+    return "&" in remaining
+
+
+def _strip_valid_html_tags(body: str) -> tuple[str, set[int]]:
+    """Strip valid Javadoc HTML tags across lines while recording offsets containing raw ``&``."""
+    bad_amp_offsets: set[int] = set()
+
+    def _replace(match: re.Match[str]) -> str:
+        if match.group(1).lower() not in _JAVADOC_HTML_TAGS:
+            return match.group(0)
+        tag = match.group(0)
+        base_offset = body.count("\n", 0, match.start())
+        for rel, line in enumerate(tag.splitlines()):
+            if _has_invalid_entity(line):
+                bad_amp_offsets.add(base_offset + rel)
+        return _blank_preserving_newlines(tag)
+
+    return _HTML_TAG.sub(_replace, body), bad_amp_offsets
+
+
+def _javadoc_line_errors(cleaned_line: str, bad_attr_amp: bool) -> list[str]:
+    stripped = re.sub(r"^\s*\*\s?", "", cleaned_line)
+    # Allow valid Javadoc type-parameter tags (`@param <T>`) and prose arrows (`->`).
+    stripped = re.sub(r"@param\s+<[A-Za-z_][\w$]*>", "", stripped).replace("->", "")
+    errs: list[str] = []
+    if "<" in stripped or ">" in stripped:
+        errs.append("unescaped `<` or `>`")
+    if bad_attr_amp or _has_invalid_entity(stripped):
+        errs.append("unescaped `&`")
+    return errs
+
+
+def javadoc_entity_findings(source: str, lines: set[int], display: str) -> list[str]:
+    """Flag unescaped ``&``, ``<``, ``>``, or unclosed inline tags in changed Javadoc lines."""
+    findings: list[str] = []
+    for match in _JAVA_COMMENT_OR_STRING.finditer(source):
+        token = match.group(0)
+        if not token.startswith("/**") or token == "/**/":
+            continue
+        start_line = source.count("\n", 0, match.start()) + 1
+        body, unclosed_offsets = _strip_inline_javadoc_tags(token[3:-2])
+        for offset in unclosed_offsets:
+            lineno = start_line + offset
+            if 0 in lines or lineno in lines:
+                findings.append(
+                    f"{display}:{lineno} java-javadoc-html-entity: unclosed inline Javadoc tag"
+                )
+        body, bad_attr_offsets = _strip_valid_html_tags(body)
+        for offset, line in enumerate(body.splitlines()):
+            lineno = start_line + offset
+            if 0 not in lines and lineno not in lines:
+                continue
+            errs = _javadoc_line_errors(line, offset in bad_attr_offsets)
+            if errs:
+                findings.append(
+                    f"{display}:{lineno} java-javadoc-html-entity: {', '.join(errs)} in Javadoc; "
+                    "escape as `&amp;`/`&lt;`/`&gt;` or wrap in `{@code ...}`"
+                )
+    return findings
+
+
+def _strip_comments_keep_strings(source: str) -> str:
+    return _JAVA_COMMENT_OR_STRING.sub(
+        lambda m: (
+            _blank_preserving_newlines(m.group(0))
+            if m.group(0).startswith(("//", "/*"))
+            else m.group(0)
+        ),
+        source,
+    )
+
+
+def _scrub_comments_and_strings_preserve_len(source: str) -> str:
+    return _JAVA_COMMENT_OR_STRING.sub(
+        lambda m: _blank_preserving_newlines(m.group(0)),
+        source,
+    )
+
+
+def _resolve_prop_key(source_slice: str, constants: dict[str, str]) -> str | None:
+    first_arg = source_slice.split(",", 1)[0].strip()
+    if len(first_arg) >= 2 and first_arg[0] == '"' and first_arg[-1] == '"':
+        return first_arg[1:-1]
+    return constants.get(first_arg)
+
+
+def test_global_property_leak_findings(source: str, lines: set[int], display: str) -> list[str]:
+    """Flag ``ThreadLocalPropertiesManager.setGlobalProperty`` on real runtime keys in ``src/test/``."""
+    norm = display.replace("\\", "/")
+    if not (norm.startswith("src/test/") or "/src/test/" in norm):
+        return []
+    no_comments = _strip_comments_keep_strings(source)
+    code_only = _scrub_comments_and_strings_preserve_len(source)
+    constants = {m.group(1): m.group(2) for m in _JAVA_STRING_CONST.finditer(no_comments)}
+    patterns = [_SET_GLOBAL_PROPERTY]
+    if _STATIC_IMPORT_SET_GLOBAL.search(code_only):
+        patterns.append(_SET_GLOBAL_PROPERTY_BARE)
+    findings: list[str] = []
+    seen_spans: set[int] = set()
+    for pat in patterns:
+        for match in pat.finditer(code_only):
+            arg_start = match.start(1)
+            if arg_start in seen_spans:
+                continue
+            start_ln = code_only.count("\n", 0, match.start()) + 1
+            end_ln = code_only.count("\n", 0, match.end()) + 1
+            if 0 not in lines and not any(start_ln <= ln <= end_ln for ln in lines):
+                continue
+            key = _resolve_prop_key(no_comments[arg_start:match.end(1)], constants)
+            if key in _FORBIDDEN_TEST_GLOBAL_PROPS:
+                seen_spans.add(arg_start)
+                findings.append(
+                    f"{display}:{start_ln} java-test-global-property-leak: "
+                    f"`setGlobalProperty(\"{key}\", ...)` leaks across Surefire shards; "
+                    "use a synthetic `shaft.test.*` key instead"
+                )
+    return findings
+
+
 def java_findings(path: Path, lines: set[int], display: str, baseline: str | None = None) -> list[str]:
-    """Changed Java methods whose estimated NPath newly exceeds Codacy's PMD gate.
+    """Changed Java findings: NPath, McCabe CC > 15, Javadoc entities, test global property leaks, and line hygiene.
 
     With ``baseline`` (the file at the merge base), a method that was already over
-    the gate is flagged only when its NPath grew, matching Codacy's new-issue rule.
+    a complexity gate is flagged only when its score grew, matching CI new-issue rules.
     Also flags ``assertTrue(...length()/size() > 0)`` on changed lines (#7736).
     """
     try:
         source = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return []
-    before = {name: npath for name, _first, _last, npath in _npaths(baseline or "")}
+    before_npath = {name: npath for name, _first, _last, npath in _npaths(baseline or "")}
+    before_cc = {name: cc for name, _first, _last, cc in java_complexities(baseline or "")}
     findings = [
         f"{display}:{first} npath: `{name}` is {npath} (gate {MAX_NPATH}); "
         "extract helpers so sequential branches stop multiplying before pushing"
         for name, first, last, npath in _npaths(source)
-        if npath > max(MAX_NPATH, before.get(name, 0))
+        if npath > max(MAX_NPATH, before_npath.get(name, 0))
         and (0 in lines or any(first <= line <= last for line in lines))
     ]
+    findings.extend(
+        f"{display}:{first} java-complexity: `{name}` is {cc} (gate {MAX_COMPLEXITY}); "
+        "extract helpers to stay within Archify's <= 15 limit before pushing"
+        for name, first, last, cc in java_complexities(source)
+        if cc > max(MAX_COMPLEXITY, before_cc.get(name, 0))
+        and (0 in lines or any(first <= line <= last for line in lines))
+    )
+    findings.extend(javadoc_entity_findings(source, lines, display))
+    findings.extend(test_global_property_leak_findings(source, lines, display))
     raw_lines = source.splitlines()
     code_lines = _scrub_java_lines(source)
     imported = _imported_fqns(code_lines)

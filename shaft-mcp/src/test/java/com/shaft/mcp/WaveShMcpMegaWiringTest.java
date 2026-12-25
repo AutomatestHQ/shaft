@@ -510,7 +510,7 @@ class WaveShMcpMegaWiringTest {
     @Test
     void dockerfilesBindAllInterfacesWhileHttpPropertiesDefaultToLoopback() throws Exception {
         Path mcpDir = Files.isRegularFile(Path.of("Dockerfile")) ? Path.of(".") : Path.of("shaft-mcp");
-        for (String name : List.of("Dockerfile", "Dockerfile.render", "Dockerfile.smithery",
+        for (String name : List.of("Dockerfile", "Dockerfile.fly", "Dockerfile.render", "Dockerfile.smithery",
                 "Dockerfile.smithery.build", "Dockerfile.dockhold")) {
             String content = Files.readString(mcpDir.resolve(name), StandardCharsets.UTF_8);
             assertTrue(content.contains("ENV SHAFT_MCP_HTTP_BIND=0.0.0.0"),
