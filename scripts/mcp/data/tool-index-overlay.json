@@ -1636,6 +1636,11 @@
       "mutation": false,
       "sensitive": false,
       "deprecated": false
+    },
+    "browser_accessibility_oracles": {
+      "mutation": false,
+      "sensitive": false,
+      "deprecated": false
     }
   }
 }

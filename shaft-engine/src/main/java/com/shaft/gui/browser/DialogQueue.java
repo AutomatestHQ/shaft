@@ -29,4 +29,11 @@ public final class DialogQueue {
     public static int pending() {
         return FifoDialogQueue.session().size();
     }
+
+    /**
+     * Clears any queued dialog handlers bound to the current thread.
+     */
+    public static void clear() {
+        FifoDialogQueue.clearSession();
+    }
 }

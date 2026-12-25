@@ -10,8 +10,39 @@ import java.util.Objects;
  * Joins scip-java positional {@code (+N)} overload symbols onto ASM canonical node ids.
  */
 public final class ScipJavaPositionalOverloadBridge {
+    /**
+     * Single-line JDK 25 {@code jdk.compiler} export flags required by {@code scip-java v0.14.2}
+     * without triggering {@code @argfile} multi-line splitting ({@code scip-java#1009}).
+     */
+    public static final String JDK25_ADD_EXPORTS_LINE =
+            "--add-exports jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED "
+                    + "--add-exports jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED "
+                    + "--add-exports jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED "
+                    + "--add-exports jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED "
+                    + "--add-exports jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED";
+
     private ScipJavaPositionalOverloadBridge() {
         throw new IllegalStateException("Utility class");
+    }
+
+    /**
+     * Unions ASM edges with SCIP {@code is_implementation} interface/override edges and deduplicates.
+     *
+     * @param asmEdges ASM-extracted edges
+     * @param scipImplementationEdges SCIP implementation edges
+     * @return merged deduplicated edge list
+     */
+    public static List<AsmBytecodeGraphExtractor.Edge> unionImplementationEdges(
+            List<AsmBytecodeGraphExtractor.Edge> asmEdges,
+            List<AsmBytecodeGraphExtractor.Edge> scipImplementationEdges) {
+        List<AsmBytecodeGraphExtractor.Edge> merged = new ArrayList<>();
+        if (asmEdges != null) {
+            merged.addAll(asmEdges);
+        }
+        if (scipImplementationEdges != null) {
+            merged.addAll(scipImplementationEdges);
+        }
+        return dedupe(merged);
     }
 
     /**

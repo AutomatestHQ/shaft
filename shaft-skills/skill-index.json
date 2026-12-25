@@ -27,7 +27,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 13718,
+      "bytes": 13780,
       "hopDistance": 1,
       "keywords": [
         "mcp",
@@ -37,7 +37,7 @@
         "digest"
       ],
       "path": "cache/mcp-tool-schemas.digest.json",
-      "sha256": "7c5cb9806b7236d6e58d2f94fb5ad184710457498f50a541b38efd9513ccda43",
+      "sha256": "b397b87919819d27494d7cebd80658340931ca421eba33448d7a53e81d8fe9dd",
       "tier": "L2"
     },
     {
@@ -75,7 +75,7 @@
         "these"
       ],
       "path": "shaft-developer/references/cli-cache.md",
-      "sha256": "a22fa40e2a2fe1265d88bf87d01c84a688c902756be7f4a4471235c32ca07287",
+      "sha256": "84034e029ec25b360c0a2c288f8846b2706bb1a4cbe74d8325d7af7ef0967491",
       "tier": "L2"
     },
     {
@@ -86,7 +86,7 @@
         "cache"
       ],
       "path": "shaft-developer/references/mcp-cache.md",
-      "sha256": "316f845ed09c60c50e35b3874e9ff620a598f83d0bb62dba298f218dba8324b2",
+      "sha256": "4e9165f2d61baa9da95183a4b300cc730778ab1a2f68f6826c33ecfdeb1ae329",
       "tier": "L2"
     },
     {
@@ -145,7 +145,7 @@
         "tools"
       ],
       "path": "shaft-developer/references/shaft-mcp-tools.md",
-      "sha256": "4abb2dd492d6d8bb39ed07be20b24e72966cd0f3cdfe93424912d53c82239f5a",
+      "sha256": "9a17bf94a7d9b62bcc255745f1b489e061741ea3ef3e5cfd0f16e776bfbfd63b",
       "tier": "L2"
     },
     {
@@ -207,7 +207,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 3820,
+      "bytes": 4052,
       "hopDistance": 2,
       "keywords": [
         "automated",
@@ -219,7 +219,7 @@
         "guards"
       ],
       "path": "shaft-developer/references/specialists/automated-test-authoring.md",
-      "sha256": "e925ca7112391c208d338f5fc29358bef421007a50b908b7c563128b86bb47df",
+      "sha256": "396d35b1f199825f98a5a8b0f111daf4b5016c0160824af343c2421b5855c4d1",
       "tier": "L2"
     },
     {
@@ -810,7 +810,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 10712,
+      "bytes": 10973,
       "hopDistance": 2,
       "keywords": [
         "tools",
@@ -822,7 +822,7 @@
         "browserservice"
       ],
       "path": "shaft-developer/references/tools/tools-web-desktop.md",
-      "sha256": "7d8f0b1c9c6f4f4aaae6323e7337aa946b3782cae0b8f5b0a70b936b695fcde4",
+      "sha256": "79cee580226f0548fc82267409bb147c40a67c4f0ceb0f229d2df404113676fe",
       "tier": "L2"
     },
     {

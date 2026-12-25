@@ -78,7 +78,7 @@ class ShaftMcpApplicationTests {
                         "shaft_call_tool").contains(name))
                 .collect(Collectors.toCollection(HashSet::new));
         assertEquals(expected, toolNames);
-        assertEquals(214, toolNames.size(), "default SHAFT_MCP_TOOLSETS=all exposes 214 domain tools "
+        assertEquals(215, toolNames.size(), "default SHAFT_MCP_TOOLSETS=all exposes 215 domain tools "
                 + "(excluding the 4 lazy gateway tools under SHAFT_MCP_TOOLSETS=gateway)");
         assertTrue(toolNames.contains("design_ingest"));
         assertTrue(toolNames.contains("design_analyze"));
@@ -622,7 +622,7 @@ class ShaftMcpApplicationTests {
     @Test
     void exposedToolDescriptionsAreShortAndSchemasOmitTheDialectUrl() throws Exception {
         List<McpToolsets.ToolView> views = exposedViews();
-        assertEquals(214, views.size());
+        assertEquals(215, views.size());
         int closedSchemas = 0;
         ObjectMapper mapper = new ObjectMapper();
         for (McpToolsets.ToolView view : views) {
@@ -640,7 +640,7 @@ class ShaftMcpApplicationTests {
                         view.name() + " additionalProperties changed: " + additionalProperties);
             }
         }
-        assertEquals(213, closedSchemas);
+        assertEquals(214, closedSchemas);
     }
 
     @Test
@@ -663,8 +663,8 @@ class ShaftMcpApplicationTests {
         Object defaultSpecs = McpToolsets.exposeToolSpecs("", rawSpecs);
         assertTrue(defaultSpecs instanceof List<?> list && list.isEmpty(),
                 "unset toolsets must not expose domain @McpTool specs: " + defaultSpecs);
-        assertEquals(213, McpToolsets.filter("all", grouped).size());
-        assertEquals(213, McpToolsets.filter("*", grouped).size());
+        assertEquals(214, McpToolsets.filter("all", grouped).size());
+        assertEquals(214, McpToolsets.filter("*", grouped).size());
         assertEquals(McpToolsets.filter("trace", grouped).size(), McpToolsets.filter("retro", grouped).size());
 
         List<ToolCallback> gatewayCallbacks = McpToolsets.exposeCallbacks("", grouped);
@@ -685,7 +685,7 @@ class ShaftMcpApplicationTests {
         assertTrue(apiDbBytes <= 12 * 1024, "api-db preset tools/list is " + apiDbBytes + " bytes");
 
         List<ToolCallback> subset = McpToolsets.filter("browser,element,engine", grouped);
-        assertEquals(56, subset.size());
+        assertEquals(57, subset.size());
         Set<String> names = subset.stream()
                 .map(callback -> callback.getToolDefinition().name())
                 .collect(Collectors.toSet());

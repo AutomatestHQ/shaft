@@ -391,6 +391,76 @@
       "description" : null
     } ]
   }, {
+    "name" : "browser_accessibility_oracles",
+    "service" : "BrowserService",
+    "description" : "evaluates deterministic WCAG 2.2 AA contrast, sticky-header focus occlusion, ar-EG RTL/bidi oracles, and the 8-persona / D1-D6 drift packs",
+    "params" : [ {
+      "name" : "backgroundHex",
+      "type" : "string",
+      "required" : false,
+      "description" : "background hex RGB color, e.g. #FFFFFF"
+    }, {
+      "name" : "direction",
+      "type" : "string",
+      "required" : false,
+      "description" : "computed CSS direction: rtl or ltr"
+    }, {
+      "name" : "firstLogicalX",
+      "type" : "number",
+      "required" : false,
+      "description" : "first logical item x coordinate"
+    }, {
+      "name" : "focusHeight",
+      "type" : "number",
+      "required" : false,
+      "description" : "focused control height in CSS px"
+    }, {
+      "name" : "focusY",
+      "type" : "number",
+      "required" : false,
+      "description" : "focused control top y in CSS px"
+    }, {
+      "name" : "foregroundHex",
+      "type" : "string",
+      "required" : false,
+      "description" : "foreground hex RGB color, e.g. #111111"
+    }, {
+      "name" : "headerBottomY",
+      "type" : "number",
+      "required" : false,
+      "description" : "sticky header bottom y in CSS px"
+    }, {
+      "name" : "includeDriftTasks",
+      "type" : "boolean",
+      "required" : false,
+      "description" : "include D1-D6 drift corpus"
+    }, {
+      "name" : "includePersonas",
+      "type" : "boolean",
+      "required" : false,
+      "description" : "include 8-persona exploratory pack"
+    }, {
+      "name" : "inlineLtrWrapped",
+      "type" : "boolean",
+      "required" : false,
+      "description" : "true when inline Latin tokens are bidi-isolated"
+    }, {
+      "name" : "largeText",
+      "type" : "boolean",
+      "required" : false,
+      "description" : "true for WCAG large-text 3:1 threshold"
+    }, {
+      "name" : "lastLogicalX",
+      "type" : "number",
+      "required" : false,
+      "description" : "last logical item x coordinate"
+    }, {
+      "name" : "localeTag",
+      "type" : "string",
+      "required" : false,
+      "description" : "BCP 47 locale tag, e.g. ar-EG"
+    } ]
+  }, {
     "name" : "browser_aria_snapshot",
     "service" : "BrowserService",
     "description" : "captures an accessible-name-tree aria snapshot (YAML) of the whole page, or of one element when a locator is supplied; dispatches to the active engine",
@@ -523,7 +593,7 @@
   }, {
     "name" : "browser_handle_alert",
     "service" : "BrowserService",
-    "description" : "handles a JavaScript alert, confirm, or prompt dialog: accept, dismiss, getText, or type",
+    "description" : "handles a JS dialog (accept, dismiss, getText, type) or queues a pre-click FIFO handler (enqueue_accept, enqueue_dismiss, enqueue_prompt)",
     "params" : [ {
       "name" : "action",
       "type" : "string",

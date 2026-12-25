@@ -196,12 +196,28 @@ public final class AsmBytecodeGraphExtractor {
         }
 
         @Override
+        public void visitFieldInsn(int opcode, String fieldOwner, String fieldName, String fieldDesc) {
+            String fieldNode = nodeId(fieldOwner, fieldName, fieldDesc);
+            nodes.add(fieldNode);
+            edges.add(new Edge(methodId, fieldNode, RefKind.REFERENCES));
+        }
+
+        @Override
         public void visitInvokeDynamicInsn(String indyName, String indyDesc, Handle bootstrapMethodHandle, Object... bootstrapMethodArguments) {
             if (bootstrapMethodHandle != null) {
                 String callee = nodeId(bootstrapMethodHandle.getOwner(), bootstrapMethodHandle.getName(),
                         bootstrapMethodHandle.getDesc());
                 nodes.add(callee);
                 edges.add(new Edge(methodId, callee, RefKind.CALLS));
+            }
+            if (bootstrapMethodArguments != null) {
+                for (Object arg : bootstrapMethodArguments) {
+                    if (arg instanceof Handle targetHandle) {
+                        String target = nodeId(targetHandle.getOwner(), targetHandle.getName(), targetHandle.getDesc());
+                        nodes.add(target);
+                        edges.add(new Edge(methodId, target, RefKind.CALLS));
+                    }
+                }
             }
         }
 

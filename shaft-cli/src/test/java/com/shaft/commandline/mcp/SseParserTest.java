@@ -32,4 +32,21 @@ class SseParserTest {
         assertEquals("/api/v1/agui/runs/run-42/stream", SseParser.chaosHubAguiStreamPath("run-42"));
         assertEquals("/api/v1/agui/runs//stream", SseParser.chaosHubAguiStreamPath(null));
     }
+
+    @Test
+    void parsesMultiEventAguiStreamFrames() {
+        String stream = "event: message\ndata: {\"type\":\"RUN_STARTED\"}\n\n"
+                + "event: message\r\ndata:{\"type\":\"CUSTOM\",\r\ndata: \"name\":\"chaoshub:shaft_autoheal\"}\r\n\r\n"
+                + "data: {\"type\":\"RUN_FINISHED\"}\n";
+        assertEquals(
+                java.util.List.of(
+                        "{\"type\":\"RUN_STARTED\"}",
+                        "{\"type\":\"CUSTOM\",\n\"name\":\"chaoshub:shaft_autoheal\"}",
+                        "{\"type\":\"RUN_FINISHED\"}"),
+                SseParser.parseAguiEvents(stream));
+        assertEquals(java.util.List.of(), SseParser.parseAguiEvents("   "));
+        assertEquals(java.util.List.of(), SseParser.parseAguiEvents(null));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> SseParser.parseAguiEvents("a".repeat(4 * 1024 * 1024 + 1)));
+    }
 }

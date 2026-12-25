@@ -46,4 +46,22 @@ class HealerCommandTest {
         assertEquals(1, exit);
         assertTrue(err.toString().contains("invalid k="));
     }
+
+    @Test
+    void oracleLockSupportsWitnessKindAndRejectsInvalidKind() {
+        StringWriter out = new StringWriter();
+        int ok = new CommandLine(new HealerCommand())
+                .setOut(new PrintWriter(out, true))
+                .execute("oracle-lock", "witness=true", "kind=OCULIX", "k=2");
+        assertEquals(0, ok);
+        assertTrue(out.toString().contains("HEAL_ACCEPTED"));
+        assertTrue(out.toString().contains("kind=OCULIX"));
+
+        StringWriter err = new StringWriter();
+        int bad = new CommandLine(new HealerCommand())
+                .setErr(new PrintWriter(err, true))
+                .execute("oracle-lock", "witness=true", "kind=BOGUS");
+        assertEquals(1, bad);
+        assertTrue(err.toString().contains("invalid kind="));
+    }
 }

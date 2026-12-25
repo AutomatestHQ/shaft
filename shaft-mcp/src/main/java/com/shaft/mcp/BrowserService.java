@@ -767,16 +767,63 @@ public class BrowserService {
         }
     }
 
-    /** Handles a JavaScript alert, confirm, or prompt dialog (accept, dismiss, getText, or type). */
-    @Tool(name = "browser_handle_alert", description = "handles a JavaScript alert, confirm, or prompt dialog: accept, dismiss, getText, or type")
+    /**
+     * Evaluates deterministic WCAG 2.2 AA contrast, sticky-header focus-occlusion, and {@code ar-EG}
+     * RTL/bidi oracles and optionally returns the bundled 8-persona and {@code D1}-{@code D6} drift packs.
+     *
+     * @param foregroundHex foreground hex RGB color (default {@code #111111})
+     * @param backgroundHex background hex RGB color (default {@code #FFFFFF})
+     * @param largeText whether WCAG large-text 3:1 contrast threshold applies
+     * @param focusY focused element top y in CSS pixels
+     * @param focusHeight focused element height in CSS pixels
+     * @param headerBottomY sticky header bottom y in CSS pixels
+     * @param localeTag BCP 47 locale tag such as {@code ar-EG}
+     * @param direction computed CSS direction ({@code rtl} or {@code ltr})
+     * @param inlineLtrWrapped whether inline Latin tokens are wrapped in {@code bdi} or {@code dir=ltr}
+     * @param firstLogicalX first logical item x-coordinate for RTL order checks
+     * @param lastLogicalX last logical item x-coordinate for RTL order checks
+     * @param includePersonas include the 8-persona exploratory pack when true
+     * @param includeDriftTasks include the D1-D6 AutomatestBench drift corpus when true
+     * @return deterministic oracle evaluation payload
+     */
+    @Tool(name = "browser_accessibility_oracles", description = "evaluates deterministic WCAG 2.2 AA contrast, sticky-header focus occlusion, ar-EG RTL/bidi oracles, and the 8-persona / D1-D6 drift packs")
+    public Map<String, Object> accessibilityOracles(
+            @ToolParam(required = false, description = "foreground hex RGB color, e.g. #111111") @Nullable String foregroundHex,
+            @ToolParam(required = false, description = "background hex RGB color, e.g. #FFFFFF") @Nullable String backgroundHex,
+            @ToolParam(required = false, description = "true for WCAG large-text 3:1 threshold") @Nullable Boolean largeText,
+            @ToolParam(required = false, description = "focused control top y in CSS px") @Nullable Double focusY,
+            @ToolParam(required = false, description = "focused control height in CSS px") @Nullable Double focusHeight,
+            @ToolParam(required = false, description = "sticky header bottom y in CSS px") @Nullable Double headerBottomY,
+            @ToolParam(required = false, description = "BCP 47 locale tag, e.g. ar-EG") @Nullable String localeTag,
+            @ToolParam(required = false, description = "computed CSS direction: rtl or ltr") @Nullable String direction,
+            @ToolParam(required = false, description = "true when inline Latin tokens are bidi-isolated") @Nullable Boolean inlineLtrWrapped,
+            @ToolParam(required = false, description = "first logical item x coordinate") @Nullable Double firstLogicalX,
+            @ToolParam(required = false, description = "last logical item x coordinate") @Nullable Double lastLogicalX,
+            @ToolParam(required = false, description = "include 8-persona exploratory pack") @Nullable Boolean includePersonas,
+            @ToolParam(required = false, description = "include D1-D6 drift corpus") @Nullable Boolean includeDriftTasks) {
+        return McpAccessibilityOracleHelper.evaluate(
+                foregroundHex, backgroundHex, largeText, focusY, focusHeight, headerBottomY,
+                localeTag, direction, inlineLtrWrapped, firstLogicalX, lastLogicalX,
+                includePersonas, includeDriftTasks);
+    }
+
+    /**
+     * Handles a JavaScript alert, confirm, or prompt dialog ({@code accept}, {@code dismiss},
+     * {@code getText}, {@code type}) or enqueues a thread-scoped pre-click FIFO handler
+     * ({@code enqueue_accept}, {@code enqueue_dismiss}, {@code enqueue_prompt}).
+     */
+    @Tool(name = "browser_handle_alert", description = "handles a JS dialog (accept, dismiss, getText, type) or queues a pre-click FIFO handler (enqueue_accept, enqueue_dismiss, enqueue_prompt)")
     public Map<String, Object> handleAlert(
             @ToolParam(required = false) @Nullable String action,
             @ToolParam(required = false, description = "text to enter for prompt dialogs") String promptText) {
-        BrowserActionsContract browser = activeBrowser();
         String op = action == null ? "accept" : action.trim().toLowerCase(Locale.ROOT);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("activeEngine", McpEngineSessionState.activeEngine().name());
         result.put("action", op);
+        if (enqueueDialogIfRequested(op, promptText, result)) {
+            return result;
+        }
+        BrowserActionsContract browser = activeBrowser();
         switch (op) {
             case "dismiss" -> browser.dialog().current().dismiss();
             case "gettext", "text" -> result.put("text", browser.dialog().current().text());
@@ -787,6 +834,21 @@ public class BrowserService {
             default -> browser.dialog().current().accept();
         }
         return result;
+    }
+
+    private static boolean enqueueDialogIfRequested(
+            String op, @Nullable String promptText, Map<String, Object> result) {
+        switch (op) {
+            case "enqueue_accept" -> com.shaft.gui.browser.DialogQueue.enqueueNext("confirm", true, "");
+            case "enqueue_dismiss" -> com.shaft.gui.browser.DialogQueue.enqueueNext("confirm", false, "");
+            case "enqueue_prompt" -> com.shaft.gui.browser.DialogQueue.enqueueNext(
+                    "prompt", true, promptText == null ? "" : promptText);
+            default -> {
+                return false;
+            }
+        }
+        result.put("queuedCount", com.shaft.gui.browser.DialogQueue.pending());
+        return true;
     }
 
     /** Lists, opens, switches, or closes browser tabs and windows on the active session. */
@@ -800,41 +862,82 @@ public class BrowserService {
         out.put("activeEngine", McpEngineSessionState.activeEngine().name());
         out.put("action", op);
         switch (op) {
-            case "new", "open" -> {
-                String url = (target == null || target.isBlank()) ? "about:blank" : target;
-                McpBrowserSecurityGuard.validateNavigationUrl(url);
-                browser.openNewTab(url);
-                out.put("handles", browser.getWindowHandles());
-            }
-            case "switch" -> {
-                List<String> handles = browser.getWindowHandles();
-                String resolved = target;
-                if (target != null && target.matches("\\d+")) {
-                    try {
-                        int idx = Integer.parseInt(target);
-                        if (idx >= 0 && idx < handles.size()) {
-                            resolved = handles.get(idx);
-                        }
-                    } catch (NumberFormatException ignored) {
-                        // Treat oversized digit string as a literal window handle.
-                    }
-                }
-                browser.switchToWindow(resolved);
-                out.put("currentHandle", browser.getWindowHandle());
-            }
-            case "close" -> {
-                if (target != null && !target.isBlank()) {
-                    browser.switchToWindow(target);
-                }
-                browser.closeCurrentWindow();
-                out.put("handles", browser.getWindowHandles());
-            }
+            case "new", "open" -> openTab(browser, target, out);
+            case "switch" -> switchTab(browser, target, out);
+            case "close" -> closeTab(browser, target, out);
             default -> {
                 out.put("currentHandle", safeWindowHandle(browser));
-                out.put("handles", browser.getWindowHandles());
+                out.put("handles", safeWindowHandles(browser));
             }
         }
         return out;
+    }
+
+    private static void openTab(
+            BrowserActionsContract browser, @Nullable String target, Map<String, Object> out) {
+        String url = (target == null || target.isBlank()) ? "about:blank" : target;
+        McpBrowserSecurityGuard.validateNavigationUrl(url);
+        browser.openNewTab(url);
+        out.put("handles", safeWindowHandles(browser));
+    }
+
+    private static void switchTab(
+            BrowserActionsContract browser, @Nullable String target, Map<String, Object> out) {
+        List<String> handles = safeWindowHandles(browser);
+        String resolved = resolveTabTarget(target, handles);
+        browser.switchToWindow(resolved);
+        out.put("currentHandle", safeWindowHandle(browser));
+    }
+
+    private static @Nullable String resolveTabTarget(@Nullable String target, List<String> handles) {
+        if (target == null || !target.matches("\\d++")) {
+            return target;
+        }
+        try {
+            int idx = Integer.parseInt(target);
+            if (idx >= 0 && idx < handles.size()) {
+                return handles.get(idx);
+            }
+        } catch (NumberFormatException ignored) {
+            // Treat oversized digit string as a literal window handle.
+        }
+        return target;
+    }
+
+    private static void closeTab(
+            BrowserActionsContract browser, @Nullable String target, Map<String, Object> out) {
+        String previousActive = safeWindowHandle(browser);
+        if (target != null && !target.isBlank()) {
+            browser.switchToWindow(target);
+        }
+        browser.closeCurrentWindow();
+        List<String> remaining = safeWindowHandles(browser);
+        if (!remaining.isEmpty()) {
+            String survivor = selectSurvivingHandle(remaining, previousActive, target);
+            browser.switchToWindow(survivor);
+            out.put("currentHandle", survivor);
+        }
+        out.put("handles", remaining);
+    }
+
+    private static String selectSurvivingHandle(
+            List<String> remaining, @Nullable String previousActive, @Nullable String closedTarget) {
+        if (previousActive != null
+                && !previousActive.isBlank()
+                && remaining.contains(previousActive)
+                && !previousActive.equals(closedTarget)) {
+            return previousActive;
+        }
+        return remaining.getFirst();
+    }
+
+    private static List<String> safeWindowHandles(BrowserActionsContract browser) {
+        try {
+            List<String> handles = browser.getWindowHandles();
+            return handles == null ? List.of() : handles;
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
     }
 
     /** Returns captured browser console messages and page errors, optionally filtered to errors only. */

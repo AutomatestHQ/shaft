@@ -179,6 +179,21 @@ public class BlastRadiusLookupTest {
         System.setProperty("shaft.heal.blastRadiusRoot", root.toString());
         try {
             Assert.assertEquals(ReverseCallerIndex.impactedTests("By.id: checkout-pay"), 2);
+            HistoryRecord retained = new HistoryRecord(
+                    HistoryRecord.CURRENT_SCHEMA_VERSION,
+                    "key",
+                    "page",
+                    "By.id: checkout-pay",
+                    "",
+                    DeterministicScorerTest.fingerprint("pay", "Pay"),
+                    "",
+                    "now",
+                    "sum");
+            com.shaft.heal.BlastRadiusScorer.Impact impact = BlastRadiusLookup.impactFor(retained);
+            Assert.assertEquals(impact.impactedTestCount(), 2);
+            Assert.assertEquals(impact.graphProvenance(), "scip");
+            Assert.assertEquals(impact.blastRadiusDepth(), 2);
+            Assert.assertEquals(com.shaft.heal.AutoHealImpactReceipt.payload(impact).get("graphProvenance"), "scip");
             Assert.assertEquals(ReverseCallerIndex.impactedTests("missing-scip-ref"), 0);
             Assert.assertTrue(scip.toFile().setReadable(false, false));
             Assert.assertEquals(ReverseCallerIndex.impactedTests("By.id: checkout-pay"), 0);

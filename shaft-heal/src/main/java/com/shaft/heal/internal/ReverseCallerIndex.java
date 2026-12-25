@@ -21,16 +21,32 @@ final class ReverseCallerIndex {
         throw new IllegalStateException("Utility class");
     }
 
+    record LookupResult(int impactedTests, boolean fromScip) {
+    }
+
     static int impactedTests(String locator) {
+        return lookup(locator).impactedTests();
+    }
+
+    static LookupResult lookup(String locator) {
         if (locator == null || locator.isBlank() || locator.length() < 3) {
-            return 0;
+            return new LookupResult(0, false);
         }
         Path root = scanRoot();
         if (!Files.isDirectory(root)) {
-            return 0;
+            return new LookupResult(0, false);
         }
+        int hits = countTestArtifactHits(root, locator);
+        int scipHits = scipIndexHits(root, locator);
+        return scipHits > hits
+                ? new LookupResult(scipHits, true)
+                : new LookupResult(hits, false);
+    }
+
+    private static int countTestArtifactHits(Path root, String locator) {
         int seen = 0;
         int hits = 0;
+        String shortNeedle = needle(locator);
         try (Stream<Path> files = Files.walk(root)) {
             for (Path file : (Iterable<Path>) files::iterator) {
                 if (seen >= MAX_FILES) {
@@ -40,14 +56,18 @@ final class ReverseCallerIndex {
                     continue;
                 }
                 seen++;
-                if (contains(file, locator) || contains(file, needle(locator))) {
+                if (matchesLocator(file, locator, shortNeedle)) {
                     hits++;
                 }
             }
         } catch (IOException ignored) {
             return 0;
         }
-        return Math.max(hits, scipIndexHits(root, locator));
+        return hits;
+    }
+
+    private static boolean matchesLocator(Path file, String locator, String shortNeedle) {
+        return contains(file, locator) || contains(file, shortNeedle);
     }
 
     private static int scipIndexHits(Path root, String locator) {

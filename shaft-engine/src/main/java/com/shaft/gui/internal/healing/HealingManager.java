@@ -88,6 +88,8 @@ public final class HealingManager {
             ReportManagerHelper.logDiscrete(exception);
             ReportManager.logDiscrete("SHAFT Heal recovery failed; preserving the original locator failure.");
             return Optional.empty();
+        } finally {
+            com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.clearStagedBlastRadius();
         }
     }
 

@@ -73,6 +73,7 @@ public final class HealerCommand implements Callable<Integer> {
         boolean productOk = keyValues.stream().noneMatch(value -> value.equalsIgnoreCase("d6=true")
                 || value.equalsIgnoreCase("product=false"));
         int attempt = 0;
+        String kindName = "DOM";
         for (String value : keyValues) {
             if (value.startsWith("k=")) {
                 try {
@@ -81,14 +82,23 @@ public final class HealerCommand implements Callable<Integer> {
                     spec.commandLine().getErr().println("HEAL_REJECTED invalid k= (" + exception.getMessage() + ")");
                     return 1;
                 }
+            } else if (value.startsWith("kind=")) {
+                kindName = value.substring("kind=".length());
             }
         }
+        com.shaft.heal.OracleLockWitnessVerifier.Kind witnessKind;
+        try {
+            witnessKind = com.shaft.heal.OracleLockWitnessVerifier.parse(kindName);
+        } catch (IllegalArgumentException exception) {
+            spec.commandLine().getErr().println("HEAL_REJECTED invalid kind= (" + kindName + ")");
+            return 1;
+        }
         boolean accepted = com.shaft.heal.OracleLockWitnessVerifier.acceptHeal(
-                new com.shaft.heal.OracleLockWitnessVerifier.StateWitness(
-                        com.shaft.heal.OracleLockWitnessVerifier.Kind.DOM, witnessMatched),
+                new com.shaft.heal.OracleLockWitnessVerifier.StateWitness(witnessKind, witnessMatched),
                 productOk,
                 attempt);
-        spec.commandLine().getOut().println(accepted ? "HEAL_ACCEPTED" : "HEAL_REJECTED");
+        spec.commandLine().getOut().println((accepted ? "HEAL_ACCEPTED" : "HEAL_REJECTED")
+                + " kind=" + witnessKind + " k=" + attempt);
         return accepted ? 0 : 1;
     }
 }

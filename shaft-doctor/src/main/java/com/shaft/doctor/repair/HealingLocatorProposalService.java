@@ -232,6 +232,7 @@ public final class HealingLocatorProposalService {
                 || "ELEMENT_STALE".equals(verification)) {
             throw new IllegalArgumentException("Failed post-action verification blocks source mapping.");
         }
+        HealWitnessDiagnostics.requireProposalSafe(report);
     }
 
     /**

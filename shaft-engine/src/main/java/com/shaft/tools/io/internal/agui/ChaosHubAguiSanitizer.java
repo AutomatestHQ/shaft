@@ -17,8 +17,10 @@ public final class ChaosHubAguiSanitizer {
     private static final Pattern SOURCE_LOCATION = Pattern.compile(
             "(?i)([A-Za-z0-9_./\\\\-]+\\.(java|kt|py|js|ts):\\d+)");
     private static final Pattern HTML = Pattern.compile("(?is)<[^>]+>");
+    private static final Pattern AUTH_HEADER_SCHEME = Pattern.compile(
+            "(?i)\\b(?:Bearer|Basic)\\s++[A-Za-z0-9._~+/=-]++");
     private static final Pattern SECRET = Pattern.compile(
-            "(?i)(password|passwd|secret|token|authorization|api[_-]?key)\\s*[:=]\\s*\\S+");
+            "(?i)(password|passwd|secret|token|authorization|api[_-]?key)\\s*+[:=]\\s*+(?:\"[^\"\\r\\n]*+\"|'[^'\\r\\n]*+'|\\S++)");
 
     private ChaosHubAguiSanitizer() {
         throw new IllegalStateException("Utility class");
@@ -44,8 +46,68 @@ public final class ChaosHubAguiSanitizer {
         }
         String scrubbed = SOURCE_LOCATION.matcher(value).replaceAll("");
         scrubbed = HTML.matcher(scrubbed).replaceAll("");
+        scrubbed = AUTH_HEADER_SCHEME.matcher(scrubbed).replaceAll("");
         scrubbed = SECRET.matcher(scrubbed).replaceAll("");
+        scrubbed = stripEmails(scrubbed);
         return scrubbed.trim();
+    }
+
+    private static String stripEmails(String text) {
+        int at = text.indexOf('@');
+        if (at < 0) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        int cursor = 0;
+        while (at >= 0) {
+            int start = scanEmailLocalStart(text, at, cursor);
+            int end = scanEmailDomainEnd(text, at);
+            if (start < at && isValidEmailDomain(text, at + 1, end)) {
+                out.append(text, cursor, start);
+                cursor = end;
+                at = text.indexOf('@', cursor);
+            } else {
+                at = text.indexOf('@', at + 1);
+            }
+        }
+        out.append(text, cursor, text.length());
+        return out.toString();
+    }
+
+    private static int scanEmailLocalStart(String text, int at, int cursor) {
+        int pos = at;
+        while (pos > cursor && isLocalChar(text.charAt(pos - 1))) {
+            pos--;
+        }
+        return pos;
+    }
+
+    private static int scanEmailDomainEnd(String text, int at) {
+        int pos = at + 1;
+        while (pos < text.length() && isDomainChar(text.charAt(pos))) {
+            pos++;
+        }
+        while (pos > at + 1 && text.charAt(pos - 1) == '.') {
+            pos--;
+        }
+        return pos;
+    }
+
+    private static boolean isValidEmailDomain(String text, int start, int end) {
+        for (int i = end - 1; i >= start; i--) {
+            if (text.charAt(i) == '.') {
+                return i > start && (end - i - 1) >= 2;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isLocalChar(char ch) {
+        return Character.isLetterOrDigit(ch) || ch == '.' || ch == '_' || ch == '%' || ch == '+' || ch == '-';
+    }
+
+    private static boolean isDomainChar(char ch) {
+        return Character.isLetterOrDigit(ch) || ch == '-' || ch == '.';
     }
 
     /** Builds the sanitized {@code chaoshub:shaft_autoheal} value object. */

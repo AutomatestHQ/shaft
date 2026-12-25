@@ -48,7 +48,7 @@ class SpecCliMcpParityTest {
                 SpecCliMcpContractVerifier.verify(allCallbacks, specs, commandIndex);
 
         assertTrue(report.passed(), "SPEC CLI-to-MCP drift detected: " + report.defects());
-        assertEquals(218, report.verifiedTools());
+        assertEquals(219, report.verifiedTools());
         assertTrue(report.verifiedCommands() >= 31, "Expected >= 31 CLI commands, got " + report.verifiedCommands());
 
         Set<String> commands = SpecCliMcpContractVerifier.loadCommandNames(commandIndex);
