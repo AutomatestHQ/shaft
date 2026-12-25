@@ -479,57 +479,57 @@ def banner(
         print(line, file=target_stream)
 
 
-# 18x20 square-subpixel matrix traced from official shaft_white.png / shaft_report_logo.png
-# ('.' = negative-space moat/exterior, 'v' = counter-rotating vortex fins, 's' = diagonal 'S' core)
+# 18x20 square-subpixel matrix rasterized from canonical Caliber v2.0 caliber-v1 SHAFT emblem
+# ('.' = negative-space window/exterior, 'v' = Deep Navy cowls #00335C, 's' = Krypton Sapphire slash #005596)
 SHAFT_SYMBOL_SUBPIXELS: tuple[str, ...] = (
-    "......vvvvvvvv......",
-    "....vvvvvvvvv.vv....",
-    "...vvvvvvv....vvv...",
-    "..vvvv.........v.vv.",
-    "..vvv..ssssssss..vv.",
-    ".vvv..ssssssssss.vv.",
-    ".vvv..ss.........vvv",
-    ".vvv..sss........vvv",
-    ".vvv..sssssss....vvv",
-    ".vvv...sssssssss.vvv",
-    ".v.vv....sssssss..vv",
-    ".v.vv.........sss.vv",
-    ".vv.vv.......ssss.vv",
-    "..v.vv..ssssssss.vv.",
-    "..vv.vvv........vvv.",
-    "...vvv..vvv..vvvvv..",
-    "....vv.vvvvvvvvv....",
-    "......vvvvvvvv......",
+    "....................",
+    "......vvvvvvvvv.....",
+    ".....vvvvvvvvvvv....",
+    "....vvvvvvvvvvvvv...",
+    ".....vvvvvvvvvvvv...",
+    "...ss........vvvv...",
+    "..ssss..............",
+    "..sssssss...........",
+    "....sssssss.........",
+    "......sssssss.......",
+    "........sssssss.....",
+    "..........sssssss...",
+    "...vvvv......ssss...",
+    "...vvvvvvvv...ss....",
+    "...vvvvvvvvvvvv.....",
+    "....vvvvvvvvvvv.....",
+    ".....vvvvvvvvv......",
+    "....................",
 )
 
 _SHAFT_PALETTES = {
     "dark": {
-        "v_true": "\x1b[38;2;255;255;255m",
-        "v_bg_true": "\x1b[48;2;255;255;255m",
-        "s_true": "\x1b[38;2;255;255;255m",
-        "s_bg_true": "\x1b[48;2;255;255;255m",
-        "v_256": "\x1b[38;5;231m",
-        "v_bg_256": "\x1b[48;5;231m",
-        "s_256": "\x1b[38;5;231m",
-        "s_bg_256": "\x1b[48;5;231m",
-        "v_16": "\x1b[97m",
-        "v_bg_16": "\x1b[107m",
-        "s_16": "\x1b[97m",
-        "s_bg_16": "\x1b[107m",
+        "v_true": "\x1b[38;2;140;200;255m",
+        "v_bg_true": "\x1b[48;2;140;200;255m",
+        "s_true": "\x1b[38;2;0;85;150m",
+        "s_bg_true": "\x1b[48;2;0;85;150m",
+        "v_256": "\x1b[38;5;117m",
+        "v_bg_256": "\x1b[48;5;117m",
+        "s_256": "\x1b[38;5;24m",
+        "s_bg_256": "\x1b[48;5;24m",
+        "v_16": "\x1b[94m",
+        "v_bg_16": "\x1b[104m",
+        "s_16": "\x1b[34m",
+        "s_bg_16": "\x1b[44m",
     },
     "light": {
-        "v_true": "\x1b[38;2;72;72;72m",
-        "v_bg_true": "\x1b[48;2;72;72;72m",
-        "s_true": "\x1b[38;2;72;72;72m",
-        "s_bg_true": "\x1b[48;2;72;72;72m",
-        "v_256": "\x1b[38;5;238m",
-        "v_bg_256": "\x1b[48;5;238m",
-        "s_256": "\x1b[38;5;238m",
-        "s_bg_256": "\x1b[48;5;238m",
-        "v_16": "\x1b[90m",
-        "v_bg_16": "\x1b[100m",
-        "s_16": "\x1b[90m",
-        "s_bg_16": "\x1b[100m",
+        "v_true": "\x1b[38;2;0;51;92m",
+        "v_bg_true": "\x1b[48;2;0;51;92m",
+        "s_true": "\x1b[38;2;0;85;150m",
+        "s_bg_true": "\x1b[48;2;0;85;150m",
+        "v_256": "\x1b[38;5;17m",
+        "v_bg_256": "\x1b[48;5;17m",
+        "s_256": "\x1b[38;5;24m",
+        "s_bg_256": "\x1b[48;5;24m",
+        "v_16": "\x1b[34m",
+        "v_bg_16": "\x1b[44m",
+        "s_16": "\x1b[94m",
+        "s_bg_16": "\x1b[104m",
     },
 }
 
@@ -688,9 +688,9 @@ def render_brand_lockup(
     mark = compile_half_block_mark(color_level=effective_level, theme=theme)
     mark_width = len(SHAFT_SYMBOL_SUBPIXELS[0])
     accent = (
-        "\x1b[38;2;255;255;255m\x1b[1m"
+        "\x1b[38;2;140;200;255m\x1b[1m"
         if (color and effective_level == "truecolor" and theme != "light")
-        else ("\x1b[38;2;72;72;72m\x1b[1m" if (color and effective_level == "truecolor") else ("\x1b[1m" if color else ""))
+        else ("\x1b[38;2;0;51;92m\x1b[1m" if (color and effective_level == "truecolor") else ("\x1b[1m" if color else ""))
     )
     dim = "\x1b[2m" if color else ""
     reset = _ANSI_RESET if color else ""

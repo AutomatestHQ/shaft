@@ -6,8 +6,43 @@ import java.util.Locale;
  * Shared CSS tokens for SHAFT-generated offline HTML reports.
  */
 public final class ReportHtmlTheme {
+    private static final String CALIBER_MARK_SVG = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" data-geometry="caliber-v1" data-product="shaft" role="img" aria-label="SHAFT Engine">\
+            <rect width="1024" height="1024" rx="220" fill="#FFFFFF"/>\
+            <path fill="#00335C" d="M 288 256 L 368 176 H 748 L 840 268 V 356 H 696 V 316 H 392 Z"/>\
+            <path fill="#00335C" d="M 736 768 L 656 848 H 276 L 184 756 V 668 H 328 V 708 H 632 Z"/>\
+            <path fill="#005596" d="M 184 352 L 256 280 L 840 618 V 672 L 768 744 L 184 406 Z"/>\
+            </svg>""";
+
+    private static final String CALIBER_FAVICON_DATA_URI =
+            "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
+                    + "%3Crect width='32' height='32' rx='7.5' fill='%23FFFFFF' stroke='%23CBD5E1' stroke-width='1'/%3E"
+                    + "%3Cg transform='scale(0.03125)'%3E"
+                    + "%3Cpath fill='%2300335C' d='M 288 256 L 368 176 H 748 L 840 268 V 356 H 696 V 316 H 392 Z'/%3E"
+                    + "%3Cpath fill='%2300335C' d='M 736 768 L 656 848 H 276 L 184 756 V 668 H 328 V 708 H 632 Z'/%3E"
+                    + "%3Cpath fill='%23005596' d='M 184 352 L 256 280 L 840 618 V 672 L 768 744 L 184 406 Z'/%3E"
+                    + "%3C/g%3E%3C/svg%3E";
+
     private ReportHtmlTheme() {
         throw new IllegalStateException("Utility class");
+    }
+
+    /**
+     * Returns the inline Caliber v2.0 ({@code caliber-v1}) two-tone SHAFT SVG mark.
+     *
+     * @return self-contained SVG markup with zero external network references
+     */
+    public static String caliberMarkSvg() {
+        return CALIBER_MARK_SVG;
+    }
+
+    /**
+     * Returns the offline {@code 32x32} {@code rx="7.5"} Caliber SHAFT favicon data URI.
+     *
+     * @return SVG data URI for generated HTML report favicons
+     */
+    public static String caliberFaviconDataUri() {
+        return CALIBER_FAVICON_DATA_URI;
     }
 
     /**
@@ -19,53 +54,59 @@ public final class ReportHtmlTheme {
         return """
                 :root {
                   color-scheme: light dark;
-                  --shaft-primary: #006ec0;
-                  --shaft-primary-rgb: 0, 110, 192;
-                  --shaft-deep: #102a31;
-                  --shaft-deep-alt: #181f2a;
+                  --shaft-primary: #005596;
+                  --shaft-primary-rgb: 0, 85, 150;
+                  --shaft-deep: #00335c;
+                  --shaft-deep-alt: #0f172a;
                   --shaft-muted: #c8d6e7;
                   --shaft-on-dark: #ffffff;
                   --shaft-on-primary: #ffffff;
                   --shaft-bg: #f7f9fb;
                   --shaft-surface: #ffffff;
-                  --shaft-text: #17202a;
-                  --shaft-text-muted: #5f6f81;
-                  --shaft-border: #d9e2ec;
+                  --shaft-text: #0f172a;
+                  --shaft-text-muted: #475569;
+                  --shaft-border: #cbd5e1;
                   --shaft-pass: #14804a;
                   --shaft-warn: #b7791f;
                   --shaft-fail: #c53030;
-                  --shaft-shadow: 0 18px 45px rgba(24, 31, 42, .12);
+                  --shaft-shadow: 0 18px 45px rgba(15, 23, 42, .12);
                 }
                 @media (prefers-color-scheme: dark) {
                   :root:not([data-theme="light"]) {
-                    --shaft-primary: #4cc2ff;
-                    --shaft-primary-rgb: 76, 194, 255;
-                    --shaft-deep: #07111f;
-                    --shaft-deep-alt: #102a31;
+                    --shaft-primary: #8cc8ff;
+                    --shaft-primary-rgb: 140, 200, 255;
+                    --shaft-deep: #0f172a;
+                    --shaft-deep-alt: #00335c;
                     --shaft-muted: #dff5f4;
                     --shaft-on-dark: #f5fdff;
-                    --shaft-on-primary: #07111f;
-                    --shaft-bg: #07111f;
-                    --shaft-surface: #102a31;
+                    --shaft-on-primary: #0f172a;
+                    --shaft-bg: #0f172a;
+                    --shaft-surface: #00335c;
                     --shaft-text: #f5fdff;
                     --shaft-text-muted: #c8d6e7;
                     --shaft-border: rgba(223, 245, 244, .24);
+                    --shaft-pass: #68d391;
+                    --shaft-warn: #f6e05e;
+                    --shaft-fail: #feb2b2;
                     --shaft-shadow: 0 18px 45px rgba(0, 0, 0, .34);
                   }
                 }
                 :root[data-theme="dark"] {
-                  --shaft-primary: #4cc2ff;
-                  --shaft-primary-rgb: 76, 194, 255;
-                  --shaft-deep: #07111f;
-                  --shaft-deep-alt: #102a31;
+                  --shaft-primary: #8cc8ff;
+                  --shaft-primary-rgb: 140, 200, 255;
+                  --shaft-deep: #0f172a;
+                  --shaft-deep-alt: #00335c;
                   --shaft-muted: #dff5f4;
                   --shaft-on-dark: #f5fdff;
-                  --shaft-on-primary: #07111f;
-                  --shaft-bg: #07111f;
-                  --shaft-surface: #102a31;
+                  --shaft-on-primary: #0f172a;
+                  --shaft-bg: #0f172a;
+                  --shaft-surface: #00335c;
                   --shaft-text: #f5fdff;
                   --shaft-text-muted: #c8d6e7;
                   --shaft-border: rgba(223, 245, 244, .24);
+                  --shaft-pass: #68d391;
+                  --shaft-warn: #f6e05e;
+                  --shaft-fail: #feb2b2;
                   --shaft-shadow: 0 18px 45px rgba(0, 0, 0, .34);
                 }
                 * { box-sizing: border-box; }
@@ -109,11 +150,17 @@ public final class ReportHtmlTheme {
                   display: inline-grid;
                   place-items: center;
                   flex: 0 0 auto;
-                  border: 1px solid rgba(var(--shaft-primary-rgb), .42);
-                  border-radius: 8px;
-                  background: rgba(var(--shaft-primary-rgb), .18);
-                  color: var(--shaft-on-dark);
+                  border: 1px solid #cbd5e1;
+                  border-radius: 10px;
+                  background: #ffffff;
+                  color: #00335c;
                   font-weight: 700;
+                  overflow: hidden;
+                }
+                .brand-mark svg {
+                  width: 100%;
+                  height: 100%;
+                  display: block;
                 }
                 h1, h2, h3 { margin: 0; line-height: 1.2; }
                 h1 { font-size: 24px; font-weight: 700; }

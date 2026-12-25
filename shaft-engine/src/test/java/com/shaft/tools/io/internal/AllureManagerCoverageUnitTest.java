@@ -246,9 +246,9 @@ public class AllureManagerCoverageUnitTest {
         Assert.assertTrue(html.contains("img[src^=\"blob:\"]"), html);
         Assert.assertTrue(html.contains("MutationObserver"), html);
         Assert.assertTrue(html.contains("shaft-allure-image-modal"), html);
-        Assert.assertTrue(html.contains("--color-intent-primary-bg: #006ec0"), html);
+        Assert.assertTrue(html.contains("--color-intent-primary-bg: #005596"), html);
         Assert.assertTrue(html.contains(":root[data-theme=\"dark\"]"), html);
-        Assert.assertTrue(html.contains("--color-intent-primary-bg: #4cc2ff"), html);
+        Assert.assertTrue(html.contains("--color-intent-primary-bg: #8cc8ff"), html);
         // Scoped to the theme-colors block itself: it must use the "--color-intent-primary-bg"
         // naming scheme, never the older/rejected "--color-bg-*" prefix. Scoping (rather than
         // scanning the whole combined patched file) keeps this guard from tripping on unrelated
@@ -294,7 +294,7 @@ public class AllureManagerCoverageUnitTest {
         Assert.assertEquals(html.split("alt=\"SHAFT logo\"", -1).length - 1, 1, html);
         Assert.assertEquals(html.split("src=\"data:image/png;base64,", -1).length - 1, 1, html);
         Assert.assertTrue(html.contains(":root[data-theme=\"dark\"] .shaft-header-brand"), html);
-        Assert.assertTrue(html.contains("filter: brightness(0) invert(1)"), html);
+        Assert.assertFalse(html.contains("filter: brightness(0) invert(1)"), html);
         Assert.assertTrue(html.contains("User Guide"), html);
         Assert.assertTrue(html.contains("Star SHAFT"), html);
         // The bar must be a real sibling BEFORE the app root, not inside it or after </body>,

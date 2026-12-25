@@ -13,12 +13,12 @@ import org.testng.annotations.Test;
  */
 public class ReportThemeConsistencyTest {
 
-    /** Core brand hexes that must appear in BOTH theme surfaces. */
+    /** Core Caliber v2.0 brand hexes that must appear in BOTH theme surfaces. */
     private static final String[] SHARED_BRAND_HEXES = {
-            "#006ec0", // primary (light)
-            "#4cc2ff", // primary (dark)
-            "#102a31", // deep (light)
-            "#07111f", // deep (dark)
+            "#005596", // Krypton Sapphire primary (light)
+            "#8cc8ff", // Caliber dark-mode highlight
+            "#00335c", // Deep Navy structural steel
+            "#0f172a", // Stealth Obsidian dark canvas
             "#c8d6e7", // muted (light)
             "#dff5f4", // muted (dark)
             "#f5fdff", // on-dark surface text

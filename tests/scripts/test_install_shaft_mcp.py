@@ -2047,8 +2047,14 @@ class AgenticToolsInstallerSurfaceTest(unittest.TestCase):
         svg = REPO_ROOT / "shaft-engine" / "src" / "main" / "resources" / "images" / "shaft-symbol.svg"
         self.assertTrue(svg.is_file(), svg)
         svg_text = svg.read_text(encoding="utf-8")
-        self.assertIn("#484848", svg_text.lower())
-        self.assertIn("#ffffff", svg_text.lower())
+        svg_lower = svg_text.lower()
+        self.assertIn('data-geometry="caliber-v1"', svg_lower)
+        self.assertIn('data-product="shaft"', svg_lower)
+        self.assertIn("#00335c", svg_lower)
+        self.assertIn("#005596", svg_lower)
+        self.assertIn("#ffffff", svg_lower)
+        for forbidden_hex in ("#484848", "#c4162a", "#ff3b4d", "#526378", "#06080d"):
+            self.assertNotIn(forbidden_hex, svg_lower)
 
         mark = MODULE.compile_half_block_mark(color_level="none")
         self.assertEqual(9, len(mark))
@@ -2067,11 +2073,14 @@ class AgenticToolsInstallerSurfaceTest(unittest.TestCase):
 
         wide = MODULE.render_brand_lockup(version="10.4.20261127", width=80, color=True, color_level="truecolor", theme="dark")
         self.assertEqual(9, len(wide))
-        self.assertTrue(any("\x1b[38;2;255;255;255m" in line for line in wide))
+        self.assertTrue(any("\x1b[38;2;140;200;255m" in line for line in wide))
+        self.assertTrue(any("\x1b[38;2;0;85;150m" in line for line in wide))
         self.assertTrue(any("Agentic Tools" in line for line in wide))
 
         light = MODULE.render_brand_lockup(version="10.4.20261127", width=80, color=True, color_level="truecolor", theme="light")
-        self.assertTrue(any("\x1b[38;2;72;72;72m" in line for line in light))
+        self.assertTrue(any("\x1b[38;2;0;51;92m" in line for line in light))
+        self.assertTrue(any("\x1b[38;2;0;85;150m" in line for line in light))
+        self.assertFalse(any("\x1b[38;2;72;72;72m" in line for line in light))
 
         stacked = MODULE.render_brand_lockup(version="10.4.20261127", width=48, color=False)
         self.assertGreater(len(stacked), 9)

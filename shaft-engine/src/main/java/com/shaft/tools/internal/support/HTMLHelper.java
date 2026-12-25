@@ -11,6 +11,8 @@ public enum HTMLHelper {
             <head>
               <meta charset="UTF-8">
               <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <link rel="icon" type="image/svg+xml" href=\"""" + ReportHtmlTheme.caliberFaviconDataUri() + """
+            ">
               <title>SHAFT Overview</title>
               <style>
             """ + ReportHtmlTheme.style() + """
@@ -34,7 +36,8 @@ public enum HTMLHelper {
               <div class="report-shell">
                 <header class="report-header">
                   <div class="report-header-inner">
-                    <span class="brand-mark">S</span>
+                    <span class="brand-mark" aria-hidden="true">""" + ReportHtmlTheme.caliberMarkSvg() + """
+            </span>
                     <div>
                       <h1>SHAFT Overview</h1>
                       <p class="subtitle">Suite checkpoints, validations, and captured traces</p>
@@ -126,6 +129,8 @@ public enum HTMLHelper {
             <head>
               <meta charset="UTF-8">
               <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <link rel="icon" type="image/svg+xml" href=\"""" + ReportHtmlTheme.caliberFaviconDataUri() + """
+            ">
               <title>Execution Summary Report</title>
               <style>
             """ + ReportHtmlTheme.style() + """
@@ -157,7 +162,8 @@ public enum HTMLHelper {
                 <header class="report-header" role="banner">
                   <div class="header-row">
                     <div class="report-header-inner" style="width:auto;margin:0;">
-                      <span class="brand-mark" aria-hidden="true">S</span>
+                      <span class="brand-mark" aria-hidden="true">""" + ReportHtmlTheme.caliberMarkSvg() + """
+            </span>
                       <div>
                         <h1>Execution Summary Report</h1>
                         <p class="subtitle">${DATE} · ${START_TIME} - ${END_TIME} · ${TOTAL_TIME}</p>

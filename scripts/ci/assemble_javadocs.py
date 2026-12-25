@@ -78,11 +78,41 @@ def assemble_javadocs(root: Path = ROOT, destination: Path | None = None) -> Pat
         )
 
     version = html.escape(project_version(root))
+    favicon_uri = (
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
+        "%3Crect width='32' height='32' rx='7.5' fill='%23FFFFFF' stroke='%23CBD5E1' stroke-width='1'/%3E"
+        "%3Cg transform='scale(0.03125)'%3E"
+        "%3Cpath fill='%2300335C' d='M 288 256 L 368 176 H 748 L 840 268 V 356 H 696 V 316 H 392 Z'/%3E"
+        "%3Cpath fill='%2300335C' d='M 736 768 L 656 848 H 276 L 184 756 V 668 H 328 V 708 H 632 Z'/%3E"
+        "%3Cpath fill='%23005596' d='M 184 352 L 256 280 L 840 618 V 672 L 768 744 L 184 406 Z'/%3E"
+        "%3C/g%3E%3C/svg%3E"
+    )
+    emblem_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 1024 1024" '
+        'data-geometry="caliber-v1" data-product="shaft" role="img" aria-label="SHAFT Engine">'
+        '<rect width="1024" height="1024" rx="220" fill="#FFFFFF"/>'
+        '<path fill="#00335C" d="M 288 256 L 368 176 H 748 L 840 268 V 356 H 696 V 316 H 392 Z"/>'
+        '<path fill="#00335C" d="M 736 768 L 656 848 H 276 L 184 756 V 668 H 328 V 708 H 632 Z"/>'
+        '<path fill="#005596" d="M 184 352 L 256 280 L 840 618 V 672 L 768 744 L 184 406 Z"/>'
+        "</svg>"
+    )
     (destination / "index.html").write_text(
         "<!doctype html>\n"
         '<html lang="en"><head><meta charset="utf-8">'
-        f"<title>SHAFT {version} JavaDocs</title></head><body>"
-        f"<h1>SHAFT {version} JavaDocs</h1><ul>{''.join(links)}</ul>"
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<link rel="icon" type="image/svg+xml" href="{favicon_uri}">'
+        f"<title>SHAFT {version} JavaDocs</title>"
+        "<style>"
+        "body{margin:0;font-family:'IBM Plex Sans',Inter,system-ui,sans-serif;background:#FFFFFF;color:#0F172A;}"
+        "header{background:#00335C;color:#FFFFFF;padding:20px 24px;display:flex;align-items:center;gap:14px;}"
+        "main{max-width:960px;margin:24px auto;padding:0 24px;}"
+        "a{color:#005596;font-weight:600;text-decoration:none;}a:hover{color:#00335C;text-decoration:underline;}"
+        "ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;list-style:none;padding:0;}"
+        "li{border:1px solid #CBD5E1;border-radius:8px;padding:12px 14px;background:#FFFFFF;}"
+        "@media (prefers-color-scheme: dark){body{background:#0F172A;color:#F5FDFF;}li{background:#00335C;border-color:rgba(203,213,225,.24);}a{color:#8CC8FF;}a:hover{color:#FFFFFF;}}"
+        "</style></head><body>"
+        f"<header>{emblem_svg}<h1>SHAFT {version} JavaDocs</h1></header>"
+        f"<main><ul>{''.join(links)}</ul></main>"
         "</body></html>\n",
         encoding="utf-8",
     )
