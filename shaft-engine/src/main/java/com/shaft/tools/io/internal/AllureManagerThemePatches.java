@@ -414,7 +414,7 @@ final class AllureManagerThemePatches {
               padding: 10px 24px;
               font-family: inherit;
               background: var(--color-bg-canvas, #ffffff);
-              border-bottom: 1px solid var(--color-border-subtle, rgba(16, 42, 49, 0.10));
+              border-bottom: 1px solid var(--color-border-subtle, rgba(0, 51, 92, 0.10));
             }
 
             .shaft-header-brand {

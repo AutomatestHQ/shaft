@@ -2,15 +2,16 @@
 :root {
   --navbar-background-color: #00335C;
   --navbar-text-color: #FFFFFF;
+  --subnav-link-color: #005596;
   --selected-background-color: #005596;
   --selected-text-color: #FFFFFF;
+  --selected-link-color: #FFFFFF;
   --link-color: #005596;
   --link-color-active: #00335C;
   --border-color: #CBD5E1;
   --body-background-color: #FFFFFF;
   --body-text-color: #0F172A;
-  --table-header-background-color: #00335C;
-  --table-header-text-color: #FFFFFF;
+  --table-header-color: #E2E8F0;
 }
 
 .top-nav,
@@ -26,6 +27,13 @@
 .top-nav a:link,
 .top-nav a:visited {
   color: #FFFFFF;
+}
+
+.top-nav a:hover,
+.top-nav a:focus,
+.top-nav .nav-list a:hover,
+.top-nav .nav-list a:focus {
+  color: #8CC8FF;
 }
 
 .nav-bar-cell1-rev {

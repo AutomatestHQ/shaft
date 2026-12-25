@@ -85,6 +85,9 @@ public final class ReportHtmlTheme {
                     --shaft-text: #f5fdff;
                     --shaft-text-muted: #c8d6e7;
                     --shaft-border: rgba(223, 245, 244, .24);
+                    --shaft-pass: #68d391;
+                    --shaft-warn: #f6e05e;
+                    --shaft-fail: #feb2b2;
                     --shaft-shadow: 0 18px 45px rgba(0, 0, 0, .34);
                   }
                 }
@@ -101,6 +104,9 @@ public final class ReportHtmlTheme {
                   --shaft-text: #f5fdff;
                   --shaft-text-muted: #c8d6e7;
                   --shaft-border: rgba(223, 245, 244, .24);
+                  --shaft-pass: #68d391;
+                  --shaft-warn: #f6e05e;
+                  --shaft-fail: #feb2b2;
                   --shaft-shadow: 0 18px 45px rgba(0, 0, 0, .34);
                 }
                 * { box-sizing: border-box; }
@@ -147,6 +153,8 @@ public final class ReportHtmlTheme {
                   border: 1px solid #cbd5e1;
                   border-radius: 10px;
                   background: #ffffff;
+                  color: #00335c;
+                  font-weight: 700;
                   overflow: hidden;
                 }
                 .brand-mark svg {

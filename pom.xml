@@ -760,9 +760,10 @@
                     <notree>true</notree>
                     <nodeprecatedlist>true</nodeprecatedlist>
                     <use>false</use>
-                    <additionalOptions>
-                        <additionalOption>--add-stylesheet=${maven.multiModuleProjectDirectory}/shaft-engine/src/main/javadoc/resources/caliber-javadoc.css</additionalOption>
-                    </additionalOptions>
+                    <javadocDirectory>${maven.multiModuleProjectDirectory}/shaft-engine/src/main/javadoc</javadocDirectory>
+                    <addStylesheets>
+                        <addStylesheet>resources/caliber-javadoc.css</addStylesheet>
+                    </addStylesheets>
                     <header>SHAFT Engine ${project.version} · Automatest</header>
                     <doctitle>SHAFT Engine ${project.version} API</doctitle>
                 </configuration>
