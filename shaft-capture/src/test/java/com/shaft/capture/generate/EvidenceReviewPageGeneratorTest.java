@@ -88,5 +88,19 @@ class EvidenceReviewPageGeneratorTest {
         Files.writeString(badJsonRun.resolve("execution-summary.json"), "{broken", StandardCharsets.UTF_8);
         Files.writeString(badJsonRun.resolve("x-vdc-evidence.json"), "{broken", StandardCharsets.UTF_8);
         assertTrue(EvidenceReviewPageGenerator.generate(badJsonRun, false).written());
+
+        // Single-pass rendering prevents template token injection (__VIDEO__ / __MARKS__)
+        String injected = EvidenceReviewPageGenerator.renderHtml(
+                "run-__VIDEO__", "clip.mp4", "look.png",
+                List.of(new EvidenceReviewPageGenerator.EvidenceMark("C1", "00:00.100", "__LOOK__", "__VIDEO__", false)),
+                List.of(new EvidenceReviewPageGenerator.VdcCheckBadge("__MARKS__", "measured", "ok")));
+        assertTrue(injected.contains("run-__VIDEO__"));
+        assertTrue(injected.contains("data-sel=\"__LOOK__\""));
+
+        // Unsafe external/traversal media paths are rejected
+        for (String badMedia : List.of("https://evil.example/a.mp4", "//evil.example/a.mp4", "/etc/passwd", "../a.mp4", "a\\b.mp4")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> EvidenceReviewPageGenerator.renderHtml("demo", badMedia, null, List.of(), List.of()));
+        }
     }
 }

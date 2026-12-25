@@ -10,60 +10,84 @@ import java.util.Set;
 
 /**
  * Hardens local Autobot subprocess execution against malicious git hooks, fsmonitor daemons,
- * external diff helpers, and pager/SSH env injection ({@code CVE-2026-72718} / {@code CVE-2026-44463},
- * #8611 / #8613).
+ * config/upload-pack/ext-diff command injection, and pager/SSH/config env injection
+ * ({@code CVE-2026-72718} / {@code CVE-2026-44463}, #8611 / #8613).
  */
 public final class AutobotGitProcessSanitizer {
     /** Environment variables always stripped before spawning Autobot / git subprocesses. */
     public static final Set<String> SCRUBBED_ENV_VARS = Set.of(
-            "PAGER", "GIT_PAGER", "GIT_EXTERNAL_DIFF", "GIT_SSH_COMMAND");
+            "PAGER",
+            "GIT_PAGER",
+            "GIT_EXTERNAL_DIFF",
+            "GIT_SSH_COMMAND",
+            "GIT_SSH",
+            "GIT_CONFIG",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_EXEC_PATH",
+            "GIT_TEMPLATE_DIR",
+            "GIT_EDITOR",
+            "GIT_SEQUENCE_EDITOR",
+            "GIT_ASKPASS",
+            "SSH_ASKPASS",
+            "GIT_PROXY_COMMAND",
+            "GIT_ALLOW_PROTOCOL");
 
     private static final Set<String> DIFF_SUBCOMMANDS = Set.of("diff", "show", "log");
+    private static final Set<String> GIT_GLOBAL_OPTS_WITH_VALUE = Set.of(
+            "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--list-cmds");
+    private static final Set<String> FORBIDDEN_LONG_FLAGS = Set.of(
+            "--config-env", "--upload-pack", "--receive-pack", "--exec", "--ext-diff");
+    private static final List<String> FORBIDDEN_LOWER_PREFIXES = List.of(
+            "--config-env=", "--upload-pack=", "--receive-pack=", "--exec=", "ext::");
 
     private AutobotGitProcessSanitizer() {
         throw new IllegalStateException("Utility class");
     }
 
     /**
-     * Injects {@code -c core.fsmonitor=false -c core.hooksPath=/dev/null} (and {@code --no-ext-diff}
-     * for diff/show/log subcommands) when {@code command} invokes {@code git}.
+     * Validates git arguments against RCE flags/protocols and injects
+     * {@code -c core.fsmonitor=false -c core.hooksPath=/dev/null} (plus {@code --no-ext-diff}
+     * immediately after the first non-option subcommand when it is {@code diff}/{@code show}/{@code log}).
      *
      * @param command raw argv command list
      * @return hardened command list
+     * @throws IllegalArgumentException when a forbidden git flag or {@code ext::} transport is supplied
      */
     public static List<String> hardenCommand(List<String> command) {
         if (command == null || command.isEmpty() || !isGitExecutable(command.getFirst())) {
             return command == null ? List.of() : List.copyOf(command);
         }
+        validateGitArgs(command);
+        int subcommandIndex = findFirstGitSubcommandIndex(command);
         List<String> hardened = new ArrayList<>(command.size() + 6);
         hardened.add(command.getFirst());
         hardened.add("-c");
         hardened.add("core.fsmonitor=false");
         hardened.add("-c");
         hardened.add("core.hooksPath=/dev/null");
-        boolean insertedNoExtDiff = false;
         for (int i = 1; i < command.size(); i++) {
             String token = command.get(i);
             hardened.add(token);
-            if (!insertedNoExtDiff && DIFF_SUBCOMMANDS.contains(token.toLowerCase(Locale.ROOT))) {
+            if (i == subcommandIndex && DIFF_SUBCOMMANDS.contains(token.toLowerCase(Locale.ROOT))) {
                 hardened.add("--no-ext-diff");
-                insertedNoExtDiff = true;
             }
         }
         return List.copyOf(hardened);
     }
 
     /**
-     * Strips dangerous pager/diff/SSH override variables from {@code processEnv} and applies
-     * any non-dangerous caller overrides on top.
+     * Strips dangerous pager/diff/SSH/config override variables case-insensitively from
+     * {@code processEnv} and applies any non-dangerous caller overrides on top.
      *
      * @param processEnv mutable {@link ProcessBuilder#environment()} map
      * @param overrides  optional caller environment variables
      */
     public static void sanitizeEnvironment(Map<String, String> processEnv, Map<String, String> overrides) {
-        for (String banned : SCRUBBED_ENV_VARS) {
-            processEnv.remove(banned);
-        }
+        processEnv.keySet().removeIf(AutobotGitProcessSanitizer::isScrubbedKey);
         if (overrides != null) {
             for (Map.Entry<String, String> entry : overrides.entrySet()) {
                 if (entry.getKey() != null && !isScrubbedKey(entry.getKey()) && entry.getValue() != null) {
@@ -74,7 +98,8 @@ public final class AutobotGitProcessSanitizer {
     }
 
     /**
-     * Returns a sanitized copy of an environment map with all {@link #SCRUBBED_ENV_VARS} removed.
+     * Returns a sanitized copy of an environment map with all {@link #SCRUBBED_ENV_VARS} and
+     * {@code GIT_CONFIG_*} keys removed case-insensitively.
      *
      * @param source input environment map
      * @return scrubbed copy
@@ -91,8 +116,57 @@ public final class AutobotGitProcessSanitizer {
         return Map.copyOf(copy);
     }
 
+    private static void validateGitArgs(List<String> command) {
+        for (int i = 1; i < command.size(); i++) {
+            String token = command.get(i);
+            if (token == null) {
+                throw new IllegalArgumentException("Null git argument is forbidden.");
+            }
+            if (isForbiddenGitToken(token)) {
+                throw new IllegalArgumentException("Forbidden git RCE argument: " + token);
+            }
+        }
+    }
+
+    private static boolean isForbiddenGitToken(String token) {
+        if ("-c".equals(token) || token.startsWith("-c=")) {
+            return true;
+        }
+        String lower = token.toLowerCase(Locale.ROOT);
+        if (FORBIDDEN_LONG_FLAGS.contains(lower)) {
+            return true;
+        }
+        for (String prefix : FORBIDDEN_LOWER_PREFIXES) {
+            if (lower.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int findFirstGitSubcommandIndex(List<String> command) {
+        for (int i = 1; i < command.size(); i++) {
+            String token = command.get(i);
+            if ("--".equals(token)) {
+                return -1;
+            }
+            if (GIT_GLOBAL_OPTS_WITH_VALUE.contains(token)) {
+                i++;
+                continue;
+            }
+            if (!token.startsWith("-")) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private static boolean isScrubbedKey(String key) {
-        return SCRUBBED_ENV_VARS.contains(key.trim().toUpperCase(Locale.ROOT));
+        if (key == null) {
+            return false;
+        }
+        String upper = key.trim().toUpperCase(Locale.ROOT);
+        return SCRUBBED_ENV_VARS.contains(upper) || upper.startsWith("GIT_CONFIG_");
     }
 
     private static boolean isGitExecutable(String firstArg) {

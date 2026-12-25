@@ -146,7 +146,7 @@ final class McpToolsets {
                 springProperty,
                 isFullModeEnabled(null, System.getenv("SHAFT_MCP_FULL")),
                 System.getenv("SHAFT_MCP_TOOLS"),
-                isReadOnlyModeEnabled(null, System.getenv("SHAFT_MCP_READ_ONLY")),
+                isReadOnlyModeActive(),
                 grouped);
     }
 
@@ -161,7 +161,9 @@ final class McpToolsets {
         List<ToolCallback> wrapped = new ArrayList<>(selected.size());
         for (ToolCallback callback : selected) {
             ToolCallback stripped = new StrippedCallback(callback);
-            wrapped.add(readOnlyMode ? new ReadOnlyGuardedCallback(stripped) : stripped);
+            boolean wrapReadOnly = readOnlyMode
+                    && !"shaft_call_tool".equals(stripped.getToolDefinition().name());
+            wrapped.add(wrapReadOnly ? new ReadOnlyGuardedCallback(stripped) : stripped);
         }
         return List.copyOf(wrapped);
     }
@@ -292,7 +294,7 @@ final class McpToolsets {
                 springProperty,
                 isFullModeEnabled(null, System.getenv("SHAFT_MCP_FULL")),
                 System.getenv("SHAFT_MCP_TOOLS"),
-                isReadOnlyModeEnabled(null, System.getenv("SHAFT_MCP_READ_ONLY")),
+                isReadOnlyModeActive(),
                 specs);
     }
 

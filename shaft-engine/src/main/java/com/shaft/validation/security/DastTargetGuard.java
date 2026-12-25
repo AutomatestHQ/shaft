@@ -1,15 +1,17 @@
 package com.shaft.validation.security;
 
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * Fail-closed target host guard for SHAFT DAST E2E probes (#8611 / #8613).
+ * Fail-closed target host and HTTP client guard for SHAFT DAST E2E probes (#8611 / #8613).
  * Refuses any target outside loopback ({@code 127.0.0.1}, {@code localhost}, {@code ::1})
- * unless explicitly allowlisted via {@code allowedHosts} or {@code shaft.security.allowedHosts}.
+ * unless explicitly allowlisted via {@code allowedHosts} or {@code shaft.security.allowedHosts},
+ * and refuses clients configured to follow HTTP redirects automatically.
  */
 public final class DastTargetGuard {
     /** System property declaring comma-separated additional allowlisted DAST target hosts. */
@@ -21,7 +23,21 @@ public final class DastTargetGuard {
     }
 
     /**
-     * Validates scheme ({@code http}/{@code https}), port bounds, IPv4 octet hygiene, and host allowlist.
+     * Ensures {@code client} disables automatic redirect following so allowlist checks cannot be
+     * bypassed via server-side 30x redirects to private or metadata endpoints.
+     *
+     * @param client JDK {@link HttpClient}
+     * @throws SecurityException when {@code client} is null or allows redirects
+     */
+    public static void assertSafeClient(HttpClient client) {
+        if (client == null || client.followRedirects() != HttpClient.Redirect.NEVER) {
+            throw new SecurityException("DAST probe requires HttpClient with Redirect.NEVER.");
+        }
+    }
+
+    /**
+     * Validates scheme ({@code http}/{@code https}), absence of embedded userinfo, port bounds,
+     * IPv4 octet hygiene, and host allowlist.
      *
      * @param targetUri    target URI to probe
      * @param allowedHosts explicitly allowlisted hostnames (nullable/empty allowed for loopback-only)
@@ -30,6 +46,9 @@ public final class DastTargetGuard {
     public static void assertAllowedTarget(URI targetUri, Set<String> allowedHosts) {
         Objects.requireNonNull(targetUri, "targetUri");
         validateSchemeAndPort(targetUri);
+        if (targetUri.getRawUserInfo() != null) {
+            throw new SecurityException("DAST probe rejected URI with embedded userinfo.");
+        }
         String host = requireNormalizedHost(targetUri);
         validateIpv4LiteralIfNumeric(host);
         if (!LOOPBACK_HOSTS.contains(host) && !combineAllowlist(allowedHosts).contains(host)) {
@@ -99,8 +118,8 @@ public final class DastTargetGuard {
     }
 
     private static void validateIpv4Octet(String host, String part) {
-        if (part.isEmpty() || (part.length() > 1 && part.charAt(0) == '0')) {
-            throw new SecurityException("DAST probe rejected leading-zero or empty IPv4 octet: " + host);
+        if (part.isEmpty() || part.length() > 3 || (part.length() > 1 && part.charAt(0) == '0')) {
+            throw new SecurityException("DAST probe rejected leading-zero, oversized, or empty IPv4 octet: " + host);
         }
         int val = Integer.parseInt(part);
         if (val < 0 || val > 255) {

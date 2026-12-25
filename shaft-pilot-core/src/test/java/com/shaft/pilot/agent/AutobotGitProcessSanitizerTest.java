@@ -48,5 +48,35 @@ class AutobotGitProcessSanitizerTest {
                 "KEEP", "yes", "GIT_EXTERNAL_DIFF", "no"));
         assertEquals(Map.of("KEEP", "yes"), scrubbed);
         assertTrue(AutobotGitProcessSanitizer.hardenCommand(null).isEmpty());
+
+        // Reject RCE git flags and ext:: protocol
+        for (List<String> bad : List.of(
+                List.of("git", "-c", "core.editor=sh", "status"),
+                List.of("git", "--config-env=core.editor=EVIL", "status"),
+                List.of("git", "fetch", "--upload-pack=sh"),
+                List.of("git", "push", "--receive-pack=sh"),
+                List.of("git", "diff", "--ext-diff"),
+                List.of("git", "clone", "ext::sh -c evil"))) {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> AutobotGitProcessSanitizer.hardenCommand(bad));
+        }
+
+        // Insert --no-ext-diff only on first non-option subcommand (not commit message "diff")
+        assertEquals(List.of("git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                "-C", "/repo", "diff", "--no-ext-diff", "HEAD"),
+                AutobotGitProcessSanitizer.hardenCommand(List.of("git", "-C", "/repo", "diff", "HEAD")));
+        assertEquals(List.of("git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                "commit", "-m", "diff"),
+                AutobotGitProcessSanitizer.hardenCommand(List.of("git", "commit", "-m", "diff")));
+
+        // Case-insensitive & GIT_CONFIG_* env scrubbing
+        Map<String, String> rceEnv = new LinkedHashMap<>();
+        rceEnv.put("git_ssh", "/tmp/evil");
+        rceEnv.put("GIT_CONFIG_COUNT", "1");
+        rceEnv.put("git_config_key_0", "core.fsmonitor");
+        rceEnv.put("GIT_ASKPASS", "/tmp/ask");
+        rceEnv.put("SAFE", "ok");
+        AutobotGitProcessSanitizer.sanitizeEnvironment(rceEnv, Map.of("git_config_value_0", "evil"));
+        assertEquals(Map.of("SAFE", "ok"), rceEnv);
     }
 }

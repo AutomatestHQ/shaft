@@ -75,6 +75,26 @@ public class BolaRoleMatrixProbeTest {
                     URI.create("http://999.0.0.1/api"), Set.of()));
             Assert.assertThrows(SecurityException.class, () -> DastTargetGuard.assertAllowedTarget(
                     URI.create("http://1.2.3/api"), Set.of()));
+            Assert.assertThrows(SecurityException.class, () -> DastTargetGuard.assertAllowedTarget(
+                    URI.create("http://user:pass@127.0.0.1/api"), Set.of()));
+            Assert.assertThrows(SecurityException.class, () -> DastTargetGuard.assertAllowedTarget(
+                    URI.create("http://9999.0.0.1/api"), Set.of()));
+            Assert.assertThrows(SecurityException.class, () -> DastTargetGuard.assertSafeClient(
+                    HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()));
+            Assert.assertThrows(SecurityException.class, () -> DastTargetGuard.assertSafeClient(null));
+            Assert.assertFalse(SecurityHeadersAndCookieProbe.cookieAttributesSecure("a=httponly_samesite=lax", false));
+            Assert.assertFalse(SecurityHeadersAndCookieProbe.cookieAttributesSecure("a=1; HttpOnly; SameSite=Lax", true));
+            Assert.assertFalse(SecurityHeadersAndCookieProbe.cookieAttributesSecure("a=1; HttpOnly; SameSite=None", false));
+            Assert.assertTrue(SecurityHeadersAndCookieProbe.cookieAttributesSecure("a=1; HttpOnly; Secure; SameSite=None", true));
+            Assert.assertEquals(
+                    ReflectedCanarySinkProbe.appendQueryParam(URI.create("http://127.0.0.1/p#frag"), "q", "1").toString(),
+                    "http://127.0.0.1/p?q=1#frag");
+            Assert.assertFalse(Sarif210Exporter.redactSecrets("{\"token\": \"my-secret\"}").contains("my-secret"));
+            PocReceipt badBaseline = BolaRoleMatrixProbe.verifyCrossTenantReadBlocked(
+                    client, URI.create("http://127.0.0.1:" + port + "/api/orders/safe"),
+                    Set.of(), "wrong-owner", "challenger-tok", "CANARY-ALICE-99");
+            Assert.assertFalse(badBaseline.confirmedVulnerable());
+            Assert.assertTrue(badBaseline.redactedEvidence().contains("owner_baseline_not_2xx"));
             DastTargetGuard.assertAllowedTarget(URI.create("https://staging.example.test/api"), Set.of("staging.example.test"));
             System.setProperty(DastTargetGuard.ALLOWED_HOSTS_PROPERTY, "prop.example.test");
             try {

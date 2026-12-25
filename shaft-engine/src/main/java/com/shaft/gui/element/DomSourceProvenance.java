@@ -34,7 +34,9 @@ public record DomSourceProvenance(
               const fiberKey = Object.keys(el).find(k => k.startsWith('__reactFiber$'));
               if (fiberKey) {
                 let cur = el[fiberKey];
-                while (cur) {
+                let hops = 0;
+                while (cur && hops < 256) {
+                  hops++;
                   if (cur._debugSource) {
                     return {
                       filePath: cur._debugSource.fileName || '',

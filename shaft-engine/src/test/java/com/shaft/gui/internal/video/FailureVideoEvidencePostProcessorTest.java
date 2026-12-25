@@ -70,6 +70,15 @@ public class FailureVideoEvidencePostProcessorTest {
             Assert.assertTrue(Files.isRegularFile(result.vdcReceiptPath()));
             Assert.assertTrue(result.unverified().contains("visual_layout_correctness"));
             Assert.assertTrue(recordedCmds.stream().anyMatch(c -> c.contains("-protocol_whitelist") && c.contains("file")));
+            Assert.assertTrue(recordedCmds.stream().anyMatch(c -> c.contains("-nostdin")));
+
+            // Tail sentinel (-1.0) anchors to recording duration; non-finite rejected
+            Assert.assertEquals(processor.processFailureVideo(input, outDir, "TailCase", -1.0, null).status(), "ok");
+            Assert.assertThrows(IllegalArgumentException.class,
+                    () -> processor.processFailureVideo(input, outDir, "NanCase", Double.NaN, null));
+            Assert.assertThrows(IllegalArgumentException.class,
+                    () -> processor.processFailureVideo(input, outDir, "InfCase", Double.POSITIVE_INFINITY, null));
+            Assert.assertNull(FailureVideoEvidencePostProcessor.parseProbeJson("{\"duration\":\"1.2.3\",\"width\":99999999999999}"));
 
             // Stale expected identity fails closed as identity_mismatch
             FailureVideoEvidencePostProcessor.PostProcessResult stale =

@@ -31,7 +31,7 @@ class McpToolsetsTieringTest {
     private ApplicationContext context;
 
     @Test
-    void tieringPresetsFullModeExplicitAllowlistAndReadOnlyGuardWork(@TempDir Path temp) {
+    void tieringPresetsFullModeExplicitAllowlistAndReadOnlyGuardWork(@TempDir Path temp) throws Exception {
         Map<String, List<ToolCallback>> grouped = groupedServices();
         @SuppressWarnings("unchecked")
         List<McpServerFeatures.SyncToolSpecification> rawSpecs = context.getBean("toolSpecs", List.class);
@@ -102,6 +102,31 @@ class McpToolsetsTieringTest {
         assertTrue(McpToolsets.isToolReadOnly("file_read"));
         assertFalse(McpToolsets.isToolReadOnly("file_write"));
         assertEquals(Set.of("file_read"), McpToolsets.parseExplicitTools("file_read", Set.of("file_read", "file_write")));
+
+        // 7. Exposed shaft_call_tool callback delegates read-only enforcement to inner target
+        // under both explicit readOnlyMode=true and -Dshaft.mcp.readOnly=true!
+        java.nio.file.Files.writeString(temp.resolve("ro-ok.txt"), "hello-ro", java.nio.charset.StandardCharsets.UTF_8);
+        GatewayMcpService exposedGw = new GatewayMcpService(List.of(cli));
+        Map<String, List<ToolCallback>> gwGrouped = McpToolsets.groupServices(List.of(exposedGw));
+        String prevRoProp = System.getProperty("shaft.mcp.readOnly");
+        System.setProperty("shaft.mcp.readOnly", "true");
+        try {
+            List<ToolCallback> exposedCallbacks = McpToolsets.exposeCallbacks("", gwGrouped);
+            ToolCallback callToolCb = exposedCallbacks.stream()
+                    .filter(cb -> "shaft_call_tool".equals(cb.getToolDefinition().name()))
+                    .findFirst().orElseThrow();
+            String readRes = callToolCb.call("{\"name\":\"file_read\",\"arguments\":{\"path\":\"ro-ok.txt\"}}");
+            assertTrue(readRes.contains("hello-ro"), "Read-only inner tool must succeed via shaft_call_tool: " + readRes);
+            String writeRes = callToolCb.call("{\"name\":\"file_write\",\"arguments\":{\"path\":\"x.txt\",\"content\":\"no\"}}");
+            assertTrue(writeRes.contains("read_only_mutation_refused"),
+                    "Mutating inner tool must be refused via shaft_call_tool: " + writeRes);
+        } finally {
+            if (prevRoProp == null) {
+                System.clearProperty("shaft.mcp.readOnly");
+            } else {
+                System.setProperty("shaft.mcp.readOnly", prevRoProp);
+            }
+        }
     }
 
     @Test

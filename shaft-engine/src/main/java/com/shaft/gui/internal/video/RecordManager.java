@@ -158,7 +158,7 @@ public class RecordManager {
         }
         try {
             new FailureVideoEvidencePostProcessor().processFailureVideo(
-                    pathToRecording, parent, testMethodName, 0.0, null);
+                    pathToRecording, parent, testMethodName, -1.0, null);
         } catch (IOException | RuntimeException e) {
             ReportManagerHelper.logDiscrete(e);
         }

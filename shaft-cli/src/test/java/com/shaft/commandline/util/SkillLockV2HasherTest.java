@@ -50,6 +50,9 @@ class SkillLockV2HasherTest {
         assertEquals(
                 "93c36952d8843b33e68ae970ebabcc03e1687c9bb0dd1ecaf357060318952f55",
                 SkillLockV2Hasher.computeFolderHash(skill, null));
+        Path otherBoundary = Files.createDirectories(temp.resolve("other-boundary"));
+        org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                () -> SkillLockV2Hasher.computeFolderHash(skill, otherBoundary));
 
         Path outside = Files.writeString(temp.resolve("outside.txt"), "secret", StandardCharsets.UTF_8);
         Path confinedRoot = Files.createDirectories(temp.resolve("confined"));

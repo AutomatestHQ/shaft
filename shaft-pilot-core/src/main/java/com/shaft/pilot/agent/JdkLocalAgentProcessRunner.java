@@ -1,6 +1,9 @@
 package com.shaft.pilot.agent;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -12,6 +15,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
+    private static final int MAX_STREAM_BYTES = 8 * 1024 * 1024;
+
     @Override
     public LocalAgentProcessResult run(
             List<String> command,
@@ -20,17 +25,18 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
             String stdin,
             Duration timeout) {
         Instant started = Instant.now();
+        Process process = null;
         try {
             List<String> safeCommand = AutobotGitProcessSanitizer.hardenCommand(command);
             ProcessBuilder builder = new ProcessBuilder(safeCommand);
             builder.directory(workingDirectory.toFile());
             AutobotGitProcessSanitizer.sanitizeEnvironment(builder.environment(), environment);
-            Process process = builder.start();
+            process = builder.start();
             CompletableFuture<String> stdout = readAsync(process.getInputStream());
             CompletableFuture<String> stderr = readAsync(process.getErrorStream());
-            process.getOutputStream().write(stdin.getBytes(StandardCharsets.UTF_8));
-            process.getOutputStream().close();
-
+            try (OutputStream os = process.getOutputStream()) {
+                os.write(stdin.getBytes(StandardCharsets.UTF_8));
+            }
             boolean finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
             if (!finished) {
                 process.destroyForcibly();
@@ -44,17 +50,36 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
             return failed("Interrupted while running local agent command.", started);
         } catch (IOException | RuntimeException e) {
             return failed(e.getMessage(), started);
+        } finally {
+            if (process != null && process.isAlive()) {
+                process.destroyForcibly();
+            }
         }
     }
 
-    private static CompletableFuture<String> readAsync(java.io.InputStream stream) {
+    private static CompletableFuture<String> readAsync(InputStream stream) {
         return CompletableFuture.supplyAsync(() -> {
-            try {
-                return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            try (InputStream in = stream) {
+                return readBounded(in, MAX_STREAM_BYTES);
             } catch (IOException e) {
                 return "";
             }
         });
+    }
+
+    private static String readBounded(InputStream in, int maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) >= 0) {
+            if (total < maxBytes) {
+                int toWrite = Math.min(n, maxBytes - total);
+                out.write(buf, 0, toWrite);
+                total += toWrite;
+            }
+        }
+        return out.toString(StandardCharsets.UTF_8);
     }
 
     private static String stdoutNow(CompletableFuture<String> future) {

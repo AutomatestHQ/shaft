@@ -17,14 +17,14 @@ public final class Sarif210Exporter {
             "https://json.schemastore.org/sarif-2.1.0.json";
     private static final Pattern BEARER_RE = Pattern.compile("(?i)(bearer\\s+)[A-Za-z0-9._~+/=-]+");
     private static final Pattern SECRET_KV_RE = Pattern.compile(
-            "(?i)(password|passwd|token|secret|api[-_]?key|authorization)\\s*([=:])\\s*[^\\s,;\"']+");
+            "(?i)(\"?(?:password|passwd|token|secret|api[-_]?key|authorization)\"?\\s*[=:]\\s*)(?:\"[^\"]*\"|'[^']*'|[^\\s,;}\"]+)");
 
     private Sarif210Exporter() {
         throw new IllegalStateException("Utility class");
     }
 
     /**
-     * Masks bearer tokens and credential assignments using {@code [vault]}.
+     * Masks bearer tokens and credential assignments (both plain and JSON-quoted) using {@code [vault]}.
      *
      * @param raw input text
      * @return credential-free text
@@ -34,7 +34,7 @@ public final class Sarif210Exporter {
             return "";
         }
         String pass1 = BEARER_RE.matcher(raw).replaceAll("$1[vault]");
-        return SECRET_KV_RE.matcher(pass1).replaceAll("$1$2[vault]");
+        return SECRET_KV_RE.matcher(pass1).replaceAll("$1[vault]");
     }
 
     /**

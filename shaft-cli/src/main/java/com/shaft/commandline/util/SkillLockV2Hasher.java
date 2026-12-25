@@ -91,6 +91,9 @@ public final class SkillLockV2Hasher {
     public static String computeFolderHash(Path skillDir, @Nullable Path boundaryRoot) throws IOException {
         Path realSkill = skillDir.toRealPath();
         Path realRoot = boundaryRoot != null ? boundaryRoot.toRealPath() : realSkill;
+        if (!isAllowedLinkTarget(realRoot, realSkill)) {
+            throw new IOException("Skill directory escapes confinement boundary: " + skillDir);
+        }
         List<SkillFileEntry> collected = new ArrayList<>();
         walkFolder(skillDir, realSkill, "", realRoot, new HashSet<>(), collected);
         return hashEntries(collected);
@@ -136,7 +139,7 @@ public final class SkillLockV2Hasher {
         if (resolved.directory()) {
             walkFolder(child, resolved.realPath(), rel + "/", boundaryRoot, new HashSet<>(ancestors), out);
         } else {
-            out.add(new SkillFileEntry(rel, Files.readAllBytes(child)));
+            out.add(new SkillFileEntry(rel, Files.readAllBytes(resolved.realPath())));
         }
     }
 
@@ -164,11 +167,13 @@ public final class SkillLockV2Hasher {
         if (!isAllowedLinkTarget(boundaryRoot, resolved)) {
             return null;
         }
-        boolean isDir = Files.isDirectory(resolved);
-        if (isDir && EXCLUDE_DIRS.contains(name)) {
-            return null;
+        boolean isDir = Files.isDirectory(resolved, LinkOption.NOFOLLOW_LINKS);
+        if (isDir) {
+            return EXCLUDE_DIRS.contains(name) ? null : new ChildResolution(true, resolved);
         }
-        return new ChildResolution(isDir, resolved);
+        return Files.isRegularFile(resolved, LinkOption.NOFOLLOW_LINKS)
+                ? new ChildResolution(false, resolved)
+                : null;
     }
 
     private static boolean isAllowedLinkTarget(Path root, Path target) {

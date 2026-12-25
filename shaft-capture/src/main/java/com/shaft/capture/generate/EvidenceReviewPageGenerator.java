@@ -29,6 +29,105 @@ public final class EvidenceReviewPageGenerator {
             "default-src 'none'; img-src data: blob: 'self'; media-src 'self'; "
                     + "style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 
+    private static final String HTML_HEAD_PREFIX = """
+            <!doctype html>
+            <html lang="en" data-theme="shaft-monochrome-v1">
+            <head>
+              <meta charset="utf-8">
+              <meta http-equiv="Content-Security-Policy" content=\"""";
+    private static final String HTML_TITLE_PREFIX = """
+            ">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>SHAFT Evidence Review — """;
+    private static final String HTML_STYLES_AND_HEADER = """
+            </title>
+              <style>
+                :root { color-scheme: light dark; --bg:#f7f8fa; --surface:#ffffff; --ink:#111318; --muted:#5a6270; --border:#d8dde6; --accent:#111318; --pass:#0e7a4b; --fail:#b42318; --warn:#9a6700; }
+                @media (prefers-color-scheme: dark) { :root { --bg:#0d1015; --surface:#151922; --ink:#f3f5f8; --muted:#9aa3b2; --border:#2a3140; --accent:#e8edf5; --pass:#34d399; --fail:#f87171; --warn:#fbbf24; } }
+                * { box-sizing: border-box; }
+                body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+                header { padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--surface); display: flex; justify-content: space-between; align-items: center; }
+                .layout { display: grid; grid-template-columns: 320px 1fr; gap: 16px; padding: 16px; max-width: 1440px; margin: 0 auto; }
+                @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+                .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+                .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); margin: 3px 4px 3px 0; }
+                .badge.measured { color: var(--pass); border-color: var(--pass); }
+                .badge.not_measured { color: var(--fail); border-color: var(--fail); }
+                .badge.unverified { color: var(--warn); border-color: var(--warn); }
+                .mark-btn { display: block; width: 100%; text-align: left; padding: 8px 10px; margin: 6px 0; background: var(--bg); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font: inherit; }
+                .mark-btn.fail { border-left: 3px solid var(--fail); }
+                .viewport { position: relative; background: #000; border-radius: 6px; overflow: hidden; }
+                video { width: 100%; display: block; max-height: 460px; }
+                .safe-zone { position: absolute; inset: 8% 10%; border: 1px dashed rgba(255,255,255,.55); pointer-events: none; display: none; }
+                .safe-zone.on { display: block; }
+                .look-img { width: 100%; border-radius: 6px; border: 1px solid var(--border); margin-top: 10px; }
+                textarea { width: 100%; min-height: 110px; padding: 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--ink); font-family: ui-monospace, monospace; font-size: 12px; }
+                .btn { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--bg); font-weight: 700; cursor: pointer; }
+                .toolbar { display: flex; gap: 8px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+                input[type="text"] { flex: 1; min-width: 200px; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--ink); }
+              </style>
+            </head>
+            <body>
+              <header>
+                <div><strong>SHAFT Offline Evidence Review</strong> · <span>""";
+    private static final String HTML_AFTER_HEADER = """
+            </span></div>
+                <div><button type="button" class="btn" id="toggleSafeZone">Toggle Safe-Area Guide</button></div>
+              </header>
+              <div class="layout">
+                <aside class="panel">
+                  <h3>VDC Checks</h3>
+                  <div>""";
+    private static final String HTML_AFTER_BADGES = """
+            </div>
+                  <h3>Timeline Marks (C1..Cn / F1..Fn)</h3>
+                  <div id="marksList">""";
+    private static final String HTML_AFTER_MARKS = """
+            </div>
+                </aside>
+                <main class="panel">
+                  """;
+    private static final String HTML_FOOTER = """
+                  <h3>Multi-Mark Agent Fix Composer</h3>
+                  <div class="toolbar">
+                    <input id="markNote" type="text" placeholder="Optional note appended when clicking a mark...">
+                    <button type="button" class="btn" id="copyBtn">Copy Agent Fix Instruction</button>
+                  </div>
+                  <textarea id="promptBox" readonly aria-label="Agent Fix Instruction"></textarea>
+                </main>
+              </div>
+              <script>
+                (function () {
+                  const rows = [];
+                  const box = document.getElementById('promptBox');
+                  const note = document.getElementById('markNote');
+                  const render = () => {
+                    box.value = rows.length ? 'Fix the SHAFT failure using these reviewed evidence marks:\\n' + rows.join('\\n') : '';
+                  };
+                  document.querySelectorAll('.mark-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                      const id = btn.getAttribute('data-id') || 'C1';
+                      const ts = btn.getAttribute('data-ts') || '00:00.000';
+                      const sel = btn.getAttribute('data-sel') || 'unknown';
+                      const extra = (note.value || btn.getAttribute('data-summary') || '').trim();
+                      rows.push('[' + id + ' @ ' + ts + ' selector=' + sel + '] ' + extra);
+                      note.value = '';
+                      render();
+                    });
+                  });
+                  const toggle = document.getElementById('toggleSafeZone');
+                  const zone = document.getElementById('safeZone');
+                  if (toggle && zone) toggle.addEventListener('click', () => zone.classList.toggle('on'));
+                  const copyBtn = document.getElementById('copyBtn');
+                  if (copyBtn) copyBtn.addEventListener('click', () => {
+                    if (navigator.clipboard && box.value) navigator.clipboard.writeText(box.value);
+                  });
+                })();
+              </script>
+            </body>
+            </html>
+            """;
+
     private EvidenceReviewPageGenerator() {
         throw new IllegalStateException("Utility class");
     }
@@ -63,11 +162,11 @@ public final class EvidenceReviewPageGenerator {
     /**
      * Generation result returned to CLI and MCP callers.
      *
-     * @param outputFile     written HTML file path
-     * @param runId          resolved run identifier
-     * @param marksCount     number of {@code C*}/{@code F*} marks included
-     * @param checksCount    number of VDC check badges included
-     * @param written        true if the file was created or overwritten
+     * @param outputFile  written HTML file path
+     * @param runId       resolved run identifier
+     * @param marksCount  number of {@code C*}/{@code F*} marks included
+     * @param checksCount number of VDC check badges included
+     * @param written     true if the file was created or overwritten
      */
     public record GenerationResult(
             Path outputFile,
@@ -110,11 +209,12 @@ public final class EvidenceReviewPageGenerator {
     }
 
     /**
-     * Renders the standalone offline HTML review page string directly from structured inputs.
+     * Renders the standalone offline HTML review page string in a single pass with zero chained
+     * placeholder replacement (preventing template token injection) and strict local filename validation.
      *
      * @param runId     run identifier
-     * @param videoFile optional relative MP4 filename in the same folder
-     * @param lookSheet optional relative 3x2 PNG filename in the same folder
+     * @param videoFile optional safe local relative MP4 filename in the same folder
+     * @param lookSheet optional safe local relative 3x2 PNG filename in the same folder
      * @param marks     step and failure marks ({@code C1..Cn}, {@code F1..Fn})
      * @param badges    VDC check badges
      * @return standalone single-file HTML document
@@ -126,104 +226,34 @@ public final class EvidenceReviewPageGenerator {
             List<EvidenceMark> marks,
             List<VdcCheckBadge> badges) {
         String safeRunId = escapeHtml(runId == null || runId.isBlank() ? "run" : runId);
-        String badgeHtml = renderBadges(badges);
-        String markHtml = renderMarks(marks);
-        String videoSection = renderVideoSection(videoFile);
-        String lookSection = renderLookSheetSection(lookSheet);
-        return """
-                <!doctype html>
-                <html lang="en" data-theme="shaft-monochrome-v1">
-                <head>
-                  <meta charset="utf-8">
-                  <meta http-equiv="Content-Security-Policy" content="__CSP__">
-                  <meta name="viewport" content="width=device-width, initial-scale=1">
-                  <title>SHAFT Evidence Review — __RUN_ID__</title>
-                  <style>
-                    :root { color-scheme: light dark; --bg:#f7f8fa; --surface:#ffffff; --ink:#111318; --muted:#5a6270; --border:#d8dde6; --accent:#111318; --pass:#0e7a4b; --fail:#b42318; --warn:#9a6700; }
-                    @media (prefers-color-scheme: dark) { :root { --bg:#0d1015; --surface:#151922; --ink:#f3f5f8; --muted:#9aa3b2; --border:#2a3140; --accent:#e8edf5; --pass:#34d399; --fail:#f87171; --warn:#fbbf24; } }
-                    * { box-sizing: border-box; }
-                    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
-                    header { padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--surface); display: flex; justify-content: space-between; align-items: center; }
-                    .layout { display: grid; grid-template-columns: 320px 1fr; gap: 16px; padding: 16px; max-width: 1440px; margin: 0 auto; }
-                    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
-                    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
-                    .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); margin: 3px 4px 3px 0; }
-                    .badge.measured { color: var(--pass); border-color: var(--pass); }
-                    .badge.not_measured { color: var(--fail); border-color: var(--fail); }
-                    .badge.unverified { color: var(--warn); border-color: var(--warn); }
-                    .mark-btn { display: block; width: 100%; text-align: left; padding: 8px 10px; margin: 6px 0; background: var(--bg); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font: inherit; }
-                    .mark-btn.fail { border-left: 3px solid var(--fail); }
-                    .viewport { position: relative; background: #000; border-radius: 6px; overflow: hidden; }
-                    video { width: 100%; display: block; max-height: 460px; }
-                    .safe-zone { position: absolute; inset: 8% 10%; border: 1px dashed rgba(255,255,255,.55); pointer-events: none; display: none; }
-                    .safe-zone.on { display: block; }
-                    .look-img { width: 100%; border-radius: 6px; border: 1px solid var(--border); margin-top: 10px; }
-                    textarea { width: 100%; min-height: 110px; padding: 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--ink); font-family: ui-monospace, monospace; font-size: 12px; }
-                    .btn { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--bg); font-weight: 700; cursor: pointer; }
-                    .toolbar { display: flex; gap: 8px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
-                    input[type="text"] { flex: 1; min-width: 200px; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--ink); }
-                  </style>
-                </head>
-                <body>
-                  <header>
-                    <div><strong>SHAFT Offline Evidence Review</strong> · <span>__RUN_ID__</span></div>
-                    <div><button type="button" class="btn" id="toggleSafeZone">Toggle Safe-Area Guide</button></div>
-                  </header>
-                  <div class="layout">
-                    <aside class="panel">
-                      <h3>VDC Checks</h3>
-                      <div>__BADGES__</div>
-                      <h3>Timeline Marks (C1..Cn / F1..Fn)</h3>
-                      <div id="marksList">__MARKS__</div>
-                    </aside>
-                    <main class="panel">
-                      __VIDEO__
-                      __LOOK__
-                      <h3>Multi-Mark Agent Fix Composer</h3>
-                      <div class="toolbar">
-                        <input id="markNote" type="text" placeholder="Optional note appended when clicking a mark...">
-                        <button type="button" class="btn" id="copyBtn">Copy Agent Fix Instruction</button>
-                      </div>
-                      <textarea id="promptBox" readonly aria-label="Agent Fix Instruction"></textarea>
-                    </main>
-                  </div>
-                  <script>
-                    (function () {
-                      const rows = [];
-                      const box = document.getElementById('promptBox');
-                      const note = document.getElementById('markNote');
-                      const render = () => {
-                        box.value = rows.length ? 'Fix the SHAFT failure using these reviewed evidence marks:\\n' + rows.join('\\n') : '';
-                      };
-                      document.querySelectorAll('.mark-btn').forEach(btn => {
-                        btn.addEventListener('click', () => {
-                          const id = btn.getAttribute('data-id') || 'C1';
-                          const ts = btn.getAttribute('data-ts') || '00:00.000';
-                          const sel = btn.getAttribute('data-sel') || 'unknown';
-                          const extra = (note.value || btn.getAttribute('data-summary') || '').trim();
-                          rows.push('[' + id + ' @ ' + ts + ' selector=' + sel + '] ' + extra);
-                          note.value = '';
-                          render();
-                        });
-                      });
-                      const toggle = document.getElementById('toggleSafeZone');
-                      const zone = document.getElementById('safeZone');
-                      if (toggle && zone) toggle.addEventListener('click', () => zone.classList.toggle('on'));
-                      const copyBtn = document.getElementById('copyBtn');
-                      if (copyBtn) copyBtn.addEventListener('click', () => {
-                        if (navigator.clipboard && box.value) navigator.clipboard.writeText(box.value);
-                      });
-                    })();
-                  </script>
-                </body>
-                </html>
-                """
-                .replace("__CSP__", OFFLINE_CSP)
-                .replace("__RUN_ID__", safeRunId)
-                .replace("__BADGES__", badgeHtml)
-                .replace("__MARKS__", markHtml)
-                .replace("__VIDEO__", videoSection)
-                .replace("__LOOK__", lookSection);
+        return String.join("", List.of(
+                HTML_HEAD_PREFIX, OFFLINE_CSP,
+                HTML_TITLE_PREFIX, safeRunId,
+                HTML_STYLES_AND_HEADER, safeRunId,
+                HTML_AFTER_HEADER, renderBadges(badges),
+                HTML_AFTER_MARKS_BADGE_SEP, renderMarks(marks),
+                HTML_AFTER_MARKS, renderVideoSection(validateLocalRelativeMedia(videoFile)),
+                "\n", renderLookSheetSection(validateLocalRelativeMedia(lookSheet)),
+                "\n", HTML_FOOTER));
+    }
+
+    private static final String HTML_AFTER_MARKS_BADGE_SEP = HTML_AFTER_BADGES;
+
+    static @Nullable String validateLocalRelativeMedia(@Nullable String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("/") || trimmed.contains(":") || trimmed.contains("//")
+                || trimmed.contains("..") || trimmed.contains("\\")) {
+            throw new IllegalArgumentException("Media reference must be a safe local relative path: " + trimmed);
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            if (trimmed.charAt(i) < 0x20) {
+                throw new IllegalArgumentException("Media reference contains control character.");
+            }
+        }
+        return trimmed;
     }
 
     private static List<EvidenceMark> collectMarks(Path runDir) {
@@ -328,11 +358,9 @@ public final class EvidenceReviewPageGenerator {
                 case "not_measured" -> "NOT_MEASURED FAIL";
                 default -> "UNVERIFIED — INSPECT LOOK SHEET";
             };
-            parts.add("<span class=\"badge __CSS__\" title=\"__DETAIL__\">__NAME__: __LABEL__</span>"
-                    .replace("__CSS__", css)
-                    .replace("__DETAIL__", escapeHtml(b.detail()))
-                    .replace("__NAME__", escapeHtml(b.name()))
-                    .replace("__LABEL__", label));
+            parts.add(String.join("", List.of(
+                    "<span class=\"badge ", css, "\" title=\"", escapeHtml(b.detail()), "\">",
+                    escapeHtml(b.name()), ": ", label, "</span>")));
         }
         return String.join("", parts);
     }
@@ -341,30 +369,38 @@ public final class EvidenceReviewPageGenerator {
         List<String> parts = new ArrayList<>(marks.size());
         for (EvidenceMark m : marks) {
             String cls = m.failed() ? "mark-btn fail" : "mark-btn";
-            parts.add("<button type=\"button\" class=\"__CLS__\" data-id=\"__ID__\" data-ts=\"__TS__\" data-sel=\"__SEL__\" data-summary=\"__SUM__\"><strong>__ID__</strong> @ __TS__ · __SUM__</button>"
-                    .replace("__CLS__", cls)
-                    .replace("__ID__", escapeHtml(m.id()))
-                    .replace("__TS__", escapeHtml(m.timestamp()))
-                    .replace("__SEL__", escapeHtml(m.selector()))
-                    .replace("__SUM__", escapeHtml(m.summary())));
+            String id = escapeHtml(m.id());
+            String ts = escapeHtml(m.timestamp());
+            String sel = escapeHtml(m.selector());
+            String sum = escapeHtml(m.summary());
+            parts.add(String.join("", List.of(
+                    "<button type=\"button\" class=\"", cls,
+                    "\" data-id=\"", id,
+                    "\" data-ts=\"", ts,
+                    "\" data-sel=\"", sel,
+                    "\" data-summary=\"", sum,
+                    "\"><strong>", id, "</strong> @ ", ts, " · ", sum, "</button>")));
         }
         return String.join("", parts);
     }
 
     private static String renderVideoSection(@Nullable String videoFile) {
-        if (videoFile == null || videoFile.isBlank()) {
+        if (videoFile == null) {
             return "<p>No local failure video clip attached in this run directory.</p>";
         }
-        return "<div class=\"viewport\"><video controls preload=\"metadata\" src=\""
-                + escapeHtml(videoFile) + "\"></video><div id=\"safeZone\" class=\"safe-zone\"></div></div>";
+        return String.join("", List.of(
+                "<div class=\"viewport\"><video controls preload=\"metadata\" src=\"",
+                escapeHtml(videoFile),
+                "\"></video><div id=\"safeZone\" class=\"safe-zone\"></div></div>"));
     }
 
     private static String renderLookSheetSection(@Nullable String lookSheet) {
-        if (lookSheet == null || lookSheet.isBlank()) {
+        if (lookSheet == null) {
             return "";
         }
-        return "<h3>3x2 Keyframe Look Sheet</h3><img class=\"look-img\" alt=\"3x2 failure look sheet\" src=\""
-                + escapeHtml(lookSheet) + "\">";
+        return String.join("", List.of(
+                "<h3>3x2 Keyframe Look Sheet</h3><img class=\"look-img\" alt=\"3x2 failure look sheet\" src=\"",
+                escapeHtml(lookSheet), "\">"));
     }
 
     private static String sanitizeRunId(String raw) {

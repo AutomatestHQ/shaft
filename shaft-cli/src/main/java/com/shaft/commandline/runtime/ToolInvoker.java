@@ -67,7 +67,8 @@ public final class ToolInvoker {
                 res = InProcessStatelessEngine.ExecutionResult.usageError(
                         ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
             }
-            renderPayload(res.payload(), options, res.exitCode() == 0, toolName, res.exitCode() == 0 ? out : err);
+            renderPayload(res.payload(), options, res.exitCode() == 0, toolName,
+                    (res.exitCode() == 0 || options.jsonBrief) ? out : err);
             return res.exitCode();
         }
         return invokeRemote(connector, toolName, options, requiresSession, arguments, out, err);

@@ -3,6 +3,8 @@ package com.shaft.mcp;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -17,7 +19,10 @@ import java.util.Set;
 public final class McpBatchPolicyEnforcer {
     /** Stable policy refusal reason when an unapproved mutating step appears inside a batch. */
     public static final String UNLEASED_MUTATION_FORBIDDEN = "UNLEASED_MUTATION_FORBIDDEN";
+    /** Maximum number of steps permitted in a single batch evaluation. */
+    public static final int MAX_BATCH_STEPS = 64;
 
+    private static final int MAX_SCAN_DEPTH = 8;
     private static final Set<String> SENSITIVE_KEY_TOKENS = Set.of(
             "password", "passwd", "secret", "token", "key", "auth", "cookie", "credential", "command", "script", "sql");
 
@@ -26,15 +31,24 @@ public final class McpBatchPolicyEnforcer {
     }
 
     /**
-     * One step inside a batched MCP call sequence.
+     * One step inside a batched MCP call sequence. Preserves null values cleanly via
+     * {@link Collections#unmodifiableMap} over a {@link LinkedHashMap}.
      *
      * @param toolName  exact MCP tool name
      * @param arguments argument map passed to that step
      */
     public record BatchStep(String toolName, Map<String, Object> arguments) {
-        /** Defensive copy constructor. */
+        /** Defensive copy constructor preserving optional null values. */
         public BatchStep {
-            arguments = arguments == null ? Map.of() : Map.copyOf(arguments);
+            arguments = arguments == null
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(arguments));
+        }
+
+        /** Returns an unmodifiable view of step arguments. */
+        @Override
+        public Map<String, Object> arguments() {
+            return Collections.unmodifiableMap(new LinkedHashMap<>(arguments));
         }
     }
 
@@ -45,7 +59,7 @@ public final class McpBatchPolicyEnforcer {
      * @param toolName            normalized tool name
      * @param readOnly            true when {@code readOnlyHint == true} in {@code tool-index.json}
      * @param approved            true when step is permitted under current lease/approval set
-     * @param sensitiveParameters sensitive parameter names with values redacted to {@code [vault]}
+     * @param sensitiveParameters sensitive parameter paths with values redacted to {@code [vault]}
      */
     public record StepDryRunSummary(
             int index,
@@ -87,61 +101,117 @@ public final class McpBatchPolicyEnforcer {
 
     /**
      * Evaluates every sub-operation in {@code steps} individually against {@code readOnlyHint} and
-     * explicit per-tool approvals, failing closed on any unleased mutating operation.
+     * explicit per-tool approvals, failing closed on null/oversized batches, null elements,
+     * unleased mutating steps, and nested {@code shaft_call_tool} targets.
      *
-     * @param steps                ordered batch steps
+     * @param steps                 ordered batch steps (non-null, size &lt;= {@link #MAX_BATCH_STEPS})
      * @param approvedMutatingTools explicit set of leased/approved mutating tool names (empty = read-only)
-     * @param readOnlyMode         true when global {@code SHAFT_MCP_READ_ONLY=1} blocks all mutations
+     * @param readOnlyMode          true when global {@code SHAFT_MCP_READ_ONLY=1} blocks all mutations
      * @return deterministic {@link BatchPolicyDecision}
      */
     public static BatchPolicyDecision evaluate(
-            List<BatchStep> steps,
+            @Nullable List<BatchStep> steps,
             @Nullable Set<String> approvedMutatingTools,
             boolean readOnlyMode) {
+        if (steps == null || steps.size() > MAX_BATCH_STEPS) {
+            return new BatchPolicyDecision(
+                    false, UNLEASED_MUTATION_FORBIDDEN,
+                    List.of(steps == null ? "null_batch" : "batch_size_exceeded"), List.of());
+        }
         Set<String> approvedSet = normalizeApproved(approvedMutatingTools);
         List<String> denied = new ArrayList<>();
-        List<StepDryRunSummary> summaries = new ArrayList<>();
-        if (steps != null) {
-            for (int i = 0; i < steps.size(); i++) {
-                BatchStep step = steps.get(i);
-                String name = step.toolName() == null ? "" : step.toolName().trim().toLowerCase(Locale.ROOT);
-                boolean readOnly = McpToolsets.isToolReadOnly(name);
-                boolean stepAllowed = readOnly || (!readOnlyMode && approvedSet.contains(name));
-                if (!stepAllowed) {
-                    denied.add(name);
-                }
-                summaries.add(new StepDryRunSummary(
-                        i, name, readOnly, stepAllowed, summarizeSensitiveParameters(step.arguments())));
-            }
+        List<StepDryRunSummary> summaries = new ArrayList<>(steps.size());
+        for (int i = 0; i < steps.size(); i++) {
+            evaluateStep(i, steps.get(i), approvedSet, readOnlyMode, denied, summaries);
         }
         boolean allAllowed = denied.isEmpty();
         return new BatchPolicyDecision(
-                allAllowed,
-                allAllowed ? "" : UNLEASED_MUTATION_FORBIDDEN,
-                denied,
-                summaries);
+                allAllowed, allAllowed ? "" : UNLEASED_MUTATION_FORBIDDEN, denied, summaries);
     }
 
     /**
-     * Summarizes sensitive parameter keys for pre-execution dry-run approval without leaking raw secrets.
+     * Recursively summarizes sensitive parameter keys across nested maps and collections for
+     * pre-execution dry-run approval without leaking raw secrets.
      *
      * @param args step arguments
-     * @return map of sensitive parameter key -> redacted descriptor
+     * @return map of sensitive parameter path -> redacted descriptor
      */
     public static Map<String, String> summarizeSensitiveParameters(@Nullable Map<String, Object> args) {
         if (args == null || args.isEmpty()) {
             return Map.of();
         }
         Map<String, String> summary = new LinkedHashMap<>();
-        for (Map.Entry<String, Object> entry : args.entrySet()) {
-            String key = entry.getKey();
+        scanMap("", args, 0, summary);
+        return Map.copyOf(summary);
+    }
+
+    private static void evaluateStep(
+            int index,
+            @Nullable BatchStep step,
+            Set<String> approvedSet,
+            boolean readOnlyMode,
+            List<String> denied,
+            List<StepDryRunSummary> summaries) {
+        if (step == null) {
+            denied.add("null_step@" + index);
+            summaries.add(new StepDryRunSummary(index, "null_step", false, false, Map.of()));
+            return;
+        }
+        String effectiveTarget = resolveEffectiveTarget(step);
+        boolean readOnly = !effectiveTarget.isEmpty() && McpToolsets.isToolReadOnly(effectiveTarget);
+        boolean stepAllowed = readOnly || (!readOnlyMode && !effectiveTarget.isEmpty() && approvedSet.contains(effectiveTarget));
+        if (!stepAllowed) {
+            denied.add(effectiveTarget.isEmpty() ? "blank_tool@" + index : effectiveTarget);
+        }
+        summaries.add(new StepDryRunSummary(
+                index, effectiveTarget, readOnly, stepAllowed, summarizeSensitiveParameters(step.arguments())));
+    }
+
+    private static String resolveEffectiveTarget(BatchStep step) {
+        String name = step.toolName() == null ? "" : step.toolName().trim().toLowerCase(Locale.ROOT);
+        if (!"shaft_call_tool".equals(name)) {
+            return name;
+        }
+        Object inner = step.arguments().get("name");
+        if (inner instanceof String s && !s.isBlank()) {
+            String innerName = s.trim().toLowerCase(Locale.ROOT);
+            return "shaft_call_tool".equals(innerName) ? "" : innerName;
+        }
+        return "";
+    }
+
+    private static void scanMap(String prefix, Map<?, ?> map, int depth, Map<String, String> out) {
+        if (depth >= MAX_SCAN_DEPTH) {
+            return;
+        }
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            String key = entry.getKey() == null ? "" : String.valueOf(entry.getKey());
+            String path = prefix.isEmpty() ? key : prefix + "." + key;
+            Object val = entry.getValue();
             if (isSensitiveKey(key)) {
-                Object val = entry.getValue();
                 int len = val == null ? 0 : String.valueOf(val).length();
-                summary.put(key, "[vault:len=" + len + "]");
+                out.put(path, "[vault:len=" + len + "]");
+            } else if (val instanceof Map<?, ?> nestedMap) {
+                scanMap(path, nestedMap, depth + 1, out);
+            } else if (val instanceof Collection<?> coll) {
+                scanCollection(path, coll, depth + 1, out);
             }
         }
-        return Map.copyOf(summary);
+    }
+
+    private static void scanCollection(String prefix, Collection<?> coll, int depth, Map<String, String> out) {
+        if (depth >= MAX_SCAN_DEPTH) {
+            return;
+        }
+        int idx = 0;
+        for (Object elem : coll) {
+            String itemPath = prefix + "[" + idx++ + "]";
+            if (elem instanceof Map<?, ?> nestedMap) {
+                scanMap(itemPath, nestedMap, depth + 1, out);
+            } else if (elem instanceof Collection<?> nestedColl) {
+                scanCollection(itemPath, nestedColl, depth + 1, out);
+            }
+        }
     }
 
     private static boolean isSensitiveKey(@Nullable String key) {

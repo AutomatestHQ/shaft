@@ -49,7 +49,12 @@ class SkillsCommandTest {
         assertEquals(1, drifted.exitCode());
         assertTrue(drifted.out().contains("modified"));
 
-        // Invalid lock version
+        // Invalid lock version & malformed JSON
+        Files.writeString(temp.resolve("skills-lock.json"), "{broken-json", StandardCharsets.UTF_8);
+        ExecResult badJson = run("skills", "check", "--project-dir", temp.toString(), "--json");
+        assertEquals(1, badJson.exitCode());
+        assertTrue(badJson.out().contains("invalid_json"));
+
         Files.writeString(temp.resolve("skills-lock.json"), "{\"version\":1,\"skills\":{}}", StandardCharsets.UTF_8);
         assertEquals(1, run("skills", "check", "--project-dir", temp.toString()).exitCode());
 

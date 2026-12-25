@@ -7,6 +7,7 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -75,7 +76,16 @@ public final class SkillsCommand implements Callable<Integer> {
             if (Files.isSymbolicLink(lockFile) || !Files.isRegularFile(lockFile, LinkOption.NOFOLLOW_LINKS)) {
                 return emit(out, false, "missing", "skills-lock.json not found", "");
             }
-            JsonNode doc = Json.MAPPER.readTree(Files.readString(lockFile, StandardCharsets.UTF_8));
+            JsonNode doc;
+            try {
+                doc = Json.MAPPER.readTree(Files.readString(lockFile, StandardCharsets.UTF_8));
+            } catch (JacksonException ex) {
+                return emit(out, false, "invalid_json", "skills-lock.json is not valid JSON", "");
+            }
+            return verifyLockDocument(out, root, doc);
+        }
+
+        private int verifyLockDocument(PrintWriter out, Path root, JsonNode doc) throws IOException {
             if (doc.path("version").asInt(0) != 2) {
                 return emit(out, false, "invalid_version", "expected skills-lock.json version 2", "");
             }
@@ -83,12 +93,20 @@ public final class SkillsCommand implements Callable<Integer> {
             if (entry.isMissingNode()) {
                 return emit(out, false, "untracked", "shaft-developer absent from skills-lock.json", "");
             }
-            Path skillDir = root.resolve(".agents/skills/shaft-developer");
-            if (!Files.isDirectory(skillDir)) {
+            return verifySkillDirectory(out, root, entry.path("computedHash").asText(""));
+        }
+
+        private int verifySkillDirectory(PrintWriter out, Path root, String expected) throws IOException {
+            Path skillDir = root.resolve(".agents/skills/shaft-developer").normalize();
+            try {
+                SyncSubcommand.assertNoSymlinkAncestors(root, skillDir);
+            } catch (IOException ex) {
+                return emit(out, false, "symlink_rejected", ex.getMessage() == null ? "symlink" : ex.getMessage(), "");
+            }
+            if (!Files.isDirectory(skillDir, LinkOption.NOFOLLOW_LINKS)) {
                 return emit(out, false, "missing_dir", ".agents/skills/shaft-developer missing", "");
             }
             String actual = SkillLockV2Hasher.computeFolderHash(skillDir, root);
-            String expected = entry.path("computedHash").asText("");
             boolean matched = actual.equals(expected);
             return emit(out, matched, matched ? "tracked" : "modified",
                     matched ? "ok" : "computedHash drift detected", actual);
@@ -174,7 +192,7 @@ public final class SkillsCommand implements Callable<Integer> {
             return parsed instanceof ObjectNode obj ? obj : Json.MAPPER.createObjectNode();
         }
 
-        private static void assertNoSymlinkAncestors(Path root, Path target) throws IOException {
+        static void assertNoSymlinkAncestors(Path root, Path target) throws IOException {
             if (!target.startsWith(root)) {
                 throw new IOException("Destination escapes workspace root: " + target);
             }

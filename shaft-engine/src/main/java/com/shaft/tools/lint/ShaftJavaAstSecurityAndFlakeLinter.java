@@ -13,9 +13,12 @@ import javax.tools.SimpleJavaFileObject;
 import javax.tools.ToolProvider;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,6 +36,7 @@ import java.util.List;
  * </ol>
  */
 public final class ShaftJavaAstSecurityAndFlakeLinter {
+    private static final long MAX_SOURCE_BYTES = 4L * 1024L * 1024L;
 
     private ShaftJavaAstSecurityAndFlakeLinter() {
         throw new IllegalStateException("Utility class");
@@ -75,7 +79,10 @@ public final class ShaftJavaAstSecurityAndFlakeLinter {
             for (CompilationUnitTree cu : trees) {
                 ShaftJavaAstRuleScanner scanner = new ShaftJavaAstRuleScanner(cu, safeName, positions);
                 scanner.scan(cu, null);
-                findings.addAll(scanner.findings());
+                for (ShaftJavaAstRuleScanner.RawFinding raw : scanner.findings()) {
+                    findings.add(new LintFinding(
+                            raw.ruleId(), raw.severity(), raw.file(), raw.line(), raw.message()));
+                }
             }
             return List.copyOf(findings);
         } catch (IOException ex) {
@@ -84,24 +91,44 @@ public final class ShaftJavaAstSecurityAndFlakeLinter {
     }
 
     /**
-     * Lints a Java source file on disk.
+     * Lints a regular Java source file on disk (rejecting symlinks, non-regular files, and files &gt; 4 MiB).
      *
      * @param javaFile path to {@code .java} file
      * @return immutable list of findings
-     * @throws IOException when the file cannot be read
+     * @throws IOException when the file cannot be read or violates safety bounds
      */
     public static List<LintFinding> lintFile(Path javaFile) throws IOException {
         Path normalized = javaFile.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(normalized)) {
+            throw new IOException("Refusing to lint symlink source file: " + normalized);
+        }
+        BasicFileAttributes attrs = Files.readAttributes(normalized, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!attrs.isRegularFile()) {
+            throw new IOException("Refusing to lint non-regular file: " + normalized);
+        }
+        if (attrs.size() > MAX_SOURCE_BYTES) {
+            throw new IOException("Source file exceeds 4 MiB safety cap: " + attrs.size());
+        }
         Path fileNamePath = normalized.getFileName();
         String name = fileNamePath == null ? "Sample.java" : fileNamePath.toString();
         return lintSource(name, Files.readString(normalized, StandardCharsets.UTF_8));
+    }
+
+    private static URI buildSafeUri(String fileName) {
+        String encoded = URLEncoder.encode(fileName.replace('\\', '/'), StandardCharsets.UTF_8)
+                .replace("%2F", "/")
+                .replace("+", "%20");
+        if (!encoded.endsWith(".java")) {
+            encoded = encoded + ".java";
+        }
+        return URI.create("string:///" + encoded);
     }
 
     private static final class InMemoryJavaSource extends SimpleJavaFileObject {
         private final String code;
 
         private InMemoryJavaSource(String fileName, String code) {
-            super(URI.create("string:///" + fileName.replace('\\', '/')), Kind.SOURCE);
+            super(buildSafeUri(fileName), Kind.SOURCE);
             this.code = code;
         }
 

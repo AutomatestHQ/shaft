@@ -27,18 +27,19 @@ public final class ReflectedCanarySinkProbe {
      * Sends a benign non-executing marker in query parameter {@code paramName} and confirms a
      * reflected XSS sink only when the raw unencoded {@code <>"} marker is reflected in an HTML response.
      *
-     * @param client       JDK {@link HttpClient}
+     * @param client       JDK {@link HttpClient} with {@link HttpClient.Redirect#NEVER}
      * @param baseUri      target URI (must pass {@link DastTargetGuard})
      * @param allowedHosts explicit target host allowlist
      * @param paramName    query parameter name to probe
      * @return deterministic {@link PocReceipt}
-     * @throws Exception when the HTTP request fails or host is blocked
+     * @throws Exception when the HTTP request fails or host/client is blocked
      */
     public static PocReceipt verifyReflectedCanaryEscaped(
             HttpClient client,
             URI baseUri,
             Set<String> allowedHosts,
             String paramName) throws Exception {
+        DastTargetGuard.assertSafeClient(client);
         DastTargetGuard.assertAllowedTarget(baseUri, allowedHosts);
         URI probeUri = appendQueryParam(baseUri, paramName, CANARY_MARKER);
         HttpRequest req = HttpRequest.newBuilder(probeUri).timeout(REQUEST_TIMEOUT).GET().build();
@@ -59,18 +60,19 @@ public final class ReflectedCanarySinkProbe {
      * Probes an allowlisted endpoint for open redirect by passing a non-routable {@code .invalid} URL
      * in {@code redirectParam} and checking the {@code Location} header without following redirects.
      *
-     * @param client        JDK {@link HttpClient} (recommended {@code Redirect.NEVER})
+     * @param client        JDK {@link HttpClient} with {@link HttpClient.Redirect#NEVER}
      * @param baseUri       target URI (must pass {@link DastTargetGuard})
      * @param allowedHosts  explicit target host allowlist
      * @param redirectParam query parameter controlling redirect target
      * @return deterministic {@link PocReceipt}
-     * @throws Exception when the HTTP request fails or host is blocked
+     * @throws Exception when the HTTP request fails or host/client is blocked
      */
     public static PocReceipt verifyOpenRedirectBlocked(
             HttpClient client,
             URI baseUri,
             Set<String> allowedHosts,
             String redirectParam) throws Exception {
+        DastTargetGuard.assertSafeClient(client);
         DastTargetGuard.assertAllowedTarget(baseUri, allowedHosts);
         URI probeUri = appendQueryParam(baseUri, redirectParam, REDIRECT_CANARY);
         HttpRequest req = HttpRequest.newBuilder(probeUri).timeout(REQUEST_TIMEOUT).GET().build();
@@ -86,12 +88,15 @@ public final class ReflectedCanarySinkProbe {
                         : "Untrusted redirect target rejected.");
     }
 
-    private static URI appendQueryParam(URI base, String key, String value) {
+    static URI appendQueryParam(URI base, String key, String value) {
         String encodedKey = URLEncoder.encode(key == null ? "q" : key, StandardCharsets.UTF_8);
         String encodedVal = URLEncoder.encode(value, StandardCharsets.UTF_8);
         String baseStr = base.toString();
+        int hashIdx = baseStr.indexOf('#');
+        String beforeHash = hashIdx >= 0 ? baseStr.substring(0, hashIdx) : baseStr;
+        String fragment = hashIdx >= 0 ? baseStr.substring(hashIdx) : "";
         String sep = base.getRawQuery() == null ? "?" : "&";
-        return URI.create(baseStr + sep + encodedKey + "=" + encodedVal);
+        return URI.create(beforeHash + sep + encodedKey + "=" + encodedVal + fragment);
     }
 
     private static String safePath(URI uri) {

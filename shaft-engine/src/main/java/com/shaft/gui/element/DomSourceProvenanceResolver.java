@@ -9,8 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -22,9 +24,8 @@ import java.util.regex.Pattern;
  */
 public final class DomSourceProvenanceResolver {
     private static final String BASE64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    private static final Pattern SOURCES_ARRAY_RE = Pattern.compile("\"sources\"\\s*:\\s*\\[([^\\]]*)\\]");
+    private static final long MAX_SOURCE_MAP_BYTES = 16L * 1024L * 1024L;
     private static final Pattern MAPPINGS_RE = Pattern.compile("\"mappings\"\\s*:\\s*\"([^\"]*)\"");
-    private static final Pattern STRING_LITERAL_RE = Pattern.compile("\"((?:\\\\.|[^\"\\\\])*)\"");
 
     private DomSourceProvenanceResolver() {
         throw new IllegalStateException("Utility class");
@@ -51,7 +52,8 @@ public final class DomSourceProvenanceResolver {
     }
 
     /**
-     * Resolves a minified bundle position through a local Source Map v3 {@code .map} file when present.
+     * Resolves a minified bundle position through a local Source Map v3 {@code .map} file when present
+     * (rejecting symlinks, non-regular files, and files exceeding 16 MiB).
      *
      * @param provenance    initial provenance (e.g. from React Fiber or data-oid)
      * @param sourceMapFile local {@code .map} file path
@@ -60,11 +62,15 @@ public final class DomSourceProvenanceResolver {
     public static DomSourceProvenance resolveWithSourceMap(DomSourceProvenance provenance, Path sourceMapFile) {
         if (provenance == null || sourceMapFile == null
                 || Files.isSymbolicLink(sourceMapFile)
-                || !Files.isRegularFile(sourceMapFile, LinkOption.NOFOLLOW_LINKS)
                 || provenance.lineNumber() <= 0) {
             return provenance;
         }
         try {
+            BasicFileAttributes attrs = Files.readAttributes(
+                    sourceMapFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attrs.isRegularFile() || attrs.size() > MAX_SOURCE_MAP_BYTES) {
+                return provenance;
+            }
             String json = Files.readString(sourceMapFile, StandardCharsets.UTF_8);
             return lookupSourceMapPosition(provenance, json).orElse(provenance);
         } catch (IOException ignored) {
@@ -139,17 +145,67 @@ public final class DomSourceProvenanceResolver {
         return Optional.ofNullable(bestMatch);
     }
 
-    private static List<String> extractSources(String mapJson) {
-        Matcher arr = SOURCES_ARRAY_RE.matcher(mapJson);
-        if (!arr.find()) {
+    /**
+     * Quote-aware linear JSON string-array scanner for {@code "sources":[...]} so paths containing
+     * brackets (e.g. Next.js {@code app/users/[id]/page.tsx}) are parsed verbatim.
+     */
+    static List<String> extractSources(String mapJson) {
+        int keyIdx = mapJson.indexOf("\"sources\"");
+        if (keyIdx < 0) {
+            return List.of();
+        }
+        int bracket = mapJson.indexOf('[', keyIdx + "\"sources\"".length());
+        if (bracket < 0) {
             return List.of();
         }
         List<String> out = new ArrayList<>();
-        Matcher item = STRING_LITERAL_RE.matcher(arr.group(1));
-        while (item.find()) {
-            out.add(item.group(1).replace("\\/", "/"));
+        int i = bracket + 1;
+        while (i < mapJson.length()) {
+            char c = mapJson.charAt(i);
+            if (c == ']') {
+                break;
+            }
+            if (c == '"') {
+                StringBuilder item = new StringBuilder();
+                i = readQuotedJsonString(mapJson, i + 1, item);
+                if (i < 0) {
+                    return List.of();
+                }
+                out.add(item.toString());
+            } else {
+                i++;
+            }
         }
         return out;
+    }
+
+    private static int readQuotedJsonString(String src, int start, StringBuilder out) {
+        int i = start;
+        while (i < src.length()) {
+            char ch = src.charAt(i++);
+            if (ch == '"') {
+                return i;
+            }
+            if (ch == '\\' && i < src.length()) {
+                char esc = src.charAt(i++);
+                out.append(unescapeChar(esc));
+            } else {
+                out.append(ch);
+            }
+        }
+        return -1;
+    }
+
+    private static char unescapeChar(char esc) {
+        return switch (esc) {
+            case 'n' -> '\n';
+            case 'r' -> '\r';
+            case 't' -> '\t';
+            case '"' -> '"';
+            case '\\' -> '\\';
+            case '/' -> '/';
+            default -> esc;
+        };
     }
 
     static int[] decodeVlqSegment(String segment) {
@@ -171,6 +227,9 @@ public final class DomSourceProvenanceResolver {
                 result += (digit & 31) << shift;
                 shift += 5;
             } while (continuation && shift < 30);
+            if (continuation) {
+                return new int[0];
+            }
             int signed = (result & 1) == 1 ? -(result >> 1) : (result >> 1);
             values.add(signed);
         }
@@ -178,6 +237,27 @@ public final class DomSourceProvenanceResolver {
     }
 
     private static String escapeJson(String raw) {
-        return raw == null ? "" : raw.replace("\\", "\\\\").replace("\"", "\\\"");
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            switch (c) {
+                case '\\' -> sb.append("\\\\");
+                case '"' -> sb.append("\\\"");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        return sb.toString();
     }
 }

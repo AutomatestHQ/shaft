@@ -70,6 +70,16 @@ public class ShaftJavaAstSecurityAndFlakeLinterTest {
                     "    void helper() throws Exception { " + sleepStmt + " }",
                     "}");
             Assert.assertEquals(ShaftJavaAstSecurityAndFlakeLinter.lintSource("B.java", beforeSleep).size(), 1);
+            String fieldAndAssign = String.join("\n",
+                    "class TaintField {",
+                    "    String f = System.getProperty(\"cmd\");",
+                    "    void run() {",
+                    "        String copy = \"\";",
+                    "        copy = f;",
+                    "        new ProcessBuilder().command(copy);",
+                    "    }",
+                    "}");
+            Assert.assertFalse(ShaftJavaAstSecurityAndFlakeLinter.lintSource("My Test File.java", fieldAndAssign).isEmpty());
         } finally {
             Files.deleteIfExists(cleanFile);
         }

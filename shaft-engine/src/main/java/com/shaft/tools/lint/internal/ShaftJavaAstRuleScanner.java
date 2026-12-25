@@ -1,8 +1,9 @@
 package com.shaft.tools.lint.internal;
 
-import com.shaft.tools.lint.ShaftJavaAstSecurityAndFlakeLinter.LintFinding;
 import com.sun.source.tree.AnnotationTree;
+import com.sun.source.tree.AssignmentTree;
 import com.sun.source.tree.BinaryTree;
+import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.ExpressionTree;
 import com.sun.source.tree.LineMap;
@@ -22,7 +23,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Internal {@link TreePathScanner} implementation backing {@link com.shaft.tools.lint.ShaftJavaAstSecurityAndFlakeLinter}.
+ * Internal {@link TreePathScanner} backing {@code ShaftJavaAstSecurityAndFlakeLinter}.
+ * Kept strictly free of imports from {@code com.shaft.tools.lint} to avoid package import cycles.
  */
 public final class ShaftJavaAstRuleScanner extends TreePathScanner<Void, Void> {
     private static final Set<String> RAW_DRIVER_TYPES = Set.of(
@@ -30,12 +32,16 @@ public final class ShaftJavaAstRuleScanner extends TreePathScanner<Void, Void> {
     private static final Set<String> SQL_EXEC_METHODS = Set.of(
             "execute", "executeQuery", "executeUpdate", "executeLargeUpdate");
 
+    /** Internal finding tuple decoupled from public API package. */
+    public record RawFinding(String ruleId, String severity, String file, long line, String message) {
+    }
+
     private final CompilationUnitTree cu;
     private final String fileName;
     private final SourcePositions positions;
-    private final List<LintFinding> findings = new ArrayList<>();
+    private final List<RawFinding> findings = new ArrayList<>();
     private boolean inTestOrBeforeMethod;
-    private Set<String> taintedVars = Set.of();
+    private Set<String> taintedVars = new HashSet<>();
 
     /**
      * Creates a scanner bound to one parsed compilation unit.
@@ -44,16 +50,26 @@ public final class ShaftJavaAstRuleScanner extends TreePathScanner<Void, Void> {
      * @param fileName  logical file name
      * @param positions source positions lookup
      */
-    public ShaftJavaAstRuleScanner(
-            CompilationUnitTree cu, String fileName, SourcePositions positions) {
+    public ShaftJavaAstRuleScanner(CompilationUnitTree cu, String fileName, SourcePositions positions) {
         this.cu = cu;
         this.fileName = fileName;
         this.positions = positions;
     }
 
     /** Returns an immutable snapshot of collected lint findings. */
-    public List<LintFinding> findings() {
+    public List<RawFinding> findings() {
         return List.copyOf(findings);
+    }
+
+    @Override
+    public Void visitClass(ClassTree node, Void unused) {
+        Set<String> prevTaint = taintedVars;
+        taintedVars = new HashSet<>(prevTaint);
+        try {
+            return super.visitClass(node, null);
+        } finally {
+            taintedVars = prevTaint;
+        }
     }
 
     @Override
@@ -61,7 +77,7 @@ public final class ShaftJavaAstRuleScanner extends TreePathScanner<Void, Void> {
         boolean prevFlag = inTestOrBeforeMethod;
         Set<String> prevTaint = taintedVars;
         inTestOrBeforeMethod = hasTestOrBeforeAnnotation(node);
-        Set<String> methodTaint = new HashSet<>();
+        Set<String> methodTaint = new HashSet<>(prevTaint);
         for (VariableTree param : node.getParameters()) {
             methodTaint.add(param.getName().toString());
         }
@@ -81,6 +97,17 @@ public final class ShaftJavaAstRuleScanner extends TreePathScanner<Void, Void> {
             taintedVars.add(node.getName().toString());
         }
         return super.visitVariable(node, null);
+    }
+
+    @Override
+    public Void visitAssignment(AssignmentTree node, Void unused) {
+        if (isTaintedExpression(node.getExpression(), taintedVars)) {
+            String target = normalizeExpr(node.getVariable());
+            if (!target.isEmpty()) {
+                taintedVars.add(simpleTypeName(target));
+            }
+        }
+        return super.visitAssignment(node, null);
     }
 
     @Override
@@ -163,6 +190,9 @@ public final class ShaftJavaAstRuleScanner extends TreePathScanner<Void, Void> {
         if ("exec".equals(methodName) && receiver.contains("Runtime") && anyArgTainted(node.getArguments())) {
             add("SHAFT-SEC-001", "ERROR", node,
                     "Tainted input flows into Runtime.getRuntime().exec(...).");
+        } else if ("command".equals(methodName) && anyArgTainted(node.getArguments())) {
+            add("SHAFT-SEC-001", "ERROR", node,
+                    "Tainted input flows into ProcessBuilder.command(...).");
         } else if (SQL_EXEC_METHODS.contains(methodName) && anyArgTainted(node.getArguments())) {
             add("SHAFT-SEC-001", "ERROR", node,
                     "Tainted input flows into raw SQL `" + methodName + "(...)`; use PreparedStatement.");
@@ -195,7 +225,7 @@ public final class ShaftJavaAstRuleScanner extends TreePathScanner<Void, Void> {
         long pos = positions.getStartPosition(cu, node);
         LineMap lineMap = cu.getLineMap();
         long line = (pos >= 0 && lineMap != null) ? lineMap.getLineNumber(pos) : 1L;
-        findings.add(new LintFinding(ruleId, severity, fileName, line, message));
+        findings.add(new RawFinding(ruleId, severity, fileName, line, message));
     }
 
     private static boolean hasTestOrBeforeAnnotation(MethodTree method) {

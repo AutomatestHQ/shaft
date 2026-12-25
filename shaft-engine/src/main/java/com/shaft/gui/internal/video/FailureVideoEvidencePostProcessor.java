@@ -2,7 +2,9 @@ package com.shaft.gui.internal.video;
 
 import org.jspecify.annotations.Nullable;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -12,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,6 +32,7 @@ public final class FailureVideoEvidencePostProcessor {
     private static final double DEFAULT_POST_ROLL_SEC = 2.0;
     private static final long DEFAULT_TIMEOUT_SEC = 30L;
     private static final int LOOK_SHEET_WIDTH = 1280;
+    private static final int MAX_STREAM_BYTES = 2 * 1024 * 1024;
     private static final Pattern DURATION_RE = Pattern.compile("\"duration\"\\s*:\\s*\"?([0-9.]+)\"?");
     private static final Pattern CODEC_RE = Pattern.compile("\"codec_name\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern PIX_FMT_RE = Pattern.compile("\"pix_fmt\"\\s*:\\s*\"([^\"]+)\"");
@@ -133,12 +137,14 @@ public final class FailureVideoEvidencePostProcessor {
 
     /**
      * Processes a failure video into a trimmed clip, 3x2 {@code look} contact sheet PNG, and VDC JSON receipt.
+     * Passing a negative {@code failureTimeSec} sentinel (e.g. {@code -1.0}) anchors the cut to the
+     * tail of the recording ({@code sourceMeta.durationSec()}).
      *
-     * @param inputVideo      source recording path
-     * @param outputDir       destination directory for derived evidence artifacts
-     * @param testId          sanitized test identifier
-     * @param failureTimeSec  failure timestamp in seconds (clamped to recording bounds)
-     * @param expectedClipId  optional expected {@code size:mtimeNs} identity check (nullable)
+     * @param inputVideo     source recording path
+     * @param outputDir      destination directory for derived evidence artifacts
+     * @param testId         sanitized test identifier
+     * @param failureTimeSec finite failure timestamp in seconds (negative = tail sentinel)
+     * @param expectedClipId optional expected {@code size:mtimeNs} identity check (nullable)
      * @return structured result with status, paths, identity, and 3-state VDC checks
      * @throws IOException when filesystem validation or receipt writing fails
      */
@@ -148,14 +154,18 @@ public final class FailureVideoEvidencePostProcessor {
             String testId,
             double failureTimeSec,
             @Nullable String expectedClipId) throws IOException {
+        if (!Double.isFinite(failureTimeSec)) {
+            throw new IllegalArgumentException("failureTimeSec must be finite, got: " + failureTimeSec);
+        }
         Path realInput = validateRegularInput(inputVideo);
         String safeId = sanitizeId(testId);
         Path realOutDir = prepareOutputDir(outputDir);
         Path clipOut = realOutDir.resolve(safeId + "-failure-clip.mp4");
         Path lookOut = realOutDir.resolve(safeId + "-look-3x2.png");
         Path receiptOut = realOutDir.resolve(safeId + "-vdc-evidence.json");
-        assertDistinctOutput(realInput, clipOut);
-        assertDistinctOutput(realInput, lookOut);
+        assertSafeOutputTarget(realInput, clipOut);
+        assertSafeOutputTarget(realInput, lookOut);
+        assertSafeOutputTarget(realInput, receiptOut);
 
         if (!"available".equals(probeToolchainState())) {
             return skippedUnavailable(clipOut, lookOut, receiptOut);
@@ -165,9 +175,10 @@ public final class FailureVideoEvidencePostProcessor {
             return failedResult("not_measured", "probe_failed", clipOut, lookOut, receiptOut,
                     List.of(new VerificationCheck("source_probe", "not_measured", false, "ffprobe could not read source")));
         }
-        double startSec = Math.max(0.0, failureTimeSec - DEFAULT_PRE_ROLL_SEC);
+        double anchorSec = failureTimeSec < 0.0 ? Math.max(0.0, sourceMeta.durationSec()) : failureTimeSec;
+        double startSec = Math.max(0.0, anchorSec - DEFAULT_PRE_ROLL_SEC);
         double endSec = sourceMeta.durationSec() > 0
-                ? Math.min(sourceMeta.durationSec(), failureTimeSec + DEFAULT_POST_ROLL_SEC)
+                ? Math.min(sourceMeta.durationSec(), anchorSec + DEFAULT_POST_ROLL_SEC)
                 : startSec + DEFAULT_PRE_ROLL_SEC + DEFAULT_POST_ROLL_SEC;
         PostProcessResult cutFailure = cutFailureWindow(realInput, clipOut, startSec, Math.max(0.5, endSec - startSec));
         if (cutFailure != null) {
@@ -191,7 +202,7 @@ public final class FailureVideoEvidencePostProcessor {
     private @Nullable PostProcessResult cutFailureWindow(Path input, Path clipOut, double startSec, double spanSec)
             throws IOException {
         List<String> cmd = List.of(
-                ffmpegBinary, "-y",
+                ffmpegBinary, "-nostdin", "-y",
                 "-protocol_whitelist", "file",
                 "-ss", formatSeconds(startSec),
                 "-t", formatSeconds(spanSec),
@@ -216,7 +227,7 @@ public final class FailureVideoEvidencePostProcessor {
             throws IOException {
         String filter = buildLookFilter(hdr, drawtext);
         List<String> cmd = List.of(
-                ffmpegBinary, "-y",
+                ffmpegBinary, "-nostdin", "-y",
                 "-protocol_whitelist", "file",
                 "-i", clipPath.toString(),
                 "-frames:v", "1",
@@ -341,7 +352,7 @@ public final class FailureVideoEvidencePostProcessor {
     }
 
     private boolean supportsDrawtext() {
-        CommandOutput out = executor.execute(List.of(ffmpegBinary, "-hide_banner", "-filters"), 5L);
+        CommandOutput out = executor.execute(List.of(ffmpegBinary, "-nostdin", "-hide_banner", "-filters"), 5L);
         return !out.timedOut() && out.exitCode() == 0 && out.stdout().contains("drawtext");
     }
 
@@ -372,7 +383,10 @@ public final class FailureVideoEvidencePostProcessor {
         return normalized.toRealPath(LinkOption.NOFOLLOW_LINKS);
     }
 
-    private static void assertDistinctOutput(Path realInput, Path outputFile) throws IOException {
+    private static void assertSafeOutputTarget(Path realInput, Path outputFile) throws IOException {
+        if (Files.isSymbolicLink(outputFile)) {
+            throw new IllegalArgumentException("Refusing symlink output target: " + outputFile);
+        }
         if (realInput.equals(outputFile.toAbsolutePath().normalize())) {
             throw new IllegalArgumentException("output_is_input: output path equals input video");
         }
@@ -404,6 +418,9 @@ public final class FailureVideoEvidencePostProcessor {
     private static void writeReceiptJson(
             Path receiptOut, String status, String identity,
             List<VerificationCheck> checks, List<String> unverified) throws IOException {
+        if (Files.isSymbolicLink(receiptOut)) {
+            throw new IOException("Refusing symlink receipt target: " + receiptOut);
+        }
         StringBuilder sb = new StringBuilder();
         sb.append("{\n  \"status\": \"").append(escapeJson(status)).append("\",\n");
         sb.append("  \"outputIdentity\": \"").append(escapeJson(identity)).append("\",\n");
@@ -430,11 +447,19 @@ public final class FailureVideoEvidencePostProcessor {
     }
 
     private static CommandOutput runProcess(List<String> command, long timeoutSec) {
+        Process process = null;
         try {
             ProcessBuilder pb = new ProcessBuilder(command);
-            Process process = pb.start();
-            var stdoutFuture = java.util.concurrent.CompletableFuture.supplyAsync(() -> readStream(process.getInputStream()));
-            var stderrFuture = java.util.concurrent.CompletableFuture.supplyAsync(() -> readStream(process.getErrorStream()));
+            process = pb.start();
+            try {
+                process.getOutputStream().close();
+            } catch (IOException ignored) {
+                // Best-effort EOF on child stdin.
+            }
+            InputStream stdoutStream = process.getInputStream();
+            InputStream stderrStream = process.getErrorStream();
+            CompletableFuture<String> stdoutFuture = CompletableFuture.supplyAsync(() -> readBounded(stdoutStream));
+            CompletableFuture<String> stderrFuture = CompletableFuture.supplyAsync(() -> readBounded(stderrStream));
             boolean done = process.waitFor(timeoutSec, TimeUnit.SECONDS);
             if (!done) {
                 process.destroyForcibly();
@@ -446,18 +471,33 @@ public final class FailureVideoEvidencePostProcessor {
             return new CommandOutput(-1, "", "interrupted", true);
         } catch (IOException ex) {
             return new CommandOutput(-1, "", ex.getMessage() == null ? "io_error" : ex.getMessage(), false);
+        } finally {
+            if (process != null && process.isAlive()) {
+                process.destroyForcibly();
+            }
         }
     }
 
-    private static String readStream(java.io.InputStream in) {
-        try {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    private static String readBounded(InputStream stream) {
+        try (InputStream in = stream) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                if (total < MAX_STREAM_BYTES) {
+                    int toWrite = Math.min(n, MAX_STREAM_BYTES - total);
+                    out.write(buf, 0, toWrite);
+                    total += toWrite;
+                }
+            }
+            return out.toString(StandardCharsets.UTF_8);
         } catch (IOException ignored) {
             return "";
         }
     }
 
-    private static String awaitFuture(java.util.concurrent.CompletableFuture<String> future) {
+    private static String awaitFuture(CompletableFuture<String> future) {
         try {
             return future.get(2L, TimeUnit.SECONDS);
         } catch (Exception ignored) {
@@ -481,12 +521,27 @@ public final class FailureVideoEvidencePostProcessor {
 
     private static int parseInt(Pattern pattern, String input) {
         Matcher m = pattern.matcher(input);
-        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+        if (!m.find()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(m.group(1));
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
     }
 
     private static double parseDouble(Pattern pattern, String input) {
         Matcher m = pattern.matcher(input);
-        return m.find() ? Double.parseDouble(m.group(1)) : 0.0;
+        if (!m.find()) {
+            return 0.0;
+        }
+        try {
+            double val = Double.parseDouble(m.group(1));
+            return Double.isFinite(val) ? val : 0.0;
+        } catch (NumberFormatException ignored) {
+            return 0.0;
+        }
     }
 
     private static String escapeJson(String raw) {

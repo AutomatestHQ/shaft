@@ -141,6 +141,17 @@ class SkillForgeInteropTests(unittest.TestCase):
                 "b22c4d22aa319d2924312fa18fcbfedc88fa89c74dbd8f298c683e1caf7b7f24",
             )
 
+            nested_under_git = Path(tmp) / ".git" / "skill"
+            nested_under_git.mkdir(parents=True)
+            (nested_under_git / "SKILL.md").write_bytes(b"# hi\r\n")
+            outside = Path(tmp) / "outside.txt"
+            outside.write_text("secret", encoding="utf-8")
+            (nested_under_git / "escape.md").symlink_to(outside)
+            self.assertEqual(
+                skill_forge_interop.compute_skills_lock_v2_hash(nested_under_git),
+                "93c36952d8843b33e68ae970ebabcc03e1687c9bb0dd1ecaf357060318952f55",
+            )
+
     def test_export_wellknown_v2_cli_and_schema(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(SCRIPT_PATH), "--export-wellknown-v2"],

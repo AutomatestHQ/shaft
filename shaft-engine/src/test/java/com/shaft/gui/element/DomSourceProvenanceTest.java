@@ -76,6 +76,13 @@ public class DomSourceProvenanceTest {
             Assert.assertEquals(DomSourceProvenanceResolver.decodeVlqSegment("AAAA"), new int[]{0, 0, 0, 0});
             Assert.assertEquals(DomSourceProvenanceResolver.decodeVlqSegment("!bad!").length, 0);
             Assert.assertEquals(DomSourceProvenanceResolver.decodeVlqSegment("g").length, 0);
+            Assert.assertEquals(DomSourceProvenanceResolver.decodeVlqSegment("ggggggg").length, 0);
+            Assert.assertTrue(DomSourceProvenance.READ_ONLY_PROVENANCE_JS.contains("hops < 256"));
+            Assert.assertEquals(
+                    DomSourceProvenanceResolver.extractSources("{\"sources\":[\"app/users/[id]/page.tsx\"]}"),
+                    java.util.List.of("app/users/[id]/page.tsx"));
+            Assert.assertTrue(DomSourceProvenanceResolver.toAttachmentJson(
+                    new DomSourceProvenance("a\u0007b.tsx", 1, 1, "C", "data-oid")).contains("\\u0007"));
             Assert.assertTrue(DomSourceProvenanceResolver.lookupSourceMapPosition(minified, "{}").isEmpty());
             Assert.assertSame(minified, DomSourceProvenanceResolver.resolveWithSourceMap(minified, null));
             Assert.assertEquals(new DomSourceProvenance("a.tsx", 10, 0, "A", "data-oid").locationLabel(), "a.tsx:10");

@@ -6,8 +6,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
+import stat
 import sys
 from pathlib import Path
 from typing import Any
@@ -282,19 +284,59 @@ def export_capture_schema(dest: Path, root: Path = REPO_ROOT) -> dict[str, Any]:
     }
 
 
+MAX_SKILL_FILE_BYTES = 10 * 1024 * 1024
+_EXCLUDED_SKILL_PARTS = frozenset({".git", "__pycache__", "__pypackages__"})
+
+
+def _has_symlink_ancestor(root: Path, target: Path) -> bool:
+    current = root
+    for part in target.relative_to(root).parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def _read_regular_bounded(fp: Path, max_bytes: int = MAX_SKILL_FILE_BYTES) -> bytes | None:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(fp), flags)
+    except OSError:
+        return None
+    close_fd = True
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        if st.st_size > max_bytes:
+            raise ValueError(f"Skill file exceeds {max_bytes} byte cap: {fp}")
+        close_fd = False
+        with os.fdopen(fd, "rb") as handle:
+            data = handle.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                raise ValueError(f"Skill file exceeds {max_bytes} byte cap: {fp}")
+            return data
+    finally:
+        if close_fd:
+            os.close(fd)
+
+
 def compute_skills_lock_v2_hash(skill_dir: Path) -> str:
     """Compute skills-lock.json v2 computedHash (CRLF->LF for non-NUL, UTF-8 byte sort)."""
     root = skill_dir.resolve()
     entries: list[tuple[bytes, bytes]] = []
     for fp in sorted(root.rglob("*")):
-        if not fp.is_file() or fp.is_symlink():
+        rel = fp.relative_to(root)
+        if fp.name == "metadata.json" or any(p in _EXCLUDED_SKILL_PARTS for p in rel.parts):
             continue
-        if fp.name == "metadata.json" or any(p in {".git", "__pycache__", "__pypackages__"} for p in fp.parts):
+        if _has_symlink_ancestor(root, fp):
             continue
-        raw = fp.read_bytes()
+        raw = _read_regular_bounded(fp)
+        if raw is None:
+            continue
         if b"\x00" not in raw and b"\r\n" in raw:
             raw = raw.replace(b"\r\n", b"\n")
-        entries.append((fp.relative_to(root).as_posix().encode("utf-8"), raw))
+        entries.append((rel.as_posix().encode("utf-8"), raw))
     entries.sort(key=lambda item: item[0])
     digest = hashlib.sha256()
     for p_bytes, body in entries:

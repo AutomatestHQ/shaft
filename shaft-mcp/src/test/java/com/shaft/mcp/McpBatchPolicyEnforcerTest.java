@@ -53,6 +53,30 @@ class McpBatchPolicyEnforcerTest {
         assertEquals(McpBatchPolicyEnforcer.UNLEASED_MUTATION_FORBIDDEN, readOnlyBlocked.refusalCode());
 
         assertTrue(McpBatchPolicyEnforcer.summarizeSensitiveParameters(null).isEmpty());
+
+        // Null values inside BatchStep arguments, null/oversized/null-element batches, nested secrets & shaft_call_tool
+        Map<String, Object> withNull = new java.util.LinkedHashMap<>();
+        withNull.put("optional", null);
+        withNull.put("nested", Map.of("inner", List.of(Map.of("authHeader", "secret-val"))));
+        McpBatchPolicyEnforcer.BatchStep nestedStep = new McpBatchPolicyEnforcer.BatchStep("file_read", withNull);
+        assertTrue(nestedStep.arguments().containsKey("optional"));
+        Map<String, String> nestedSensitive = McpBatchPolicyEnforcer.summarizeSensitiveParameters(withNull);
+        assertTrue(nestedSensitive.containsKey("nested.inner[0].authHeader"), nestedSensitive.toString());
+
+        assertFalse(McpBatchPolicyEnforcer.evaluate(null, Set.of(), false).allowed());
+        List<McpBatchPolicyEnforcer.BatchStep> nullElem = new java.util.ArrayList<>();
+        nullElem.add(null);
+        assertFalse(McpBatchPolicyEnforcer.evaluate(nullElem, Set.of(), false).allowed());
+        List<McpBatchPolicyEnforcer.BatchStep> oversized = java.util.Collections.nCopies(
+                McpBatchPolicyEnforcer.MAX_BATCH_STEPS + 1, new McpBatchPolicyEnforcer.BatchStep("file_read", Map.of()));
+        assertFalse(McpBatchPolicyEnforcer.evaluate(oversized, Set.of(), false).allowed());
+
+        // shaft_call_tool wrapping a mutating inner tool inside a batch is refused unless inner tool is leased
+        McpBatchPolicyEnforcer.BatchStep wrappedWrite = new McpBatchPolicyEnforcer.BatchStep(
+                "shaft_call_tool", Map.of("name", "file_write", "arguments", Map.of("path", "a.txt")));
+        assertFalse(McpBatchPolicyEnforcer.evaluate(List.of(wrappedWrite), Set.of(), false).allowed());
+        assertTrue(McpBatchPolicyEnforcer.evaluate(List.of(wrappedWrite), Set.of("file_write"), false).allowed());
+        assertFalse(McpBatchPolicyEnforcer.evaluate(List.of(wrappedWrite), Set.of("file_write"), true).allowed());
     }
 
     @Test

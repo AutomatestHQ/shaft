@@ -24,17 +24,18 @@ public final class SecurityHeadersAndCookieProbe {
     }
 
     /**
-     * Probes {@code targetUri} for missing hardening headers, insecure {@code Set-Cookie} flags,
+     * Probes {@code targetUri} for missing hardening headers, insecure {@code Set-Cookie} attributes,
      * and reflected CORS origins with {@code Access-Control-Allow-Credentials: true}.
      *
-     * @param client       JDK {@link HttpClient}
+     * @param client       JDK {@link HttpClient} with {@link HttpClient.Redirect#NEVER}
      * @param targetUri    target URI (must pass {@link DastTargetGuard})
      * @param allowedHosts explicit target host allowlist
      * @return list of deterministic {@link PocReceipt} findings (both pass and confirmed flaws)
-     * @throws Exception when the HTTP request fails or host is blocked
+     * @throws Exception when the HTTP request fails or host/client is blocked
      */
     public static List<PocReceipt> inspect(HttpClient client, URI targetUri, Set<String> allowedHosts)
             throws Exception {
+        DastTargetGuard.assertSafeClient(client);
         DastTargetGuard.assertAllowedTarget(targetUri, allowedHosts);
         HttpRequest req = HttpRequest.newBuilder(targetUri)
                 .timeout(REQUEST_TIMEOUT)
@@ -47,9 +48,10 @@ public final class SecurityHeadersAndCookieProbe {
 
     static List<PocReceipt> evaluateHeaders(URI targetUri, int status, HttpHeaders headers) {
         String path = targetUri.getRawPath() == null || targetUri.getRawPath().isBlank() ? "/" : targetUri.getRawPath();
+        boolean isHttps = "https".equalsIgnoreCase(targetUri.getScheme());
         List<PocReceipt> receipts = new ArrayList<>();
         receipts.add(checkRequiredHeaders(path, status, headers));
-        receipts.add(checkCookies(path, status, headers));
+        receipts.add(checkCookies(path, status, isHttps, headers));
         receipts.add(checkCorsReflection(path, status, headers));
         return List.copyOf(receipts);
     }
@@ -68,21 +70,43 @@ public final class SecurityHeadersAndCookieProbe {
                         : "Core security headers present.");
     }
 
-    private static PocReceipt checkCookies(String path, int status, HttpHeaders headers) {
+    private static PocReceipt checkCookies(String path, int status, boolean isHttps, HttpHeaders headers) {
         List<String> weakCookies = new ArrayList<>();
         for (String cookie : headers.allValues("Set-Cookie")) {
-            String lower = cookie.toLowerCase(Locale.ROOT);
-            String cookieName = cookie.contains("=") ? cookie.substring(0, cookie.indexOf('=')).trim() : "cookie";
-            if (!lower.contains("httponly") || !lower.contains("samesite=")) {
-                weakCookies.add(cookieName);
+            if (!cookieAttributesSecure(cookie, isHttps)) {
+                weakCookies.add(extractCookieName(cookie));
             }
         }
         boolean vuln = !weakCookies.isEmpty();
         return new PocReceipt(
                 "SHAFT-DAST-COOKIE-001", "CWE-614", "GET", path, status, 0, vuln,
-                vuln ? "Cookie(s) missing HttpOnly or SameSite ([vault]-value redacted): "
+                vuln ? "Cookie(s) missing HttpOnly, SameSite, or Secure ([vault]-value redacted): "
                         + String.join(", ", weakCookies)
-                        : "All Set-Cookie headers enforce HttpOnly and SameSite.");
+                        : "All Set-Cookie headers enforce HttpOnly, SameSite, and required Secure flags.");
+    }
+
+    static boolean cookieAttributesSecure(String cookie, boolean isHttps) {
+        String[] parts = cookie.split(";", -1);
+        boolean httpOnly = false;
+        boolean secure = false;
+        String sameSite = "";
+        for (int i = 1; i < parts.length; i++) {
+            String attr = parts[i].trim().toLowerCase(Locale.ROOT);
+            if ("httponly".equals(attr)) {
+                httpOnly = true;
+            } else if ("secure".equals(attr)) {
+                secure = true;
+            } else if (attr.startsWith("samesite=")) {
+                sameSite = attr.substring("samesite=".length()).trim();
+            }
+        }
+        boolean needsSecure = isHttps || "none".equals(sameSite);
+        return httpOnly && !sameSite.isEmpty() && (!needsSecure || secure);
+    }
+
+    private static String extractCookieName(String cookie) {
+        int eq = cookie.indexOf('=');
+        return eq > 0 ? cookie.substring(0, eq).trim() : "cookie";
     }
 
     private static PocReceipt checkCorsReflection(String path, int status, HttpHeaders headers) {
