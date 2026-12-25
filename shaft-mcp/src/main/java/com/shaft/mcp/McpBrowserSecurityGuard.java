@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -25,8 +26,9 @@ public final class McpBrowserSecurityGuard {
     private static final Set<String> REDACTED_URL_PARAMS = Set.of(
             "access_token", "id_token", "refresh_token", "code", "token", "state",
             "api_key", "apikey", "secret", "client_secret", "password", "passwd");
-    private static final Set<String> LOOPBACK_HOSTS = Set.of("127.0.0.1", "localhost", "::1", "[::1]");
     private static final Pattern IPV4_LOOPBACK = Pattern.compile("^127(?:\\.\\d{1,3}){3}$");
+    private static final Pattern PORT_DIGITS = Pattern.compile("^\\d{1,5}$");
+    private static final Pattern USERINFO_IN_URL = Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]*://)([^/?#@]+)@(.*)$");
 
     private McpBrowserSecurityGuard() {
         throw new IllegalStateException("Utility class");
@@ -66,6 +68,11 @@ public final class McpBrowserSecurityGuard {
         /** Enqueues a pre-attached modal event. */
         public synchronized void enqueue(PendingModal modal) {
             queue.addLast(Objects.requireNonNull(modal, "modal"));
+        }
+
+        /** Clears all queued modals without executing their callbacks (used on session close). */
+        public synchronized void clear() {
+            queue.clear();
         }
 
         /** Returns the number of queued modals. */
@@ -108,6 +115,11 @@ public final class McpBrowserSecurityGuard {
         validateNavigationScheme(uri.getScheme(), allowFileScheme);
     }
 
+    /** Convenience helper enforcing default {@code shaft.mcp.allowFileUrls} system property. */
+    public static void validateNavigationUrl(@Nullable String rawUrl) {
+        validateNavigationUrl(rawUrl, Boolean.getBoolean("shaft.mcp.allowFileUrls"));
+    }
+
     private static URI parseNavigationUri(String trimmed) {
         try {
             return URI.create(trimmed);
@@ -147,45 +159,55 @@ public final class McpBrowserSecurityGuard {
     }
 
     /**
-     * Redacts sensitive OAuth/session query parameters ({@code access_token}, {@code code},
-     * {@code token}, {@code state}, etc.) before returning URLs in MCP responses.
+     * Redacts sensitive OAuth/session parameters in both {@code ?query} and {@code #fragment} and
+     * masks embedded {@code userinfo@} credentials unless {@code -Dshaft.mcp.redactUrlParams=false}.
+     */
+    public static String redactUrlIfEnabled(@Nullable String rawUrl) {
+        if ("false".equalsIgnoreCase(System.getProperty("shaft.mcp.redactUrlParams"))) {
+            return rawUrl == null ? "" : rawUrl;
+        }
+        return redactUrlParams(rawUrl);
+    }
+
+    /**
+     * Redacts sensitive OAuth/session parameters ({@code access_token}, {@code code}, {@code token},
+     * {@code state}, etc.) in both query and fragment sections and masks embedded {@code userinfo@}.
      */
     public static String redactUrlParams(@Nullable String rawUrl) {
         if (rawUrl == null || rawUrl.isEmpty()) {
             return "";
         }
-        int qIndex = rawUrl.indexOf('?');
-        if (qIndex < 0) {
-            return rawUrl;
+        String masked = maskUserInfo(rawUrl);
+        int hashIndex = masked.indexOf('#');
+        String beforeHash = hashIndex >= 0 ? masked.substring(0, hashIndex) : masked;
+        String fragment = hashIndex >= 0 ? masked.substring(hashIndex + 1) : null;
+
+        int qIndex = beforeHash.indexOf('?');
+        String result = qIndex >= 0
+                ? beforeHash.substring(0, qIndex) + "?" + redactKeyValuePairs(beforeHash.substring(qIndex + 1))
+                : beforeHash;
+        if (fragment == null) {
+            return result;
         }
-        int hashIndex = rawUrl.indexOf('#', qIndex);
-        String base = rawUrl.substring(0, qIndex);
-        String query = hashIndex >= 0 ? rawUrl.substring(qIndex + 1, hashIndex) : rawUrl.substring(qIndex + 1);
-        String fragment = hashIndex >= 0 ? rawUrl.substring(hashIndex) : "";
-        String[] parts = query.split("&", -1);
-        StringBuilder out = new StringBuilder(base).append('?');
-        for (int i = 0; i < parts.length; i++) {
-            if (i > 0) {
-                out.append('&');
-            }
-            out.append(redactPair(parts[i]));
-        }
-        return out.append(fragment).toString();
+        return result + "#" + redactFragment(fragment);
     }
 
     /**
-     * Returns {@code true} for secure loopback cookie hosts ({@code localhost}, {@code *.localhost},
-     * {@code 127.0.0.0/8}, {@code ::1}) per RFC 6761 / Stagehand #3469.
+     * Returns {@code true} for valid RFC 3986 loopback authorities ({@code localhost},
+     * {@code <label>.localhost}, {@code 127.0.0.0/8}, {@code [::1]}, {@code ::1}) with optional valid port.
      */
     public static boolean isSecureLoopbackCookieHost(@Nullable String host) {
-        if (host == null || host.isBlank()) {
+        String hostOnly = parseStrictAuthorityHost(host);
+        if (hostOnly == null) {
             return false;
         }
-        String normalized = stripPort(host.trim().toLowerCase(Locale.ROOT));
-        if (LOOPBACK_HOSTS.contains(normalized) || normalized.endsWith(".localhost")) {
+        if ("localhost".equals(hostOnly) || "[::1]".equals(hostOnly) || "::1".equals(hostOnly)) {
             return true;
         }
-        return isValidIpv4Loopback(normalized);
+        if (hostOnly.endsWith(".localhost")) {
+            return hostOnly.length() > ".localhost".length();
+        }
+        return isValidIpv4Loopback(hostOnly);
     }
 
     /**
@@ -209,38 +231,18 @@ public final class McpBrowserSecurityGuard {
 
     /**
      * Validates HTTP {@code Host} and optional {@code Origin} headers against DNS-rebinding
-     * (CVE-2025-9611), requiring loopback or an explicitly allowlisted host.
+     * (CVE-2025-9611), enforcing strict RFC 3986 authority grammar and rejecting userinfo, path,
+     * query, or fragment injection on {@code Origin}.
      */
     public static boolean isAllowedHttpHostAndOrigin(
             @Nullable String hostHeader,
             @Nullable String originHeader,
             @Nullable Set<String> extraAllowedHosts) {
-        if (hostHeader == null || hostHeader.isBlank()) {
-            return false;
-        }
-        String host = stripPort(hostHeader.trim().toLowerCase(Locale.ROOT));
-        if (!isHostPermitted(host, extraAllowedHosts)) {
+        String host = parseStrictAuthorityHost(hostHeader);
+        if (host == null || !isHostPermitted(host, extraAllowedHosts)) {
             return false;
         }
         return isOriginPermitted(originHeader, extraAllowedHosts);
-    }
-
-    private static boolean isOriginPermitted(
-            @Nullable String originHeader, @Nullable Set<String> extraAllowedHosts) {
-        if (originHeader == null || originHeader.isBlank()) {
-            return true;
-        }
-        try {
-            URI origin = URI.create(originHeader.trim());
-            String originScheme = origin.getScheme() == null ? "" : origin.getScheme().toLowerCase(Locale.ROOT);
-            if (!"http".equals(originScheme) && !"https".equals(originScheme)) {
-                return false;
-            }
-            String originHost = origin.getHost() == null ? "" : origin.getHost().toLowerCase(Locale.ROOT);
-            return isHostPermitted(originHost, extraAllowedHosts);
-        } catch (IllegalArgumentException ex) {
-            return false;
-        }
     }
 
     /**
@@ -276,6 +278,129 @@ public final class McpBrowserSecurityGuard {
                 + "return {scrolled: window.scrollY !== before, scrollTop: window.scrollY};}";
     }
 
+    private static boolean isOriginPermitted(
+            @Nullable String originHeader, @Nullable Set<String> extraAllowedHosts) {
+        if (originHeader == null || originHeader.isBlank()) {
+            return true;
+        }
+        try {
+            URI origin = URI.create(originHeader.trim());
+            if (!isPureHttpOrigin(origin)) {
+                return false;
+            }
+            String authority = origin.getRawAuthority();
+            String originHost = parseStrictAuthorityHost(authority);
+            return originHost != null && isHostPermitted(originHost, extraAllowedHosts);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    private static boolean isPureHttpOrigin(URI origin) {
+        String scheme = origin.getScheme() == null ? "" : origin.getScheme().toLowerCase(Locale.ROOT);
+        boolean httpScheme = "http".equals(scheme) || "https".equals(scheme);
+        boolean noExtras = origin.getRawUserInfo() == null
+                && (origin.getRawPath() == null || origin.getRawPath().isEmpty())
+                && origin.getRawQuery() == null
+                && origin.getRawFragment() == null;
+        return httpScheme && noExtras;
+    }
+
+    static @Nullable String parseStrictAuthorityHost(@Nullable String rawAuthority) {
+        if (rawAuthority == null || rawAuthority.isBlank() || rawAuthority.length() > 260) {
+            return null;
+        }
+        String normalized = rawAuthority.trim().toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("[") || "::1".equals(normalized)) {
+            return parseIpv6LoopbackAuthority(normalized);
+        }
+        return parseDnsOrIpv4Authority(normalized);
+    }
+
+    private static @Nullable String parseIpv6LoopbackAuthority(String normalized) {
+        if ("::1".equals(normalized) || "[::1]".equals(normalized)) {
+            return normalized;
+        }
+        if (normalized.startsWith("[::1]:") && isValidPort(normalized.substring("[::1]:".length()))) {
+            return "[::1]";
+        }
+        return null;
+    }
+
+    private static @Nullable String parseDnsOrIpv4Authority(String normalized) {
+        int colon = normalized.indexOf(':');
+        String host = normalized;
+        if (colon >= 0) {
+            boolean singleColon = normalized.indexOf(':', colon + 1) < 0;
+            if (!singleColon || !isValidPort(normalized.substring(colon + 1))) {
+                return null;
+            }
+            host = normalized.substring(0, colon);
+        }
+        return isValidDnsHostname(host) ? host : null;
+    }
+
+    private static boolean isValidPort(String portStr) {
+        if (!PORT_DIGITS.matcher(portStr).matches()) {
+            return false;
+        }
+        int port = Integer.parseInt(portStr);
+        return port >= 1 && port <= 65535;
+    }
+
+    private static boolean isValidDnsHostname(String host) {
+        if (host.isEmpty() || host.length() > 253) {
+            return false;
+        }
+        String[] labels = host.split("\\.", -1);
+        for (String label : labels) {
+            if (!isValidDnsLabel(label)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isValidDnsLabel(String label) {
+        int len = label.length();
+        if (len == 0 || len > 63 || label.charAt(0) == '-' || label.charAt(len - 1) == '-') {
+            return false;
+        }
+        for (int i = 0; i < len; i++) {
+            char c = label.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String maskUserInfo(String rawUrl) {
+        Matcher matcher = USERINFO_IN_URL.matcher(rawUrl);
+        return matcher.matches() ? matcher.group(1) + "[REDACTED]@" + matcher.group(3) : rawUrl;
+    }
+
+    private static String redactFragment(String fragment) {
+        int qIndex = fragment.indexOf('?');
+        if (qIndex >= 0) {
+            return fragment.substring(0, qIndex + 1) + redactKeyValuePairs(fragment.substring(qIndex + 1));
+        }
+        return fragment.contains("=") ? redactKeyValuePairs(fragment) : fragment;
+    }
+
+    private static String redactKeyValuePairs(String pairs) {
+        String[] parts = pairs.split("&", -1);
+        StringBuilder out = new StringBuilder(pairs.length());
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) {
+                out.append('&');
+            }
+            out.append(redactPair(parts[i]));
+        }
+        return out.toString();
+    }
+
     private static String redactPair(String pair) {
         int eq = pair.indexOf('=');
         if (eq <= 0) {
@@ -293,20 +418,12 @@ public final class McpBrowserSecurityGuard {
             return false;
         }
         for (String allowed : extraAllowedHosts) {
-            if (allowed != null && host.equals(stripPort(allowed.trim().toLowerCase(Locale.ROOT)))) {
+            String parsed = parseStrictAuthorityHost(allowed);
+            if (parsed != null && host.equals(parsed)) {
                 return true;
             }
         }
         return false;
-    }
-
-    private static String stripPort(String host) {
-        if (host.startsWith("[")) {
-            int close = host.indexOf(']');
-            return close > 0 ? host.substring(0, close + 1) : host;
-        }
-        int colon = host.indexOf(':');
-        return colon > 0 ? host.substring(0, colon) : host;
     }
 
     private static boolean isValidIpv4Loopback(String host) {

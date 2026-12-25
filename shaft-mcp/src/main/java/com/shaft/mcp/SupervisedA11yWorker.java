@@ -13,13 +13,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Serialized, generation-tracked accessibility worker that isolates hung native AX/UIA/AT-SPI calls.
+ * On timeout, shuts down the wedged worker thread and swaps in a fresh executor while incrementing
+ * the worker generation so stale refs fail fast.
  */
 public final class SupervisedA11yWorker implements AutoCloseable {
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "shaft-a11y-worker");
-        thread.setDaemon(true);
-        return thread;
-    });
+    /** Atomic pair of worker generation and query result produced under that generation. */
+    public record GenerationResult<T>(int generation, T value) {
+    }
+
+    private final Object executorLock = new Object();
+    private ExecutorService executor = newWorkerExecutor();
     private final AtomicInteger generation = new AtomicInteger(1);
     private final Duration timeout;
 
@@ -28,6 +31,14 @@ public final class SupervisedA11yWorker implements AutoCloseable {
      */
     public SupervisedA11yWorker(Duration timeout) {
         this.timeout = timeout == null ? Duration.ofSeconds(2) : timeout;
+    }
+
+    private static ExecutorService newWorkerExecutor() {
+        return Executors.newSingleThreadExecutor(r -> {
+            Thread thread = new Thread(r, "shaft-a11y-worker");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     /**
@@ -47,17 +58,44 @@ public final class SupervisedA11yWorker implements AutoCloseable {
      * @return result
      */
     public <T> T call(Callable<T> task) {
+        return callWithGeneration(task).value();
+    }
+
+    /**
+     * Runs an accessibility query and returns both the exact generation under which it ran and its
+     * value atomically.
+     *
+     * @param task query
+     * @param <T> result type
+     * @return generation + value pair
+     */
+    public <T> GenerationResult<T> callWithGeneration(Callable<T> task) {
         Objects.requireNonNull(task, "task");
-        Future<T> future = executor.submit(task);
-        try {
-            return future.get(Math.max(1, timeout.toMillis()), TimeUnit.MILLISECONDS);
-        } catch (TimeoutException exception) {
-            future.cancel(true);
-            generation.incrementAndGet();
-            throw new IllegalStateException("Accessibility worker timed out; generation=" + generation.get(), exception);
-        } catch (Exception exception) {
-            throw new IllegalStateException("Accessibility worker failed", exception);
+        synchronized (executorLock) {
+            int runGen = generation.get();
+            Future<T> future = executor.submit(task);
+            try {
+                T value = future.get(Math.max(1, timeout.toMillis()), TimeUnit.MILLISECONDS);
+                return new GenerationResult<>(runGen, value);
+            } catch (TimeoutException exception) {
+                future.cancel(true);
+                replaceWedgedExecutor();
+                int nextGen = generation.incrementAndGet();
+                throw new IllegalStateException("Accessibility worker timed out; generation=" + nextGen, exception);
+            } catch (InterruptedException exception) {
+                future.cancel(true);
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Accessibility worker interrupted", exception);
+            } catch (Exception exception) {
+                throw new IllegalStateException("Accessibility worker failed", exception);
+            }
         }
+    }
+
+    private void replaceWedgedExecutor() {
+        ExecutorService old = this.executor;
+        this.executor = newWorkerExecutor();
+        old.shutdownNow();
     }
 
     /**
@@ -85,6 +123,8 @@ public final class SupervisedA11yWorker implements AutoCloseable {
 
     @Override
     public void close() {
-        executor.shutdownNow();
+        synchronized (executorLock) {
+            executor.shutdownNow();
+        }
     }
 }

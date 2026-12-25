@@ -19,8 +19,9 @@ public final class DesktopBenchReport {
     }
 
     /**
-     * Collects a deterministic 5-surface micro-benchmark report emitting p50/p95 latencies across
-     * {@code capture}, {@code a11ySnapshot}, {@code oculix}, {@code tess4j}, and {@code osPredicate}.
+     * Collects a deterministic 5-surface synthetic micro-benchmark report emitting p50/p95 latencies
+     * across {@code capture}, {@code a11ySnapshot}, {@code oculix}, {@code tess4j}, and
+     * {@code osPredicate}, explicitly labeled {@code "mode": "synthetic"}.
      *
      * @return JSON-ready benchmark report
      */
@@ -31,12 +32,14 @@ public final class DesktopBenchReport {
         probes.put("oculix", () -> syntheticWork(128));
         probes.put("tess4j", () -> syntheticWork(128));
         probes.put("osPredicate", () -> syntheticWork(16));
-        return collectBench(probes, 5);
+        Map<String, Object> report = new LinkedHashMap<>(collectBench(probes, 5));
+        report.put("mode", "synthetic");
+        return report;
     }
 
     /**
-     * Runs each named probe {@code samples} times and summarizes p50/p95 latencies in nanoseconds
-     * and milliseconds.
+     * Runs each named probe {@code samples} times with per-surface exception/null isolation and
+     * summarizes p50/p95 latencies in nanoseconds and milliseconds.
      *
      * @param probes named surface probes
      * @param samples positive sample count per surface
@@ -45,16 +48,42 @@ public final class DesktopBenchReport {
     public static Map<String, Object> collectBench(Map<String, Runnable> probes, int samples) {
         int runs = Math.max(1, samples);
         Map<String, List<Long>> measured = new LinkedHashMap<>();
-        for (Map.Entry<String, Runnable> entry : probes.entrySet()) {
-            List<Long> timings = new ArrayList<>(runs);
-            for (int i = 0; i < runs; i++) {
-                long t0 = System.nanoTime();
-                entry.getValue().run();
-                timings.add(Math.max(1L, System.nanoTime() - t0));
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (probes != null) {
+            for (Map.Entry<String, Runnable> entry : probes.entrySet()) {
+                measureSurface(entry.getKey(), entry.getValue(), runs, measured, errors);
             }
-            measured.put(entry.getKey(), timings);
         }
-        return summarize(measured);
+        Map<String, Object> report = summarize(measured);
+        if (!errors.isEmpty()) {
+            report.put("errors", errors);
+        }
+        return report;
+    }
+
+    private static void measureSurface(
+            String name,
+            Runnable probe,
+            int runs,
+            Map<String, List<Long>> measured,
+            Map<String, String> errors) {
+        if (probe == null) {
+            measured.put(name, List.of());
+            errors.put(name, "Probe runnable was null");
+            return;
+        }
+        List<Long> timings = new ArrayList<>(runs);
+        for (int i = 0; i < runs; i++) {
+            long t0 = System.nanoTime();
+            try {
+                probe.run();
+                timings.add(Math.max(1L, System.nanoTime() - t0));
+            } catch (RuntimeException ex) {
+                errors.put(name, ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+                break;
+            }
+        }
+        measured.put(name, timings);
     }
 
     /**

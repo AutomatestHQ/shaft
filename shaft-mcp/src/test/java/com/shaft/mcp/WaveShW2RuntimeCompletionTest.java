@@ -86,18 +86,25 @@ class WaveShW2RuntimeCompletionTest {
                         () -> service.clickDesktop("@e1", null, null, sid));
                 assertTrue(stale.getMessage().contains(DesktopA11yRuntimeBridge.STALE_A11Y_REF_CODE));
 
-                // Win32 pacing verification metadata.
-                Map<String, Object> okTyped = DesktopA11yRuntimeBridge.attachWin32PacingMetadata(
+                // Win32 pacing verification metadata: SendWait fallback never claims eventsVerified=true.
+                Map<String, Object> sendWaitTyped = DesktopA11yRuntimeBridge.attachWin32PacingMetadata(
                         Map.of("typed", true, "backend", "windows-sendkeys"), "hi world", 0);
-                assertEquals(1, okTyped.get("intervalMs"));
-                assertEquals(16, okTyped.get("expectedEvents"));
-                assertEquals(16, okTyped.get("insertedEvents"));
-                assertEquals(true, okTyped.get("eventsVerified"));
+                assertEquals(1, sendWaitTyped.get("intervalMs"));
+                assertEquals(16, sendWaitTyped.get("expectedEvents"));
+                assertEquals(-1, sendWaitTyped.get("insertedEvents"));
+                assertEquals(false, sendWaitTyped.get("eventsVerified"));
+                assertEquals("unverified_sendwait", sendWaitTyped.get("verificationMode"));
 
-                Map<String, Object> failTyped = DesktopA11yRuntimeBridge.attachWin32PacingMetadata(
-                        Map.of("typed", false), "hi", 0);
-                assertEquals(0, failTyped.get("insertedEvents"));
-                assertEquals(false, failTyped.get("eventsVerified"));
+                // Only native SendInput with exact inserted count on non-empty text marks eventsVerified=true.
+                Map<String, Object> nativeVerified = DesktopA11yRuntimeBridge.attachWin32PacingMetadata(
+                        Map.of("typed", true, "backend", "windows-sendinput"), "hi world", 0, 16);
+                assertEquals(true, nativeVerified.get("eventsVerified"));
+                assertEquals("native_sendinput", nativeVerified.get("verificationMode"));
+                assertEquals(false, DesktopA11yRuntimeBridge.attachWin32PacingMetadata(
+                        Map.of("typed", true), "", 0, 0).get("eventsVerified"));
+                assertEquals(false, DesktopA11yRuntimeBridge.attachWin32PacingMetadata(
+                        Map.of("typed", false), "hi", 0, 4).get("eventsVerified"));
+                service.close();
             } finally {
                 McpSessionRegistry.closeSession(sid);
             }
@@ -517,10 +524,191 @@ class WaveShW2RuntimeCompletionTest {
         try {
             assertEquals(1L, ctx.nextSnapshotGeneration());
             assertNotNull(ctx.modalQueue());
+            ctx.modalQueue().enqueue(new McpBrowserSecurityGuard.PendingModal(
+                    McpBrowserSecurityGuard.ModalKind.DIALOG, "m", () -> {
+                    }));
+            assertEquals(1, ctx.modalQueue().size());
             assertNull(ctx.resolvedUrlForRef(null));
             assertEquals("", ElementService.resolveExecutionSecretsIfPresent(null));
         } finally {
             McpSessionRegistry.closeSession("w2-edge-ctx");
         }
+        assertEquals(0, ctx.modalQueue().size());
+    }
+
+    @Test
+    void sh8627R1SecurityAndBoundaryRegressionSuite() throws Exception {
+        // P0-1: env secret lookup requires SHAFT_SECRET_ prefix (never exposes raw PATH/HOME/etc.).
+        assertThrows(IllegalStateException.class,
+                () -> ElementService.resolveExecutionSecretsIfPresent("%PATH%"));
+        assertTrue(McpActionCache.containsSecretPlaceholder("%secret:api_token%"));
+        assertTrue(McpActionCache.containsSecretPlaceholder("%API_KEY%"));
+        assertFalse(McpActionCache.containsSecretPlaceholder("hello%20world%2Fpath"));
+        assertEquals("s3cr3t", McpActionCache.resolveSecretsForExecution(
+                "%secret:db_pass%", k -> "db_pass".equals(k) ? "s3cr3t" : null));
+
+        // P0-2: file:// blocked across openForIntent, navigateWithBasicAuth, PlaywrightService.navigate/newWindow.
+        BrowserService browserService = new BrowserService();
+        assertThrows(SecurityException.class,
+                () -> browserService.openForIntent("file:///etc/passwd", "read", 1000, 5));
+        assertThrows(SecurityException.class,
+                () -> browserService.navigateWithBasicAuth("file:///etc/passwd", "u", "p", "https://ok.test"));
+        assertThrows(SecurityException.class,
+                () -> browserService.navigateWithBasicAuth("https://ok.test", "u", "p", "file:///etc/passwd"));
+        PlaywrightService pwService = new PlaywrightService();
+        assertThrows(SecurityException.class, () -> pwService.navigate("file:///etc/passwd"));
+        assertThrows(SecurityException.class, () -> pwService.newWindow("file:///etc/passwd", "TAB"));
+
+        // P0-3: Strict RFC 3986 Host/Origin parsing + multi-header rejection.
+        assertFalse(McpBrowserSecurityGuard.isAllowedHttpHostAndOrigin("127.0.0.1:80@evil.com", null, Set.of()));
+        assertFalse(McpBrowserSecurityGuard.isAllowedHttpHostAndOrigin("[::1]evil.com", null, Set.of()));
+        assertFalse(McpBrowserSecurityGuard.isAllowedHttpHostAndOrigin("localhost:abc", null, Set.of()));
+        assertFalse(McpBrowserSecurityGuard.isAllowedHttpHostAndOrigin("localhost:99999", null, Set.of()));
+        assertFalse(McpBrowserSecurityGuard.isSecureLoopbackCookieHost("evil.com/.localhost"));
+        assertFalse(McpBrowserSecurityGuard.isSecureLoopbackCookieHost("evil.com@x.localhost"));
+        assertFalse(McpBrowserSecurityGuard.isSecureLoopbackCookieHost(".localhost"));
+        assertFalse(McpBrowserSecurityGuard.isAllowedHttpHostAndOrigin(
+                "127.0.0.1:8081", "http://user@127.0.0.1:8081", Set.of()));
+        assertFalse(McpBrowserSecurityGuard.isAllowedHttpHostAndOrigin(
+                "127.0.0.1:8081", "http://127.0.0.1:8081/path", Set.of()));
+        assertFalse(McpBrowserSecurityGuard.isAllowedHttpHostAndOrigin(
+                "127.0.0.1:8081", "http://127.0.0.1:8081?q=1", Set.of()));
+        assertFalse(McpBrowserSecurityGuard.isAllowedHttpHostAndOrigin(
+                "127.0.0.1:8081", "http://127.0.0.1:8081#frag", Set.of()));
+
+        McpHttpHostOriginFilter filter = new McpHttpHostOriginFilter("");
+        MockHttpServletRequest dupHostReq = new MockHttpServletRequest("POST", "/mcp");
+        dupHostReq.addHeader("Host", "127.0.0.1:8081");
+        dupHostReq.addHeader("Host", "evil.test:8081");
+        MockHttpServletResponse dupHostRes = new MockHttpServletResponse();
+        AtomicInteger passed = new AtomicInteger();
+        filter.doFilter(dupHostReq, dupHostRes, (req, res) -> passed.incrementAndGet());
+        assertEquals(403, dupHostRes.getStatus());
+        assertEquals(0, passed.get());
+
+        MockHttpServletRequest dupOriginReq = new MockHttpServletRequest("POST", "/mcp");
+        dupOriginReq.addHeader("Host", "127.0.0.1:8081");
+        dupOriginReq.addHeader("Origin", "http://localhost:3000");
+        dupOriginReq.addHeader("Origin", "https://evil.test");
+        MockHttpServletResponse dupOriginRes = new MockHttpServletResponse();
+        filter.doFilter(dupOriginReq, dupOriginRes, (req, res) -> passed.incrementAndGet());
+        assertEquals(403, dupOriginRes.getStatus());
+        assertEquals(0, passed.get());
+
+        // P1-1: Fragment & userinfo redaction + redactUrlIfEnabled toggle.
+        assertEquals(
+                "https://[REDACTED]@app.example/cb?code=[REDACTED]#access_token=[REDACTED]&tab=home",
+                McpBrowserSecurityGuard.redactUrlParams(
+                        "https://alice:pw@app.example/cb?code=123#access_token=tok99&tab=home"));
+        assertEquals(
+                "https://app.example/#/cb?token=[REDACTED]&ok=1",
+                McpBrowserSecurityGuard.redactUrlParams("https://app.example/#/cb?token=xyz&ok=1"));
+        assertEquals(
+                "https://app.example/?token=[REDACTED]",
+                McpBrowserSecurityGuard.redactUrlIfEnabled("https://app.example/?token=xyz"));
+        System.setProperty("shaft.mcp.redactUrlParams", "false");
+        try {
+            assertEquals("https://app.example/?token=xyz",
+                    McpBrowserSecurityGuard.redactUrlIfEnabled("https://app.example/?token=xyz"));
+        } finally {
+            System.clearProperty("shaft.mcp.redactUrlParams");
+        }
+
+        // P1-2: McpActionCache cacheKey(), rawUrl secret guard, URL redaction, and symlink rejection.
+        String k1 = McpActionCache.cacheKey("https://a.test/?utm_source=x&token=abc", "click", "Go", null);
+        String k2 = McpActionCache.cacheKey("https://a.test/?token=def", "click", "go", "");
+        assertEquals(k1, k2);
+        McpActionCache cache = new McpActionCache(temp, "sec-suite", 1);
+        assertEquals(McpActionCache.CacheStatus.DISABLED,
+                cache.lookup("https://a.test/?k=%secret:tok%", "click", "Go", null, null).status());
+        Path outside = Files.createTempDirectory("shaft-escape-test");
+        Path symlinkRoot = temp.resolve("sym-act");
+        Files.createDirectories(symlinkRoot);
+        Files.createSymbolicLink(symlinkRoot.resolve(".shaft"), outside);
+        McpActionCache escapedCache = new McpActionCache(symlinkRoot, "escape", 1);
+        assertThrows(SecurityException.class, () -> escapedCache.recordVerified(
+                "https://a.test/", "click", "Go", null, null, "[[\"hasTagName\",\"button\"]]", "h"));
+
+        // P1-3: spillToWorkspace rejects symlink .shaft and dangling symlink target, plus generation < 1.
+        Path spillSymRoot = temp.resolve("sym-spill");
+        Files.createDirectories(spillSymRoot);
+        Files.createSymbolicLink(spillSymRoot.resolve(".shaft"), outside);
+        assertThrows(SecurityException.class,
+                () -> McpAriaSnapshotFencer.fenceRawYaml("x".repeat(500), 1L, 64, spillSymRoot));
+        Path danglingRoot = temp.resolve("dangling-spill");
+        Path mcpOut = danglingRoot.resolve(".shaft/mcp-output");
+        Files.createDirectories(mcpOut);
+        Files.createSymbolicLink(mcpOut.resolve("page-g2.yml"), outside.resolve("nonexistent.yml"));
+        assertThrows(SecurityException.class,
+                () -> McpAriaSnapshotFencer.fenceRawYaml("x".repeat(500), 2L, 64, danglingRoot));
+        assertThrows(IllegalArgumentException.class,
+                () -> McpAriaSnapshotFencer.fenceRawYaml("x".repeat(500), 0L, 64, temp));
+
+        // P1-4: portal=true on interactive descendants inside <dialog> & subtreePrefix prevents f1 matching f10.
+        String portalHtml = "<html><body><dialog open><button id='ok'>OK</button></dialog></body></html>";
+        McpAriaSnapshotFencer.FencedSnapshot portalSnap = McpAriaSnapshotFencer.buildFromHtml(
+                portalHtml, "https://a.test/", 1L, 1, List.of(), false, 4096, temp);
+        assertTrue(portalSnap.nodes().stream().anyMatch(n -> "OK".equals(n.name()) && n.portal()));
+        List<McpAriaSnapshotFencer.IndexedNode> multiFrame = List.of(
+                new McpAriaSnapshotFencer.IndexedNode("g3:f1-e1", 1, "button", "A", false, null, null, "", ""),
+                new McpAriaSnapshotFencer.IndexedNode("g3:f10-e1", 10, "button", "B", false, null, null, "", ""));
+        List<McpAriaSnapshotFencer.IndexedNode> onlyF1 = McpAriaSnapshotFencer.find(multiFrame, null, null, "g3:f1", 10);
+        assertEquals(1, onlyF1.size());
+        assertEquals("g3:f1-e1", onlyF1.getFirst().ref());
+
+        // P1-5: Wedged SupervisedA11yWorker recovers immediately after timeout + ref click occlusion check.
+        try (SupervisedA11yWorker recovering = new SupervisedA11yWorker(Duration.ofMillis(60))) {
+            CountDownLatch forever = new CountDownLatch(1);
+            assertThrows(IllegalStateException.class, () -> recovering.call(() -> {
+                forever.await();
+                return "never";
+            }));
+            SupervisedA11yWorker.GenerationResult<String> afterTimeout =
+                    recovering.callWithGeneration(() -> "recovered");
+            assertEquals(2, afterTimeout.generation());
+            assertEquals("recovered", afterTimeout.value());
+        }
+        List<CoordinateMapperOcclusionPreflight.Window> refZOrder = List.of(
+                new CoordinateMapperOcclusionPreflight.Window("toast", 0, 0, 100, 100),
+                new CoordinateMapperOcclusionPreflight.Window("target-win", 0, 0, 800, 600));
+        try (DesktopA11yRuntimeBridge refBridge = new DesktopA11yRuntimeBridge(
+                new SupervisedA11yWorker(Duration.ofSeconds(1)), () -> refZOrder)) {
+            DesktopMcpService refDesktop = new DesktopMcpService(
+                    McpWorkspacePolicy.of(temp), McpProcessRunner.system(), null, null, List::of, refBridge);
+            String refSid = "w2-ref-occluded";
+            McpSessionContext refSession = McpSessionRegistry.session(refSid);
+            refSession.setActiveDesktopWindow("target-win");
+            refSession.replaceElementRefs(Map.of(
+                    "@e1", new McpSessionContext.ElementRefEntry(
+                            "@e1", "button", "OK", "bounds=10,10,40,40", "", "ACCESSIBILITY_ID", "OK")),
+                    "h", "@e1");
+            try {
+                Map<String, Object> blockedRefClick = refDesktop.clickDesktop("@e1", null, null, refSid);
+                assertEquals(false, blockedRefClick.get("clicked"));
+                assertEquals(true, blockedRefClick.get("occluded"));
+                assertEquals("toast", blockedRefClick.get("hitWindowId"));
+            } finally {
+                McpSessionRegistry.closeSession(refSid);
+            }
+        }
+
+        // P1-6: Balanced depth-tracking WKWebView truncation produces well-formed XML even when nested.
+        String nestedWebView = "<App><XCUIElementTypeWebView name=\"outer\">"
+                + "<XCUIElementTypeWebView name=\"inner\">" + "<XCUIElementTypeOther/>".repeat(30)
+                + "</XCUIElementTypeWebView></XCUIElementTypeWebView><XCUIElementTypeButton/></App>";
+        String cleanBounded = McpMobileSpatialAndQuiescence.boundWkWebViewHierarchy(nestedWebView, 100);
+        assertTrue(cleanBounded.contains("<XCUIElementTypeWebView name=\"outer\"><!-- WKWebView cross-origin subtree truncated"));
+        assertTrue(cleanBounded.contains("</XCUIElementTypeWebView><XCUIElementTypeButton/></App>"));
+
+        // P1-7: Splash leash blocks false quiet early-exit; P2-2 negative/overflow Android bounds.
+        McpMobileSpatialAndQuiescence.QuiescenceResult splashNotQuiet = McpMobileSpatialAndQuiescence.waitForWindowToSettle(
+                () -> List.of(new McpMobileSpatialAndQuiescence.WindowRoot(
+                        1, "starting_reveal", "[0,0][100,100]", "<Splash/>")),
+                () -> true, 40L, 5L, 5L);
+        assertFalse(splashNotQuiet.settled());
+        assertTrue(splashNotQuiet.splashLeashStuck());
+        assertEquals(new McpMobileSpatialAndQuiescence.Rect(-20, -10, 120, 60),
+                McpMobileSpatialAndQuiescence.parseAndroidBounds("[-20,-10][100,50]").orElseThrow());
+        assertTrue(McpMobileSpatialAndQuiescence.parseAndroidBounds("[999999999999,0][1,1]").isEmpty());
     }
 }

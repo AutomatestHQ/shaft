@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 
 /**
  * Coordinates supervised accessibility worker isolation, stale-generation ref invalidation,
- * pre-click z-order occlusion verification, and Win32 SendInput pacing verification for
+ * pre-click z-order occlusion verification, and Win32 SendInput pacing metadata for
  * {@link DesktopMcpService} without inflating {@code DesktopMcpService} past the 1,500-line cap.
  */
 final class DesktopA11yRuntimeBridge implements AutoCloseable {
@@ -36,8 +36,8 @@ final class DesktopA11yRuntimeBridge implements AutoCloseable {
         return worker.generation();
     }
 
-    <T> T runAccessibilityQuery(Callable<T> query) {
-        return worker.call(query);
+    <T> SupervisedA11yWorker.GenerationResult<T> runAccessibilityQueryWithGeneration(Callable<T> query) {
+        return worker.callWithGeneration(query);
     }
 
     void assertRefGenerationCurrent(String ref, int capturedGeneration) {
@@ -79,17 +79,37 @@ final class DesktopA11yRuntimeBridge implements AutoCloseable {
         return blocked;
     }
 
+    /**
+     * Attaches Win32 pacing metadata for PowerShell {@code SendKeys.SendWait} fallback, explicitly
+     * reporting {@code eventsVerified=false} and {@code verificationMode="unverified_sendwait"}
+     * because {@code SendWait} does not expose a native {@code SendInput} inserted-event count.
+     */
     static Map<String, Object> attachWin32PacingMetadata(
             Map<String, Object> rawResult, String text, int requestedIntervalMs) {
+        return attachWin32PacingMetadata(rawResult, text, requestedIntervalMs, null);
+    }
+
+    /**
+     * Attaches Win32 pacing metadata; marks {@code eventsVerified=true} only when a live native
+     * {@code SendInput} event count is provided for non-empty text and matches {@code expectedEvents}.
+     */
+    static Map<String, Object> attachWin32PacingMetadata(
+            Map<String, Object> rawResult,
+            String text,
+            int requestedIntervalMs,
+            @Nullable Integer nativeInsertedEvents) {
         int paced = Win32SendInputPacer.pacedIntervalMs(requestedIntervalMs);
         int expected = Win32SendInputPacer.expectedEvents(text);
         boolean ok = Boolean.TRUE.equals(rawResult.get("typed"));
-        int inserted = ok ? expected : 0;
+        boolean verified = ok && nativeInsertedEvents != null && expected > 0
+                && Win32SendInputPacer.insertedAll(text, nativeInsertedEvents);
+        String mode = nativeInsertedEvents == null ? "unverified_sendwait" : "native_sendinput";
         Map<String, Object> enriched = new LinkedHashMap<>(rawResult);
         enriched.put("intervalMs", paced);
         enriched.put("expectedEvents", expected);
-        enriched.put("insertedEvents", inserted);
-        enriched.put("eventsVerified", Win32SendInputPacer.insertedAll(text, inserted));
+        enriched.put("insertedEvents", nativeInsertedEvents == null ? Integer.valueOf(-1) : nativeInsertedEvents);
+        enriched.put("eventsVerified", verified);
+        enriched.put("verificationMode", mode);
         return enriched;
     }
 

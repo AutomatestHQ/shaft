@@ -35,9 +35,9 @@ public final class McpMobileSpatialAndQuiescence {
     /** Default cap on iOS WKWebView nested cross-origin iframe nodes (Maestro #2293). */
     public static final int DEFAULT_MAX_WKWEBVIEW_NODES = 64;
 
-    private static final Pattern ANDROID_BOUNDS = Pattern.compile("\\[(\\d+),(\\d+)]\\[(\\d+),(\\d+)]");
-    private static final Pattern WKWEBVIEW_BLOCK = Pattern.compile(
-            "(?is)<XCUIElementTypeWebView\\b[^>]*>.*?</XCUIElementTypeWebView>");
+    private static final Pattern ANDROID_BOUNDS = Pattern.compile("\\[(-?\\d+),(-?\\d+)]\\[(-?\\d+),(-?\\d+)]");
+    private static final String WKWEBVIEW_OPEN = "<xcuielementtypewebview";
+    private static final String WKWEBVIEW_CLOSE = "</xcuielementtypewebview>";
 
     private McpMobileSpatialAndQuiescence() {
         throw new IllegalStateException("Utility class");
@@ -114,7 +114,7 @@ public final class McpMobileSpatialAndQuiescence {
             String diagnostic) {
     }
 
-    /** Parses Android {@code [x1,y1][x2,y2]} bounds into a normalized {@link Rect}. */
+    /** Parses Android {@code [x1,y1][x2,y2]} bounds (including negative off-screen coords) into a {@link Rect}. */
     public static Optional<Rect> parseAndroidBounds(@Nullable String rawBounds) {
         if (rawBounds == null || rawBounds.isBlank()) {
             return Optional.empty();
@@ -123,11 +123,15 @@ public final class McpMobileSpatialAndQuiescence {
         if (!m.matches()) {
             return Optional.empty();
         }
-        int x1 = Integer.parseInt(m.group(1));
-        int y1 = Integer.parseInt(m.group(2));
-        int x2 = Integer.parseInt(m.group(3));
-        int y2 = Integer.parseInt(m.group(4));
-        return Optional.of(new Rect(x1, y1, Math.max(0, x2 - x1), Math.max(0, y2 - y1)));
+        try {
+            int x1 = Integer.parseInt(m.group(1));
+            int y1 = Integer.parseInt(m.group(2));
+            int x2 = Integer.parseInt(m.group(3));
+            int y2 = Integer.parseInt(m.group(4));
+            return Optional.of(new Rect(x1, y1, Math.max(0, x2 - x1), Math.max(0, y2 - y1)));
+        } catch (NumberFormatException overflow) {
+            return Optional.empty();
+        }
     }
 
     /** Finds the nearest node strictly below {@code anchor}. */
@@ -238,28 +242,51 @@ public final class McpMobileSpatialAndQuiescence {
             String currentHash = canonicalWindowRootsHash(roots);
             polls++;
             long elapsedMs = elapsedMs(startNs);
-            if (hasStuckSplashLeash(roots) && elapsedMs >= leashLimit) {
-                return new QuiescenceResult(false, true, true, polls, elapsedMs, currentHash,
-                        "Detected stuck OS splash animation leash (starting_reveal) after " + elapsedMs + " ms.");
-            }
-            if (windowQuietProbe.getAsBoolean()) {
-                return new QuiescenceResult(true, true, false, polls, elapsedMs, currentHash, "");
-            }
-            if (previousHash != null && MessageDigest.isEqual(
-                    currentHash.getBytes(StandardCharsets.UTF_8),
-                    previousHash.getBytes(StandardCharsets.UTF_8))) {
-                return new QuiescenceResult(true, false, false, polls, elapsedMs, currentHash, "");
+            boolean stuckLeash = hasStuckSplashLeash(roots);
+            QuiescenceResult terminal = checkTerminalState(
+                    stuckLeash, windowQuietProbe, previousHash, currentHash, polls, elapsedMs, maxBudget, leashLimit);
+            if (terminal != null) {
+                return terminal;
             }
             previousHash = currentHash;
-            if (elapsedMs >= maxBudget) {
-                return new QuiescenceResult(false, false, hasStuckSplashLeash(roots), polls, elapsedMs, currentHash,
-                        "Mobile UI did not settle within " + maxBudget + " ms.");
-            }
-            if (!sleepQuietly(pollIntervalMs)) {
+            long sleepMs = pollIntervalMs <= 0L ? 0L : Math.min(pollIntervalMs, maxBudget - elapsedMs);
+            if (!sleepQuietly(sleepMs)) {
                 return new QuiescenceResult(false, false, false, polls, elapsedMs(startNs), currentHash,
                         "Mobile settle loop interrupted.");
             }
         }
+    }
+
+    private static @Nullable QuiescenceResult checkTerminalState(
+            boolean stuckLeash,
+            BooleanSupplier windowQuietProbe,
+            @Nullable String previousHash,
+            String currentHash,
+            int polls,
+            long elapsedMs,
+            long maxBudget,
+            long leashLimit) {
+        if (stuckLeash && elapsedMs >= leashLimit) {
+            return new QuiescenceResult(false, true, true, polls, elapsedMs, currentHash,
+                    "Detected stuck OS splash animation leash (starting_reveal) after " + elapsedMs + " ms.");
+        }
+        if (!stuckLeash && windowQuietProbe.getAsBoolean()) {
+            return new QuiescenceResult(true, true, false, polls, elapsedMs, currentHash, "");
+        }
+        if (!stuckLeash && hashesEqual(previousHash, currentHash)) {
+            return new QuiescenceResult(true, false, false, polls, elapsedMs, currentHash, "");
+        }
+        if (elapsedMs >= maxBudget) {
+            return new QuiescenceResult(false, false, stuckLeash, polls, elapsedMs, currentHash,
+                    "Mobile UI did not settle within " + maxBudget + " ms.");
+        }
+        return null;
+    }
+
+    private static boolean hashesEqual(@Nullable String previousHash, String currentHash) {
+        return previousHash != null && MessageDigest.isEqual(
+                currentHash.getBytes(StandardCharsets.UTF_8),
+                previousHash.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -297,32 +324,105 @@ public final class McpMobileSpatialAndQuiescence {
     }
 
     /**
-     * Bounds iOS {@code XCUIElementTypeWebView} / cross-origin iframe hierarchy dumps so XCTest
-     * source serialization cannot hang or blow up response size (Maestro #2293).
+     * Bounds iOS {@code XCUIElementTypeWebView} / cross-origin iframe hierarchy dumps using a
+     * depth-tracking balanced tag scanner so nested WebViews stay well-formed XML (Maestro #2293).
      */
     public static String boundWkWebViewHierarchy(@Nullable String xmlSource, int maxWebViewChars) {
         if (xmlSource == null || xmlSource.isEmpty()) {
             return "";
         }
         int cap = maxWebViewChars <= 0 ? DEFAULT_MAX_WKWEBVIEW_NODES * 128 : maxWebViewChars;
-        Matcher matcher = WKWEBVIEW_BLOCK.matcher(xmlSource);
+        String lower = xmlSource.toLowerCase(Locale.ROOT);
         StringBuilder out = new StringBuilder(xmlSource.length());
-        int last = 0;
-        while (matcher.find()) {
-            out.append(xmlSource, last, matcher.start());
-            String block = matcher.group();
-            if (block.length() <= cap) {
-                out.append(block);
-            } else {
-                out.append(block, 0, Math.min(cap, block.length()))
-                        .append("<!-- WKWebView cross-origin subtree truncated (")
-                        .append(block.length())
-                        .append(" chars) --></XCUIElementTypeWebView>");
+        int cursor = 0;
+        while (cursor < xmlSource.length()) {
+            int openStart = findNextWebViewOpen(lower, cursor);
+            if (openStart < 0) {
+                out.append(xmlSource, cursor, xmlSource.length());
+                break;
             }
-            last = matcher.end();
+            out.append(xmlSource, cursor, openStart);
+            int openEnd = xmlSource.indexOf('>', openStart);
+            if (openEnd < 0) {
+                out.append(xmlSource, openStart, xmlSource.length());
+                break;
+            }
+            if (xmlSource.charAt(openEnd - 1) == '/') {
+                out.append(xmlSource, openStart, openEnd + 1);
+                cursor = openEnd + 1;
+                continue;
+            }
+            int closeEnd = findMatchingWebViewCloseEnd(lower, openEnd + 1);
+            if (closeEnd < 0) {
+                out.append(xmlSource, openStart, xmlSource.length());
+                break;
+            }
+            appendBoundedWebViewBlock(out, xmlSource, openStart, openEnd, closeEnd, cap);
+            cursor = closeEnd;
         }
-        out.append(xmlSource, last, xmlSource.length());
         return out.toString();
+    }
+
+    private static int findNextWebViewOpen(String lower, int from) {
+        int idx = from;
+        while (true) {
+            int hit = lower.indexOf(WKWEBVIEW_OPEN, idx);
+            if (hit < 0) {
+                return -1;
+            }
+            int after = hit + WKWEBVIEW_OPEN.length();
+            if (after >= lower.length()) {
+                return -1;
+            }
+            char next = lower.charAt(after);
+            if (next == '>' || next == '/' || Character.isWhitespace(next)) {
+                return hit;
+            }
+            idx = after;
+        }
+    }
+
+    private static int findMatchingWebViewCloseEnd(String lower, int start) {
+        int depth = 1;
+        int pos = start;
+        while (pos < lower.length()) {
+            int nextOpen = findNextWebViewOpen(lower, pos);
+            int nextClose = lower.indexOf(WKWEBVIEW_CLOSE, pos);
+            if (nextClose < 0) {
+                return -1;
+            }
+            if (nextOpen >= 0 && nextOpen < nextClose) {
+                int openEnd = lower.indexOf('>', nextOpen);
+                if (openEnd < 0) {
+                    return -1;
+                }
+                if (lower.charAt(openEnd - 1) != '/') {
+                    depth++;
+                }
+                pos = openEnd + 1;
+            } else {
+                depth--;
+                pos = nextClose + WKWEBVIEW_CLOSE.length();
+                if (depth == 0) {
+                    return pos;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static void appendBoundedWebViewBlock(
+            StringBuilder out, String xmlSource, int openStart, int openEnd, int closeEnd, int cap) {
+        int totalLen = closeEnd - openStart;
+        if (totalLen <= cap) {
+            out.append(xmlSource, openStart, closeEnd);
+            return;
+        }
+        String openTag = xmlSource.substring(openStart, openEnd + 1);
+        out.append(openTag)
+                .append("<!-- WKWebView cross-origin subtree truncated (")
+                .append(totalLen)
+                .append(" chars) --></XCUIElementTypeWebView>");
     }
 
     private static Optional<MobileNode> nearest(

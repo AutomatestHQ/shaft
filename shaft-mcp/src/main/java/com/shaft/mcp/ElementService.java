@@ -184,15 +184,15 @@ public class ElementService {
             String text,
             @ToolParam(required = false) Boolean append,
             @ToolParam(required = false) Boolean clear) {
+        boolean hasSecret = McpActionCache.containsSecretPlaceholder(text);
         String resolvedText = resolveExecutionSecretsIfPresent(text);
         boolean resolvedAppend = Boolean.TRUE.equals(append) || Boolean.FALSE.equals(clear);
         ActiveEngine engine = McpEngineSessionState.activeEngine();
         return switch (engine) {
-            case PLAYWRIGHT -> fromDispatchResult(engine, resolvedAppend
-                    ? playwrightService.appendText(locatorStrategy, locatorValue, resolvedText)
-                    : playwrightService.type(locatorStrategy, locatorValue, resolvedText));
+            case PLAYWRIGHT -> fromDispatchResult(engine,
+                    playwrightService.dispatchType(locatorStrategy, locatorValue, resolvedText, resolvedAppend, hasSecret));
             case MOBILE_NATIVE, MOBILE_WEB -> fromDispatchResult(engine,
-                    mobileService.dispatchType(locatorStrategy, locatorValue, resolvedText, resolvedAppend));
+                    mobileService.dispatchType(locatorStrategy, locatorValue, resolvedText, resolvedAppend, hasSecret));
             case WEB, NONE, DESKTOP -> {
                 webType(locatorStrategy, locatorValue, resolvedText, resolvedAppend);
                 yield new ElementActionResult(engine.name(), false, null, List.of());
@@ -209,7 +209,7 @@ public class ElementService {
             if (prop != null) {
                 return prop;
             }
-            return System.getenv(key);
+            return System.getenv("SHAFT_SECRET_" + key);
         });
     }
 

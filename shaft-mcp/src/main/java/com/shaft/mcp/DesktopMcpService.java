@@ -11,6 +11,7 @@ import com.shaft.gui.ocr.OcrTarget;
 import com.shaft.gui.ocr.OcrTextBlock;
 import com.shaft.sikulix.DisplayScaleNormalizer;
 import com.shaft.sikulix.SikuliDriver;
+import jakarta.annotation.PreDestroy;
 import org.jspecify.annotations.Nullable;
 import org.sikuli.script.App;
 import org.sikuli.script.FindFailed;
@@ -54,7 +55,7 @@ import javax.imageio.ImageIO;
  * SikuliX visual image clicks, and Tesseract / shaft-ocr reading.
  */
 @Service
-public class DesktopMcpService {
+public class DesktopMcpService implements AutoCloseable {
     private static final int MAX_WINDOW_TITLE_REGEX_LENGTH = 256;
     private static final int MAX_TEMPLATE_BASE64_BYTES = 10 * 1024 * 1024;
     private static final double DEFAULT_SIMILARITY_THRESHOLD = 0.7;
@@ -127,6 +128,13 @@ public class DesktopMcpService {
                 : DesktopMcpService::defaultWindowsEnumerator;
         this.osInputBridge = new DesktopOsInputBridge(workspacePolicy, processRunner, enumerator);
         this.a11yBridge = a11yBridge != null ? a11yBridge : new DesktopA11yRuntimeBridge();
+    }
+
+    /** Shuts down the supervised accessibility worker executor when the MCP service stops. */
+    @PreDestroy
+    @Override
+    public void close() {
+        a11yBridge.close();
     }
 
     private static List<Map<String, Object>> defaultWindowsEnumerator() {
@@ -214,8 +222,10 @@ public class DesktopMcpService {
         return McpSessionRegistry.runInScope(sessionId, false, () -> {
             McpSessionContext session = McpSessionRegistry.currentSession();
             String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-            List<Map<String, String>> nodes = a11yBridge.runAccessibilityQuery(() -> collectAccessibilityNodes(os, windowTitle));
-            int generation = a11yBridge.generation();
+            var a11yResult = a11yBridge.runAccessibilityQueryWithGeneration(
+                    () -> collectAccessibilityNodes(os, windowTitle));
+            List<Map<String, String>> nodes = a11yResult.value();
+            int generation = a11yResult.generation();
             Map<String, McpSessionContext.ElementRefEntry> refs = new LinkedHashMap<>();
             StringBuilder compact = new StringBuilder();
             int idx = 1;
@@ -321,6 +331,10 @@ public class DesktopMcpService {
             int[] aligned = DesktopLiveCoordinateMapper.alignClick(bounds.centerX(), bounds.centerY());
             int cx = aligned[0];
             int cy = aligned[1];
+            Map<String, Object> occluded = a11yBridge.occlusionDiagnostic(cx, cy, session.activeDesktopWindow());
+            if (occluded != null) {
+                return occluded;
+            }
             LinuxDisplayServerBridge.BridgeResult res = dispatchCoordinateClick(session, cx, cy, os);
             return Map.of(
                     "clicked", res.ok(),

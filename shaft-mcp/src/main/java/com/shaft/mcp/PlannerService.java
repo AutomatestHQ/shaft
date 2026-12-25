@@ -298,6 +298,7 @@ public class PlannerService {
     }
 
     private PlannerPageSnapshot inspectLive(String url) {
+        McpBrowserSecurityGuard.validateNavigationUrl(url);
         SHAFT.GUI.WebDriver driver = getDriver();
         driver.browser().navigateToURL(url);
         WebDriver seleniumDriver = driver.getDriver();

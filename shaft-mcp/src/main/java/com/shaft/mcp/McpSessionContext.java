@@ -509,6 +509,7 @@ final class McpSessionContext implements AutoCloseable {
         closeSshHandles();
         elementRefs.clear();
         elementUrlMap.clear();
+        modalQueue.clear();
         desktopA11yGeneration = 0;
         focusedRegion = null;
         clearDemoTimings();

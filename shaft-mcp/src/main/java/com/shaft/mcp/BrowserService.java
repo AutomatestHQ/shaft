@@ -161,6 +161,10 @@ public class BrowserService {
      * @param targetUrlAfterAuth The URL to navigate to after authentication.
      */
     public void navigateWithBasicAuth(String targetUrl, String username, String password, String targetUrlAfterAuth) {
+        McpBrowserSecurityGuard.validateNavigationUrl(targetUrl);
+        if (targetUrlAfterAuth != null && !targetUrlAfterAuth.isBlank()) {
+            McpBrowserSecurityGuard.validateNavigationUrl(targetUrlAfterAuth);
+        }
         try {
             SHAFT.GUI.WebDriver driver = getDriver();
             driver.browser().navigateToURLWithBasicAuthentication(targetUrl, username, password, targetUrlAfterAuth);
@@ -354,7 +358,7 @@ public class BrowserService {
         try {
             String currentUrl = activeBrowser().getCurrentURL();
             logger.info("Current URL retrieved (value redacted)");
-            return currentUrl;
+            return McpBrowserSecurityGuard.redactUrlIfEnabled(currentUrl);
         } catch (Exception e) {
             logger.error("Failed to retrieve current URL.", e);
             throw e;
@@ -411,7 +415,7 @@ public class BrowserService {
             }
             warnings.add(CasePreservingInteractiveExtractor.snapshotWarning(safeDom));
             return new McpPageDomSnapshot(
-                    seleniumDriver.getCurrentUrl(),
+                    McpBrowserSecurityGuard.redactUrlIfEnabled(seleniumDriver.getCurrentUrl()),
                     seleniumDriver.getTitle(),
                     returnedDom,
                     safeDom.length(),
@@ -443,10 +447,11 @@ public class BrowserService {
             String userIntent,
             int maxCharacters,
             int maxElements) {
+        McpBrowserSecurityGuard.validateNavigationUrl(targetUrl);
         BrowserActionsContract browser = activeBrowser();
         browser.navigateToURL(targetUrl);
         return domHelper.orient(
-                browser.getCurrentURL(),
+                McpBrowserSecurityGuard.redactUrlIfEnabled(browser.getCurrentURL()),
                 browser.getCurrentWindowTitle(),
                 browser.getPageSource(),
                 userIntent,
@@ -797,6 +802,7 @@ public class BrowserService {
         switch (op) {
             case "new", "open" -> {
                 String url = (target == null || target.isBlank()) ? "about:blank" : target;
+                McpBrowserSecurityGuard.validateNavigationUrl(url);
                 browser.openNewTab(url);
                 out.put("handles", browser.getWindowHandles());
             }
@@ -1017,7 +1023,7 @@ public class BrowserService {
         return new McpNetworkTransaction(
                 entry.id(),
                 entry.method(),
-                entry.url(),
+                McpBrowserSecurityGuard.redactUrlIfEnabled(entry.url()),
                 entry.status(),
                 entry.mimeType(),
                 entry.durationMs(),
@@ -1031,7 +1037,7 @@ public class BrowserService {
         return new McpNetworkTransactionDetail(
                 entry.id(),
                 entry.method(),
-                entry.url(),
+                McpBrowserSecurityGuard.redactUrlIfEnabled(entry.url()),
                 entry.status(),
                 entry.mimeType(),
                 entry.durationMs(),

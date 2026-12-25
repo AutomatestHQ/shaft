@@ -180,6 +180,7 @@ public class MobileService {
                 text(userAgent));
         sessionState.initializeConfiguredDriver("mobile web emulation", ActiveEngine.MOBILE_WEB);
         if (!text(targetUrl).isBlank()) {
+            McpBrowserSecurityGuard.validateNavigationUrl(targetUrl);
             getDriver().browser().navigateToURL(targetUrl);
         }
         logger.info("Mobile web emulation initialized (browser: {}, customDevice: {})", browserType, customDevice);
@@ -748,7 +749,7 @@ public class MobileService {
      * redacted from the recording, so ordinary inputs such as search boxes stay replayable.
      */
     public McpMobileActionResult type(locatorStrategy locatorStrategy, String locatorValue, String textValue) {
-        return typeInternal(locatorStrategy, locatorValue, textValue, false);
+        return typeInternal(locatorStrategy, locatorValue, textValue, false, false);
     }
 
     /**
@@ -764,25 +765,30 @@ public class MobileService {
      * @return recorded action metadata
      */
     McpMobileActionResult dispatchType(locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append) {
-        return typeInternal(locatorStrategy, locatorValue, textValue, append);
+        return typeInternal(locatorStrategy, locatorValue, textValue, append, false);
+    }
+
+    McpMobileActionResult dispatchType(
+            locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
+        return typeInternal(locatorStrategy, locatorValue, textValue, append, hasSecret);
     }
 
     private McpMobileActionResult typeInternal(
-            locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append) {
+            locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
         String method = append ? "typeAppend" : "type";
-        String code = "driver.element()." + method + "(" + locatorCode(locatorStrategy, locatorValue)
-                + ", " + java(textValue) + ");";
         String redactedCode = "driver.element()." + method + "(" + locatorCode(locatorStrategy, locatorValue)
                 + ", \"<redacted>\");";
-        boolean sensitive = isSensitiveTypedValue(locatorValue, textValue);
+        String code = hasSecret ? redactedCode : "driver.element()." + method + "("
+                + locatorCode(locatorStrategy, locatorValue) + ", " + java(textValue) + ");";
+        boolean sensitive = hasSecret || isSensitiveTypedValue(locatorValue, textValue);
+        Map<String, String> params = hasSecret ? Map.of("value", "<redacted>") : Map.of("value", text(textValue));
         try {
             if (append) {
                 elementActions().typeAppend(getLocator(locatorStrategy, locatorValue), textValue);
             } else {
                 elementActions().type(getLocator(locatorStrategy, locatorValue), textValue);
             }
-            return actionResult(method, locatorStrategy, locatorValue, Map.of("value", text(textValue)), code,
-                    redactedCode, sensitive);
+            return actionResult(method, locatorStrategy, locatorValue, params, code, redactedCode, sensitive);
         } catch (Exception exception) {
             logger.error("Mobile {} failed (values redacted)", method, exception);
             throw exception;

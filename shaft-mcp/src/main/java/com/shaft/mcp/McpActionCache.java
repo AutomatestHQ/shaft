@@ -31,8 +31,9 @@ import java.util.regex.Pattern;
  *
  * <p>Keys actions on {@code (normalizedUrlWithoutAnalyticsParams, actionVerb, canonicalInstructionHash,
  * scopeSelectorHash)}, stores verified {@link ShaftLocatorChain} JSON plus generated SHAFT Java code,
- * enforces {@code CacheStatus.DISABLED} whenever any {@code %SECRET_KEY%} placeholder is bound, and
- * supports execution-only secret substitution without persisting or logging secret bytes.
+ * enforces {@code CacheStatus.DISABLED} whenever any {@code %SECRET_KEY%} or {@code %secret:key%}
+ * placeholder is bound, enforces {@code Path.toRealPath()} symlink confinement, and supports
+ * execution-only secret substitution without persisting or logging secret bytes.
  */
 public final class McpActionCache {
     /** Cache lookup / replay outcome. */
@@ -44,12 +45,15 @@ public final class McpActionCache {
     }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final Pattern SECRET_PLACEHOLDER = Pattern.compile("%(?:secret:)?([A-Z0-9_][A-Z0-9_.-]*)%");
+    private static final Pattern SECRET_PLACEHOLDER =
+            Pattern.compile("%(?:secret:([A-Za-z_][A-Za-z0-9_.-]*)|([A-Z_][A-Z0-9_]{2,}))%");
     private static final Pattern SAFE_SUITE = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
     private static final Set<String> ANALYTICS_PARAMS = Set.of(
             "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id",
             "fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "_ga", "_gl");
 
+    private final Object ioLock = new Object();
+    private final Path workspaceRoot;
     private final Path suiteFile;
     private final int confirmationThreshold;
 
@@ -78,7 +82,7 @@ public final class McpActionCache {
      * Opens a local suite cache at {@code <workspaceRoot>/.shaft/act-cache/<suite>.json}.
      */
     public McpActionCache(Path workspaceRoot, String suiteName, int confirmationThreshold) {
-        Objects.requireNonNull(workspaceRoot, "workspaceRoot");
+        this.workspaceRoot = Objects.requireNonNull(workspaceRoot, "workspaceRoot").toAbsolutePath().normalize();
         String safeSuite = suiteName == null ? "default" : suiteName.trim();
         if (!SAFE_SUITE.matcher(safeSuite).matches() || safeSuite.contains("..")) {
             throw new IllegalArgumentException("Invalid act-cache suite name: " + suiteName);
@@ -86,8 +90,7 @@ public final class McpActionCache {
         if (confirmationThreshold < 1) {
             throw new IllegalArgumentException("confirmationThreshold must be >= 1");
         }
-        this.suiteFile = workspaceRoot.toAbsolutePath().normalize()
-                .resolve(".shaft").resolve("act-cache").resolve(safeSuite + ".json");
+        this.suiteFile = this.workspaceRoot.resolve(".shaft").resolve("act-cache").resolve(safeSuite + ".json");
         this.confirmationThreshold = confirmationThreshold;
     }
 
@@ -114,7 +117,7 @@ public final class McpActionCache {
         Matcher matcher = SECRET_PLACEHOLDER.matcher(input);
         StringBuilder out = new StringBuilder();
         while (matcher.find()) {
-            String key = matcher.group(1);
+            String key = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
             String secret = resolver.apply(key);
             if (secret == null) {
                 throw new IllegalStateException("Unresolved execution-only secret token: " + key);
@@ -125,13 +128,14 @@ public final class McpActionCache {
         return out.toString();
     }
 
-    /** Strips tracking/analytics query parameters while keeping scheme, host, port, path, and functional params. */
+    /** Strips tracking/analytics query params and redacts sensitive URL params/userinfo. */
     public static String normalizeUrl(@Nullable String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank()) {
             return "";
         }
+        String redacted = McpBrowserSecurityGuard.redactUrlParams(rawUrl.trim());
         try {
-            URI uri = URI.create(rawUrl.trim());
+            URI uri = URI.create(redacted);
             StringBuilder out = new StringBuilder();
             appendNormalizedOrigin(out, uri);
             String path = uri.getRawPath();
@@ -142,7 +146,7 @@ public final class McpActionCache {
             }
             return out.toString();
         } catch (IllegalArgumentException ex) {
-            return rawUrl.trim();
+            return redacted;
         }
     }
 
@@ -170,8 +174,7 @@ public final class McpActionCache {
 
     /**
      * Looks up a cached action. Returns {@link CacheStatus#DISABLED} whenever any argument carries a
-     * {@code %SECRET_KEY%} placeholder; returns {@link CacheStatus#HIT} with {@code llmCallsUsed=0}
-     * when the entry meets {@code confirmationThreshold}.
+     * secret placeholder; returns {@link CacheStatus#HIT} with {@code llmCallsUsed=0} when confirmed.
      */
     public LookupResult lookup(
             String rawUrl,
@@ -179,11 +182,14 @@ public final class McpActionCache {
             String instruction,
             @Nullable String scopeSelector,
             @Nullable String inputValue) {
-        if (hasAnySecret(instruction, scopeSelector, inputValue)) {
+        if (hasAnySecret(rawUrl, instruction, scopeSelector, inputValue)) {
             return new LookupResult(CacheStatus.DISABLED, null, "", 0);
         }
         String key = cacheKey(rawUrl, actionVerb, instruction, scopeSelector);
-        CacheEntry entry = readAll().get(key);
+        CacheEntry entry;
+        synchronized (ioLock) {
+            entry = readAll().get(key);
+        }
         if (entry == null || entry.confirmationCount() < confirmationThreshold) {
             return new LookupResult(CacheStatus.MISS, entry, "", 0);
         }
@@ -201,7 +207,7 @@ public final class McpActionCache {
             @Nullable String inputValue,
             String locatorChainJson,
             String domSignatureHash) throws IOException {
-        if (hasAnySecret(instruction, scopeSelector, inputValue) || containsSecretPlaceholder(locatorChainJson)) {
+        if (hasAnySecret(rawUrl, instruction, scopeSelector, inputValue, locatorChainJson)) {
             return new LookupResult(CacheStatus.DISABLED, null, "", 0);
         }
         String shaftJavaCode = ShaftLocatorChain.code(locatorChainJson);
@@ -211,18 +217,20 @@ public final class McpActionCache {
         String scopeHash = sha256(safe(scopeSelector).trim());
         String key = cacheKey(rawUrl, actionVerb, instruction, scopeSelector);
 
-        Map<String, CacheEntry> entries = new LinkedHashMap<>(readAll());
-        CacheEntry previous = entries.get(key);
-        int confirmations = (previous != null && previous.locatorChainJson().equals(locatorChainJson))
-                ? previous.confirmationCount() + 1
-                : 1;
-        CacheEntry updated = new CacheEntry(
-                key, normalizedUrl, verb, instrHash, scopeHash,
-                locatorChainJson, shaftJavaCode, confirmations, safe(domSignatureHash));
-        entries.put(key, updated);
-        writeAllAtomically(entries);
-        CacheStatus status = confirmations >= confirmationThreshold ? CacheStatus.HIT : CacheStatus.MISS;
-        return new LookupResult(status, updated, formatCodeMarkdown(shaftJavaCode), 0);
+        synchronized (ioLock) {
+            Map<String, CacheEntry> entries = new LinkedHashMap<>(readAll());
+            CacheEntry previous = entries.get(key);
+            int confirmations = (previous != null && previous.locatorChainJson().equals(locatorChainJson))
+                    ? previous.confirmationCount() + 1
+                    : 1;
+            CacheEntry updated = new CacheEntry(
+                    key, normalizedUrl, verb, instrHash, scopeHash,
+                    locatorChainJson, shaftJavaCode, confirmations, safe(domSignatureHash));
+            entries.put(key, updated);
+            writeAllAtomically(entries);
+            CacheStatus status = confirmations >= confirmationThreshold ? CacheStatus.HIT : CacheStatus.MISS;
+            return new LookupResult(status, updated, formatCodeMarkdown(shaftJavaCode), 0);
+        }
     }
 
     /**
@@ -235,7 +243,7 @@ public final class McpActionCache {
             @Nullable String scopeSelector,
             String healedLocatorChainJson,
             String domSignatureHash) throws IOException {
-        if (hasAnySecret(instruction, scopeSelector, healedLocatorChainJson)) {
+        if (hasAnySecret(rawUrl, instruction, scopeSelector, healedLocatorChainJson)) {
             return new LookupResult(CacheStatus.DISABLED, null, "", 0);
         }
         String shaftJavaCode = ShaftLocatorChain.code(healedLocatorChainJson);
@@ -245,13 +253,15 @@ public final class McpActionCache {
         String scopeHash = sha256(safe(scopeSelector).trim());
         String key = cacheKey(rawUrl, actionVerb, instruction, scopeSelector);
 
-        Map<String, CacheEntry> entries = new LinkedHashMap<>(readAll());
-        CacheEntry healed = new CacheEntry(
-                key, normalizedUrl, verb, instrHash, scopeHash,
-                healedLocatorChainJson, shaftJavaCode, confirmationThreshold, safe(domSignatureHash));
-        entries.put(key, healed);
-        writeAllAtomically(entries);
-        return new LookupResult(CacheStatus.MISS_STALE_SELECTOR, healed, formatCodeMarkdown(shaftJavaCode), 1);
+        synchronized (ioLock) {
+            Map<String, CacheEntry> entries = new LinkedHashMap<>(readAll());
+            CacheEntry healed = new CacheEntry(
+                    key, normalizedUrl, verb, instrHash, scopeHash,
+                    healedLocatorChainJson, shaftJavaCode, confirmationThreshold, safe(domSignatureHash));
+            entries.put(key, healed);
+            writeAllAtomically(entries);
+            return new LookupResult(CacheStatus.MISS_STALE_SELECTOR, healed, formatCodeMarkdown(shaftJavaCode), 1);
+        }
     }
 
     private static boolean hasAnySecret(@Nullable String... values) {
@@ -286,11 +296,40 @@ public final class McpActionCache {
         return String.join("&", kept);
     }
 
-    private Map<String, CacheEntry> readAll() {
-        if (!Files.isRegularFile(suiteFile)) {
-            return Map.of();
+    private Path verifyConfinedCacheDir(boolean createIfMissing) throws IOException {
+        Path realRoot = workspaceRoot.toRealPath();
+        Path dotShaft = realRoot.resolve(".shaft");
+        assertSafeDirectory(realRoot, dotShaft, createIfMissing);
+        Path cacheDir = dotShaft.resolve("act-cache");
+        assertSafeDirectory(realRoot, cacheDir, createIfMissing);
+        if (Files.isSymbolicLink(suiteFile)) {
+            throw new SecurityException("Refusing symlink act-cache suite file: " + suiteFile);
         }
+        return cacheDir;
+    }
+
+    private static void assertSafeDirectory(Path realRoot, Path dir, boolean createIfMissing) throws IOException {
+        if (Files.isSymbolicLink(dir)) {
+            throw new SecurityException("Refusing symlink act-cache directory: " + dir);
+        }
+        if (Files.exists(dir)) {
+            if (!Files.isDirectory(dir) || !dir.toRealPath().startsWith(realRoot)) {
+                throw new SecurityException("Act-cache directory escapes workspace root: " + dir);
+            }
+        } else if (createIfMissing) {
+            Files.createDirectory(dir);
+        }
+    }
+
+    private Map<String, CacheEntry> readAll() {
         try {
+            if (Files.isSymbolicLink(suiteFile)) {
+                throw new SecurityException("Refusing symlink act-cache suite file: " + suiteFile);
+            }
+            if (!Files.isRegularFile(suiteFile)) {
+                return Map.of();
+            }
+            verifyConfinedCacheDir(false);
             String raw = Files.readString(suiteFile, StandardCharsets.UTF_8);
             if (raw.isBlank()) {
                 return Map.of();
@@ -298,14 +337,15 @@ public final class McpActionCache {
             Map<String, CacheEntry> parsed = MAPPER.readValue(raw, new TypeReference<Map<String, CacheEntry>>() {
             });
             return parsed == null ? Map.of() : parsed;
+        } catch (SecurityException sec) {
+            throw sec;
         } catch (IOException | RuntimeException ex) {
             return Map.of();
         }
     }
 
     private void writeAllAtomically(Map<String, CacheEntry> entries) throws IOException {
-        Path parent = Objects.requireNonNull(suiteFile.getParent(), "suiteFile parent");
-        Files.createDirectories(parent);
+        Path parent = verifyConfinedCacheDir(true);
         String json = MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(entries);
         Path tmp = Files.createTempFile(parent, ".act-cache-", ".tmp");
         try {

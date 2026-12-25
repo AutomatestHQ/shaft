@@ -31,6 +31,7 @@ class DesktopBenchDoctorTest {
 
         Map<String, Object> live = DesktopBenchReport.collectDefaultBench();
         assertEquals("shaft.desktop-bench/v1", live.get("schema"));
+        assertEquals("synthetic", live.get("mode"));
         @SuppressWarnings("unchecked")
         Map<String, Object> liveSurfaces = (Map<String, Object>) live.get("surfaces");
         for (String surface : DesktopBenchReport.DEFAULT_SURFACES) {
@@ -41,5 +42,21 @@ class DesktopBenchDoctorTest {
             assertTrue(((Long) stats.get("p50")) >= 1L);
             assertTrue(((Long) stats.get("p95")) >= ((Long) stats.get("p50")));
         }
+
+        // Direct collectBench test with per-surface exception and null probe isolation.
+        Map<String, Runnable> mixed = new java.util.LinkedHashMap<>();
+        mixed.put("ok", () -> {
+            // fast probe
+        });
+        mixed.put("nullProbe", null);
+        mixed.put("failingProbe", () -> {
+            throw new IllegalStateException("probe boom");
+        });
+        Map<String, Object> isolated = DesktopBenchReport.collectBench(mixed, 2);
+        assertEquals("shaft.desktop-bench/v1", isolated.get("schema"));
+        @SuppressWarnings("unchecked")
+        Map<String, String> errors = (Map<String, String>) isolated.get("errors");
+        assertEquals("Probe runnable was null", errors.get("nullProbe"));
+        assertEquals("probe boom", errors.get("failingProbe"));
     }
 }

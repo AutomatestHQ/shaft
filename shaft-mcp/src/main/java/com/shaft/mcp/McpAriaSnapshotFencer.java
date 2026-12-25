@@ -8,6 +8,7 @@ import org.jsoup.select.Elements;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -304,7 +305,10 @@ public final class McpAriaSnapshotFencer {
         }
         String trimmed = subtreeRef.trim();
         int dash = trimmed.indexOf("-e");
-        return dash > 0 ? trimmed.substring(0, dash + 1) : trimmed;
+        if (dash > 0) {
+            return trimmed.substring(0, dash + 1);
+        }
+        return trimmed.endsWith("-") ? trimmed : trimmed + "-";
     }
 
     private static boolean matchesFilter(IndexedNode node, String needle, String roleFilter, String prefix) {
@@ -338,7 +342,8 @@ public final class McpAriaSnapshotFencer {
                 continue;
             }
             String ref = formatRef(generation, frameOrdinal, seq++);
-            nodes.add(toIndexedNode(el, portal, ref, frameOrdinal, ancestorFrames, includeBoxes, urlMap));
+            boolean isPortal = portal || el.closest(PORTAL_SELECTOR) != null;
+            nodes.add(toIndexedNode(el, isPortal, ref, frameOrdinal, ancestorFrames, includeBoxes, urlMap));
         }
         return seq;
     }
@@ -465,24 +470,43 @@ public final class McpAriaSnapshotFencer {
         if (workspaceRoot == null) {
             return null;
         }
-        Path realRoot = workspaceRoot.toRealPath();
-        Path outDir = realRoot.resolve(".shaft").resolve("mcp-output");
-        Files.createDirectories(outDir);
-        Path realOutDir = outDir.toRealPath();
-        if (!realOutDir.startsWith(realRoot)) {
-            throw new SecurityException("Spill directory escapes workspace root: " + realOutDir);
+        if (generation < 1) {
+            throw new IllegalArgumentException("Snapshot generation must be >= 1, got: " + generation);
         }
+        Path realRoot = workspaceRoot.toRealPath();
+        Path dotShaft = realRoot.resolve(".shaft");
+        assertSafeDirectory(realRoot, dotShaft);
+        Path outDir = dotShaft.resolve("mcp-output");
+        assertSafeDirectory(realRoot, outDir);
+        Path realOutDir = outDir.toRealPath();
         Path target = realOutDir.resolve("page-g" + generation + ".yml");
-        if (Files.exists(target) && Files.isSymbolicLink(target)) {
+        if (Files.isSymbolicLink(target)) {
             throw new SecurityException("Refusing to overwrite symlink spill target: " + target);
         }
         Path tmp = Files.createTempFile(realOutDir, ".page-spill-", ".tmp");
         try {
             Files.writeString(tmp, fullYaml, StandardCharsets.UTF_8);
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
             return target.toRealPath();
         } finally {
             Files.deleteIfExists(tmp);
+        }
+    }
+
+    private static void assertSafeDirectory(Path realRoot, Path dir) throws IOException {
+        if (Files.isSymbolicLink(dir)) {
+            throw new SecurityException("Refusing symlink spill directory: " + dir);
+        }
+        if (Files.exists(dir)) {
+            if (!Files.isDirectory(dir) || !dir.toRealPath().startsWith(realRoot)) {
+                throw new SecurityException("Spill directory escapes workspace root: " + dir);
+            }
+        } else {
+            Files.createDirectory(dir);
         }
     }
 

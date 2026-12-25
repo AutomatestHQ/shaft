@@ -301,9 +301,11 @@ public class PlaywrightService {
      * @return recorded action metadata
      */
     public McpMobileActionResult navigate(String targetUrl) {
+        McpBrowserSecurityGuard.validateNavigationUrl(targetUrl);
         getDriver().browser().navigateToURL(targetUrl);
-        return record("navigate", null, "", Map.of("url", text(targetUrl)),
-                "driver.browser().navigateToURL(\"" + javaString(targetUrl) + "\");", false);
+        String safeUrl = McpBrowserSecurityGuard.redactUrlIfEnabled(targetUrl);
+        return record("navigate", null, "", Map.of("url", text(safeUrl)),
+                "driver.browser().navigateToURL(\"" + javaString(safeUrl) + "\");", false);
     }
 
     /**
@@ -364,14 +366,16 @@ public class PlaywrightService {
     public McpMobileActionResult newWindow(String targetUrl, String windowType) {
         boolean openWindow = "WINDOW".equalsIgnoreCase(windowType);
         String url = targetUrl == null || targetUrl.isBlank() ? "about:blank" : targetUrl;
+        McpBrowserSecurityGuard.validateNavigationUrl(url);
         if (openWindow) {
             getDriver().browser().openNewWindow(url);
         } else {
             getDriver().browser().openNewTab(url);
         }
         String method = openWindow ? "openNewWindow" : "openNewTab";
-        return record("new_window", null, "", Map.of("url", url, "windowType", openWindow ? "WINDOW" : "TAB"),
-                "driver.browser()." + method + "(\"" + javaString(url) + "\");",
+        String safeUrl = McpBrowserSecurityGuard.redactUrlIfEnabled(url);
+        return record("new_window", null, "", Map.of("url", safeUrl, "windowType", openWindow ? "WINDOW" : "TAB"),
+                "driver.browser()." + method + "(\"" + javaString(safeUrl) + "\");",
                 false);
     }
 
@@ -381,7 +385,7 @@ public class PlaywrightService {
      * @return current URL
      */
     public String getCurrentUrl() {
-        return getDriver().browser().getCurrentURL();
+        return McpBrowserSecurityGuard.redactUrlIfEnabled(getDriver().browser().getCurrentURL());
     }
 
     /**
@@ -412,7 +416,7 @@ public class PlaywrightService {
         }
         warnings.add(CasePreservingInteractiveExtractor.snapshotWarning(safeDom));
         return new McpPageDomSnapshot(
-                page.url(),
+                McpBrowserSecurityGuard.redactUrlIfEnabled(page.url()),
                 page.title(),
                 returnedDom,
                 safeDom.length(),
@@ -565,28 +569,42 @@ public class PlaywrightService {
      * Types into a Playwright element.
      */
     public McpMobileActionResult type(locatorStrategy locatorStrategy, String locatorValue, String textValue) {
-        double[] target = glideDemoCursorIfEnabled(locatorStrategy, locatorValue);
-        LocatorEvidence evidence = withLocator(locatorStrategy, locatorValue, locator -> getDriver().element().type(locator, textValue));
-        recordDemoTimingIfEnabled("type", locatorStrategy, locatorValue, target);
-        String code = "driver.element().type(" + locatorCode(locatorStrategy, locatorValue)
-                + ", \"" + javaString(textValue) + "\");";
-        String redacted = "driver.element().type(" + locatorCode(locatorStrategy, locatorValue)
-                + ", \"<redacted>\");";
-        return recordLocator("type", locatorStrategy, locatorValue, code, redacted, true,
-                Map.of("value", text(textValue)), evidence);
+        return typeInternal(locatorStrategy, locatorValue, textValue, false, false);
     }
 
     /**
      * Appends text to a Playwright element.
      */
     public McpMobileActionResult appendText(locatorStrategy locatorStrategy, String locatorValue, String textValue) {
-        LocatorEvidence evidence = withLocator(locatorStrategy, locatorValue, locator -> getDriver().element().typeAppend(locator, textValue));
-        String code = "driver.element().typeAppend(" + locatorCode(locatorStrategy, locatorValue)
-                + ", \"" + javaString(textValue) + "\");";
-        String redacted = "driver.element().typeAppend(" + locatorCode(locatorStrategy, locatorValue)
+        return typeInternal(locatorStrategy, locatorValue, textValue, true, false);
+    }
+
+    McpMobileActionResult dispatchType(
+            locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
+        return typeInternal(locatorStrategy, locatorValue, textValue, append, hasSecret);
+    }
+
+    private McpMobileActionResult typeInternal(
+            locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
+        double[] target = append ? null : glideDemoCursorIfEnabled(locatorStrategy, locatorValue);
+        LocatorEvidence evidence = withLocator(locatorStrategy, locatorValue, locator -> {
+            if (append) {
+                getDriver().element().typeAppend(locator, textValue);
+            } else {
+                getDriver().element().type(locator, textValue);
+            }
+        });
+        if (!append) {
+            recordDemoTimingIfEnabled("type", locatorStrategy, locatorValue, target);
+        }
+        String actionName = append ? "append_text" : "type";
+        String method = append ? "typeAppend" : "type";
+        String redacted = "driver.element()." + method + "(" + locatorCode(locatorStrategy, locatorValue)
                 + ", \"<redacted>\");";
-        return recordLocator("append_text", locatorStrategy, locatorValue, code, redacted, true,
-                Map.of("value", text(textValue)), evidence);
+        String code = hasSecret ? redacted : "driver.element()." + method + "("
+                + locatorCode(locatorStrategy, locatorValue) + ", \"" + javaString(textValue) + "\");";
+        Map<String, String> params = hasSecret ? Map.of("value", "<redacted>") : Map.of("value", text(textValue));
+        return recordLocator(actionName, locatorStrategy, locatorValue, code, redacted, true, params, evidence);
     }
 
     /**
@@ -814,7 +832,11 @@ public class PlaywrightService {
         String locatorValue = action.locatorValue();
         Map<String, String> parameters = action.parameters();
         switch (action.action()) {
-            case "navigate" -> getDriver().browser().navigateToURL(parameters.get("url"));
+            case "navigate" -> {
+                String url = parameters.get("url");
+                McpBrowserSecurityGuard.validateNavigationUrl(url);
+                getDriver().browser().navigateToURL(url);
+            }
             case "refresh" -> getDriver().browser().refreshCurrentPage();
             case "navigate_back" -> getDriver().browser().navigateBack();
             case "navigate_forward" -> getDriver().browser().navigateForward();
@@ -822,10 +844,12 @@ public class PlaywrightService {
                     Integer.parseInt(parameters.get("width")),
                     Integer.parseInt(parameters.get("height")));
             case "new_window" -> {
+                String url = parameters.get("url");
+                McpBrowserSecurityGuard.validateNavigationUrl(url);
                 if ("WINDOW".equals(parameters.get("windowType"))) {
-                    getDriver().browser().openNewWindow(parameters.get("url"));
+                    getDriver().browser().openNewWindow(url);
                 } else {
-                    getDriver().browser().openNewTab(parameters.get("url"));
+                    getDriver().browser().openNewTab(url);
                 }
             }
             case "click" -> getDriver().element().click(getLocator(strategy, locatorValue));
