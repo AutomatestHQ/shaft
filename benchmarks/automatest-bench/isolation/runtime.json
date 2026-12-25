@@ -1,0 +1,18 @@
+{
+  "schema": "automatest.bench.gateway-db/v1",
+  "data_origin": "synthetic_fixture",
+  "db_role": "train",
+  "gateway_namespace": "automatest-bench-train",
+  "episodes": [
+    {"episode_id": "ep-train-001", "scenario_id": "WEB-01", "split": "train"},
+    {"episode_id": "ep-train-002", "scenario_id": "WEB-02", "split": "train"},
+    {"episode_id": "ep-train-003", "scenario_id": "WEB-03", "split": "train"},
+    {"episode_id": "ep-train-004", "scenario_id": "WEB-04", "split": "train"},
+    {"episode_id": "ep-train-005", "scenario_id": "WEB-05", "split": "train"},
+    {"episode_id": "ep-train-006", "scenario_id": "HYB-01", "split": "train"},
+    {"episode_id": "ep-train-007", "scenario_id": "HYB-02", "split": "train"},
+    {"episode_id": "ep-train-008", "scenario_id": "HYB-03", "split": "train"},
+    {"episode_id": "ep-train-009", "scenario_id": "FS-01", "split": "train"},
+    {"episode_id": "ep-train-010", "scenario_id": "FS-02", "split": "train"}
+  ]
+}

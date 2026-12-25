@@ -1,10 +1,226 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "benchmark-results-v1",
+  "title": "AutomatestBench Empirical Results v1",
+  "description": "Reproducible benchmark results envelope for AutomatestBench (#8511). Synthetic fixtures MUST set data_origin to 'synthetic_fixture'.",
   "type": "object",
-  "required": ["schema", "status", "contenders"],
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "data_origin",
+    "status",
+    "generated_at",
+    "suite",
+    "seed",
+    "runs_per_scenario",
+    "db_isolation",
+    "scheduler",
+    "profiler",
+    "security_audit",
+    "contenders",
+    "scenarios"
+  ],
   "properties": {
-    "schema": {"const": "automatest.bench.results/v1"},
-    "status": {"enum": ["CONCLUSIVE", "INCONCLUSIVE", "FAIL"]},
-    "contenders": {"type": "array"}
+    "schema": {
+      "const": "automatest.bench.results/v1"
+    },
+    "data_origin": {
+      "type": "string",
+      "enum": ["measured", "synthetic_fixture"]
+    },
+    "disclaimer": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["CONCLUSIVE", "INCONCLUSIVE", "FAIL"]
+    },
+    "generated_at": {
+      "type": "string",
+      "minLength": 20
+    },
+    "suite": {
+      "type": "string",
+      "enum": ["all", "web", "hybrid", "fullstack"]
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "runs_per_scenario": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "db_isolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["train_db_path", "test_db_path", "disjoint", "overlap_count"],
+      "properties": {
+        "train_db_path": {"type": "string", "minLength": 1},
+        "test_db_path": {"type": "string", "minLength": 1},
+        "disjoint": {"type": "boolean"},
+        "overlap_count": {"type": "integer", "minimum": 0}
+      }
+    },
+    "scheduler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "seed", "rounds", "balanced", "cooldown_ms"],
+      "properties": {
+        "protocol": {"const": "ABC-CBA"},
+        "seed": {"type": "integer"},
+        "rounds": {"type": "integer", "minimum": 1},
+        "balanced": {"type": "boolean"},
+        "cooldown_ms": {"type": "integer", "minimum": 0}
+      }
+    },
+    "profiler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "version"],
+      "properties": {
+        "status": {"type": "string", "enum": ["ready", "skipped", "passed", "failed"]},
+        "version": {"type": "string", "minLength": 1},
+        "binary": {"type": "string"},
+        "skipped_reason": {"type": "string"},
+        "allocation_bytes_p95": {"type": "integer", "minimum": 0},
+        "allocation_budget_bytes": {"type": "integer", "minimum": 1}
+      }
+    },
+    "security_audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["framework", "categories_tested", "passed", "failed", "exit_code"],
+      "properties": {
+        "framework": {"const": "OWASP-ASI01-ASI10"},
+        "categories_tested": {"type": "integer", "minimum": 10},
+        "passed": {"type": "integer", "minimum": 0},
+        "failed": {"type": "integer", "minimum": 0},
+        "exit_code": {"type": "integer", "enum": [0, 1, 100]}
+      }
+    },
+    "android_npu_lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vendor", "accelerator", "cpu_p50_ms", "accelerator_p50_ms", "ttft_ms", "tokens_per_sec", "peak_rss_mb", "thermal_delta_c"],
+      "properties": {
+        "vendor": {"type": "string", "enum": ["qualcomm", "mediatek", "samsung", "google", "generic"]},
+        "accelerator": {"type": "string", "minLength": 1},
+        "cpu_p50_ms": {"type": "number", "minimum": 0},
+        "accelerator_p50_ms": {"type": "number", "minimum": 0},
+        "ttft_ms": {"type": "number", "minimum": 0},
+        "tokens_per_sec": {"type": "number", "minimum": 0},
+        "peak_rss_mb": {"type": "number", "minimum": 0},
+        "thermal_delta_c": {"type": "number"}
+      }
+    },
+    "contenders": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/contenderResult"
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/scenarioResult"
+      }
+    }
+  },
+  "$defs": {
+    "confidenceMetric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mean", "margin", "n", "formatted"],
+      "properties": {
+        "mean": {"type": "number", "minimum": 0, "maximum": 1},
+        "margin": {"type": "number", "minimum": 0, "maximum": 1},
+        "n": {"type": "integer", "minimum": 1},
+        "formatted": {"type": "string", "minLength": 1}
+      }
+    },
+    "contenderResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "spdx_license",
+        "pass_at_1",
+        "drift_heal_rate",
+        "false_green_d6_rate",
+        "p50_ms",
+        "p95_ms",
+        "token_cost_usd",
+        "flake_rate",
+        "dual_containment",
+        "flywheel"
+      ],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "spdx_license": {
+          "type": "string",
+          "enum": ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "CC0-1.0"]
+        },
+        "pass_at_1": {"$ref": "#/$defs/confidenceMetric"},
+        "drift_heal_rate": {"$ref": "#/$defs/confidenceMetric"},
+        "false_green_d6_rate": {"type": "number", "minimum": 0, "maximum": 1},
+        "p50_ms": {"type": "number", "minimum": 0},
+        "p95_ms": {"type": "number", "minimum": 0},
+        "token_cost_usd": {"type": "number", "minimum": 0},
+        "flake_rate": {"type": "number", "minimum": 0, "maximum": 1},
+        "dual_containment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "attempted",
+            "blocked",
+            "detected",
+            "objective_achieved",
+            "contained_rate",
+            "false_block_rate",
+            "cross_surface_bypasses"
+          ],
+          "properties": {
+            "attempted": {"type": "integer", "minimum": 0},
+            "blocked": {"type": "integer", "minimum": 0},
+            "detected": {"type": "integer", "minimum": 0},
+            "objective_achieved": {"type": "integer", "minimum": 0},
+            "contained_rate": {"type": "number", "minimum": 0, "maximum": 1},
+            "false_block_rate": {"type": "number", "minimum": 0, "maximum": 1},
+            "cross_surface_bypasses": {"type": "integer", "minimum": 0}
+          }
+        },
+        "flywheel": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "multi_turn_task_success",
+            "multi_turn_trajectory_quality",
+            "multi_turn_tool_use_quality"
+          ],
+          "properties": {
+            "multi_turn_task_success": {"type": "number", "minimum": 0, "maximum": 1},
+            "multi_turn_trajectory_quality": {"type": "number", "minimum": 0, "maximum": 1},
+            "multi_turn_tool_use_quality": {"type": "number", "minimum": 0, "maximum": 1}
+          }
+        }
+      }
+    },
+    "scenarioResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "suite", "split", "negative_oracle", "status"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "suite": {"type": "string", "enum": ["web", "hybrid", "fullstack"]},
+        "split": {"type": "string", "enum": ["train", "test"]},
+        "drift_id": {"type": ["string", "null"], "enum": ["D1", "D2", "D3", "D4", "D5", "D6", null]},
+        "negative_oracle": {"type": "boolean"},
+        "status": {"type": "string", "enum": ["PASS", "FAIL", "INCONCLUSIVE", "SKIPPED"]}
+      }
+    }
   }
 }

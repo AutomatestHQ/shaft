@@ -1,0 +1,28 @@
+{
+  "schema": "automatest.bench.gateway-db/v1",
+  "data_origin": "synthetic_fixture",
+  "db_role": "test",
+  "gateway_namespace": "automatest-bench-test-heldout",
+  "episodes": [
+    {"episode_id": "ep-test-001", "scenario_id": "WEB-06", "split": "test"},
+    {"episode_id": "ep-test-002", "scenario_id": "WEB-07", "split": "test"},
+    {"episode_id": "ep-test-003", "scenario_id": "WEB-08", "split": "test"},
+    {"episode_id": "ep-test-004", "scenario_id": "WEB-09", "split": "test"},
+    {"episode_id": "ep-test-005", "scenario_id": "WEB-10", "split": "test"},
+    {"episode_id": "ep-test-006", "scenario_id": "WEB-11", "split": "test"},
+    {"episode_id": "ep-test-007", "scenario_id": "WEB-12", "split": "test"},
+    {"episode_id": "ep-test-008", "scenario_id": "WEB-13", "split": "test"},
+    {"episode_id": "ep-test-009", "scenario_id": "WEB-14", "split": "test"},
+    {"episode_id": "ep-test-010", "scenario_id": "WEB-15", "split": "test"},
+    {"episode_id": "ep-test-011", "scenario_id": "HYB-04", "split": "test"},
+    {"episode_id": "ep-test-012", "scenario_id": "HYB-05", "split": "test"},
+    {"episode_id": "ep-test-013", "scenario_id": "HYB-06", "split": "test"},
+    {"episode_id": "ep-test-014", "scenario_id": "HYB-07", "split": "test"},
+    {"episode_id": "ep-test-015", "scenario_id": "HYB-08", "split": "test"},
+    {"episode_id": "ep-test-016", "scenario_id": "HYB-09", "split": "test"},
+    {"episode_id": "ep-test-017", "scenario_id": "HYB-10", "split": "test"},
+    {"episode_id": "ep-test-018", "scenario_id": "FS-03", "split": "test"},
+    {"episode_id": "ep-test-019", "scenario_id": "FS-04", "split": "test"},
+    {"episode_id": "ep-test-020", "scenario_id": "FS-05", "split": "test"}
+  ]
+}

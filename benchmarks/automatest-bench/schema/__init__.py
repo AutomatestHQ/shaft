@@ -1,0 +1,1 @@
+"""AutomatestBench schema package."""
