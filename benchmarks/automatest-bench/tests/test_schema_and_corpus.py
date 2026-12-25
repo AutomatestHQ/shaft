@@ -41,6 +41,36 @@ class SchemaCorpusAndComposeTest(unittest.TestCase):
         inverted_latency["contenders"][0]["p50_ms"] = 500.0
         self.assertTrue(validate_results_document(inverted_latency))
 
+        blank_disclaimer = copy.deepcopy(sample)
+        blank_disclaimer["disclaimer"] = "   "
+        self.assertTrue(validate_results_document(blank_disclaimer))
+
+        synthetic_conclusive = copy.deepcopy(sample)
+        synthetic_conclusive["status"] = "CONCLUSIVE"
+        self.assertTrue(validate_results_document(synthetic_conclusive))
+
+        nan_metric = copy.deepcopy(sample)
+        nan_metric["contenders"][0]["p50_ms"] = float("nan")
+        self.assertTrue(validate_results_document(nan_metric))
+
+        inf_metric = copy.deepcopy(sample)
+        inf_metric["contenders"][0]["p95_ms"] = float("inf")
+        self.assertTrue(validate_results_document(inf_metric))
+
+        contaminated_conclusive = copy.deepcopy(sample)
+        contaminated_conclusive["data_origin"] = "measured"
+        contaminated_conclusive["status"] = "CONCLUSIVE"
+        contaminated_conclusive["db_isolation"]["disjoint"] = False
+        contaminated_conclusive["db_isolation"]["overlap_count"] = 1
+        self.assertTrue(validate_results_document(contaminated_conclusive))
+
+    def test_sample_fixture_splits_align_with_corpus(self) -> None:
+        corpus = load_corpus()
+        split_by_id = {s["id"]: s["split"] for s in corpus["scenarios"]}
+        sample = json.loads((_BENCH_ROOT / "schema" / "sample-results-synthetic.json").read_text(encoding="utf-8"))
+        for entry in sample["scenarios"]:
+            self.assertEqual(split_by_id[entry["id"]], entry["split"], msg=f"split mismatch for {entry['id']}")
+
     def test_corpus_has_exact_30_scenarios_and_d1_to_d6_coverage(self) -> None:
         corpus = load_corpus()
         self.assertEqual([], validate_corpus(corpus))

@@ -12,6 +12,14 @@ from typing import Any, Sequence
 SUPPORTED_VENDORS = ("qualcomm", "mediatek", "samsung", "google", "generic")
 
 
+def _validate_agent_token(name: str, value: str) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{name} must be a non-empty string")
+    if any(ch in {",", "="} or ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError(f"{name} contains disallowed agent option characters: {value!r}")
+    return value
+
+
 def allocation_gate(binary_override: str | None = None) -> dict[str, str]:
     binary = binary_override or shutil.which("asprof") or shutil.which("profiler.sh")
     if not binary:
@@ -33,9 +41,14 @@ def build_jvm_agent_args(
     """Build deterministic JDK 25 -agentpath invocation for async-profiler v4.6."""
     if event not in {"alloc", "cpu", "wall", "lock"}:
         raise ValueError(f"Unsupported async-profiler event: {event!r}")
-    return [
-        f"-agentpath:{lib_path}=start,event={event},alloc={interval},file={output_file.as_posix()}"
-    ]
+    safe_lib = _validate_agent_token("lib_path", lib_path)
+    safe_out = _validate_agent_token("output_file", output_file.as_posix())
+    options = ["start", f"event={event}"]
+    if event == "alloc":
+        safe_interval = _validate_agent_token("interval", interval)
+        options.append(f"alloc={safe_interval}")
+    options.append(f"file={safe_out}")
+    return [f"-agentpath:{safe_lib}={','.join(options)}"]
 
 
 def evaluate_allocation_gate(
@@ -45,8 +58,8 @@ def evaluate_allocation_gate(
     binary_override: str | None = None,
 ) -> dict[str, Any]:
     """Evaluate p95 JVM allocation bytes against budget; skips cleanly when no samples exist."""
-    if budget_bytes <= 0:
-        raise ValueError("budget_bytes must be > 0")
+    if isinstance(budget_bytes, bool) or budget_bytes <= 0:
+        raise ValueError("budget_bytes must be a positive integer")
     if not samples_bytes:
         gate = allocation_gate(binary_override=binary_override)
         return {
@@ -54,7 +67,12 @@ def evaluate_allocation_gate(
             "version": gate["version"],
             "skipped_reason": gate.get("skipped_reason", "no allocation samples collected"),
         }
-    ordered = sorted(int(x) for x in samples_bytes)
+    validated: list[int] = []
+    for sample in samples_bytes:
+        if isinstance(sample, bool) or not isinstance(sample, int) or sample < 0:
+            raise ValueError(f"Allocation sample must be a non-negative integer, got {sample!r}")
+        validated.append(sample)
+    ordered = sorted(validated)
     p95_index = min(len(ordered) - 1, max(0, math.ceil(0.95 * len(ordered)) - 1))
     p95_bytes = ordered[p95_index]
     return {

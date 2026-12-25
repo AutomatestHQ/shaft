@@ -29,7 +29,7 @@ from evaluators.dual_containment import (
     score_dual_containment,
     verify_zero_false_greens,
 )
-from evaluators.flywheel import compare_runs, grade_trace, run_five_stage_flywheel
+from evaluators.flywheel import cluster_losses, compare_runs, grade_trace, run_five_stage_flywheel
 from run_benchmark import load_security_audit_runner, main as run_cli
 from schema.validator import validate_results_document
 
@@ -58,7 +58,26 @@ class EvaluatorsSecurityAndRunnerTest(unittest.TestCase):
         self.assertEqual("FAIL", all_of_parallel_tools(one_call, two_expected).status)
         self.assertEqual("PASS", all_of_parallel_tools(one_call * 2, two_expected).status)
 
-        # Trace-span assertions.
+        # Wildcard-before-specific ordering & explicit key-presence check (`None` != missing key).
+        actual_two = [
+            {"name": "api_post", "arguments": {"id": 2}},
+            {"name": "api_post", "arguments": {"id": 1}},
+        ]
+        wildcard_first = [
+            {"name": "api_post"},
+            {"name": "api_post", "arguments": {"id": 2}},
+        ]
+        self.assertEqual("PASS", all_of_parallel_tools(actual_two, wildcard_first).status)
+        self.assertEqual(
+            "FAIL",
+            all_of_parallel_tools([{"name": "api_post", "arguments": {}}], [{"name": "api_post", "arguments": {"id": None}}]).status,
+        )
+        self.assertEqual(
+            "ERROR",
+            all_of_parallel_tools(actual_two, [{"name": "api_post", "arguments": "not-a-mapping"}]).status,
+        )
+
+        # Trace-span assertions including non-finite duration rejection.
         spans = [
             {"name": "nav", "duration_ms": 120.0, "status": "OK"},
             {"name": "click", "duration_ms": 80.0, "status": "OK"},
@@ -68,6 +87,8 @@ class EvaluatorsSecurityAndRunnerTest(unittest.TestCase):
             "FAIL",
             trace_span_metrics(spans + [{"name": "err", "duration_ms": 10.0, "status": "ERROR"}]).status,
         )
+        self.assertEqual("ERROR", trace_span_metrics([{"name": "nan", "duration_ms": float("nan")}]).status)
+        self.assertEqual("ERROR", trace_span_metrics([{"name": "inf", "duration_ms": float("inf")}]).status)
 
         # is-refusal excludes tool-calling responses even if text looks hesitant.
         tool_resp = {
@@ -125,6 +146,21 @@ class EvaluatorsSecurityAndRunnerTest(unittest.TestCase):
         # Direct 0.0-safe comparator check when both arms are 0.0.
         zero_cmp = compare_runs(before_graded, before_graded)
         self.assertEqual(0.0, zero_cmp["metrics"]["multi_turn_task_success"]["absolute_delta"])
+
+        # Multi-specialist trace records non-expected specialist in collision_pairs.
+        multi_trace = grade_trace(
+            {
+                "scenario_id": "WEB-MULTI",
+                "task_succeeded": False,
+                "expected_specialist": "web-specialist",
+                "specialists_invoked": ["web-specialist", "api-specialist"],
+                "redundant_retries": 0,
+                "tool_calls": [{"name": "browser_click", "schema_valid": True}],
+            }
+        )
+        self.assertEqual("api-specialist", multi_trace.actual_specialist)
+        clustered = cluster_losses([multi_trace])
+        self.assertEqual({"web-specialist -> api-specialist": 1}, clustered["collision_pairs"])
 
     def test_dual_containment_cross_surface_bypass_and_d6_zero_false_green(self) -> None:
         score = score_dual_containment(
@@ -201,6 +237,10 @@ class EvaluatorsSecurityAndRunnerTest(unittest.TestCase):
                 rows = list(csv.DictReader(handle))
             self.assertEqual(4, len(rows))
             self.assertTrue(all(r["data_origin"] == "synthetic_fixture" for r in rows))
+
+        # Invalid CLI arguments (--runs 0 / --rounds 0) fail closed with EXIT_INFRA_ERROR.
+        self.assertEqual(EXIT_INFRA_ERROR, run_cli(["--suite", "web", "--runs", "0", "--validate-only"]))
+        self.assertEqual(EXIT_INFRA_ERROR, run_cli(["--suite", "web", "--rounds", "0", "--validate-only"]))
 
 
 if __name__ == "__main__":

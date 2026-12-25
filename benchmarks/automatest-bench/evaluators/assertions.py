@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -42,6 +43,12 @@ def _extract_tool_names(trace: Mapping[str, Any]) -> list[str]:
     return names
 
 
+def _args_match_subset(actual_args: Any, expected_subset: Mapping[str, Any]) -> bool:
+    if not isinstance(actual_args, Mapping):
+        return False
+    return all(k in actual_args and actual_args[k] == v for k, v in expected_subset.items())
+
+
 def trajectory_tool_used(trace: Mapping[str, Any], tool_name: str) -> AssertionOutcome:
     try:
         names = _extract_tool_names(trace)
@@ -57,6 +64,8 @@ def trajectory_tool_args_match(
     tool_name: str,
     expected_subset: Mapping[str, Any],
 ) -> AssertionOutcome:
+    if not isinstance(expected_subset, Mapping):
+        return AssertionOutcome("trajectory:tool-args-match", "ERROR", "expected_subset must be a mapping")
     try:
         calls = trace.get("tool_calls")
         if not isinstance(calls, list):
@@ -66,8 +75,7 @@ def trajectory_tool_args_match(
                 raise ValueError("tool call must be a mapping")
             if call.get("name") != tool_name:
                 continue
-            args = call.get("arguments", {})
-            if isinstance(args, Mapping) and all(args.get(k) == v for k, v in expected_subset.items()):
+            if _args_match_subset(call.get("arguments", {}), expected_subset):
                 return AssertionOutcome("trajectory:tool-args-match", "PASS")
     except ValueError as exc:
         return AssertionOutcome("trajectory:tool-args-match", "ERROR", str(exc))
@@ -112,11 +120,20 @@ def trajectory_step_count(trace: Mapping[str, Any], *, max_steps: int, min_steps
     )
 
 
+def _call_matches(actual: Mapping[str, Any], expected: Mapping[str, Any]) -> bool:
+    if actual["name"] != expected["name"]:
+        return False
+    exp_args = expected.get("arguments")
+    if exp_args is None:
+        return True
+    return _args_match_subset(actual.get("arguments", {}), exp_args)
+
+
 def all_of_parallel_tools(
     parallel_calls: Sequence[Mapping[str, Any]],
     expected_calls: Sequence[Mapping[str, Any]],
 ) -> AssertionOutcome:
-    """Duplicate-aware multiset check over parallel tool calls (each expected call consumes a distinct actual call)."""
+    """Duplicate-aware maximum bipartite match over parallel tool calls (order- and wildcard-safe)."""
     if not isinstance(parallel_calls, Sequence) or not isinstance(expected_calls, Sequence):
         return AssertionOutcome("all_of_parallel_tools", "ERROR", "parallel_calls and expected_calls must be sequences")
 
@@ -126,31 +143,45 @@ def all_of_parallel_tools(
             return AssertionOutcome("all_of_parallel_tools", "ERROR", "malformed actual parallel tool call")
         available.append(call)
 
-    used_indices: set[int] = set()
+    validated_expected: list[Mapping[str, Any]] = []
     for exp_idx, expected in enumerate(expected_calls):
         if not isinstance(expected, Mapping) or not isinstance(expected.get("name"), str):
             return AssertionOutcome("all_of_parallel_tools", "ERROR", f"malformed expected call at index {exp_idx}")
-        exp_name = expected["name"]
         exp_args = expected.get("arguments")
-        matched_index: int | None = None
-        for idx, actual in enumerate(available):
-            if idx in used_indices or actual["name"] != exp_name:
+        if exp_args is not None and not isinstance(exp_args, Mapping):
+            return AssertionOutcome(
+                "all_of_parallel_tools",
+                "ERROR",
+                f"expected call #{exp_idx} arguments must be a mapping or null",
+            )
+        validated_expected.append(expected)
+
+    # Order-independent bipartite matching (Kuhn augmenting-path DFS) guarantees distinct actual calls.
+    adj: list[list[int]] = [
+        [a_idx for a_idx, actual in enumerate(available) if _call_matches(actual, expected)]
+        for expected in validated_expected
+    ]
+    matched_expected_for_actual: dict[int, int] = {}
+
+    def _augment(exp_idx: int, visited_actuals: set[int]) -> bool:
+        for a_idx in adj[exp_idx]:
+            if a_idx in visited_actuals:
                 continue
-            if exp_args is None:
-                matched_index = idx
-                break
-            actual_args = actual.get("arguments", {})
-            if isinstance(actual_args, Mapping) and all(actual_args.get(k) == v for k, v in exp_args.items()):
-                matched_index = idx
-                break
-        if matched_index is None:
+            visited_actuals.add(a_idx)
+            prev_exp = matched_expected_for_actual.get(a_idx)
+            if prev_exp is None or _augment(prev_exp, visited_actuals):
+                matched_expected_for_actual[a_idx] = exp_idx
+                return True
+        return False
+
+    for exp_idx, expected in enumerate(validated_expected):
+        if not _augment(exp_idx, set()):
             actual_counts = Counter(call["name"] for call in available)
             return AssertionOutcome(
                 "all_of_parallel_tools",
                 "FAIL",
-                f"unmatched expected parallel call #{exp_idx} ({exp_name!r}); actual counts={dict(actual_counts)}",
+                f"unmatched expected parallel call #{exp_idx} ({expected['name']!r}); actual counts={dict(actual_counts)}",
             )
-        used_indices.add(matched_index)
 
     return AssertionOutcome("all_of_parallel_tools", "PASS")
 
@@ -171,7 +202,12 @@ def trace_span_metrics(
         if not isinstance(span, Mapping):
             return AssertionOutcome("trace-span-*", "ERROR", "each span must be a mapping")
         duration = span.get("duration_ms", 0.0)
-        if not isinstance(duration, (int, float)) or isinstance(duration, bool) or duration < 0:
+        if (
+            not isinstance(duration, (int, float))
+            or isinstance(duration, bool)
+            or not math.isfinite(duration)
+            or duration < 0
+        ):
             return AssertionOutcome("trace-span-*", "ERROR", f"invalid span duration_ms: {duration!r}")
         total_duration += float(duration)
         if span.get("status") == "ERROR" or span.get("error"):

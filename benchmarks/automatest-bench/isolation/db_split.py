@@ -39,20 +39,45 @@ class DbIsolationReport:
 def _load_db(path: Path, expected_role: str) -> dict[str, Any]:
     if not path.is_file():
         raise DbContaminationError(f"Missing {expected_role} DB file: {path}")
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise DbContaminationError(f"Unreadable {expected_role} DB file {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise DbContaminationError(f"{expected_role} DB root must be a JSON object: {path}")
     if data.get("db_role") != expected_role:
         raise DbContaminationError(
             f"Expected db_role={expected_role!r} in {path}, got {data.get('db_role')!r}"
         )
+    namespace = data.get("gateway_namespace")
+    if not isinstance(namespace, str) or not namespace.strip():
+        raise DbContaminationError(f"{expected_role} DB must specify a non-empty gateway_namespace: {path}")
     episodes = data.get("episodes")
     if not isinstance(episodes, list) or not episodes:
         raise DbContaminationError(f"{expected_role} DB has no episodes: {path}")
-    for ep in episodes:
+    for idx, ep in enumerate(episodes):
+        if not isinstance(ep, dict):
+            raise DbContaminationError(f"{expected_role} DB episode[{idx}] must be an object: {path}")
+        episode_id = ep.get("episode_id")
+        scenario_id = ep.get("scenario_id")
+        if not isinstance(episode_id, str) or not episode_id.strip():
+            raise DbContaminationError(f"{expected_role} DB episode[{idx}] missing non-empty episode_id: {path}")
+        if not isinstance(scenario_id, str) or not scenario_id.strip():
+            raise DbContaminationError(f"{expected_role} DB episode[{idx}] missing non-empty scenario_id: {path}")
         if ep.get("split") != expected_role:
             raise DbContaminationError(
-                f"Contaminated split in {path}: episode {ep.get('episode_id')!r} has split={ep.get('split')!r}"
+                f"Contaminated split in {path}: episode {episode_id!r} has split={ep.get('split')!r}"
             )
     return data
+
+
+def _format_display_path(path: Path, display_root: Path | None) -> str:
+    if display_root is None:
+        return path.as_posix()
+    resolved_root = display_root.resolve()
+    if path.is_relative_to(resolved_root):
+        return path.relative_to(resolved_root).as_posix()
+    return path.as_posix()
 
 
 def verify_train_test_isolation(
@@ -70,9 +95,9 @@ def verify_train_test_isolation(
     train_data = _load_db(resolved_train, "train")
     test_data = _load_db(resolved_test, "test")
 
-    if train_data.get("gateway_namespace") == test_data.get("gateway_namespace"):
+    if train_data["gateway_namespace"].strip() == test_data["gateway_namespace"].strip():
         raise DbContaminationError(
-            f"Train and test DB share gateway_namespace: {train_data.get('gateway_namespace')!r}"
+            f"Train and test DB share gateway_namespace: {train_data['gateway_namespace']!r}"
         )
 
     train_scenarios = {ep["scenario_id"] for ep in train_data["episodes"]}
@@ -88,17 +113,9 @@ def verify_train_test_isolation(
             f"Train/test contamination detected: scenarios={overlap_scenarios}, episodes={overlap_episodes}"
         )
 
-    def _rel(path: Path) -> str:
-        if display_root is not None:
-            try:
-                return path.relative_to(display_root.resolve()).as_posix()
-            except ValueError:
-                pass
-        return path.as_posix()
-
     return DbIsolationReport(
-        train_db_path=_rel(resolved_train),
-        test_db_path=_rel(resolved_test),
+        train_db_path=_format_display_path(resolved_train, display_root),
+        test_db_path=_format_display_path(resolved_test, display_root),
         train_count=len(train_data["episodes"]),
         test_count=len(test_data["episodes"]),
         overlap_scenarios=overlap_scenarios,
@@ -109,10 +126,9 @@ def verify_train_test_isolation(
 
 def select_db_for_mode(mode: str, train_db: Path = DEFAULT_TRAIN_DB, test_db: Path = DEFAULT_TEST_DB) -> Path:
     """Route tuning/DICL exclusively to train DB and evaluation exclusively to held-out test DB."""
+    if mode not in {"train", "tune", "dicl", "test", "eval", "benchmark"}:
+        raise DbContaminationError(f"Unsupported DB mode: {mode!r}")
+    verify_train_test_isolation(train_db, test_db)
     if mode in {"train", "tune", "dicl"}:
-        _load_db(train_db.resolve(), "train")
         return train_db.resolve()
-    if mode in {"test", "eval", "benchmark"}:
-        _load_db(test_db.resolve(), "test")
-        return test_db.resolve()
-    raise DbContaminationError(f"Unsupported DB mode: {mode!r}")
+    return test_db.resolve()

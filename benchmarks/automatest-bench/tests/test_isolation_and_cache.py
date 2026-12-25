@@ -127,6 +127,77 @@ class IsolationAndCacheTest(unittest.TestCase):
             k1 = compute_cache_key(provider="shaft", request={"id": "WEB-01"}, repeat_index=1)
             self.assertNotEqual(k0, k1)
 
+    def test_cache_rejects_traversal_keys_and_handles_corrupt_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = ContentAddressedEvalCache(Path(tmp), shard="shard-sec")
+            for bad_key in ("../../escaped", "/etc/passwd", "not-hex", "A" * 64, "0" * 63):
+                with self.assertRaises(ValueError):
+                    cache.get(bad_key)
+                with self.assertRaises(ValueError):
+                    cache.put(bad_key, {"output": "ok"})
+
+            valid_key = compute_cache_key(provider="shaft", request={"id": "CORRUPT"})
+            entry_path = cache.shard_dir / valid_key[:2] / f"{valid_key}.json"
+            entry_path.parent.mkdir(parents=True, exist_ok=True)
+            for payload in (
+                "[]",
+                '{"created_at": "bad", "response": {"output": "x"}}',
+                '{"created_at": NaN, "response": {"output": "x"}}',
+                '{"created_at": Infinity, "response": {"output": "x"}}',
+                "{invalid-json",
+            ):
+                entry_path.write_text(payload, encoding="utf-8")
+                self.assertIsNone(cache.get(valid_key))
+
+    def test_db_isolation_validates_schema_and_select_db_for_mode_enforces_split(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            train_path = Path(tmp) / "runtime.json"
+            test_path = Path(tmp) / "test" / "runtime.json"
+            test_path.parent.mkdir(parents=True)
+
+            # Empty gateway_namespace must fail closed.
+            train_path.write_text(
+                json.dumps(
+                    {
+                        "db_role": "train",
+                        "gateway_namespace": "   ",
+                        "episodes": [{"episode_id": "e1", "scenario_id": "WEB-01", "split": "train"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            test_path.write_text(
+                json.dumps(
+                    {
+                        "db_role": "test",
+                        "gateway_namespace": "ns-test",
+                        "episodes": [{"episode_id": "e2", "scenario_id": "WEB-06", "split": "test"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(DbContaminationError):
+                verify_train_test_isolation(train_path, test_path)
+
+            # Corrupt JSON wraps into DbContaminationError.
+            train_path.write_text("{corrupt", encoding="utf-8")
+            with self.assertRaises(DbContaminationError):
+                verify_train_test_isolation(train_path, test_path)
+
+            # select_db_for_mode must reject overlapping train/test DBs.
+            train_path.write_text(
+                json.dumps(
+                    {
+                        "db_role": "train",
+                        "gateway_namespace": "ns-train",
+                        "episodes": [{"episode_id": "e1", "scenario_id": "WEB-06", "split": "train"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(DbContaminationError):
+                select_db_for_mode("eval", train_path, test_path)
+
 
 if __name__ == "__main__":
     unittest.main()

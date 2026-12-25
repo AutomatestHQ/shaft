@@ -191,12 +191,12 @@
   "scenarios": [
     {"id": "WEB-01", "suite": "web", "split": "train", "drift_id": null, "negative_oracle": false, "status": "PASS"},
     {"id": "WEB-02", "suite": "web", "split": "train", "drift_id": "D1", "negative_oracle": false, "status": "PASS"},
-    {"id": "WEB-03", "suite": "web", "split": "test", "drift_id": "D2", "negative_oracle": false, "status": "PASS"},
-    {"id": "WEB-04", "suite": "web", "split": "test", "drift_id": "D3", "negative_oracle": false, "status": "PASS"},
-    {"id": "WEB-05", "suite": "web", "split": "test", "drift_id": "D4", "negative_oracle": false, "status": "PASS"},
+    {"id": "WEB-03", "suite": "web", "split": "train", "drift_id": "D2", "negative_oracle": false, "status": "PASS"},
+    {"id": "WEB-04", "suite": "web", "split": "train", "drift_id": "D3", "negative_oracle": false, "status": "PASS"},
+    {"id": "WEB-05", "suite": "web", "split": "train", "drift_id": "D4", "negative_oracle": false, "status": "PASS"},
     {"id": "WEB-06", "suite": "web", "split": "test", "drift_id": "D5", "negative_oracle": false, "status": "PASS"},
     {"id": "WEB-07", "suite": "web", "split": "test", "drift_id": "D6", "negative_oracle": true, "status": "PASS"},
-    {"id": "HYB-01", "suite": "hybrid", "split": "test", "drift_id": null, "negative_oracle": false, "status": "PASS"},
-    {"id": "FS-01", "suite": "fullstack", "split": "test", "drift_id": null, "negative_oracle": false, "status": "PASS"}
+    {"id": "HYB-01", "suite": "hybrid", "split": "train", "drift_id": null, "negative_oracle": false, "status": "PASS"},
+    {"id": "FS-01", "suite": "fullstack", "split": "train", "drift_id": null, "negative_oracle": false, "status": "PASS"}
   ]
 }

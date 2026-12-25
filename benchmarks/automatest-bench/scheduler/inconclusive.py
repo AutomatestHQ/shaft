@@ -74,12 +74,24 @@ def _t_critical_95(df: int) -> float:
     return 1.96
 
 
+def _to_finite_floats(values: Sequence[float]) -> list[float]:
+    floats: list[float] = []
+    for raw in values:
+        if isinstance(raw, bool):
+            raise ValueError(f"Boolean value is not numeric: {raw!r}")
+        val = float(raw)
+        if not math.isfinite(val):
+            raise ValueError(f"Non-finite numeric value: {raw!r}")
+        floats.append(val)
+    return floats
+
+
 def confidence_interval(values: Sequence[float], *, precision: int = 3) -> ConfidenceInterval:
     """Calculate two-sided 95% CI formatted as `mean ± margin (n=N)`."""
     n = len(values)
     if n == 0:
         raise ValueError("values must not be empty")
-    floats = [float(v) for v in values]
+    floats = _to_finite_floats(values)
     mean = sum(floats) / n
     if n == 1:
         stdev = 0.0
@@ -104,13 +116,26 @@ def verdict(left: list[float], right: list[float]) -> str:
     """Backwards-compatible fail-closed span-overlap verdict."""
     if not left or not right:
         return "INCONCLUSIVE"
-    left_mean = sum(left) / len(left)
-    right_mean = sum(right) / len(right)
-    left_span = max(left) - min(left)
-    right_span = max(right) - min(right)
+    try:
+        left_vals = _to_finite_floats(left)
+        right_vals = _to_finite_floats(right)
+    except (TypeError, ValueError):
+        return "INCONCLUSIVE"
+    left_mean = sum(left_vals) / len(left_vals)
+    right_mean = sum(right_vals) / len(right_vals)
+    left_span = max(left_vals) - min(left_vals)
+    right_span = max(right_vals) - min(right_vals)
     if abs(left_mean - right_mean) <= (left_span + right_span) / 2:
         return "INCONCLUSIVE"
     return "CONCLUSIVE"
+
+
+def _coefficient_of_variation(ci: ConfidenceInterval) -> float:
+    if ci.stdev == 0.0:
+        return 0.0
+    if ci.mean == 0.0:
+        return float("inf")
+    return ci.stdev / abs(ci.mean)
 
 
 def compare_distributions(
@@ -120,18 +145,24 @@ def compare_distributions(
     min_samples: int = 3,
     max_cv: float = 0.35,
 ) -> dict[str, Any]:
-    """Fail-closed CI & variance comparison emitting INCONCLUSIVE when noisy or overlapping."""
+    """Fail-closed CI & variance comparison emitting INCONCLUSIVE when noisy, non-finite, or overlapping."""
     if len(left) < min_samples or len(right) < min_samples:
         return {
             "status": "INCONCLUSIVE",
             "reason": f"insufficient samples (need >= {min_samples} per arm)",
         }
 
-    left_ci = confidence_interval(left)
-    right_ci = confidence_interval(right)
+    try:
+        left_ci = confidence_interval(left)
+        right_ci = confidence_interval(right)
+    except (TypeError, ValueError) as exc:
+        return {
+            "status": "INCONCLUSIVE",
+            "reason": f"invalid numeric samples: {exc}",
+        }
 
-    left_cv = left_ci.stdev / abs(left_ci.mean) if left_ci.mean != 0 else float("inf")
-    right_cv = right_ci.stdev / abs(right_ci.mean) if right_ci.mean != 0 else float("inf")
+    left_cv = _coefficient_of_variation(left_ci)
+    right_cv = _coefficient_of_variation(right_ci)
     if left_cv > max_cv or right_cv > max_cv:
         return {
             "status": "INCONCLUSIVE",

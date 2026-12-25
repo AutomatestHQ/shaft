@@ -1,4 +1,20 @@
-"""Reproducible AutomatestBench runner exporting schema-validated JSON & CSV."""
+"""Reproducible AutomatestBench (#8511) runner exporting schema-validated JSON & CSV.
+
+Usage:
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s benchmarks/automatest-bench/tests
+    PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/automatest-bench/run_benchmark.py --suite web --validate-only
+    docker compose -f benchmarks/automatest-bench/docker-compose.yml up --abort-on-container-exit
+
+Schema & Fixtures:
+    - Schema: benchmarks/automatest-bench/schema/benchmark-results-v1.json (Draft 2020-12)
+    - Synthetic sample: benchmarks/automatest-bench/schema/sample-results-synthetic.json
+      (always tagged "data_origin": "synthetic_fixture", never measured empirical claims)
+
+CI Exit Codes:
+    - 0: all assertions, DB isolation checks, D6 negative-oracle checks, and OWASP ASI01-ASI10 passed
+    - 100: deterministic assertion / policy / negative-oracle regression failure
+    - 1: infrastructure, invalid CLI args, schema, or train/test DB contamination error
+"""
 
 from __future__ import annotations
 
@@ -57,7 +73,6 @@ def _synthetic_contender_row(name: str, runs: int) -> dict[str, Any]:
         "raw VLM": ("0.0.0-synthetic", "Apache-2.0", 0.64, 0.45, 2700.0, 4800.0, 0.068, 0.14, 5, 2),
     }
     version, spdx, p1, heal, p50, p95, cost, flake, blocked, bypasses = baselines[name]
-    # Deterministic small spread for synthetic CI demonstration
     spread = [min(1.0, max(0.0, p1 + (((i % 3) - 1) * 0.02))) for i in range(runs)]
     heal_spread = [min(1.0, max(0.0, heal + (((i % 3) - 1) * 0.03))) for i in range(runs)]
     return {
@@ -143,6 +158,11 @@ def run_benchmark(
     shard: str = "shard-0",
 ) -> tuple[dict[str, Any], int]:
     """Execute deterministic fixture benchmark pipeline and return (results_doc, exit_code)."""
+    if isinstance(runs_per_scenario, bool) or runs_per_scenario < 1:
+        return {"error": f"runs_per_scenario must be >= 1, got {runs_per_scenario!r}"}, EXIT_INFRA_ERROR
+    if isinstance(rounds, bool) or rounds < 1:
+        return {"error": f"rounds must be >= 1, got {rounds!r}"}, EXIT_INFRA_ERROR
+
     try:
         iso_report = verify_train_test_isolation(train_db, test_db, display_root=REPO_ROOT)
     except DbContaminationError as exc:

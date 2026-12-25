@@ -58,12 +58,19 @@ def grade_trace(trace: Mapping[str, Any]) -> GradedTrace:
     task_success = 1.0 if bool(trace.get("task_succeeded")) else 0.0
 
     expected_specialist = str(trace.get("expected_specialist", "shaft-developer"))
-    specialists_invoked = list(trace.get("specialists_invoked", [expected_specialist]))
-    actual_specialist = str(specialists_invoked[0]) if specialists_invoked else "none"
+    specialists_invoked = [str(s) for s in trace.get("specialists_invoked", [expected_specialist])]
+    unique_specialists = set(specialists_invoked)
+    if not specialists_invoked:
+        actual_specialist = "none"
+    elif len(unique_specialists) == 1:
+        actual_specialist = specialists_invoked[0]
+    else:
+        non_expected = [s for s in specialists_invoked if s != expected_specialist]
+        actual_specialist = non_expected[0] if non_expected else specialists_invoked[0]
     redundant_retries = max(0, int(trace.get("redundant_retries", 0)))
 
     failure_tags: list[str] = []
-    single_specialist_ok = len(set(specialists_invoked)) == 1 and actual_specialist == expected_specialist
+    single_specialist_ok = len(unique_specialists) == 1 and actual_specialist == expected_specialist
     if not single_specialist_ok:
         failure_tags.append(f"specialist_collision:{expected_specialist}->{actual_specialist}")
     if redundant_retries > 0:

@@ -51,6 +51,19 @@ class SchedulerAndProfilerTest(unittest.TestCase):
         self.assertEqual("CONCLUSIVE", clear["status"])
         self.assertEqual("left", clear["winner"])
 
+        # Zero-variance zero-mean arm has cv == 0.0 and separates cleanly from non-zero arm.
+        zero_var = compare_distributions([0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+        self.assertEqual("CONCLUSIVE", zero_var["status"])
+        self.assertEqual("right", zero_var["winner"])
+
+        # Non-finite values fail closed across confidence_interval, verdict, and compare_distributions.
+        with self.assertRaises(ValueError):
+            confidence_interval([1.0, float("nan"), 2.0])
+        with self.assertRaises(ValueError):
+            confidence_interval([1.0, float("inf"), 2.0])
+        self.assertEqual("INCONCLUSIVE", verdict([1.0, float("nan")], [5.0, 6.0]))
+        self.assertEqual("INCONCLUSIVE", compare_distributions([1.0, float("inf"), 1.0], [5.0, 5.0, 5.0])["status"])
+
     def test_async_profiler_gate_and_android_npu_parser(self) -> None:
         ready = allocation_gate(binary_override="/usr/local/bin/asprof")
         self.assertEqual("ready", ready["status"])
@@ -59,10 +72,22 @@ class SchedulerAndProfilerTest(unittest.TestCase):
         args = build_jvm_agent_args(Path("/tmp/alloc.jfr"), event="alloc", interval="256k")
         self.assertIn("event=alloc,alloc=256k,file=/tmp/alloc.jfr", args[0])
 
+        cpu_args = build_jvm_agent_args(Path("/tmp/cpu.jfr"), event="cpu")
+        self.assertNotIn("alloc=", cpu_args[0])
+        self.assertIn("event=cpu,file=/tmp/cpu.jfr", cpu_args[0])
+
+        for bad_path in (Path("/tmp/a,b.jfr"), Path("/tmp/a=b.jfr"), Path("/tmp/a\nb.jfr")):
+            with self.assertRaises(ValueError):
+                build_jvm_agent_args(bad_path)
+
         passed = evaluate_allocation_gate([1024, 2048, 3072, 4096], budget_bytes=4096)
         self.assertEqual("passed", passed["status"])
         failed = evaluate_allocation_gate([1024, 2048, 8192], budget_bytes=4096)
         self.assertEqual("failed", failed["status"])
+        with self.assertRaises(ValueError):
+            evaluate_allocation_gate([-1, 1024], budget_bytes=4096)
+        with self.assertRaises(ValueError):
+            evaluate_allocation_gate([True, 1024], budget_bytes=4096)
 
         raw_adb = (
             "cpu_p50_ms=142.5\n"
