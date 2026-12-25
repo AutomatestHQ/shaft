@@ -25,18 +25,48 @@ import java.util.regex.Pattern;
  */
 public final class McpTenantEndpointGuard {
     private static final Pattern UNPINNED_LATEST = Pattern.compile("(?i)@latest\\b");
-    private static final Pattern GIT_PLUS_SPEC = Pattern.compile("(?i)\\bgit\\+(?:https?|ssh)://");
+    private static final Pattern GIT_PLUS_SPEC = Pattern.compile(
+            "(?i)(?:^|[\\s=])(?:git\\+[a-z0-9+.-]+://|git://|(?:github|gitlab|bitbucket):[^\\s]+)");
     private static final Pattern OAUTH_CLIENT_ID_FIELD =
-            Pattern.compile("\"client(?:Id|_id)\"\\s*:\\s*\"([^\"]*)\"");
+            Pattern.compile("\"client(?:Id|_id)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
     private static final Pattern OAUTH_CLIENT_SECRET_FIELD =
-            Pattern.compile("\"client(?:Secret|_secret)\"\\s*:\\s*\"([^\"]*)\"");
+            Pattern.compile("\"client(?:Secret|_secret)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
     private static final Pattern TENANT_ID_FIELD =
-            Pattern.compile("\"tenant(?:Id|_id)\"\\s*:\\s*\"([^\"]*)\"");
+            Pattern.compile("\"tenant(?:Id|_id)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
     private static final Pattern ENV_PLACEHOLDER = Pattern.compile("^\\$\\{[A-Z0-9_]+}$");
     private static final Pattern DECIMAL_OR_HEX_INT = Pattern.compile("^(?:0[xX][0-9a-fA-F]+|[0-9]+)$");
-    private static final Pattern DOTTED_NUMERIC = Pattern.compile("^[0-9a-fA-FxX]+(?:\\.[0-9a-fA-FxX]+){1,3}$");
+    private static final Pattern DOTTED_NUMERIC = Pattern.compile(
+            "^(?:0[xX][0-9a-fA-F]+|[0-9]+)(?:\\.(?:0[xX][0-9a-fA-F]+|[0-9]+)){1,3}$");
     private static final Pattern STRICT_IPV4 = Pattern.compile(
             "^(?:0|[1-9][0-9]{0,2})(?:\\.(?:0|[1-9][0-9]{0,2})){3}$");
+    private static final int MAX_PORT = 65_535;
+    private static final int IPV4_LOOPBACK_NETWORK = 0x7F000000;
+    private static final int IPV4_LOOPBACK_MASK = 0xFF000000;
+    private static final int[][] DISALLOWED_IPV4_CIDRS = {
+            {0x00000000, 0xFF000000}, // 0.0.0.0/8 (this network / unspecified)
+            {0x0A000000, 0xFF000000}, // 10.0.0.0/8 (RFC1918)
+            {0x64400000, 0xFFC00000}, // 100.64.0.0/10 (CGNAT RFC6598)
+            {0xA9FE0000, 0xFFFF0000}, // 169.254.0.0/16 (link-local / cloud metadata)
+            {0xAC100000, 0xFFF00000}, // 172.16.0.0/12 (RFC1918)
+            {0xC0000000, 0xFFFFFF00}, // 192.0.0.0/24 (IETF protocol assignments)
+            {0xC0000200, 0xFFFFFF00}, // 192.0.2.0/24 (TEST-NET-1)
+            {0xC0586300, 0xFFFFFF00}, // 192.88.99.0/24 (6to4 relay anycast)
+            {0xC0A80000, 0xFFFF0000}, // 192.168.0.0/16 (RFC1918)
+            {0xC6120000, 0xFFFE0000}, // 198.18.0.0/15 (benchmarking)
+            {0xC6336400, 0xFFFFFF00}, // 198.51.100.0/24 (TEST-NET-2)
+            {0xCB007100, 0xFFFFFF00}, // 203.0.113.0/24 (TEST-NET-3)
+            {0xE0000000, 0xE0000000}  // 224.0.0.0/3 (multicast + reserved >= 224)
+    };
+    private static final byte[][] DISALLOWED_IPV6_PREFIXES = {
+            {0x00, 0x64, (byte) 0xFF, (byte) 0x9B, 0, 0, 0, 0, 0, 0, 0, 0}, // 64:ff9b::/96 (NAT64 well-known)
+            {0x00, 0x64, (byte) 0xFF, (byte) 0x9B, 0x00, 0x01},             // 64:ff9b:1::/48 (NAT64 local-use)
+            {0x01, 0x00, 0, 0, 0, 0, 0, 0},                                 // 100::/64 (discard-only)
+            {0x20, 0x01, 0x00, 0x00},                                       // 2001:0000::/32 (Teredo)
+            {0x20, 0x01, 0x0D, (byte) 0xB8},                                // 2001:db8::/32 (documentation)
+            {0x20, 0x02},                                                   // 2002::/16 (6to4)
+            {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF},       // ::ffff:0:0/96 (IPv4-mapped)
+            {0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF, 0, 0}        // ::ffff:0:0:0/96 (IPv4-translated)
+    };
 
     private static final Set<String> METADATA_AND_REBIND_EXACT = Set.of(
             "metadata.google.internal",
@@ -138,9 +168,9 @@ public final class McpTenantEndpointGuard {
         List<String> warnings = new ArrayList<>();
 
         inspectLauncher(spec, errors);
-        inspectUrl(spec, policy, errors, warnings);
+        boolean urlIsCanonicalLoopback = inspectUrl(spec, policy, errors, warnings);
         inspectRawJson(spec, policy, errors);
-        inspectResolvedAddresses(spec.name(), policy, errors);
+        inspectResolvedAddresses(spec.name(), policy, urlIsCanonicalLoopback, errors);
 
         return new GuardResult(errors.isEmpty(), List.copyOf(errors), List.copyOf(warnings));
     }
@@ -180,26 +210,26 @@ public final class McpTenantEndpointGuard {
         }
     }
 
-    private static void inspectUrl(
+    private static boolean inspectUrl(
             ServerSpec spec, TenantPolicy policy, List<String> errors, List<String> warnings) {
         String rawUrl = spec.url();
         if (rawUrl == null) {
-            return;
+            return false;
         }
         String trimmed = rawUrl.trim();
         if (trimmed.isEmpty()) {
             errors.add("byo_tenant_url_empty:" + spec.name());
-            return;
+            return false;
         }
         if (hasControlChars(rawUrl)) {
             errors.add("invalid_endpoint_url:" + spec.name());
-            return;
+            return false;
         }
         URI uri = parseStrictUri(trimmed, spec.name(), errors);
         if (uri == null) {
-            return;
+            return false;
         }
-        inspectParsedUri(uri, spec.name(), policy, errors, warnings);
+        return inspectParsedUri(uri, spec.name(), policy, errors, warnings);
     }
 
     private static @Nullable URI parseStrictUri(String trimmed, String name, List<String> errors) {
@@ -215,20 +245,20 @@ public final class McpTenantEndpointGuard {
         }
     }
 
-    private static void inspectParsedUri(
+    private static boolean inspectParsedUri(
             URI uri, String name, TenantPolicy policy, List<String> errors, List<String> warnings) {
-        String scheme = validateSchemeAndUserInfo(uri, name, errors);
+        String scheme = validateSchemeUserInfoAndPort(uri, name, errors);
         if (scheme == null) {
-            return;
+            return false;
         }
         String host = extractNormalizedHost(uri, name, errors);
         if (host == null) {
-            return;
+            return false;
         }
-        inspectEndpointHost(host, scheme, name, policy, errors, warnings);
+        return inspectEndpointHost(host, scheme, name, policy, errors, warnings);
     }
 
-    private static @Nullable String validateSchemeAndUserInfo(URI uri, String name, List<String> errors) {
+    private static @Nullable String validateSchemeUserInfoAndPort(URI uri, String name, List<String> errors) {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         if (!"https".equals(scheme) && !"http".equals(scheme)) {
             errors.add("disallowed_endpoint_scheme:" + name);
@@ -238,24 +268,30 @@ public final class McpTenantEndpointGuard {
             errors.add("endpoint_userinfo_disallowed:" + name);
             return null;
         }
+        int port = uri.getPort();
+        if (port != -1 && (port < 1 || port > MAX_PORT)) {
+            errors.add("invalid_endpoint_url:" + name);
+            return null;
+        }
         return scheme;
     }
 
-    private static void inspectEndpointHost(
+    private static boolean inspectEndpointHost(
             String host, String scheme, String name, TenantPolicy policy, List<String> errors, List<String> warnings) {
         if (isCanonicalLoopbackHost(host)) {
             if (!policy.allowLoopback()) {
                 errors.add("loopback_disallowed_for_tenant:" + name);
             }
-            return;
+            return true;
         }
         if (checkHostSsrfAndRebinding(host, name, errors)) {
-            return;
+            return false;
         }
         enforceTenantHostAllowlist(host, name, policy, errors);
         if ("http".equals(scheme)) {
             warnings.add("non_tls_remote_endpoint:" + name);
         }
+        return false;
     }
 
     private static @Nullable String extractNormalizedHost(URI uri, String name, List<String> errors) {
@@ -338,7 +374,7 @@ public final class McpTenantEndpointGuard {
         }
         try {
             InetAddress addr = InetAddress.getByName(bareIpv6);
-            if (isDisallowedIpAddress(addr, false)) {
+            if (addr instanceof Inet4Address || isDisallowedIpAddress(addr, false)) {
                 errors.add("ssrf_disallowed_endpoint_host:" + name);
                 return true;
             }
@@ -405,13 +441,15 @@ public final class McpTenantEndpointGuard {
         }
     }
 
-    private static void inspectResolvedAddresses(String name, TenantPolicy policy, List<String> errors) {
+    private static void inspectResolvedAddresses(
+            String name, TenantPolicy policy, boolean urlIsCanonicalLoopback, List<String> errors) {
         List<InetAddress> resolved = policy.resolvedAddresses();
         if (resolved == null || resolved.isEmpty()) {
             return;
         }
+        boolean allowLoopback = policy.allowLoopback() && urlIsCanonicalLoopback;
         for (InetAddress address : resolved) {
-            if (address == null || isDisallowedIpAddress(address, policy.allowLoopback())) {
+            if (address == null || isDisallowedIpAddress(address, allowLoopback)) {
                 errors.add("dns_rebinding_resolved_private_ip:" + name);
                 return;
             }
@@ -484,30 +522,28 @@ public final class McpTenantEndpointGuard {
     }
 
     private static boolean isDisallowedIpv4Bytes(byte[] raw, boolean allowLoopback) {
-        int a = raw[0] & 0xFF;
-        int b = raw[1] & 0xFF;
-        if (a == 127) {
+        int ip = ((raw[0] & 0xFF) << 24)
+                | ((raw[1] & 0xFF) << 16)
+                | ((raw[2] & 0xFF) << 8)
+                | (raw[3] & 0xFF);
+        if ((ip & IPV4_LOOPBACK_MASK) == IPV4_LOOPBACK_NETWORK) {
             return !allowLoopback;
         }
-        return isReservedOrPrivateIpv4(a, b, raw[2] & 0xFF);
-    }
-
-    private static boolean isReservedOrPrivateIpv4(int a, int b, int c) {
-        return a == 0
-                || a == 10
-                || (a == 100 && b >= 64 && b <= 127)
-                || (a == 169 && b == 254)
-                || (a == 172 && b >= 16 && b <= 31)
-                || (a == 192 && b == 168)
-                || (a == 192 && b == 0 && (c == 0 || c == 2))
-                || (a == 198 && (b == 18 || b == 19))
-                || a >= 224;
+        for (int[] cidr : DISALLOWED_IPV4_CIDRS) {
+            if ((ip & cidr[1]) == cidr[0]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isDisallowedIpv6Bytes(byte[] raw, InetAddress address, boolean allowLoopback) {
-        byte[] mappedV4 = extractIpv4MappedOrCompatible(raw);
-        if (mappedV4 != null) {
-            return isDisallowedIpv4Bytes(mappedV4, allowLoopback);
+        if (hasDisallowedIpv6Prefix(raw)) {
+            return true;
+        }
+        byte[] compatV4 = extractIpv4Compatible(raw);
+        if (compatV4 != null) {
+            return isDisallowedIpv4Bytes(compatV4, false);
         }
         if (address.isLoopbackAddress()) {
             return !allowLoopback;
@@ -522,15 +558,32 @@ public final class McpTenantEndpointGuard {
                 || (address instanceof Inet4Address);
     }
 
-    private static byte @Nullable [] extractIpv4MappedOrCompatible(byte[] raw) {
-        for (int i = 0; i < 10; i++) {
+    private static boolean hasDisallowedIpv6Prefix(byte[] raw) {
+        for (byte[] prefix : DISALLOWED_IPV6_PREFIXES) {
+            if (matchesPrefix(raw, prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesPrefix(byte[] raw, byte[] prefix) {
+        for (int i = 0; i < prefix.length; i++) {
+            if (raw[i] != prefix[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static byte @Nullable [] extractIpv4Compatible(byte[] raw) {
+        for (int i = 0; i < 12; i++) {
             if (raw[i] != 0) {
                 return null;
             }
         }
-        boolean mapped = (raw[10] & 0xFF) == 0xFF && (raw[11] & 0xFF) == 0xFF;
-        boolean compat = raw[10] == 0 && raw[11] == 0 && (raw[12] != 0 || raw[13] != 0 || raw[14] != 0 || raw[15] > 1);
-        if (!mapped && !compat) {
+        boolean isZeroOrLoopback = raw[12] == 0 && raw[13] == 0 && raw[14] == 0 && (raw[15] == 0 || raw[15] == 1);
+        if (isZeroOrLoopback) {
             return null;
         }
         return new byte[] {raw[12], raw[13], raw[14], raw[15]};

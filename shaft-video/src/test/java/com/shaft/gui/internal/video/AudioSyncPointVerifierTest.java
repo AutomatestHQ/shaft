@@ -70,6 +70,11 @@ public class AudioSyncPointVerifierTest {
         assertEquals("NO_SPEECH_OVERLAP",
                 AudioSyncPointVerifier.verifySpeechOverlapDucking(1.0, env, 5.0, 6.0, 0.0, s1).code());
         assertFalse(AudioSyncPointVerifier.verifySpeechOverlapDucking(1.0, env, 1.2, 1.6, Double.NaN, s1).passed());
+        assertEquals("SPEECH_DUCK_INSUFFICIENT",
+                AudioSyncPointVerifier.verifySpeechOverlapDucking(1.0, env, 1.6, 1.2, -5.0, s1).code());
+        AcousticEnvelope invalidEnv = new AcousticEnvelope(0.5, 0.1, 0.2, 0.3, 0.4, -20.0, -6.0, 1.0, 0.0);
+        assertEquals("ENVELOPE_ORDER_INVALID",
+                AudioSyncPointVerifier.verifySpeechOverlapDucking(1.0, invalidEnv, 1.2, 1.6, -5.0, s1).code());
     }
 
     @Test
@@ -136,11 +141,22 @@ public class AudioSyncPointVerifierTest {
         assertThrows(IllegalArgumentException.class, () -> AudioSyncPointVerifier.parseWav(wavTruncatedChunk()));
         assertThrows(IllegalArgumentException.class, () -> AudioSyncPointVerifier.parseWav(wavShortFmt()));
         assertThrows(IllegalArgumentException.class, () -> AudioSyncPointVerifier.parseWav(wavMissingData()));
+        assertThrows(IllegalArgumentException.class, () -> AudioSyncPointVerifier.parseWav(wavBadBlockAlign()));
 
-        // Empty DecodedPcm
+        // DecodedPcm structural & finiteness validation
         AudioSyncPointVerifier.DecodedPcm empty = new AudioSyncPointVerifier.DecodedPcm(SR, 0, 16, new double[0][0]);
         assertEquals(0, empty.frameCount());
         assertThrows(IllegalArgumentException.class, () -> AudioSyncPointVerifier.analyzeEnvelope(empty));
+        assertThrows(IllegalArgumentException.class,
+                () -> new AudioSyncPointVerifier.DecodedPcm(0, 1, 16, new double[][] {{0.1}}));
+        assertThrows(IllegalArgumentException.class,
+                () -> new AudioSyncPointVerifier.DecodedPcm(SR, -1, 16, new double[0][0]));
+        assertThrows(IllegalArgumentException.class,
+                () -> new AudioSyncPointVerifier.DecodedPcm(SR, 2, 16, new double[][] {{0.1}}));
+        assertThrows(IllegalArgumentException.class,
+                () -> new AudioSyncPointVerifier.DecodedPcm(SR, 2, 16, new double[][] {{0.1, 0.2}, {0.1}}));
+        assertThrows(IllegalArgumentException.class,
+                () -> new AudioSyncPointVerifier.DecodedPcm(SR, 1, 16, new double[][] {{Double.NaN}}));
 
         // SfxCueSpec validation boundaries
         assertThrows(IllegalArgumentException.class,
@@ -234,6 +250,15 @@ public class AudioSyncPointVerifierTest {
         b.put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(36).put("WAVEfmt ".getBytes(StandardCharsets.US_ASCII))
                 .putInt(16).putShort((short) 1).putShort((short) 1).putInt(SR).putInt(SR * 2)
                 .putShort((short) 2).putShort((short) 16);
+        return b.array();
+    }
+
+    private static byte[] wavBadBlockAlign() {
+        ByteBuffer b = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN);
+        b.put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(40).put("WAVEfmt ".getBytes(StandardCharsets.US_ASCII))
+                .putInt(16).putShort((short) 1).putShort((short) 2).putInt(SR).putInt(SR * 4)
+                .putShort((short) 99).putShort((short) 16)
+                .put("data".getBytes(StandardCharsets.US_ASCII)).putInt(4).putInt(0);
         return b.array();
     }
 

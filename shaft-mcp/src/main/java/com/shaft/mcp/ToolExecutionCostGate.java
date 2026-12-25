@@ -23,6 +23,7 @@ public final class ToolExecutionCostGate {
     public static final String ERR_RAW_SECRET_ECHO = "SHAFT_MCP_RAW_SECRET_ARGUMENT_DENIED";
 
     private static final int MAX_SCAN_DEPTH = 16;
+    private static final int MAX_SCAN_NODES = 4_096;
     private static final Pattern RAW_SECRET_VALUE = Pattern.compile(
             "(?:gh[pousr]_[A-Za-z0-9]{20,}"
                     + "|github_pat_[A-Za-z0-9_]{20,}"
@@ -82,7 +83,8 @@ public final class ToolExecutionCostGate {
         if (estimatedUnits < 0L) {
             throw new IllegalArgumentException("estimatedUnits must be >= 0");
         }
-        if (rawArgs != null && containsRawSecret(rawArgs, 0, new IdentityHashMap<>())) {
+        if (rawArgs != null
+                && containsRawSecret(rawArgs, 0, new IdentityHashMap<>(), new int[] {MAX_SCAN_NODES})) {
             long current = consumedUnits.get();
             return new CostDecision(false, ERR_RAW_SECRET_ECHO, estimatedUnits, current,
                     maxSessionUnits - current);
@@ -123,7 +125,13 @@ public final class ToolExecutionCostGate {
     }
 
     private static boolean containsRawSecret(
-            @Nullable Object value, int depth, IdentityHashMap<Object, Boolean> visited) {
+            @Nullable Object value,
+            int depth,
+            IdentityHashMap<Object, Boolean> visited,
+            int[] remainingBudget) {
+        if (--remainingBudget[0] < 0) {
+            return true;
+        }
         if (value == null) {
             return false;
         }
@@ -136,69 +144,60 @@ public final class ToolExecutionCostGate {
         if (value instanceof char[] chars) {
             return RAW_SECRET_VALUE.matcher(new String(chars)).find();
         }
-        return containsNestedSecret(value, depth, visited);
+        return containsNestedSecret(value, depth, visited, remainingBudget);
     }
 
     private static boolean containsNestedSecret(
-            Object value, int depth, IdentityHashMap<Object, Boolean> visited) {
+            Object value, int depth, IdentityHashMap<Object, Boolean> visited, int[] remainingBudget) {
         if (value instanceof Map<?, ?> map) {
-            return scanMap(map, depth, visited);
+            return scanMap(map, depth, visited, remainingBudget);
         }
         if (value instanceof Iterable<?> iterable) {
-            return scanIterable(iterable, depth, visited);
+            return scanIterable(iterable, depth, visited, remainingBudget);
         }
         if (value instanceof Object[] array) {
-            return scanArray(array, depth, visited);
+            return scanArray(array, depth, visited, remainingBudget);
         }
         return RAW_SECRET_VALUE.matcher(String.valueOf(value)).find();
     }
 
-    private static boolean scanMap(Map<?, ?> map, int depth, IdentityHashMap<Object, Boolean> visited) {
+    private static boolean scanMap(
+            Map<?, ?> map, int depth, IdentityHashMap<Object, Boolean> visited, int[] remainingBudget) {
         if (visited.put(map, Boolean.TRUE) != null) {
             return false;
         }
-        try {
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                if (containsRawSecret(entry.getKey(), depth + 1, visited)
-                        || containsRawSecret(entry.getValue(), depth + 1, visited)) {
-                    return true;
-                }
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (containsRawSecret(entry.getKey(), depth + 1, visited, remainingBudget)
+                    || containsRawSecret(entry.getValue(), depth + 1, visited, remainingBudget)) {
+                return true;
             }
-            return false;
-        } finally {
-            visited.remove(map);
         }
+        return false;
     }
 
-    private static boolean scanIterable(Iterable<?> iterable, int depth, IdentityHashMap<Object, Boolean> visited) {
+    private static boolean scanIterable(
+            Iterable<?> iterable, int depth, IdentityHashMap<Object, Boolean> visited, int[] remainingBudget) {
         if (visited.put(iterable, Boolean.TRUE) != null) {
             return false;
         }
-        try {
-            for (Object item : iterable) {
-                if (containsRawSecret(item, depth + 1, visited)) {
-                    return true;
-                }
+        for (Object item : iterable) {
+            if (containsRawSecret(item, depth + 1, visited, remainingBudget)) {
+                return true;
             }
-            return false;
-        } finally {
-            visited.remove(iterable);
         }
+        return false;
     }
 
-    private static boolean scanArray(Object[] array, int depth, IdentityHashMap<Object, Boolean> visited) {
+    private static boolean scanArray(
+            Object[] array, int depth, IdentityHashMap<Object, Boolean> visited, int[] remainingBudget) {
         if (visited.put(array, Boolean.TRUE) != null) {
             return false;
         }
-        try {
-            for (Object item : array) {
-                if (containsRawSecret(item, depth + 1, visited)) {
-                    return true;
-                }
+        for (Object item : array) {
+            if (containsRawSecret(item, depth + 1, visited, remainingBudget)) {
+                return true;
             }
-            return false;
-        } finally {
-            visited.remove(array);
         }
+        return false;
     }
 }

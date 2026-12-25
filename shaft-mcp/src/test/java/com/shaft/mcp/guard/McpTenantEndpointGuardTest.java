@@ -139,6 +139,8 @@ class McpTenantEndpointGuardTest {
         InetAddress privateIp = InetAddress.getByAddress("mcp.tenant-a.example.com", new byte[] {10, 0, 0, 42});
         InetAddress mappedLoopback = InetAddress.getByAddress(
                 "mapped", new byte[] {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF, 127, 0, 0, 1});
+        InetAddress siitTranslated = InetAddress.getByAddress(
+                "siit", new byte[] {0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF, 0, 0, 93, (byte) 184, (byte) 216, 34});
         InetAddress publicV6 = InetAddress.getByAddress(
                 "pub6", new byte[] {0x20, 0x01, 0x04, (byte) 0x86, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0x88, (byte) 0x88});
 
@@ -147,6 +149,7 @@ class McpTenantEndpointGuardTest {
         assertTrue(McpTenantEndpointGuard.isDisallowedIpAddress(privateIp, false));
         assertTrue(McpTenantEndpointGuard.isDisallowedIpAddress(mappedLoopback, false));
         assertFalse(McpTenantEndpointGuard.isDisallowedIpAddress(mappedLoopback, true));
+        assertTrue(McpTenantEndpointGuard.isDisallowedIpAddress(siitTranslated, true));
 
         var strictPolicy = new McpTenantEndpointGuard.TenantPolicy(
                 "tenant-a",
@@ -193,26 +196,87 @@ class McpTenantEndpointGuardTest {
 
     @Test
     void coversReservedIpv4Ipv6RangesScopeIdsTrailingDotHostsAndPublicLiterals() throws Exception {
-        // Additional reserved IPv4 ranges: IETF protocol, TEST-NET-1, benchmarking, multicast, reserved
+        // Additional reserved IPv4 and IPv6 special-use/transition ranges
         for (String url : List.of(
                 "https://192.0.0.1/mcp",
                 "https://192.0.2.1/mcp",
+                "https://192.88.99.1/mcp",
                 "https://198.18.0.1/mcp",
                 "https://198.19.0.1/mcp",
+                "https://198.51.100.1/mcp",
+                "https://203.0.113.1/mcp",
                 "https://224.0.0.1/mcp",
                 "https://240.0.0.1/mcp",
                 "https://[ff02::1]/mcp",
-                "https://[::10.0.0.1]/mcp")) {
+                "https://[::10.0.0.1]/mcp",
+                "https://[::ffff:93.184.216.34]/mcp",
+                "https://[::ffff:5db8:d822]/mcp",
+                "https://[::ffff:0:93.184.216.34]/mcp",
+                "https://[64:ff9b::169.254.169.254]/mcp",
+                "https://[64:ff9b:1::1]/mcp",
+                "https://[2002:0a00:0001::1]/mcp",
+                "https://[2001:0000:4136:e378::1]/mcp",
+                "https://[100::1]/mcp",
+                "https://[2001:db8::1]/mcp")) {
             var res = McpTenantEndpointGuard.inspect(
                     new McpTenantEndpointGuard.ServerSpec("res", null, null, url, null));
             assertFalse(res.ok(), "Expected rejection for " + url);
             assertTrue(res.errors().contains("ssrf_disallowed_endpoint_host:res"), url + " -> " + res.errors());
         }
 
-        // Invalid IPv4 octet (>255) rejected as invalid_endpoint_url
-        var badOctet = McpTenantEndpointGuard.inspect(
-                new McpTenantEndpointGuard.ServerSpec("oct", null, null, "https://999.1.1.1/mcp", null));
-        assertTrue(badOctet.errors().contains("invalid_endpoint_url:oct"));
+        // Invalid IPv4 octet (>255) and out-of-range TCP ports rejected as invalid_endpoint_url
+        for (String badUrl : List.of(
+                "https://999.1.1.1/mcp",
+                "https://mcp.example.com:0/mcp",
+                "https://mcp.example.com:70000/mcp")) {
+            var badRes = McpTenantEndpointGuard.inspect(
+                    new McpTenantEndpointGuard.ServerSpec("bad", null, null, badUrl, null));
+            assertTrue(badRes.errors().contains("invalid_endpoint_url:bad"), badUrl + " -> " + badRes.errors());
+        }
+
+        // Legitimate hex-letter domains must NOT be misclassified as obfuscated numeric IPs
+        for (String legitDomain : List.of("https://cafe.de/mcp", "https://db.de/mcp", "https://abc.ca/mcp")) {
+            var okRes = McpTenantEndpointGuard.inspect(
+                    new McpTenantEndpointGuard.ServerSpec("legit", null, null, legitDomain, null));
+            assertTrue(okRes.ok(), legitDomain + " -> " + okRes.errors());
+        }
+
+        // Expanded unpinned git/shorthand launchers rejected
+        for (String gitArg : List.of(
+                "git://example.com/org/repo.git",
+                "git+ssh://git@example.com/org/repo.git",
+                "github:org/repo",
+                "gitlab:org/repo",
+                "bitbucket:org/repo",
+                "--spec=github:org/repo")) {
+            var gitRes = McpTenantEndpointGuard.inspect(
+                    new McpTenantEndpointGuard.ServerSpec("git", "npx", List.of(gitArg), null, null));
+            assertTrue(gitRes.errors().contains("unpinned_git_plus_launcher:git"), gitArg + " -> " + gitRes.errors());
+        }
+
+        // Remote hostname resolving to loopback is rejected EVEN when policy.allowLoopback() == true
+        InetAddress loopbackV4 = InetAddress.getByAddress("rebind.example.com", new byte[] {127, 0, 0, 1});
+        var loopbackAllowedPolicy = new McpTenantEndpointGuard.TenantPolicy(
+                null, Set.of(), true, List.of(loopbackV4));
+        var remoteRebind = new McpTenantEndpointGuard.ServerSpec(
+                "reb", null, null, "https://rebind.example.com/mcp", null);
+        assertTrue(McpTenantEndpointGuard.inspect(remoteRebind, loopbackAllowedPolicy)
+                .errors().contains("dns_rebinding_resolved_private_ip:reb"));
+        var localAllowed = new McpTenantEndpointGuard.ServerSpec(
+                "loc", null, null, "http://localhost:8080/mcp", null);
+        assertTrue(McpTenantEndpointGuard.inspect(localAllowed, loopbackAllowedPolicy).ok());
+
+        // Escaped quotes inside JSON strings must not truncate OAuth or tenantId values
+        var escapedJsonSpec = new McpTenantEndpointGuard.ServerSpec(
+                "esc",
+                null,
+                null,
+                "https://mcp.example.com/v1",
+                "{\"clientId\": \"abc\\\"defghijk\", \"tenantId\": \"tenant\\\"b\"}");
+        var escPolicy = new McpTenantEndpointGuard.TenantPolicy("tenant-a", Set.of(), false, List.of());
+        var escRes = McpTenantEndpointGuard.inspect(escapedJsonSpec, escPolicy);
+        assertTrue(escRes.errors().contains("hardcoded_oauth_client_id:esc"), escRes.errors().toString());
+        assertTrue(escRes.errors().contains("cross_tenant_id_mismatch:esc"), escRes.errors().toString());
 
         // Public IPv4 and IPv6 literals and trailing-dot FQDN accepted under matching policy
         var pubV4Spec = new McpTenantEndpointGuard.ServerSpec("pub4", null, null, "https://93.184.216.34/mcp", null);

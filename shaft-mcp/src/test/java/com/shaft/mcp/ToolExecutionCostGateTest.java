@@ -121,4 +121,29 @@ class ToolExecutionCostGateTest {
             assertEquals(0L, tenantB.consumedUnits());
         }
     }
+
+    @Test
+    void memoizesSharedDagContainersLinearlyAndFailsClosedOnNodeBudgetExhaustion() {
+        ToolExecutionCostGate gate = new ToolExecutionCostGate(100L);
+        // Depth 14, fanout 3 DAG => 3^14 = 4,782,969 paths, only 15 distinct nodes
+        List<Object> current = List.of("safe-leaf");
+        for (int level = 0; level < 14; level++) {
+            current = List.of(current, current, current);
+        }
+        long startNanos = System.nanoTime();
+        ToolExecutionCostGate.CostDecision dagDecision = gate.tryReserve("dag_tool", 1L, Map.of("dag", current));
+        long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+        assertTrue(dagDecision.allowed());
+        assertTrue(elapsedMs < 100L, "DAG scan took too long: " + elapsedMs + " ms");
+
+        // Distinct node flood (> 4,096 nodes) fails closed
+        List<String> flood = new ArrayList<>(5_000);
+        for (int i = 0; i < 5_000; i++) {
+            flood.add("v" + i);
+        }
+        ToolExecutionCostGate.CostDecision floodDecision = gate.tryReserve("flood_tool", 1L, Map.of("items", flood));
+        assertFalse(floodDecision.allowed());
+        assertEquals(ToolExecutionCostGate.ERR_RAW_SECRET_ECHO, floodDecision.code());
+        assertEquals(1L, gate.consumedUnits());
+    }
 }

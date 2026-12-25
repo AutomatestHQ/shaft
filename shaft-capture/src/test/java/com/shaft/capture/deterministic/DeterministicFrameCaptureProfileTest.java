@@ -95,5 +95,8 @@ class DeterministicFrameCaptureProfileTest {
         assertFalse(DeterministicFrameCaptureProfile.isTrustedLoopbackHostHeader("127.0.0.1:9333\u007f", 9333));
         assertFalse(DeterministicFrameCaptureProfile.isTrustedLoopbackHostHeader("[::1%eth0]:9333", 9333));
         assertFalse(DeterministicFrameCaptureProfile.isTrustedLoopbackHostHeader("[::1%25eth0]:9333", 9333));
+        assertFalse(DeterministicFrameCaptureProfile.isTrustedLoopbackHostHeader(" 127.0.0.1:9333", 9333));
+        assertFalse(DeterministicFrameCaptureProfile.isTrustedLoopbackHostHeader("127.0.0.1:9333 ", 9333));
+        assertFalse(DeterministicFrameCaptureProfile.isTrustedLoopbackHostHeader("localhost:9333\u00A0", 9333));
     }
 }

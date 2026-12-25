@@ -75,5 +75,22 @@ public class CollageExplainerQcValidatorTest {
         // QcResult defensive copy on null violations
         var normalized = new CollageExplainerQcValidator.QcResult(true, null, 0.0);
         Assert.assertTrue(normalized.violations().isEmpty());
+
+        // Non-positive/non-finite durations on beat i >= 1 and invalid non-null lip-sync series
+        List<CollageExplainerQcValidator.Beat> badDurations = List.of(
+                new CollageExplainerQcValidator.Beat("a1", "A", 2.0, "push_in", false),
+                new CollageExplainerQcValidator.Beat("c1", "C", 0.0, "static", true),
+                new CollageExplainerQcValidator.Beat("h1", "Host", Double.NaN, "pull_out", false));
+        var badDurRes = CollageExplainerQcValidator.validate(
+                badDurations, List.of("a1"), 30, 12, new double[] {1.0, 2.0}, new double[] {1.0, 2.0, 3.0}, 40.0);
+        Assert.assertFalse(badDurRes.ok());
+        Assert.assertTrue(badDurRes.violations().contains("invalid_beat_duration:1"));
+        Assert.assertTrue(badDurRes.violations().contains("invalid_beat_duration:2"));
+        Assert.assertTrue(badDurRes.violations().contains("invalid_lip_sync_series"));
+
+        var halfNullSync = CollageExplainerQcValidator.validate(
+                List.of(new CollageExplainerQcValidator.Beat("a1", "A", 2.0, "push_in", false)),
+                List.of("a1"), 30, 12, new double[] {0.0, 1.0, 0.0}, null, 40.0);
+        Assert.assertTrue(halfNullSync.violations().contains("invalid_lip_sync_series"));
     }
 }

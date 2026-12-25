@@ -56,10 +56,19 @@ public final class AudioSyncPointVerifier {
      * @param samples channel-major normalized samples {@code samples[channel][frame]}
      */
     public record DecodedPcm(int sampleRate, int channels, int bitsPerSample, double[][] samples) {
-        /** Defensively copies the sample matrix to prevent external mutation. */
+        /** Validates dimensions and finite sample values, and defensively copies the sample matrix. */
         public DecodedPcm {
+            if (sampleRate <= 0) {
+                throw new IllegalArgumentException("sampleRate must be > 0");
+            }
+            if (channels < 0) {
+                throw new IllegalArgumentException("channels must be >= 0");
+            }
             Objects.requireNonNull(samples, "samples");
-            samples = copyMatrix(samples);
+            if (samples.length != channels) {
+                throw new IllegalArgumentException("channels must equal samples.length");
+            }
+            samples = copyAndValidateMatrix(samples);
         }
 
         /**
@@ -81,16 +90,42 @@ public final class AudioSyncPointVerifier {
             return channels == 0 || samples.length == 0 ? 0 : samples[0].length;
         }
 
+        private static double[][] copyAndValidateMatrix(double[][] src) {
+            double[][] copy = new double[src.length][];
+            int expectedLen = -1;
+            for (int i = 0; i < src.length; i++) {
+                double[] row = Objects.requireNonNull(src[i], "samples[" + i + "]");
+                if (expectedLen < 0) {
+                    expectedLen = row.length;
+                } else if (row.length != expectedLen) {
+                    throw new IllegalArgumentException("Non-uniform channel lengths in samples");
+                }
+                copy[i] = validateFiniteClone(row);
+            }
+            return copy;
+        }
+
+        private static double[] validateFiniteClone(double[] row) {
+            double[] cloned = row.clone();
+            for (double v : cloned) {
+                if (!Double.isFinite(v)) {
+                    throw new IllegalArgumentException("Non-finite PCM sample");
+                }
+            }
+            return cloned;
+        }
+
         private static double[][] copyMatrix(double[][] src) {
             double[][] copy = new double[src.length][];
             for (int i = 0; i < src.length; i++) {
-                copy[i] = src[i] == null ? new double[0] : src[i].clone();
+                copy[i] = src[i].clone();
             }
             return copy;
         }
     }
 
-    private record WavHeader(int format, int channels, int sampleRate, int bitsPerSample, int dataOffset, int dataSize) {
+    private record WavHeader(
+            int format, int channels, int sampleRate, int blockAlign, int bitsPerSample, int dataOffset, int dataSize) {
     }
 
     /**
@@ -270,9 +305,13 @@ public final class AudioSyncPointVerifier {
             SfxCueSpec spec) {
         Objects.requireNonNull(env, "env");
         Objects.requireNonNull(spec, "spec");
+        if (!env.hasValidOrdering()) {
+            return new VerificationResult(false, "ENVELOPE_ORDER_INVALID", "Invalid 5-point ordering", Double.NaN);
+        }
         if (!Double.isFinite(cueStartSec) || !Double.isFinite(speechStartSec)
-                || !Double.isFinite(speechEndSec) || !Double.isFinite(appliedDuckDb)) {
-            return new VerificationResult(false, "SPEECH_DUCK_INSUFFICIENT", "Non-finite ducking input", Double.NaN);
+                || !Double.isFinite(speechEndSec) || !Double.isFinite(appliedDuckDb)
+                || speechEndSec < speechStartSec) {
+            return new VerificationResult(false, "SPEECH_DUCK_INSUFFICIENT", "Invalid ducking interval", Double.NaN);
         }
         boolean overlaps = (cueStartSec + env.onsetSec()) < speechEndSec
                 && (cueStartSec + env.bodyEndSec()) > speechStartSec;
@@ -295,6 +334,7 @@ public final class AudioSyncPointVerifier {
         int fmt = -1;
         int ch = -1;
         int sr = -1;
+        int blockAlign = -1;
         int bits = -1;
         int dataOff = -1;
         int dataSz = -1;
@@ -314,6 +354,7 @@ public final class AudioSyncPointVerifier {
                 fmt = Short.toUnsignedInt(buf.getShort(p + 8));
                 ch = Short.toUnsignedInt(buf.getShort(p + 10));
                 sr = buf.getInt(p + 12);
+                blockAlign = Short.toUnsignedInt(buf.getShort(p + 20));
                 bits = Short.toUnsignedInt(buf.getShort(p + 22));
             } else if ("data".equals(id)) {
                 dataOff = p + 8;
@@ -321,11 +362,11 @@ public final class AudioSyncPointVerifier {
             }
             pos = chunkEnd + (sz & 1L);
         }
-        validateWavFormat(fmt, ch, sr, bits, dataOff);
-        return new WavHeader(fmt, ch, sr, bits, dataOff, dataSz);
+        validateWavFormat(fmt, ch, sr, blockAlign, bits, dataOff);
+        return new WavHeader(fmt, ch, sr, blockAlign, bits, dataOff, dataSz);
     }
 
-    private static void validateWavFormat(int fmt, int ch, int sr, int bits, int dataOff) {
+    private static void validateWavFormat(int fmt, int ch, int sr, int blockAlign, int bits, int dataOff) {
         if (fmt < 0 || dataOff < 0 || ch < 1 || ch > MAX_CHANNELS || sr <= 0) {
             throw new IllegalArgumentException("Invalid WAV chunks");
         }
@@ -333,6 +374,11 @@ public final class AudioSyncPointVerifier {
         boolean supportedFloat = fmt == 3 && bits == 32;
         if (!supportedPcm && !supportedFloat) {
             throw new IllegalArgumentException("Unsupported encoding: fmt=" + fmt + " bits=" + bits);
+        }
+        int expectedBlockAlign = ch * (bits / 8);
+        if (blockAlign != expectedBlockAlign) {
+            throw new IllegalArgumentException(
+                    "Invalid WAV blockAlign: " + blockAlign + " (expected " + expectedBlockAlign + ")");
         }
     }
 

@@ -161,6 +161,12 @@ public final class CollageExplainerQcValidator {
                 }
                 continue;
             }
+            if (i > 0) {
+                double dur = beat.durationSeconds();
+                if (!Double.isFinite(dur) || dur <= 0.0) {
+                    violations.add("invalid_beat_duration:" + i);
+                }
+            }
             previousCam = checkCameraMove(beat, i, previousCam, violations);
             if ("C".equals(beat.mode()) && !beat.anchorFreeze()) {
                 violations.add("croll_missing_anchor_freeze:" + i);
@@ -206,7 +212,11 @@ public final class CollageExplainerQcValidator {
             double @Nullable [] audio,
             double sampleIntervalMs,
             List<String> violations) {
-        if (mouth == null || audio == null) {
+        if (mouth == null && audio == null) {
+            return 0.0;
+        }
+        if (mouth == null || audio == null || !isValidSeries(mouth, audio, sampleIntervalMs)) {
+            violations.add("invalid_lip_sync_series");
             return 0.0;
         }
         double lagMs = estimateNormalizedLagMs(mouth, audio, sampleIntervalMs);

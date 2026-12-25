@@ -147,10 +147,10 @@ public final class DeterministicFrameCaptureProfile {
         if (hostHeader == null || hostHeader.isEmpty() || expectedPort <= 0 || expectedPort > MAX_PORT) {
             return false;
         }
-        if (containsControlOrSpaceSmuggling(hostHeader)) {
+        if (containsDisallowedHostChar(hostHeader)) {
             return false;
         }
-        String normalized = hostHeader.strip().toLowerCase(Locale.ROOT);
+        String normalized = hostHeader.toLowerCase(Locale.ROOT);
         return normalized.equals("127.0.0.1:" + expectedPort)
                 || normalized.equals("localhost:" + expectedPort)
                 || normalized.equals("[::1]:" + expectedPort);
@@ -166,10 +166,10 @@ public final class DeterministicFrameCaptureProfile {
         return false;
     }
 
-    private static boolean containsControlOrSpaceSmuggling(String value) {
+    private static boolean containsDisallowedHostChar(String value) {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
-            if (c < 0x20 || c == 0x7F || c == '%') {
+            if (c <= 0x20 || c >= 0x7F || c == '%') {
                 return true;
             }
         }
