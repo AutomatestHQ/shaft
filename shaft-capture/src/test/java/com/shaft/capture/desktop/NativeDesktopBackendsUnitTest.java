@@ -567,6 +567,7 @@ class NativeDesktopBackendsUnitTest {
         assertEquals(java.util.List.of(), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+"));
         var live = WaylandRemoteDesktopProbe.runLiveProof();
         assertNotNull(live);
+        assertEquals(WaylandRemoteDesktopProbe.isLibeiLibraryAvailable(), live.libeiLoaded());
         assertEquals(false, live.ydotooldUsed());
         assertEquals(false, live.sudoUsed());
         assertEquals(true, live.toMap().containsKey("ydotoold_used"));
