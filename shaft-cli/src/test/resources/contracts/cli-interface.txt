@@ -13,6 +13,7 @@ shaft-cli api
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
@@ -32,6 +33,7 @@ shaft-cli browser
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --profile arity=1
   option --refs-only arity=0
   option --session arity=1
@@ -49,6 +51,7 @@ shaft-cli call
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
@@ -73,6 +76,7 @@ shaft-cli capture
   option --highlight arity=0
   option --insert-after arity=1
   option --json arity=0
+  option --json-brief arity=0
   option --kind arity=1
   option --locator arity=1
   option --max-results arity=1
@@ -125,6 +129,7 @@ shaft-cli db
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
@@ -140,6 +145,7 @@ shaft-cli design
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
@@ -155,6 +161,7 @@ shaft-cli desktop
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
@@ -170,6 +177,7 @@ shaft-cli doctor
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --results-dir arity=1
   option --session arity=1
@@ -186,6 +194,7 @@ shaft-cli element
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
@@ -201,6 +210,7 @@ shaft-cli explore
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
@@ -216,6 +226,7 @@ shaft-cli file
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
@@ -231,6 +242,7 @@ shaft-cli guide
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
@@ -246,6 +258,7 @@ shaft-cli healer
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --refs-only arity=0
   option --session arity=1
   option --stateless arity=0
@@ -266,6 +279,7 @@ shaft-cli mobile
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --output-dir arity=1
   option --package arity=1
   option --platform arity=1
@@ -287,6 +301,7 @@ shaft-cli project
   option --headless arity=0
   option --java-version arity=1
   option --json arity=0
+  option --json-brief arity=0
   option --loop arity=1
   option --os arity=1
   option --overwrite arity=0
@@ -311,6 +326,7 @@ shaft-cli properties
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --platform arity=1
   option --profile arity=1
   option --project-dir arity=1
@@ -331,6 +347,7 @@ shaft-cli report
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --no-open arity=0
   option --output arity=1
   option --refs-only arity=0
@@ -357,6 +374,7 @@ shaft-cli retro
   option --id arity=1
   option --include-ephemeral arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --live arity=0
   option --refs-only arity=0
   option --run-id arity=1
@@ -418,6 +436,7 @@ shaft-cli setup cloud-status
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --provider arity=1
   option --refs-only arity=0
   option --session arity=1
@@ -434,6 +453,7 @@ shaft-cli setup cloud-upload
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --provider arity=1
   option --refs-only arity=0
   option --session arity=1
@@ -628,6 +648,24 @@ shaft-cli setup verify
   option --startup-timeout arity=1
   option -V,--version arity=0
   option -h,--help arity=0
+shaft-cli skills
+  option -V,--version arity=0
+  option -h,--help arity=0
+shaft-cli skills check
+  option --json arity=0
+  option --project-dir arity=1
+  option -V,--version arity=0
+  option -h,--help arity=0
+shaft-cli skills find
+  option --specialists-dir arity=1
+  option -V,--version arity=0
+  option -h,--help arity=0
+  param 0..* QUERY arity=1..* required
+shaft-cli skills sync
+  option --project-dir arity=1
+  option --source-dir arity=1
+  option -V,--version arity=0
+  option -h,--help arity=0
 shaft-cli terminal
   option --args arity=1
   option --auto-session arity=0
@@ -635,6 +673,7 @@ shaft-cli terminal
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --password-env-var arity=1
   option --refs-only arity=0
   option --session arity=1
@@ -691,6 +730,7 @@ shaft-cli trace
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --max-chars arity=1
   option --path arity=1
   option --print-path-only arity=0
@@ -704,9 +744,16 @@ shaft-cli trace
   param 1..* key=value arity=0..1
 shaft-cli triage
   option --json arity=0
+  option --json-brief arity=0
   option --max-clusters arity=1
   option -V,--version arity=0
   option -d,--dir,--target arity=1
+  option -h,--help arity=0
+shaft-cli triage review
+  option --json-brief arity=0
+  option --overwrite arity=0
+  option --run arity=1 required
+  option -V,--version arity=0
   option -h,--help arity=0
 shaft-cli visual
   option --all arity=0
@@ -716,6 +763,7 @@ shaft-cli visual
   option --headed arity=0
   option --headless arity=0
   option --json arity=0
+  option --json-brief arity=0
   option --project-dir arity=1
   option --refs-only arity=0
   option --session arity=1

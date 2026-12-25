@@ -1,5 +1,5 @@
 {
-  "commandCount": 32,
+  "commandCount": 33,
   "commands": [
     {
       "description": "API shortcuts: request | graphql | grpc | sse | schema-check | diff (supports --assert-status, --assert-json, --emit-java).",
@@ -416,6 +416,17 @@
       "supportsStateless": true
     },
     {
+      "description": "Sync, verify, or search SHAFT agent skills offline with skills-lock.json v2 parity.",
+      "name": "skills",
+      "subcommands": [
+        "check",
+        "sync",
+        "find"
+      ],
+      "supportsSession": false,
+      "supportsStateless": true
+    },
+    {
       "description": "Terminal shortcuts: exec | run.",
       "name": "terminal",
       "subcommands": [
@@ -471,6 +482,9 @@
     {
       "description": "Offline failure triage from execution-summary.json, allure-results, and healing history (no MCP session).",
       "name": "triage",
+      "subcommands": [
+        "review"
+      ],
       "supportsSession": false,
       "supportsStateless": true
     },
@@ -486,7 +500,7 @@
       "supportsStateless": true
     }
   ],
-  "digestSha256": "053ff72de3ed092fa9be6d87e4a1efd0abc4a9820d0cfb6fa6e0ca3a348f0587",
+  "digestSha256": "e6820a62cebcba3f0fb2f9b07796fc6a6578dd62d20587e27a14f1c405d06a1c",
   "displayModes": [
     "headless",
     "headed"
@@ -516,5 +530,5 @@
     "visual_baselines_resolve"
   ],
   "schemaVersion": "3.0",
-  "sourceCommandIndexSha256": "39e467ae3cda79a92b750c0a0c2ca27d54593180f7213274a232a1af6b845b13"
+  "sourceCommandIndexSha256": "aacc9b16caee80d059ba4d2daede0b24624d8991464f0b44e968ddc45718c3dc"
 }

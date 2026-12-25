@@ -1,0 +1,90 @@
+package com.shaft.gui.element;
+
+import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebElement;
+import org.testng.Assert;
+import org.testng.annotations.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
+
+/**
+ * Unit tests for {@link DomSourceProvenance} and {@link DomSourceProvenanceResolver} (#8611 / #8613).
+ */
+public class DomSourceProvenanceTest {
+
+    @Test
+    public void parsesReadOnlyProvenanceFromReactFiberVueDataOidAndSourceMaps() throws Exception {
+        // Verify read-only JS probe performs zero DOM mutations
+        Assert.assertFalse(DomSourceProvenance.READ_ONLY_PROVENANCE_JS.contains("setAttribute"));
+        Assert.assertFalse(DomSourceProvenance.READ_ONLY_PROVENANCE_JS.contains("appendChild"));
+
+        Optional<DomSourceProvenance> react = DomSourceProvenance.fromJsMap(Map.of(
+                "filePath", "src/components/CheckoutButton.tsx",
+                "lineNumber", 42,
+                "columnNumber", 7,
+                "componentName", "CheckoutButton",
+                "sourceKind", "react-fiber"));
+        Assert.assertTrue(react.isPresent());
+        Assert.assertEquals(react.get().locationLabel(), "src/components/CheckoutButton.tsx:42:7");
+        Assert.assertTrue(DomSourceProvenanceResolver.toAttachmentJson(react.get()).contains("CheckoutButton.tsx:42:7"));
+
+        Optional<DomSourceProvenance> oid = DomSourceProvenance.fromJsMap(Map.of(
+                "rawOid", "oid-hero-cta",
+                "sourceKind", "data-oid"));
+        Assert.assertTrue(oid.isPresent());
+        Assert.assertEquals(oid.get().locationLabel(), "oid-hero-cta");
+
+        Assert.assertTrue(DomSourceProvenance.fromJsMap(null).isEmpty());
+        Assert.assertTrue(DomSourceProvenance.fromJsMap(Map.of("filePath", "   ")).isEmpty());
+
+        // WebDriver JavascriptExecutor integration
+        WebDriver driver = mock(WebDriver.class, withSettings().extraInterfaces(JavascriptExecutor.class));
+        WebElement element = mock(WebElement.class);
+        when(((JavascriptExecutor) driver).executeScript(anyString(), any())).thenReturn(Map.of(
+                "filePath", "src/views/Cart.vue",
+                "lineNumber", 1,
+                "columnNumber", 1,
+                "componentName", "Cart",
+                "sourceKind", "vue-sfc"));
+        Optional<DomSourceProvenance> resolved = DomSourceProvenanceResolver.resolve(driver, element);
+        Assert.assertTrue(resolved.isPresent());
+        Assert.assertEquals(resolved.get().sourceKind(), "vue-sfc");
+
+        // Pure-JDK Source Map v3 VLQ resolution
+        Path mapFile = Files.createTempFile("bundle-", ".js.map");
+        try {
+            // AAAA => genCol=0, srcIdx=0, origLine=0, origCol=0; IACQ => genCol+=4, srcIdx+=0, origLine+=1, origCol+=8
+            Files.writeString(mapFile, """
+                    {"version":3,"sources":["src/App.tsx"],"mappings":"AAAA,IACQ"}
+                    """, StandardCharsets.UTF_8);
+            DomSourceProvenance minified = new DomSourceProvenance("dist/bundle.js", 1, 5, "App", "react-fiber");
+            DomSourceProvenance mapped = DomSourceProvenanceResolver.resolveWithSourceMap(minified, mapFile);
+            Assert.assertEquals(mapped.filePath(), "src/App.tsx");
+            Assert.assertEquals(mapped.lineNumber(), 2);
+            Assert.assertEquals(mapped.columnNumber(), 9);
+            Assert.assertEquals(DomSourceProvenanceResolver.decodeVlqSegment("AAAA"), new int[]{0, 0, 0, 0});
+            Assert.assertEquals(DomSourceProvenanceResolver.decodeVlqSegment("!bad!").length, 0);
+            Assert.assertEquals(DomSourceProvenanceResolver.decodeVlqSegment("g").length, 0);
+            Assert.assertTrue(DomSourceProvenanceResolver.lookupSourceMapPosition(minified, "{}").isEmpty());
+            Assert.assertSame(minified, DomSourceProvenanceResolver.resolveWithSourceMap(minified, null));
+            Assert.assertEquals(new DomSourceProvenance("a.tsx", 10, 0, "A", "data-oid").locationLabel(), "a.tsx:10");
+            Assert.assertTrue(DomSourceProvenanceResolver.resolve(mock(WebDriver.class), element).isEmpty());
+            Assert.assertTrue(DomSourceProvenanceResolver.resolve(driver, null).isEmpty());
+            when(((JavascriptExecutor) driver).executeScript(anyString(), any())).thenThrow(new RuntimeException("js err"));
+            Assert.assertTrue(DomSourceProvenanceResolver.resolve(driver, element).isEmpty());
+        } finally {
+            Files.deleteIfExists(mapFile);
+        }
+    }
+}

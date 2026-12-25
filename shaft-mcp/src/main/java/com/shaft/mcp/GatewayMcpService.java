@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * 4-tool lazy MCP gateway exposed when {@code SHAFT_MCP_TOOLSETS=gateway} (#8340).
@@ -41,6 +42,7 @@ public final class GatewayMcpService {
     private @Nullable ApplicationContext applicationContext;
 
     private final @Nullable List<Object> explicitServices;
+    private final BooleanSupplier readOnlyMode;
     private volatile @Nullable Map<String, ToolCallback> cachedCallbacks;
     private volatile @Nullable CaptureService cachedCaptureService;
     private volatile @Nullable Map<String, JsonNode> cachedIndexByName;
@@ -48,11 +50,17 @@ public final class GatewayMcpService {
     /** Creates the Spring-managed gateway service resolving domain beans lazily on dispatch. */
     public GatewayMcpService() {
         this.explicitServices = null;
+        this.readOnlyMode = McpToolsets::isReadOnlyModeActive;
     }
 
     /** Creates an isolated gateway instance backed by explicit domain service instances for tests. */
     GatewayMcpService(@Nullable List<Object> targetServices) {
+        this(targetServices, McpToolsets::isReadOnlyModeActive);
+    }
+
+    GatewayMcpService(@Nullable List<Object> targetServices, BooleanSupplier readOnlyMode) {
         this.explicitServices = targetServices == null ? List.of() : List.copyOf(targetServices);
+        this.readOnlyMode = readOnlyMode;
     }
 
     /** Lists registered domain toolsets, counts, and presets without loading tool schemas. */
@@ -119,6 +127,14 @@ public final class GatewayMcpService {
         String target = requireToolName(name);
         if (GATEWAY_TOOL_NAMES.contains(target)) {
             throw new IllegalArgumentException("Gateway tools cannot invoke `" + target + "` recursively.");
+        }
+        if (readOnlyMode.getAsBoolean() && !McpToolsets.isToolReadOnly(target)) {
+            return Map.of(
+                    "status", "failed",
+                    "error", Map.of(
+                            "kind", "policy",
+                            "reason", "read_only_mutation_refused",
+                            "tool", target));
         }
         Map<String, Object> safeArgs = arguments == null ? Collections.emptyMap() : arguments;
         validateArguments(target, safeArgs);

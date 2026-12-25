@@ -264,4 +264,10 @@
         <Method name="getDriver"/>
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>
+    <!-- shaft-engine: direct argv ffmpeg/ffprobe invocation with -protocol_whitelist file (no shell). -->
+    <Match>
+        <Class name="com.shaft.gui.internal.video.FailureVideoEvidencePostProcessor"/>
+        <Method name="runProcess"/>
+        <Bug pattern="COMMAND_INJECTION"/>
+    </Match>
 </FindBugsFilter>

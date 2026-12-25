@@ -114,6 +114,50 @@ class SkillForgeInteropTests(unittest.TestCase):
             self.assertEqual(prov["sha256"], EXPECTED_CAPTURE_SCHEMA_SHA256)
             self.assertTrue(dest.is_file())
 
+    def test_compute_skills_lock_v2_hash_matches_reference_vectors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_dir = Path(tmp) / "empty"
+            empty_dir.mkdir()
+            self.assertEqual(
+                skill_forge_interop.compute_skills_lock_v2_hash(empty_dir),
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            )
+
+            single_dir = Path(tmp) / "single"
+            single_dir.mkdir()
+            (single_dir / "SKILL.md").write_bytes(b"# hi\r\n")
+            (single_dir / "metadata.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(
+                skill_forge_interop.compute_skills_lock_v2_hash(single_dir),
+                "93c36952d8843b33e68ae970ebabcc03e1687c9bb0dd1ecaf357060318952f55",
+            )
+
+            multi_dir = Path(tmp) / "multi"
+            (multi_dir / "docs").mkdir(parents=True)
+            (multi_dir / "docs" / "b.md").write_bytes(b"b\n")
+            (multi_dir / "SKILL.md").write_bytes(b"a\r\n")
+            self.assertEqual(
+                skill_forge_interop.compute_skills_lock_v2_hash(multi_dir),
+                "b22c4d22aa319d2924312fa18fcbfedc88fa89c74dbd8f298c683e1caf7b7f24",
+            )
+
+    def test_export_wellknown_v2_cli_and_schema(self) -> None:
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT_PATH), "--export-wellknown-v2"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        payload = json.loads(proc.stdout)
+        self.assertEqual(
+            payload["$schema"],
+            "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+        )
+        self.assertEqual(len(payload["skills"]), 1)
+        self.assertEqual(payload["skills"][0]["name"], "shaft-developer")
+        self.assertTrue(payload["skills"][0]["digest"].startswith("sha256:"))
+        self.assertEqual(len(payload["skills_lock_v2_computed_hash"]), 64)
+
 
 if __name__ == "__main__":
     unittest.main()

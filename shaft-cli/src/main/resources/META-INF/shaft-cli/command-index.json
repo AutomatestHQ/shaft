@@ -102,6 +102,10 @@
       "description": "Plan and manage SHAFT-owned local infrastructure."
     },
     {
+      "name": "skills",
+      "description": "Sync, verify, or search SHAFT agent skills offline with skills-lock.json v2 parity."
+    },
+    {
       "name": "terminal",
       "description": "Terminal shortcuts: exec | run."
     },

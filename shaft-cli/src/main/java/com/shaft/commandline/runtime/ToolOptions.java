@@ -11,6 +11,9 @@ public class ToolOptions {
     @Option(names = "--json", description = "Print the raw JSON-RPC result.")
     public boolean json;
 
+    @Option(names = "--json-brief", description = "Print a compact <=600B status/summary JSON envelope without stack traces.")
+    public boolean jsonBrief;
+
     @Option(names = "--args", paramLabel = "JSON", description = "Tool arguments as a JSON object, e.g. --args '{\"url\":\"https://x\"}'.")
     public String argsJson = "";
 

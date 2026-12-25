@@ -21,9 +21,10 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
             Duration timeout) {
         Instant started = Instant.now();
         try {
-            ProcessBuilder builder = new ProcessBuilder(command);
+            List<String> safeCommand = AutobotGitProcessSanitizer.hardenCommand(command);
+            ProcessBuilder builder = new ProcessBuilder(safeCommand);
             builder.directory(workingDirectory.toFile());
-            builder.environment().putAll(environment);
+            AutobotGitProcessSanitizer.sanitizeEnvironment(builder.environment(), environment);
             Process process = builder.start();
             CompletableFuture<String> stdout = readAsync(process.getInputStream());
             CompletableFuture<String> stderr = readAsync(process.getErrorStream());

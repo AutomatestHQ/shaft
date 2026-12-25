@@ -1,5 +1,7 @@
 package com.shaft.commandline.command;
 
+import com.shaft.capture.generate.EvidenceReviewPageGenerator;
+import com.shaft.commandline.runtime.BriefJsonEnvelope;
 import com.shaft.doctor.history.ErrorClusterModels;
 import com.shaft.doctor.history.HealInsightModels;
 import com.shaft.doctor.history.HealInsightsAggregator;
@@ -36,7 +38,8 @@ import java.util.concurrent.Callable;
  */
 @Command(mixinStandardHelpOptions = true,
         name = "triage",
-        description = "Offline failure triage from execution-summary.json, allure-results, and healing history (no MCP session).")
+        description = "Offline failure triage from execution-summary.json, allure-results, and healing history (no MCP session).",
+        subcommands = {TriageCommand.ReviewSubcommand.class})
 public final class TriageCommand implements Callable<Integer> {
 
     private static final ObjectMapper JSON = JsonMapper.builder()
@@ -56,6 +59,10 @@ public final class TriageCommand implements Callable<Integer> {
             description = "Emit compact machine-readable JSON triage summary.")
     private boolean json;
 
+    @Option(names = "--json-brief",
+            description = "Emit <=600B brief JSON triage status envelope.")
+    private boolean jsonBrief;
+
     @Option(names = "--max-clusters",
             description = "Maximum ranked failure clusters to display.")
     private int maxClusters = 10;
@@ -66,8 +73,15 @@ public final class TriageCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         if (maxClusters <= 0) {
-            spec.commandLine().getErr().println("shaft-cli triage: --max-clusters must be positive.");
-            spec.commandLine().getErr().flush();
+            if (json || jsonBrief) {
+                spec.commandLine().getOut().println(BriefJsonEnvelope.errorEnvelope(
+                        "validation", "INVALID_MAX_CLUSTERS", "non_positive_max_clusters",
+                        "--max-clusters must be positive.", "shaft-cli triage --max-clusters 10", false));
+                spec.commandLine().getOut().flush();
+            } else {
+                spec.commandLine().getErr().println("shaft-cli triage: --max-clusters must be positive.");
+                spec.commandLine().getErr().flush();
+            }
             return 2;
         }
         Path base = (targetDir == null ? Path.of("target") : targetDir).toAbsolutePath().normalize();
@@ -87,13 +101,77 @@ public final class TriageCommand implements Callable<Integer> {
 
         TriagePayload payload = buildPayload(base, summaryNode, clusters, healTable, maxClusters);
         PrintWriter out = spec.commandLine().getOut();
-        if (json) {
+        if (jsonBrief) {
+            boolean ok = !"FAIL".equals(payload.status);
+            List<String> failedChecks = payload.clusters.stream().map(TriageCluster::cause).toList();
+            String summary = payload.status + " total=" + payload.total + " failed=" + payload.failed
+                    + " healed=" + payload.healed;
+            out.println(BriefJsonEnvelope.okOrFailed(
+                    ok, summary, BriefJsonEnvelope.outputIdentity(summaryJsonPath.orElse(null)),
+                    failedChecks, List.of()));
+        } else if (json) {
             out.println(toJson(payload));
         } else {
             out.println(toHumanText(payload));
         }
         out.flush();
         return "FAIL".equals(payload.status) ? 1 : 0;
+    }
+
+    /**
+     * Generates a single-file offline HTML Interactive Evidence Review Page ({@code evidence-review.html})
+     * for a test run directory (#8612 / #8613).
+     */
+    @Command(mixinStandardHelpOptions = true,
+            name = "review",
+            description = "Generate single-file offline HTML Interactive Evidence Review Page for a run directory.")
+    public static final class ReviewSubcommand implements Callable<Integer> {
+
+        @Option(names = "--run", required = true, description = "Run directory containing execution-summary/video/VDC artifacts.")
+        private Path runDir = Path.of("target");
+
+        @Option(names = "--overwrite", description = "Overwrite an existing evidence-review.html file.")
+        private boolean overwrite;
+
+        @Option(names = "--json-brief", description = "Emit compact <=600B JSON brief envelope.")
+        private boolean jsonBrief;
+
+        @Spec
+        private CommandSpec spec = CommandSpec.create();
+
+        /** Generates {@code <runId>-evidence-review.html} offline. */
+        @Override
+        public Integer call() {
+            PrintWriter out = spec.commandLine().getOut();
+            PrintWriter err = spec.commandLine().getErr();
+            try {
+                EvidenceReviewPageGenerator.GenerationResult result =
+                        EvidenceReviewPageGenerator.generate(runDir, overwrite);
+                if (jsonBrief) {
+                    out.println(BriefJsonEnvelope.okOrFailed(
+                            true,
+                            "review=" + result.outputFile().getFileName() + " marks=" + result.marksCount(),
+                            BriefJsonEnvelope.outputIdentity(result.outputFile()),
+                            List.of(),
+                            List.of("visual_layout_correctness")));
+                } else {
+                    out.println(result.outputFile());
+                }
+                out.flush();
+                return 0;
+            } catch (IOException | IllegalArgumentException ex) {
+                if (jsonBrief) {
+                    out.println(BriefJsonEnvelope.errorEnvelope(
+                            "io", "REVIEW_GENERATION_FAILED", "run_dir_unavailable",
+                            ex.getMessage(), "shaft-cli triage review --run target", false));
+                    out.flush();
+                } else {
+                    err.println(ex.getMessage());
+                    err.flush();
+                }
+                return 1;
+            }
+        }
     }
 
     private static TriagePayload buildPayload(
