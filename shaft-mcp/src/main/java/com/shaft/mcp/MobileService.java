@@ -1360,6 +1360,23 @@ public class MobileService {
         return getAccessibilityTree(orInt(maxCharacters, 0));
     }
 
+    /** Resolves a live mobile device catalog entry without guessing UDIDs or API levels (#8562). */
+    DeviceCatalogResolver.DeviceEntry resolveLiveCatalogDevice(
+            String requestedName, List<DeviceCatalogResolver.DeviceEntry> liveCatalog) {
+        return DeviceCatalogResolver.resolveExact(requestedName, liveCatalog);
+    }
+
+    /** Evaluates {@code adb shell getprop} boot-readiness probe values (#8562). */
+    boolean isDeviceBootReady(String bootCompleted, String sdkVersion) {
+        return DeviceCatalogResolver.isBootReady(bootCompleted, sdkVersion);
+    }
+
+    /** Builds a deterministic Allure v2 {@code job-to-device} artifact provenance manifest (#8562). */
+    Map<String, Object> buildJobToDeviceManifest(
+            String jobId, DeviceCatalogResolver.DeviceEntry device, List<String> artifactPaths) {
+        return DeviceCatalogResolver.jobToDeviceManifest(jobId, device, artifactPaths);
+    }
+
     private static String orEmpty(@org.jspecify.annotations.Nullable String v) { return java.util.Objects.requireNonNullElse(v, ""); }
     private static int orInt(@org.jspecify.annotations.Nullable Integer v, int d) { return java.util.Objects.requireNonNullElse(v, d); }
 }

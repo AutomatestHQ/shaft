@@ -4591,6 +4591,10 @@
   "shaft_find_tools" : {
     "additionalProperties" : false,
     "properties" : {
+      "cursor" : {
+        "description" : "Next page cursor",
+        "type" : "string"
+      },
       "limit" : {
         "description" : "Max results",
         "type" : "integer"

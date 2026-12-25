@@ -1,6 +1,17 @@
 package com.shaft.mcp;
 
+import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.ImportTree;
+import com.sun.source.util.JavacTask;
+
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.SimpleJavaFileObject;
+import javax.tools.ToolProvider;
+import java.io.IOException;
+import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -13,7 +24,8 @@ import java.util.regex.Pattern;
 public final class LocalModelEditPolicy {
     private static final int MIN_NUM_CTX = 8_192;
     private static final int MAX_WHOLE_FILE_LINES = 350;
-    private static final Pattern IMPORT_LINE = Pattern.compile("(?m)^\\s*import\\s+(?:static\\s+)?([A-Za-z0-9_.*]+)\\s*;");
+    private static final Pattern IMPORT_STMT = Pattern.compile(
+            "(?:^|[;}\\s])import\\s+(?:static\\s+)?([A-Za-z0-9_.*]+)\\s*;");
 
     private LocalModelEditPolicy() {
         throw new IllegalStateException("Utility class");
@@ -85,14 +97,66 @@ public final class LocalModelEditPolicy {
     }
 
     private static List<String> extractImports(String source) {
-        List<String> imports = new ArrayList<>();
         if (source == null || source.isEmpty()) {
-            return imports;
+            return List.of();
         }
-        Matcher m = IMPORT_LINE.matcher(source);
+        Set<String> imports = new LinkedHashSet<>(extractImportsViaJavac(source));
+        String cleaned = stripComments(source);
+        Matcher m = IMPORT_STMT.matcher(cleaned);
         while (m.find()) {
             imports.add(m.group(1));
         }
-        return imports;
+        return List.copyOf(imports);
+    }
+
+    private static List<String> extractImportsViaJavac(String source) {
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        if (compiler == null) {
+            return List.of();
+        }
+        List<String> found = new ArrayList<>();
+        JavaFileObject unit = new SimpleJavaFileObject(
+                URI.create("string:///ImportCheck.java"), JavaFileObject.Kind.SOURCE) {
+            @Override
+            public CharSequence getCharContent(boolean ignoreEncodingErrors) {
+                return source;
+            }
+        };
+        try {
+            JavacTask task = (JavacTask) compiler.getTask(
+                    null, null, d -> { }, List.of("-proc:none"), null, List.of(unit));
+            for (CompilationUnitTree cu : task.parse()) {
+                for (ImportTree imp : cu.getImports()) {
+                    String qname = imp.getQualifiedIdentifier().toString();
+                    if (!qname.isBlank() && !qname.contains("<error>")) {
+                        found.add(qname);
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Fall through to comment-stripped lexical scan for incomplete snippets.
+        }
+        return found;
+    }
+
+    private static String stripComments(String source) {
+        StringBuilder out = new StringBuilder(source.length());
+        int len = source.length();
+        int i = 0;
+        while (i < len) {
+            char c = source.charAt(i);
+            if (c == '/' && i + 1 < len && source.charAt(i + 1) == '*') {
+                int end = source.indexOf("*/", i + 2);
+                out.append(' ');
+                i = end < 0 ? len : end + 2;
+            } else if (c == '/' && i + 1 < len && source.charAt(i + 1) == '/') {
+                int end = source.indexOf('\n', i + 2);
+                i = end < 0 ? len : end;
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+        return out.toString();
     }
 }

@@ -33,6 +33,7 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -44,10 +45,21 @@ import java.util.Objects;
 /** MCP adapter over the provider-neutral setup coordinator. */
 @Service
 public final class InfrastructureMcpService {
+    private enum LifecycleOp {
+        INSTALL,
+        START
+    }
+
+    private record TrackedPlanBounds(SetupPlanBounds bounds, EnumSet<LifecycleOp> consumed) {
+    }
+
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final long DEFAULT_PLAN_TTL_SECONDS = 900L;
+    private static final int MAX_ISSUED_BOUNDS = 1_024;
     private final InfrastructureSetupService coordinator;
     private final McpWorkspacePolicy workspacePolicy;
     private final CloudHttpExecutor cloudExecutor;
+    private final Map<String, TrackedPlanBounds> issuedPlanBounds = new LinkedHashMap<>();
 
     @FunctionalInterface
     interface CloudHttpExecutor {
@@ -290,7 +302,10 @@ public final class InfrastructureMcpService {
         SetupPlan plan = operation == SetupOperation.INSTALL
                 ? coordinator.plan(value.options(), value.selection())
                 : coordinator.plan(value.options(), value.selection(), operation);
-        return new McpSetupPlanResult(plan, SetupPlanJson.write(plan), plan.digest());
+        String planJson = SetupPlanJson.write(plan);
+        recordIssuedPlanBounds(plan.digest(),
+                SetupPlanBounds.issue(plan.digest(), computePlanEtag(planJson, value), DEFAULT_PLAN_TTL_SECONDS));
+        return new McpSetupPlanResult(plan, planJson, plan.digest());
     }
 
     /**
@@ -313,6 +328,7 @@ public final class InfrastructureMcpService {
             throw new IllegalArgumentException("Setup plan operation does not match the request.");
         }
         SetupSelection selection = installSelection(plan, value);
+        consumeAndVerifyPlanBounds(plan.digest(), approvedDigest, planJson, value, LifecycleOp.INSTALL);
         return coordinator.install(plan, new SetupApproval(approvedDigest, Instant.now(),
                 new LinkedHashSet<>(acceptedLicenses == null ? List.of() : acceptedLicenses)),
                 value.options(), selection);
@@ -348,6 +364,7 @@ public final class InfrastructureMcpService {
             throws IOException {
         SetupPlan plan = reviewedLifecyclePlan(planJson, request);
         McpSetupRequest value = requireRequest(request);
+        consumeAndVerifyPlanBounds(plan.digest(), approvedDigest == null ? "" : approvedDigest, planJson, value, LifecycleOp.START);
         try {
             ManagedEnvironment environment = coordinator.start(plan, approval(approvedDigest, acceptedLicenses),
                     value.options(), lifecycleSelection(plan, value));
@@ -391,6 +408,7 @@ public final class InfrastructureMcpService {
             throws IOException {
         SetupPlan plan = reviewedLifecyclePlan(planJson, request);
         McpSetupRequest value = requireRequest(request);
+        verifyPlanBoundsForStop(plan.digest(), approvedDigest == null ? "" : approvedDigest, planJson, value);
         try {
             boolean stopped = coordinator.stop(plan, approval(approvedDigest, acceptedLicenses),
                     value.options(), lifecycleSelection(plan, value));
@@ -400,6 +418,92 @@ public final class InfrastructureMcpService {
                     "", Map.of(), plan.digest(), "");
         } catch (UnsupportedOperationException unsupported) {
             return unsupported(plan.profile().name(), "stop");
+        }
+    }
+
+    /**
+     * Computes deterministic forwarder-PID and ADB disconnect teardown commands for {@code setup_stop} (#8562).
+     * Note: callers should verify journaled process ownership before signaling PIDs to guard against OS PID reuse.
+     */
+    List<List<String>> mobileLeaseTeardownCommands(List<Long> forwarderPids, @Nullable String adbTarget) {
+        return DeviceCatalogResolver.teardownCommands(forwarderPids, adbTarget == null ? "" : adbTarget);
+    }
+
+    void recordIssuedPlanBounds(String digest, SetupPlanBounds bounds) {
+        long now = Instant.now().toEpochMilli();
+        synchronized (issuedPlanBounds) {
+            issuedPlanBounds.entrySet().removeIf(e -> now > e.getValue().bounds().expiresAtEpochMs());
+            if (!issuedPlanBounds.containsKey(digest) && issuedPlanBounds.size() >= MAX_ISSUED_BOUNDS) {
+                var oldest = issuedPlanBounds.keySet().iterator();
+                if (oldest.hasNext()) {
+                    oldest.next();
+                    oldest.remove();
+                }
+            }
+            issuedPlanBounds.put(digest, new TrackedPlanBounds(bounds, EnumSet.noneOf(LifecycleOp.class)));
+        }
+    }
+
+    void recordIssuedPlanForTest(String planJson, McpSetupRequest request) {
+        SetupPlan plan = parsePlan(planJson);
+        McpSetupRequest value = requireRequest(request);
+        recordIssuedPlanBounds(plan.digest(),
+                SetupPlanBounds.issue(plan.digest(), computePlanEtag(planJson, value), DEFAULT_PLAN_TTL_SECONDS));
+    }
+
+    private void consumeAndVerifyPlanBounds(
+            String planDigest, String approvedDigest, String planJson, McpSetupRequest value, LifecycleOp op) {
+        TrackedPlanBounds tracked;
+        synchronized (issuedPlanBounds) {
+            tracked = issuedPlanBounds.get(planDigest);
+            if (tracked == null) {
+                throw new IllegalStateException(
+                        "setup_plan approval was not issued by setup_plan; regenerate setup_plan.");
+            }
+            if (tracked.consumed().contains(op)) {
+                throw new IllegalStateException(
+                        "setup_plan approval already consumed for " + op + "; regenerate setup_plan.");
+            }
+            tracked.bounds().verify(approvedDigest, computePlanEtag(planJson, value), Instant.now().toEpochMilli());
+            tracked.consumed().add(op);
+        }
+    }
+
+    private void verifyPlanBoundsForStop(
+            String planDigest, String approvedDigest, String planJson, McpSetupRequest value) {
+        TrackedPlanBounds tracked;
+        synchronized (issuedPlanBounds) {
+            tracked = issuedPlanBounds.get(planDigest);
+        }
+        if (tracked != null) {
+            if (!Objects.equals(tracked.bounds().approvedDigest(), approvedDigest)) {
+                throw new IllegalStateException("setup_plan digest mismatch; regenerate setup_plan.");
+            }
+            if (!Objects.equals(tracked.bounds().etag(), computePlanEtag(planJson, value))) {
+                throw new IllegalStateException("setup_plan configuration etag drifted; regenerate setup_plan.");
+            }
+        }
+    }
+
+    private static String computePlanEtag(String planJson, McpSetupRequest request) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            String fingerprint = String.join("|",
+                    planJson,
+                    String.valueOf(request.profile()),
+                    String.valueOf(request.mode()),
+                    String.valueOf(request.cacheRoot()),
+                    String.valueOf(request.dataRoot()),
+                    String.valueOf(request.offline()),
+                    String.valueOf(request.autoStart()),
+                    String.valueOf(request.preferSystemTools()),
+                    String.valueOf(request.reuseOwnedProcesses()),
+                    String.valueOf(request.remoteEndpoint()),
+                    String.valueOf(request.setupOperation()),
+                    String.valueOf(request.components()));
+            return HexFormat.of().formatHex(md.digest(fingerprint.getBytes(StandardCharsets.UTF_8))).substring(0, 24);
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
         }
     }
 

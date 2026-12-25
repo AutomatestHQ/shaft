@@ -53,7 +53,8 @@ public final class McpBrowserUrlPolicy {
             return p.indexOf('*') >= 0;
         }
         String suffix = p.substring(2);
-        if (suffix.indexOf('*') >= 0 || suffix.indexOf('.') < 0) {
+        if (suffix.indexOf('*') >= 0 || suffix.indexOf('.') < 0
+                || suffix.startsWith(".") || suffix.contains("..")) {
             return true;
         }
         return BROAD_WILDCARD_SUFFIXES.stream()
@@ -94,10 +95,22 @@ public final class McpBrowserUrlPolicy {
     }
 
     private static boolean matchesExactHost(String host, Set<String> exactAllowedHosts) {
-        return exactAllowedHosts.stream()
-                .filter(h -> h != null && !h.isBlank())
-                .map(h -> stripTrailingDots(h.trim().toLowerCase(Locale.ROOT)))
-                .anyMatch(host::equals);
+        for (String raw : exactAllowedHosts) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String pattern = stripTrailingDots(raw.trim().toLowerCase(Locale.ROOT));
+            if (host.equals(pattern)) {
+                return true;
+            }
+            if (pattern.startsWith("*.") && !isBroadWildcard(pattern)) {
+                String suffix = pattern.substring(1);
+                if (host.length() > suffix.length() && host.endsWith(suffix)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static String stripTrailingDots(String value) {

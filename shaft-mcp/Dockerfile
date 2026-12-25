@@ -48,5 +48,7 @@ COPY --from=builder /build/shaft-mcp.jar /app/shaft-mcp.jar
 COPY --from=builder /build/shaft-mcp-lib /app/lib
 
 ENV REMOTE_DRIVER_ADDRESS=""
+# Bind container interface for Docker port forwarding; McpHttpHostOriginFilter still enforces Host/Origin (#8631, #8633).
+ENV SHAFT_MCP_HTTP_BIND=0.0.0.0
 
 CMD ["java", "-DheadlessExecution=true", "-Dlogback.statusListenerClass=ch.qos.logback.core.status.NopStatusListener", "-cp", "/app/shaft-mcp.jar:/app/lib/*", "com.shaft.mcp.ShaftMcpApplication"]

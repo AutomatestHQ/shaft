@@ -79,10 +79,12 @@ class InfrastructureMcpServiceTest {
         when(coordinator.install(any(SetupPlan.class), any(SetupApproval.class), any(SetupOptions.class),
                 any(SetupSelection.class))).thenReturn(receipt);
         InfrastructureMcpService service = new InfrastructureMcpService(coordinator);
+        String json = com.shaft.infrastructure.SetupPlanJson.write(plan);
+        McpSetupRequest installReq = request("OCR", "MANAGED", List.of());
+        service.recordIssuedPlanForTest(json, installReq);
 
         SetupReceipt result = service.setupInstall(
-                com.shaft.infrastructure.SetupPlanJson.write(plan), plan.digest(), List.of(),
-                request("OCR", "MANAGED", List.of()));
+                json, plan.digest(), List.of(), installReq);
 
         assertEquals(receipt, result);
         ArgumentCaptor<SetupApproval> approval = ArgumentCaptor.forClass(SetupApproval.class);
@@ -116,6 +118,7 @@ class InfrastructureMcpServiceTest {
         InfrastructureMcpService service = new InfrastructureMcpService(coordinator);
         McpSetupRequest request = request("REPORTING", "MANAGED", List.of());
         String json = com.shaft.infrastructure.SetupPlanJson.write(plan);
+        service.recordIssuedPlanForTest(json, request);
 
         McpSetupLifecycleResult started = service.setupStart(null, json, plan.digest(), List.of(), request);
         McpSetupLifecycleResult stopped = service.setupStop(null, json, plan.digest(), List.of(), request);

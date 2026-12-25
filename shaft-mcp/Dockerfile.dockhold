@@ -12,6 +12,8 @@ LABEL io.modelcontextprotocol.server.name="io.github.ShaftHQ/shaft-mcp"
 EXPOSE 8081
 ENV HOME=/tmp
 ENV SPRING_PROFILES_ACTIVE=http
+# Bind container interface for ingress/port-forwarding; configure SHAFT_MCP_ALLOWED_HOSTS and shaft.mcp.http.dpop.public-key-pem for hosted non-loopback deployments.
+ENV SHAFT_MCP_HTTP_BIND=0.0.0.0
 
 # dumb-init reaps the Chrome processes each browser session leaves behind.
 ENTRYPOINT ["dumb-init", "--"]

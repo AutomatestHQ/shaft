@@ -134,6 +134,7 @@ public class AutobotService {
             Map<String, String> environment,
             int timeoutSeconds,
             boolean allowSourceMutation) {
+        McpLocalAgentProcessPolicy.assertPromptNotInArgv(command, prompt);
         Path directory = workingDirectory == null || workingDirectory.isBlank()
                 ? workspacePolicy.root()
                 : workspacePolicy.existing(workingDirectory, "Autobot working directory");
@@ -146,6 +147,31 @@ public class AutobotService {
                 .allowSourceMutation(allowSourceMutation)
                 .build();
         return localAgentService.execute(request);
+    }
+
+    /** Enforces local-model {@code n_ctx >= 8192} preflight via {@link LocalModelEditPolicy} (#8566). */
+    static int requireLocalContextWindow(int configuredNumCtx) {
+        return LocalModelEditPolicy.requireContextWindow(configuredNumCtx);
+    }
+
+    /** Routes local-model edits to {@code whole}, {@code method}, or {@code diff} (#8566). */
+    static String selectLocalEditFormat(int modelBillions, int targetLineCount) {
+        return LocalModelEditPolicy.selectEditFormat(modelBillions, targetLineCount);
+    }
+
+    /** Preflights ACP bridge {@code json_schema} support (#11296). */
+    static boolean supportsAcpJsonSchema(Set<String> capabilities) {
+        return LocalModelEditPolicy.supportsJsonSchema(capabilities);
+    }
+
+    /** Verifies headless OpenCode version floor and Gemini CLI stream-json exit codes (#8557/#8558). */
+    static boolean meetsOpenCodeVersionFloor(String versionOutput) {
+        return McpLocalAgentProcessPolicy.meetsOpenCodeFloor(versionOutput);
+    }
+
+    /** Classifies headless Gemini CLI exit codes (0/42/53) (#8558). */
+    static String classifyGeminiExitCode(int exitCode) {
+        return McpLocalAgentProcessPolicy.classifyGeminiExitCode(exitCode);
     }
 
     /**

@@ -57,6 +57,7 @@ public class TerminalFileMcpService {
     private final Function<SshConnectionOptions, TerminalActions> sshSessionFactory;
     private final Function<String, @Nullable String> envLookup;
     private final Supplier<@Nullable Path> defaultKnownHostsSupplier;
+    private volatile @Nullable FileReadTracker fileReadTracker;
 
     /** Creates a {@link TerminalFileMcpService} using the active workspace policy and system process runner. */
     public TerminalFileMcpService() {
@@ -117,6 +118,7 @@ public class TerminalFileMcpService {
         String resolvedMode = (mode == null || mode.isBlank()) ? "text" : mode.trim().toLowerCase(Locale.ROOT);
         int cap = Math.max(1, Math.min(maxChars == null ? MAX_OUTPUT_CHARS : maxChars, 64_000));
         try {
+            recordReadIfTrackingEnabled(resolved);
             return switch (resolvedMode) {
                 case "checksum", "sha256" -> Map.of(
                         "path", resolved.toString(),
@@ -147,6 +149,7 @@ public class TerminalFileMcpService {
         Path dest = workspacePolicy.output(path, "file_write path");
         String body = content == null ? "" : content;
         try {
+            verifyReadBeforeEditIfRequired(dest);
             Path parent = dest.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
@@ -156,10 +159,47 @@ public class TerminalFileMcpService {
             } else {
                 Files.writeString(dest, body, StandardCharsets.UTF_8);
             }
+            if (Files.exists(dest)) {
+                recordReadIfTrackingEnabled(dest);
+            }
             return Map.of("path", dest.toString(), "bytesWritten", body.getBytes(StandardCharsets.UTF_8).length,
                     "appended", Boolean.TRUE.equals(append));
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to write workspace file: " + ex.getMessage(), ex);
+        }
+    }
+
+    private void recordReadIfTrackingEnabled(Path target) throws IOException {
+        if (!Boolean.getBoolean("shaft.mcp.requireReadBeforeEdit")) {
+            return;
+        }
+        FileReadTracker tracker = ensureFileReadTracker();
+        if (tracker != null) {
+            tracker.recordRead(target);
+        }
+    }
+
+    private synchronized @Nullable FileReadTracker ensureFileReadTracker() throws IOException {
+        FileReadTracker current = fileReadTracker;
+        if (current != null) {
+            return current;
+        }
+        Path root = workspacePolicy.root();
+        if (!Files.exists(root)) {
+            return null;
+        }
+        FileReadTracker created = new FileReadTracker(root);
+        fileReadTracker = created;
+        return created;
+    }
+
+    private void verifyReadBeforeEditIfRequired(Path dest) throws IOException {
+        if (!Boolean.getBoolean("shaft.mcp.requireReadBeforeEdit") || !Files.exists(dest)) {
+            return;
+        }
+        FileReadTracker tracker = ensureFileReadTracker();
+        if (tracker != null) {
+            tracker.verifyFreshForEdit(dest);
         }
     }
 

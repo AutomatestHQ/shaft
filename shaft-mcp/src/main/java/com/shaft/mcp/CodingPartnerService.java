@@ -173,7 +173,7 @@ public class CodingPartnerService {
                 exists,
                 insertedLines.size(),
                 unifiedDiff,
-                diffWarnings(exists, snippet));
+                diffWarnings(exists, relativeTarget, originalLines, insertAt, insertedLines, snippet));
     }
 
     private String normalizeCurrentSource(Path repository, String currentSourcePath) {
@@ -724,7 +724,13 @@ public class CodingPartnerService {
         return diff.toString();
     }
 
-    private static List<String> diffWarnings(boolean exists, String snippet) {
+    private static List<String> diffWarnings(
+            boolean exists,
+            String relativeTarget,
+            List<String> originalLines,
+            int insertAt,
+            List<String> insertedLines,
+            String snippet) {
         List<String> warnings = new ArrayList<>();
         warnings.add("Diff is preview-only; apply changes in IntelliJ under explicit user approval.");
         if (!exists) {
@@ -733,7 +739,32 @@ public class CodingPartnerService {
         if (containsRawSelenium(snippet)) {
             warnings.add("Inserted code contains raw Selenium; run test_code_guardrails_check before applying.");
         }
+        String originalSource = String.join("\n", originalLines);
+        String previewSource = assemblePreviewSource(originalLines, insertAt, insertedLines);
+        List<String> unauthorized = LocalModelEditPolicy.unauthorizedNewImports(
+                originalSource, previewSource, java.util.Set.of("org.junit", "org.testng", "org.openqa.selenium.By"));
+        if (!unauthorized.isEmpty()) {
+            warnings.add("Unauthorized new Java import(s) blocked by #5058 guard: " + String.join(", ", unauthorized));
+        }
+        if (relativeTarget.endsWith(".java") && exists) {
+            JavaDiagnosticSettleBarrier.DiagnosticReport diag =
+                    JavaDiagnosticSettleBarrier.checkSyntax(relativeTarget, previewSource);
+            if (!diag.ok()) {
+                warnings.add("Post-edit JavaDiagnosticSettleBarrier syntax errors: "
+                        + String.join("; ", diag.errors()));
+            }
+        }
         return List.copyOf(warnings);
+    }
+
+    private static String assemblePreviewSource(
+            List<String> originalLines, int insertAt, List<String> insertedLines) {
+        List<String> merged = new ArrayList<>(originalLines.size() + insertedLines.size());
+        int split = Math.max(0, Math.min(insertAt, originalLines.size()));
+        merged.addAll(originalLines.subList(0, split));
+        merged.addAll(insertedLines);
+        merged.addAll(originalLines.subList(split, originalLines.size()));
+        return String.join("\n", merged);
     }
 
     private static String text(String value) {

@@ -4600,6 +4600,11 @@
     "service" : "GatewayMcpService",
     "description" : "Finds SHAFT MCP tools by query or toolset.",
     "params" : [ {
+      "name" : "cursor",
+      "type" : "string",
+      "required" : false,
+      "description" : "Next page cursor"
+    }, {
       "name" : "limit",
       "type" : "integer",
       "required" : false,

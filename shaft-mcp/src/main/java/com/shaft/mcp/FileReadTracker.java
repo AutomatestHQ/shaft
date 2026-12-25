@@ -1,25 +1,38 @@
 package com.shaft.mcp;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Collections;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Confinement-aware read-before-edit tracker keyed by {@link Path#toRealPath} and {@code (mtime, sha256)}.
+ * Confinement-aware read-before-edit tracker keyed by {@link Path#toRealPath} and {@code (mtime, sha256)},
+ * using bounded 8 KiB streaming SHA-256 and a capped LRU read table to avoid heap OOM (#8556).
  */
 public final class FileReadTracker {
+    static final int MAX_TRACKED_FILES = 1_024;
+    static final long MAX_TRACKED_FILE_BYTES = 32L * 1024L * 1024L;
+    private static final int STREAM_BUFFER_BYTES = 8 * 1024;
+
     /** Recorded snapshot of a file previously read by the agent. */
     public record Snapshot(long lastModifiedMillis, String sha256Hex) {
     }
 
     private final Path workspaceRoot;
-    private final Map<Path, Snapshot> reads = new ConcurrentHashMap<>();
+    private final Map<Path, Snapshot> reads = Collections.synchronizedMap(
+            new LinkedHashMap<>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Path, Snapshot> eldest) {
+                    return size() > MAX_TRACKED_FILES;
+                }
+            });
 
     /** Creates a tracker confined to {@code workspaceRoot}. */
     public FileReadTracker(Path workspaceRoot) throws IOException {
@@ -58,11 +71,20 @@ public final class FileReadTracker {
     }
 
     private static Snapshot snapshot(Path real) throws IOException {
+        long size = Files.size(real);
+        if (size > MAX_TRACKED_FILE_BYTES) {
+            throw new IllegalStateException("File exceeds read-before-edit tracking limit ("
+                    + MAX_TRACKED_FILE_BYTES + " bytes): " + real.getFileName());
+        }
         long mtime = Files.getLastModifiedTime(real).toMillis();
-        byte[] bytes = Files.readAllBytes(real);
-        try {
+        try (InputStream in = Files.newInputStream(real)) {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return new Snapshot(mtime, HexFormat.of().formatHex(md.digest(bytes)));
+            byte[] buf = new byte[STREAM_BUFFER_BYTES];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                md.update(buf, 0, n);
+            }
+            return new Snapshot(mtime, HexFormat.of().formatHex(md.digest()));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);
         }

@@ -1,5 +1,5 @@
 {
-  "digestSha256": "84349ded70f118ce14eb86e3c2d3cc024a302ee7ace14c5c86abbcd2bad49ed9",
+  "digestSha256": "ff6daeecf97fe2d3b216f30526ca471e9587890dc812ee5198daaf20e50ccfb6",
   "presets": {
     "api-db": [
       "api",
@@ -68,7 +68,7 @@
     "TraceService": "trace",
     "VisualMcpService": "visual"
   },
-  "sourceSchemaSha256": "928405b7627cce9fadc83a037b8d664f2d8ad64f5ebba45db3459493fcfc48f8",
+  "sourceSchemaSha256": "55753555f1c6a036a1e988023a0a46f42aa19b692b3ba263498a0f897936a3df",
   "statelessCount": 22,
   "tier3DeltaProtocol": {
     "elementRefPrefix": "@e",
@@ -273,7 +273,7 @@
     "shaft_coding_partner_diff": "(codeBlocks*,repositoryPath*,targetSourcePath*,insertionAnchor?)",
     "shaft_coding_partner_plan": "(repositoryPath*,artifactPaths?,+5?)",
     "shaft_describe_tool": "(name*)",
-    "shaft_find_tools": "(limit?,+2?)",
+    "shaft_find_tools": "(cursor?,+3?)",
     "shaft_guide_search": "(maxResults?,query?)",
     "shaft_list_toolsets": "()",
     "shaft_project_create": "(artifactId?,+10?)",

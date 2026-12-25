@@ -27,7 +27,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 13780,
+      "bytes": 13781,
       "hopDistance": 1,
       "keywords": [
         "mcp",
@@ -37,7 +37,7 @@
         "digest"
       ],
       "path": "cache/mcp-tool-schemas.digest.json",
-      "sha256": "b397b87919819d27494d7cebd80658340931ca421eba33448d7a53e81d8fe9dd",
+      "sha256": "4e586e35468e8c85fa9f3f6bd97696a189045c1e2adcaf1b46e8a1e5ead369c2",
       "tier": "L2"
     },
     {
@@ -747,7 +747,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 7844,
+      "bytes": 7845,
       "hopDistance": 2,
       "keywords": [
         "tools",
@@ -759,7 +759,7 @@
         "database"
       ],
       "path": "shaft-developer/references/tools/tools-api-db-cli.md",
-      "sha256": "fcfe92195017340a07b8c24aab451b53dcff8bbd30cd151c0fca471775e85a2a",
+      "sha256": "eb9501dafaa9137b6aad453ae9f83d7a07454715bc1baefd2f6c543259d3dbbf",
       "tier": "L2"
     },
     {
