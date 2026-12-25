@@ -43,7 +43,7 @@ public final class IcmWorkspaceContractValidator {
     private static final Pattern STAGE_DIR_PATTERN = Pattern.compile("^(\\d{2})_([a-z0-9][a-z0-9_-]*)$");
     private static final Pattern FAIL_VERDICT = Pattern.compile("^fail:\\s*(\\S.*)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern CHECK_UNIVERSE = Pattern.compile("\\b(LIVE|LEFTOVER|GHOST)\\b");
-    private static final Pattern HEADING_LINE = Pattern.compile("(?m)^#{1,6}\\s+(.+)$");
+    private static final Pattern HEADING_LINE = Pattern.compile("(?m)^(#{1,6})\\s+(.+)$");
     private static final List<String> REQUIRED_SECTIONS = List.of(
             "inputs", "do not load", "write scope", "outputs", "check");
     private static final List<String> REQUIRED_IMPACT_MARKERS = List.of(
@@ -211,7 +211,8 @@ public final class IcmWorkspaceContractValidator {
             return errors;
         }
         for (String marker : REQUIRED_IMPACT_MARKERS) {
-            if (!Pattern.compile("(?im)^\\s*(?:#{1,6}\\s+)?.*" + Pattern.quote(marker)).matcher(markdown).find()) {
+            if (!Pattern.compile("(?im)^\\s*(?:#{1,6}\\s+|[-*]\\s+)?" + Pattern.quote(marker) + "(?![\\w-])")
+                    .matcher(markdown).find()) {
                 errors.add("IMPACT_CARD_MISSING_SECTION: " + marker);
             }
         }
@@ -350,7 +351,10 @@ public final class IcmWorkspaceContractValidator {
                 errs.add("STAGE_MISSING_SECTION: " + sec);
             }
         }
-        String inputsBody = sections.getOrDefault("inputs", "");
+        String inputsBody = sections.entrySet().stream()
+                .filter(e -> e.getKey().contains("inputs"))
+                .map(Map.Entry::getValue)
+                .reduce("", (a, b) -> a + "\n" + b);
         if (!inputsBody.contains("working") || !inputsBody.contains("reference")) {
             errs.add("STAGE_INPUTS_MISSING_WORKING_OR_REFERENCE");
         }
@@ -363,12 +367,20 @@ public final class IcmWorkspaceContractValidator {
         List<int[]> spans = new ArrayList<>();
         List<String> names = new ArrayList<>();
         while (m.find()) {
-            spans.add(new int[]{m.start(), m.end()});
-            names.add(m.group(1).trim().toLowerCase(Locale.ROOT));
+            spans.add(new int[]{m.start(), m.end(), m.group(1).length()});
+            names.add(m.group(2).trim().toLowerCase(Locale.ROOT));
         }
         for (int i = 0; i < names.size(); i++) {
-            int bodyEnd = (i + 1 < spans.size()) ? spans.get(i + 1)[0] : markdown.length();
-            out.put(names.get(i), markdown.substring(spans.get(i)[1], bodyEnd).toLowerCase(Locale.ROOT));
+            int level = spans.get(i)[2];
+            int bodyEnd = markdown.length();
+            for (int j = i + 1; j < spans.size(); j++) {
+                if (spans.get(j)[2] <= level) {
+                    bodyEnd = spans.get(j)[0];
+                    break;
+                }
+            }
+            String body = markdown.substring(spans.get(i)[1], bodyEnd).toLowerCase(Locale.ROOT);
+            out.merge(names.get(i), body, (a, b) -> a + "\n" + b);
         }
         return out;
     }

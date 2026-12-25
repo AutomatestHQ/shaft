@@ -76,6 +76,8 @@ class NvmeKvSlotOracleTest(unittest.TestCase):
         )
         self.assertFalse(false_pos["quarantined"])
         self.assertEqual(false_pos["reason"], "SELECTOR_FIDELITY_BELOW_GATE")
+        self.assertTrue(oracle._is_quant_drift_codec("f16/q4_0"))
+        self.assertTrue(oracle._is_quant_drift_codec('ctv="q4_0"'))
 
     def test_craq_versioned_reads_across_parallel_threads(self) -> None:
         good_events = [
@@ -91,6 +93,8 @@ class NvmeKvSlotOracleTest(unittest.TestCase):
         self.assertEqual(oracle.check_craq_versioned_reads(good_events + [{"op": "commit", "slot_id": "repo-40", "version": 2, "state": "CLEAN"}])["reason"], "NON_MONOTONIC_COMMIT")
         self.assertEqual(oracle.check_craq_versioned_reads([{"op": "commit", "slot_id": "", "version": 1, "state": "CLEAN"}])["reason"], "INVALID_EVENT_SCHEMA")
         self.assertEqual(oracle.check_craq_versioned_reads([{"op": "commit", "slot_id": "repo-40", "version": 1, "state": "UNKNOWN"}])["reason"], "INVALID_EVENT_SCHEMA")
+        self.assertEqual(oracle.check_craq_versioned_reads("")["reason"], "INVALID_EVENTS_TYPE")
+        self.assertEqual(oracle.check_craq_versioned_reads({})["reason"], "INVALID_EVENTS_TYPE")
 
     def test_nvme_crossover_and_report_threshold_hardening(self) -> None:
         ok = oracle.evaluate_nvme_crossover(prompt_tokens=16384, cold_prefill_ms=2500.0, warm_restore_ms=400.0)
@@ -100,6 +104,7 @@ class NvmeKvSlotOracleTest(unittest.TestCase):
         self.assertEqual(oracle.evaluate_nvme_crossover(prompt_tokens=32768, cold_prefill_ms=1200.0, warm_restore_ms=400.0)["reason"], "BELOW_SPEEDUP_GATE")
         self.assertEqual(oracle.evaluate_nvme_crossover(prompt_tokens=16384, cold_prefill_ms=float("nan"), warm_restore_ms=100.0)["reason"], "INVALID_TIMING")
         self.assertEqual(oracle.evaluate_nvme_crossover(prompt_tokens=16384, cold_prefill_ms=1e308, warm_restore_ms=1e-308)["reason"], "INVALID_TIMING")
+        self.assertEqual(oracle.evaluate_nvme_crossover(prompt_tokens=16384, cold_prefill_ms=10**400, warm_restore_ms=1.0)["reason"], "INVALID_TIMING")
         self.assertEqual(oracle.evaluate_nvme_crossover(prompt_tokens=16384, cold_prefill_ms=2500.0, warm_restore_ms=400.0, min_tokens=0)["reason"], "INVALID_THRESHOLD")
 
         with self.assertRaises(ValueError):

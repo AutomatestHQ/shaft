@@ -27,7 +27,12 @@ _HAZARD_ROOT_PACKAGES = frozenset({"core", "services"})
 
 
 def _is_finite_real(val: Any) -> bool:
-    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+    if not isinstance(val, (int, float)) or isinstance(val, bool):
+        return False
+    try:
+        return math.isfinite(float(val))
+    except OverflowError:
+        return False
 
 
 def _parse_riff_chunks(wav_bytes: bytes) -> tuple[bytes | None, bytes | None, list[str]]:
@@ -164,6 +169,19 @@ def verify_dub_timeline_and_ttfa(
     return {"ok": not errors, "segment_count": len(segments), "errors": errors}
 
 
+def _dynamic_import_target(node: ast.Call) -> str | None:
+    is_dynamic = (
+        (isinstance(node.func, ast.Name) and node.func.id in {"__import__", "import_module"})
+        or (isinstance(node.func, ast.Attribute) and node.func.attr in {"import_module", "__import__"})
+    )
+    if not is_dynamic:
+        return None
+    target_node = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "name"), None)
+    if isinstance(target_node, ast.Constant) and isinstance(target_node.value, str):
+        return target_node.value.lstrip(".")
+    return None
+
+
 def _is_hazard_import_node(node: ast.AST) -> bool:
     if isinstance(node, ast.ImportFrom):
         if node.module:
@@ -171,12 +189,9 @@ def _is_hazard_import_node(node: ast.AST) -> bool:
         return any(alias.name.split(".", 1)[0] in _HAZARD_ROOT_PACKAGES for alias in node.names)
     if isinstance(node, ast.Import):
         return any(alias.name.split(".", 1)[0] in _HAZARD_ROOT_PACKAGES for alias in node.names)
-    if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
-        is_dynamic = (
-            (isinstance(node.func, ast.Name) and node.func.id in {"__import__", "import_module"})
-            or (isinstance(node.func, ast.Attribute) and node.func.attr == "import_module")
-        )
-        return is_dynamic and node.args[0].value.split(".", 1)[0] in _HAZARD_ROOT_PACKAGES
+    if isinstance(node, ast.Call):
+        target = _dynamic_import_target(node)
+        return target is not None and target.split(".", 1)[0] in _HAZARD_ROOT_PACKAGES
     return False
 
 

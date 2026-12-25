@@ -64,9 +64,12 @@ UNSAFE_PI_RE = re.compile(r"<\?(?!xml(?:\s|$))", re.IGNORECASE)
 NUM_RE = re.compile(r"[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?")
 CTRL_WS_RE = re.compile(r"[\x00-\x20\x7f]+")
 CSS_COMMENT_RE = re.compile(r"/\*[\s\S]*?\*/")
-CSS_ESCAPE_RE = re.compile(r"\\([0-9a-fA-F]{1,6})\s?|\\(.)")
+CSS_CONT_RE = re.compile(r"\\(?:\r\n|\n|\r|\f)")
+CSS_ESCAPE_RE = re.compile(r"\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|\\(.)", re.DOTALL)
 CSS_URL_RE = re.compile(r"url\s*\(\s*(?:'([^']*)'|\"([^\"]*)\"|([^)]*))\s*\)", re.IGNORECASE)
+CSS_IMPORTANT_RE = re.compile(r"\s*!important\s*$", re.IGNORECASE)
 CSS_AT_BANNED_RE = re.compile(r"@(?:import|charset)\b|expression\s*\(", re.IGNORECASE)
+EMBED_COLOR_FUNC_RE = re.compile(r"(?:rgba?|hsla?)\([^()]+\)", re.IGNORECASE)
 UNSAFE_TAG_RE = re.compile(r"^(script|foreignObject|iframe|embed|object|handler)$", re.IGNORECASE)
 ANIM_TAG_RE = re.compile(r"^(set|animate|animateTransform|animateMotion)$", re.IGNORECASE)
 UNSAFE_ATTR_RE = re.compile(r"^on[a-z]+$", re.IGNORECASE)
@@ -116,10 +119,17 @@ def _local_tag(el: ET.Element) -> str:
 
 def _decode_css(raw: str) -> str:
     no_comments = CSS_COMMENT_RE.sub("", raw)
-    return CSS_ESCAPE_RE.sub(
-        lambda m: chr(int(m.group(1), 16)) if m.group(1) and int(m.group(1), 16) <= 0x10FFFF else (m.group(2) or ""),
-        no_comments,
-    )
+    no_cont = CSS_CONT_RE.sub("", no_comments)
+
+    def _replace_escape(m: re.Match[str]) -> str:
+        hex_code = m.group(1)
+        if hex_code is not None:
+            cp = int(hex_code, 16)
+            return chr(cp) if 0 < cp <= 0x10FFFF else ""
+        ch = m.group(2) or ""
+        return "" if ch in ("\n", "\r", "\f", "\x00") else ch
+
+    return CSS_ESCAPE_RE.sub(_replace_escape, no_cont).replace("\x00", "")
 
 
 def _style_value(el: ET.Element, prop: str) -> str | None:
@@ -219,18 +229,22 @@ def _parse_single_color(raw: str) -> tuple[str, float] | None:
     return _parse_rgb_func(s) or _parse_hsl_func(s)
 
 
-def _parse_paint_colors(raw: str | None) -> list[tuple[str, float]]:
-    if not raw:
-        return []
-    s = _decode_css(raw).strip()
+def _parse_paint_colors_decoded(decoded: str) -> list[tuple[str, float]]:
+    s = decoded.strip()
     if s.lower().startswith("light-dark(") and s.endswith(")"):
         branches = _split_top_level_commas(s[len("light-dark(") : -1])
         out: list[tuple[str, float]] = []
         for branch in branches:
-            out.extend(_parse_paint_colors(branch))
+            out.extend(_parse_paint_colors_decoded(branch))
         return out
     parsed = _parse_single_color(s)
     return [parsed] if parsed else []
+
+
+def _parse_paint_colors(raw: str | None) -> list[tuple[str, float]]:
+    if not raw:
+        return []
+    return _parse_paint_colors_decoded(_decode_css(raw))
 
 
 def _normalize_hex(raw: str | None) -> str | None:
@@ -366,8 +380,23 @@ def _is_opaque_fill(el: ET.Element) -> bool:
     return bool(fill)
 
 
-def _check_css_security(raw_css: str, source: str, report: GateReport) -> None:
-    decoded = _decode_css(raw_css)
+def _check_animation_security(el: ET.Element, report: GateReport) -> None:
+    target_attr = (el.get("attributeName") or "").split(":", 1)[-1].strip().lower()
+    if target_attr == "href" or UNSAFE_ATTR_RE.match(target_attr):
+        report.findings.append(GateFinding("SVG_UNSAFE_ANIMATION", "ERROR", f"Forbidden animation target {target_attr!r}"))
+    for attr in ("from", "to", "by", "values"):
+        val = el.get(attr)
+        if not val:
+            continue
+        for part in val.split(";"):
+            decoded = _decode_css(part)
+            if target_attr == "style" or "url(" in decoded.lower():
+                _check_css_security_decoded(decoded, f"animation {attr}", report)
+            if _is_unsafe_uri(part):
+                report.findings.append(GateFinding("SVG_UNSAFE_URI", "ERROR", f"Forbidden URI scheme in animation {attr}"))
+
+
+def _check_css_security_decoded(decoded: str, source: str, report: GateReport) -> None:
     if CSS_AT_BANNED_RE.search(decoded):
         report.findings.append(GateFinding("SVG_UNSAFE_STYLE", "ERROR", f"Forbidden CSS directive in {source}"))
     for m in CSS_URL_RE.finditer(decoded):
@@ -376,14 +405,8 @@ def _check_css_security(raw_css: str, source: str, report: GateReport) -> None:
             report.findings.append(GateFinding("SVG_UNSAFE_URI", "ERROR", f"Forbidden URI scheme in {source}"))
 
 
-def _check_animation_security(el: ET.Element, report: GateReport) -> None:
-    target_attr = (el.get("attributeName") or "").split(":", 1)[-1].strip().lower()
-    if target_attr == "href" or UNSAFE_ATTR_RE.match(target_attr):
-        report.findings.append(GateFinding("SVG_UNSAFE_ANIMATION", "ERROR", f"Forbidden animation target {target_attr!r}"))
-    for attr in ("from", "to", "by", "values"):
-        val = el.get(attr)
-        if val and any(_is_unsafe_uri(part) for part in val.split(";")):
-            report.findings.append(GateFinding("SVG_UNSAFE_URI", "ERROR", f"Forbidden URI scheme in animation {attr}"))
+def _check_css_security(raw_css: str, source: str, report: GateReport) -> None:
+    _check_css_security_decoded(_decode_css(raw_css), source, report)
 
 
 def _check_security(root: ET.Element, report: GateReport) -> None:
@@ -403,43 +426,72 @@ def _check_security(root: ET.Element, report: GateReport) -> None:
                 report.findings.append(GateFinding("SVG_UNSAFE_URI", "ERROR", f"Forbidden URI scheme in {attr_local}"))
             elif attr_local.lower() == "style":
                 _check_css_security(val, "style", report)
+            elif "url(" in _decode_css(val).lower():
+                _check_css_security(val, attr_local, report)
 
 
 def _extract_paint_tokens(root: ET.Element) -> tuple[set[str], list[str]]:
     hexes: set[str] = set()
     unknown: list[str] = []
     for el in root.iter():
+        tname = _local_tag(el)
+        if ANIM_TAG_RE.match(tname):
+            _extract_animation_paint_tokens(el, hexes, unknown)
         for attr, val in el.attrib.items():
             key = attr.split("}", 1)[-1].lower()
             if key in _PAINT_PROPS:
-                _consume_paint_value(val, hexes, unknown)
+                _consume_paint_value_decoded(_decode_css(val), hexes, unknown)
             elif key == "style":
-                _consume_css_decls(val, hexes, unknown)
-        if _local_tag(el).lower() == "style":
+                _consume_css_decls_decoded(_decode_css(val), hexes, unknown)
+        if tname.lower() == "style":
             for block in re.findall(r"\{([^{}]*)\}", _decode_css("".join(el.itertext()))):
-                _consume_css_decls(block, hexes, unknown)
+                _consume_css_decls_decoded(block, hexes, unknown)
     return hexes, unknown
 
 
-def _consume_css_decls(raw_decls: str, hexes: set[str], unknown: list[str]) -> None:
-    for decl in _decode_css(raw_decls).split(";"):
+def _extract_animation_paint_tokens(el: ET.Element, hexes: set[str], unknown: list[str]) -> None:
+    target_attr = (el.get("attributeName") or "").split(":", 1)[-1].strip().lower()
+    if target_attr not in _PAINT_PROPS and target_attr != "style":
+        return
+    for attr in ("from", "to", "by", "values"):
+        raw = el.get(attr)
+        if not raw:
+            continue
+        for part in raw.split(";"):
+            decoded = _decode_css(part)
+            if target_attr == "style":
+                _consume_css_decls_decoded(decoded, hexes, unknown)
+            else:
+                _consume_paint_value_decoded(decoded, hexes, unknown)
+
+
+def _consume_css_decls_decoded(decoded_decls: str, hexes: set[str], unknown: list[str]) -> None:
+    for decl in decoded_decls.split(";"):
         k, sep, v = decl.partition(":")
         if sep and k.strip().lower() in _PAINT_PROPS:
-            _consume_paint_value(v, hexes, unknown)
+            _consume_paint_value_decoded(v, hexes, unknown)
 
 
-def _consume_paint_value(raw_val: str, hexes: set[str], unknown: list[str]) -> None:
-    val = _decode_css(raw_val).strip()
+def _consume_paint_value_decoded(decoded_val: str, hexes: set[str], unknown: list[str]) -> None:
+    val = CSS_IMPORTANT_RE.sub("", decoded_val.strip())
     if not val or val.lower() in _PAINT_KEYWORDS:
         return
     if CSS_URL_RE.fullmatch(val):
         return
-    parsed = _parse_paint_colors(val)
+    parsed = _parse_paint_colors_decoded(val)
     if parsed:
         for hex_val, _alpha in parsed:
             hexes.add(hex_val)
-    else:
-        unknown.append(val)
+        return
+    unknown.append(val)
+    for m in HEX_RE.finditer(val):
+        single = _parse_single_color(m.group(0))
+        if single:
+            hexes.add(single[0])
+    for m in EMBED_COLOR_FUNC_RE.finditer(val):
+        single = _parse_single_color(m.group(0))
+        if single:
+            hexes.add(single[0])
 
 
 def _check_brand_profile(root: ET.Element, brand_profile: str | None, report: GateReport) -> None:
@@ -487,6 +539,13 @@ def _check_text_contrast(el: ET.Element, txt_val: str, bg_hex: str, report: Gate
     colors = _parse_paint_colors(_style_value(el, "fill"))
     bg = _normalize_hex(bg_hex)
     if not colors or not bg:
+        return
+    el_op = _parse_alpha(_style_value(el, "opacity") or "")
+    el_fop = _parse_alpha(_style_value(el, "fill-opacity") or "")
+    if (el_op is not None and el_op < 0.8) or (el_fop is not None and el_fop < 0.8):
+        report.findings.append(
+            GateFinding("SVG_LOW_ALPHA_TEXT", "ERROR", f"Text {txt_val!r} opacity below 0.80")
+        )
         return
     for fg, alpha in colors:
         if alpha < 0.8:
@@ -537,6 +596,8 @@ def validate_svg_text(
     """Validate an SVG document for security, weight, clipping, occlusion, brand & contrast."""
     if brand_profile is not None and brand_profile not in VALID_BRAND_PROFILES:
         raise ValueError(f"Unknown brand_profile: {brand_profile!r}")
+    if check_contrast and _normalize_hex(bg_hex) is None:
+        raise ValueError(f"Invalid bg_hex: {bg_hex!r}")
     raw_bytes = svg_text.encode("utf-8")
     report = GateReport(path=path, byte_size=len(raw_bytes))
     if len(raw_bytes) > max_bytes:
@@ -629,27 +690,29 @@ class ContrastiveSeedLedger:
         dir_fd: int | None = None
         if os.name == "posix" and _O_DIRECTORY:
             dir_fd = os.open(str(self.ledger_path.parent), os.O_RDONLY | _O_DIRECTORY | _O_CLOEXEC)
-        lock_name = f"{self.ledger_path.name}.lock"
-        lock_target = lock_name if dir_fd is not None else str(self.ledger_path.with_name(lock_name))
-        flags = os.O_CREAT | os.O_RDWR | _O_NOFOLLOW | _O_NONBLOCK | _O_CLOEXEC
-        fd = os.open(lock_target, flags, 0o600, dir_fd=dir_fd) if dir_fd is not None else os.open(lock_target, flags, 0o600)
         try:
-            st = os.fstat(fd)
-            if not stat.S_ISREG(st.st_mode):
-                raise OSError(errno.EINVAL, f"Refusing non-regular lock file: {lock_name}")
-            if os.name == "posix":
-                os.fchmod(fd, 0o600)
-            if fcntl is not None:
-                fcntl.flock(fd, fcntl.LOCK_EX)
-            yield dir_fd
-        finally:
+            lock_name = f"{self.ledger_path.name}.lock"
+            lock_target = lock_name if dir_fd is not None else str(self.ledger_path.with_name(lock_name))
+            flags = os.O_CREAT | os.O_RDWR | _O_NOFOLLOW | _O_NONBLOCK | _O_CLOEXEC
+            fd = os.open(lock_target, flags, 0o600, dir_fd=dir_fd) if dir_fd is not None else os.open(lock_target, flags, 0o600)
             try:
+                st = os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode):
+                    raise OSError(errno.EINVAL, f"Refusing non-regular lock file: {lock_name}")
+                if os.name == "posix":
+                    os.fchmod(fd, 0o600)
                 if fcntl is not None:
-                    fcntl.flock(fd, fcntl.LOCK_UN)
+                    fcntl.flock(fd, fcntl.LOCK_EX)
+                yield dir_fd
             finally:
-                os.close(fd)
-                if dir_fd is not None:
-                    os.close(dir_fd)
+                try:
+                    if fcntl is not None:
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(fd)
+        finally:
+            if dir_fd is not None:
+                os.close(dir_fd)
 
     def _read_entries_unlocked(self, dir_fd: int | None) -> tuple[list[dict[str, object]], int]:
         name = self.ledger_path.name if dir_fd is not None else str(self.ledger_path)
@@ -755,6 +818,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.max_bytes < 1 or not math.isfinite(args.min_text) or args.min_text < 0:
         parser.error("--max-bytes must be >= 1 and --min-text must be finite and >= 0")
+    if _normalize_hex(args.bg_hex) is None:
+        parser.error("--bg-hex must be a valid color")
     reports: list[GateReport] = []
     for p in args.svg:
         try:

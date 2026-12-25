@@ -79,6 +79,19 @@ class SvgVisualLegibilityGateTest(unittest.TestCase):
 
         chaos_bad = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="5" height="5" fill="#005596"/></svg>'
         self.assertIn("BRAND_SAPPHIRE_FORBIDDEN", [f.code for f in validate_svg_text(chaos_bad, brand_profile="chaos-strict").findings])
+        for c_bad in (
+            '<rect width="5" height="5" style="fill:#005596 !important"/>',
+            '<rect width="5" height="5" style="fill:rgb(0,85,150) !important"/>',
+            '<rect width="5" height="5" style="fill:color-mix(in srgb, #005596 100%, #FFFFFF)"/>',
+        ):
+            res_c = validate_svg_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{c_bad}</svg>', brand_profile="chaos-strict")
+            self.assertFalse(res_c.ok, c_bad)
+            self.assertIn("BRAND_SAPPHIRE_FORBIDDEN", [f.code for f in res_c.findings], c_bad)
+
+        double_dec = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="5" height="5" fill="#00335C" style="fill:\\\\6e one"/></svg>'
+        self.assertIn("BRAND_NON_PALETTE", [f.code for f in validate_svg_text(double_dec, brand_profile="shaft-2tone").findings])
+        anim_brand = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><set attributeName="fill" to="#C4162A"/></svg>'
+        self.assertIn("BRAND_GARNET_FORBIDDEN", [f.code for f in validate_svg_text(anim_brand, brand_profile="shaft-2tone").findings])
 
     def test_light_dark_and_transparent_text_contrast(self) -> None:
         svg_ld = (
@@ -96,6 +109,15 @@ class SvgVisualLegibilityGateTest(unittest.TestCase):
         res_alpha = validate_svg_text(svg_alpha)
         self.assertFalse(res_alpha.ok)
         self.assertIn("SVG_LOW_ALPHA_TEXT", [f.code for f in res_alpha.findings])
+
+        svg_op = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">'
+            '<text x="20" y="50" font-size="16" fill="#00335C" opacity="0">GHOST</text>'
+            "</svg>"
+        )
+        self.assertIn("SVG_LOW_ALPHA_TEXT", [f.code for f in validate_svg_text(svg_op).findings])
+        with self.assertRaises(ValueError):
+            validate_svg_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>', bg_hex="bogus")
 
     def test_edge_clipping_detected(self) -> None:
         svg = (
@@ -163,6 +185,12 @@ class SvgVisualLegibilityGateTest(unittest.TestCase):
             ('<?xml-stylesheet type="text/xsl" href="https://evil.example/x.xsl"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>', "SVG_UNSAFE_PI"),
             ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><set attributeName="href" to="javascript:alert(1)"/></svg>', "SVG_UNSAFE_ANIMATION"),
             ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><a href="data:application/xhtml+xml,&lt;html/&gt;"/></svg>', "SVG_UNSAFE_URI"),
+            ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>@im\\\nport "https://evil.example/x.css";</style></svg>', "SVG_UNSAFE_STYLE"),
+            ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>@i\\0mport "https://evil.example/x.css";</style></svg>', "SVG_UNSAFE_STYLE"),
+            ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="5" height="5" fill="url(javascript:alert(1))"/></svg>', "SVG_UNSAFE_URI"),
+            ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="5" height="5" filter="url(https://evil.example/f.svg#x)"/></svg>', "SVG_UNSAFE_URI"),
+            ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><set attributeName="fill" to="url(javascript:alert(1))"/></svg>', "SVG_UNSAFE_URI"),
+            ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><set attributeName="style" to="/*x*/fill:url(javascript:alert(1))"/></svg>', "SVG_UNSAFE_URI"),
         ):
             res_bad = validate_svg_text(bad)
             self.assertFalse(res_bad.ok, bad)

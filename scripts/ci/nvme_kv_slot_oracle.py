@@ -45,7 +45,7 @@ MIN_SELECTOR_FIDELITY = 1.0
 
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _QUOTED_WS_RE = re.compile(r"('(?:\\.|[^'])*'|\"(?:\\.|[^\"])*\")|\s+")
-_CODEC_SPLIT_RE = re.compile(r"[\s,;:=]+")
+_CODEC_SPLIT_RE = re.compile(r"[\s,;:=/'\"]+")
 _QUANT_DRIFT_CODECS = frozenset({"q4_0", "q4_1", "ctv-q4_0", "iq4_nl"})
 _VALID_CRAQ_STATES = frozenset({"CLEAN", "DIRTY"})
 _PARITY_REPORT_KEYS = frozenset({"cold_token_ids", "warm_token_ids", "cold_selectors", "warm_selectors", "kv_quant_codec"})
@@ -60,7 +60,12 @@ def _is_nonbool_int(val: Any) -> bool:
 
 
 def _is_finite_num(val: Any) -> bool:
-    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+    if not isinstance(val, (int, float)) or isinstance(val, bool):
+        return False
+    try:
+        return math.isfinite(float(val))
+    except OverflowError:
+        return False
 
 
 def _reject_json_constant(token: str) -> Any:
@@ -283,6 +288,8 @@ def _check_craq_commit(idx: int, slot_id: str, version: int, state: str, latest_
 
 def check_craq_versioned_reads(events: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """Validate CRAQ clean/dirty versioned read consistency across parallel healing threads."""
+    if not isinstance(events, Sequence) or isinstance(events, (str, bytes, bytearray)):
+        return {"ok": False, "reason": "INVALID_EVENTS_TYPE", "violations": [{"reason": "INVALID_EVENTS_TYPE"}], "committed_slots": 0}
     latest_clean: dict[str, int] = {}
     violations: list[dict[str, Any]] = []
     for idx, ev in enumerate(events):

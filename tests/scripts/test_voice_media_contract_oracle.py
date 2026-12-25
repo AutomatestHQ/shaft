@@ -51,6 +51,7 @@ class VoiceMediaContractOracleTests(unittest.TestCase):
         odd_pcm = tone[44:-1]
         odd_wav = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(odd_pcm) + 1, b"WAVE", b"fmt ", 16, 1, 1, 16000, 32000, 2, 16, b"data", len(odd_pcm)) + odd_pcm + b"\x00"
         self.assertIn("UNALIGNED_PCM_DATA", vmo.verify_pcm16_wav_fixture(odd_wav)["errors"])
+        self.assertIn("INVALID_DURATION_BOUNDS", vmo.verify_pcm16_wav_fixture(tone, min_duration_s=10**400)["errors"])
 
     def test_dub_timeline_overlap_falsy_speaker_and_4944_stream_window(self) -> None:
         ok = vmo.verify_dub_timeline_and_ttfa(
@@ -76,21 +77,25 @@ class VoiceMediaContractOracleTests(unittest.TestCase):
             [{"start_s": 5.0, "end_s": 2.0, "speaker_id": "s1"}, {"start_s": 2.5, "end_s": 3.5, "speaker_id": "s2"}],
         )
         self.assertEqual(cascade["errors"], ["INVALID_SEGMENT_SPAN:0"])
+        self.assertIn("STREAM_TTFA_SLA_BREACHED", vmo.verify_dub_timeline_and_ttfa([], stream_ttfa_ms=10**400)["errors"])
 
     def test_calltime_sysmodules_binding_detector_static_relative_and_dynamic(self) -> None:
         leaky = (
-            "import importlib\n"
+            "import builtins, importlib\n"
             "def f():\n"
             "    from core import job_store\n"
             "    from .core import db\n"
             "    from . import services\n"
             "    importlib.import_module('core.cache')\n"
+            "    importlib.import_module(name='core.cfg')\n"
+            "    importlib.import_module('.core', __package__)\n"
+            "    builtins.__import__('services.auth')\n"
             "    fn = lambda: __import__('services.jobs')\n"
             "    return job_store, db, services, fn\n"
         )
         r = vmo.detect_calltime_sysmodules_binding_hazard(leaky)
         self.assertFalse(r["ok"])
-        self.assertEqual(r["calltime_import_lines"], [3, 4, 5, 6, 7])
+        self.assertEqual(r["calltime_import_lines"], [3, 4, 5, 6, 7, 8, 9, 10])
 
         clean = (
             "from core import job_store\n"

@@ -193,8 +193,65 @@ class IcmWorkspaceContractValidatorTests {
         assertTrue(IcmWorkspaceContractValidator.validateImpactCard(card).isEmpty());
         assertFalse(IcmWorkspaceContractValidator.validateImpactCard(null).isEmpty());
         assertFalse(IcmWorkspaceContractValidator.validateImpactCard("   ").isEmpty());
+        assertTrue(IcmWorkspaceContractValidator.validateImpactCard("whits\nLIVE LEFTOVER GHOST").stream()
+                .anyMatch(e -> e.contains("hits")));
         List<String> missing = IcmWorkspaceContractValidator.validateImpactCard("Hits: LoginPage\nLIVE");
         assertTrue(missing.stream().anyMatch(e -> e.contains("GHOST")));
         assertTrue(missing.stream().anyMatch(e -> e.contains("looks-like-but-is-not")));
+    }
+
+    @Test
+    void coversHeadingSubsectionsMissingWorkspaceArtifactsAndTraversal() throws IOException {
+        Path emptyRoot = Files.createDirectories(tempDir.resolve("empty_ws"));
+        IcmWorkspaceContractValidator validator = new IcmWorkspaceContractValidator();
+        IcmWorkspaceContractValidator.ValidationReport missingAll = validator.validateWorkspace(emptyRoot);
+        assertFalse(missingAll.valid());
+        assertTrue(missingAll.violations().contains("MISSING_AGENTS_MD"));
+        assertTrue(missingAll.violations().contains("MISSING_STAGES_DIR"));
+
+        Files.createDirectories(emptyRoot.resolve("stages"));
+        assertTrue(validator.validateWorkspace(emptyRoot).violations().contains("NO_STAGES_FOUND"));
+
+        Files.writeString(emptyRoot.resolve("AGENTS.md"), "# Router\n", StandardCharsets.UTF_8);
+        Path badStage = Files.createDirectories(emptyRoot.resolve("stages/bad-name"));
+        Path subInputs = Files.createDirectories(emptyRoot.resolve("stages/01_inputs"));
+        Files.writeString(subInputs.resolve("CONTEXT.md"), """
+                ## Stage Inputs
+                ### Working
+                - plan.md
+                ### Reference
+                - locators.md
+                ## Do NOT load
+                - target/**
+                ## Write Scope
+                - out/
+                ## Outputs
+                - report.json
+                ## Check
+                - check.md
+                """, StandardCharsets.UTF_8);
+        IcmWorkspaceContractValidator.ValidationReport subReport = validator.validateWorkspace(emptyRoot);
+        assertTrue(subReport.stages().stream().anyMatch(s -> s.violations().contains("STAGE_NAME_INVALID: bad-name")));
+        assertTrue(subReport.stages().stream().anyMatch(s -> s.violations().contains("MISSING_STAGE_CONTEXT: bad-name")));
+        assertFalse(subReport.stages().getFirst().violations().contains("STAGE_INPUTS_MISSING_WORKING_OR_REFERENCE"));
+        assertThrows(SecurityException.class,
+                () -> IcmWorkspaceContractValidator.resolveContained(emptyRoot, Path.of("../escape.md")));
+        assertThrows(SecurityException.class,
+                () -> IcmWorkspaceContractValidator.resolveContained(emptyRoot, Path.of("/etc/passwd")));
+        assertThrows(SecurityException.class,
+                () -> IcmWorkspaceContractValidator.readRegularUtf8(emptyRoot, badStage));
+        assertEquals(0, IcmWorkspaceContractValidator.estimateTokens(""));
+        assertEquals(0, IcmWorkspaceContractValidator.estimateTokens(null));
+
+        Path outside = Files.createTempFile("icm-outside-chk-", ".md");
+        try {
+            Files.createSymbolicLink(emptyRoot.resolve("CLAUDE.md"), outside);
+            Files.createSymbolicLink(subInputs.resolve("check.md"), outside);
+            IcmWorkspaceContractValidator.ValidationReport symReport = validator.validateWorkspace(emptyRoot);
+            assertFalse(symReport.pointerValid());
+            assertTrue(symReport.stages().getFirst().verdict().reason().contains("unreadable or unsafe"));
+        } finally {
+            Files.deleteIfExists(outside);
+        }
     }
 }
