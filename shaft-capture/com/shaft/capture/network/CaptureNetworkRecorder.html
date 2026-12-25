@@ -226,7 +226,7 @@ filters here and HAR-export filtering in <code>ManagedCaptureRecorder</code>).</
 <dd><code>sessionId</code> - owning capture session identifier, used for deterministic secret-ref derivation</dd>
 <dd><code>currentPageUrlSupplier</code> - supplies the last-known top-level page URL for first-party
                               classification and <code>initiatorPageUrl</code> tagging; must be a
-                              non-blocking read (see <code>createFilter()</code> for why it must
+                              non-blocking read (see <code>interceptRequest(HttpHandler)</code> for why it must
                               never call back into the WebDriver session)</dd>
 <dd><code>sink</code> - destination for each recorded, redacted network transaction</dd>
 <dd><code>warn</code> - destination for safe one-time warnings</dd>
