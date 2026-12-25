@@ -248,7 +248,9 @@ class McpTenantEndpointGuardTest {
                 "github:org/repo",
                 "gitlab:org/repo",
                 "bitbucket:org/repo",
-                "--spec=github:org/repo")) {
+                "--spec=github:org/repo",
+                "pkg@github:org/repo",
+                "pkg@git+https://github.com/org/repo.git")) {
             var gitRes = McpTenantEndpointGuard.inspect(
                     new McpTenantEndpointGuard.ServerSpec("git", "npx", List.of(gitArg), null, null));
             assertTrue(gitRes.errors().contains("unpinned_git_plus_launcher:git"), gitArg + " -> " + gitRes.errors());
@@ -277,6 +279,27 @@ class McpTenantEndpointGuardTest {
         var escRes = McpTenantEndpointGuard.inspect(escapedJsonSpec, escPolicy);
         assertTrue(escRes.errors().contains("hardcoded_oauth_client_id:esc"), escRes.errors().toString());
         assertTrue(escRes.errors().contains("cross_tenant_id_mismatch:esc"), escRes.errors().toString());
+
+        // Large 10k-char closed & unclosed JSON values with escaped quotes must not StackOverflowError or backtrack
+        String longPayload = "a\\\"b".repeat(3_500);
+        long t0 = System.nanoTime();
+        var longClosed = McpTenantEndpointGuard.inspect(
+                new McpTenantEndpointGuard.ServerSpec(
+                        "long-closed", null, null, "https://mcp.example.com/v1",
+                        "{\"clientId\": \"" + longPayload + "\", \"clientSecret\": \"" + longPayload
+                                + "\", \"tenantId\": \"" + longPayload + "\"}"),
+                escPolicy);
+        var longUnclosed = McpTenantEndpointGuard.inspect(
+                new McpTenantEndpointGuard.ServerSpec(
+                        "long-unclosed", null, null, "https://mcp.example.com/v1",
+                        "{\"clientId\": \"" + longPayload),
+                escPolicy);
+        long elapsedMs = (System.nanoTime() - t0) / 1_000_000L;
+        assertTrue(elapsedMs < 100L, "Long JSON scan took too long: " + elapsedMs + " ms");
+        assertTrue(longClosed.errors().contains("hardcoded_oauth_client_id:long-closed"));
+        assertTrue(longClosed.errors().contains("hardcoded_oauth_client_secret:long-closed"));
+        assertTrue(longClosed.errors().contains("cross_tenant_id_mismatch:long-closed"));
+        assertTrue(longUnclosed.ok(), longUnclosed.errors().toString());
 
         // Public IPv4 and IPv6 literals and trailing-dot FQDN accepted under matching policy
         var pubV4Spec = new McpTenantEndpointGuard.ServerSpec("pub4", null, null, "https://93.184.216.34/mcp", null);

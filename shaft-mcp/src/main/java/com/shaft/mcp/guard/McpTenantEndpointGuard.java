@@ -26,13 +26,13 @@ import java.util.regex.Pattern;
 public final class McpTenantEndpointGuard {
     private static final Pattern UNPINNED_LATEST = Pattern.compile("(?i)@latest\\b");
     private static final Pattern GIT_PLUS_SPEC = Pattern.compile(
-            "(?i)(?:^|[\\s=])(?:git\\+[a-z0-9+.-]+://|git://|(?:github|gitlab|bitbucket):[^\\s]+)");
+            "(?i)(?:^|[\\s=@])(?:git\\+[a-z0-9+.-]+://|git://|(?:github|gitlab|bitbucket):[^\\s]+)");
     private static final Pattern OAUTH_CLIENT_ID_FIELD =
-            Pattern.compile("\"client(?:Id|_id)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+            Pattern.compile("\"client(?:Id|_id)\"\\s*:\\s*\"([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"");
     private static final Pattern OAUTH_CLIENT_SECRET_FIELD =
-            Pattern.compile("\"client(?:Secret|_secret)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+            Pattern.compile("\"client(?:Secret|_secret)\"\\s*:\\s*\"([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"");
     private static final Pattern TENANT_ID_FIELD =
-            Pattern.compile("\"tenant(?:Id|_id)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+            Pattern.compile("\"tenant(?:Id|_id)\"\\s*:\\s*\"([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"");
     private static final Pattern ENV_PLACEHOLDER = Pattern.compile("^\\$\\{[A-Z0-9_]+}$");
     private static final Pattern DECIMAL_OR_HEX_INT = Pattern.compile("^(?:0[xX][0-9a-fA-F]+|[0-9]+)$");
     private static final Pattern DOTTED_NUMERIC = Pattern.compile(
