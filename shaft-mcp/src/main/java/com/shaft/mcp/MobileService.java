@@ -770,8 +770,8 @@ public class MobileService {
     }
 
     McpMobileActionResult dispatchType(
-            locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
-        return typeInternal(locatorStrategy, locatorValue, textValue, append, hasSecret);
+            locatorStrategy strategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
+        return typeInternal(strategy, locatorValue, textValue, append, hasSecret);
     }
 
     private McpMobileActionResult typeInternal(

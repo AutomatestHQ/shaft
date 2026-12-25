@@ -580,14 +580,14 @@ public class PlaywrightService {
     }
 
     McpMobileActionResult dispatchType(
-            locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
-        return typeInternal(locatorStrategy, locatorValue, textValue, append, hasSecret);
+            locatorStrategy strategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
+        return typeInternal(strategy, locatorValue, textValue, append, hasSecret);
     }
 
     private McpMobileActionResult typeInternal(
-            locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
-        double[] target = append ? null : glideDemoCursorIfEnabled(locatorStrategy, locatorValue);
-        LocatorEvidence evidence = withLocator(locatorStrategy, locatorValue, locator -> {
+            locatorStrategy strategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
+        double[] target = append ? null : glideDemoCursorIfEnabled(strategy, locatorValue);
+        LocatorEvidence evidence = withLocator(strategy, locatorValue, locator -> {
             if (append) {
                 getDriver().element().typeAppend(locator, textValue);
             } else {
@@ -595,16 +595,16 @@ public class PlaywrightService {
             }
         });
         if (!append) {
-            recordDemoTimingIfEnabled("type", locatorStrategy, locatorValue, target);
+            recordDemoTimingIfEnabled("type", strategy, locatorValue, target);
         }
         String actionName = append ? "append_text" : "type";
         String method = append ? "typeAppend" : "type";
-        String redacted = "driver.element()." + method + "(" + locatorCode(locatorStrategy, locatorValue)
+        String redacted = "driver.element()." + method + "(" + locatorCode(strategy, locatorValue)
                 + ", \"<redacted>\");";
         String code = hasSecret ? redacted : "driver.element()." + method + "("
-                + locatorCode(locatorStrategy, locatorValue) + ", \"" + javaString(textValue) + "\");";
+                + locatorCode(strategy, locatorValue) + ", \"" + javaString(textValue) + "\");";
         Map<String, String> params = hasSecret ? Map.of("value", "<redacted>") : Map.of("value", text(textValue));
-        return recordLocator(actionName, locatorStrategy, locatorValue, code, redacted, true, params, evidence);
+        return recordLocator(actionName, strategy, locatorValue, code, redacted, true, params, evidence);
     }
 
     /**
