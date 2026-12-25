@@ -123,6 +123,9 @@ public class DoctorService {
         if (matchesSurface(filter, "ai")) {
             appendAiCheck(checks);
         }
+        if (matchesSurface(filter, "media")) {
+            appendMediaCheck(checks);
+        }
         return Map.of("surface", filter, "checkCount", checks.size(), "checks", checks);
     }
 
@@ -194,6 +197,18 @@ public class DoctorService {
                 "status", st,
                 "detail", "OS=" + os + ", display=" + disp + ", xvfb=" + xvfb + ", headlessEnv=" + headless,
                 "fixCommand", "shaft-cli desktop start executionMode=HEADLESS"));
+    }
+
+    private void appendMediaCheck(List<Map<String, Object>> checks) {
+        boolean ffmpeg = binProbe.test("ffmpeg");
+        boolean ffprobe = binProbe.test("ffprobe");
+        String state = (ffmpeg && ffprobe) ? "available" : ((!ffmpeg && !ffprobe) ? "missing" : "unknown");
+        checks.add(Map.of(
+                "surface", "media",
+                "status", "available".equals(state) ? "PASS" : "WARN",
+                "capabilityState", state,
+                "detail", "ffmpeg=" + ffmpeg + ", ffprobe=" + ffprobe + ", state=" + state,
+                "fixCommand", "Install ffmpeg >= 6.1 for optional failure-video smart-cut & 3x2 look sheets"));
     }
 
     private boolean anyBin(String... names) {

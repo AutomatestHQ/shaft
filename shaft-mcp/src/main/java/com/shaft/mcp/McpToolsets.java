@@ -15,9 +15,12 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -37,6 +40,23 @@ final class McpToolsets {
     /** Compact tools/list UTF-8 size before issue #8152, measured with all 122 tools. */
     static final int PRE_8152_COMPACT_TOOLS_LIST_BYTES = 79_741;
     private static final String GATEWAY_KEY = "gateway";
+    static final String CORE12_KEY = "core12";
+    private static final String TOOL_INDEX_RESOURCE = "/META-INF/shaft-mcp/tool-index.json";
+
+    /** Curated 12 highest-frequency SHAFT tools for {@code SHAFT_MCP_TOOLSETS=core12}. */
+    static final Set<String> CORE12_TOOLS = Collections.unmodifiableSet(new LinkedHashSet<>(List.of(
+            "driver_initialize",
+            "driver_quit",
+            "browser_navigate",
+            "browser_take_screenshot",
+            "browser_aria_snapshot",
+            "element_click",
+            "element_type",
+            "element_get_text",
+            "doctor_env_preflight",
+            "doctor_analyze_failed_allure",
+            "allure_inspect_evidence",
+            "api_request")));
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final List<ServiceGroup> GROUPS = List.of(
@@ -75,6 +95,7 @@ final class McpToolsets {
             "config", List.of("properties", "visual"));
     private static final Map<String, String> ALIASES = aliases();
     private static final Map<String, String> MCP_TOOL_SERVICES = mcpToolServices();
+    private static final Map<String, Boolean> TOOL_READ_ONLY_HINTS = loadReadOnlyHints();
     private static final String VALID_GROUPS = validGroupSummary();
 
     private McpToolsets() {
@@ -121,11 +142,149 @@ final class McpToolsets {
 
     static List<ToolCallback> exposeCallbacks(
             @Nullable String springProperty, Map<String, List<ToolCallback>> grouped) {
-        List<ToolCallback> stripped = new ArrayList<>();
-        for (ToolCallback callback : filter(resolve(springProperty), grouped)) {
-            stripped.add(new StrippedCallback(callback));
+        return exposeCallbacks(springProperty, null, grouped);
+    }
+
+    static List<ToolCallback> exposeCallbacks(
+            @Nullable String springProperty,
+            @Nullable String readOnlySpringProperty,
+            Map<String, List<ToolCallback>> grouped) {
+        boolean readOnly = isReadOnlyModeEnabled(readOnlySpringProperty, System.getenv("SHAFT_MCP_READ_ONLY"))
+                || isReadOnlyModeActive();
+        return exposeCallbacks(
+                springProperty,
+                isFullModeEnabled(null, System.getenv("SHAFT_MCP_FULL")),
+                System.getenv("SHAFT_MCP_TOOLS"),
+                readOnly,
+                grouped);
+    }
+
+    static List<ToolCallback> exposeCallbacks(
+            @Nullable String springProperty,
+            boolean fullAdvertisement,
+            @Nullable String explicitToolsCsv,
+            boolean readOnlyMode,
+            Map<String, List<ToolCallback>> grouped) {
+        List<ToolCallback> selected = selectCallbacks(
+                springProperty, fullAdvertisement, explicitToolsCsv, grouped);
+        List<ToolCallback> wrapped = new ArrayList<>(selected.size());
+        for (ToolCallback callback : selected) {
+            ToolCallback stripped = new StrippedCallback(callback);
+            if (!readOnlyMode) {
+                wrapped.add(stripped);
+            } else if ("shaft_call_tool".equals(stripped.getToolDefinition().name())) {
+                wrapped.add(new ReadOnlyGatewayCallToolCallback(stripped));
+            } else {
+                wrapped.add(new ReadOnlyGuardedCallback(stripped));
+            }
         }
-        return List.copyOf(stripped);
+        return List.copyOf(wrapped);
+    }
+
+    private static List<ToolCallback> selectCallbacks(
+            @Nullable String springProperty,
+            boolean fullAdvertisement,
+            @Nullable String explicitToolsCsv,
+            Map<String, List<ToolCallback>> grouped) {
+        if (explicitToolsCsv != null && !explicitToolsCsv.isBlank()) {
+            return selectExplicitToolCallbacks(explicitToolsCsv, grouped);
+        }
+        String resolved = resolve(springProperty);
+        if (fullAdvertisement && resolved.isBlank()) {
+            return collectAllCallbacks(grouped);
+        }
+        if (CORE12_KEY.equalsIgnoreCase(resolved.trim())) {
+            return selectByToolNames(CORE12_TOOLS, grouped);
+        }
+        return filter(resolved, grouped);
+    }
+
+    static boolean isFullModeEnabled(@Nullable String springProperty, @Nullable String envValue) {
+        return isTruthyFlag(springProperty) || isTruthyFlag(envValue);
+    }
+
+    static boolean isReadOnlyModeEnabled(@Nullable String springProperty, @Nullable String envValue) {
+        return isTruthyFlag(springProperty) || isTruthyFlag(envValue);
+    }
+
+    static boolean isReadOnlyModeActive() {
+        return isReadOnlyModeEnabled(
+                System.getProperty("shaft.mcp.readOnly"),
+                System.getenv("SHAFT_MCP_READ_ONLY"));
+    }
+
+    static boolean isToolReadOnly(String toolName) {
+        if (toolName == null || toolName.isBlank()) {
+            return false;
+        }
+        return Boolean.TRUE.equals(TOOL_READ_ONLY_HINTS.get(toolName.trim().toLowerCase(Locale.ROOT)));
+    }
+
+    static Set<String> parseExplicitTools(@Nullable String toolsCsv, Set<String> validToolNames) {
+        if (toolsCsv == null || toolsCsv.isBlank()) {
+            return Set.of();
+        }
+        LinkedHashSet<String> requested = new LinkedHashSet<>();
+        for (String raw : toolsCsv.split(",", -1)) {
+            String name = raw.trim().toLowerCase(Locale.ROOT);
+            if (name.isEmpty()) {
+                continue;
+            }
+            if (!validToolNames.contains(name)) {
+                throw new IllegalArgumentException("Unknown SHAFT_MCP_TOOLS entry: `" + name + "`"
+                        + GatewayMcpService.didYouMean(name, validToolNames) + ".");
+            }
+            requested.add(name);
+        }
+        return Collections.unmodifiableSet(requested);
+    }
+
+    private static List<ToolCallback> selectExplicitToolCallbacks(
+            String toolsCsv, Map<String, List<ToolCallback>> grouped) {
+        Set<String> validNames = new LinkedHashSet<>(MCP_TOOL_SERVICES.keySet());
+        for (List<ToolCallback> list : grouped.values()) {
+            for (ToolCallback cb : list) {
+                validNames.add(cb.getToolDefinition().name());
+            }
+        }
+        Set<String> allowed = parseExplicitTools(toolsCsv, validNames);
+        return selectByToolNames(allowed, grouped);
+    }
+
+    private static List<ToolCallback> selectByToolNames(
+            Set<String> allowedNames, Map<String, List<ToolCallback>> grouped) {
+        List<ToolCallback> out = new ArrayList<>();
+        for (ServiceGroup group : GROUPS) {
+            List<ToolCallback> tools = grouped.get(group.key());
+            if (tools == null) {
+                continue;
+            }
+            for (ToolCallback cb : tools) {
+                if (allowedNames.contains(cb.getToolDefinition().name())) {
+                    out.add(cb);
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<ToolCallback> collectAllCallbacks(Map<String, List<ToolCallback>> grouped) {
+        List<ToolCallback> out = new ArrayList<>();
+        for (ServiceGroup group : GROUPS) {
+            List<ToolCallback> tools = grouped.get(group.key());
+            if (tools != null) {
+                out.addAll(tools);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static boolean isTruthyFlag(@Nullable String value) {
+        if (value == null || value.isBlank()) {
+            return false;
+        }
+        String normalized = value.trim().toLowerCase(Locale.ROOT);
+        return "1".equals(normalized) || "true".equals(normalized) || "yes".equals(normalized);
     }
 
     static <T> List<T> filter(@Nullable String selector, Map<String, List<T>> toolsByService) {
@@ -144,6 +303,27 @@ final class McpToolsets {
     }
 
     static Object exposeToolSpecs(@Nullable String springProperty, List<?> specs) {
+        return exposeToolSpecs(springProperty, null, specs);
+    }
+
+    static Object exposeToolSpecs(
+            @Nullable String springProperty, @Nullable String readOnlySpringProperty, List<?> specs) {
+        boolean readOnly = isReadOnlyModeEnabled(readOnlySpringProperty, System.getenv("SHAFT_MCP_READ_ONLY"))
+                || isReadOnlyModeActive();
+        return exposeToolSpecs(
+                springProperty,
+                isFullModeEnabled(null, System.getenv("SHAFT_MCP_FULL")),
+                System.getenv("SHAFT_MCP_TOOLS"),
+                readOnly,
+                specs);
+    }
+
+    static Object exposeToolSpecs(
+            @Nullable String springProperty,
+            boolean fullAdvertisement,
+            @Nullable String explicitToolsCsv,
+            boolean readOnlyMode,
+            List<?> specs) {
         List<McpServerFeatures.SyncToolSpecification> typed = new ArrayList<>();
         for (Object spec : specs) {
             if (!(spec instanceof McpServerFeatures.SyncToolSpecification sync)) {
@@ -151,7 +331,12 @@ final class McpToolsets {
             }
             typed.add(sync);
         }
-        return filterToolSpecs(resolve(springProperty), typed);
+        List<McpServerFeatures.SyncToolSpecification> filtered = filterToolSpecs(
+                resolve(springProperty), fullAdvertisement, explicitToolsCsv, typed);
+        if (!readOnlyMode) {
+            return filtered;
+        }
+        return filtered.stream().map(McpToolsets::guardReadOnlySpec).toList();
     }
 
     static List<ToolView> views(List<ToolCallback> callbacks, List<?> specs) {
@@ -197,23 +382,100 @@ final class McpToolsets {
     }
 
     private static List<McpServerFeatures.SyncToolSpecification> filterToolSpecs(
-            @Nullable String selector, List<McpServerFeatures.SyncToolSpecification> specs) {
-        Set<String> selected = selectedServiceKeys(selector);
+            @Nullable String selector,
+            boolean fullAdvertisement,
+            @Nullable String explicitToolsCsv,
+            List<McpServerFeatures.SyncToolSpecification> specs) {
+        if (explicitToolsCsv != null && !explicitToolsCsv.isBlank()) {
+            Set<String> requested = parseRequestedNamesLenient(explicitToolsCsv);
+            return stripMatchingSpecs(specs, requested);
+        }
+        if (fullAdvertisement && (selector == null || selector.isBlank())) {
+            return specs.stream().map(McpToolsets::stripSchema).toList();
+        }
+        if (selector != null && CORE12_KEY.equalsIgnoreCase(selector.trim())) {
+            return stripMatchingSpecs(specs, CORE12_TOOLS);
+        }
+        return filterSpecsByServiceKeys(selectedServiceKeys(selector), specs);
+    }
+
+    private static List<McpServerFeatures.SyncToolSpecification> stripMatchingSpecs(
+            List<McpServerFeatures.SyncToolSpecification> specs, Set<String> names) {
+        return specs.stream()
+                .filter(spec -> names.contains(spec.tool().name()))
+                .map(McpToolsets::stripSchema)
+                .toList();
+    }
+
+    private static List<McpServerFeatures.SyncToolSpecification> filterSpecsByServiceKeys(
+            Set<String> selected, List<McpServerFeatures.SyncToolSpecification> specs) {
         boolean everyService = selected.containsAll(defaultServiceKeys());
         List<McpServerFeatures.SyncToolSpecification> exposed = new ArrayList<>();
         for (McpServerFeatures.SyncToolSpecification spec : specs) {
             String service = MCP_TOOL_SERVICES.get(spec.tool().name());
-            if (service == null) {
-                if (everyService) {
-                    exposed.add(stripSchema(spec));
-                }
-                continue;
-            }
-            if (selected.contains(service)) {
+            boolean include = service == null ? everyService : selected.contains(service);
+            if (include) {
                 exposed.add(stripSchema(spec));
             }
         }
         return List.copyOf(exposed);
+    }
+
+    private static Set<String> parseRequestedNamesLenient(String csv) {
+        Set<String> names = new LinkedHashSet<>();
+        for (String raw : csv.split(",", -1)) {
+            String trimmed = raw.trim().toLowerCase(Locale.ROOT);
+            if (!trimmed.isEmpty()) {
+                names.add(trimmed);
+            }
+        }
+        return names;
+    }
+
+    private static McpServerFeatures.SyncToolSpecification guardReadOnlySpec(
+            McpServerFeatures.SyncToolSpecification spec) {
+        String name = spec.tool().name();
+        return McpServerFeatures.SyncToolSpecification.builder()
+                .tool(spec.tool())
+                .callHandler((exchange, request) -> {
+                    if (!isToolReadOnly(name)) {
+                        return McpSchema.CallToolResult.builder()
+                                .addTextContent(readOnlyRefusalJson(name))
+                                .isError(true)
+                                .build();
+                    }
+                    return spec.callHandler().apply(exchange, request);
+                })
+                .build();
+    }
+
+    static String readOnlyRefusalJson(String toolName) {
+        ObjectNode root = MAPPER.createObjectNode();
+        root.put("status", "failed");
+        ObjectNode err = root.putObject("error");
+        err.put("kind", "policy");
+        err.put("reason", "read_only_mutation_refused");
+        err.put("tool", toolName);
+        return MAPPER.writeValueAsString(root);
+    }
+
+    private static Map<String, Boolean> loadReadOnlyHints() {
+        Map<String, Boolean> hints = new LinkedHashMap<>();
+        try (InputStream in = McpToolsets.class.getResourceAsStream(TOOL_INDEX_RESOURCE)) {
+            if (in != null) {
+                JsonNode root = MAPPER.readTree(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                for (JsonNode tool : root.path("tools")) {
+                    String name = tool.path("name").asText("");
+                    if (!name.isBlank()) {
+                        hints.put(name.trim().toLowerCase(Locale.ROOT),
+                                tool.path("annotations").path("readOnlyHint").asBoolean(false));
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            // Fail closed: missing index leaves hints empty so read-only mode blocks mutations.
+        }
+        return Map.copyOf(hints);
     }
 
     private static Set<String> selectedServiceKeys(@Nullable String selector) {
@@ -392,6 +654,92 @@ final class McpToolsets {
         @Override
         public String call(String toolInput, @Nullable ToolContext toolContext) {
             return delegate.call(toolInput, toolContext);
+        }
+    }
+
+    private static final class ReadOnlyGuardedCallback implements ToolCallback {
+        private final ToolCallback delegate;
+
+        private ReadOnlyGuardedCallback(ToolCallback delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public ToolDefinition getToolDefinition() {
+            return delegate.getToolDefinition();
+        }
+
+        @Override
+        public ToolMetadata getToolMetadata() {
+            return delegate.getToolMetadata();
+        }
+
+        @Override
+        public String call(String toolInput) {
+            String name = delegate.getToolDefinition().name();
+            if (!isToolReadOnly(name)) {
+                return readOnlyRefusalJson(name);
+            }
+            return delegate.call(toolInput);
+        }
+
+        @Override
+        public String call(String toolInput, @Nullable ToolContext toolContext) {
+            String name = delegate.getToolDefinition().name();
+            if (!isToolReadOnly(name)) {
+                return readOnlyRefusalJson(name);
+            }
+            return delegate.call(toolInput, toolContext);
+        }
+    }
+
+    private static final class ReadOnlyGatewayCallToolCallback implements ToolCallback {
+        private final ToolCallback delegate;
+
+        private ReadOnlyGatewayCallToolCallback(ToolCallback delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public ToolDefinition getToolDefinition() {
+            return delegate.getToolDefinition();
+        }
+
+        @Override
+        public ToolMetadata getToolMetadata() {
+            return delegate.getToolMetadata();
+        }
+
+        @Override
+        public String call(String toolInput) {
+            String refusal = checkInnerTarget(toolInput);
+            return refusal != null ? refusal : delegate.call(toolInput);
+        }
+
+        @Override
+        public String call(String toolInput, @Nullable ToolContext toolContext) {
+            String refusal = checkInnerTarget(toolInput);
+            return refusal != null ? refusal : delegate.call(toolInput, toolContext);
+        }
+
+        private static @Nullable String checkInnerTarget(@Nullable String toolInput) {
+            if (toolInput == null || toolInput.isBlank()) {
+                return readOnlyRefusalJson("shaft_call_tool");
+            }
+            try {
+                JsonNode root = MAPPER.readTree(toolInput);
+                JsonNode nameNode = root.path("name");
+                if (!nameNode.isString()) {
+                    return readOnlyRefusalJson("shaft_call_tool");
+                }
+                String inner = nameNode.asText("").trim().toLowerCase(Locale.ROOT);
+                if (inner.isEmpty() || "shaft_call_tool".equals(inner) || !isToolReadOnly(inner)) {
+                    return readOnlyRefusalJson(inner.isEmpty() ? "shaft_call_tool" : inner);
+                }
+                return null;
+            } catch (RuntimeException ignored) {
+                return readOnlyRefusalJson("shaft_call_tool");
+            }
         }
     }
 }

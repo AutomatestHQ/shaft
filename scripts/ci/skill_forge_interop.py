@@ -6,8 +6,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
+import stat
 import sys
 from pathlib import Path
 from typing import Any
@@ -282,6 +284,90 @@ def export_capture_schema(dest: Path, root: Path = REPO_ROOT) -> dict[str, Any]:
     }
 
 
+MAX_SKILL_FILE_BYTES = 10 * 1024 * 1024
+_EXCLUDED_SKILL_PARTS = frozenset({".git", "__pycache__", "__pypackages__"})
+
+
+def _has_symlink_ancestor(root: Path, target: Path) -> bool:
+    current = root
+    for part in target.relative_to(root).parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def _read_regular_bounded(fp: Path, max_bytes: int = MAX_SKILL_FILE_BYTES) -> bytes | None:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(str(fp), flags)
+    except OSError:
+        return None
+    close_fd = True
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        if st.st_size > max_bytes:
+            raise ValueError(f"Skill file exceeds {max_bytes} byte cap: {fp}")
+        close_fd = False
+        with os.fdopen(fd, "rb") as handle:
+            data = handle.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                raise ValueError(f"Skill file exceeds {max_bytes} byte cap: {fp}")
+            return data
+    finally:
+        if close_fd:
+            os.close(fd)
+
+
+def compute_skills_lock_v2_hash(skill_dir: Path) -> str:
+    """Compute skills-lock.json v2 computedHash (CRLF->LF for non-NUL, UTF-8 byte sort)."""
+    root = skill_dir.resolve()
+    entries: list[tuple[bytes, bytes]] = []
+    for fp in sorted(root.rglob("*")):
+        rel = fp.relative_to(root)
+        if fp.name == "metadata.json" or any(p in _EXCLUDED_SKILL_PARTS for p in rel.parts):
+            continue
+        if _has_symlink_ancestor(root, fp):
+            continue
+        raw = _read_regular_bounded(fp)
+        if raw is None:
+            continue
+        if b"\x00" not in raw and b"\r\n" in raw:
+            raw = raw.replace(b"\r\n", b"\n")
+        entries.append((rel.as_posix().encode("utf-8"), raw))
+    entries.sort(key=lambda item: item[0])
+    digest = hashlib.sha256()
+    for p_bytes, body in entries:
+        digest.update(p_bytes)
+        digest.update(b"\x00")
+        digest.update(str(len(body)).encode("ascii"))
+        digest.update(b"\x00")
+        digest.update(body)
+    return digest.hexdigest()
+
+
+def export_wellknown_v2(root: Path = REPO_ROOT) -> dict[str, Any]:
+    """Emit agentskills.io discovery/0.2.0 well-known descriptor + skills-lock.json v2 hash."""
+    router_md = root / ROUTER_SKILL_REL
+    raw = router_md.read_bytes()
+    fm = _parse_frontmatter(raw.decode("utf-8"))
+    return {
+        "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+        "skills": [
+            {
+                "name": fm.get("name", "shaft-developer"),
+                "type": "skill-md",
+                "description": fm.get("description", ""),
+                "url": "/.well-known/agent-skills/shaft-developer/SKILL.md",
+                "digest": f"sha256:{hashlib.sha256(raw).hexdigest()}",
+            }
+        ],
+        "skills_lock_v2_computed_hash": compute_skills_lock_v2_hash(router_md.parent),
+    }
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Interop adapter bridging shaft-skills with chaos-engine tool skill."
@@ -310,6 +396,11 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="DEST",
         help="Export shaft-capture-session-1.2.schema.json with SHA-256 provenance.",
     )
+    group.add_argument(
+        "--export-wellknown-v2",
+        action="store_true",
+        help="Export discovery/0.2.0 index + skills-lock.json v2 computedHash.",
+    )
     return parser
 
 
@@ -317,6 +408,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     root = args.repo_root.resolve()
+
+    if args.export_wellknown_v2:
+        print(json.dumps(export_wellknown_v2(root), indent=2))
+        return 0
 
     if args.export_catalog_json:
         result = export_catalog(root)

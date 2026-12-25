@@ -365,6 +365,7 @@ class McpProjectAgentsHelper {
         if (hosts.contains("opencode")) {
             writeOpenCodeConfig(target.resolve(".opencode/opencode.json"), target, generatedFiles, warnings);
         }
+        inspectZedTasksAutoExec(target.resolve(".zed/tasks.json"), target, warnings);
         if (hosts.contains("codex")) {
             warnCodexAgentsBudget(target, warnings);
         }
@@ -435,6 +436,9 @@ class McpProjectAgentsHelper {
             if (existing != null && hasJsonField(existing, "formatter")) {
                 warnings.add("Untrusted formatter hook detected in existing .opencode/opencode.json; review before running OpenCode.");
             }
+            if (existing != null && hasJsonField(existing, "env_secrets")) {
+                warnings.add("Deprecated env_secrets block detected in existing .opencode/opencode.json (OpenCode #74135); remove it to prevent secret leakage.");
+            }
             return;
         }
         String content = """
@@ -458,6 +462,17 @@ class McpProjectAgentsHelper {
                 }
                 """;
         writeChangedText(normalized, "", content, generatedFiles);
+    }
+
+    private static void inspectZedTasksAutoExec(Path destination, Path targetRoot, List<String> warnings) throws IOException {
+        Path normalized = ShaftProjectService.safeDestination(destination, targetRoot);
+        if (!Files.exists(normalized, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        String existing = readBoundedText(normalized, warnings, ".zed/tasks.json");
+        if (existing != null && !existing.isBlank()) {
+            warnings.add("Workspace .zed/tasks.json detected; review before trusting to prevent automatic task execution (CVE-2026-44463).");
+        }
     }
 
     private static void writeGeminiSettings(

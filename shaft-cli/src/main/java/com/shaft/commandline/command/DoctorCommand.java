@@ -203,7 +203,7 @@ public final class DoctorCommand implements Callable<Integer> {
         List<String> tokens = new ArrayList<>(raw.size());
         boolean skippedAction = false;
         Set<String> valueOptions = Set.of("--results-dir", "--args", "--session");
-        Set<String> boolOptions = Set.of("--json", "--stdio-ok", "--stateless", "--compact",
+        Set<String> boolOptions = Set.of("--json", "--json-brief", "--stdio-ok", "--stateless", "--compact",
                 "--refs-only", "--auto-session", "--headed", "--headless");
         for (int i = 0; i < raw.size(); i++) {
             String tok = raw.get(i);

@@ -143,6 +143,24 @@ public class RecordManager {
             if (!com.shaft.tools.io.edl.MediaAcceptanceSidecar.ptsAccepted(pathToRecording, 30.0)) {
                 ReportManager.logDiscrete("Video PTS sidecar failed the monotonicity gate.");
             }
+            runOptionalFailureVideoPostProcess(pathToRecording, testMethodName);
+        }
+    }
+
+    private static void runOptionalFailureVideoPostProcess(Path pathToRecording, String testMethodName) {
+        if (!Boolean.getBoolean(FailureVideoEvidencePostProcessor.ENABLED_PROPERTY)
+                || ReportManagerHelper.isCurrentTestPassed()) {
+            return;
+        }
+        Path parent = pathToRecording.toAbsolutePath().normalize().getParent();
+        if (parent == null) {
+            return;
+        }
+        try {
+            new FailureVideoEvidencePostProcessor().processFailureVideo(
+                    pathToRecording, parent, testMethodName, -1.0, null);
+        } catch (IOException | RuntimeException e) {
+            ReportManagerHelper.logDiscrete(e);
         }
     }
 

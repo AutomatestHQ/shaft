@@ -39,16 +39,36 @@ public final class ToolInvoker {
     /** Invokes a SHAFT MCP tool in-process when stateless and supported, or over MCP client transport. */
     public static int invoke(McpConnector connector, String toolName, ToolOptions options,
                              List<String> keyValues, boolean requiresSession, PrintWriter out, PrintWriter err) {
-        ObjectNode arguments = buildArguments(toolName, options, keyValues);
+        ObjectNode arguments;
+        try {
+            arguments = buildArguments(toolName, options, keyValues);
+        } catch (McpException | IllegalArgumentException | JacksonException ex) {
+            if (options.json || options.jsonBrief) {
+                out.println(BriefJsonEnvelope.errorEnvelope(
+                        "validation", "INVALID_ARGUMENTS", "invalid_cli_arguments",
+                        ex.getMessage(), "shaft-cli tools describe " + toolName, false));
+                out.flush();
+                return 2;
+            }
+            throw ex;
+        }
         if (shouldRunInProcess(connector, toolName, options, requiresSession)) {
             InProcessStatelessEngine.ExecutionResult res;
             try {
                 res = InProcessStatelessEngine.execute(toolName, arguments);
             } catch (McpException | JacksonException | IllegalArgumentException ex) {
+                if (options.json || options.jsonBrief) {
+                    out.println(BriefJsonEnvelope.errorEnvelope(
+                            "validation", "EXECUTION_ERROR", "stateless_execution_failed",
+                            ex.getMessage(), "shaft-cli tools describe " + toolName, false));
+                    out.flush();
+                    return 2;
+                }
                 res = InProcessStatelessEngine.ExecutionResult.usageError(
                         ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
             }
-            renderPayload(res.payload(), options, res.exitCode() == 0 ? out : err);
+            renderPayload(res.payload(), options, res.exitCode() == 0, toolName,
+                    (res.exitCode() == 0 || options.jsonBrief) ? out : err);
             return res.exitCode();
         }
         return invokeRemote(connector, toolName, options, requiresSession, arguments, out, err);
@@ -120,21 +140,45 @@ public final class ToolInvoker {
     private static int invokeRemote(McpConnector connector, String toolName, ToolOptions options,
                                     boolean requiresSession, ObjectNode arguments, PrintWriter out, PrintWriter err) {
         try (McpClient client = openClient(connector, requiresSession, options)) {
-            if (options.json && !options.compact && !options.refsOnly) {
-                JsonNode raw = client.callToolRaw(toolName, arguments);
-                out.println(Json.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(raw));
-                out.flush();
-                String rawTxt = raw.path("content").isArray() && !raw.path("content").isEmpty()
-                        ? raw.path("content").get(0).path("text").asText("") : "";
-                return (raw.path("isError").asBoolean(false) || isApiPayloadFail(toolName, rawTxt)) ? 1 : 0;
+            if (options.jsonBrief) {
+                return invokeRemoteBrief(client, toolName, arguments, out);
             }
-            CallToolResult result = client.callTool(toolName, arguments);
-            boolean failed = result.isError() || isApiPayloadFail(toolName, result.text());
-            PrintWriter target = failed ? err : out;
-            target.println(renderText(result.text(), options));
-            target.flush();
-            return failed ? 1 : 0;
+            if (options.json && !options.compact && !options.refsOnly) {
+                return invokeRemoteRawJson(client, toolName, arguments, out);
+            }
+            return invokeRemoteText(client, toolName, options, arguments, out, err);
         }
+    }
+
+    private static int invokeRemoteBrief(McpClient client, String toolName, ObjectNode arguments, PrintWriter out) {
+        CallToolResult result = client.callTool(toolName, arguments);
+        boolean failed = result.isError() || isApiPayloadFail(toolName, result.text());
+        out.println(failed
+                ? BriefJsonEnvelope.errorEnvelope("execution", "TOOL_FAILED", "tool_returned_error",
+                        result.text(), "shaft-cli tools describe " + toolName, false)
+                : BriefJsonEnvelope.okOrFailed(true, toolName + ": " + result.text(), "", List.of(), List.of()));
+        out.flush();
+        return failed ? 1 : 0;
+    }
+
+    private static int invokeRemoteRawJson(McpClient client, String toolName, ObjectNode arguments, PrintWriter out) {
+        JsonNode raw = client.callToolRaw(toolName, arguments);
+        out.println(Json.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(raw));
+        out.flush();
+        String rawTxt = raw.path("content").isArray() && !raw.path("content").isEmpty()
+                ? raw.path("content").get(0).path("text").asText("") : "";
+        return (raw.path("isError").asBoolean(false) || isApiPayloadFail(toolName, rawTxt)) ? 1 : 0;
+    }
+
+    private static int invokeRemoteText(
+            McpClient client, String toolName, ToolOptions options,
+            ObjectNode arguments, PrintWriter out, PrintWriter err) {
+        CallToolResult result = client.callTool(toolName, arguments);
+        boolean failed = result.isError() || isApiPayloadFail(toolName, result.text());
+        PrintWriter target = failed ? err : out;
+        target.println(renderText(result.text(), options));
+        target.flush();
+        return failed ? 1 : 0;
     }
 
     private static boolean shouldRunInProcess(
@@ -173,7 +217,16 @@ public final class ToolInvoker {
         return connector.connect(requiresSession, options.stdioOk);
     }
 
-    private static void renderPayload(ObjectNode payload, ToolOptions options, PrintWriter writer) {
+    private static void renderPayload(
+            ObjectNode payload, ToolOptions options, boolean ok, String toolName, PrintWriter writer) {
+        if (options.jsonBrief) {
+            writer.println(ok
+                    ? BriefJsonEnvelope.okOrFailed(true, toolName + " ok", "", List.of(), List.of())
+                    : BriefJsonEnvelope.errorEnvelope("execution", "TOOL_FAILED", "tool_failed",
+                            payload.toString(), "shaft-cli tools describe " + toolName, false));
+            writer.flush();
+            return;
+        }
         String rendered = options.compact
                 ? compactEnvelope(payload)
                 : Json.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(payload);

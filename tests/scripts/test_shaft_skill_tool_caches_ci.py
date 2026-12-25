@@ -90,7 +90,9 @@ class ShaftSkillToolCachesCiTest(unittest.TestCase):
         self.assertIn("start", by_name["session"]["subcommands"])
         self.assertIn("catalog", by_name["setup"]["subcommands"])
         self.assertIn("bash", by_name["completion"]["subcommands"])
-        for leaf in ("call", "codegen", "help", "triage"):
+        self.assertIn("review", by_name["triage"]["subcommands"])
+        self.assertIn("sync", by_name["skills"]["subcommands"])
+        for leaf in ("call", "codegen", "help"):
             self.assertNotIn("subcommands", by_name[leaf], f"{leaf} must omit empty subcommands")
         for entry in cli_digest["commands"]:
             if "subcommands" in entry:

@@ -23,6 +23,7 @@ import com.shaft.commandline.command.ReportCommand;
 import com.shaft.commandline.command.RetroCommand;
 import com.shaft.commandline.command.SessionCommand;
 import com.shaft.commandline.command.SetupCommand;
+import com.shaft.commandline.command.SkillsCommand;
 import com.shaft.commandline.command.TerminalCommand;
 import com.shaft.commandline.command.TestCommand;
 import com.shaft.commandline.command.TestImpactCommand;
@@ -52,6 +53,7 @@ import java.nio.file.Path;
         description = "Command-line client over the shaft-mcp capability set.",
         subcommands = {
                 ToolsCommand.class,
+                SkillsCommand.class,
                 CallCommand.class,
                 SessionCommand.class,
                 SetupCommand.class,
