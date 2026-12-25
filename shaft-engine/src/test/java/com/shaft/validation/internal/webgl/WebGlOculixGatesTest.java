@@ -48,5 +48,30 @@ public class WebGlOculixGatesTest {
                 () -> WebGlFrameClockInjector.nonBidiFallbackStepScript(-1, 30.0));
         Assert.assertTrue(WebGlFrameClockInjector.nonBidiFallbackStepScript(1, 0.0).contains("1,60.0"));
         Assert.assertTrue(WebGlFrameClockInjector.nonBidiFallbackStepScript(1, Double.NaN).contains("1,60.0"));
+        Assert.assertTrue(preload.contains("__shaftStepWebGlFrame"));
+        Assert.assertTrue(preload.contains("Date.now="));
+        Assert.assertTrue(ModelViewerSettleBarrier.browserReadyProbeScript().contains("KHR_parallel_shader_compile"));
+        Assert.assertEquals(WebGlFrameClockInjector.resolveAaTolerance(0.01d), 0.01d);
+        Assert.assertEquals(WebGlFrameClockInjector.resolveAaTolerance(-1.0d), WebGlFrameClockInjector.DEFAULT_AA_TOLERANCE);
+        Assert.assertEquals(WebGlFrameClockInjector.resolveAaTolerance(Double.NaN), WebGlFrameClockInjector.DEFAULT_AA_TOLERANCE);
+
+        WebGlDiagnosticsGate.GpuTelemetry okGpu = new WebGlDiagnosticsGate.GpuTelemetry(
+                "Google Inc.", "ANGLE (SwiftShader)", 800, 600, 1600, 1200, 2, 0, 0.998d);
+        WebGlDiagnosticsGate.GateResult okTelemetry = WebGlDiagnosticsGate.evaluate(
+                new WebGlDiagnosticsGate.WebGlSnapshot(false, List.of(), false), true, okGpu, 0.005d);
+        Assert.assertTrue(okTelemetry.passed());
+        String badge = WebGlDiagnosticsGate.toAllureDiagnosticJson(okTelemetry, okGpu);
+        Assert.assertTrue(badge.contains("shaft.webgl-diagnostics/v1"));
+        Assert.assertTrue(badge.contains("ANGLE (SwiftShader)"));
+
+        WebGlDiagnosticsGate.GpuTelemetry badGpu = new WebGlDiagnosticsGate.GpuTelemetry(
+                "Vendor \"X\"", "Renderer\\Y\nZ", 800, 600, 800, 600, 1, 0x0502, 0.90d);
+        WebGlDiagnosticsGate.GateResult badTelemetry = WebGlDiagnosticsGate.evaluate(
+                new WebGlDiagnosticsGate.WebGlSnapshot(false, List.of(), false), true, badGpu, 0.005d);
+        Assert.assertFalse(badTelemetry.passed());
+        Assert.assertEquals(badTelemetry.violations().size(), 2);
+        String badBadge = WebGlDiagnosticsGate.toAllureDiagnosticJson(badTelemetry, badGpu);
+        Assert.assertTrue(badBadge.contains("\\\"X\\\""));
+        Assert.assertTrue(WebGlDiagnosticsGate.toAllureDiagnosticJson(null, null).contains("\"passed\":false"));
     }
 }

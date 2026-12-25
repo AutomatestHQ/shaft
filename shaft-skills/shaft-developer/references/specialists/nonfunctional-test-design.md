@@ -20,6 +20,7 @@ Use when designing measurable risk-based tests for performance, security, reliab
 - Design an API load test for peak checkout traffic using percentile latency, error rate, throughput, and saturation thresholds.
 - Design a recovery test that interrupts one dependency, verifies graceful degradation, restores it, and measures recovery and data integrity.
 - Design a compatibility matrix across supported browsers, devices, operating systems, locales, viewports, and network conditions.
+- Ground cross-framework benchmark runs on `benchmarks/automatest-bench/` (`benchmark-results-v1.json`, `data_origin: "synthetic_fixture"` tagging for fixture-mode runs, and `INCONCLUSIVE` overlap gating before claiming deltas).
 
 ## Boundary case
 

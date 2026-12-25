@@ -6,27 +6,65 @@ package com.shaft.validation.internal.webgl;
  * fallback (for example SafariDriver on macOS), including keyframe-pose stepping hooks.
  */
 public final class WebGlFrameClockInjector {
+    /** Opt-in property enabling deterministic WebGL frame-clock & drawing-buffer preservation. */
+    public static final String DETERMINISTIC_PROPERTY = "shaft.oculix.webgl.deterministic";
+    /** Property configuring cross-GPU anti-aliasing perceptual tolerance (default {@code 0.005}). */
+    public static final String AA_TOLERANCE_PROPERTY = "shaft.oculix.webgl.aaTolerance";
+    /** Default Oklab/SSIM perceptual tolerance ({@code 1.0 - 0.005 = 0.995} minimum match). */
+    public static final double DEFAULT_AA_TOLERANCE = 0.005d;
+
     private WebGlFrameClockInjector() {
         throw new IllegalStateException("Utility class");
     }
 
     /**
+     * Resolves configured cross-GPU anti-aliasing tolerance, defaulting to {@link #DEFAULT_AA_TOLERANCE}.
+     *
+     * @param configured optional raw tolerance value
+     * @return clamped tolerance in {@code [0.0, 0.25]}
+     */
+    public static double resolveAaTolerance(double configured) {
+        if (!Double.isFinite(configured) || configured < 0.0d || configured > 0.25d) {
+            return DEFAULT_AA_TOLERANCE;
+        }
+        return configured;
+    }
+
+    /**
      * Returns the preload JavaScript that shims {@code getContext('webgl'|'webgl2')} with
-     * {@code preserveDrawingBuffer: true} and exposes deterministic frame-clock hooks
-     * ({@code window.__shaftSetFrameTime(tMs)} and {@code window.__shaftRenderAtFrame(idx, fps)}).
+     * {@code preserveDrawingBuffer: true}, hooks {@code webglcontextlost} and shader compile/link
+     * diagnostics, freezes {@code performance.now}/{@code Date.now}/{@code requestAnimationFrame},
+     * and exposes {@code window.__shaftSetFrameTime(tMs)}, {@code window.__shaftRenderAtFrame(idx, fps)},
+     * and {@code window.__shaftStepWebGlFrame(idx, fps)}.
      *
      * @return preload shim script
      */
     public static String preloadShimScript() {
         return "(function(){if(window.__shaftWebGlClockInstalled)return;"
                 + "window.__shaftWebGlClockInstalled=true;"
+                + "window.__shaftWebGlContextLost=false;"
+                + "window.__shaftWebGlShaderErrors=[];"
+                + "window.__shaftWebGlPrograms=0;"
                 + "var orig=HTMLCanvasElement.prototype.getContext;"
                 + "HTMLCanvasElement.prototype.getContext=function(t,o){"
                 + "if(t==='webgl'||t==='webgl2'||t==='experimental-webgl'){"
-                + "o=Object.assign({},o,{preserveDrawingBuffer:true});}"
-                + "return orig.call(this,t,o);};"
-                + "var nowMs=0,q=[];"
+                + "o=Object.assign({},o,{preserveDrawingBuffer:true});"
+                + "this.addEventListener('webglcontextlost',function(){window.__shaftWebGlContextLost=true;},false);}"
+                + "var ctx=orig.call(this,t,o);"
+                + "if(ctx&&(t==='webgl'||t==='webgl2'||t==='experimental-webgl')&&!ctx.__shaftWrapped){"
+                + "ctx.__shaftWrapped=true;"
+                + "var origCreate=ctx.createProgram;"
+                + "if(typeof origCreate==='function'){ctx.createProgram=function(){window.__shaftWebGlPrograms++;return origCreate.apply(this,arguments);};}"
+                + "var origCompile=ctx.compileShader;"
+                + "if(typeof origCompile==='function'){ctx.compileShader=function(s){var r=origCompile.apply(this,arguments);"
+                + "var log=ctx.getShaderInfoLog(s);if(log&&log.indexOf('ERROR')!==-1){window.__shaftWebGlShaderErrors.push(log);}return r;};}"
+                + "var origLink=ctx.linkProgram;"
+                + "if(typeof origLink==='function'){ctx.linkProgram=function(p){var r=origLink.apply(this,arguments);"
+                + "var log=ctx.getProgramInfoLog(p);if(log&&log.indexOf('ERROR')!==-1){window.__shaftWebGlShaderErrors.push(log);}return r;};}}"
+                + "return ctx;};"
+                + "var baseEpoch=Date.now(),nowMs=0,q=[];"
                 + "performance.now=function(){return nowMs;};"
+                + "Date.now=function(){return baseEpoch+nowMs;};"
                 + "window.requestAnimationFrame=function(cb){q.push(cb);return q.length;};"
                 + "window.__shaftSetFrameTime=function(tMs){nowMs=Number(tMs)||0;"
                 + "var run=q;q=[];for(var i=0;i<run.length;i++){run[i](nowMs);}"
@@ -37,6 +75,7 @@ public final class WebGlFrameClockInjector {
                 + "var t=(Number(idx)||0)*(1000/rate);"
                 + "if(typeof window.__renderAtFrame==='function'){window.__renderAtFrame(idx,rate);}"
                 + "return window.__shaftSetFrameTime(t);};"
+                + "window.__shaftStepWebGlFrame=window.__shaftRenderAtFrame;"
                 + "})();";
     }
 

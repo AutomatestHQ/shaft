@@ -4,7 +4,9 @@ import java.util.function.BooleanSupplier;
 
 /**
  * Zero-sleep quiescence barrier for {@code <model-viewer>} and Three.js WebGL scenes.
- * Waits for asset readiness plus two consecutive idle frames before signaling capture readiness.
+ * Waits for asset readiness (including open Shadow DOM elements and
+ * {@code KHR_parallel_shader_compile} completion) plus two consecutive idle frames
+ * before signaling capture readiness.
  */
 public final class ModelViewerSettleBarrier {
     private ModelViewerSettleBarrier() {
@@ -23,17 +25,24 @@ public final class ModelViewerSettleBarrier {
 
     /**
      * Returns the browser-side JavaScript probe returning {@code true} when all
-     * {@code <model-viewer>} elements report loaded and no pending WebGL animation frames remain.
+     * {@code <model-viewer>} elements (including open Shadow DOM) report {@code loaded}
+     * and {@code modelIsVisible}, {@code KHR_parallel_shader_compile} completes, and
+     * {@code gl.finish()} flushes pending draw calls.
      *
      * @return boolean probe JavaScript
      */
     public static String browserReadyProbeScript() {
-        return "var mvs=Array.from(document.querySelectorAll('model-viewer'));"
-                + "if(mvs.some(function(el){return el.loaded===false;}))return false;"
-                + "var cs=Array.from(document.querySelectorAll('canvas'));"
+        return "(function(){function collect(root,tag,out){"
+                + "root.querySelectorAll(tag).forEach(function(e){out.push(e);});"
+                + "root.querySelectorAll('*').forEach(function(e){if(e.shadowRoot){collect(e.shadowRoot,tag,out);}});}"
+                + "var mvs=[];collect(document,'model-viewer',mvs);"
+                + "if(mvs.some(function(el){return el.loaded===false||el.modelIsVisible===false;}))return false;"
+                + "var cs=[];collect(document,'canvas',cs);"
                 + "for(var i=0;i<cs.length;i++){var g=cs[i].getContext('webgl2')||cs[i].getContext('webgl');"
-                + "if(g&&typeof g.finish==='function'){g.finish();}}"
-                + "return true;";
+                + "if(g){var ext=g.getExtension&&g.getExtension('KHR_parallel_shader_compile');"
+                + "if(ext&&g.__shaftLastProgram&&g.getProgramParameter(g.__shaftLastProgram,ext.COMPLETION_STATUS_KHR)===false){return false;}"
+                + "if(typeof g.finish==='function'){g.finish();}}}"
+                + "return true;})();";
     }
 
     /**
