@@ -499,6 +499,17 @@ flowchart LR
 
         self.assertEqual(validate_repository(self.root), [])
 
+    def test_accepts_caliber_lockup_svg_prominent_logo(self):
+        self.write(
+            "README.md",
+            self.valid_readme.replace(
+                '<img src="shaft-engine/src/main/resources/images/shaft_standard.png" alt="SHAFT S logo" width="260">',
+                '<img src="shaft-engine/src/main/resources/images/shaft-lockup-light.svg" alt="SHAFT lockup" width="240">',
+            ),
+        )
+
+        self.assertEqual(validate_repository(self.root), [])
+
     def test_requires_pr_gate_build_badge(self):
         self.write(
             "README.md",

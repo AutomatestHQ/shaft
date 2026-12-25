@@ -25,6 +25,11 @@ public class AndroidVirtualDisplayDoctorTest {
 
         BufferedImage black = new BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB);
         Assert.assertTrue(AndroidVirtualDisplayDoctor.isFlagSecureBlackFrame(black, "fl=FLAG_SECURE"));
+        FlagSecureSurfaceException secureEx = Assert.expectThrows(
+                FlagSecureSurfaceException.class,
+                () -> AndroidVirtualDisplayDoctor.assertNotFlagSecure(black, "fl=FLAG_SECURE"));
+        Assert.assertTrue(secureEx.getMessage().contains("FLAG_SECURE"));
+        AndroidVirtualDisplayDoctor.assertNotFlagSecure(black, "fl=KEEP_SCREEN_ON");
         Assert.assertFalse(AndroidVirtualDisplayDoctor.isFlagSecureBlackFrame(black, "fl=KEEP_SCREEN_ON"));
         black.setRGB(0, 0, 0xFFFFFF);
         Assert.assertFalse(AndroidVirtualDisplayDoctor.isFlagSecureBlackFrame(black, "fl=FLAG_SECURE"));

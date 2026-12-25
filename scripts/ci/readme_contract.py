@@ -328,7 +328,9 @@ def validate_readme_contract(readme: str) -> list[str]:
     prominent_logo = False
     for image in _IMG_TAG.finditer(link_scan):
         attributes = _attributes(image.group(1))
-        if not attributes.get("src", "").endswith("shaft_standard.png"):
+        if not attributes.get("src", "").endswith(
+            ("shaft_standard.png", "shaft-lockup-light.svg", "shaft-lockup-dark.svg")
+        ):
             continue
         try:
             prominent_logo = int(attributes.get("width", "0")) >= 240

@@ -88,4 +88,19 @@ public final class AndroidVirtualDisplayDoctor {
         }
         return true;
     }
+
+    /**
+     * Throws {@link FlagSecureSurfaceException} when {@code frame} is blanked by Android
+     * {@code FLAG_SECURE} according to {@code dumpsysWindow}.
+     *
+     * @param frame captured frame
+     * @param dumpsysWindow raw {@code adb shell dumpsys window} text
+     * @throws FlagSecureSurfaceException when {@code FLAG_SECURE} blanked the captured surface
+     */
+    public static void assertNotFlagSecure(BufferedImage frame, String dumpsysWindow) {
+        if (isFlagSecureBlackFrame(frame, dumpsysWindow)) {
+            throw new FlagSecureSurfaceException(
+                    "Android surface capture blanked by WindowManager.LayoutParams.FLAG_SECURE");
+        }
+    }
 }

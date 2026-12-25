@@ -9,9 +9,12 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -120,15 +123,128 @@ public final class ShaftCodeExploreSlicer {
     }
 
     private static List<Hit> rankHits(List<JavaSource> allSources, String needle) {
-        List<Hit> hits = new ArrayList<>();
+        List<String> queryTokens = extractQueryTokens(needle);
+        List<JavaSource> candidates = new ArrayList<>();
+        Map<String, Integer> lexicalScores = new HashMap<>();
         for (JavaSource entry : allSources) {
-            int score = score(entry.content(), entry.fileName(), needle);
-            if (score > 0 || needle.isBlank()) {
-                hits.add(new Hit(entry.file(), entry.fileName(), entry.content(), score));
+            int lex = score(entry.content(), entry.fileName(), queryTokens);
+            if (lex > 0 || queryTokens.isEmpty()) {
+                candidates.add(entry);
+                lexicalScores.put(entry.file().toString(), lex);
             }
+        }
+        if (candidates.size() <= 1) {
+            List<Hit> single = new ArrayList<>(candidates.size());
+            for (JavaSource entry : candidates) {
+                int lex = lexicalScores.getOrDefault(entry.file().toString(), 1);
+                single.add(new Hit(entry.file(), entry.fileName(), entry.content(), lex * 10));
+            }
+            return single;
+        }
+        return rankWithPpr(candidates, lexicalScores);
+    }
+
+    private static List<Hit> rankWithPpr(List<JavaSource> candidates, Map<String, Integer> lexicalScores) {
+        candidates.sort(Comparator
+                .comparingInt((JavaSource s) -> lexicalScores.getOrDefault(s.file().toString(), 0))
+                .reversed()
+                .thenComparing(s -> s.file().toString()));
+        List<JavaSource> pprScope = candidates.size() <= 128 ? candidates : candidates.subList(0, 128);
+        List<String> nodeIds = new ArrayList<>(pprScope.size());
+        Map<String, Double> seeds = new LinkedHashMap<>(pprScope.size() * 2);
+        for (JavaSource entry : pprScope) {
+            String id = entry.file().toString();
+            nodeIds.add(id);
+            int lex = lexicalScores.getOrDefault(id, 0);
+            if (lex > 0) {
+                seeds.put(id, (double) lex);
+            }
+        }
+        Map<String, List<CodeExplorePprRanker.WeightedEdge>> adjacency = buildReferenceGraph(pprScope);
+        Map<String, Double> pprScores = new HashMap<>(pprScope.size() * 2);
+        for (CodeExplorePprRanker.RankedNode rn :
+                CodeExplorePprRanker.rankPersonalizedPageRank(nodeIds, adjacency, seeds, 0.85d, 10)) {
+            pprScores.put(rn.nodeId(), rn.score());
+        }
+        List<Hit> hits = new ArrayList<>(candidates.size());
+        for (JavaSource entry : candidates) {
+            String id = entry.file().toString();
+            int lex = lexicalScores.getOrDefault(id, 0);
+            int pprBoost = (int) Math.round(pprScores.getOrDefault(id, 0.0d) * 10.0d);
+            hits.add(new Hit(entry.file(), entry.fileName(), entry.content(), lex * 10 + pprBoost));
         }
         hits.sort(Comparator.comparingInt(Hit::score).reversed().thenComparing(hit -> hit.path().toString()));
         return hits;
+    }
+
+    private static List<String> extractQueryTokens(String needle) {
+        if (needle.isBlank()) {
+            return List.of();
+        }
+        List<String> tokens = new ArrayList<>();
+        for (String token : TOKEN_SPLIT.split(needle, -1)) {
+            if (!token.isBlank()) {
+                tokens.add(token);
+            }
+        }
+        return tokens;
+    }
+
+    private static Map<String, List<CodeExplorePprRanker.WeightedEdge>> buildReferenceGraph(List<JavaSource> allSources) {
+        Map<String, List<String>> symbolToFiles = new HashMap<>(allSources.size() * 2);
+        for (JavaSource target : allSources) {
+            String simple = stripJavaSuffix(target.fileName());
+            if (!simple.isBlank()) {
+                symbolToFiles.computeIfAbsent(simple, k -> new ArrayList<>(1)).add(target.file().toString());
+            }
+        }
+        Map<String, List<CodeExplorePprRanker.WeightedEdge>> graph = new HashMap<>(allSources.size() * 2);
+        for (JavaSource src : allSources) {
+            String srcId = src.file().toString();
+            List<CodeExplorePprRanker.WeightedEdge> edges = scanIdentifierEdges(src.content(), srcId, symbolToFiles);
+            if (!edges.isEmpty()) {
+                graph.put(srcId, edges);
+            }
+        }
+        return graph;
+    }
+
+    private static List<CodeExplorePprRanker.WeightedEdge> scanIdentifierEdges(
+            String content, String srcId, Map<String, List<String>> symbolToFiles) {
+        Set<String> seenTargets = new LinkedHashSet<>();
+        int len = content.length();
+        int i = 0;
+        while (i < len) {
+            if (!Character.isJavaIdentifierStart(content.charAt(i))) {
+                i++;
+                continue;
+            }
+            int start = i;
+            i++;
+            while (i < len && Character.isJavaIdentifierPart(content.charAt(i))) {
+                i++;
+            }
+            List<String> targets = symbolToFiles.get(content.substring(start, i));
+            if (targets != null) {
+                for (String targetId : targets) {
+                    if (!srcId.equals(targetId)) {
+                        seenTargets.add(targetId);
+                    }
+                }
+            }
+        }
+        if (seenTargets.isEmpty()) {
+            return List.of();
+        }
+        List<CodeExplorePprRanker.WeightedEdge> edges = new ArrayList<>(seenTargets.size());
+        for (String targetId : seenTargets) {
+            edges.add(new CodeExplorePprRanker.WeightedEdge(targetId, CodeExplorePprRanker.WEIGHT_DIRTY_OVERLAY));
+        }
+        return edges;
+    }
+
+    private static String stripJavaSuffix(String fileName) {
+        return fileName.endsWith(".java") ? fileName.substring(0, fileName.length() - ".java".length()) : fileName;
     }
 
     private static String renderPacket(List<Hit> hits, List<JavaSource> allSources, int fileCap, int charCap) {
@@ -151,26 +267,57 @@ public final class ShaftCodeExploreSlicer {
         return packet.toString();
     }
 
-    private static int score(String source, String fileName, String needle) {
-        if (needle.isBlank()) {
+    private static int score(String source, String fileName, List<String> queryTokens) {
+        if (queryTokens.isEmpty()) {
             return 1;
         }
-        String hay = (fileName + "\n" + source).toLowerCase(Locale.ROOT);
         int score = 0;
-        for (String token : TOKEN_SPLIT.split(needle, -1)) {
-            if (!token.isBlank() && hay.contains(token)) {
+        for (String token : queryTokens) {
+            if (containsIgnoreCase(fileName, token) || containsIgnoreCase(source, token)) {
                 score += 2;
             }
         }
-        if (score > 0 && (hay.contains("page") || hay.contains("by.") || hay.contains("verifythat"))) {
+        if (score > 0 && (containsIgnoreCase(fileName, "page")
+                || containsIgnoreCase(source, "by.")
+                || containsIgnoreCase(source, "verifythat"))) {
             score += 1;
         }
         return score;
     }
 
+    private static boolean containsIgnoreCase(String haystack, String lowerNeedle) {
+        int nLen = lowerNeedle.length();
+        int max = haystack.length() - nLen;
+        if (nLen == 0) {
+            return true;
+        }
+        char first = lowerNeedle.charAt(0);
+        for (int i = 0; i <= max; i++) {
+            if (Character.toLowerCase(haystack.charAt(i)) == first && matchesAt(haystack, i, lowerNeedle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesAt(String haystack, int offset, String lowerNeedle) {
+        for (int j = 1; j < lowerNeedle.length(); j++) {
+            if (Character.toLowerCase(haystack.charAt(offset + j)) != lowerNeedle.charAt(j)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static String slice(Hit hit, List<JavaSource> allSources) {
         StringBuilder out = new StringBuilder();
-        out.append(hit.fileName()).append('\n');
+        String pkg = CodeExplorePprRanker.extractPackageName(hit.source());
+        String cls = stripJavaSuffix(hit.fileName());
+        Path parent = hit.path().getParent();
+        Path parentName = parent != null ? parent.getFileName() : null;
+        String mod = parentName != null ? parentName.toString() : "root";
+        out.append(CodeExplorePprRanker.formatCastHeader(mod, pkg, cls, null))
+                .append(' ').append(hit.fileName()).append('\n');
         String[] lines = hit.source().split("\\R", -1);
         appendLabeledLines(out, lines, ShaftCodeExploreSlicer::isLocatorFieldLine, 6, "locator");
         appendLabeledLines(out, lines, ShaftCodeExploreSlicer::isFixtureMarkerLine, 4, "fixture");
@@ -180,6 +327,10 @@ public final class ShaftCodeExploreSlicer {
     }
 
     private static void appendAstOverlayOrMethods(StringBuilder out, Hit hit, String[] lines, int maxMatches) {
+        if (lines.length > 4_000) {
+            appendMethods(out, lines, maxMatches);
+            return;
+        }
         List<JdkDirtyFileSymbolOverlay.SymbolRange> astSymbols =
                 JdkDirtyFileSymbolOverlay.parseSymbols(hit.fileName(), hit.source());
         int emitted = 0;
