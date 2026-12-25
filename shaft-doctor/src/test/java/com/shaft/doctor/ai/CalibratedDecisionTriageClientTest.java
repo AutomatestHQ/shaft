@@ -95,6 +95,14 @@ class CalibratedDecisionTriageClientTest {
                     status = 200;
                     body = "A".repeat(CalibratedDecisionTriageClient.MAX_RESPONSE_BYTES + 128);
                 }
+                case "ok_with_token_field" -> {
+                    status = 200;
+                    body = "{\"next_page_token\":\"abc123\",\"scores\":{\"PRODUCT_DEFECT\":0.05,\"LOCATOR_DRIFT\":0.91,\"ENVIRONMENT_TIMING_FLAKE\":0.03,\"VISUAL_RENDER_SHIFT\":0.01},\"confidence\":0.90}";
+                }
+                case "malformed_200_secret" -> {
+                    status = 200;
+                    body = "{bad CustomKey98765";
+                }
                 case "500" -> {
                     status = 500;
                     body = "Internal failure";
@@ -132,6 +140,26 @@ class CalibratedDecisionTriageClientTest {
             assertEquals(CalibratedDecisionTriageClient.TriageChoice.LOCATOR_DRIFT, ok.choice());
             assertEquals(0.90d, ok.confidence(), 0.001d);
             assertEquals("CustomKey98765", seenHeader.get());
+
+            mode.set("ok_with_token_field");
+            CalibratedDecisionTriageClient.TriageVerdict withTokenField =
+                    CalibratedDecisionTriageClient.classifyHttp("element #submit not found", cfg);
+            assertFalse(withTokenField.abstained());
+            assertEquals(CalibratedDecisionTriageClient.TriageChoice.LOCATOR_DRIFT, withTokenField.choice());
+
+            CalibratedDecisionTriageClient.TriageConfig shortKeyOkCfg = new CalibratedDecisionTriageClient.TriageConfig(
+                    true, uri, "s", Duration.ofSeconds(2), Duration.ofSeconds(2), 0.70d);
+            CalibratedDecisionTriageClient.TriageVerdict shortKeyOk =
+                    CalibratedDecisionTriageClient.classifyHttp("element #submit not found", shortKeyOkCfg);
+            assertFalse(shortKeyOk.abstained());
+            assertEquals(CalibratedDecisionTriageClient.TriageChoice.LOCATOR_DRIFT, shortKeyOk.choice());
+
+            mode.set("malformed_200_secret");
+            CalibratedDecisionTriageClient.TriageVerdict malformed200 =
+                    CalibratedDecisionTriageClient.classifyHttp("bad json", cfg);
+            assertTrue(malformed200.abstained());
+            assertTrue(malformed200.diagnostic().contains("PARSE_ERROR"));
+            assertFalse(malformed200.diagnostic().contains("CustomKey98765"));
 
             mode.set("low");
             CalibratedDecisionTriageClient.TriageVerdict low =

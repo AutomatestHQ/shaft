@@ -193,11 +193,10 @@ public final class CalibratedDecisionTriageClient {
                     .build();
             HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
             String body = readBoundedBody(response.body(), MAX_RESPONSE_BYTES);
-            String scrubbedBody = scrubLiteral(body, apiKey);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                return abstain(classifyHttpError(response.statusCode(), scrubbedBody));
+                return abstain(classifyHttpError(response.statusCode(), scrubLiteral(body, apiKey)));
             }
-            return parseDecisionJson(scrubbedBody, config.minConfidence());
+            return parseDecisionJson(body, config.minConfidence(), apiKey);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             return abstain("TIMEOUT_OR_INTERRUPTED: " + scrubLiteral(ex.getMessage(), apiKey));
@@ -253,6 +252,11 @@ public final class CalibratedDecisionTriageClient {
      * @return calibrated {@link TriageVerdict}
      */
     public static TriageVerdict parseDecisionJson(@Nullable String jsonBody, double minConfidence) {
+        return parseDecisionJson(jsonBody, minConfidence, null);
+    }
+
+    private static TriageVerdict parseDecisionJson(
+            @Nullable String jsonBody, double minConfidence, @Nullable String apiKey) {
         if (jsonBody == null || jsonBody.isBlank()) {
             return abstain("PARSE_ERROR: empty Decisions API response");
         }
@@ -288,7 +292,7 @@ public final class CalibratedDecisionTriageClient {
             }
             return new TriageVerdict(best, spreadConfidence, probs, false, "CALIBRATED_OK");
         } catch (RuntimeException ex) {
-            return abstain("PARSE_ERROR: " + scrubSecrets(ex.getMessage()));
+            return abstain("PARSE_ERROR: " + scrubLiteral(ex.getMessage(), apiKey));
         }
     }
 
