@@ -7,12 +7,14 @@ import com.shaft.infrastructure.SetupPlanJson;
 import com.shaft.infrastructure.SetupReceipt;
 import com.shaft.infrastructure.SetupSelection;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -109,7 +111,7 @@ class WaveShMcpMegaWiringTest {
         MockHttpServletResponse rpcRes = new MockHttpServletResponse();
         AtomicReference<String> seenBody = new AtomicReference<>();
         FilterChain captureChain = (req, res) -> {
-            jakarta.servlet.ServletInputStream stream = req.getInputStream();
+            ServletInputStream stream = req.getInputStream();
             assertTrue(stream.isReady());
             stream.setReadListener(null);
             assertFalse(stream.isFinished());
@@ -121,7 +123,7 @@ class WaveShMcpMegaWiringTest {
         assertEquals(200, rpcRes.getStatus());
         assertEquals(body, seenBody.get());
 
-        // 4. P0-3 + P2-1 regression: POST body > 16 KB must be spliced cleanly with available()/bounds checks
+        // 4. P0-3 + P2-1 regression: POST body > 16 KB must be spliced cleanly with available()/bounds/single-byte read()
         String largePayload = "A".repeat(16_385) + "TAIL_MARKER_17000" + "Z".repeat(598);
         assertEquals(17_000, largePayload.length());
         MockHttpServletRequest largeReq = new MockHttpServletRequest("POST", "/mcp");
@@ -134,14 +136,24 @@ class WaveShMcpMegaWiringTest {
         MockHttpServletResponse largeRes = new MockHttpServletResponse();
         AtomicReference<String> seenLarge = new AtomicReference<>();
         filter.doFilter(largeReq, largeRes, (req, res) -> {
-            jakarta.servlet.ServletInputStream s = req.getInputStream();
+            ServletInputStream s = req.getInputStream();
             assertTrue(s.isReady());
             assertTrue(s.available() > 0);
             assertEquals(0, s.read(new byte[4], 0, 0));
             assertThrows(IndexOutOfBoundsException.class, () -> s.read(new byte[4], 0, 10));
-            seenLarge.set(new String(s.readAllBytes(), StandardCharsets.UTF_8));
+            ByteArrayOutputStream baos = new ByteArrayOutputStream(17_000);
+            baos.write(s.read());
+            byte[] prefixTail = new byte[16_383];
+            int pRead = s.read(prefixTail, 0, prefixTail.length);
+            baos.write(prefixTail, 0, pRead);
+            int b;
+            while ((b = s.read()) != -1) {
+                baos.write(b);
+            }
+            seenLarge.set(baos.toString(StandardCharsets.UTF_8));
             assertEquals(0, s.available());
             assertTrue(s.isFinished());
+            assertEquals(-1, s.read(new byte[4], 0, 4));
         });
         assertEquals(200, largeRes.getStatus());
         assertEquals(17_000, seenLarge.get().length());
@@ -276,7 +288,21 @@ class WaveShMcpMegaWiringTest {
             return null;
         });
 
-        // 7. System-property stageTools allowlist
+        // 7. Fallback manifest digest (no live callbacks), interactive action guards, null taint guard, and property allowlist
+        GatewayMcpService emptyGw = new GatewayMcpService(List.of(), () -> false, Set.of("  "));
+        String fallbackDigest = String.valueOf(emptyGw.listToolsets().get("toolsManifestSha256"));
+        assertEquals(64, fallbackDigest.length());
+        assertNotNull(fullGw.callTool("mobile_click", Map.of("locator", "m1")));
+        assertNotNull(fullGw.callTool("mobile_tap", Map.of("locator", "m2")));
+        assertNotNull(fullGw.callTool("desktop_click", Map.of("locator", "d1")));
+        CaptureService nullCapture = mock(CaptureService.class);
+        GatewayMcpService nullCaptureGw = new GatewayMcpService(List.of(nullCapture));
+        assertEquals(Map.of(), nullCaptureGw.callTool("capture_generate_replay", Map.of("sessionPath", "s.json")));
+        McpSessionRegistry.runInScope("fresh-reset-session", false, () -> {
+            gw.resetStuckDetector();
+            return null;
+        });
+
         String prevStage = System.getProperty("shaft.mcp.stageTools");
         System.setProperty("shaft.mcp.stageTools", "element_click, , browser_navigate");
         try {
@@ -458,10 +484,21 @@ class WaveShMcpMegaWiringTest {
         assertEquals(mockReceipt, lifecycleInfra.setupInstall(livePlan.planJson(), livePlan.digest(), List.of(), setupReq));
         assertTrue(lifecycleInfra.setupStart(livePlan.planJson(), livePlan.digest(), List.of(), setupReq).supported());
         assertTrue(lifecycleInfra.setupStop(livePlan.planJson(), livePlan.digest(), List.of(), setupReq).supported());
+        assertThrows(IllegalStateException.class, () -> lifecycleInfra.setupStop(
+                livePlan.planJson(), "wrong-digest", List.of(), setupReq));
+        McpSetupRequest driftedReq = new McpSetupRequest(
+                "REPORTING", "MANAGED", temp.resolve("cache").toString(), temp.resolve("data").toString(),
+                false, false, true, true, "PT10S", "PT5S", "", "INSTALL", List.of());
+        assertThrows(IllegalStateException.class, () -> lifecycleInfra.setupStop(
+                livePlan.planJson(), livePlan.digest(), List.of(), driftedReq));
         assertThrows(IllegalStateException.class, () -> lifecycleInfra.setupStart(
                 livePlan.planJson(), livePlan.digest(), List.of(), setupReq));
         assertThrows(IllegalStateException.class, () -> lifecycleInfra.setupInstall(
                 livePlan.planJson(), livePlan.digest(), List.of(), setupReq));
+        for (int i = 0; i < 1_026; i++) {
+            lifecycleInfra.recordIssuedPlanBounds("digest-" + i,
+                    SetupPlanBounds.issue("digest-" + i, "etag-" + i, 900L));
+        }
 
         MobileService mobile = new MobileService(McpWorkspacePolicy.of(temp));
         DeviceCatalogResolver.DeviceEntry pixel = new DeviceCatalogResolver.DeviceEntry("emulator-5554", "Pixel 10", "16", "local-avd");
@@ -536,6 +573,21 @@ class WaveShMcpMegaWiringTest {
         @Tool(name = "list_items", description = "list items")
         public List<String> listItems(String item) {
             return List.of(item);
+        }
+
+        @Tool(name = "mobile_click", description = "mobile click")
+        public Map<String, Object> mobileClick(String locator) {
+            return Map.of("clicked", locator);
+        }
+
+        @Tool(name = "mobile_tap", description = "mobile tap")
+        public Map<String, Object> mobileTap(String locator) {
+            return Map.of("tapped", locator);
+        }
+
+        @Tool(name = "desktop_click", description = "desktop click")
+        public Map<String, Object> desktopClick(String locator) {
+            return Map.of("desktop", locator);
         }
     }
 }

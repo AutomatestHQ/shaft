@@ -174,4 +174,90 @@ class RenderedBookExtractorTests {
         assertTrue(chunks.stream().anyMatch(c -> c.text().equals("$$x^2$$")));
         assertTrue(RenderedBookExtractor.chunkForRag(null, 10, 0).isEmpty());
     }
+
+    @Test
+    void edgeCaseIpRangesEmptyContainersLinkVariantsAndTableSplitCoverage() {
+        // Public IPv4/IPv6 edge checks + special non-matching prefixes + port mismatch
+        assertTrue(RenderedBookExtractor.isSafeSameOrigin("https://100.128.0.1/a", "/b"));
+        assertTrue(RenderedBookExtractor.isSafeSameOrigin("https://192.0.1.1/a", "/b"));
+        assertTrue(RenderedBookExtractor.isSafeSameOrigin("https://198.20.0.1/a", "/b"));
+        assertTrue(RenderedBookExtractor.isSafeSameOrigin("https://[64:ff9b:1::1]/a", "/b"));
+        assertTrue(RenderedBookExtractor.isSafeSameOrigin("https://[2001:db8::ffff:0:1]/a", "/b"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://docs.example.test:8080/a", "http://docs.example.test:9090/b"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://1.2.3/a", "/b"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://0x7f.0.0.1/a", "/b"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[fe80::1]/a", "/b"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[ff02::1]/a", "/b"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("   ", "/a"));
+
+        // ToC empty containers, tie-break, cross-origin filtering, and empty fallback
+        assertTrue(RenderedBookExtractor.discoverToc("https://docs.example.test/", "<div></div><p>No links</p>", "", "").isEmpty());
+        List<RenderedBookExtractor.TocEntry> llmsFiltered = RenderedBookExtractor.discoverToc(
+                "https://docs.example.test/", "", "", "[Link](/ok)\n[Bad](https://other.test/x)");
+        assertEquals(1, llmsFiltered.size());
+        assertEquals("Ok", llmsFiltered.getFirst().title());
+        String nestedNav = String.join("\n",
+                "<div></div>",
+                "<div class='outer-wrap'>",
+                "  <p>Extra filler</p>",
+                "  <nav class='toc-menu' role='navigation'>",
+                "    <a href='/p1'>P1</a>",
+                "    <a href='/p2'>P2</a>",
+                "  </nav>",
+                "</div>");
+        List<RenderedBookExtractor.TocEntry> nested = RenderedBookExtractor.discoverToc(
+                "https://docs.example.test/", nestedNav, null, null);
+        assertEquals(2, nested.size());
+
+        // Markdown null/empty, empty math, katex-display, block mjx, empty table, blockquote, raw pre, vbscript/empty links
+        assertEquals("", RenderedBookExtractor.toCleanMarkdown(null, "https://docs.example.test/", null));
+        String rich = String.join("\n",
+                "<div></div>",
+                "<main>",
+                "  <p>Intro, with, commas, and detail.</p>",
+                "  <div class='katex-display'>",
+                "    <span class='katex'>",
+                "      <annotation encoding='application/x-tex'>a+b</annotation>",
+                "    </span>",
+                "  </div>",
+                "  <mjx-container display='block'>",
+                "    <mjx-math data-latex='c+d'></mjx-math>",
+                "  </mjx-container>",
+                "  <math></math>",
+                "  <blockquote>Quoted line</blockquote>",
+                "  <pre>plain pre block</pre>",
+                "  <table>",
+                "    <tr></tr>",
+                "  </table>",
+                "  <p>",
+                "    <a href='https://docs.example.test/b'>LocalNoHash</a>",
+                "    <a href='vbscript:msgbox(1)'>BadVB</a>",
+                "    <a href=''>BlankHref</a>",
+                "    <a href='/empty-text'></a>",
+                "  </p>",
+                "</main>");
+        String richMd = RenderedBookExtractor.toCleanMarkdown(
+                rich, "https://docs.example.test/a", Map.of("https://docs.example.test/b", "b"));
+        assertTrue(richMd.contains("$$a+b$$"), richMd);
+        assertTrue(richMd.contains("$$c+d$$"), richMd);
+        assertTrue(richMd.contains("> Quoted line"), richMd);
+        assertTrue(richMd.contains("```\nplain pre block\n```"), richMd);
+        assertTrue(richMd.contains("[LocalNoHash](#b)"), richMd);
+        assertTrue(richMd.contains("[BadVB](#)"), richMd);
+        assertTrue(richMd.contains("BlankHref"), richMd);
+
+        // RAG chunking: heading pop, multi-line heading block, unclosed fence, multi-chunk split table, zero overlap
+        String multiTable = "# One\n\n## Child\n\n# Two\nSubtext\n\n"
+                + "| ColA | ColB |\n| --- | --- |\n"
+                + "| row1-long-value | row1-val |\n"
+                + "| row2-long-value | row2-val |\n"
+                + "| row3-long-value | row3-val |\n"
+                + "| row4-long-value | row4-val |\n\n"
+                + "```txt\nunclosed fence body";
+        List<RenderedBookExtractor.Chunk> split = RenderedBookExtractor.chunkForRag(multiTable, 12, 0);
+        assertTrue(split.stream().anyMatch(c -> "Two".equals(c.breadcrumb())), () -> "chunks=" + split);
+        assertTrue(split.stream().filter(c -> c.text().startsWith("| ColA | ColB |")).count() >= 2,
+                () -> "Expected table split into >=2 chunks: " + split);
+        assertTrue(split.stream().anyMatch(c -> c.text().startsWith("```txt\nunclosed")));
+    }
 }

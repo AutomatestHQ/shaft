@@ -12,6 +12,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class ThreadLocalPropertiesBehaviorUnitTest {
 
+    private static final String TEST_PRECEDENCE_KEY = "shaft.test.threadLocalPrecedenceKey";
+
     @AfterMethod(alwaysRun = true)
     public void tearDown() {
         Properties.clearForCurrentThread();
@@ -20,28 +22,28 @@ public class ThreadLocalPropertiesBehaviorUnitTest {
 
     @Test
     public void threadLocalOverrideWinsOverGlobalAndClearRestoresGlobalFallback() {
-        ThreadLocalPropertiesManager.setGlobalProperty("headlessExecution", "false");
-        ThreadLocalPropertiesManager.setProperty("headlessExecution", "true");
-        Assert.assertEquals(ThreadLocalPropertiesManager.getProperty("headlessExecution"), "true");
+        ThreadLocalPropertiesManager.setGlobalProperty(TEST_PRECEDENCE_KEY, "false");
+        ThreadLocalPropertiesManager.setProperty(TEST_PRECEDENCE_KEY, "true");
+        Assert.assertEquals(ThreadLocalPropertiesManager.getProperty(TEST_PRECEDENCE_KEY), "true");
 
         ThreadLocalPropertiesManager.clear();
-        Assert.assertEquals(ThreadLocalPropertiesManager.getProperty("headlessExecution"), "false");
+        Assert.assertEquals(ThreadLocalPropertiesManager.getProperty(TEST_PRECEDENCE_KEY), "false");
     }
 
     @Test
     public void threadLocalOverrideDoesNotLeakAcrossThreads() throws InterruptedException {
-        ThreadLocalPropertiesManager.setGlobalProperty("headlessExecution", "false");
-        ThreadLocalPropertiesManager.setProperty("headlessExecution", "true");
+        ThreadLocalPropertiesManager.setGlobalProperty(TEST_PRECEDENCE_KEY, "false");
+        ThreadLocalPropertiesManager.setProperty(TEST_PRECEDENCE_KEY, "true");
 
         AtomicReference<String> seenOnWorker = new AtomicReference<>();
         Thread worker = new Thread(() -> {
-            seenOnWorker.set(ThreadLocalPropertiesManager.getProperty("headlessExecution"));
+            seenOnWorker.set(ThreadLocalPropertiesManager.getProperty(TEST_PRECEDENCE_KEY));
             ThreadLocalPropertiesManager.clear();
         });
         worker.start();
         worker.join(5_000);
         Assert.assertEquals(seenOnWorker.get(), "false");
-        Assert.assertEquals(ThreadLocalPropertiesManager.getProperty("headlessExecution"), "true");
+        Assert.assertEquals(ThreadLocalPropertiesManager.getProperty(TEST_PRECEDENCE_KEY), "true");
     }
 
     @Test
