@@ -1,5 +1,6 @@
 package com.shaft.capture.desktop;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -44,8 +45,9 @@ class NativeDesktopLinuxProofTest {
                 assertNotNull(img);
                 samples[i] = source.lastCaptureNanos();
             }
+            boolean wayland = WaylandPipeWireFrameSource.isWaylandSession();
             Map<String, Object> details = new LinkedHashMap<>();
-            details.put("wayland_session", WaylandPipeWireFrameSource.isWaylandSession());
+            details.put("wayland_session", wayland);
             details.put("xshm_native_available", source.isNativeAvailable());
             NativeDesktopTimingReport.TimingSummary summary = NativeDesktopTimingReport.summarize(
                     "linux", source.backendName(), warm.getWidth(), warm.getHeight(), samples, details);
@@ -55,7 +57,8 @@ class NativeDesktopLinuxProofTest {
                     + " median_ms=" + String.format(Locale.ROOT, "%.3f", summary.medianMs())
                     + " p95_ms=" + String.format(Locale.ROOT, "%.3f", summary.p95Ms())
                     + " report=" + report);
-            if ("xshm".equals(source.backendName())) {
+            if (!wayland) {
+                assertEquals("xshm", source.backendName(), "X11 proof must not degrade to robot-fallback");
                 assertTrue(summary.medianMs() < 10.0, "XShm median exceeded 10ms: " + summary.medianMs());
             }
         }
@@ -65,19 +68,19 @@ class NativeDesktopLinuxProofTest {
     void excludesHudWindowPixelsOnLinuxDisplay() throws Throwable {
         Path outDir = NativeDesktopTimingReport.resolveOutputDirectory();
         if (WaylandPipeWireFrameSource.isWaylandSession()) {
-            proveWaylandHudMasking(outDir);
+            proveLiveWaylandHudExclusion(outDir);
             return;
         }
-        if (!X11WindowBoundsLookup.x11Available()) {
-            return;
-        }
+        assertTrue(X11WindowBoundsLookup.x11Available(), "Live X11 HUD proof requires active DISPLAY");
         try (Arena arena = Arena.ofConfined(); XShmNativeFrameSource source = new XShmNativeFrameSource()) {
+            assertTrue(source.isNativeAvailable(), "Live X11 HUD proof requires native XShm");
             X11Handles x11 = X11Handles.open(arena);
             long win = x11.createColoredWindow(48, 48, 96, 64, 0x00FF00FFL);
             try {
                 Rectangle bounds = new X11WindowBoundsLookup().bounds(win);
                 assertNotNull(bounds, "X11WindowBoundsLookup must resolve live X11 HUD window bounds");
                 BufferedImage raw = waitForMagentaFrame(source, bounds);
+                assertEquals("xshm", source.backendName(), "HUD proof must capture via native xshm");
                 Rectangle origin = source.captureBounds();
                 int rawHits = countColor(raw, Color.MAGENTA.getRGB(), bounds, origin);
                 DesktopFrameCapturer capturer = new DesktopFrameCapturer(source, new X11WindowBoundsLookup());
@@ -109,7 +112,7 @@ class NativeDesktopLinuxProofTest {
         boolean requireLive = "true".equalsIgnoreCase(System.getenv("SHAFT_REQUIRE_LIVE_MULTIMONITOR"));
         if (WaylandPipeWireFrameSource.isWaylandSession() || !X11WindowBoundsLookup.x11Available()) {
             assertFalse(requireLive, "Live multi-monitor XRandR proof requires live X11 DISPLAY");
-            return;
+            Assumptions.assumeTrue(false, "Skipping X11 XRandR multi-monitor proof outside X11 session");
         }
         List<DesktopMonitorCoordinateMapper.Monitor> rawMonitors =
                 DesktopMonitorCoordinateMapper.queryLiveXrandrMonitors();
@@ -117,7 +120,7 @@ class NativeDesktopLinuxProofTest {
                 DesktopMonitorCoordinateMapper.selectActiveViewports(rawMonitors);
         if (viewports.size() < 2) {
             assertFalse(requireLive, "Expected >= 2 XRandR monitors for mixed-DPI proof, found: " + rawMonitors);
-            return;
+            Assumptions.assumeTrue(false, "Single-monitor host without --setmonitor virtual outputs");
         }
         DesktopMonitorCoordinateMapper.Monitor rightmost = viewports.get(viewports.size() - 1);
         DesktopMonitorCoordinateMapper mapper = new DesktopMonitorCoordinateMapper(viewports, rightmost.id());
@@ -208,39 +211,34 @@ class NativeDesktopLinuxProofTest {
         }
     }
 
-    private static void proveWaylandHudMasking(Path outDir) throws Exception {
-        long hudId = 9001L;
-        String envRect = System.getenv("SHAFT_WAYLAND_HUD_RECT_" + hudId);
-        Rectangle expected = WaylandWindowBoundsLookup.parseRectCsv(envRect);
-        if (expected == null) {
-            expected = new Rectangle(48, 48, 96, 64);
-        }
-        BufferedImage frame = new BufferedImage(320, 240, BufferedImage.TYPE_INT_ARGB);
-        var g = frame.createGraphics();
-        g.setColor(Color.DARK_GRAY);
-        g.fillRect(0, 0, frame.getWidth(), frame.getHeight());
-        g.setColor(Color.MAGENTA);
-        g.fillRect(expected.x, expected.y, expected.width, expected.height);
-        g.dispose();
-
+    private static void proveLiveWaylandHudExclusion(Path outDir) throws Exception {
+        String idEnv = System.getenv("SHAFT_WAYLAND_HUD_WINDOW_ID");
+        long hudId = (idEnv != null && idEnv.matches("\\d+")) ? Long.parseLong(idEnv) : 0L;
+        boolean requireLive = "true".equalsIgnoreCase(System.getenv("SHAFT_REQUIRE_LIVE_WAYLAND_HUD"));
         WaylandWindowBoundsLookup lookup = new WaylandWindowBoundsLookup();
-        Rectangle resolved = lookup.bounds(hudId);
-        Rectangle activeRect = resolved != null ? resolved : expected;
-        WindowBoundsLookup effectiveLookup = resolved != null ? lookup : id -> id == hudId ? activeRect : null;
-        int rawHits = countColor(frame, Color.MAGENTA.getRGB(), activeRect, new Rectangle(0, 0, 320, 240));
-        DesktopFrameCapturer capturer = new DesktopFrameCapturer(
-                new DesktopFrameCapturer.MockFrameSource(frame), effectiveLookup);
+        Rectangle bounds = hudId > 0L ? lookup.bounds(hudId) : null;
+        if (bounds == null) {
+            assertFalse(requireLive, "Live Wayland compositor HUD window bounds could not be resolved");
+            Assumptions.assumeTrue(false, "No live Wayland compositor HUD window available on headless runner");
+        }
+        WaylandPipeWireFrameSource pw = new WaylandPipeWireFrameSource();
+        BufferedImage raw = pw.capture();
+        if (!"wayland-pipewire".equals(pw.backendName())) {
+            assertFalse(requireLive, "Live Wayland HUD proof requires wayland-pipewire backend, got: " + pw.backendName());
+            Assumptions.assumeTrue(false, "PipeWire ScreenCast portal stream unavailable on headless runner");
+        }
+        DesktopFrameCapturer capturer = new DesktopFrameCapturer(pw, lookup);
         BufferedImage excluded = capturer.capture(
                 new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hudId))).image();
-        int excludedHits = countColor(excluded, Color.MAGENTA.getRGB(), activeRect, new Rectangle(0, 0, 320, 240));
-        assertTrue(rawHits > 0, "Raw Wayland frame must contain HUD magenta pixels");
-        assertEquals(0, excludedHits, "Wayland HUD exclusion must mask all HUD pixels");
+        int cx = Math.min(excluded.getWidth() - 1, Math.max(0, bounds.x + bounds.width / 2));
+        int cy = Math.min(excluded.getHeight() - 1, Math.max(0, bounds.y + bounds.height / 2));
+        assertEquals(0xFF000000, excluded.getRGB(cx, cy));
         NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
                 "session", "wayland",
-                "resolved_from_lookup", resolved != null,
+                "backend", pw.backendName(),
                 "window_id", hudId,
-                "raw_hud_pixels", rawHits,
-                "excluded_hud_pixels", excludedHits));
+                "raw_width", raw.getWidth(),
+                "masked_center_argb", String.format(Locale.ROOT, "0x%08X", excluded.getRGB(cx, cy))));
     }
 
     private static BufferedImage waitForMagentaFrame(XShmNativeFrameSource source, Rectangle bounds) {

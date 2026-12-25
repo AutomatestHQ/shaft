@@ -105,6 +105,9 @@ public final class NativeDesktopTimingReport {
             int height,
             long[] sampleNanos,
             @Nullable Map<String, Object> extras) {
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("Frame dimensions must be positive.");
+        }
         if (sampleNanos == null || sampleNanos.length == 0) {
             throw new IllegalArgumentException("At least one timing sample is required.");
         }
@@ -112,7 +115,11 @@ public final class NativeDesktopTimingReport {
         Arrays.sort(sorted);
         double minMs = round3(Math.max(0L, sorted[0]) / NANOS_PER_MILLI);
         double maxMs = round3(Math.max(0L, sorted[sorted.length - 1]) / NANOS_PER_MILLI);
-        double medianMs = round3(Math.max(0L, sorted[sorted.length / 2]) / NANOS_PER_MILLI);
+        int mid = sorted.length / 2;
+        double medianNanos = (sorted.length % 2 == 1)
+                ? Math.max(0L, sorted[mid])
+                : (Math.max(0L, sorted[mid - 1]) + Math.max(0L, sorted[mid])) / 2.0;
+        double medianMs = round3(medianNanos / NANOS_PER_MILLI);
         int p95Index = Math.min(sorted.length - 1, Math.max(0, (int) Math.ceil(0.95 * sorted.length) - 1));
         double p95Ms = round3(Math.max(0L, sorted[p95Index]) / NANOS_PER_MILLI);
         return new TimingSummary(

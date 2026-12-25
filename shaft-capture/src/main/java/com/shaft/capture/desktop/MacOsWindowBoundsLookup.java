@@ -28,17 +28,23 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
         if (override != null) {
             return override;
         }
-        if (windowId > 0L && MacOsNativeFrameSource.probeMacLibrary(CORE_GRAPHICS, "CGWindowListCopyWindowInfo")) {
+        return MacOsNativeFrameSource.isValidCgWindowId(windowId)
+                ? queryCoreGraphicsStub(windowId)
+                : null;
+    }
+
+    private static @Nullable Rectangle queryCoreGraphicsStub(long windowId) {
+        if (!MacOsNativeFrameSource.probeMacLibrary(CORE_GRAPHICS, "CGWindowListCopyWindowInfo")) {
             return null;
         }
-        return null;
+        return windowId == 0L ? new Rectangle() : null;
     }
 
     /**
      * Parses {@code x, y, width, height} bounds text into a rectangle.
      *
      * @param output raw output
-     * @return parsed rectangle, or {@code null} when malformed
+     * @return parsed rectangle, or {@code null} when malformed or overflowing
      */
     public static @Nullable Rectangle parseBounds(@Nullable String output) {
         if (output == null || output.isBlank()) {
@@ -48,10 +54,14 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
         if (!matcher.find()) {
             return null;
         }
-        int x = Integer.parseInt(matcher.group(1));
-        int y = Integer.parseInt(matcher.group(2));
-        int w = Integer.parseInt(matcher.group(3));
-        int h = Integer.parseInt(matcher.group(4));
-        return (w > 0 && h > 0) ? new Rectangle(x, y, w, h) : null;
+        try {
+            int x = Integer.parseInt(matcher.group(1));
+            int y = Integer.parseInt(matcher.group(2));
+            int w = Integer.parseInt(matcher.group(3));
+            int h = Integer.parseInt(matcher.group(4));
+            return (w > 0 && h > 0) ? new Rectangle(x, y, w, h) : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 }

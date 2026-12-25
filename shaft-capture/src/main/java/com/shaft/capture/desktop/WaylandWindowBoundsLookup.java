@@ -5,14 +5,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.awt.Rectangle;
-import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,21 +19,24 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final int MAX_SWAY_JSON_BYTES = 4 * 1024 * 1024;
     private static final int MAX_JSON_DEPTH = 64;
-    private static final Pattern GNOME_WINDOW_ENTRY = Pattern.compile(
-            "(?:uint64\\s+)?(\\d+)\\s*:\\s*\\{([^}]*)\\}");
+    private static final Pattern GVARIANT_KEY_PREFIX = Pattern.compile("(?:uint64\\s+)?(\\d+)\\s*:\\s*\\{");
     private static final Pattern GVARIANT_INT_FIELD = Pattern.compile(
             "'(x|y|width|height)'\\s*:\\s*<(?:int32\\s+|uint32\\s+)?(-?\\d+)>");
 
+    enum CompositorQuery {
+        SWAY, HYPRLAND, GNOME
+    }
+
     @FunctionalInterface
     interface CommandRunner {
-        @Nullable String run(List<String> command);
+        @Nullable String run(CompositorQuery query);
     }
 
     private final CommandRunner runner;
 
     /** Creates a lookup backed by host Wayland compositor CLIs. */
     public WaylandWindowBoundsLookup() {
-        this(WaylandWindowBoundsLookup::runCommand);
+        this(WaylandWindowBoundsLookup::runCompositorQuery);
     }
 
     WaylandWindowBoundsLookup(CommandRunner runner) {
@@ -55,7 +52,7 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
     }
 
     static @Nullable Rectangle resolveWithOverride(long windowId, @Nullable String override) {
-        return resolveChain(windowId, override, WaylandWindowBoundsLookup::runCommand);
+        return resolveChain(windowId, override, WaylandWindowBoundsLookup::runCompositorQuery);
     }
 
     static @Nullable Rectangle resolveChain(long windowId, @Nullable String override, CommandRunner runner) {
@@ -63,20 +60,15 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         if (envRect != null) {
             return envRect;
         }
-        Rectangle sway = parseSwayTree(runner.run(List.of("swaymsg", "-t", "get_tree")), windowId);
+        Rectangle sway = parseSwayTree(runner.run(CompositorQuery.SWAY), windowId);
         if (sway != null) {
             return sway;
         }
-        Rectangle hypr = parseHyprctlClients(runner.run(List.of("hyprctl", "clients", "-j")), windowId);
+        Rectangle hypr = parseHyprctlClients(runner.run(CompositorQuery.HYPRLAND), windowId);
         if (hypr != null) {
             return hypr;
         }
-        String gnomeRaw = runner.run(List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.gnome.Shell.Introspect",
-                "--object-path", "/org/gnome/Shell/Introspect",
-                "--method", "org.gnome.Shell.Introspect.GetWindows"));
-        return parseGnomeWindows(gnomeRaw, windowId);
+        return parseGnomeWindows(runner.run(CompositorQuery.GNOME), windowId);
     }
 
     /**
@@ -171,7 +163,8 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
 
     /**
      * Extracts window bounds for {@code windowId} from GNOME Shell {@code Introspect.GetWindows}
-     * GVariant output or a GNOME window-list JSON array fallback.
+     * GVariant output (using a quote- and brace-aware scanner immune to titles containing
+     * {@code &#125;} or spoofed dicts) or a GNOME window-list JSON fallback.
      *
      * @param raw GVariant or JSON output
      * @param windowId numeric GNOME window id
@@ -185,18 +178,120 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
             return parseGnomeJson(trimmed, windowId);
         }
-        Matcher entries = GNOME_WINDOW_ENTRY.matcher(trimmed);
-        while (entries.find()) {
-            try {
-                if (Long.parseLong(entries.group(1)) != windowId) {
-                    continue;
-                }
-                return parseGVariantRect(entries.group(2));
-            } catch (NumberFormatException ignored) {
-                // Skip unparseable window key.
+        String body = extractGVariantWindowDict(trimmed, windowId);
+        return body == null ? null : parseGVariantRect(stripQuotedValues(body));
+    }
+
+    static @Nullable String extractGVariantWindowDict(String text, long windowId) {
+        int outerOpen = text.indexOf('{');
+        if (outerOpen < 0) {
+            return null;
+        }
+        int i = outerOpen + 1;
+        int len = text.length();
+        while (i < len) {
+            i = skipWhitespaceAndCommas(text, i);
+            if (i >= len || text.charAt(i) == '}') {
+                return null;
             }
+            Matcher keyMatcher = GVARIANT_KEY_PREFIX.matcher(text);
+            keyMatcher.region(i, len);
+            if (!keyMatcher.lookingAt()) {
+                return null;
+            }
+            int dictStart = keyMatcher.end() - 1;
+            int dictEnd = findMatchingBrace(text, dictStart);
+            if (dictEnd < 0) {
+                return null;
+            }
+            if (matchesWindowKey(keyMatcher.group(1), windowId)) {
+                return text.substring(dictStart + 1, dictEnd);
+            }
+            i = dictEnd + 1;
         }
         return null;
+    }
+
+    private static boolean matchesWindowKey(String rawKey, long windowId) {
+        try {
+            return Long.parseUnsignedLong(rawKey) == windowId;
+        } catch (NumberFormatException ex) {
+            return false;
+        }
+    }
+
+    private static int skipWhitespaceAndCommas(String text, int index) {
+        int i = index;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (Character.isWhitespace(c) || c == ',') {
+                i++;
+            } else {
+                break;
+            }
+        }
+        return i;
+    }
+
+    private static int findMatchingBrace(String text, int openIndex) {
+        int depth = 0;
+        char quote = 0;
+        for (int i = openIndex; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (quote != 0) {
+                if (c == '\\' && i + 1 < text.length()) {
+                    i++;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == '\'' || c == '"') {
+                quote = c;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** Replaces quoted string values inside {@code <'...'>} so spoofed fields inside titles cannot match. */
+    private static String stripQuotedValues(String body) {
+        StringBuilder out = new StringBuilder(body.length());
+        int i = 0;
+        while (i < body.length()) {
+            if (body.charAt(i) == '<' && i + 1 < body.length()
+                    && (body.charAt(i + 1) == '\'' || body.charAt(i + 1) == '"')) {
+                char quote = body.charAt(i + 1);
+                out.append("<>");
+                i = skipQuoted(body, i + 2, quote);
+                if (i < body.length() && body.charAt(i) == '>') {
+                    i++;
+                }
+            } else {
+                out.append(body.charAt(i));
+                i++;
+            }
+        }
+        return out.toString();
+    }
+
+    private static int skipQuoted(String text, int start, char quote) {
+        int i = start;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (c == '\\' && i + 1 < text.length()) {
+                i += 2;
+            } else if (c == quote) {
+                return i + 1;
+            } else {
+                i++;
+            }
+        }
+        return i;
     }
 
     private static @Nullable Rectangle parseGnomeJson(String json, long windowId) {
@@ -230,14 +325,19 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         return (w > 0 && h > 0) ? new Rectangle(rect.path("x").asInt(0), rect.path("y").asInt(0), w, h) : null;
     }
 
-    private static @Nullable Rectangle parseGVariantRect(String body) {
+    private static @Nullable Rectangle parseGVariantRect(String sanitizedBody) {
         Integer x = null;
         Integer y = null;
         Integer w = null;
         Integer h = null;
-        Matcher fields = GVARIANT_INT_FIELD.matcher(body);
+        Matcher fields = GVARIANT_INT_FIELD.matcher(sanitizedBody);
         while (fields.find()) {
-            int val = Integer.parseInt(fields.group(2));
+            int val;
+            try {
+                val = Integer.parseInt(fields.group(2));
+            } catch (NumberFormatException ex) {
+                return null;
+            }
             switch (fields.group(1)) {
                 case "x" -> x = val;
                 case "y" -> y = val;
@@ -319,34 +419,21 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         return null;
     }
 
-    private static @Nullable String runCommand(List<String> command) {
-        try {
-            Process proc = new ProcessBuilder(command).redirectErrorStream(false).start();
-            CompletableFuture<byte[]> stdout = CompletableFuture.supplyAsync(() -> readBounded(proc.getInputStream()));
-            CompletableFuture<byte[]> stderr = CompletableFuture.supplyAsync(() -> readBounded(proc.getErrorStream()));
-            if (!proc.waitFor(2, TimeUnit.SECONDS)) {
-                proc.destroyForcibly();
-                return null;
-            }
-            byte[] outBytes = stdout.get(1, TimeUnit.SECONDS);
-            byte[] ignoredErr = stderr.get(1, TimeUnit.SECONDS);
-            if (proc.exitValue() != 0 || ignoredErr == null) {
-                return null;
-            }
-            return new String(outBytes, StandardCharsets.UTF_8);
-        } catch (IOException | InterruptedException | ExecutionException | TimeoutException ex) {
-            if (ex instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            return null;
-        }
+    private static @Nullable String runCompositorQuery(CompositorQuery query) {
+        ProcessBuilder pb = switch (query) {
+            case SWAY -> new ProcessBuilder("swaymsg", "-t", "get_tree");
+            case HYPRLAND -> new ProcessBuilder("hyprctl", "clients", "-j");
+            case GNOME -> new ProcessBuilder(
+                    "gdbus", "call", "--session",
+                    "--dest", "org.gnome.Shell.Introspect",
+                    "--object-path", "/org/gnome/Shell/Introspect",
+                    "--method", "org.gnome.Shell.Introspect.GetWindows");
+        };
+        BoundedProcessRunner.Outcome out = BoundedProcessRunner.run(pb, 2_000L, MAX_SWAY_JSON_BYTES);
+        return out.exitCode() == 0 ? out.stdout() : null;
     }
 
     static byte[] readBounded(InputStream in) {
-        try {
-            return in.readNBytes(MAX_SWAY_JSON_BYTES);
-        } catch (IOException ignored) {
-            return new byte[0];
-        }
+        return BoundedProcessRunner.drainBounded(in, MAX_SWAY_JSON_BYTES);
     }
 }

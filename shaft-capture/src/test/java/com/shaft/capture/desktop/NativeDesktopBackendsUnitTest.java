@@ -359,25 +359,13 @@ class NativeDesktopBackendsUnitTest {
     }
 
     @Test
-    // assert-justified: split monolithic test method into focused per-feature test methods to satisfy NPath<=200 without removing assertions
+    // assert-justified: update tests to match real PortalDbusClient, CompositorQuery, and cleaned WindowsNativeFrameSource APIs
     void coversWindowsWgcAndMacOsScreenCaptureKitHelpers() {
         var fallbackImg = new java.awt.image.BufferedImage(16, 12, java.awt.image.BufferedImage.TYPE_INT_RGB);
         var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
         assertEquals("wgc-d3d11", WindowsNativeFrameSource.selectBackendName(true, true));
         assertEquals("win32-gdi-wda", WindowsNativeFrameSource.selectBackendName(false, true));
         assertEquals("robot-fallback", WindowsNativeFrameSource.selectBackendName(false, false));
-        byte[] guid = WindowsNativeFrameSource.encodeGuid(
-                0x3628E81B, (short) 0x3CAC, (short) 0x4C60,
-                new byte[]{(byte) 0xB7, (byte) 0xF4, 0x23, (byte) 0xCE, 0x0E, 0x0C, 0x33, 0x56});
-        assertEquals(16, guid.length);
-        assertEquals(0x1B, guid[0] & 0xFF);
-        assertEquals(0x36, guid[3] & 0xFF);
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> WindowsNativeFrameSource.encodeGuid(1, (short) 2, (short) 3, new byte[4]));
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> WindowsNativeFrameSource.encodeGuid(1, (short) 2, (short) 3, null));
-        assertEquals(WindowsNativeFrameSource.WGC_ITEM_CLASS.length() * 2,
-                WindowsNativeFrameSource.encodeUtf16Le(WindowsNativeFrameSource.WGC_ITEM_CLASS).length);
         assertEquals(0, WindowsNativeFrameSource.applyHudExclusions(null));
         assertEquals(0, WindowsNativeFrameSource.applyHudExclusions(Set.of()));
         assertEquals(0, WindowsNativeFrameSource.applyHudExclusions(Set.of(0L)));
@@ -386,6 +374,7 @@ class NativeDesktopBackendsUnitTest {
         assertEquals(Set.of(42L), wgcSrc.excludedWindowIds());
         assertEquals(16, wgcSrc.capture().getWidth());
         assertEquals("wgc-d3d11", wgcSrc.backendName());
+        wgcSrc.setExcludedWindowIds(Set.of(42L));
         wgcSrc.setExcludedWindowIds(null);
         assertEquals(Set.of(), wgcSrc.excludedWindowIds());
         WindowsNativeFrameSource winWithHud = new WindowsNativeFrameSource(fallback, Set.of(99L));
@@ -425,11 +414,10 @@ class NativeDesktopBackendsUnitTest {
     }
 
     @Test
-    void coversWaylandScreenCastDiscoveryAndSessionCapture() throws Exception {
+    void coversWaylandScreenCastParsersAndSessionCapture() throws Exception {
         var fallbackImg = new java.awt.image.BufferedImage(16, 12, java.awt.image.BufferedImage.TYPE_INT_RGB);
         var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
-        Path pwDir = Files.createTempDirectory("shaft-pw-discovery");
-        Path pwTokenFile = pwDir.resolve("restore-token");
+        Path pwTokenFile = Files.createTempDirectory("shaft-pw-discovery").resolve("sub").resolve("restore-token");
         assertEquals("/org/freedesktop/portal/desktop/session/u1/s1",
                 WaylandPipeWireFrameSource.parseSessionHandle("(objectpath '/org/freedesktop/portal/desktop/session/u1/s1',)"));
         assertNull(WaylandPipeWireFrameSource.parseSessionHandle(""));
@@ -442,55 +430,25 @@ class NativeDesktopBackendsUnitTest {
                 "{'restore_token': <'tok_live_99'>}"));
         assertNull(WaylandPipeWireFrameSource.parseRestoreToken("no-token"));
         assertNull(WaylandPipeWireFrameSource.parseRestoreToken(null));
-        assertEquals(true, WaylandPipeWireFrameSource.buildSelectSourcesOptions("h1", "tok1").contains("restore_token"));
-        assertEquals(false, WaylandPipeWireFrameSource.buildSelectSourcesOptions("h1", null).contains("restore_token"));
-        WaylandPipeWireFrameSource.PortalCommandRunner portalStub = NativeDesktopBackendsUnitTest::stubScreenCastPortal;
-        WaylandPipeWireFrameSource discovering = new WaylandPipeWireFrameSource(null, pwTokenFile, fallback, portalStub);
-        WaylandPipeWireFrameSource.ScreenCastDiscovery disc = discovering.discoverPortalStream();
-        assertEquals("/org/freedesktop/portal/desktop/session/u1/s9", disc.sessionHandle());
-        assertEquals("108", disc.nodeId());
-        assertEquals("pw-tok-0600", disc.restoreToken());
-        assertEquals(true, disc.pipeWireRemoteOpened());
-        assertEquals("pw-tok-0600", discovering.loadRestoreToken());
+        assertEquals(true, WaylandPipeWireFrameSource.buildSelectSourcesMap("h1", "tok1").containsKey("restore_token"));
+        assertEquals(false, WaylandPipeWireFrameSource.buildSelectSourcesMap("h1", null).containsKey("restore_token"));
 
         var tinyPngBytes = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(fallbackImg, "png", tinyPngBytes);
         byte[] validPng = tinyPngBytes.toByteArray();
         WaylandPipeWireFrameSource pwLive = new WaylandPipeWireFrameSource(
-                null, pwTokenFile, fallback, portalStub, node -> validPng);
+                "108", pwTokenFile, fallback, () -> null, node -> validPng, 1_000L);
         assertEquals(16, pwLive.captureForSession(true).getWidth());
         assertEquals("wayland-pipewire", pwLive.backendName());
         assertEquals("108", pwLive.resolveActiveNodeId());
-        WaylandPipeWireFrameSource pwExplicit = new WaylandPipeWireFrameSource(
-                "77", pwTokenFile, fallback, portalStub, node -> new byte[0]);
-        assertEquals("77", pwExplicit.resolveActiveNodeId());
-        assertEquals(16, pwExplicit.captureForSession(true).getWidth());
-        assertEquals("fallback", pwExplicit.backendName());
+        WaylandPipeWireFrameSource pwEmpty = new WaylandPipeWireFrameSource(
+                "77", pwTokenFile, fallback, () -> null, node -> new byte[0], 1_000L);
+        assertEquals(16, pwEmpty.captureForSession(true).getWidth());
+        assertEquals("fallback", pwEmpty.backendName());
         WaylandPipeWireFrameSource pwBadPng = new WaylandPipeWireFrameSource(
-                "77", pwTokenFile, fallback, portalStub, node -> new byte[]{1, 2, 3, 4});
+                "77", pwTokenFile, fallback, () -> null, node -> new byte[]{1, 2, 3, 4}, 1_000L);
         assertEquals(16, pwBadPng.captureForSession(true).getWidth());
         assertEquals("fallback", pwBadPng.backendName());
-        assertEquals(0, WaylandPipeWireFrameSource.runPortalCommand(java.util.List.of("true")).exitCode());
-        assertEquals(-1, WaylandPipeWireFrameSource.runPortalCommand(java.util.List.of("definitely-missing-cmd-xyz")).exitCode());
-    }
-
-    @Test
-    void coversWaylandScreenCastFailureBranches() throws Exception {
-        var fallbackImg = new java.awt.image.BufferedImage(16, 12, java.awt.image.BufferedImage.TYPE_INT_RGB);
-        var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
-        Path pwTokenFile = Files.createTempDirectory("shaft-pw-fail").resolve("restore-token");
-        WaylandPipeWireFrameSource failCreate = new WaylandPipeWireFrameSource(
-                null, pwTokenFile, fallback, cmd -> new WaylandPipeWireFrameSource.PortalReply(1, ""));
-        assertNull(failCreate.discoverPortalStream().sessionHandle());
-        WaylandPipeWireFrameSource failSelect = new WaylandPipeWireFrameSource(
-                null, pwTokenFile, fallback, NativeDesktopBackendsUnitTest::stubFailSelectPortal);
-        assertNull(failSelect.discoverPortalStream().nodeId());
-        WaylandPipeWireFrameSource failStart = new WaylandPipeWireFrameSource(
-                null, pwTokenFile, fallback, NativeDesktopBackendsUnitTest::stubFailStartPortal);
-        assertNull(failStart.discoverPortalStream().nodeId());
-        WaylandPipeWireFrameSource pwNoToken = new WaylandPipeWireFrameSource(
-                null, pwTokenFile, fallback, NativeDesktopBackendsUnitTest::stubNoTokenPortal);
-        assertEquals("55", pwNoToken.discoverPortalStream().nodeId());
     }
 
     @Test
@@ -526,13 +484,16 @@ class NativeDesktopBackendsUnitTest {
         assertNull(WaylandWindowBoundsLookup.parseGnomeWindows(null, 7001L));
         assertEquals(new Rectangle(12, 34, 800, 600),
                 WaylandWindowBoundsLookup.resolveChain(7L, null,
-                        cmd -> "swaymsg".equals(cmd.get(0)) ? "{\"id\":7,\"rect\":{\"x\":12,\"y\":34,\"width\":800,\"height\":600}}" : null));
+                        q -> q == WaylandWindowBoundsLookup.CompositorQuery.SWAY
+                                ? "{\"id\":7,\"rect\":{\"x\":12,\"y\":34,\"width\":800,\"height\":600}}" : null));
         assertEquals(new Rectangle(100, 200, 320, 180),
-                WaylandWindowBoundsLookup.resolveChain(0x2aL, null, cmd -> "hyprctl".equals(cmd.get(0)) ? hyprJson : null));
+                WaylandWindowBoundsLookup.resolveChain(0x2aL, null,
+                        q -> q == WaylandWindowBoundsLookup.CompositorQuery.HYPRLAND ? hyprJson : null));
         assertEquals(new Rectangle(40, 50, 120, 60),
-                WaylandWindowBoundsLookup.resolveChain(7001L, null, cmd -> "gdbus".equals(cmd.get(0)) ? gnomeGVariant : null));
-        assertNull(WaylandWindowBoundsLookup.resolveChain(7L, null, cmd -> null));
-        assertNull(new WaylandWindowBoundsLookup(cmd -> null).bounds(0L));
+                WaylandWindowBoundsLookup.resolveChain(7001L, null,
+                        q -> q == WaylandWindowBoundsLookup.CompositorQuery.GNOME ? gnomeGVariant : null));
+        assertNull(WaylandWindowBoundsLookup.resolveChain(7L, null, q -> null));
+        assertNull(new WaylandWindowBoundsLookup(q -> null).bounds(0L));
     }
 
     @Test
@@ -598,114 +559,17 @@ class NativeDesktopBackendsUnitTest {
     }
 
     @Test
-    void coversWaylandRemoteDesktopRootlessProbeBranches() {
+    void coversWaylandRemoteDesktopHotkeyKeysymsAndLiveProbeSafety() {
         assertEquals(java.util.List.of(0xffe3, (int) 'a'), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+a"));
         assertEquals(java.util.List.of(0xffe3, 0xffe1, 0xff0d), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+shift+enter"));
         assertEquals(java.util.List.of(), WaylandRemoteDesktopProbe.parseHotkeyKeysyms(""));
         assertEquals(java.util.List.of(), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+unknownkey"));
         assertEquals(java.util.List.of(), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+"));
-        WaylandRemoteDesktopProbe.CommandRunner okRd = NativeDesktopBackendsUnitTest::stubOkRemoteDesktop;
-        var okTranscript = WaylandRemoteDesktopProbe.runProof(okRd, true, 120, 90, "hi", "ctrl+a");
-        assertEquals(true, okTranscript.libeiLoaded());
-        assertEquals(true, okTranscript.remoteDesktopPortalAvailable());
-        assertEquals(true, okTranscript.connectToEisAdvertised());
-        assertEquals(false, okTranscript.ydotooldUsed());
-        assertEquals(false, okTranscript.sudoUsed());
-        assertEquals(true, okTranscript.clickOk());
-        assertEquals(true, okTranscript.typeOk());
-        assertEquals(true, okTranscript.hotkeyOk());
-        assertEquals(true, okTranscript.toMap().containsKey("ydotoold_used"));
-        var noPortal = WaylandRemoteDesktopProbe.runProof(
-                cmd -> new WaylandRemoteDesktopProbe.CommandOutcome(1, ""), false, 10, 10, "a", "ctrl+a");
-        assertEquals(false, noPortal.remoteDesktopPortalAvailable());
-        var noSession = WaylandRemoteDesktopProbe.runProof(
-                NativeDesktopBackendsUnitTest::stubNoSessionRemoteDesktop, false, 10, 10, "a", "ctrl+a");
-        assertEquals(true, noSession.remoteDesktopPortalAvailable());
-        assertEquals(false, noSession.clickOk());
-        var rejected = WaylandRemoteDesktopProbe.runProof(
-                NativeDesktopBackendsUnitTest::stubRejectedInputRemoteDesktop, false, 10, 10, "a", "ctrl+a");
-        assertEquals(false, rejected.clickOk());
-        assertEquals(false, rejected.typeOk());
-        assertEquals(false, rejected.hotkeyOk());
-        assertEquals(false, WaylandRemoteDesktopProbe.injectType(okRd, "/s", ""));
-        assertEquals(false, WaylandRemoteDesktopProbe.injectHotkey(okRd, "/s", "bad+keyname"));
-        assertNotNull(WaylandRemoteDesktopProbe.runLiveProof());
-    }
-
-    private static WaylandPipeWireFrameSource.PortalReply stubScreenCastPortal(java.util.List<String> cmd) {
-        String joined = String.join(" ", cmd);
-        if (joined.contains("ScreenCast.CreateSession")) {
-            return new WaylandPipeWireFrameSource.PortalReply(0, "(objectpath '/org/freedesktop/portal/desktop/session/u1/s9',)");
-        }
-        if (joined.contains("ScreenCast.SelectSources")) {
-            return new WaylandPipeWireFrameSource.PortalReply(0, "(objectpath '/org/freedesktop/portal/desktop/request/u1/r1',)");
-        }
-        if (joined.contains("ScreenCast.Start")) {
-            return new WaylandPipeWireFrameSource.PortalReply(0,
-                    "({'streams': <[(uint32 108, {'size': (1280, 720)})]>, 'restore_token': <'pw-tok-0600'>},)");
-        }
-        if (joined.contains("ScreenCast.OpenPipeWireRemote")) {
-            return new WaylandPipeWireFrameSource.PortalReply(0, "(handle 0,)");
-        }
-        return new WaylandPipeWireFrameSource.PortalReply(1, "");
-    }
-
-    private static WaylandPipeWireFrameSource.PortalReply stubFailSelectPortal(java.util.List<String> cmd) {
-        return String.join(" ", cmd).contains("CreateSession")
-                ? new WaylandPipeWireFrameSource.PortalReply(0, "('/org/freedesktop/portal/desktop/session/u1/s2',)")
-                : new WaylandPipeWireFrameSource.PortalReply(1, "");
-    }
-
-    private static WaylandPipeWireFrameSource.PortalReply stubFailStartPortal(java.util.List<String> cmd) {
-        String j = String.join(" ", cmd);
-        if (j.contains("CreateSession")) {
-            return new WaylandPipeWireFrameSource.PortalReply(0, "('/org/freedesktop/portal/desktop/session/u1/s3',)");
-        }
-        return j.contains("SelectSources")
-                ? new WaylandPipeWireFrameSource.PortalReply(0, "()")
-                : new WaylandPipeWireFrameSource.PortalReply(1, "");
-    }
-
-    private static WaylandPipeWireFrameSource.PortalReply stubNoTokenPortal(java.util.List<String> cmd) {
-        String j = String.join(" ", cmd);
-        if (j.contains("CreateSession")) {
-            return new WaylandPipeWireFrameSource.PortalReply(0, "('/org/freedesktop/portal/desktop/session/u1/s4',)");
-        }
-        if (j.contains("Start")) {
-            return new WaylandPipeWireFrameSource.PortalReply(0, "({'streams': <[(uint32 55, {})]>},)");
-        }
-        return new WaylandPipeWireFrameSource.PortalReply(0, "()");
-    }
-
-    private static WaylandRemoteDesktopProbe.CommandOutcome stubOkRemoteDesktop(java.util.List<String> cmd) {
-        String j = String.join(" ", cmd);
-        if (j.contains("introspect")) {
-            return new WaylandRemoteDesktopProbe.CommandOutcome(0, "NotifyPointerMotionAbsolute NotifyKeyboardKeysym ConnectToEIS");
-        }
-        if (j.contains("RemoteDesktop.CreateSession")) {
-            return new WaylandRemoteDesktopProbe.CommandOutcome(0, "('/org/freedesktop/portal/desktop/session/u1/rd1',)");
-        }
-        return new WaylandRemoteDesktopProbe.CommandOutcome(0, "()");
-    }
-
-    private static WaylandRemoteDesktopProbe.CommandOutcome stubNoSessionRemoteDesktop(java.util.List<String> cmd) {
-        return String.join(" ", cmd).contains("introspect")
-                ? new WaylandRemoteDesktopProbe.CommandOutcome(0, "NotifyPointerMotionAbsolute NotifyKeyboardKeysym")
-                : new WaylandRemoteDesktopProbe.CommandOutcome(1, "");
-    }
-
-    private static WaylandRemoteDesktopProbe.CommandOutcome stubRejectedInputRemoteDesktop(java.util.List<String> cmd) {
-        String j = String.join(" ", cmd);
-        if (j.contains("introspect")) {
-            return new WaylandRemoteDesktopProbe.CommandOutcome(0, "NotifyPointerMotionAbsolute NotifyKeyboardKeysym");
-        }
-        if (j.contains("CreateSession")) {
-            return new WaylandRemoteDesktopProbe.CommandOutcome(0, "('/org/freedesktop/portal/desktop/session/u1/rd2',)");
-        }
-        if (j.contains("SelectDevices") || j.contains("Start")) {
-            return new WaylandRemoteDesktopProbe.CommandOutcome(0, "()");
-        }
-        return new WaylandRemoteDesktopProbe.CommandOutcome(1, "");
+        var live = WaylandRemoteDesktopProbe.runLiveProof();
+        assertNotNull(live);
+        assertEquals(false, live.ydotooldUsed());
+        assertEquals(false, live.sudoUsed());
+        assertEquals(true, live.toMap().containsKey("ydotoold_used"));
     }
 
     private static Process stubProcess(boolean finished, int exitCode, java.util.concurrent.atomic.AtomicBoolean destroyed) {

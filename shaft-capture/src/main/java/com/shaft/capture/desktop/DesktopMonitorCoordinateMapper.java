@@ -2,27 +2,27 @@ package com.shaft.capture.desktop;
 
 import org.jspecify.annotations.Nullable;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Bijective mixed-DPI multi-monitor coordinate mapper for live XRandR {@code --setmonitor}
- * and virtual desktop layouts, including negative-origin logical coordinates.
+ * and 2D/stacked virtual desktop layouts, including negative-origin logical coordinates.
  */
 public final class DesktopMonitorCoordinateMapper {
     private static final Pattern LIST_MONITOR_LINE = Pattern.compile(
             "^\\s*\\d+:\\s+([+*]*)(\\S+)\\s+(\\d+)(?:/(\\d+))?x(\\d+)(?:/(\\d+))?([+-]\\d+)([+-]\\d+)(?:\\s+(.*))?$");
     private static final double BASELINE_DPI = 96.0;
     private static final double MM_PER_INCH = 25.4;
+    private static final int MAX_XRANDR_BYTES = 1024 * 1024;
 
     /**
      * One physical monitor geometry with derived DPI scale and logical coordinates.
@@ -95,13 +95,31 @@ public final class DesktopMonitorCoordinateMapper {
             double logicalWidth,
             double logicalHeight) {
         boolean containsLogical(double lx, double ly) {
-            return lx >= logicalX && lx <= logicalX + logicalWidth
-                    && ly >= logicalY && ly <= logicalY + logicalHeight;
+            return lx >= logicalX && lx < logicalX + logicalWidth
+                    && ly >= logicalY && ly < logicalY + logicalHeight;
         }
 
         boolean containsPhysical(int px, int py) {
-            return px >= monitor.physicalX() && px <= monitor.physicalX() + monitor.physicalWidth()
-                    && py >= monitor.physicalY() && py <= monitor.physicalY() + monitor.physicalHeight();
+            return px >= monitor.physicalX() && px < monitor.physicalX() + monitor.physicalWidth()
+                    && py >= monitor.physicalY() && py < monitor.physicalY() + monitor.physicalHeight();
+        }
+
+        double distanceSquaredLogical(double lx, double ly) {
+            double clampedX = Math.max(logicalX, Math.min(lx, logicalX + logicalWidth));
+            double clampedY = Math.max(logicalY, Math.min(ly, logicalY + logicalHeight));
+            double dx = lx - clampedX;
+            double dy = ly - clampedY;
+            return dx * dx + dy * dy;
+        }
+
+        double distanceSquaredPhysical(int px, int py) {
+            int maxX = monitor.physicalX() + monitor.physicalWidth() - 1;
+            int maxY = monitor.physicalY() + monitor.physicalHeight() - 1;
+            int clampedX = Math.max(monitor.physicalX(), Math.min(px, maxX));
+            int clampedY = Math.max(monitor.physicalY(), Math.min(py, maxY));
+            double dx = (double) px - clampedX;
+            double dy = (double) py - clampedY;
+            return dx * dx + dy * dy;
         }
     }
 
@@ -180,15 +198,19 @@ public final class DesktopMonitorCoordinateMapper {
     }
 
     /**
-     * Maps normalized {@code [0, 1]} virtual desktop coordinates to physical framebuffer pixels.
+     * Maps normalized {@code [0, 1]} virtual desktop coordinates to valid in-bounds physical
+     * framebuffer pixels {@code [minPhysX..maxPhysX-1, minPhysY..maxPhysY-1]}.
      *
-     * @param nx normalized X in {@code [0, 1]}
-     * @param ny normalized Y in {@code [0, 1]}
+     * @param nx normalized X in {@code [0, 1]} (must be finite)
+     * @param ny normalized Y in {@code [0, 1]} (must be finite)
      * @return {@code [px, py]} physical pixel coordinates
      */
     public int[] normalizedToPhysical(double nx, double ny) {
-        int px = minPhysX + (int) Math.round(clamp01(nx) * (maxPhysX - minPhysX));
-        int py = minPhysY + (int) Math.round(clamp01(ny) * (maxPhysY - minPhysY));
+        requireFinite(nx, ny);
+        int spanX = Math.max(0, maxPhysX - minPhysX - 1);
+        int spanY = Math.max(0, maxPhysY - minPhysY - 1);
+        int px = minPhysX + (int) Math.round(clamp01(nx) * spanX);
+        int py = minPhysY + (int) Math.round(clamp01(ny) * spanY);
         return new int[]{px, py};
     }
 
@@ -200,8 +222,10 @@ public final class DesktopMonitorCoordinateMapper {
      * @return {@code [nx, ny]} normalized coordinates
      */
     public double[] physicalToNormalized(int px, int py) {
-        double nx = (maxPhysX == minPhysX) ? 0.0 : (px - minPhysX) / (double) (maxPhysX - minPhysX);
-        double ny = (maxPhysY == minPhysY) ? 0.0 : (py - minPhysY) / (double) (maxPhysY - minPhysY);
+        int spanX = Math.max(0, maxPhysX - minPhysX - 1);
+        int spanY = Math.max(0, maxPhysY - minPhysY - 1);
+        double nx = spanX == 0 ? 0.0 : (px - minPhysX) / (double) spanX;
+        double ny = spanY == 0 ? 0.0 : (py - minPhysY) / (double) spanY;
         return new double[]{nx, ny};
     }
 
@@ -209,11 +233,12 @@ public final class DesktopMonitorCoordinateMapper {
      * Maps logical desktop coordinates (including negative coordinates on monitors left/above primary)
      * to physical framebuffer pixels using the target monitor's DPI scale factor.
      *
-     * @param lx logical X (may be negative)
-     * @param ly logical Y (may be negative)
+     * @param lx logical X (must be finite; may be negative)
+     * @param ly logical Y (must be finite; may be negative)
      * @return {@code [px, py]} physical pixels
      */
     public int[] logicalToPhysical(double lx, double ly) {
+        requireFinite(lx, ly);
         LogicalMonitor target = findByLogical(lx, ly);
         Monitor m = target.monitor();
         int px = m.physicalX() + (int) Math.round((lx - target.logicalX()) * m.scale());
@@ -290,24 +315,19 @@ public final class DesktopMonitorCoordinateMapper {
     }
 
     /**
-     * Queries {@code xrandr --listmonitors} on the current X11 display.
+     * Queries {@code xrandr --listmonitors} on the current X11 display using bounded async draining.
      *
      * @return parsed monitors, or empty list if unavailable
      */
     public static List<Monitor> queryLiveXrandrMonitors() {
-        try {
-            Process proc = new ProcessBuilder("xrandr", "--listmonitors").redirectErrorStream(false).start();
-            byte[] out = proc.getInputStream().readAllBytes();
-            if (!proc.waitFor(3, TimeUnit.SECONDS) || proc.exitValue() != 0) {
-                proc.destroyForcibly();
-                return List.of();
-            }
-            return parseXrandrListMonitors(new String(out, StandardCharsets.UTF_8));
-        } catch (IOException | InterruptedException ex) {
-            if (ex instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            return List.of();
+        BoundedProcessRunner.Outcome out = BoundedProcessRunner.run(
+                new ProcessBuilder("xrandr", "--listmonitors"), 3_000L, MAX_XRANDR_BYTES);
+        return out.exitCode() == 0 ? parseXrandrListMonitors(out.stdout()) : List.of();
+    }
+
+    private static void requireFinite(double x, double y) {
+        if (!Double.isFinite(x) || !Double.isFinite(y)) {
+            throw new IllegalArgumentException("Coordinates must be finite: (" + x + ", " + y + ")");
         }
     }
 
@@ -358,21 +378,54 @@ public final class DesktopMonitorCoordinateMapper {
         int anchorIndex = ordered.indexOf(anchor);
         LogicalMonitor[] slots = new LogicalMonitor[ordered.size()];
         slots[anchorIndex] = new LogicalMonitor(anchor, 0.0, 0.0, anchor.logicalWidth(), anchor.logicalHeight());
-        double leftCursor = 0.0;
-        for (int i = anchorIndex - 1; i >= 0; i--) {
-            Monitor m = ordered.get(i);
-            leftCursor -= m.logicalWidth();
-            double ly = (m.physicalY() - anchor.physicalY()) / m.scale();
-            slots[i] = new LogicalMonitor(m, leftCursor, ly, m.logicalWidth(), m.logicalHeight());
+        Deque<Integer> queue = new ArrayDeque<>();
+        queue.add(anchorIndex);
+        while (!queue.isEmpty()) {
+            LogicalMonitor base = slots[queue.removeFirst()];
+            for (int i = 0; i < ordered.size(); i++) {
+                if (slots[i] == null) {
+                    LogicalMonitor adjacent = placeIfAdjacent(base, ordered.get(i));
+                    if (adjacent != null) {
+                        slots[i] = adjacent;
+                        queue.addLast(i);
+                    }
+                }
+            }
         }
-        double rightCursor = anchor.logicalWidth();
-        for (int i = anchorIndex + 1; i < ordered.size(); i++) {
-            Monitor m = ordered.get(i);
-            double ly = (m.physicalY() - anchor.physicalY()) / m.scale();
-            slots[i] = new LogicalMonitor(m, rightCursor, ly, m.logicalWidth(), m.logicalHeight());
-            rightCursor += m.logicalWidth();
+        for (int i = 0; i < ordered.size(); i++) {
+            if (slots[i] == null) {
+                Monitor m = ordered.get(i);
+                double lx = (m.physicalX() - anchor.physicalX()) / m.scale();
+                double ly = (m.physicalY() - anchor.physicalY()) / m.scale();
+                slots[i] = new LogicalMonitor(m, lx, ly, m.logicalWidth(), m.logicalHeight());
+            }
         }
         return List.of(slots);
+    }
+
+    private static @Nullable LogicalMonitor placeIfAdjacent(LogicalMonitor base, Monitor cand) {
+        Monitor bm = base.monitor();
+        if (cand.physicalX() == bm.physicalX() + bm.physicalWidth()) {
+            double ly = base.logicalY() + (cand.physicalY() - bm.physicalY()) / cand.scale();
+            return new LogicalMonitor(cand, base.logicalX() + base.logicalWidth(), ly,
+                    cand.logicalWidth(), cand.logicalHeight());
+        }
+        if (cand.physicalX() + cand.physicalWidth() == bm.physicalX()) {
+            double ly = base.logicalY() + (cand.physicalY() - bm.physicalY()) / cand.scale();
+            return new LogicalMonitor(cand, base.logicalX() - cand.logicalWidth(), ly,
+                    cand.logicalWidth(), cand.logicalHeight());
+        }
+        if (cand.physicalY() == bm.physicalY() + bm.physicalHeight()) {
+            double lx = base.logicalX() + (cand.physicalX() - bm.physicalX()) / cand.scale();
+            return new LogicalMonitor(cand, lx, base.logicalY() + base.logicalHeight(),
+                    cand.logicalWidth(), cand.logicalHeight());
+        }
+        if (cand.physicalY() + cand.physicalHeight() == bm.physicalY()) {
+            double lx = base.logicalX() + (cand.physicalX() - bm.physicalX()) / cand.scale();
+            return new LogicalMonitor(cand, lx, base.logicalY() - cand.logicalHeight(),
+                    cand.logicalWidth(), cand.logicalHeight());
+        }
+        return null;
     }
 
     private LogicalMonitor findByLogical(double lx, double ly) {
@@ -382,11 +435,10 @@ public final class DesktopMonitorCoordinateMapper {
             }
         }
         LogicalMonitor closest = layout.get(0);
-        double bestDist = Double.POSITIVE_INFINITY;
-        for (LogicalMonitor lm : layout) {
-            double cx = lm.logicalX() + lm.logicalWidth() / 2.0;
-            double cy = lm.logicalY() + lm.logicalHeight() / 2.0;
-            double d = Math.hypot(lx - cx, ly - cy);
+        double bestDist = closest.distanceSquaredLogical(lx, ly);
+        for (int i = 1; i < layout.size(); i++) {
+            LogicalMonitor lm = layout.get(i);
+            double d = lm.distanceSquaredLogical(lx, ly);
             if (d < bestDist) {
                 bestDist = d;
                 closest = lm;
@@ -401,7 +453,17 @@ public final class DesktopMonitorCoordinateMapper {
                 return lm;
             }
         }
-        return layout.get(0);
+        LogicalMonitor closest = layout.get(0);
+        double bestDist = closest.distanceSquaredPhysical(px, py);
+        for (int i = 1; i < layout.size(); i++) {
+            LogicalMonitor lm = layout.get(i);
+            double d = lm.distanceSquaredPhysical(px, py);
+            if (d < bestDist) {
+                bestDist = d;
+                closest = lm;
+            }
+        }
+        return closest;
     }
 
     private static double clamp01(double value) {

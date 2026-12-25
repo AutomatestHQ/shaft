@@ -5,23 +5,20 @@ import org.jspecify.annotations.Nullable;
 import java.io.IOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.SymbolLookup;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.UUID;
 
 /**
  * Rootless Wayland {@code xdg-desktop-portal} RemoteDesktop + {@code libei} probe and input
- * injector (zero {@code sudo}, zero {@code ydotoold}).
+ * injector over a single persistent D-Bus Unix-socket connection (zero {@code sudo}, zero {@code ydotoold}).
  */
 public final class WaylandRemoteDesktopProbe {
-    private static final Pattern SESSION_PATH = Pattern.compile("(/org/freedesktop/portal/desktop/session/[A-Za-z0-9_/-]+)");
+    private static final int BTN_LEFT = 272;
     private static final Map<String, Integer> SPECIAL_KEYSYMS = Map.ofEntries(
             Map.entry("ctrl", 0xffe3),
             Map.entry("control", 0xffe3),
@@ -36,27 +33,6 @@ public final class WaylandRemoteDesktopProbe {
             Map.entry("esc", 0xff1b),
             Map.entry("space", 0x0020),
             Map.entry("backspace", 0xff08));
-
-    /** Minimal command execution seam for deterministic unit testing. */
-    @FunctionalInterface
-    public interface CommandRunner {
-        /**
-         * Executes a command and returns its exit code and stdout.
-         *
-         * @param command argv command list
-         * @return execution outcome
-         */
-        CommandOutcome run(List<String> command);
-    }
-
-    /**
-     * Command execution result.
-     *
-     * @param exitCode process exit code ({@code -1} on launch failure/timeout)
-     * @param stdout captured stdout
-     */
-    public record CommandOutcome(int exitCode, String stdout) {
-    }
 
     /**
      * Structured rootless Wayland input proof transcript.
@@ -120,122 +96,122 @@ public final class WaylandRemoteDesktopProbe {
     }
 
     /**
-     * Runs the rootless Wayland RemoteDesktop + libei click/type/hotkey verification sequence.
+     * Runs the rootless Wayland RemoteDesktop + libei click/type/hotkey verification sequence on a
+     * single persistent D-Bus session-bus connection.
      *
      * @return structured proof transcript
      */
     public static ProofTranscript runLiveProof() {
-        return runProof(WaylandRemoteDesktopProbe::runProcess, isLibeiLibraryAvailable(), 120, 90, "ok", "ctrl+a");
+        boolean libeiLoaded = isLibeiLibraryAvailable();
+        try (PortalDbusClient dbus = PortalDbusClient.connectDefault()) {
+            if (dbus == null) {
+                return new ProofTranscript(libeiLoaded, false, false, false, false, false, false, false,
+                        "Session D-Bus Unix socket is unavailable on this host.");
+            }
+            return runProof(dbus, libeiLoaded, 120.0, 90.0, "ok", "ctrl+a");
+        } catch (IOException ex) {
+            return new ProofTranscript(libeiLoaded, false, false, false, false, false, false, false,
+                    "D-Bus RemoteDesktop handshake failed: " + ex.getMessage());
+        }
     }
 
-    /**
-     * Executes the rootless RemoteDesktop click/type/hotkey sequence through an injected runner.
-     *
-     * @param runner D-Bus command runner
-     * @param libeiLoaded whether {@code libei.so.1} loaded
-     * @param x click X coordinate
-     * @param y click Y coordinate
-     * @param text text to type
-     * @param hotkey hotkey chord (e.g. {@code "ctrl+a"})
-     * @return structured proof transcript
-     */
-    public static ProofTranscript runProof(
-            CommandRunner runner,
+    static ProofTranscript runProof(
+            PortalDbusClient dbus,
             boolean libeiLoaded,
-            int x,
-            int y,
+            double x,
+            double y,
             String text,
-            String hotkey) {
-        Objects.requireNonNull(runner, "runner");
-        CommandOutcome introspect = runner.run(List.of(
-                "gdbus", "introspect", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", "/org/freedesktop/portal/desktop"));
-        String xml = introspect.exitCode() == 0 && introspect.stdout() != null ? introspect.stdout() : "";
+            String hotkey) throws IOException {
+        Objects.requireNonNull(dbus, "dbus");
+        String xml = dbus.introspectPortal();
         boolean portalOk = xml.contains("NotifyPointerMotionAbsolute") && xml.contains("NotifyKeyboardKeysym");
         boolean eisOk = xml.contains("ConnectToEIS");
         if (!portalOk) {
             return new ProofTranscript(libeiLoaded, false, eisOk, false, false, false, false, false,
                     "org.freedesktop.portal.RemoteDesktop is unavailable on this session bus.");
         }
-        String session = startSession(runner);
+        ActiveSession session = startSession(dbus);
         if (session == null) {
             return new ProofTranscript(libeiLoaded, true, eisOk, false, false, false, false, false,
                     "RemoteDesktop portal CreateSession/SelectDevices/Start did not yield an active session.");
         }
-        boolean clickOk = injectClick(runner, session, x, y);
-        boolean typeOk = injectType(runner, session, text);
-        boolean hotkeyOk = injectHotkey(runner, session, hotkey);
-        String diag = (clickOk && typeOk && hotkeyOk) ? "" : "One or more RemoteDesktop portal input calls were rejected.";
+        boolean clickOk = injectClick(dbus, session.handle(), session.streamNodeId(), x, y);
+        boolean typeOk = injectType(dbus, session.handle(), text);
+        boolean hotkeyOk = injectHotkey(dbus, session.handle(), hotkey);
+        String diag = (clickOk && typeOk && hotkeyOk)
+                ? "" : "One or more RemoteDesktop portal input calls were rejected.";
         return new ProofTranscript(libeiLoaded, true, eisOk, false, false, clickOk, typeOk, hotkeyOk, diag);
     }
 
-    static @Nullable String startSession(CommandRunner runner) {
-        CommandOutcome created = runner.run(List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", "/org/freedesktop/portal/desktop",
-                "--method", "org.freedesktop.portal.RemoteDesktop.CreateSession",
-                "{'handle_token': <'shaftrdcreate'>, 'session_handle_token': <'shaftrdsess'>}"));
-        String session = extractSessionPath(created);
-        if (session == null) {
-            return null;
-        }
-        CommandOutcome selected = runner.run(List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
-                "--method", "org.freedesktop.portal.RemoteDesktop.SelectDevices",
-                "{'types': <uint32 3>, 'handle_token': <'shaftrdsel'>}"));
-        if (selected.exitCode() != 0) {
-            return null;
-        }
-        CommandOutcome started = runner.run(List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
-                "--method", "org.freedesktop.portal.RemoteDesktop.Start",
-                "",
-                "{'handle_token': <'shaftrdstart'>}"));
-        return started.exitCode() == 0 ? session : null;
+    private record ActiveSession(String handle, int streamNodeId) {
     }
 
-    static boolean injectClick(CommandRunner runner, String session, int x, int y) {
-        boolean moved = runner.run(List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
-                "--method", "org.freedesktop.portal.RemoteDesktop.NotifyPointerMotionAbsolute",
-                "{}", "/org/freedesktop/portal/desktop/session/stream",
-                Integer.toString(x), Integer.toString(y))).exitCode() == 0;
-        return moved && notifyButton(runner, session, "1") && notifyButton(runner, session, "0");
+    private static @Nullable ActiveSession startSession(PortalDbusClient dbus) throws IOException {
+        String token = "shaftrd" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        Map<String, PortalDbusClient.Variant> createOpts = new LinkedHashMap<>();
+        createOpts.put("handle_token", PortalDbusClient.Variant.str(token + "c"));
+        createOpts.put("session_handle_token", PortalDbusClient.Variant.str(token));
+        PortalDbusClient.PortalResponse created = dbus.callPortalRequest(
+                PortalDbusClient.REMOTEDESKTOP_IFACE, "CreateSession", "a{sv}",
+                PortalDbusClient.encodeDict(createOpts));
+        String session = created.sessionHandle();
+        if (created.code() != 0 || session == null) {
+            return null;
+        }
+        Map<String, PortalDbusClient.Variant> deviceOpts = new LinkedHashMap<>();
+        deviceOpts.put("handle_token", PortalDbusClient.Variant.str(token + "d"));
+        deviceOpts.put("types", PortalDbusClient.Variant.uint32(3));
+        PortalDbusClient.PortalResponse selected = dbus.callPortalRequest(
+                PortalDbusClient.REMOTEDESKTOP_IFACE, "SelectDevices", "oa{sv}",
+                PortalDbusClient.encodeObjectAndDict(session, deviceOpts));
+        if (selected.code() != 0) {
+            return null;
+        }
+        PortalDbusClient.PortalResponse started = dbus.callPortalRequest(
+                PortalDbusClient.REMOTEDESKTOP_IFACE, "Start", "osa{sv}",
+                PortalDbusClient.encodeStartArgs(session, "",
+                        Map.of("handle_token", PortalDbusClient.Variant.str(token + "s"))));
+        if (started.code() != 0) {
+            return null;
+        }
+        Integer streamNode = started.streamNodeId();
+        int streamId = streamNode == null ? 0 : streamNode;
+        return new ActiveSession(session, streamId);
     }
 
-    static boolean injectType(CommandRunner runner, String session, @Nullable String text) {
+    static boolean injectClick(PortalDbusClient dbus, String session, int streamNodeId, double x, double y)
+            throws IOException {
+        boolean moved = dbus.callPortalVoid(
+                PortalDbusClient.REMOTEDESKTOP_IFACE, "NotifyPointerMotionAbsolute", "oa{sv}udd",
+                PortalDbusClient.encodePointerMotionAbs(session, streamNodeId, x, y));
+        return moved && notifyButton(dbus, session, 1) && notifyButton(dbus, session, 0);
+    }
+
+    static boolean injectType(PortalDbusClient dbus, String session, @Nullable String text) throws IOException {
         if (text == null || text.isEmpty()) {
             return false;
         }
         for (int i = 0; i < text.length(); i++) {
             int keysym = text.charAt(i);
-            if (!notifyKeysym(runner, session, keysym, "1") || !notifyKeysym(runner, session, keysym, "0")) {
+            if (!notifyKeysym(dbus, session, keysym, 1) || !notifyKeysym(dbus, session, keysym, 0)) {
                 return false;
             }
         }
         return true;
     }
 
-    static boolean injectHotkey(CommandRunner runner, String session, @Nullable String chord) {
+    static boolean injectHotkey(PortalDbusClient dbus, String session, @Nullable String chord) throws IOException {
         List<Integer> keysyms = parseHotkeyKeysyms(chord);
         if (keysyms.isEmpty()) {
             return false;
         }
         for (int sym : keysyms) {
-            if (!notifyKeysym(runner, session, sym, "1")) {
+            if (!notifyKeysym(dbus, session, sym, 1)) {
                 return false;
             }
         }
         for (int i = keysyms.size() - 1; i >= 0; i--) {
-            if (!notifyKeysym(runner, session, keysyms.get(i), "0")) {
+            if (!notifyKeysym(dbus, session, keysyms.get(i), 0)) {
                 return false;
             }
         }
@@ -271,46 +247,16 @@ public final class WaylandRemoteDesktopProbe {
         return List.copyOf(result);
     }
 
-    static @Nullable String extractSessionPath(CommandOutcome outcome) {
-        if (outcome.exitCode() != 0 || outcome.stdout() == null) {
-            return null;
-        }
-        Matcher m = SESSION_PATH.matcher(outcome.stdout());
-        return m.find() ? m.group(1) : null;
+    private static boolean notifyButton(PortalDbusClient dbus, String session, int state) throws IOException {
+        return dbus.callPortalVoid(
+                PortalDbusClient.REMOTEDESKTOP_IFACE, "NotifyPointerButton", "oa{sv}iu",
+                PortalDbusClient.encodeIntUintAction(session, BTN_LEFT, state));
     }
 
-    private static boolean notifyButton(CommandRunner runner, String session, String state) {
-        return runner.run(List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
-                "--method", "org.freedesktop.portal.RemoteDesktop.NotifyPointerButton",
-                "{}", "272", state)).exitCode() == 0;
-    }
-
-    private static boolean notifyKeysym(CommandRunner runner, String session, int keysym, String state) {
-        return runner.run(List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
-                "--method", "org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym",
-                "{}", Integer.toString(keysym), state)).exitCode() == 0;
-    }
-
-    private static CommandOutcome runProcess(List<String> command) {
-        try {
-            Process proc = new ProcessBuilder(command).redirectErrorStream(false).start();
-            byte[] out = proc.getInputStream().readAllBytes();
-            if (!proc.waitFor(4, TimeUnit.SECONDS)) {
-                proc.destroyForcibly();
-                return new CommandOutcome(-1, "");
-            }
-            return new CommandOutcome(proc.exitValue(), new String(out, StandardCharsets.UTF_8));
-        } catch (IOException | InterruptedException ex) {
-            if (ex instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            return new CommandOutcome(-1, "");
-        }
+    private static boolean notifyKeysym(PortalDbusClient dbus, String session, int keysym, int state)
+            throws IOException {
+        return dbus.callPortalVoid(
+                PortalDbusClient.REMOTEDESKTOP_IFACE, "NotifyKeyboardKeysym", "oa{sv}iu",
+                PortalDbusClient.encodeIntUintAction(session, keysym, state));
     }
 }

@@ -12,7 +12,6 @@ import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
@@ -80,8 +79,8 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
             Set<Long> excludedHwnds,
             WgcCaptureDelegate wgcDelegate) {
         this.fallback = fallback;
-        this.excludedHwnds = excludedHwnds == null ? Set.of() : Set.copyOf(excludedHwnds);
         this.wgcDelegate = wgcDelegate;
+        setExcludedWindowIds(excludedHwnds);
     }
 
     /** Returns {@code true} when running on Windows. */
@@ -118,12 +117,19 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
     }
 
     /**
-     * Updates the configured HUD HWNDs to exclude natively via {@code WDA_EXCLUDEFROMCAPTURE}.
+     * Updates the configured HUD HWNDs and applies {@code WDA_EXCLUDEFROMCAPTURE} on change
+     * (avoiding per-frame native {@code user32.dll} lookups).
      *
      * @param hwnds native Windows HWNDs
      */
     public void setExcludedWindowIds(Set<Long> hwnds) {
-        this.excludedHwnds = hwnds == null ? Set.of() : Set.copyOf(hwnds);
+        Set<Long> next = hwnds == null ? Set.of() : Set.copyOf(hwnds);
+        if (!next.equals(this.excludedHwnds)) {
+            this.excludedHwnds = next;
+            if (!next.isEmpty()) {
+                applyHudExclusions(next);
+            }
+        }
     }
 
     /**
@@ -204,11 +210,7 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
     @Override
     public BufferedImage capture() {
         long start = System.nanoTime();
-        Set<Long> excluded = this.excludedHwnds;
-        if (!excluded.isEmpty()) {
-            applyHudExclusions(excluded);
-        }
-        BufferedImage wgc = wgcDelegate.tryCapture(excluded);
+        BufferedImage wgc = wgcDelegate.tryCapture(this.excludedHwnds);
         BufferedImage gdi = (wgc == null && isWindows()) ? tryCaptureWin32() : null;
         activeBackend = selectBackendName(wgc != null, gdi != null);
         BufferedImage image = wgc != null ? wgc : (gdi != null ? gdi : fallback.capture());
@@ -221,27 +223,6 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
             return "wgc-d3d11";
         }
         return gdiCaptured ? "win32-gdi-wda" : "robot-fallback";
-    }
-
-    static byte[] encodeGuid(int data1, short data2, short data3, byte[] data4) {
-        if (data4 == null || data4.length != 8) {
-            throw new IllegalArgumentException("GUID data4 must be 8 bytes.");
-        }
-        byte[] out = new byte[16];
-        out[0] = (byte) (data1 & 0xFF);
-        out[1] = (byte) ((data1 >>> 8) & 0xFF);
-        out[2] = (byte) ((data1 >>> 16) & 0xFF);
-        out[3] = (byte) ((data1 >>> 24) & 0xFF);
-        out[4] = (byte) (data2 & 0xFF);
-        out[5] = (byte) ((data2 >>> 8) & 0xFF);
-        out[6] = (byte) (data3 & 0xFF);
-        out[7] = (byte) ((data3 >>> 8) & 0xFF);
-        System.arraycopy(data4, 0, out, 8, 8);
-        return out;
-    }
-
-    static byte[] encodeUtf16Le(String text) {
-        return text.getBytes(StandardCharsets.UTF_16LE);
     }
 
     private static @Nullable BufferedImage tryCaptureWgc(Set<Long> excludedHwnds) {
