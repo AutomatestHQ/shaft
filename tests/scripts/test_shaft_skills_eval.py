@@ -78,6 +78,8 @@ class ShaftSkillsEvalAndOptTest(unittest.TestCase):
             )
             self.assertTrue(csv_path.is_file())
             self.assertIn("task_id,model_tier", csv_path.read_text(encoding="utf-8"))
+            with self.assertRaises(ValueError):
+                skills_eval.write_meter_report_csv([], ROOT / "shaft-skills/meter_report.csv", repo_root=ROOT)
 
     def test_skillopt_ee_te_hda_badevolve_and_loo_ablation(self) -> None:
         mined = skills_opt.mine_doctor_rca_pairs(
@@ -103,16 +105,29 @@ class ShaftSkillsEvalAndOptTest(unittest.TestCase):
             )["passed"]
         )
         self.assertFalse(skills_opt.score_causal_rubric({"failure_mechanism_encoding": 0.4})["passed"])
+        self.assertFalse(
+            skills_opt.score_causal_rubric(
+                {
+                    "failure_mechanism_encoding": float("nan"),
+                    "actionable_specificity": float("inf"),
+                    "high_risk_action_blacklist": 0.9,
+                }
+            )["passed"]
+        )
 
         ee_te = skills_opt.evaluate_ee_te_transfer_matrix(
             {"frontier": 0.90, "compact": 0.80},
             {
                 "frontier_ext": {"frontier": 0.92, "compact": 0.78},
+                "missing_tier_ext": {"frontier": 0.95},
+                "nan_ext": {"frontier": float("nan"), "compact": 0.95},
                 "compact_ext": {"frontier": 0.91, "compact": 0.86},
             },
         )
         self.assertEqual("compact_ext", ee_te["best_extractor"])
         self.assertIn("frontier_ext", ee_te["rejected_negative_transfer"])
+        self.assertIn("missing_tier_ext", ee_te["rejected_negative_transfer"])
+        self.assertIn("nan_ext", ee_te["rejected_negative_transfer"])
 
         diff = skills_opt.autosaddler_four_way_diff(
             {"c1": False, "c2": True, "c3": True},

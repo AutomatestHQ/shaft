@@ -46,6 +46,42 @@ public final class CaptionCueMonotonicityOracle {
         }
     }
 
+    private static final class ChapterBuilder {
+        boolean active;
+        double timebase = 0.001d;
+        long startRaw = -1L;
+        long endRaw = -1L;
+        String title = "";
+
+        void reset(boolean startActive) {
+            this.active = startActive;
+            this.timebase = 0.001d;
+            this.startRaw = -1L;
+            this.endRaw = -1L;
+            this.title = "";
+        }
+
+        void flushInto(List<CueSpan> chapters) {
+            if (active && startRaw >= 0L && endRaw >= 0L && Double.isFinite(timebase) && timebase > 0.0d) {
+                long startMs = Math.round(startRaw * timebase * 1000.0d);
+                long endMs = Math.round(endRaw * timebase * 1000.0d);
+                chapters.add(new CueSpan(chapters.size() + 1, startMs, endMs, title));
+            }
+        }
+
+        void applyLine(String line) {
+            if (line.startsWith("TIMEBASE=")) {
+                timebase = parseTimebase(line.substring("TIMEBASE=".length()));
+            } else if (line.startsWith("START=")) {
+                startRaw = parseSafeLong(line.substring("START=".length()));
+            } else if (line.startsWith("END=")) {
+                endRaw = parseSafeLong(line.substring("END=".length()));
+            } else if (line.startsWith("title=")) {
+                title = line.substring("title=".length()).trim();
+            }
+        }
+    }
+
     private CaptionCueMonotonicityOracle() {
         throw new IllegalStateException("Utility class");
     }
@@ -86,7 +122,8 @@ public final class CaptionCueMonotonicityOracle {
     }
 
     /**
-     * Parses {@code FFMETADATA1} {@code [CHAPTER]} sections into ordered {@link CueSpan} entries.
+     * Parses {@code FFMETADATA1} {@code [CHAPTER]} sections into ordered {@link CueSpan} entries,
+     * flushing and closing on any non-chapter section header such as {@code [STREAM]}.
      *
      * @param content raw {@code FFMETADATA1} text
      * @return parsed chapters
@@ -97,39 +134,28 @@ public final class CaptionCueMonotonicityOracle {
         }
         String[] lines = content.replace("\r\n", "\n").split("\n", -1);
         List<CueSpan> chapters = new ArrayList<>();
-        boolean inChapter = false;
-        double timebase = 1.0d / 1000.0d;
-        long startRaw = -1L;
-        long endRaw = -1L;
-        String title = "";
+        ChapterBuilder current = new ChapterBuilder();
 
         for (String rawLine : lines) {
-            String line = rawLine.trim();
-            if ("[CHAPTER]".equals(line)) {
-                if (inChapter && startRaw >= 0 && endRaw >= 0) {
-                    chapters.add(toChapterCue(chapters.size() + 1, startRaw, endRaw, timebase, title));
-                }
-                inChapter = true;
-                timebase = 1.0d / 1000.0d;
-                startRaw = -1L;
-                endRaw = -1L;
-                title = "";
-            } else if (inChapter) {
-                if (line.startsWith("TIMEBASE=")) {
-                    timebase = parseTimebase(line.substring("TIMEBASE=".length()));
-                } else if (line.startsWith("START=")) {
-                    startRaw = Long.parseLong(line.substring("START=".length()).trim());
-                } else if (line.startsWith("END=")) {
-                    endRaw = Long.parseLong(line.substring("END=".length()).trim());
-                } else if (line.startsWith("title=")) {
-                    title = line.substring("title=".length()).trim();
-                }
-            }
+            processChapterLine(rawLine.trim(), current, chapters);
         }
-        if (inChapter && startRaw >= 0 && endRaw >= 0) {
-            chapters.add(toChapterCue(chapters.size() + 1, startRaw, endRaw, timebase, title));
-        }
+        current.flushInto(chapters);
         return List.copyOf(chapters);
+    }
+
+    private static void processChapterLine(String line, ChapterBuilder current, List<CueSpan> chapters) {
+        if (isSectionHeader(line)) {
+            current.flushInto(chapters);
+            current.reset("[CHAPTER]".equals(line));
+            return;
+        }
+        if (current.active) {
+            current.applyLine(line);
+        }
+    }
+
+    private static boolean isSectionHeader(String line) {
+        return line.length() >= 3 && line.startsWith("[") && line.endsWith("]");
     }
 
     /**
@@ -183,20 +209,29 @@ public final class CaptionCueMonotonicityOracle {
         }
     }
 
-    private static CueSpan toChapterCue(int idx, long startRaw, long endRaw, double timebase, String title) {
-        long startMs = Math.round(startRaw * timebase * 1000.0d);
-        long endMs = Math.round(endRaw * timebase * 1000.0d);
-        return new CueSpan(idx, startMs, endMs, title);
+    private static long parseSafeLong(String raw) {
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException ex) {
+            return -1L;
+        }
     }
 
     private static double parseTimebase(String raw) {
-        int slash = raw.indexOf('/');
-        if (slash > 0) {
-            double num = Double.parseDouble(raw.substring(0, slash).trim());
-            double den = Double.parseDouble(raw.substring(slash + 1).trim());
-            return den > 0.0d ? num / den : 0.001d;
+        try {
+            int slash = raw.indexOf('/');
+            double value;
+            if (slash > 0) {
+                double num = Double.parseDouble(raw.substring(0, slash).trim());
+                double den = Double.parseDouble(raw.substring(slash + 1).trim());
+                value = (Double.isFinite(num) && Double.isFinite(den) && den > 0.0d) ? num / den : -1.0d;
+            } else {
+                value = Double.parseDouble(raw.trim());
+            }
+            return (Double.isFinite(value) && value > 0.0d) ? value : -1.0d;
+        } catch (NumberFormatException ex) {
+            return -1.0d;
         }
-        return Double.parseDouble(raw.trim());
     }
 
     private static long toMillis(@Nullable String h, String m, String s, String ms) {

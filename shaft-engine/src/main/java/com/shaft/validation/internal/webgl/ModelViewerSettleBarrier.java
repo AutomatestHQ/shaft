@@ -1,5 +1,6 @@
 package com.shaft.validation.internal.webgl;
 
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -9,6 +10,8 @@ import java.util.function.BooleanSupplier;
  * before signaling capture readiness.
  */
 public final class ModelViewerSettleBarrier {
+    private static final long MAX_SAFE_TIMEOUT_MS = Long.MAX_VALUE / 1_000_000L;
+
     private ModelViewerSettleBarrier() {
         throw new IllegalStateException("Utility class");
     }
@@ -25,7 +28,7 @@ public final class ModelViewerSettleBarrier {
 
     /**
      * Returns the browser-side JavaScript probe returning {@code true} when all
-     * {@code <model-viewer>} elements (including open Shadow DOM) report {@code loaded}
+     * {@code <model-viewer>} elements (including open Shadow DOM) report truthy {@code loaded}
      * and {@code modelIsVisible}, {@code KHR_parallel_shader_compile} completes, and
      * {@code gl.finish()} flushes pending draw calls.
      *
@@ -36,7 +39,7 @@ public final class ModelViewerSettleBarrier {
                 + "root.querySelectorAll(tag).forEach(function(e){out.push(e);});"
                 + "root.querySelectorAll('*').forEach(function(e){if(e.shadowRoot){collect(e.shadowRoot,tag,out);}});}"
                 + "var mvs=[];collect(document,'model-viewer',mvs);"
-                + "if(mvs.some(function(el){return el.loaded===false||el.modelIsVisible===false;}))return false;"
+                + "if(mvs.some(function(el){return !el.loaded||!el.modelIsVisible;}))return false;"
                 + "var cs=[];collect(document,'canvas',cs);"
                 + "for(var i=0;i<cs.length;i++){var g=cs[i].getContext('webgl2')||cs[i].getContext('webgl');"
                 + "if(g){var ext=g.getExtension&&g.getExtension('KHR_parallel_shader_compile');"
@@ -54,8 +57,10 @@ public final class ModelViewerSettleBarrier {
      * @return structured settle outcome
      */
     public static SettleStatus awaitSettle(BooleanSupplier readyProbe, long timeoutMs, long pollIntervalMs) {
+        Objects.requireNonNull(readyProbe, "readyProbe");
+        long clampedTimeoutMs = Math.min(Math.max(1L, timeoutMs), MAX_SAFE_TIMEOUT_MS);
         long startNs = System.nanoTime();
-        long deadlineNs = startNs + Math.max(1L, timeoutMs) * 1_000_000L;
+        long budgetNs = clampedTimeoutMs * 1_000_000L;
         int consecutiveIdle = 0;
         int checks = 0;
         while (true) {
@@ -68,7 +73,7 @@ public final class ModelViewerSettleBarrier {
             } else {
                 consecutiveIdle = 0;
             }
-            if (System.nanoTime() >= deadlineNs) {
+            if ((System.nanoTime() - startNs) >= budgetNs) {
                 return new SettleStatus(false, checks, (System.nanoTime() - startNs) / 1_000_000L);
             }
             if (pollIntervalMs > 0) {

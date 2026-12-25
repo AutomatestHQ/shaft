@@ -34,7 +34,7 @@ public class AdaptivePortfolioCascadeTest {
                 AdaptiveResidualSieve.EvalMode.ADAPTIVE_RESIDUAL,
                 4);
         Assert.assertTrue(p2.evaluationSavingsRatio() >= 0.35d);
-        Assert.assertTrue(AdaptiveResidualSieve.isPromotionReady(p2));
+        Assert.assertFalse(AdaptiveResidualSieve.isPromotionReady(p2));
 
         AdaptiveResidualSieve.ResidualPartition regressedGate = AdaptiveResidualSieve.advanceGeneration(
                 p2,
@@ -144,6 +144,31 @@ public class AdaptivePortfolioCascadeTest {
                 v -> new CoarseToFineTransitionCascade.ProbeOutcome(
                         true, true, true, true, true, true, 1, "h1", "h2", 10L, Map.of()));
         Assert.assertFalse(bugVerdict.accepted());
+
+        List<CoarseToFineTransitionCascade.StrategyVariant> two = List.of(
+                new CoarseToFineTransitionCascade.StrategyVariant("v1", 1, 50L, 150L, OracleLockWitnessVerifier.Kind.DOM),
+                new CoarseToFineTransitionCascade.StrategyVariant("v2", 2, 50L, 150L, OracleLockWitnessVerifier.Kind.DOM));
+        CoarseToFineTransitionCascade.CascadeVerdict recovered = CoarseToFineTransitionCascade.evaluatePortfolio(
+                two,
+                v -> {
+                    if ("v1".equals(v.variantId())) {
+                        throw new IllegalStateException("boom token=\"secret_boom_1\" sk-live-9999999999");
+                    }
+                    return new CoarseToFineTransitionCascade.ProbeOutcome(
+                            true, true, true, true, false, true, 0, "h1", "h2", 5L, Map.of());
+                });
+        Assert.assertTrue(recovered.accepted());
+        Assert.assertEquals(recovered.winningVariantId(), "v2");
+
+        CoarseToFineTransitionCascade.CascadeVerdict allThrow = CoarseToFineTransitionCascade.evaluatePortfolio(
+                single,
+                v -> {
+                    throw new IllegalStateException("err \"api_key\":\"quoted_secret_42\" AIzaSyLeaked1234567890");
+                });
+        Assert.assertFalse(allThrow.accepted());
+        String errDiag = allThrow.artifacts().sanitizedDiagnostics().get("variant_error");
+        Assert.assertFalse(errDiag.contains("quoted_secret_42"));
+        Assert.assertFalse(errDiag.contains("AIzaSyLeaked1234567890"));
     }
 
     @Test

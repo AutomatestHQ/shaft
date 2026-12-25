@@ -233,16 +233,20 @@ def evaluate_routing_predictions(
     }
 
 
-def write_meter_report_csv(rows: list[dict[str, Any]], output_path: Path) -> Path:
+def write_meter_report_csv(rows: list[dict[str, Any]], output_path: Path, *, repo_root: Path = ROOT) -> Path:
     """Write FreeHand-style headless per-task token/cache/cost meter CSV outside shaft-skills/."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    skills_dir = (repo_root / "shaft-skills").resolve()
+    resolved_out = output_path.resolve()
+    if resolved_out == skills_dir or skills_dir in resolved_out.parents:
+        raise ValueError(f"meter_report.csv must live outside shaft-skills/: {resolved_out}")
+    resolved_out.parent.mkdir(parents=True, exist_ok=True)
     fields = ["task_id", "model_tier", "input_tokens", "cached_tokens", "output_tokens", "cost_usd", "passed"]
-    with output_path.open("w", encoding="utf-8", newline="") as handle:
+    with resolved_out.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
         for row in rows:
             writer.writerow({k: row.get(k, "") for k in fields})
-    return output_path
+    return resolved_out
 
 
 def main(argv: list[str] | None = None) -> int:

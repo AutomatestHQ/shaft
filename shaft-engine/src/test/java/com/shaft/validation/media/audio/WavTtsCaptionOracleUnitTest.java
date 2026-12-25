@@ -38,6 +38,22 @@ public class WavTtsCaptionOracleUnitTest {
         byte[] pcm24 = synthPcm24Wav(48_000, 1, 100, 0.4d);
         Assert.assertTrue(PureJdkWavPcmOracle.evaluate(pcm24, 48_000, 1, 80.0d, 0, 20.0d).passed());
 
+        byte[] allSilence = synthPcm16Wav(48_000, 1, 120, 0.0d, -1, -1);
+        PureJdkWavPcmOracle.WavVerdict silentFail = PureJdkWavPcmOracle.evaluate(allSilence, 48_000, 1, 50.0d, 0, 20.0d);
+        Assert.assertFalse(silentFail.passed());
+        Assert.assertTrue(silentFail.violations().stream().anyMatch(v -> v.contains("silence hole")));
+
+        byte[] nanFloat = synthFloat32Wav(48_000, 1, 50, Float.NaN);
+        PureJdkWavPcmOracle.WavVerdict nanFail = PureJdkWavPcmOracle.evaluate(nanFloat, 48_000, 1, 10.0d, 0, 20.0d);
+        Assert.assertFalse(nanFail.passed());
+        Assert.assertTrue(nanFail.violations().stream().anyMatch(v -> v.contains("Non-finite")));
+
+        byte[] overflowChunk = clean48k.clone();
+        ByteBuffer.wrap(overflowChunk).order(ByteOrder.LITTLE_ENDIAN).putInt(40, Integer.MAX_VALUE);
+        PureJdkWavPcmOracle.WavVerdict overflowFail = PureJdkWavPcmOracle.evaluate(overflowChunk, 48_000, 1, 10.0d, 0, 20.0d);
+        Assert.assertFalse(overflowFail.passed());
+        Assert.assertTrue(overflowFail.violations().stream().anyMatch(v -> v.contains("Malformed WAV")));
+
         Assert.assertFalse(PureJdkWavPcmOracle.evaluate(new byte[10], 48_000, 1, 10.0d, 0, 10.0d).passed());
     }
 
@@ -58,6 +74,15 @@ public class WavTtsCaptionOracleUnitTest {
         Assert.assertFalse(fail.passed());
         Assert.assertTrue(fail.violations().size() >= 3);
         Assert.assertFalse(StreamingTtsSlaValidator.evaluate(List.of(), 250.0d, 0.85d).passed());
+        Assert.assertFalse(StreamingTtsSlaValidator.evaluate(
+                List.of(
+                        new StreamingTtsSlaValidator.AudioChunkMetric(0, 50.0d, 0, 200.0d),
+                        new StreamingTtsSlaValidator.AudioChunkMetric(1, 100.0d, 4096, 300.0d)),
+                250.0d, 0.85d).passed());
+        Assert.assertFalse(StreamingTtsSlaValidator.evaluate(
+                java.util.Arrays.asList(new StreamingTtsSlaValidator.AudioChunkMetric(0, 50.0d, 4096, 200.0d), null),
+                250.0d, 0.85d).passed());
+        Assert.assertFalse(StreamingTtsSlaValidator.evaluate(okChunks, Double.NaN, 0.85d).passed());
     }
 
     @Test
@@ -99,15 +124,23 @@ public class WavTtsCaptionOracleUnitTest {
                 START=0
                 END=10000
                 title=Intro
+                [STREAM]
+                title=MustNotOverwriteChapter
                 [CHAPTER]
                 TIMEBASE=1/1000
                 START=10000
                 END=25000
                 title=Main Demo
+                [CHAPTER]
+                TIMEBASE=bad/zero
+                START=notanumber
+                END=30000
+                title=SkippedMalformed
                 """;
         List<CaptionCueMonotonicityOracle.CueSpan> chapters =
                 CaptionCueMonotonicityOracle.parseFfMetadataChapters(ffmeta);
         Assert.assertEquals(chapters.size(), 2);
+        Assert.assertEquals(chapters.get(0).text(), "Intro");
         Assert.assertTrue(CaptionCueMonotonicityOracle.validate(chapters, 30_000L).passed());
         Assert.assertFalse(CaptionCueMonotonicityOracle.validate(List.of(), 1000L).passed());
     }

@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * Streaming HTTP/WebSocket TTS &amp; dubbing SLA oracle asserting time-to-first-audio-chunk
  * ({@code TTFA <= budgetMs}), underrun-free real-time factor ({@code RTF < 0.85}), gapless
- * chunk framing, and non-empty terminal audio payload (#8603).
+ * non-empty chunk framing, and non-empty terminal audio payload (#8603).
  */
 public final class StreamingTtsSlaValidator {
     /** Default real-time factor ceiling ensuring underrun-free playback. */
@@ -48,6 +48,7 @@ public final class StreamingTtsSlaValidator {
 
     /**
      * Validates a sequence of streamed TTS audio chunks against TTFA and RTF SLAs.
+     * Fails closed on {@code null} chunks, non-finite numeric fields, or empty chunk payloads.
      *
      * @param chunks ordered chunk metrics
      * @param ttfaBudgetMs maximum allowed time-to-first-audio-chunk in ms
@@ -60,6 +61,10 @@ public final class StreamingTtsSlaValidator {
             return new TtsSlaVerdict(false, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY,
                     List.of("No streamed audio chunks received"));
         }
+        String inputError = validateNonNullAndFinite(chunks, ttfaBudgetMs);
+        if (inputError != null) {
+            return new TtsSlaVerdict(false, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, List.of(inputError));
+        }
         List<String> violations = new ArrayList<>();
         double ttfa = chunks.get(0).arrivalMs();
         validateBoundaryChunks(chunks.get(0), chunks.get(chunks.size() - 1), ttfaBudgetMs, violations);
@@ -69,10 +74,23 @@ public final class StreamingTtsSlaValidator {
         return new TtsSlaVerdict(violations.isEmpty(), ttfa, rtf, violations);
     }
 
+    private static @Nullable String validateNonNullAndFinite(List<AudioChunkMetric> chunks, double ttfaBudgetMs) {
+        if (!Double.isFinite(ttfaBudgetMs) || ttfaBudgetMs < 0.0d) {
+            return "Invalid non-finite or negative ttfaBudgetMs: " + ttfaBudgetMs;
+        }
+        for (int i = 0; i < chunks.size(); i++) {
+            AudioChunkMetric c = chunks.get(i);
+            if (c == null || !Double.isFinite(c.arrivalMs()) || !Double.isFinite(c.audioDurationMs())) {
+                return "Null or non-finite audio chunk at index " + i;
+            }
+        }
+        return null;
+    }
+
     private static void validateBoundaryChunks(
             AudioChunkMetric first, AudioChunkMetric last, double ttfaBudgetMs, List<String> violations) {
         double ttfa = first.arrivalMs();
-        if (!Double.isFinite(ttfa) || ttfa < 0.0d || ttfa > ttfaBudgetMs) {
+        if (ttfa < 0.0d || ttfa > ttfaBudgetMs) {
             violations.add("TTFA " + ttfa + "ms exceeded budget " + ttfaBudgetMs + "ms");
         }
         if (last.payloadBytes() <= 0 || last.audioDurationMs() <= 0.0d) {
@@ -85,16 +103,24 @@ public final class StreamingTtsSlaValidator {
         double prevArrival = -1.0d;
         for (int i = 0; i < chunks.size(); i++) {
             AudioChunkMetric c = chunks.get(i);
-            if (c.sequenceIndex() != i) {
-                violations.add("Non-contiguous chunk sequence index: expected " + i + ", got " + c.sequenceIndex());
-            }
-            if (c.arrivalMs() < prevArrival) {
-                violations.add("Non-monotonic chunk arrival at index " + i);
-            }
+            validateSingleChunk(c, i, prevArrival, violations);
             prevArrival = c.arrivalMs();
             totalAudioMs += Math.max(0.0d, c.audioDurationMs());
         }
         return totalAudioMs;
+    }
+
+    private static void validateSingleChunk(
+            AudioChunkMetric c, int expectedIdx, double prevArrival, List<String> violations) {
+        if (c.sequenceIndex() != expectedIdx) {
+            violations.add("Non-contiguous chunk sequence index: expected " + expectedIdx + ", got " + c.sequenceIndex());
+        }
+        if (c.arrivalMs() < prevArrival) {
+            violations.add("Non-monotonic chunk arrival at index " + expectedIdx);
+        }
+        if (c.payloadBytes() <= 0 || c.audioDurationMs() <= 0.0d) {
+            violations.add("Empty audio chunk payload at index " + expectedIdx);
+        }
     }
 
     private static double validateRtf(

@@ -39,7 +39,7 @@ public final class WebGlDiagnosticsGate {
     }
 
     /**
-     * Optional GPU renderer & canvas telemetry attached to Allure 3 reports.
+     * Optional GPU renderer &amp; canvas telemetry attached to Allure 3 reports.
      *
      * @param vendor {@code UNMASKED_VENDOR_WEBGL} string
      * @param renderer {@code UNMASKED_RENDERER_WEBGL} string
@@ -182,7 +182,8 @@ public final class WebGlDiagnosticsGate {
             sb.append(",\"pixelSize\":\"").append(telemetry.pixelWidth()).append('x').append(telemetry.pixelHeight()).append('"');
             sb.append(",\"activePrograms\":").append(telemetry.activePrograms());
             sb.append(",\"glErrorCode\":").append(telemetry.glErrorCode());
-            sb.append(",\"perceptualScore\":").append(telemetry.perceptualScore());
+            double score = telemetry.perceptualScore();
+            sb.append(",\"perceptualScore\":").append(Double.isFinite(score) ? String.valueOf(score) : "null");
         }
         sb.append('}');
         return sb.toString();

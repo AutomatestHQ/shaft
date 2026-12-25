@@ -1,7 +1,10 @@
 package com.shaft.validation.web.seo;
 
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -11,20 +14,20 @@ import java.util.regex.Pattern;
 /**
  * Zero-external-API DOM technical SEO/GEO &amp; rendering-SEO validator (#8597).
  *
- * <p>Audits canonical links, robots {@code noindex} directives, JSON-LD {@code @context}/{@code @type}
- * blocks, OpenGraph metadata parity, and {@code hreflang} links in a single JS pass.</p>
+ * <p>Audits canonical links, all robots {@code noindex} directives, Jackson-parsed JSON-LD
+ * {@code @context}/{@code @type} blocks, OpenGraph metadata parity, and {@code hreflang} links
+ * in a single JS pass.</p>
  */
 public final class DomSeoGeoValidator {
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern BCP47_PATTERN = Pattern.compile("^(?:x-default|[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3})$");
-    private static final Pattern JSON_LD_CONTEXT = Pattern.compile("\"@context\"[ \\t]*+:");
-    private static final Pattern JSON_LD_TYPE = Pattern.compile("\"@type\"[ \\t]*+:");
 
     /**
      * Snapshot collected from a rendered document via {@link #auditScript()}.
      *
      * @param pageUrl current document URL
      * @param canonicalUrl {@code <link rel="canonical" href="...">} value, or {@code null}
-     * @param robotsMeta {@code <meta name="robots" content="...">} value, or {@code null}
+     * @param robotsMeta combined {@code <meta name="robots" content="...">} directives, or {@code null}
      * @param jsonLdBlocks raw JSON-LD script blocks
      * @param openGraph map of OpenGraph keys (for example {@code og:title}, {@code og:description})
      * @param hreflangLinks map of {@code hreflang} tag to target URL
@@ -81,18 +84,20 @@ public final class DomSeoGeoValidator {
     }
 
     /**
-     * Returns the single-pass browser JavaScript extracting SEO/GEO metadata.
+     * Returns the single-pass browser JavaScript extracting SEO/GEO metadata, inspecting all
+     * {@code <link rel="canonical">} and {@code <meta name="robots">} elements via
+     * {@code querySelectorAll} to catch secondary {@code noindex} or duplicate canonical tags.
      *
      * @return zero-dependency DOM audit script
      */
     public static String auditScript() {
-        return "return (function(){var canon=document.querySelector('link[rel=\"canonical\"]');"
-                + "var robots=document.querySelector('meta[name=\"robots\"]');"
+        return "return (function(){var canons=Array.from(document.querySelectorAll('link[rel=\"canonical\"]')).map(function(c){return c.getAttribute('href')||'';});"
+                + "var robots=Array.from(document.querySelectorAll('meta[name=\"robots\" i]')).map(function(m){return m.getAttribute('content')||'';}).join(',');"
                 + "var ld=Array.from(document.querySelectorAll('script[type=\"application/ld+json\"]')).map(function(s){return s.textContent||'';});"
                 + "var og={};document.querySelectorAll('meta[property^=\"og:\"]').forEach(function(m){og[m.getAttribute('property')]=m.getAttribute('content')||'';});"
                 + "var hl={};document.querySelectorAll('link[rel=\"alternate\"][hreflang]').forEach(function(l){hl[l.getAttribute('hreflang')]=l.getAttribute('href')||'';});"
-                + "return {pageUrl:location.href,canonicalUrl:canon?canon.getAttribute('href'):null,"
-                + "robotsMeta:robots?robots.getAttribute('content'):null,jsonLdBlocks:ld,openGraph:og,hreflangLinks:hl};})();";
+                + "return {pageUrl:location.href,canonicalUrl:canons.length===1?canons[0]:null,canonicalCount:canons.length,"
+                + "robotsMeta:robots||null,jsonLdBlocks:ld,openGraph:og,hreflangLinks:hl};})();";
     }
 
     /**
@@ -121,11 +126,8 @@ public final class DomSeoGeoValidator {
                 && robots.toLowerCase(Locale.ROOT).contains("noindex")) {
             violations.add("Robots meta contains forbidden directive: noindex");
         }
-        if (policy.requireCanonical()) {
-            String canon = snapshot.canonicalUrl();
-            if (canon == null || !(canon.startsWith("https://") || canon.startsWith("http://"))) {
-                violations.add("Missing or non-absolute <link rel=\"canonical\"> URL: " + canon);
-            }
+        if (policy.requireCanonical() && !isValidHttpUrl(snapshot.canonicalUrl())) {
+            violations.add("Missing or invalid absolute <link rel=\"canonical\"> URL: " + snapshot.canonicalUrl());
         }
     }
 
@@ -136,12 +138,54 @@ public final class DomSeoGeoValidator {
         }
         for (int i = 0; i < snapshot.jsonLdBlocks().size(); i++) {
             String block = snapshot.jsonLdBlocks().get(i);
-            String trimmed = block == null ? "" : block.trim();
-            boolean balanced = (trimmed.startsWith("{") && trimmed.endsWith("}"))
-                    || (trimmed.startsWith("[") && trimmed.endsWith("]"));
-            if (!balanced || !JSON_LD_CONTEXT.matcher(trimmed).find() || !JSON_LD_TYPE.matcher(trimmed).find()) {
+            if (!isValidJsonLdBlock(block)) {
                 violations.add("Invalid JSON-LD block #" + (i + 1) + ": requires valid JSON with @context and @type");
             }
+        }
+    }
+
+    private static boolean isValidJsonLdBlock(@Nullable String block) {
+        if (block == null || block.isBlank()) {
+            return false;
+        }
+        try {
+            JsonNode root = JSON.readTree(block);
+            if (root.isObject()) {
+                return hasContextAndType(root);
+            }
+            if (root.isArray() && !root.isEmpty()) {
+                for (JsonNode item : root) {
+                    if (!item.isObject() || !hasContextAndType(item)) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            return false;
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    private static boolean hasContextAndType(JsonNode obj) {
+        JsonNode ctx = obj.get("@context");
+        JsonNode type = obj.get("@type");
+        return ctx != null && !ctx.isNull() && type != null && !type.isNull();
+    }
+
+    private static boolean isValidHttpUrl(@Nullable String raw) {
+        if (raw == null || raw.isBlank()) {
+            return false;
+        }
+        try {
+            URI uri = URI.create(raw.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            return scheme != null
+                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    && host != null && !host.isBlank();
+        } catch (IllegalArgumentException ex) {
+            return false;
         }
     }
 
@@ -163,8 +207,8 @@ public final class DomSeoGeoValidator {
             if (lang == null || !BCP47_PATTERN.matcher(lang).matches()) {
                 violations.add("Invalid hreflang language code: " + lang);
             }
-            if (href == null || !(href.startsWith("https://") || href.startsWith("http://"))) {
-                violations.add("Non-absolute hreflang URL for " + lang + ": " + href);
+            if (!isValidHttpUrl(href)) {
+                violations.add("Invalid or non-absolute hreflang URL for " + lang + ": " + href);
             }
         }
     }

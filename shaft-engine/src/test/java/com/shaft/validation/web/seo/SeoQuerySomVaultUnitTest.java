@@ -15,7 +15,7 @@ public class SeoQuerySomVaultUnitTest {
 
     @Test
     public void validatesSeoGeoDirectivesAndFailsBadCanonicalNoIndexAndJsonLd() {
-        Assert.assertTrue(DomSeoGeoValidator.auditScript().contains("application/ld+json"));
+        Assert.assertTrue(DomSeoGeoValidator.auditScript().contains("querySelectorAll('meta[name=\"robots\" i]')"));
         DomSeoGeoValidator.SeoSnapshot clean = new DomSeoGeoValidator.SeoSnapshot(
                 "https://example.org/docs",
                 "https://example.org/docs",
@@ -24,6 +24,19 @@ public class SeoQuerySomVaultUnitTest {
                 Map.of("og:title", "SHAFT Docs", "og:description", "Unified test automation"),
                 Map.of("en", "https://example.org/docs", "ar-EG", "https://example.org/ar/docs", "x-default", "https://example.org/docs"));
         Assert.assertTrue(DomSeoGeoValidator.evaluate(clean, DomSeoGeoValidator.SeoPolicy.strictProduction()).passed());
+
+        DomSeoGeoValidator.SeoSnapshot brokenJsonLdAndHost = new DomSeoGeoValidator.SeoSnapshot(
+                "https://example.org/docs",
+                "https://",
+                "index, noindex",
+                List.of("{\"@context\":\"https://schema.org\",\"@type\":BROKEN}"),
+                Map.of("og:title", "T", "og:description", "D"),
+                Map.of("en", "ftp://example.org/docs"));
+        DomSeoGeoValidator.SeoVerdict badStrict = DomSeoGeoValidator.evaluate(brokenJsonLdAndHost, null);
+        Assert.assertFalse(badStrict.passed());
+        Assert.assertTrue(badStrict.violations().stream().anyMatch(v -> v.contains("JSON-LD")));
+        Assert.assertTrue(badStrict.violations().stream().anyMatch(v -> v.contains("canonical")));
+        Assert.assertTrue(badStrict.violations().stream().anyMatch(v -> v.contains("hreflang")));
 
         DomSeoGeoValidator.SeoSnapshot broken = new DomSeoGeoValidator.SeoSnapshot(
                 "https://example.org/docs",
@@ -67,6 +80,15 @@ public class SeoQuerySomVaultUnitTest {
         Assert.assertEquals(fail.maxObservedDuplicates(), 4);
         Assert.assertEquals(fail.violations().size(), 2);
 
+        List<NetworkQueryBudgetGuard.RequestCall> mixedCaseWithNull = java.util.Arrays.asList(
+                new NetworkQueryBudgetGuard.RequestCall("get", "/api/item?a=1"),
+                new NetworkQueryBudgetGuard.RequestCall("GET", "/api/item?a=2"),
+                null);
+        NetworkQueryBudgetGuard.BudgetVerdict normalized = NetworkQueryBudgetGuard.evaluate(mixedCaseWithNull, 2, 1);
+        Assert.assertFalse(normalized.passed());
+        Assert.assertEquals(normalized.totalRequests(), 2);
+        Assert.assertEquals(normalized.maxObservedDuplicates(), 2);
+
         IllegalArgumentException badArg = Assert.expectThrows(
                 IllegalArgumentException.class,
                 () -> NetworkQueryBudgetGuard.evaluate(okCalls, -1, 1));
@@ -93,19 +115,29 @@ public class SeoQuerySomVaultUnitTest {
         Assert.assertEquals(sparse.image().getRGB(70, 70) & 0x00FFFFFF, 0x00335C);
         Assert.assertEquals(frame.getRGB(70, 70) & 0x00FFFFFF, 0xFFFFFF);
 
-        ZeroMutationDualSomRenderer.SomRenderResult dense = ZeroMutationDualSomRenderer.render(
+        ZeroMutationDualSomRenderer.SomRenderResult offscreenSkipped = ZeroMutationDualSomRenderer.render(
                 frame,
                 List.of(
                         new ZeroMutationDualSomRenderer.BoundingMark(1, 5, 5, 20, 20, false),
-                        new ZeroMutationDualSomRenderer.BoundingMark(2, 30, 5, 20, 20, false)),
+                        new ZeroMutationDualSomRenderer.BoundingMark(2, 30, 5, 20, 20, false),
+                        new ZeroMutationDualSomRenderer.BoundingMark(3, 500, 500, 20, 20, false),
+                        new ZeroMutationDualSomRenderer.BoundingMark(4, -50, -50, 20, 20, true)),
                 2);
-        Assert.assertFalse(dense.gridFallbackApplied());
+        Assert.assertEquals(offscreenSkipped.paintedMarks(), 2);
+        Assert.assertEquals(offscreenSkipped.redactedBoxes(), 0);
+        Assert.assertFalse(offscreenSkipped.gridFallbackApplied());
 
-        String raw = "<html>token=MyVaultSecret999 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9 key=AIzaSyTest1234567890</html>";
-        String redacted = VaultTraceRedactor.redact(raw, List.of("MyVaultSecret999"));
+        String raw = "<html>token=MyVaultSecret999 Authorization: Bearer tok_REAL_SECRET Basic dXNlcjpwYXNz "
+                + "Cookie: sid=secretCookie123\n key=AIzaSyTest1234567890 gh=ghp_123456789012345678901234 aws=AKIAIOSFODNN7EXAMPLE</html>";
+        String redacted = VaultTraceRedactor.redact(raw, List.of("MyVaultSecret999", "tok", "vault", "a"));
         Assert.assertFalse(redacted.contains("MyVaultSecret999"));
-        Assert.assertFalse(redacted.contains("eyJhbGciOiJIUzI1NiJ9"));
+        Assert.assertFalse(redacted.contains("tok_REAL_SECRET"));
+        Assert.assertFalse(redacted.contains("dXNlcjpwYXNz"));
+        Assert.assertFalse(redacted.contains("secretCookie123"));
         Assert.assertFalse(redacted.contains("AIzaSyTest1234567890"));
+        Assert.assertFalse(redacted.contains("ghp_123456789012345678901234"));
+        Assert.assertFalse(redacted.contains("AKIAIOSFODNN7EXAMPLE"));
+        Assert.assertFalse(redacted.contains("[vault:[vault:"));
         Assert.assertTrue(redacted.contains(VaultTraceRedactor.vaultToken("MyVaultSecret999")));
         Assert.assertEquals(VaultTraceRedactor.redact(null, List.of("x")), "");
     }

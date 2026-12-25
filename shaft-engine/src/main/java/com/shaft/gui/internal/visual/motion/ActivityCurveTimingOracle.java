@@ -77,14 +77,19 @@ public final class ActivityCurveTimingOracle {
 
     /**
      * Evaluates an ordered sequence of motion curve samples against {@code expectation}.
+     * Fails closed on {@code null} samples or non-finite numeric fields.
      *
      * @param samples monotonic time/position samples
      * @param expectation target timing and travel bounds
      * @return structured {@link TimingVerdict}
      */
-    public static TimingVerdict evaluate(@Nullable List<CurveSample> samples, MotionExpectation expectation) {
+    public static TimingVerdict evaluate(@Nullable List<CurveSample> samples, @Nullable MotionExpectation expectation) {
         if (samples == null || samples.size() < 2 || expectation == null) {
             return new TimingVerdict(false, 0.0d, 0.0d, 0.0d, 0.0d, List.of("Insufficient curve samples or expectation"));
+        }
+        String inputError = validateFiniteInputs(samples, expectation);
+        if (inputError != null) {
+            return new TimingVerdict(false, 0.0d, 0.0d, 0.0d, 0.0d, List.of(inputError));
         }
         double startPos = samples.get(0).positionPx();
         double endPos = samples.get(samples.size() - 1).positionPx();
@@ -100,6 +105,21 @@ public final class ActivityCurveTimingOracle {
         double maxStall = computeMaxMidCurveStall(samples, firstMoveIdx, lastMoveIdx);
         List<String> violations = checkBounds(expectation, onsetMs, durationMs, maxStall, travel);
         return new TimingVerdict(violations.isEmpty(), onsetMs, durationMs, travel, maxStall, List.copyOf(violations));
+    }
+
+    private static @Nullable String validateFiniteInputs(List<CurveSample> samples, MotionExpectation exp) {
+        if (!Double.isFinite(exp.expectedOnsetMs()) || !Double.isFinite(exp.expectedDurationMs())
+                || !Double.isFinite(exp.expectedTravelPx()) || !Double.isFinite(exp.maxTimingDriftMs())
+                || !Double.isFinite(exp.maxStallMs()) || !Double.isFinite(exp.maxTravelErrorRatio())) {
+            return "Non-finite value in MotionExpectation";
+        }
+        for (int i = 0; i < samples.size(); i++) {
+            CurveSample s = samples.get(i);
+            if (s == null || !Double.isFinite(s.timeMs()) || !Double.isFinite(s.positionPx())) {
+                return "Null or non-finite curve sample at index " + i;
+            }
+        }
+        return null;
     }
 
     private static List<String> checkBounds(

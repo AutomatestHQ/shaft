@@ -101,11 +101,18 @@ public final class ZeroMutationDualSomRenderer {
                 if (mark == null || mark.width() <= 0 || mark.height() <= 0) {
                     continue;
                 }
+                int x1 = Math.max(0, mark.x());
+                int y1 = Math.max(0, mark.y());
+                int x2 = Math.min(copy.getWidth(), mark.x() + mark.width());
+                int y2 = Math.min(copy.getHeight(), mark.y() + mark.height());
+                if (x2 <= x1 || y2 <= y1) {
+                    continue;
+                }
                 if (mark.sensitive()) {
-                    paintRedaction(g, mark, copy.getWidth(), copy.getHeight());
+                    paintRedaction(g, x1, y1, x2 - x1, y2 - y1);
                     redacted++;
                 } else {
-                    paintMark(g, mark, copy.getWidth(), copy.getHeight());
+                    paintMark(g, mark.index(), x1, y1, x2 - x1, y2 - y1, copy.getWidth(), copy.getHeight());
                     painted++;
                 }
             }
@@ -119,24 +126,16 @@ public final class ZeroMutationDualSomRenderer {
         }
     }
 
-    private static void paintRedaction(Graphics2D g, BoundingMark mark, int imgW, int imgH) {
-        int x = Math.clamp(mark.x(), 0, Math.max(0, imgW - 1));
-        int y = Math.clamp(mark.y(), 0, Math.max(0, imgH - 1));
-        int w = Math.min(mark.width(), imgW - x);
-        int h = Math.min(mark.height(), imgH - y);
+    private static void paintRedaction(Graphics2D g, int x, int y, int w, int h) {
         g.setColor(MASK_NAVY);
         g.fillRect(x, y, w, h);
     }
 
-    private static void paintMark(Graphics2D g, BoundingMark mark, int imgW, int imgH) {
-        int x = Math.clamp(mark.x(), 0, Math.max(0, imgW - 1));
-        int y = Math.clamp(mark.y(), 0, Math.max(0, imgH - 1));
-        int w = Math.min(mark.width(), imgW - x);
-        int h = Math.min(mark.height(), imgH - y);
+    private static void paintMark(Graphics2D g, int index, int x, int y, int w, int h, int imgW, int imgH) {
         g.setColor(MARK_BLUE);
         g.setStroke(new BasicStroke(2.0f));
         g.drawRect(x, y, w, h);
-        String label = String.valueOf(mark.index());
+        String label = String.valueOf(index);
         int badgeW = Math.max(18, label.length() * 8 + 6);
         int badgeH = 16;
         g.fillRect(x, y, Math.min(badgeW, imgW - x), Math.min(badgeH, imgH - y));

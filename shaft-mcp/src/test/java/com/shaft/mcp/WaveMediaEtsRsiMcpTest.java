@@ -25,7 +25,7 @@ class WaveMediaEtsRsiMcpTest {
         assertEquals("com.acme.app", CodeExplorePprRanker.extractPackageName("package com.acme.app;\nclass A {}"));
         assertEquals("default", CodeExplorePprRanker.extractPackageName("class A {}"));
 
-        List<String> nodes = List.of("Test", "Page", "Quarantined");
+        List<String> nodes = List.of("Test", "Page", "Page", "Quarantined");
         Map<String, List<CodeExplorePprRanker.WeightedEdge>> graph = Map.of(
                 "Test", List.of(
                         new CodeExplorePprRanker.WeightedEdge("Page", CodeExplorePprRanker.WEIGHT_EXTRACTED),
@@ -33,6 +33,8 @@ class WaveMediaEtsRsiMcpTest {
         List<CodeExplorePprRanker.RankedNode> ranked = CodeExplorePprRanker.rankPersonalizedPageRank(
                 nodes, graph, Map.of("Test", 1.0d), 0.85d, 15);
         assertEquals(3, ranked.size());
+        double totalMass = ranked.stream().mapToDouble(CodeExplorePprRanker.RankedNode::score).sum();
+        assertEquals(1.0d, totalMass, 1e-6);
         double pageScore = ranked.stream().filter(r -> r.nodeId().equals("Page")).findFirst().orElseThrow().score();
         double quarScore = ranked.stream().filter(r -> r.nodeId().equals("Quarantined")).findFirst().orElseThrow().score();
         assertTrue(pageScore > quarScore);
@@ -73,6 +75,15 @@ class WaveMediaEtsRsiMcpTest {
         assertTrue(delta.deltaApplied());
         assertTrue(delta.payload().contains("- T1 button \"Submit\""));
         assertTrue(delta.payload().contains("+ T1 button \"Cancel\""));
+
+        String reordered = "T1 button \"Submit\"\nT0 dialog \"Confirm\"\n";
+        McpEfficiencyFormatter.AxDeltaResult orderDelta = McpEfficiencyFormatter.diffAxTree(
+                reordered, tree1, initial.treeSha256());
+        assertTrue(orderDelta.deltaApplied());
+        assertFalse(orderDelta.payload().isEmpty());
+
+        assertEquals("{\"f\":null,\"n\":null}",
+                McpEfficiencyFormatter.canonicalJson(Map.of("n", Double.NaN, "f", Float.POSITIVE_INFINITY)));
 
         McpEfficiencyFormatter.AxDeltaResult stale = McpEfficiencyFormatter.diffAxTree(tree2, tree1, "bad-sha");
         assertFalse(stale.deltaApplied());

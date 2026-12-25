@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -46,8 +47,12 @@ def score_causal_rubric(candidate: dict[str, Any]) -> dict[str, Any]:
     """Enforce SkillLens 3-dimension causal rubric (banning 7-dim surface plausibility)."""
     scores: dict[str, float] = {}
     for dim in CAUSAL_RUBRIC_DIMENSIONS:
-        val = float(candidate.get(dim, 0.0))
-        scores[dim] = max(0.0, min(1.0, val))
+        raw = candidate.get(dim, 0.0)
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            val = 0.0
+        scores[dim] = max(0.0, min(1.0, val)) if math.isfinite(val) else 0.0
     mean_score = sum(scores.values()) / len(CAUSAL_RUBRIC_DIMENSIONS)
     passed = all(v >= 0.7 for v in scores.values())
     return {"passed": passed, "mean_score": round(mean_score, 4), "dimensions": scores}
@@ -57,24 +62,39 @@ def evaluate_ee_te_transfer_matrix(
     baseline_scores: dict[str, float],
     candidate_scores_by_extractor: dict[str, dict[str, float]],
 ) -> dict[str, Any]:
-    """Compute 2-axis SkillLens EE x TE matrix; fail closed on any Delta(E, M, D) < 0 cell."""
-    matrix: dict[str, dict[str, float]] = {}
+    """Compute 2-axis SkillLens EE x TE matrix; fail closed on missing, non-finite, or Delta < 0 cells."""
+    matrix: dict[str, dict[str, float | None]] = {}
     admitted: list[tuple[str, float]] = []
     rejected: dict[str, list[str]] = {}
     for extractor, tier_scores in sorted(candidate_scores_by_extractor.items()):
-        deltas: dict[str, float] = {}
-        negatives: list[str] = []
-        for tier, base in sorted(baseline_scores.items()):
-            cand = float(tier_scores.get(tier, base))
-            delta = round(cand - float(base), 6)
+        deltas: dict[str, float | None] = {}
+        failures: list[str] = []
+        for tier, base_raw in sorted(baseline_scores.items()):
+            base = float(base_raw)
+            if not math.isfinite(base) or tier not in tier_scores:
+                deltas[tier] = None
+                failures.append(tier)
+                continue
+            try:
+                cand = float(tier_scores[tier])
+            except (TypeError, ValueError):
+                deltas[tier] = None
+                failures.append(tier)
+                continue
+            if not math.isfinite(cand):
+                deltas[tier] = None
+                failures.append(tier)
+                continue
+            delta = round(cand - base, 6)
             deltas[tier] = delta
             if delta < 0.0:
-                negatives.append(tier)
+                failures.append(tier)
         matrix[extractor] = deltas
-        if negatives:
-            rejected[extractor] = negatives
+        if failures or not baseline_scores:
+            rejected[extractor] = failures or ["empty_baseline"]
         else:
-            avg_delta = sum(deltas.values()) / max(1, len(deltas))
+            numeric_deltas = [d for d in deltas.values() if d is not None]
+            avg_delta = sum(numeric_deltas) / max(1, len(numeric_deltas))
             admitted.append((extractor, round(avg_delta, 6)))
     admitted.sort(key=lambda item: (-item[1], item[0]))
     best_extractor = admitted[0][0] if admitted else None

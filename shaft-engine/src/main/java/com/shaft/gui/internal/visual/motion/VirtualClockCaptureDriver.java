@@ -34,16 +34,17 @@ public final class VirtualClockCaptureDriver {
         long seed = Integer.toUnsignedLong(prngSeed == 0 ? 0x6D2B79F5 : prngSeed);
         return "(function(){if(window.__shaftMotionClockInstalled)return;"
                 + "window.__shaftMotionClockInstalled=true;"
-                + "var tMs=0,baseEpoch=1700000000000,rafQ=[],s=" + seed + ">>>0;"
+                + "var tMs=0,baseEpoch=1700000000000,nextId=1,rafQ=new Map(),s=" + seed + ">>>0;"
                 + "Math.random=function(){s=(s+0x6D2B79F5)>>>0;"
                 + "var t=Math.imul(s^(s>>>15),1|s);t=(t+Math.imul(t^(t>>>7),61|t))^t;"
                 + "return ((t^(t>>>14))>>>0)/4294967296;};"
                 + "performance.now=function(){return tMs;};"
                 + "Date.now=function(){return baseEpoch+tMs;};"
-                + "window.requestAnimationFrame=function(cb){rafQ.push(cb);return rafQ.length;};"
+                + "window.requestAnimationFrame=function(cb){var id=nextId++;rafQ.set(id,cb);return id;};"
+                + "window.cancelAnimationFrame=function(id){rafQ.delete(id);};"
                 + "window.__shaftStepMotionClock=function(nextMs){tMs=Math.max(tMs,Number(nextMs)||0);"
                 + "if(document.getAnimations){document.getAnimations().forEach(function(a){try{a.pause();a.currentTime=tMs;}catch(e){}});}"
-                + "var run=rafQ;rafQ=[];for(var i=0;i<run.length;i++){run[i](tMs);}return tMs;};"
+                + "var run=Array.from(rafQ.values());rafQ.clear();for(var i=0;i<run.length;i++){run[i](tMs);}return tMs;};"
                 + "})();";
     }
 

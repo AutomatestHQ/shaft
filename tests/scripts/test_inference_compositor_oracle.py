@@ -51,6 +51,12 @@ class InferenceCompositorOracleTest(unittest.TestCase):
         bad_sha = self._legs()
         bad_sha[1]["token_sha256"] = "zzz"
         self.assertIn("token_sha_mismatch", oracle.evaluate_abba_parity(bad_sha)["reasons"])
+        empty_sha = self._legs(sha="   ")
+        self.assertIn("token_sha_mismatch", oracle.evaluate_abba_parity(empty_sha)["reasons"])
+        none_ids = self._legs()
+        none_ids[0]["token_ids"] = None
+        self.assertTrue(oracle.evaluate_abba_parity(none_ids)["ok"])
+        self.assertEqual("invalid_min_speedup", oracle.evaluate_abba_parity(self._legs(), min_speedup=float("nan"))["reason"])
 
     def test_xkv1_slot_integrity(self) -> None:
         desc = {"model": "qwen3-8b", "quant": "Q4_K_M", "rope": "yarn", "gdn": 1}

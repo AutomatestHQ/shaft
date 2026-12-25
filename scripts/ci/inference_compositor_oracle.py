@@ -71,6 +71,8 @@ def evaluate_abba_parity(
     ulp_budget: int = 0,
 ) -> dict[str, Any]:
     """Verify strict ABBA interleaved throughput, exact token SHA, and ULP parity."""
+    if not math.isfinite(min_speedup) or min_speedup <= 0.0:
+        return {"ok": False, "reason": "invalid_min_speedup"}
     if [leg.get("label") for leg in legs] != ["A", "B", "B", "A"]:
         return {"ok": False, "reason": "invalid_abba_order"}
     tps = [float(leg.get("tok_per_s", 0.0)) for leg in legs]
@@ -78,15 +80,17 @@ def evaluate_abba_parity(
         return {"ok": False, "reason": "invalid_throughput"}
     a1, b1, b2, a2 = tps
     speedup = math.sqrt((b1 / a1) * (b2 / a2))
-    a_shas = {legs[0].get("token_sha256"), legs[3].get("token_sha256")}
-    b_shas = {legs[1].get("token_sha256"), legs[2].get("token_sha256")}
+    shas = [leg.get("token_sha256") for leg in legs]
+    valid_shas = all(isinstance(s, str) and bool(s.strip()) for s in shas)
+    a_shas = {shas[0], shas[3]}
+    b_shas = {shas[1], shas[2]}
     reasons: list[str] = []
-    if len(a_shas) != 1 or len(b_shas) != 1 or a_shas != b_shas or None in a_shas:
+    if not valid_shas or len(a_shas) != 1 or len(b_shas) != 1 or a_shas != b_shas:
         reasons.append("token_sha_mismatch")
     max_ulp = max(int(leg.get("max_ulp", 0)) for leg in legs)
     if max_ulp > ulp_budget:
         reasons.append("ulp_budget_exceeded")
-    if any(detect_degenerate_loop(list(leg.get("token_ids", []))) for leg in legs):
+    if any(detect_degenerate_loop(list(leg.get("token_ids") or [])) for leg in legs):
         reasons.append("degenerate_loop_quarantine")
     if speedup < min_speedup:
         reasons.append("placebo_or_regression")

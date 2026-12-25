@@ -6,7 +6,7 @@ package com.shaft.validation.internal.webgl;
  * fallback (for example SafariDriver on macOS), including keyframe-pose stepping hooks.
  */
 public final class WebGlFrameClockInjector {
-    /** Opt-in property enabling deterministic WebGL frame-clock & drawing-buffer preservation. */
+    /** Opt-in property enabling deterministic WebGL frame-clock &amp; drawing-buffer preservation. */
     public static final String DETERMINISTIC_PROPERTY = "shaft.oculix.webgl.deterministic";
     /** Property configuring cross-GPU anti-aliasing perceptual tolerance (default {@code 0.005}). */
     public static final String AA_TOLERANCE_PROPERTY = "shaft.oculix.webgl.aaTolerance";
@@ -32,10 +32,11 @@ public final class WebGlFrameClockInjector {
 
     /**
      * Returns the preload JavaScript that shims {@code getContext('webgl'|'webgl2')} with
-     * {@code preserveDrawingBuffer: true}, hooks {@code webglcontextlost} and shader compile/link
-     * diagnostics, freezes {@code performance.now}/{@code Date.now}/{@code requestAnimationFrame},
-     * and exposes {@code window.__shaftSetFrameTime(tMs)}, {@code window.__shaftRenderAtFrame(idx, fps)},
-     * and {@code window.__shaftStepWebGlFrame(idx, fps)}.
+     * {@code preserveDrawingBuffer: true}, hooks {@code webglcontextlost} and status-based shader
+     * compile/link diagnostics (deferring when {@code KHR_parallel_shader_compile} is pending),
+     * freezes {@code performance.now}/{@code Date.now}/{@code requestAnimationFrame}/
+     * {@code cancelAnimationFrame}, and exposes {@code window.__shaftSetFrameTime(tMs)},
+     * {@code window.__shaftRenderAtFrame(idx, fps)}, and {@code window.__shaftStepWebGlFrame(idx, fps)}.
      *
      * @return preload shim script
      */
@@ -53,21 +54,25 @@ public final class WebGlFrameClockInjector {
                 + "var ctx=orig.call(this,t,o);"
                 + "if(ctx&&(t==='webgl'||t==='webgl2'||t==='experimental-webgl')&&!ctx.__shaftWrapped){"
                 + "ctx.__shaftWrapped=true;"
+                + "var kExt=ctx.getExtension&&ctx.getExtension('KHR_parallel_shader_compile');"
                 + "var origCreate=ctx.createProgram;"
                 + "if(typeof origCreate==='function'){ctx.createProgram=function(){window.__shaftWebGlPrograms++;return origCreate.apply(this,arguments);};}"
                 + "var origCompile=ctx.compileShader;"
                 + "if(typeof origCompile==='function'){ctx.compileShader=function(s){var r=origCompile.apply(this,arguments);"
-                + "var log=ctx.getShaderInfoLog(s);if(log&&log.indexOf('ERROR')!==-1){window.__shaftWebGlShaderErrors.push(log);}return r;};}"
+                + "if(!(kExt&&ctx.getShaderParameter(s,kExt.COMPLETION_STATUS_KHR)===false)&&ctx.getShaderParameter(s,ctx.COMPILE_STATUS)===false){"
+                + "window.__shaftWebGlShaderErrors.push(ctx.getShaderInfoLog(s)||'Shader compile failed');}return r;};}"
                 + "var origLink=ctx.linkProgram;"
-                + "if(typeof origLink==='function'){ctx.linkProgram=function(p){var r=origLink.apply(this,arguments);"
-                + "var log=ctx.getProgramInfoLog(p);if(log&&log.indexOf('ERROR')!==-1){window.__shaftWebGlShaderErrors.push(log);}return r;};}}"
+                + "if(typeof origLink==='function'){ctx.linkProgram=function(p){ctx.__shaftLastProgram=p;var r=origLink.apply(this,arguments);"
+                + "if(!(kExt&&ctx.getProgramParameter(p,kExt.COMPLETION_STATUS_KHR)===false)&&ctx.getProgramParameter(p,ctx.LINK_STATUS)===false){"
+                + "window.__shaftWebGlShaderErrors.push(ctx.getProgramInfoLog(p)||'Program link failed');}return r;};}}"
                 + "return ctx;};"
-                + "var baseEpoch=Date.now(),nowMs=0,q=[];"
+                + "var baseEpoch=Date.now(),nowMs=0,nextId=1,q=new Map();"
                 + "performance.now=function(){return nowMs;};"
                 + "Date.now=function(){return baseEpoch+nowMs;};"
-                + "window.requestAnimationFrame=function(cb){q.push(cb);return q.length;};"
+                + "window.requestAnimationFrame=function(cb){var id=nextId++;q.set(id,cb);return id;};"
+                + "window.cancelAnimationFrame=function(id){q.delete(id);};"
                 + "window.__shaftSetFrameTime=function(tMs){nowMs=Number(tMs)||0;"
-                + "var run=q;q=[];for(var i=0;i<run.length;i++){run[i](nowMs);}"
+                + "var run=Array.from(q.values());q.clear();for(var i=0;i<run.length;i++){run[i](nowMs);}"
                 + "if(window.rafDriver&&typeof window.rafDriver.tick==='function'){window.rafDriver.tick(nowMs);}"
                 + "return nowMs;};"
                 + "window.__shaftRenderAtFrame=function(idx,fps){"

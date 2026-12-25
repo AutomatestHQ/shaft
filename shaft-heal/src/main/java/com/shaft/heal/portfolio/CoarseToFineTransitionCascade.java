@@ -23,8 +23,9 @@ public final class CoarseToFineTransitionCascade {
 
     private static final Pattern ANSI_ESCAPE_PATTERN = Pattern.compile("\u001B\\[[;\\d]*[ -/]*[@-~]");
     private static final Pattern BEARER_PATTERN = Pattern.compile("(?i)(bearer[ \\t]++)[A-Za-z0-9._~+/=-]++");
+    private static final Pattern STANDALONE_KEY_PATTERN = Pattern.compile("(?:AIza[0-9A-Za-z_-]{10,}+|sk-[A-Za-z0-9_-]{10,}+)");
     private static final Pattern SECRET_KV_PATTERN = Pattern.compile(
-            "(?i)(token|password|passwd|secret|api[_-]?key|authorization)[ \\t]*+([:=])[ \\t]*+[^\\s,;]++");
+            "(?i)(token|password|passwd|secret|api[_-]?key|authorization)([\"']?[ \\t]*+[:=][ \\t]*+[\"']?)[^\\s,;\"'\\]}]+");
 
     /** Three-stage coarse-to-fine transition ladder. */
     public enum CascadeStage {
@@ -256,7 +257,13 @@ public final class CoarseToFineTransitionCascade {
         for (int i = 0; i < limit; i++) {
             StrategyVariant variant = ordered.get(i);
             lastVariantId = variant.variantId();
-            ProbeOutcome outcome = Objects.requireNonNull(probe.run(variant), "probeOutcome");
+            ProbeOutcome outcome;
+            try {
+                outcome = Objects.requireNonNull(probe.run(variant), "probeOutcome");
+            } catch (RuntimeException ex) {
+                lastDiagnostics = Map.of("variant_error", scrubDiagnostic(ex.getMessage()));
+                continue;
+            }
             totalElapsed += outcome.elapsedMs();
             lastDiagnostics = outcome.rawDiagnostics();
 
@@ -391,12 +398,13 @@ public final class CoarseToFineTransitionCascade {
      * @param raw diagnostic text
      * @return sanitized string with credentials removed
      */
-    public static String scrubDiagnostic(String raw) {
+    public static String scrubDiagnostic(@Nullable String raw) {
         if (raw == null || raw.isEmpty()) {
             return "";
         }
         String noAnsi = ANSI_ESCAPE_PATTERN.matcher(raw).replaceAll("");
         String noBearer = BEARER_PATTERN.matcher(noAnsi).replaceAll("$1[REDACTED]");
-        return SECRET_KV_PATTERN.matcher(noBearer).replaceAll("$1$2[REDACTED]");
+        String noStandalone = STANDALONE_KEY_PATTERN.matcher(noBearer).replaceAll("[REDACTED]");
+        return SECRET_KV_PATTERN.matcher(noStandalone).replaceAll("$1$2[REDACTED]");
     }
 }

@@ -1,5 +1,7 @@
 package com.shaft.heal.portfolio;
 
+import org.jspecify.annotations.Nullable;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -65,6 +67,7 @@ public final class AdaptiveResidualSieve {
      * @param witnessSetSha256 SHA-256 digest of the canonically sorted frozen witness ID set
      * @param cumulativeEvaluations total evaluation steps spent across all generations so far
      * @param staticEquivalentEvaluations steps a static full-suite baseline would have spent
+     * @param lastEvalMode evaluation mode that produced this partition, or {@code null} at generation 0
      */
     public record ResidualPartition(
             int generation,
@@ -72,7 +75,20 @@ public final class AdaptiveResidualSieve {
             List<String> activeResidualIds,
             String witnessSetSha256,
             long cumulativeEvaluations,
-            long staticEquivalentEvaluations) {
+            long staticEquivalentEvaluations,
+            @Nullable EvalMode lastEvalMode) {
+
+        /** Convenience constructor defaulting {@code lastEvalMode} to {@code null}. */
+        public ResidualPartition(
+                int generation,
+                Set<String> frozenWitnessIds,
+                List<String> activeResidualIds,
+                String witnessSetSha256,
+                long cumulativeEvaluations,
+                long staticEquivalentEvaluations) {
+            this(generation, frozenWitnessIds, activeResidualIds, witnessSetSha256,
+                    cumulativeEvaluations, staticEquivalentEvaluations, null);
+        }
 
         /** Normalizes witness and residual collections into immutable snapshots. */
         public ResidualPartition {
@@ -180,7 +196,8 @@ public final class AdaptiveResidualSieve {
                 Collections.unmodifiableList(nextActive),
                 computeWitnessSha256(nextFrozen),
                 nextCumulative,
-                nextStaticEquivalent);
+                nextStaticEquivalent,
+                mode);
     }
 
     private static void partitionFullVerification(
@@ -225,13 +242,17 @@ public final class AdaptiveResidualSieve {
 
     /**
      * Checks whether a promotion gate partition fully verified every tracked scenario.
+     * Requires {@link EvalMode#PROMOTION_GATE} or {@link EvalMode#STATIC_FULL} verification
+     * so inner {@link EvalMode#ADAPTIVE_RESIDUAL} generations can never self-promote.
      *
-     * @param partition partition produced by {@link EvalMode#PROMOTION_GATE}
-     * @return {@code true} only when no active residuals remain and at least one witness is frozen
+     * @param partition partition produced by {@link #advanceGeneration}
+     * @return {@code true} only when full verification passed with zero active residuals
      */
     public static boolean isPromotionReady(ResidualPartition partition) {
         Objects.requireNonNull(partition, "partition");
-        return !partition.frozenWitnessIds().isEmpty() && partition.activeResidualIds().isEmpty();
+        EvalMode mode = partition.lastEvalMode();
+        boolean fullVerified = mode == EvalMode.PROMOTION_GATE || mode == EvalMode.STATIC_FULL;
+        return fullVerified && !partition.frozenWitnessIds().isEmpty() && partition.activeResidualIds().isEmpty();
     }
 
     /**

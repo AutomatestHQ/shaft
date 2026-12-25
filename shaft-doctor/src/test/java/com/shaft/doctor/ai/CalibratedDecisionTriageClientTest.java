@@ -41,6 +41,20 @@ class CalibratedDecisionTriageClientTest {
         assertEquals(25L * 1024L * 1024L, CalibratedDecisionTriageClient.MAX_INLINE_VIDEO_BYTES);
         assertEquals("", CalibratedDecisionTriageClient.scrubSecrets(null));
         assertFalse(CalibratedDecisionTriageClient.scrubSecrets("Bearer tok123 AIzaSyKey9876543210").contains("tok123"));
+        String quotedScrub = CalibratedDecisionTriageClient.scrubSecrets("{\"api_key\":\"super_secret_quoted_123\"}");
+        assertFalse(quotedScrub.contains("super_secret_quoted_123"));
+
+        CalibratedDecisionTriageClient.TriageConfig defaultProps = CalibratedDecisionTriageClient.fromSystemProperties();
+        assertFalse(defaultProps.enabled());
+
+        CalibratedDecisionTriageClient.TriageConfig badScheme = new CalibratedDecisionTriageClient.TriageConfig(
+                true, URI.create("file:///etc/passwd"), "k", Duration.ofSeconds(1), Duration.ofSeconds(1), 0.70d);
+        assertTrue(CalibratedDecisionTriageClient.classifyHttp("err", badScheme).diagnostic().contains("http or https"));
+
+        CalibratedDecisionTriageClient.TriageConfig queryLeak = new CalibratedDecisionTriageClient.TriageConfig(
+                true, URI.create("https://example.org/decide?key=secret"), "k",
+                Duration.ofSeconds(1), Duration.ofSeconds(1), 0.70d);
+        assertTrue(CalibratedDecisionTriageClient.classifyHttp("err", queryLeak).diagnostic().contains("query string"));
     }
 
     @Test
@@ -65,7 +79,11 @@ class CalibratedDecisionTriageClientTest {
                 }
                 case "429" -> {
                     status = 429;
-                    body = "Quota exceeded api_key=my_secret_val";
+                    body = "Quota exceeded {\"api_key\":\"my_secret_val\"} literal=CustomKey98765";
+                }
+                case "oversized" -> {
+                    status = 200;
+                    body = "A".repeat(CalibratedDecisionTriageClient.MAX_RESPONSE_BYTES + 128);
                 }
                 case "500" -> {
                     status = 500;
@@ -95,7 +113,7 @@ class CalibratedDecisionTriageClientTest {
         try {
             URI uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/decide");
             CalibratedDecisionTriageClient.TriageConfig cfg = new CalibratedDecisionTriageClient.TriageConfig(
-                    true, uri, "AIzaSyTestHeaderOnly12345",
+                    true, uri, "CustomKey98765",
                     Duration.ofSeconds(2), Duration.ofSeconds(2), 0.70d);
 
             CalibratedDecisionTriageClient.TriageVerdict ok =
@@ -103,7 +121,7 @@ class CalibratedDecisionTriageClientTest {
             assertFalse(ok.abstained());
             assertEquals(CalibratedDecisionTriageClient.TriageChoice.LOCATOR_DRIFT, ok.choice());
             assertEquals(0.90d, ok.confidence(), 0.001d);
-            assertEquals("AIzaSyTestHeaderOnly12345", seenHeader.get());
+            assertEquals("CustomKey98765", seenHeader.get());
 
             mode.set("low");
             CalibratedDecisionTriageClient.TriageVerdict low =
@@ -124,6 +142,13 @@ class CalibratedDecisionTriageClientTest {
                     CalibratedDecisionTriageClient.classifyHttp("err", cfg);
             assertTrue(rateErr.diagnostic().contains("RATE_LIMITED"));
             assertFalse(rateErr.diagnostic().contains("my_secret_val"));
+            assertFalse(rateErr.diagnostic().contains("CustomKey98765"));
+
+            mode.set("oversized");
+            CalibratedDecisionTriageClient.TriageVerdict tooBig =
+                    CalibratedDecisionTriageClient.classifyHttp("err", cfg);
+            assertTrue(tooBig.abstained());
+            assertTrue(tooBig.diagnostic().contains("NETWORK_OR_TIMEOUT_ERROR"));
 
             mode.set("500");
             assertTrue(CalibratedDecisionTriageClient.classifyHttp("err", cfg)

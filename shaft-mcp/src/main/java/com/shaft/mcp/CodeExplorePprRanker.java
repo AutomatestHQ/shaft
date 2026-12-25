@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -150,22 +151,28 @@ public final class CodeExplorePprRanker {
         if (nodeIds == null || nodeIds.isEmpty()) {
             return List.of();
         }
+        List<String> uniqueNodes = new ArrayList<>(new LinkedHashSet<>(nodeIds));
         double alpha = (Double.isFinite(damping) && damping > 0.0d && damping < 1.0d) ? damping : 0.85d;
         int steps = Math.max(1, Math.min(iterations, 50));
-        Map<String, Double> personalization = normalizeSeeds(nodeIds, seedWeights);
+        Map<String, Double> personalization = normalizeSeeds(uniqueNodes, seedWeights);
         Map<String, Double> rank = new LinkedHashMap<>(personalization);
 
         for (int iter = 0; iter < steps; iter++) {
-            Map<String, Double> next = new HashMap<>(nodeIds.size() * 2);
-            for (String node : nodeIds) {
+            Map<String, Double> next = new HashMap<>(uniqueNodes.size() * 2);
+            for (String node : uniqueNodes) {
                 next.put(node, (1.0d - alpha) * personalization.getOrDefault(node, 0.0d));
             }
-            propagateEdges(nodeIds, adjacency, rank, next, alpha);
+            double danglingMass = propagateEdges(uniqueNodes, adjacency, rank, next, alpha);
+            if (danglingMass > 0.0d) {
+                for (String node : uniqueNodes) {
+                    next.put(node, next.get(node) + alpha * danglingMass * personalization.getOrDefault(node, 0.0d));
+                }
+            }
             rank = next;
         }
 
-        List<RankedNode> out = new ArrayList<>(nodeIds.size());
-        for (String node : nodeIds) {
+        List<RankedNode> out = new ArrayList<>(uniqueNodes.size());
+        for (String node : uniqueNodes) {
             out.add(new RankedNode(node, rank.getOrDefault(node, 0.0d)));
         }
         out.sort(Comparator.comparingDouble(RankedNode::score).reversed().thenComparing(RankedNode::nodeId));
@@ -198,24 +205,24 @@ public final class CodeExplorePprRanker {
         return normalized;
     }
 
-    private static void propagateEdges(
+    private static double propagateEdges(
             List<String> nodeIds,
             @Nullable Map<String, List<WeightedEdge>> adjacency,
             Map<String, Double> rank,
             Map<String, Double> next,
             double alpha) {
-        if (adjacency == null || adjacency.isEmpty()) {
-            return;
-        }
+        double danglingMass = 0.0d;
         for (String src : nodeIds) {
-            List<WeightedEdge> edges = adjacency.get(src);
-            if (edges != null && !edges.isEmpty()) {
-                distributeFromSource(edges, alpha * rank.getOrDefault(src, 0.0d), next);
+            double srcRank = rank.getOrDefault(src, 0.0d);
+            List<WeightedEdge> edges = adjacency == null ? null : adjacency.get(src);
+            if (edges == null || !distributeFromSource(edges, alpha * srcRank, next)) {
+                danglingMass += srcRank;
             }
         }
+        return danglingMass;
     }
 
-    private static void distributeFromSource(
+    private static boolean distributeFromSource(
             List<WeightedEdge> edges, double srcMass, Map<String, Double> next) {
         double totalWeight = 0.0d;
         for (WeightedEdge e : edges) {
@@ -224,7 +231,7 @@ public final class CodeExplorePprRanker {
             }
         }
         if (totalWeight <= 0.0d) {
-            return;
+            return false;
         }
         for (WeightedEdge e : edges) {
             if (e.weight() > 0.0d && next.containsKey(e.targetId())) {
@@ -232,6 +239,7 @@ public final class CodeExplorePprRanker {
                 next.put(e.targetId(), next.get(e.targetId()) + share);
             }
         }
+        return true;
     }
 
     /**

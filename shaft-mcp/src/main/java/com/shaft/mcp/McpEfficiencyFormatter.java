@@ -8,10 +8,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -57,7 +55,13 @@ public final class McpEfficiencyFormatter {
     private static void appendCanonical(StringBuilder sb, @Nullable Object value) {
         if (value == null) {
             sb.append("null");
-        } else if (value instanceof Boolean || value instanceof Number) {
+        } else if (value instanceof Boolean) {
+            sb.append(value);
+        } else if (value instanceof Double d) {
+            sb.append(Double.isFinite(d) ? d : "null");
+        } else if (value instanceof Float f) {
+            sb.append(Float.isFinite(f) ? f : "null");
+        } else if (value instanceof Number) {
             sb.append(value);
         } else if (value instanceof String s) {
             sb.append('"').append(escapeJson(s)).append('"');
@@ -122,21 +126,29 @@ public final class McpEfficiencyFormatter {
                 prevSha.getBytes(StandardCharsets.UTF_8))) {
             return new AxDeltaResult(currSha, true, "UNCHANGED @" + currSha.substring(0, 12));
         }
-        return new AxDeltaResult(currSha, true, computeLineDelta(previousTree, curr));
+        String delta = computeLineDelta(previousTree, curr);
+        if (delta.isEmpty()) {
+            return new AxDeltaResult(currSha, false, curr);
+        }
+        return new AxDeltaResult(currSha, true, delta);
     }
 
     private static String computeLineDelta(String prev, String curr) {
-        Set<String> prevLines = new LinkedHashSet<>(List.of(prev.split("\\R", -1)));
-        Set<String> currLines = new LinkedHashSet<>(List.of(curr.split("\\R", -1)));
+        String[] prevLines = prev.split("\\R", -1);
+        String[] currLines = curr.split("\\R", -1);
+        int maxLen = Math.max(prevLines.length, currLines.length);
         StringBuilder out = new StringBuilder();
-        for (String line : prevLines) {
-            if (!line.isEmpty() && !currLines.contains(line)) {
-                out.append("- ").append(line).append('\n');
+        for (int i = 0; i < maxLen; i++) {
+            String p = i < prevLines.length ? prevLines[i] : null;
+            String c = i < currLines.length ? currLines[i] : null;
+            if (p != null && p.equals(c)) {
+                continue;
             }
-        }
-        for (String line : currLines) {
-            if (!line.isEmpty() && !prevLines.contains(line)) {
-                out.append("+ ").append(line).append('\n');
+            if (p != null && !p.isEmpty()) {
+                out.append("- ").append(p).append('\n');
+            }
+            if (c != null && !c.isEmpty()) {
+                out.append("+ ").append(c).append('\n');
             }
         }
         return out.toString();

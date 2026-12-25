@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -60,19 +61,20 @@ public final class NetworkQueryBudgetGuard {
         }
         List<RequestCall> safe = requests == null ? List.of() : requests;
         Map<String, Integer> counts = countCalls(safe);
+        int validRequests = counts.values().stream().mapToInt(Integer::intValue).sum();
         List<String> violations = new ArrayList<>();
-        if (safe.size() > maxRequests) {
-            violations.add("Total network requests " + safe.size() + " exceeded budget " + maxRequests);
+        if (validRequests > maxRequests) {
+            violations.add("Total network requests " + validRequests + " exceeded budget " + maxRequests);
         }
         int worstDup = checkDuplicateBudgets(counts, maxDuplicateEndpointCalls, violations);
-        return new BudgetVerdict(violations.isEmpty(), safe.size(), worstDup, List.copyOf(violations));
+        return new BudgetVerdict(violations.isEmpty(), validRequests, worstDup, List.copyOf(violations));
     }
 
     private static Map<String, Integer> countCalls(List<RequestCall> calls) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (RequestCall call : calls) {
             if (call != null) {
-                String method = call.method() == null ? "GET" : call.method().trim();
+                String method = call.method() == null ? "GET" : call.method().trim().toUpperCase(Locale.ROOT);
                 counts.merge(method + " " + normalizeEndpoint(call.endpoint()), 1, Integer::sum);
             }
         }

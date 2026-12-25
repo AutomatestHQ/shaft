@@ -73,5 +73,19 @@ public class WebGlOculixGatesTest {
         String badBadge = WebGlDiagnosticsGate.toAllureDiagnosticJson(badTelemetry, badGpu);
         Assert.assertTrue(badBadge.contains("\\\"X\\\""));
         Assert.assertTrue(WebGlDiagnosticsGate.toAllureDiagnosticJson(null, null).contains("\"passed\":false"));
+
+        Assert.assertTrue(preload.contains("cancelAnimationFrame="));
+        Assert.assertTrue(preload.contains("ctx.__shaftLastProgram=p"));
+        Assert.assertTrue(preload.contains("COMPILE_STATUS"));
+        Assert.assertTrue(ModelViewerSettleBarrier.browserReadyProbeScript().contains("!el.loaded||!el.modelIsVisible"));
+        NullPointerException nullProbe = Assert.expectThrows(
+                NullPointerException.class, () -> ModelViewerSettleBarrier.awaitSettle(null, 100L, 1L));
+        Assert.assertTrue(nullProbe.getMessage().contains("readyProbe"));
+        Assert.assertTrue(ModelViewerSettleBarrier.awaitSettle(() -> true, Long.MAX_VALUE, 0L).settled());
+
+        WebGlDiagnosticsGate.GpuTelemetry nanGpu = new WebGlDiagnosticsGate.GpuTelemetry(
+                "V", "R", 100, 100, 100, 100, 1, 0, Double.NaN);
+        Assert.assertTrue(WebGlDiagnosticsGate.toAllureDiagnosticJson(badTelemetry, nanGpu)
+                .contains("\"perceptualScore\":null"));
     }
 }

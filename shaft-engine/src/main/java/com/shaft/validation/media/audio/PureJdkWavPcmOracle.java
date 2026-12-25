@@ -14,7 +14,7 @@ import java.util.List;
  *
  * <p>Asserts exact sample rate (for example {@code 48,000 Hz} catching silent downsampling),
  * channel count, bit depth, duration bounds, peak clipping ({@code |sample| >= 0.999} /
- * {@code < -0.1 dBFS}), and interior digital silence holes ({@code RMS < -65 dBFS}).</p>
+ * {@code < -0.1 dBFS}), and interior or full-clip digital silence holes ({@code RMS < -65 dBFS}).</p>
  */
 public final class PureJdkWavPcmOracle {
     /** Canonical broadcast/studio sample rate (48 kHz). */
@@ -24,6 +24,7 @@ public final class PureJdkWavPcmOracle {
     /** Digital silence RMS threshold ({@code -65 dBFS}). */
     public static final double SILENCE_DBFS_THRESHOLD = -65.0d;
     private static final double MIN_PEAK_HEADROOM_DBFS = -0.1d;
+    private static final int MAX_PCM_FRAMES = 48_000 * 600;
 
     /**
      * Parsed WAV header and signal statistics.
@@ -36,7 +37,7 @@ public final class PureJdkWavPcmOracle {
      * @param peakAmplitude peak absolute normalized amplitude in {@code [0.0, 1.0+]}
      * @param peakDbfs peak level in dBFS
      * @param maxClippedRun longest consecutive run of samples with {@code |sample| >= 0.999}
-     * @param maxInteriorSilenceHoleMs longest interior silence hole ({@code RMS < -65 dBFS}) in milliseconds
+     * @param maxInteriorSilenceHoleMs longest interior (or full-clip) silence hole ({@code RMS < -65 dBFS}) in ms
      */
     public record WavMetrics(
             int audioFormat,
@@ -64,25 +65,36 @@ public final class PureJdkWavPcmOracle {
         }
     }
 
+    private record ParsedHeader(
+            int fmtTag, int channels, int sampleRate, int bitsPerSample, int dataOffset, int dataSize) {
+    }
+
     private PureJdkWavPcmOracle() {
         throw new IllegalStateException("Utility class");
     }
 
     /**
-     * Parses a RIFF/WAV byte array and computes sample rate, peak clipping, and interior silence metrics.
+     * Parses a RIFF/WAV byte array and computes sample rate, peak clipping, and silence metrics.
      *
      * @param wavBytes raw RIFF/WAV bytes
      * @return parsed {@link WavMetrics}
-     * @throws IllegalArgumentException if the WAV container is truncated or unsupported
+     * @throws IllegalArgumentException if the WAV container is truncated, malformed, or unsupported
      */
     public static WavMetrics inspect(byte[] wavBytes) {
+        ParsedHeader header = parseHeader(wavBytes);
+        double[] mono = decodeToMonoNormalized(
+                wavBytes, header.dataOffset(), header.dataSize(),
+                header.fmtTag(), header.channels(), header.bitsPerSample());
+        return computeMetrics(
+                header.fmtTag(), header.channels(), header.sampleRate(), header.bitsPerSample(), mono);
+    }
+
+    private static ParsedHeader parseHeader(byte[] wavBytes) {
         if (wavBytes == null || wavBytes.length < 44) {
             throw new IllegalArgumentException("WAV payload truncated (< 44 bytes)");
         }
         ByteBuffer buf = ByteBuffer.wrap(wavBytes).order(ByteOrder.LITTLE_ENDIAN);
-        String riff = readTag(buf, 0);
-        String wave = readTag(buf, 8);
-        if (!"RIFF".equals(riff) || !"WAVE".equals(wave)) {
+        if (!"RIFF".equals(readTag(buf, 0)) || !"WAVE".equals(readTag(buf, 8))) {
             throw new IllegalArgumentException("Invalid RIFF/WAVE header");
         }
         int fmtTag = -1;
@@ -92,28 +104,30 @@ public final class PureJdkWavPcmOracle {
         int dataOffset = -1;
         int dataSize = 0;
 
-        int pos = 12;
-        while (pos + 8 <= wavBytes.length) {
-            String chunkId = readTag(buf, pos);
-            int chunkSize = buf.getInt(pos + 4);
-            int bodyStart = pos + 8;
-            if (chunkSize < 0 || bodyStart + chunkSize > wavBytes.length) {
-                throw new IllegalArgumentException("Truncated WAV chunk: " + chunkId);
+        long pos = 12L;
+        while (pos + 8L <= wavBytes.length) {
+            int p = (int) pos;
+            String chunkId = readTag(buf, p);
+            int chunkSize = buf.getInt(p + 4);
+            long bodyStart = pos + 8L;
+            long remaining = wavBytes.length - bodyStart;
+            if (chunkSize < 0 || chunkSize > remaining) {
+                throw new IllegalArgumentException("Truncated or overflowing WAV chunk: " + chunkId);
             }
             if ("fmt ".equals(chunkId) && chunkSize >= 16) {
-                fmtTag = Short.toUnsignedInt(buf.getShort(bodyStart));
-                channels = Short.toUnsignedInt(buf.getShort(bodyStart + 2));
-                sampleRate = buf.getInt(bodyStart + 4);
-                bitsPerSample = Short.toUnsignedInt(buf.getShort(bodyStart + 14));
+                int body = (int) bodyStart;
+                fmtTag = Short.toUnsignedInt(buf.getShort(body));
+                channels = Short.toUnsignedInt(buf.getShort(body + 2));
+                sampleRate = buf.getInt(body + 4);
+                bitsPerSample = Short.toUnsignedInt(buf.getShort(body + 14));
             } else if ("data".equals(chunkId)) {
-                dataOffset = bodyStart;
+                dataOffset = (int) bodyStart;
                 dataSize = chunkSize;
             }
-            pos = bodyStart + chunkSize + (chunkSize & 1);
+            pos = bodyStart + (long) chunkSize + (chunkSize & 1L);
         }
         validateFormat(fmtTag, channels, sampleRate, bitsPerSample, dataOffset);
-        double[] mono = decodeToMonoNormalized(wavBytes, dataOffset, dataSize, fmtTag, channels, bitsPerSample);
-        return computeMetrics(fmtTag, channels, sampleRate, bitsPerSample, mono);
+        return new ParsedHeader(fmtTag, channels, sampleRate, bitsPerSample, dataOffset, dataSize);
     }
 
     /**
@@ -176,14 +190,24 @@ public final class PureJdkWavPcmOracle {
     private static double[] decodeToMonoNormalized(
             byte[] data, int offset, int size, int fmtTag, int channels, int bits) {
         int bytesPerSample = bits / 8;
-        int frameBytes = bytesPerSample * channels;
-        int frames = frameBytes > 0 ? size / frameBytes : 0;
+        long frameBytes = (long) bytesPerSample * channels;
+        if (frameBytes <= 0L || frameBytes > size) {
+            return new double[0];
+        }
+        long frameCount = size / frameBytes;
+        if (frameCount > MAX_PCM_FRAMES) {
+            throw new IllegalArgumentException("WAV frame count exceeds safe cap: " + frameCount);
+        }
+        int frames = (int) frameCount;
         double[] mono = new double[frames];
-        ByteBuffer buf = ByteBuffer.wrap(data, offset, frames * frameBytes).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer buf = ByteBuffer.wrap(data, offset, (int) (frames * frameBytes)).order(ByteOrder.LITTLE_ENDIAN);
         for (int f = 0; f < frames; f++) {
             double peakFrame = 0.0d;
             for (int c = 0; c < channels; c++) {
                 double s = readSample(buf, fmtTag, bits);
+                if (!Double.isFinite(s)) {
+                    throw new IllegalArgumentException("Non-finite float32 PCM sample at frame " + f);
+                }
                 if (Math.abs(s) > Math.abs(peakFrame)) {
                     peakFrame = s;
                 }
@@ -215,24 +239,21 @@ public final class PureJdkWavPcmOracle {
         int currentClipRun = 0;
         for (double s : mono) {
             double abs = Math.abs(s);
-            if (abs > peak) {
-                peak = abs;
-            }
+            peak = Math.max(peak, abs);
             if (abs >= CLIP_THRESHOLD) {
                 currentClipRun++;
-                if (currentClipRun > maxClipRun) {
-                    maxClipRun = currentClipRun;
-                }
+                maxClipRun = Math.max(maxClipRun, currentClipRun);
             } else {
                 currentClipRun = 0;
             }
         }
         double peakDbfs = peak <= 1e-12d ? -120.0d : 20.0d * Math.log10(peak);
-        double maxHoleMs = computeMaxInteriorSilenceHoleMs(mono, sampleRate);
+        double maxHoleMs = peakDbfs < SILENCE_DBFS_THRESHOLD
+                ? durationMs : computeMaxInteriorSilenceHoleMs(mono, sampleRate, durationMs);
         return new WavMetrics(fmtTag, channels, sampleRate, bits, durationMs, peak, peakDbfs, maxClipRun, maxHoleMs);
     }
 
-    private static double computeMaxInteriorSilenceHoleMs(double[] mono, int sampleRate) {
+    private static double computeMaxInteriorSilenceHoleMs(double[] mono, int sampleRate, double durationMs) {
         int winSamples = Math.max(1, sampleRate / 100);
         int windows = mono.length / winSamples;
         if (windows < 3) {
@@ -240,6 +261,9 @@ public final class PureJdkWavPcmOracle {
         }
         boolean[] silent = markSilentWindows(mono, winSamples, windows);
         int maxRun = longestInteriorSilentRun(silent);
+        if (maxRun < 0) {
+            return durationMs;
+        }
         return (maxRun * (double) winSamples * 1000.0d) / sampleRate;
     }
 
@@ -270,7 +294,10 @@ public final class PureJdkWavPcmOracle {
                 lastActive = w;
             }
         }
-        if (firstActive < 0 || lastActive <= firstActive) {
+        if (firstActive < 0) {
+            return -1;
+        }
+        if (lastActive <= firstActive) {
             return 0;
         }
         int run = 0;

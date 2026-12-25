@@ -16,11 +16,21 @@ public class MotionAndMicroInteractionUnitTest {
     public void virtualClockActivityCurveAndBoxBlurredParticleDiffWorkDeterministically() {
         String clockJs = VirtualClockCaptureDriver.installVirtualClockScript(42);
         Assert.assertTrue(clockJs.contains("__shaftStepMotionClock"));
+        Assert.assertTrue(clockJs.contains("cancelAnimationFrame="));
         Assert.assertTrue(clockJs.contains("document.getAnimations"));
         Assert.assertTrue(VirtualClockCaptureDriver.stepToMsScript(250.0d).contains("250.0"));
         IllegalArgumentException negTime = Assert.expectThrows(
                 IllegalArgumentException.class, () -> VirtualClockCaptureDriver.stepToMsScript(-1.0d));
         Assert.assertTrue(negTime.getMessage().contains("targetMs"));
+
+        Assert.assertFalse(ActivityCurveTimingOracle.evaluate(
+                java.util.Arrays.asList(new ActivityCurveTimingOracle.CurveSample(0, 0), null),
+                new ActivityCurveTimingOracle.MotionExpectation(16, 200, 100, 80, 50, 0.1)).passed());
+        Assert.assertFalse(ActivityCurveTimingOracle.evaluate(
+                List.of(
+                        new ActivityCurveTimingOracle.CurveSample(0, 0),
+                        new ActivityCurveTimingOracle.CurveSample(Double.NaN, 100)),
+                new ActivityCurveTimingOracle.MotionExpectation(16, 200, 100, 80, 50, 0.1)).passed());
 
         Assert.assertEquals(
                 VirtualClockCaptureDriver.classifyUniformChannel(List.of(1.0d, 1.0d, 1.0d)),
