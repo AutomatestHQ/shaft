@@ -3,7 +3,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/AutomatestHQ/shaft/main/shaft-engine/src/main/resources/images/shaft_white.png">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/AutomatestHQ/shaft/main/shaft-engine/src/main/resources/images/shaft_standard.png">
-  <img src="https://raw.githubusercontent.com/AutomatestHQ/shaft/main/shaft-engine/src/main/resources/images/shaft_standard.png" alt="SHAFT logo" width="240">
+  <img src="https://raw.githubusercontent.com/AutomatestHQ/shaft/main/shaft-engine/src/main/resources/images/shaft_standard.png" alt="SHAFT Engine Caliber logo" width="240">
 </picture>
 
 # Write the test. SHAFT does the rest.
@@ -11,15 +11,15 @@
 **SHAFT Engine** by **[Automatest](https://www.automatest.org/)** — one Java engine for web, mobile, API, CLI, database, and desktop.<br>
 Drivers, waits, and evidence are handled. Every run ends in an Allure report.
 
-[![Read the User Guide](https://img.shields.io/badge/Read_the_User_Guide-%E2%86%92-0969da?style=for-the-badge&labelColor=0969da)](https://docs.automatest.org/shaft/)
+[![Read the User Guide](https://img.shields.io/badge/Read_the_User_Guide-%E2%86%92-005596?style=for-the-badge&labelColor=005596)](https://docs.automatest.org/shaft/)
 &nbsp;
-[![JavaDocs](https://img.shields.io/badge/JavaDocs-API_Reference-10141C?style=for-the-badge&labelColor=10141C)](https://automatesthq.github.io/shaft/)
+[![JavaDocs](https://img.shields.io/badge/JavaDocs-API_Reference-00335C?style=for-the-badge&labelColor=00335C)](https://automatesthq.github.io/shaft/)
 &nbsp;
 [![Star SHAFT on GitHub](https://img.shields.io/badge/%E2%AD%90_Star_on_GitHub-9a6700?style=for-the-badge&logo=github&logoColor=white)](https://github.com/AutomatestHQ/shaft)
 
-[![By Automatest](https://img.shields.io/badge/by-Automatest-10141C)](https://www.automatest.org/)
-[![Docs Portal](https://img.shields.io/badge/docs-docs.automatest.org-0969da)](https://docs.automatest.org/)
-[![Maven Central](https://img.shields.io/maven-central/v/io.github.shafthq/shaft-engine?label=maven%20central&color=0969da)](https://central.sonatype.com/artifact/io.github.shafthq/shaft-engine)
+[![By Automatest](https://img.shields.io/badge/by-Automatest-00335C)](https://www.automatest.org/)
+[![Docs Portal](https://img.shields.io/badge/docs-docs.automatest.org-005596)](https://docs.automatest.org/)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.shafthq/shaft-engine?label=maven%20central&color=005596)](https://central.sonatype.com/artifact/io.github.shafthq/shaft-engine)
 [![Build](https://img.shields.io/github/actions/workflow/status/AutomatestHQ/shaft/pr-gate.yml?branch=main&label=build)](https://github.com/AutomatestHQ/shaft/actions/workflows/pr-gate.yml)
 [![Codecov](https://img.shields.io/codecov/c/github/AutomatestHQ/shaft?label=coverage&logo=codecov)](https://app.codecov.io/gh/AutomatestHQ/shaft)
 

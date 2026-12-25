@@ -32,6 +32,12 @@ class AssembleJavadocsTest(unittest.TestCase):
 
             index = (destination / "index.html").read_text(encoding="utf-8")
             self.assertIn("SHAFT 1.2.3 JavaDocs", index)
+            self.assertIn('data-geometry="caliber-v1"', index)
+            self.assertIn("#00335C", index)
+            self.assertIn("#005596", index)
+            self.assertIn("data:image/svg+xml", index)
+            for forbidden in ("#484848", "#C4162A", "#FF3B4D", "#06080D", "#10141C"):
+                self.assertNotIn(forbidden, index.upper())
             for module in MODULES:
                 self.assertIn(f'{module}/index.html', index)
                 self.assertEqual((destination / module / "index.html").read_text(encoding="utf-8"), module)

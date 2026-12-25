@@ -1,0 +1,45 @@
+/* Caliber Design System v2.0 (caliber-v1) supplemental JavaDocs theme — Pure 2-Tone Navy + Sapphire */
+:root {
+  --navbar-background-color: #00335C;
+  --navbar-text-color: #FFFFFF;
+  --selected-background-color: #005596;
+  --selected-text-color: #FFFFFF;
+  --link-color: #005596;
+  --link-color-active: #00335C;
+  --border-color: #CBD5E1;
+  --body-background-color: #FFFFFF;
+  --body-text-color: #0F172A;
+  --table-header-background-color: #00335C;
+  --table-header-text-color: #FFFFFF;
+}
+
+.top-nav,
+.sub-nav {
+  border-bottom: 1px solid #CBD5E1;
+}
+
+.top-nav {
+  background-color: #00335C;
+  color: #FFFFFF;
+}
+
+.top-nav a:link,
+.top-nav a:visited {
+  color: #FFFFFF;
+}
+
+.nav-bar-cell1-rev {
+  background-color: #005596;
+  color: #FFFFFF;
+  border-radius: 4px;
+}
+
+a:link,
+a:visited {
+  color: #005596;
+}
+
+a:hover,
+a:focus {
+  color: #00335C;
+}
