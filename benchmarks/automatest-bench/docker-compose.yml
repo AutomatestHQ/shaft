@@ -2,6 +2,36 @@ services:
   bench:
     image: eclipse-temurin:25-jdk
     working_dir: /workspace
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      AUTOMATEST_BENCH_TRAIN_DB: benchmarks/automatest-bench/isolation/runtime.json
+      AUTOMATEST_BENCH_TEST_DB: benchmarks/automatest-bench/isolation/test/runtime.json
     volumes:
       - ../..:/workspace
-    command: ["python3", "-m", "unittest", "discover", "-s", "benchmarks/automatest-bench/tests"]
+    command:
+      - python3
+      - -m
+      - unittest
+      - discover
+      - -s
+      - benchmarks/automatest-bench/tests
+
+  bench-runner:
+    image: eclipse-temurin:25-jdk
+    profiles:
+      - runner
+    working_dir: /workspace
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../..:/workspace
+    command:
+      - python3
+      - benchmarks/automatest-bench/run_benchmark.py
+      - --suite
+      - web
+      - --seed
+      - "42"
+      - --rounds
+      - "4"
+      - --validate-only
