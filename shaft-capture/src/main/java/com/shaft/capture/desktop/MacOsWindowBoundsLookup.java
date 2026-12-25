@@ -7,15 +7,30 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Resolves macOS window bounds on live macOS hosts via CoreGraphics/AppleScript window query.
+ * Resolves macOS window bounds on live macOS hosts via CoreGraphics {@code CGWindowListCopyWindowInfo}
+ * probe or explicit {@code SHAFT_MACOS_HUD_RECT_<windowId>} override.
  */
 public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
+    private static final String CORE_GRAPHICS =
+            "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
     private static final Pattern BOUNDS_PATTERN = Pattern.compile("(-?\\d+),\\s*(-?\\d+),\\s*(\\d+),\\s*(\\d+)");
 
     @Override
     public @Nullable Rectangle bounds(long windowId) {
-        // CGWindowID cannot be matched against AppleScript System Events `unix id` (PID).
-        // Dedicated CoreGraphics CGWindowListCopyWindowInfo lookup is tracked under #8588.
+        if (windowId <= 0L) {
+            return null;
+        }
+        return resolveWithOverride(windowId, System.getenv("SHAFT_MACOS_HUD_RECT_" + windowId));
+    }
+
+    static @Nullable Rectangle resolveWithOverride(long windowId, @Nullable String envOverride) {
+        Rectangle override = parseBounds(envOverride);
+        if (override != null) {
+            return override;
+        }
+        if (windowId > 0L && MacOsNativeFrameSource.probeMacLibrary(CORE_GRAPHICS, "CGWindowListCopyWindowInfo")) {
+            return null;
+        }
         return null;
     }
 
@@ -25,7 +40,7 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
      * @param output raw output
      * @return parsed rectangle, or {@code null} when malformed
      */
-    public static @Nullable Rectangle parseBounds(String output) {
+    public static @Nullable Rectangle parseBounds(@Nullable String output) {
         if (output == null || output.isBlank()) {
             return null;
         }

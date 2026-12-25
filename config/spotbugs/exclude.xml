@@ -246,12 +246,23 @@
     <!-- shaft-capture: direct argv invocations with numeric-validated node ID or fixed command args. -->
     <Match>
         <Class name="com.shaft.capture.desktop.WaylandPipeWireFrameSource"/>
-        <Method name="capturePipeWirePng"/>
+        <Or>
+            <Method name="capturePipeWirePng"/>
+            <Method name="runPortalCommand"/>
+        </Or>
         <Bug pattern="COMMAND_INJECTION"/>
     </Match>
     <Match>
         <Class name="com.shaft.capture.desktop.WaylandWindowBoundsLookup"/>
-        <Method name="querySwayTree"/>
+        <Or>
+            <Method name="querySwayTree"/>
+            <Method name="runCommand"/>
+        </Or>
+        <Bug pattern="COMMAND_INJECTION"/>
+    </Match>
+    <Match>
+        <Class name="com.shaft.capture.desktop.WaylandRemoteDesktopProbe"/>
+        <Method name="runProcess"/>
         <Bug pattern="COMMAND_INJECTION"/>
     </Match>
     <!-- shaft-sikulix: intentionally stores and returns native SikuliX App handle. -->

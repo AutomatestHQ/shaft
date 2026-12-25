@@ -17,29 +17,70 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Wayland ScreenCast PipeWire frame source preferring PipeWire portal node capture
- * ({@code gst-launch-1.0 pipewiresrc}) over {@code grim}, and persisting the portal
- * {@code restore_token} with owner-only {@code 0600} permissions.
+ * ({@code gst-launch-1.0 pipewiresrc}) with automatic {@code xdg-desktop-portal} ScreenCast
+ * {@code CreateSession}/{@code SelectSources}/{@code Start}/{@code OpenPipeWireRemote}
+ * {@code node_id} discovery over {@code grim}, persisting the portal {@code restore_token}
+ * with owner-only {@code 0600} permissions.
  */
 public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.FrameSource {
     private static final Logger LOG = Logger.getLogger(WaylandPipeWireFrameSource.class.getName());
     private static final Pattern VALID_TOKEN = Pattern.compile("^[A-Za-z0-9._+/=-]{1,1024}$");
+    private static final Pattern SESSION_HANDLE_PATTERN =
+            Pattern.compile("(/org/freedesktop/portal/desktop/session/[A-Za-z0-9_/-]+)");
+    private static final Pattern STREAM_NODE_ID_PATTERN =
+            Pattern.compile("streams['\"]?\\s*[:=,]?\\s*<?\\[\\s*\\((?:uint32\\s+)?(\\d+)");
+    private static final Pattern RESTORE_TOKEN_EXTRACT =
+            Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*[<'\"]*([A-Za-z0-9._+/=-]{1,1024})");
     private static final long MAX_PNG_BYTES = 32L * 1024L * 1024L;
     private static final long MAX_TOKEN_BYTES = 4_096L;
     private static final Set<PosixFilePermission> OWNER_RW = Set.of(
             PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
 
+    /**
+     * Outcome of an automatic {@code xdg-desktop-portal} ScreenCast discovery handshake.
+     *
+     * @param sessionHandle active ScreenCast session object path
+     * @param nodeId discovered PipeWire stream {@code node_id}, or {@code null}
+     * @param restoreToken newly minted {@code restore_token}, or {@code null}
+     * @param pipeWireRemoteOpened whether {@code OpenPipeWireRemote} succeeded
+     */
+    public record ScreenCastDiscovery(
+            @Nullable String sessionHandle,
+            @Nullable String nodeId,
+            @Nullable String restoreToken,
+            boolean pipeWireRemoteOpened) {
+    }
+
+    @FunctionalInterface
+    interface PortalCommandRunner {
+        PortalReply run(List<String> command);
+    }
+
+    @FunctionalInterface
+    interface PipeWirePngCapturer {
+        byte[] capture(String nodeId);
+    }
+
+    record PortalReply(int exitCode, String stdout) {
+    }
+
     private final @Nullable String pipeWireNodeId;
     private final @Nullable Path restoreTokenFile;
     private final DesktopFrameCapturer.FrameSource fallback;
+    private final PortalCommandRunner portalRunner;
+    private final PipeWirePngCapturer pngCapturer;
     private final AtomicLong lastCaptureNanos = new AtomicLong(-1L);
+    private volatile @Nullable String discoveredNodeId;
     private volatile String activeBackend = "fallback";
 
     /** Creates a PipeWire source reading optional node id from {@code SHAFT_PIPEWIRE_NODE_ID}. */
@@ -58,9 +99,29 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
             @Nullable String pipeWireNodeId,
             @Nullable Path restoreTokenFile,
             DesktopFrameCapturer.FrameSource fallback) {
+        this(pipeWireNodeId, restoreTokenFile, fallback,
+                WaylandPipeWireFrameSource::runPortalCommand, WaylandPipeWireFrameSource::capturePipeWirePng);
+    }
+
+    WaylandPipeWireFrameSource(
+            @Nullable String pipeWireNodeId,
+            @Nullable Path restoreTokenFile,
+            DesktopFrameCapturer.FrameSource fallback,
+            PortalCommandRunner portalRunner) {
+        this(pipeWireNodeId, restoreTokenFile, fallback, portalRunner, WaylandPipeWireFrameSource::capturePipeWirePng);
+    }
+
+    WaylandPipeWireFrameSource(
+            @Nullable String pipeWireNodeId,
+            @Nullable Path restoreTokenFile,
+            DesktopFrameCapturer.FrameSource fallback,
+            PortalCommandRunner portalRunner,
+            PipeWirePngCapturer pngCapturer) {
         this.pipeWireNodeId = pipeWireNodeId;
         this.restoreTokenFile = restoreTokenFile;
         this.fallback = fallback;
+        this.portalRunner = portalRunner;
+        this.pngCapturer = pngCapturer;
     }
 
     /** Returns {@code true} when running in a Wayland session. */
@@ -260,21 +321,159 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         }
     }
 
+    /**
+     * Performs automatic {@code xdg-desktop-portal} ScreenCast {@code CreateSession},
+     * {@code SelectSources}, {@code Start}, and {@code OpenPipeWireRemote} discovery, persisting
+     * any returned {@code restore_token} with {@code 0600} permissions.
+     *
+     * @return discovery outcome containing the PipeWire {@code node_id} when available
+     */
+    public ScreenCastDiscovery discoverPortalStream() {
+        String existingToken = loadRestoreToken();
+        String handle = "shaft" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        PortalReply created = portalRunner.run(List.of(
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", "/org/freedesktop/portal/desktop",
+                "--method", "org.freedesktop.portal.ScreenCast.CreateSession",
+                "{'handle_token': <'" + handle + "'>, 'session_handle_token': <'" + handle + "'>}"));
+        String session = parseSessionHandle(created.exitCode() == 0 ? created.stdout() : null);
+        if (session == null) {
+            return new ScreenCastDiscovery(null, null, null, false);
+        }
+        String selectOpts = buildSelectSourcesOptions(handle, existingToken);
+        PortalReply selected = portalRunner.run(List.of(
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", session,
+                "--method", "org.freedesktop.portal.ScreenCast.SelectSources",
+                selectOpts));
+        if (selected.exitCode() != 0) {
+            return new ScreenCastDiscovery(session, null, null, false);
+        }
+        PortalReply started = portalRunner.run(List.of(
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", session,
+                "--method", "org.freedesktop.portal.ScreenCast.Start",
+                "", "{'handle_token': <'" + handle + "start'>}"));
+        if (started.exitCode() != 0) {
+            return new ScreenCastDiscovery(session, null, null, false);
+        }
+        String nodeId = parseStartNodeId(started.stdout());
+        String mintedToken = parseRestoreToken(started.stdout());
+        persistMintedTokenQuietly(mintedToken);
+        PortalReply remote = portalRunner.run(List.of(
+                "gdbus", "call", "--session",
+                "--dest", "org.freedesktop.portal.Desktop",
+                "--object-path", session,
+                "--method", "org.freedesktop.portal.ScreenCast.OpenPipeWireRemote",
+                "{}"));
+        boolean remoteOk = remote.exitCode() == 0;
+        if (nodeId != null) {
+            this.discoveredNodeId = nodeId;
+        }
+        return new ScreenCastDiscovery(session, nodeId, mintedToken, remoteOk);
+    }
+
+    static String buildSelectSourcesOptions(String handle, @Nullable String restoreToken) {
+        if (restoreToken != null && VALID_TOKEN.matcher(restoreToken).matches()) {
+            return "{'handle_token': <'" + handle + "sel'>, 'types': <uint32 1>, "
+                    + "'persist_mode': <uint32 2>, 'restore_token': <'" + restoreToken + "'>}";
+        }
+        return "{'handle_token': <'" + handle + "sel'>, 'types': <uint32 1>, 'persist_mode': <uint32 2>}";
+    }
+
+    static @Nullable String parseSessionHandle(@Nullable String output) {
+        if (output == null || output.isBlank()) {
+            return null;
+        }
+        Matcher m = SESSION_HANDLE_PATTERN.matcher(output);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /**
+     * Extracts a PipeWire stream {@code node_id} from a portal {@code ScreenCast.Start} response.
+     *
+     * @param output raw GVariant response text
+     * @return numeric node id, or {@code null} when absent
+     */
+    public static @Nullable String parseStartNodeId(@Nullable String output) {
+        if (output == null || output.isBlank()) {
+            return null;
+        }
+        Matcher m = STREAM_NODE_ID_PATTERN.matcher(output);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /**
+     * Extracts a ScreenCast {@code restore_token} from a portal response.
+     *
+     * @param output raw GVariant response text
+     * @return validated restore token, or {@code null}
+     */
+    public static @Nullable String parseRestoreToken(@Nullable String output) {
+        if (output == null || output.isBlank()) {
+            return null;
+        }
+        Matcher m = RESTORE_TOKEN_EXTRACT.matcher(output);
+        if (!m.find()) {
+            return null;
+        }
+        String candidate = m.group(1).trim();
+        return VALID_TOKEN.matcher(candidate).matches() ? candidate : null;
+    }
+
+    private void persistMintedTokenQuietly(@Nullable String mintedToken) {
+        if (mintedToken == null) {
+            return;
+        }
+        try {
+            persistRestoreToken(mintedToken);
+        } catch (IOException ex) {
+            LOG.fine("Failed to persist discovered restore_token: " + ex.getMessage());
+        }
+    }
+
+    static PortalReply runPortalCommand(List<String> command) {
+        try {
+            Process proc = new ProcessBuilder(command).redirectErrorStream(false).start();
+            byte[] out = proc.getInputStream().readAllBytes();
+            if (!proc.waitFor(4, TimeUnit.SECONDS)) {
+                proc.destroyForcibly();
+                return new PortalReply(-1, "");
+            }
+            return new PortalReply(proc.exitValue(), new String(out, StandardCharsets.UTF_8));
+        } catch (IOException | InterruptedException ex) {
+            if (ex instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return new PortalReply(-1, "");
+        }
+    }
+
     @Override
     public BufferedImage capture() {
+        return captureForSession(isWaylandSession());
+    }
+
+    BufferedImage captureForSession(boolean waylandSession) {
         long start = System.nanoTime();
-        if (isWaylandSession() && pipeWireNodeId != null && pipeWireNodeId.matches("\\d+")) {
-            byte[] png = capturePipeWirePng(pipeWireNodeId);
-            if (png.length > 0) {
-                try {
-                    BufferedImage img = ImageIO.read(new ByteArrayInputStream(png));
-                    if (img != null) {
-                        activeBackend = "wayland-pipewire";
-                        lastCaptureNanos.set(System.nanoTime() - start);
-                        return img;
+        if (waylandSession) {
+            String activeNode = resolveActiveNodeId();
+            if (activeNode != null && activeNode.matches("\\d+")) {
+                byte[] png = pngCapturer.capture(activeNode);
+                if (png.length > 0) {
+                    try {
+                        BufferedImage img = ImageIO.read(new ByteArrayInputStream(png));
+                        if (img != null) {
+                            activeBackend = "wayland-pipewire";
+                            lastCaptureNanos.set(System.nanoTime() - start);
+                            return img;
+                        }
+                    } catch (IOException ignored) {
+                        LOG.fine("Failed to decode PipeWire PNG frame: " + ignored.getMessage());
                     }
-                } catch (IOException ignored) {
-                    LOG.fine("Failed to decode PipeWire PNG frame: " + ignored.getMessage());
                 }
             }
         }
@@ -282,6 +481,16 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
         BufferedImage img = fallback.capture();
         lastCaptureNanos.set(System.nanoTime() - start);
         return img;
+    }
+
+    @Nullable String resolveActiveNodeId() {
+        if (pipeWireNodeId != null && pipeWireNodeId.matches("\\d+")) {
+            return pipeWireNodeId;
+        }
+        if (discoveredNodeId != null) {
+            return discoveredNodeId;
+        }
+        return discoverPortalStream().nodeId();
     }
 
     @Override

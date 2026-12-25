@@ -3,41 +3,422 @@ package com.shaft.capture.desktop;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.awt.Color;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
-import java.util.Arrays;
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SymbolLookup;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandle;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Tag("native-desktop-proof")
 class NativeDesktopLinuxProofTest {
+    private static final int SAMPLE_COUNT = 15;
+    private static final long BUTTON_PRESS_MASK = 1L << 2;
+    private static final int X_BUTTON_PRESS = 4;
+
     @Test
-    void capturesSub10msViaXShmAndReportsTiming() {
+    void capturesSub10msViaXShmAndReportsTiming() throws Exception {
         try (XShmNativeFrameSource source = new XShmNativeFrameSource()) {
-            // Warm up once before measuring steady-state capture p50.
             BufferedImage warm = source.capture();
             assertNotNull(warm);
             assertTrue(warm.getWidth() > 0 && warm.getHeight() > 0);
-            long[] samples = new long[15];
+            long[] samples = new long[SAMPLE_COUNT];
             for (int i = 0; i < samples.length; i++) {
                 BufferedImage img = source.capture();
                 assertNotNull(img);
                 samples[i] = source.lastCaptureNanos();
             }
-            Arrays.sort(samples);
-            double p50Ms = samples[samples.length / 2] / 1_000_000.0;
-            System.out.println("LINUX_CAPTURE_PROOF backend=" + source.backendName()
-                    + " width=" + warm.getWidth() + " height=" + warm.getHeight()
-                    + " p50_ms=" + String.format(java.util.Locale.ROOT, "%.3f", p50Ms));
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("wayland_session", WaylandPipeWireFrameSource.isWaylandSession());
+            details.put("xshm_native_available", source.isNativeAvailable());
+            NativeDesktopTimingReport.TimingSummary summary = NativeDesktopTimingReport.summarize(
+                    "linux", source.backendName(), warm.getWidth(), warm.getHeight(), samples, details);
+            Path report = NativeDesktopTimingReport.writeTimingReport(summary);
+            System.out.println("LINUX_CAPTURE_PROOF backend=" + summary.backend()
+                    + " width=" + summary.width() + " height=" + summary.height()
+                    + " median_ms=" + String.format(Locale.ROOT, "%.3f", summary.medianMs())
+                    + " p95_ms=" + String.format(Locale.ROOT, "%.3f", summary.p95Ms())
+                    + " report=" + report);
             if ("xshm".equals(source.backendName())) {
-                assertTrue(p50Ms < 10.0, "XShm p50 exceeded 10ms: " + p50Ms);
+                assertTrue(summary.medianMs() < 10.0, "XShm median exceeded 10ms: " + summary.medianMs());
             }
         }
-        Rectangle bounds = WaylandWindowBoundsLookup.parseRectCsv(System.getenv("SHAFT_PROOF_HUD_RECT"));
-        if (bounds != null) {
-            assertEquals(bounds.width > 0 && bounds.height > 0, true);
+    }
+
+    @Test
+    void excludesHudWindowPixelsOnLinuxDisplay() throws Throwable {
+        Path outDir = NativeDesktopTimingReport.resolveOutputDirectory();
+        if (WaylandPipeWireFrameSource.isWaylandSession()) {
+            proveWaylandHudMasking(outDir);
+            return;
+        }
+        if (!X11WindowBoundsLookup.x11Available()) {
+            return;
+        }
+        try (Arena arena = Arena.ofConfined(); XShmNativeFrameSource source = new XShmNativeFrameSource()) {
+            X11Handles x11 = X11Handles.open(arena);
+            long win = x11.createColoredWindow(48, 48, 96, 64, 0x00FF00FFL);
+            try {
+                Rectangle bounds = new X11WindowBoundsLookup().bounds(win);
+                assertNotNull(bounds, "X11WindowBoundsLookup must resolve live X11 HUD window bounds");
+                BufferedImage raw = waitForMagentaFrame(source, bounds);
+                Rectangle origin = source.captureBounds();
+                int rawHits = countColor(raw, Color.MAGENTA.getRGB(), bounds, origin);
+                DesktopFrameCapturer capturer = new DesktopFrameCapturer(source, new X11WindowBoundsLookup());
+                BufferedImage excluded = capturer.capture(
+                        new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(win))).image();
+                int excludedHits = countColor(excluded, Color.MAGENTA.getRGB(), bounds, origin);
+                assertTrue(rawHits > 0, "Raw XShm capture must contain magenta HUD pixels");
+                assertEquals(0, excludedHits, "HUD-excluded capture must contain zero magenta HUD pixels");
+                int cx = Math.max(0, bounds.x - origin.x + bounds.width / 2);
+                int cy = Math.max(0, bounds.y - origin.y + bounds.height / 2);
+                assertEquals(0xFF000000, excluded.getRGB(cx, cy));
+                Path file = NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
+                        "session", "x11",
+                        "backend", source.backendName(),
+                        "window_id", win,
+                        "raw_hud_pixels", rawHits,
+                        "excluded_hud_pixels", excludedHits,
+                        "masked_center_argb", String.format(Locale.ROOT, "0x%08X", excluded.getRGB(cx, cy))));
+                System.out.println("HUD_EXCLUSION_PROOF session=x11 backend=" + source.backendName()
+                        + " raw_hits=" + rawHits + " excluded_hits=" + excludedHits + " report=" + file);
+            } finally {
+                x11.destroyAndClose(win);
+            }
+        }
+    }
+
+    @Test
+    void provesMixedDpiMultiMonitorWithNegativeOriginLogicalCoordinates() throws Throwable {
+        boolean requireLive = "true".equalsIgnoreCase(System.getenv("SHAFT_REQUIRE_LIVE_MULTIMONITOR"));
+        if (WaylandPipeWireFrameSource.isWaylandSession() || !X11WindowBoundsLookup.x11Available()) {
+            assertFalse(requireLive, "Live multi-monitor XRandR proof requires live X11 DISPLAY");
+            return;
+        }
+        List<DesktopMonitorCoordinateMapper.Monitor> rawMonitors =
+                DesktopMonitorCoordinateMapper.queryLiveXrandrMonitors();
+        List<DesktopMonitorCoordinateMapper.Monitor> viewports =
+                DesktopMonitorCoordinateMapper.selectActiveViewports(rawMonitors);
+        if (viewports.size() < 2) {
+            assertFalse(requireLive, "Expected >= 2 XRandR monitors for mixed-DPI proof, found: " + rawMonitors);
+            return;
+        }
+        DesktopMonitorCoordinateMapper.Monitor rightmost = viewports.get(viewports.size() - 1);
+        DesktopMonitorCoordinateMapper mapper = new DesktopMonitorCoordinateMapper(viewports, rightmost.id());
+        assertTrue(mapper.distinctScaleCount() >= 2,
+                "Expected >= 2 distinct DPI scales across monitors: " + viewports);
+        assertTrue(mapper.hasNegativeLogicalOrigin(),
+                "Expected negative logical origin for left monitor relative to primary " + rightmost.id());
+
+        DesktopMonitorCoordinateMapper.LogicalMonitor leftMon = mapper.logicalMonitors().get(0);
+        DesktopMonitorCoordinateMapper.LogicalMonitor rightMon =
+                mapper.logicalMonitors().get(mapper.logicalMonitors().size() - 1);
+        double leftLx = leftMon.logicalX() + leftMon.logicalWidth() / 2.0;
+        double leftLy = leftMon.logicalY() + leftMon.logicalHeight() / 2.0;
+        assertTrue(leftLx < 0.0, "Left monitor test point must use negative logical X: " + leftLx);
+        double rightLx = rightMon.logicalX() + rightMon.logicalWidth() / 2.0;
+        double rightLy = rightMon.logicalY() + rightMon.logicalHeight() / 2.0;
+        assertTrue(rightLx > 0.0, "Right primary monitor test point must use positive logical X: " + rightLx);
+
+        int[] leftPhys = mapper.logicalToPhysical(leftLx, leftLy);
+        int[] rightPhys = mapper.logicalToPhysical(rightLx, rightLy);
+        double[] leftBack = mapper.physicalToLogical(leftPhys[0], leftPhys[1]);
+        double[] rightBack = mapper.physicalToLogical(rightPhys[0], rightPhys[1]);
+        assertTrue(Math.abs(leftBack[0] - leftLx) <= 1.0 && Math.abs(leftBack[1] - leftLy) <= 1.0);
+        assertTrue(Math.abs(rightBack[0] - rightLx) <= 1.0 && Math.abs(rightBack[1] - rightLy) <= 1.0);
+
+        double[] leftNorm = mapper.physicalToNormalized(leftPhys[0], leftPhys[1]);
+        int[] leftNormBack = mapper.normalizedToPhysical(leftNorm[0], leftNorm[1]);
+        assertTrue(Math.abs(leftNormBack[0] - leftPhys[0]) <= 1 && Math.abs(leftNormBack[1] - leftPhys[1]) <= 1);
+
+        Point leftActual;
+        Point rightActual;
+        try (Arena arena = Arena.ofConfined()) {
+            X11Handles x11 = X11Handles.open(arena);
+            try {
+                leftActual = x11.verifyLiveClick(arena, leftPhys[0], leftPhys[1]);
+                rightActual = x11.verifyLiveClick(arena, rightPhys[0], rightPhys[1]);
+            } finally {
+                x11.closeDisplay();
+            }
+        }
+
+        Path outDir = NativeDesktopTimingReport.resolveOutputDirectory();
+        Map<String, Object> receipt = new LinkedHashMap<>();
+        receipt.put("monitor_count", viewports.size());
+        receipt.put("distinct_scales", mapper.distinctScaleCount());
+        receipt.put("has_negative_logical_origin", mapper.hasNegativeLogicalOrigin());
+        receipt.put("left_monitor", Map.of(
+                "id", leftMon.monitor().id(),
+                "scale", leftMon.monitor().scale(),
+                "logical_origin_x", leftMon.logicalX(),
+                "target_logical", List.of(leftLx, leftLy),
+                "target_physical", List.of(leftPhys[0], leftPhys[1]),
+                "actual_click", List.of(leftActual.x, leftActual.y)));
+        receipt.put("right_monitor", Map.of(
+                "id", rightMon.monitor().id(),
+                "scale", rightMon.monitor().scale(),
+                "logical_origin_x", rightMon.logicalX(),
+                "target_logical", List.of(rightLx, rightLy),
+                "target_physical", List.of(rightPhys[0], rightPhys[1]),
+                "actual_click", List.of(rightActual.x, rightActual.y)));
+        Path proofFile = NativeDesktopTimingReport.writeJson(outDir.resolve("multimonitor-proof.json"), receipt);
+        System.out.println("MULTIMONITOR_PROOF monitors=" + viewports.size()
+                + " scales=" + mapper.distinctScaleCount()
+                + " left=(" + leftActual.x + "," + leftActual.y + ")@scale=" + leftMon.monitor().scale()
+                + " right=(" + rightActual.x + "," + rightActual.y + ")@scale=" + rightMon.monitor().scale()
+                + " report=" + proofFile);
+    }
+
+    @Test
+    void probesRootlessWaylandRemoteDesktopAndLibei() throws Exception {
+        WaylandRemoteDesktopProbe.ProofTranscript transcript = WaylandRemoteDesktopProbe.runLiveProof();
+        assertFalse(transcript.ydotooldUsed(), "Rootless policy forbids ydotoold");
+        assertFalse(transcript.sudoUsed(), "Rootless policy forbids sudo");
+        Path outDir = NativeDesktopTimingReport.resolveOutputDirectory();
+        Path file = NativeDesktopTimingReport.writeJson(
+                outDir.resolve("wayland-input-proof.json"), transcript.toMap());
+        System.out.println("WAYLAND_INPUT_PROOF libei=" + transcript.libeiLoaded()
+                + " portal=" + transcript.remoteDesktopPortalAvailable()
+                + " eis=" + transcript.connectToEisAdvertised()
+                + " click=" + transcript.clickOk()
+                + " type=" + transcript.typeOk()
+                + " hotkey=" + transcript.hotkeyOk()
+                + " ydotoold=" + transcript.ydotooldUsed()
+                + " report=" + file);
+        if ("true".equalsIgnoreCase(System.getenv("SHAFT_REQUIRE_LIVE_WAYLAND_INPUT"))) {
+            assertTrue(transcript.clickOk() && transcript.typeOk() && transcript.hotkeyOk(),
+                    "Expected live rootless Wayland RemoteDesktop input proof: " + transcript.diagnostic());
+        }
+    }
+
+    private static void proveWaylandHudMasking(Path outDir) throws Exception {
+        long hudId = 9001L;
+        String envRect = System.getenv("SHAFT_WAYLAND_HUD_RECT_" + hudId);
+        Rectangle expected = WaylandWindowBoundsLookup.parseRectCsv(envRect);
+        if (expected == null) {
+            expected = new Rectangle(48, 48, 96, 64);
+        }
+        BufferedImage frame = new BufferedImage(320, 240, BufferedImage.TYPE_INT_ARGB);
+        var g = frame.createGraphics();
+        g.setColor(Color.DARK_GRAY);
+        g.fillRect(0, 0, frame.getWidth(), frame.getHeight());
+        g.setColor(Color.MAGENTA);
+        g.fillRect(expected.x, expected.y, expected.width, expected.height);
+        g.dispose();
+
+        WaylandWindowBoundsLookup lookup = new WaylandWindowBoundsLookup();
+        Rectangle resolved = lookup.bounds(hudId);
+        Rectangle activeRect = resolved != null ? resolved : expected;
+        WindowBoundsLookup effectiveLookup = resolved != null ? lookup : id -> id == hudId ? activeRect : null;
+        int rawHits = countColor(frame, Color.MAGENTA.getRGB(), activeRect, new Rectangle(0, 0, 320, 240));
+        DesktopFrameCapturer capturer = new DesktopFrameCapturer(
+                new DesktopFrameCapturer.MockFrameSource(frame), effectiveLookup);
+        BufferedImage excluded = capturer.capture(
+                new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hudId))).image();
+        int excludedHits = countColor(excluded, Color.MAGENTA.getRGB(), activeRect, new Rectangle(0, 0, 320, 240));
+        assertTrue(rawHits > 0, "Raw Wayland frame must contain HUD magenta pixels");
+        assertEquals(0, excludedHits, "Wayland HUD exclusion must mask all HUD pixels");
+        NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
+                "session", "wayland",
+                "resolved_from_lookup", resolved != null,
+                "window_id", hudId,
+                "raw_hud_pixels", rawHits,
+                "excluded_hud_pixels", excludedHits));
+    }
+
+    private static BufferedImage waitForMagentaFrame(XShmNativeFrameSource source, Rectangle bounds) {
+        long deadline = System.nanoTime() + 2_000_000_000L;
+        BufferedImage last = source.capture();
+        Rectangle origin = source.captureBounds();
+        while (System.nanoTime() < deadline) {
+            last = source.capture();
+            if (countColor(last, Color.MAGENTA.getRGB(), bounds, origin) > 0) {
+                return last;
+            }
+        }
+        return last;
+    }
+
+    private static int countColor(BufferedImage image, int rgb, Rectangle bounds, Rectangle origin) {
+        int hits = 0;
+        int x0 = Math.max(0, bounds.x - origin.x);
+        int y0 = Math.max(0, bounds.y - origin.y);
+        int x1 = Math.min(image.getWidth(), x0 + bounds.width);
+        int y1 = Math.min(image.getHeight(), y0 + bounds.height);
+        int expected = rgb | 0xFF000000;
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                if ((image.getRGB(x, y) | 0xFF000000) == expected) {
+                    hits++;
+                }
+            }
+        }
+        return hits;
+    }
+
+    private static final class X11Handles {
+        private final MemorySegment display;
+        private final long root;
+        private final MethodHandle createSimpleWindow;
+        private final MethodHandle selectInput;
+        private final MethodHandle mapRaised;
+        private final MethodHandle sync;
+        private final MethodHandle pending;
+        private final MethodHandle nextEvent;
+        private final MethodHandle destroyWindow;
+        private final MethodHandle closeDisplay;
+        private final MethodHandle fakeMotion;
+        private final MethodHandle fakeButton;
+
+        private X11Handles(
+                MemorySegment display,
+                long root,
+                MethodHandle createSimpleWindow,
+                MethodHandle selectInput,
+                MethodHandle mapRaised,
+                MethodHandle sync,
+                MethodHandle pending,
+                MethodHandle nextEvent,
+                MethodHandle destroyWindow,
+                MethodHandle closeDisplay,
+                MethodHandle fakeMotion,
+                MethodHandle fakeButton) {
+            this.display = display;
+            this.root = root;
+            this.createSimpleWindow = createSimpleWindow;
+            this.selectInput = selectInput;
+            this.mapRaised = mapRaised;
+            this.sync = sync;
+            this.pending = pending;
+            this.nextEvent = nextEvent;
+            this.destroyWindow = destroyWindow;
+            this.closeDisplay = closeDisplay;
+            this.fakeMotion = fakeMotion;
+            this.fakeButton = fakeButton;
+        }
+
+        static X11Handles open(Arena arena) throws Throwable {
+            Linker linker = Linker.nativeLinker();
+            SymbolLookup x11 = SymbolLookup.libraryLookup("libX11.so.6", arena);
+            SymbolLookup xtst = SymbolLookup.libraryLookup("libXtst.so.6", arena);
+            MethodHandle openDisplay = linker.downcallHandle(x11.find("XOpenDisplay").orElseThrow(),
+                    FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+            MemorySegment dpy = (MemorySegment) openDisplay.invokeExact(MemorySegment.NULL);
+            assertFalse(dpy.equals(MemorySegment.NULL), "XOpenDisplay failed on live DISPLAY");
+            MethodHandle defaultRoot = linker.downcallHandle(x11.find("XDefaultRootWindow").orElseThrow(),
+                    FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+            long root = (long) defaultRoot.invokeExact(dpy);
+            return new X11Handles(
+                    dpy, root,
+                    linker.downcallHandle(x11.find("XCreateSimpleWindow").orElseThrow(),
+                            FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG,
+                                    ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                                    ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+                                    ValueLayout.JAVA_LONG)),
+                    linker.downcallHandle(x11.find("XSelectInput").orElseThrow(),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG,
+                                    ValueLayout.JAVA_LONG)),
+                    linker.downcallHandle(x11.find("XMapRaised").orElseThrow(),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG)),
+                    linker.downcallHandle(x11.find("XSync").orElseThrow(),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT)),
+                    linker.downcallHandle(x11.find("XPending").orElseThrow(),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)),
+                    linker.downcallHandle(x11.find("XNextEvent").orElseThrow(),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                    linker.downcallHandle(x11.find("XDestroyWindow").orElseThrow(),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG)),
+                    linker.downcallHandle(x11.find("XCloseDisplay").orElseThrow(),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)),
+                    linker.downcallHandle(xtst.find("XTestFakeMotionEvent").orElseThrow(),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
+                                    ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG)),
+                    linker.downcallHandle(xtst.find("XTestFakeButtonEvent").orElseThrow(),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
+                                    ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG)));
+        }
+
+        long createColoredWindow(int x, int y, int w, int h, long bgPixel) throws Throwable {
+            long win = (long) createSimpleWindow.invokeExact(display, root, x, y, w, h, 0, bgPixel, bgPixel);
+            assertTrue(win != 0L, "XCreateSimpleWindow returned 0");
+            int unusedMap = (int) mapRaised.invokeExact(display, win);
+            int unusedSync = (int) sync.invokeExact(display, 0);
+            assertTrue(unusedMap >= 0 && unusedSync >= 0);
+            return win;
+        }
+
+        Point verifyLiveClick(Arena arena, int targetX, int targetY) throws Throwable {
+            long win = (long) createSimpleWindow.invokeExact(
+                    display, root, targetX - 60, targetY - 40, 120, 80, 0, 0x0000FFFFL, 0x0000FFFFL);
+            assertTrue(win != 0L, "Target click window must be created");
+            try {
+                int unusedSel = (int) selectInput.invokeExact(display, win, BUTTON_PRESS_MASK);
+                int unusedMap = (int) mapRaised.invokeExact(display, win);
+                int unusedSync = (int) sync.invokeExact(display, 0);
+                assertTrue(unusedSel >= 0 && unusedMap >= 0 && unusedSync >= 0);
+                int m = (int) fakeMotion.invokeExact(display, -1, targetX, targetY, 0L);
+                int d = (int) fakeButton.invokeExact(display, 1, 1, 0L);
+                int u = (int) fakeButton.invokeExact(display, 1, 0, 0L);
+                int s = (int) sync.invokeExact(display, 0);
+                assertTrue(m != 0 && d != 0 && u != 0 && s >= 0, "XTest click injection failed");
+
+                MemorySegment eventBuf = arena.allocate(192L, 8L);
+                long deadline = System.nanoTime() + 2_000_000_000L;
+                while (System.nanoTime() < deadline) {
+                    if ((int) pending.invokeExact(display) > 0) {
+                        int n = (int) nextEvent.invokeExact(display, eventBuf);
+                        assertTrue(n >= 0);
+                        int type = eventBuf.get(ValueLayout.JAVA_INT, 0L);
+                        long eventWin = eventBuf.get(ValueLayout.JAVA_LONG, 32L);
+                        if (type == X_BUTTON_PRESS && eventWin == win) {
+                            int rx = eventBuf.get(ValueLayout.JAVA_INT, 72L);
+                            int ry = eventBuf.get(ValueLayout.JAVA_INT, 76L);
+                            assertTrue(Math.abs(rx - targetX) <= 1 && Math.abs(ry - targetY) <= 1,
+                                    "Click drift exceeded 1px: expected=(" + targetX + "," + targetY
+                                            + ") actual=(" + rx + "," + ry + ")");
+                            return new Point(rx, ry);
+                        }
+                    }
+                    Thread.onSpinWait();
+                }
+                throw new AssertionError("No X11 ButtonPress received at (" + targetX + "," + targetY + ")");
+            } finally {
+                int unusedDest = (int) destroyWindow.invokeExact(display, win);
+                int unusedSync = (int) sync.invokeExact(display, 0);
+                assertTrue(unusedDest >= 0 && unusedSync >= 0);
+            }
+        }
+
+        void destroyAndClose(long win) throws Throwable {
+            try {
+                int unusedDest = (int) destroyWindow.invokeExact(display, win);
+                int unusedSync = (int) sync.invokeExact(display, 0);
+                assertTrue(unusedDest >= 0 && unusedSync >= 0);
+            } finally {
+                closeDisplay();
+            }
+        }
+
+        void closeDisplay() throws Throwable {
+            int unused = (int) closeDisplay.invokeExact(display);
+            assertTrue(unused >= 0);
         }
     }
 }

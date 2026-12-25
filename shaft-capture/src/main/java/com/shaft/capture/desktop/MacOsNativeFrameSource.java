@@ -15,12 +15,14 @@ import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.VarHandle;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 
 /**
- * Native macOS CoreGraphics frame source using JDK 25 FFM ({@code CGWindowListCreateImage} /
- * {@code CGDisplayBounds}) with {@link RobotFrameSource} fallback when unavailable.
+ * Native macOS ScreenCaptureKit / CGDisplayStream / CoreGraphics frame source using JDK 25 FFM
+ * ({@code ScreenCaptureKit.framework}, {@code CoreGraphics.framework}, {@code CoreFoundation.framework})
+ * with HUD window exclusion and {@link RobotFrameSource} fallback when unavailable.
  */
 public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameSource {
     private static final Logger LOG = Logger.getLogger(MacOsNativeFrameSource.class.getName());
@@ -29,7 +31,11 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
     private static final String CORE_FOUNDATION =
             "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
-    private static final int K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY = 1;
+    private static final String SCREEN_CAPTURE_KIT =
+            "/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit";
+    private static final String OBJC_RUNTIME = "/usr/lib/libobjc.A.dylib";
+    static final int K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY = 1;
+    static final int K_CG_WINDOW_LIST_OPTION_ON_SCREEN_BELOW_WINDOW = 1 << 2;
     private static final int K_CG_NULL_WINDOW_ID = 0;
     private static final int K_CG_WINDOW_IMAGE_DEFAULT = 0;
     private static final StructLayout CG_POINT = MemoryLayout.structLayout(
@@ -54,28 +60,101 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             MemoryLayout.PathElement.groupElement("size"),
             MemoryLayout.PathElement.groupElement("height"));
 
+    @FunctionalInterface
+    interface ScreenCaptureKitDelegate {
+        @Nullable BufferedImage tryCapture(Set<Long> excludedWindowIds);
+    }
+
     private final DesktopFrameCapturer.FrameSource fallback;
+    private final ScreenCaptureKitDelegate sckDelegate;
     private final AtomicLong lastCaptureNanos = new AtomicLong(-1L);
+    private volatile Set<Long> excludedWindowIds = Set.of();
     private volatile String activeBackend = "robot-fallback";
 
-    /** Creates a macOS CoreGraphics frame source with {@link RobotFrameSource} fallback. */
+    /** Creates a macOS CoreGraphics/ScreenCaptureKit frame source with {@link RobotFrameSource} fallback. */
     public MacOsNativeFrameSource() {
-        this(new RobotFrameSource());
+        this(new RobotFrameSource(), Set.of(), ids -> null);
     }
 
     /**
-     * Creates a macOS CoreGraphics frame source with an explicit fallback.
+     * Creates a macOS frame source with an explicit fallback.
      *
      * @param fallback fallback frame source
      */
     public MacOsNativeFrameSource(DesktopFrameCapturer.FrameSource fallback) {
+        this(fallback, Set.of(), ids -> null);
+    }
+
+    /**
+     * Creates a macOS frame source with an explicit fallback and HUD window exclusion set.
+     *
+     * @param fallback fallback frame source
+     * @param excludedWindowIds macOS {@code CGWindowID} values excluded from capture
+     */
+    public MacOsNativeFrameSource(DesktopFrameCapturer.FrameSource fallback, Set<Long> excludedWindowIds) {
+        this(fallback, excludedWindowIds, ids -> null);
+    }
+
+    MacOsNativeFrameSource(
+            DesktopFrameCapturer.FrameSource fallback,
+            Set<Long> excludedWindowIds,
+            ScreenCaptureKitDelegate sckDelegate) {
         this.fallback = fallback;
+        this.excludedWindowIds = excludedWindowIds == null ? Set.of() : Set.copyOf(excludedWindowIds);
+        this.sckDelegate = sckDelegate;
     }
 
     /** Returns {@code true} when running on macOS. */
     public static boolean isMacOs() {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         return os.contains("mac") || os.contains("darwin");
+    }
+
+    /**
+     * Probes whether macOS {@code ScreenCaptureKit} ({@code SCShareableContent}) is loadable.
+     *
+     * @return {@code true} when ScreenCaptureKit framework and ObjC runtime resolve on macOS
+     */
+    public static boolean isScreenCaptureKitAvailable() {
+        return probeMacLibrary(SCREEN_CAPTURE_KIT) && probeMacLibrary(OBJC_RUNTIME, "objc_getClass");
+    }
+
+    /**
+     * Probes whether CoreGraphics {@code CGDisplayStream} symbols are present on macOS.
+     *
+     * @return {@code true} when {@code CGDisplayStreamCreate}, {@code Start}, and {@code Stop} resolve
+     */
+    public static boolean isCgDisplayStreamAvailable() {
+        return probeMacLibrary(CORE_GRAPHICS, "CGDisplayStreamCreate", "CGDisplayStreamStart", "CGDisplayStreamStop");
+    }
+
+    static boolean probeMacLibrary(String path, String... symbols) {
+        if (!isMacOs()) {
+            return false;
+        }
+        try (Arena arena = Arena.ofConfined()) {
+            return WindowsNativeFrameSource.hasAllSymbols(SymbolLookup.libraryLookup(path, arena), symbols);
+        } catch (Throwable ex) {
+            return false;
+        }
+    }
+
+    /**
+     * Configures macOS {@code CGWindowID} values excluded natively during capture.
+     *
+     * @param windowIds HUD window IDs
+     */
+    public void setExcludedWindowIds(Set<Long> windowIds) {
+        this.excludedWindowIds = windowIds == null ? Set.of() : Set.copyOf(windowIds);
+    }
+
+    /**
+     * Returns configured excluded macOS {@code CGWindowID} values.
+     *
+     * @return immutable window ID set
+     */
+    public Set<Long> excludedWindowIds() {
+        return Set.copyOf(excludedWindowIds);
     }
 
     /** Returns the active backend label from the most recent capture. */
@@ -107,24 +186,46 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
     @Override
     public BufferedImage capture() {
         long start = System.nanoTime();
-        BufferedImage image = isMacOs() ? tryCaptureCoreGraphics() : null;
-        if (image != null) {
-            activeBackend = "coregraphics";
-        } else {
-            activeBackend = "robot-fallback";
-            image = fallback.capture();
-        }
+        Set<Long> excluded = this.excludedWindowIds;
+        BufferedImage sck = sckDelegate.tryCapture(excluded);
+        BufferedImage cg = (sck == null && isMacOs()) ? tryCaptureCoreGraphics(excluded) : null;
+        activeBackend = selectBackendName(sck != null, cg != null, !excluded.isEmpty());
+        BufferedImage image = sck != null ? sck : (cg != null ? cg : fallback.capture());
         lastCaptureNanos.set(System.nanoTime() - start);
         return image;
     }
 
-    private @Nullable BufferedImage tryCaptureCoreGraphics() {
+    static String selectBackendName(boolean sckCaptured, boolean cgCaptured, boolean hudExcluded) {
+        if (sckCaptured) {
+            return "screencapturekit";
+        }
+        if (cgCaptured) {
+            return hudExcluded ? "coregraphics-excluded" : "coregraphics";
+        }
+        return "robot-fallback";
+    }
+
+    static int[] resolveCgListOptionAndWindow(Set<Long> excluded) {
+        if (excluded != null && !excluded.isEmpty()) {
+            for (Long id : excluded) {
+                if (id != null && id > 0L && id <= Integer.MAX_VALUE) {
+                    return new int[]{
+                            K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY | K_CG_WINDOW_LIST_OPTION_ON_SCREEN_BELOW_WINDOW,
+                            id.intValue()};
+                }
+            }
+        }
+        return new int[]{K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, K_CG_NULL_WINDOW_ID};
+    }
+
+    private @Nullable BufferedImage tryCaptureCoreGraphics(Set<Long> excluded) {
         try (Arena arena = Arena.ofConfined()) {
             CgHandles h = resolveHandles(arena);
             int displayId = (int) h.mainDisplayId().invokeExact();
             MemorySegment bounds = (MemorySegment) h.displayBounds().invokeExact(arena, displayId);
+            int[] listArgs = resolveCgListOptionAndWindow(excluded);
             MemorySegment cgImg = (MemorySegment) h.createImage().invokeExact(
-                    bounds, K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, K_CG_NULL_WINDOW_ID, K_CG_WINDOW_IMAGE_DEFAULT);
+                    bounds, listArgs[0], listArgs[1], K_CG_WINDOW_IMAGE_DEFAULT);
             if (cgImg.equals(MemorySegment.NULL)) {
                 LOG.fine("CGWindowListCreateImage returned NULL; falling back to RobotFrameSource");
                 return null;
