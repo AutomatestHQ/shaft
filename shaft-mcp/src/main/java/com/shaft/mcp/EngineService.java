@@ -511,7 +511,7 @@ public class EngineService {
                     "activeEngine", session.activeEngine().name(),
                     "previousMode", previousMode.name(),
                     "executionMode", session.executionMode().name(),
-                    "preservedUrl", preservedUrl);
+                    "preservedUrl", McpBrowserSecurityGuard.redactUrlIfEnabled(preservedUrl));
         });
     }
 

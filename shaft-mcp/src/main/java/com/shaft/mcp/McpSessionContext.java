@@ -59,10 +59,14 @@ final class McpSessionContext implements AutoCloseable {
     private final Map<String, JdbcConnectionHandle> dbConnections = new ConcurrentHashMap<>();
     private final Map<String, SshSessionHandle> sshSessions = new ConcurrentHashMap<>();
     private final Map<String, ElementRefEntry> elementRefs = new ConcurrentHashMap<>();
+    private final Map<String, String> elementUrlMap = new ConcurrentHashMap<>();
+    private final McpBrowserSecurityGuard.ModalQueue modalQueue = new McpBrowserSecurityGuard.ModalQueue();
     private volatile McpSessionRegistry.@Nullable ActiveDriverDescriptor activeDriverDescriptor;
     private volatile @Nullable String focusedRegion;
     private volatile String lastAriaSnapshotHash = "";
     private volatile String lastAriaSnapshotText = "";
+    private volatile long snapshotGeneration = 0L;
+    private volatile int desktopA11yGeneration = 0;
 
     McpSessionContext(String sessionId, boolean stateless, Duration idleTtl) {
         this.sessionId = sessionId;
@@ -451,6 +455,48 @@ final class McpSessionContext implements AutoCloseable {
         return lastAriaSnapshotText;
     }
 
+    long snapshotGeneration() {
+        return snapshotGeneration;
+    }
+
+    synchronized long nextSnapshotGeneration() {
+        snapshotGeneration++;
+        touch();
+        return snapshotGeneration;
+    }
+
+    void replaceFencedSnapshot(
+            long generation,
+            Map<String, ElementRefEntry> refs,
+            Map<String, String> refUrls,
+            String hash,
+            String rawSnapshot) {
+        synchronized (this) {
+            snapshotGeneration = Math.max(snapshotGeneration, generation);
+        }
+        elementUrlMap.clear();
+        if (refUrls != null) {
+            elementUrlMap.putAll(refUrls);
+        }
+        replaceElementRefs(refs, hash, rawSnapshot);
+    }
+
+    @Nullable String resolvedUrlForRef(@Nullable String refToken) {
+        return refToken == null ? null : elementUrlMap.get(refToken.trim());
+    }
+
+    int desktopA11yGeneration() {
+        return desktopA11yGeneration;
+    }
+
+    void setDesktopA11yGeneration(int generation) {
+        this.desktopA11yGeneration = generation;
+    }
+
+    McpBrowserSecurityGuard.ModalQueue modalQueue() {
+        return modalQueue;
+    }
+
     @Override
     public void close() {
         boolean liveAttach = shouldDetachOnClose();
@@ -462,6 +508,9 @@ final class McpSessionContext implements AutoCloseable {
         closeDbConnections();
         closeSshHandles();
         elementRefs.clear();
+        elementUrlMap.clear();
+        modalQueue.clear();
+        desktopA11yGeneration = 0;
         focusedRegion = null;
         clearDemoTimings();
         demoOverlay = false;

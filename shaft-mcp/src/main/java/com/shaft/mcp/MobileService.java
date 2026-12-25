@@ -180,6 +180,7 @@ public class MobileService {
                 text(userAgent));
         sessionState.initializeConfiguredDriver("mobile web emulation", ActiveEngine.MOBILE_WEB);
         if (!text(targetUrl).isBlank()) {
+            McpBrowserSecurityGuard.validateNavigationUrl(targetUrl);
             getDriver().browser().navigateToURL(targetUrl);
         }
         logger.info("Mobile web emulation initialized (browser: {}, customDevice: {})", browserType, customDevice);
@@ -189,7 +190,8 @@ public class MobileService {
                 customDevice ? width + "x" + height : effectiveDevice,
                 browserType.name(),
                 true,
-                List.of(webEmulationSetupBlock(targetUrl, browserType, effectiveDevice, width, height, pixelRatio,
+                List.of(webEmulationSetupBlock(McpBrowserSecurityGuard.redactUrlIfEnabled(targetUrl),
+                        browserType, effectiveDevice, width, height, pixelRatio,
                         userAgent, headless)),
                 customDevice ? List.of() : List.of("Device names must match Chrome/Edge DevTools emulation names."),
                 mobileDeviceProfile(browserType.name()));
@@ -593,7 +595,8 @@ public class MobileService {
             currentContext = contextDriver.getContext();
         }
         String source = seleniumDriver.getPageSource();
-        String safeSource = source == null ? "" : source;
+        String safeSource = McpMobileSpatialAndQuiescence.boundWkWebViewHierarchy(
+                source == null ? "" : source, 0);
         int limit = maxCharacters <= 0 ? DEFAULT_SOURCE_CHARACTER_LIMIT : maxCharacters;
         boolean truncated = safeSource.length() > limit;
         return new McpMobileContextSnapshot(
@@ -623,7 +626,8 @@ public class MobileService {
             currentContext = contextDriver.getContext();
         }
         String source = seleniumDriver.getPageSource();
-        String safeSource = source == null ? "" : source;
+        String safeSource = McpMobileSpatialAndQuiescence.boundWkWebViewHierarchy(
+                source == null ? "" : source, 0);
         int limit = maxCharacters <= 0 ? DEFAULT_SOURCE_CHARACTER_LIMIT : maxCharacters;
         boolean truncated = safeSource.length() > limit;
         logger.info("Mobile accessibility tree/source retrieved (characters: {}, truncated: {})",
@@ -746,7 +750,7 @@ public class MobileService {
      * redacted from the recording, so ordinary inputs such as search boxes stay replayable.
      */
     public McpMobileActionResult type(locatorStrategy locatorStrategy, String locatorValue, String textValue) {
-        return typeInternal(locatorStrategy, locatorValue, textValue, false);
+        return typeInternal(locatorStrategy, locatorValue, textValue, false, false);
     }
 
     /**
@@ -762,25 +766,30 @@ public class MobileService {
      * @return recorded action metadata
      */
     McpMobileActionResult dispatchType(locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append) {
-        return typeInternal(locatorStrategy, locatorValue, textValue, append);
+        return typeInternal(locatorStrategy, locatorValue, textValue, append, false);
+    }
+
+    McpMobileActionResult dispatchType(
+            locatorStrategy strategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
+        return typeInternal(strategy, locatorValue, textValue, append, hasSecret);
     }
 
     private McpMobileActionResult typeInternal(
-            locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append) {
+            locatorStrategy locatorStrategy, String locatorValue, String textValue, boolean append, boolean hasSecret) {
         String method = append ? "typeAppend" : "type";
-        String code = "driver.element()." + method + "(" + locatorCode(locatorStrategy, locatorValue)
-                + ", " + java(textValue) + ");";
         String redactedCode = "driver.element()." + method + "(" + locatorCode(locatorStrategy, locatorValue)
                 + ", \"<redacted>\");";
-        boolean sensitive = isSensitiveTypedValue(locatorValue, textValue);
+        String code = hasSecret ? redactedCode : "driver.element()." + method + "("
+                + locatorCode(locatorStrategy, locatorValue) + ", " + java(textValue) + ");";
+        boolean sensitive = hasSecret || isSensitiveTypedValue(locatorValue, textValue);
+        Map<String, String> params = hasSecret ? Map.of("value", "<redacted>") : Map.of("value", text(textValue));
         try {
             if (append) {
                 elementActions().typeAppend(getLocator(locatorStrategy, locatorValue), textValue);
             } else {
                 elementActions().type(getLocator(locatorStrategy, locatorValue), textValue);
             }
-            return actionResult(method, locatorStrategy, locatorValue, Map.of("value", text(textValue)), code,
-                    redactedCode, sensitive);
+            return actionResult(method, locatorStrategy, locatorValue, params, code, redactedCode, sensitive);
         } catch (Exception exception) {
             logger.error("Mobile {} failed (values redacted)", method, exception);
             throw exception;

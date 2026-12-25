@@ -121,13 +121,10 @@ public final class DoctorCommand implements Callable<Integer> {
     }
 
     private int emitDesktopBench() {
-        long start = System.nanoTime();
         java.util.concurrent.atomic.AtomicReference<Map<String, Object>> report = new java.util.concurrent.atomic.AtomicReference<>();
         Map<String, Object> card = com.shaft.doctor.DoctorTimeoutEnvelope.run(
                 "desktop-bench", com.shaft.doctor.DoctorTimeoutEnvelope.DEFAULT_TIMEOUT, () -> {
-            report.set(com.shaft.doctor.DesktopBenchReport.summarize(Map.of(
-                    "capture", List.of(System.nanoTime() - start),
-                    "osPredicate", List.of(1L))));
+            report.set(com.shaft.doctor.DesktopBenchReport.collectDefaultBench());
             return report.get() != null;
         });
         if (!"PASS".equals(card.get("status"))) {

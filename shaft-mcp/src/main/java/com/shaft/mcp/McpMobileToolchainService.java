@@ -1339,6 +1339,12 @@ final class McpMobileToolchainService {
         return cachedAndroidEmulatorCores;
     }
 
+    McpMobileSpatialAndQuiescence.IosArchPreflightResult preflightIosSimulatorArch(
+            @Nullable String simulatorArch, boolean rosettaAvailable) {
+        return McpMobileSpatialAndQuiescence.preflightIosSimulatorArchitecture(
+                osArch, simulatorArch, rosettaAvailable);
+    }
+
     private static @Nullable String firstNonBlank(@Nullable String first, @Nullable String second) {
         if (first != null && !first.isBlank()) {
             return first.trim();

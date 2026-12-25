@@ -3,6 +3,7 @@ package com.shaft.mcp;
 import com.shaft.driver.SHAFT;
 import com.shaft.gui.driver.ElementActionsFacade;
 import com.shaft.properties.PropertyCatalog;
+import org.jspecify.annotations.Nullable;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
@@ -183,19 +184,33 @@ public class ElementService {
             String text,
             @ToolParam(required = false) Boolean append,
             @ToolParam(required = false) Boolean clear) {
+        boolean hasSecret = McpActionCache.containsSecretPlaceholder(text);
+        String resolvedText = resolveExecutionSecretsIfPresent(text);
         boolean resolvedAppend = Boolean.TRUE.equals(append) || Boolean.FALSE.equals(clear);
         ActiveEngine engine = McpEngineSessionState.activeEngine();
         return switch (engine) {
-            case PLAYWRIGHT -> fromDispatchResult(engine, resolvedAppend
-                    ? playwrightService.appendText(locatorStrategy, locatorValue, text)
-                    : playwrightService.type(locatorStrategy, locatorValue, text));
+            case PLAYWRIGHT -> fromDispatchResult(engine,
+                    playwrightService.dispatchType(locatorStrategy, locatorValue, resolvedText, resolvedAppend, hasSecret));
             case MOBILE_NATIVE, MOBILE_WEB -> fromDispatchResult(engine,
-                    mobileService.dispatchType(locatorStrategy, locatorValue, text, resolvedAppend));
+                    mobileService.dispatchType(locatorStrategy, locatorValue, resolvedText, resolvedAppend, hasSecret));
             case WEB, NONE, DESKTOP -> {
-                webType(locatorStrategy, locatorValue, text, resolvedAppend);
+                webType(locatorStrategy, locatorValue, resolvedText, resolvedAppend);
                 yield new ElementActionResult(engine.name(), false, null, List.of());
             }
         };
+    }
+
+    static String resolveExecutionSecretsIfPresent(@Nullable String text) {
+        if (text == null || !McpActionCache.containsSecretPlaceholder(text)) {
+            return text == null ? "" : text;
+        }
+        return McpActionCache.resolveSecretsForExecution(text, key -> {
+            String prop = System.getProperty("shaft.secret." + key);
+            if (prop != null) {
+                return prop;
+            }
+            return System.getenv("SHAFT_SECRET_" + key);
+        });
     }
 
     /**

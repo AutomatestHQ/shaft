@@ -11,6 +11,7 @@ import com.shaft.gui.ocr.OcrTarget;
 import com.shaft.gui.ocr.OcrTextBlock;
 import com.shaft.sikulix.DisplayScaleNormalizer;
 import com.shaft.sikulix.SikuliDriver;
+import jakarta.annotation.PreDestroy;
 import org.jspecify.annotations.Nullable;
 import org.sikuli.script.App;
 import org.sikuli.script.FindFailed;
@@ -54,7 +55,7 @@ import javax.imageio.ImageIO;
  * SikuliX visual image clicks, and Tesseract / shaft-ocr reading.
  */
 @Service
-public class DesktopMcpService {
+public class DesktopMcpService implements AutoCloseable {
     private static final int MAX_WINDOW_TITLE_REGEX_LENGTH = 256;
     private static final int MAX_TEMPLATE_BASE64_BYTES = 10 * 1024 * 1024;
     private static final double DEFAULT_SIMILARITY_THRESHOLD = 0.7;
@@ -78,21 +79,22 @@ public class DesktopMcpService {
     private final @Nullable InProcessOcrRunner inProcessOcrRunner;
     private final LinuxDisplayServerBridge displayBridge;
     private final DesktopOsInputBridge osInputBridge;
+    private final DesktopA11yRuntimeBridge a11yBridge;
 
     /** Creates a {@link DesktopMcpService} using the active workspace policy and system process runner. */
     public DesktopMcpService() {
-        this(McpWorkspacePolicy.current(), McpProcessRunner.system(), DesktopMcpService::defaultInProcessOcr, null, null);
+        this(McpWorkspacePolicy.current(), McpProcessRunner.system(), DesktopMcpService::defaultInProcessOcr, null, null, null);
     }
 
     DesktopMcpService(McpWorkspacePolicy workspacePolicy, McpProcessRunner processRunner) {
-        this(workspacePolicy, processRunner, DesktopMcpService::defaultInProcessOcr, null, null);
+        this(workspacePolicy, processRunner, DesktopMcpService::defaultInProcessOcr, null, null, null);
     }
 
     DesktopMcpService(
             McpWorkspacePolicy workspacePolicy,
             McpProcessRunner processRunner,
             @Nullable InProcessOcrRunner inProcessOcrRunner) {
-        this(workspacePolicy, processRunner, inProcessOcrRunner, null, null);
+        this(workspacePolicy, processRunner, inProcessOcrRunner, null, null, null);
     }
 
     DesktopMcpService(
@@ -101,6 +103,16 @@ public class DesktopMcpService {
             @Nullable InProcessOcrRunner inProcessOcrRunner,
             @Nullable LinuxDisplayServerBridge displayBridge,
             @Nullable Supplier<List<Map<String, Object>>> windowsEnumerator) {
+        this(workspacePolicy, processRunner, inProcessOcrRunner, displayBridge, windowsEnumerator, null);
+    }
+
+    DesktopMcpService(
+            McpWorkspacePolicy workspacePolicy,
+            McpProcessRunner processRunner,
+            @Nullable InProcessOcrRunner inProcessOcrRunner,
+            @Nullable LinuxDisplayServerBridge displayBridge,
+            @Nullable Supplier<List<Map<String, Object>>> windowsEnumerator,
+            @Nullable DesktopA11yRuntimeBridge a11yBridge) {
         this.workspacePolicy = workspacePolicy;
         this.processRunner = processRunner;
         this.inProcessOcrRunner = inProcessOcrRunner;
@@ -115,6 +127,14 @@ public class DesktopMcpService {
                 ? windowsEnumerator
                 : DesktopMcpService::defaultWindowsEnumerator;
         this.osInputBridge = new DesktopOsInputBridge(workspacePolicy, processRunner, enumerator);
+        this.a11yBridge = a11yBridge != null ? a11yBridge : new DesktopA11yRuntimeBridge();
+    }
+
+    /** Shuts down the supervised accessibility worker executor when the MCP service stops. */
+    @PreDestroy
+    @Override
+    public void close() {
+        a11yBridge.close();
     }
 
     private static List<Map<String, Object>> defaultWindowsEnumerator() {
@@ -202,7 +222,10 @@ public class DesktopMcpService {
         return McpSessionRegistry.runInScope(sessionId, false, () -> {
             McpSessionContext session = McpSessionRegistry.currentSession();
             String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-            List<Map<String, String>> nodes = collectAccessibilityNodes(os, windowTitle);
+            var a11yResult = a11yBridge.runAccessibilityQueryWithGeneration(
+                    () -> collectAccessibilityNodes(os, windowTitle));
+            List<Map<String, String>> nodes = a11yResult.value();
+            int generation = a11yResult.generation();
             Map<String, McpSessionContext.ElementRefEntry> refs = new LinkedHashMap<>();
             StringBuilder compact = new StringBuilder();
             int idx = 1;
@@ -238,9 +261,11 @@ public class DesktopMcpService {
             }
             String serialized = compact.toString();
             session.replaceElementRefs(refs, sha256(serialized), serialized);
+            session.setDesktopA11yGeneration(generation);
             return Map.of(
                     "sessionId", session.sessionId,
                     "backend", session.activeDesktopBackend(),
+                    "generation", generation,
                     "nodeCount", refs.size(),
                     "snapshot", serialized);
         });
@@ -258,12 +283,18 @@ public class DesktopMcpService {
             String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
             if (x != null && y != null) {
                 int[] aligned = DesktopLiveCoordinateMapper.alignClick(x, y);
+                Map<String, Object> occluded = a11yBridge.occlusionDiagnostic(
+                        aligned[0], aligned[1], session.activeDesktopWindow());
+                if (occluded != null) {
+                    return occluded;
+                }
                 LinuxDisplayServerBridge.BridgeResult res = dispatchCoordinateClick(session, aligned[0], aligned[1], os);
                 return Map.of("clicked", res.ok(), "mode", res.backend(), "x", aligned[0], "y", aligned[1],
                         "diagnostic", res.diagnostic());
             }
             McpSessionContext.ElementRefEntry entry = target == null ? null : session.elementRef(target.trim());
             if (entry != null) {
+                a11yBridge.assertRefGenerationCurrent(entry.ref(), session.desktopA11yGeneration());
                 return clickResolvedRef(session, entry, os);
             }
             throw new IllegalArgumentException("Supply screen coordinates x/y or a cached @eN desktop accessibility ref.");
@@ -300,6 +331,10 @@ public class DesktopMcpService {
             int[] aligned = DesktopLiveCoordinateMapper.alignClick(bounds.centerX(), bounds.centerY());
             int cx = aligned[0];
             int cy = aligned[1];
+            Map<String, Object> occluded = a11yBridge.occlusionDiagnostic(cx, cy, session.activeDesktopWindow());
+            if (occluded != null) {
+                return occluded;
+            }
             LinuxDisplayServerBridge.BridgeResult res = dispatchCoordinateClick(session, cx, cy, os);
             return Map.of(
                     "clicked", res.ok(),
@@ -374,11 +409,7 @@ public class DesktopMcpService {
                 return osInputBridge.typeMac(text);
             }
             if (DesktopOsInputBridge.isWindows(os)) {
-                int paced = Win32SendInputPacer.pacedIntervalMs(0);
-                Map<String, Object> typed = new LinkedHashMap<>(osInputBridge.typeWindows(text));
-                typed.put("intervalMs", paced);
-                typed.put("expectedEvents", Win32SendInputPacer.expectedEvents(text));
-                return typed;
+                return DesktopA11yRuntimeBridge.attachWin32PacingMetadata(osInputBridge.typeWindows(text), text, 0);
             }
             return Map.of("typed", false, "backend", "unsupported-os", "length", text.length(),
                     "diagnostic", DesktopOsInputBridge.unsupportedOsDiagnostic(os));
