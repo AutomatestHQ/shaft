@@ -61,6 +61,10 @@ class HealWitnessDiagnosticsTest {
         assertFalse(missing.proposalAllowed());
         assertEquals("NONE", missing.witnessKind());
 
+        JsonNode arrayRoot = JSON.readTree("[]");
+        assertFalse(HealWitnessDiagnostics.inspect(arrayRoot).proposalAllowed());
+        assertThrows(IllegalArgumentException.class, () -> HealWitnessDiagnostics.requireProposalSafe(arrayRoot));
+
         JsonNode malformedWitness = JSON.readTree("""
                 {"decision": {"status": "RECOVERED"}, "oracleLockWitness": "not-an-object"}
                 """);

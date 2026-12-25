@@ -172,7 +172,7 @@ public class ChaosHubAguiEmitterUnitTest {
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         StringBuilder captured = new StringBuilder();
-        java.util.concurrent.CountDownLatch received = new java.util.concurrent.CountDownLatch(2);
+        java.util.concurrent.CountDownLatch received = new java.util.concurrent.CountDownLatch(4);
         server.createContext("/agui", exchange -> {
             byte[] body = exchange.getRequestBody().readAllBytes();
             synchronized (captured) {
@@ -193,7 +193,13 @@ public class ChaosHubAguiEmitterUnitTest {
             com.shaft.tools.io.internal.ExecutionSummaryReport.recordHealedLocator(
                     "CheckoutTest.java:78", "#old-btn", "#new-btn", 0.88);
             com.shaft.tools.io.internal.ExecutionSummaryReport.recordHealedLocator(
-                    "CheckoutTest.java:79", "", "#new-btn", 0.88);
+                    "CheckoutTest.java:79", "#old-next", "#new-next", 0.88);
+            ChaosHubAguiEmitter.stageBlastRadius(22, 6, 4, "scip", 2, 50L);
+            ChaosHubAguiEmitter.clearStagedBlastRadius();
+            com.shaft.tools.io.internal.ExecutionSummaryReport.recordHealedLocator(
+                    "CheckoutTest.java:80", "#old-cleared", "#new-cleared", 0.88);
+            com.shaft.tools.io.internal.ExecutionSummaryReport.recordHealedLocator(
+                    "CheckoutTest.java:81", "", "#new-btn", 0.88);
             Assert.assertTrue(received.await(2, java.util.concurrent.TimeUnit.SECONDS), "expected AG-UI POSTs");
             String sent = captured.toString();
             Assert.assertTrue(sent.contains("\"impactedTestCount\":14"), sent);
@@ -201,11 +207,30 @@ public class ChaosHubAguiEmitterUnitTest {
             Assert.assertTrue(sent.contains("\"blastRadiusDepth\":3"), sent);
             Assert.assertTrue(sent.contains("\"graphProvenance\":\"scip\""), sent);
             Assert.assertTrue(sent.contains("\"impactedTestCount\":9"), sent);
+            Assert.assertTrue(sent.contains("\"impactedTestCount\":1"), sent);
+            Assert.assertFalse(sent.contains("\"impactedTestCount\":22"), sent);
             Assert.assertFalse(sent.contains("CheckoutTest.java:77"), sent);
             ChaosHubAguiEmitter.runFinished();
             Assert.assertFalse(ChaosHubAguiEmitter.hasRunIdOnCurrentThread());
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    public void sanitizerHandlesLeadingAtStackedAtAndLinearLargeInput() {
+        String leadingAt = ChaosHubAguiSanitizer.scrub("@" + "Tag contact alice@example.com now");
+        Assert.assertFalse(leadingAt.contains("alice@example.com"), leadingAt);
+        Assert.assertTrue(leadingAt.contains("@" + "Tag"), leadingAt);
+
+        String stackedAt = ChaosHubAguiSanitizer.scrub("x@y.com@z.org");
+        Assert.assertFalse(stackedAt.contains("x@y.com"), stackedAt);
+
+        String adversarial = "a@b".repeat(33_333);
+        long startNanos = System.nanoTime();
+        String result = ChaosHubAguiSanitizer.scrub(adversarial);
+        long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+        Assert.assertEquals(result.length(), adversarial.length());
+        Assert.assertTrue(elapsedMs < 500L, "stripEmails took too long: " + elapsedMs + "ms");
     }
 }

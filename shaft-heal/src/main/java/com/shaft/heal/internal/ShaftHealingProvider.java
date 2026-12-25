@@ -124,6 +124,14 @@ public class ShaftHealingProvider implements HealingProvider {
                 configuration,
                 request.driver(),
                 request.originalLocator()));
+        com.shaft.heal.BlastRadiusScorer.Impact impact = BlastRadiusLookup.impactFor(retained.get());
+        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stageBlastRadius(
+                impact.impactedTestCount(),
+                impact.directCallersCount(),
+                impact.blastRadiusDepth(),
+                impact.graphProvenance(),
+                run.rungs(),
+                run.elapsed().toMillis());
         return Optional.of(new HealingResolution(
                 attemptId,
                 List.of(result.selected().element()),
@@ -324,14 +332,6 @@ public class ShaftHealingProvider implements HealingProvider {
                     pending.history().contextMetadata(),
                     pending.selected().report().fingerprint(),
                     visualReference.isBlank() ? pending.history().visualReference() : visualReference);
-            com.shaft.heal.BlastRadiusScorer.Impact impact = BlastRadiusLookup.impactFor(pending.history());
-            com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stageBlastRadius(
-                    impact.impactedTestCount(),
-                    impact.directCallersCount(),
-                    impact.blastRadiusDepth(),
-                    impact.graphProvenance(),
-                    updated.ladder().rungsAttempted(),
-                    updated.ladder().elapsedMillis());
         }
     }
 

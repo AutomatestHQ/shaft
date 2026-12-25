@@ -13,24 +13,22 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Matcher;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
  * Read-only PageObject / Fluent-API subgraph slicer with a 16,000 character budget.
  */
 public final class ShaftCodeExploreSlicer {
-    private static final Pattern LOCATOR_FIELD = Pattern.compile(
-            "(?m)^\\s*+(?:private|protected|public)?\\s*+(?:static\\s++)?(?:final\\s++)?By\\s++(\\w++)\\b");
-    private static final Pattern FIXTURE_MARKER = Pattern.compile(
-            "(?m)^\\s*+@(?:BeforeEach|BeforeMethod|BeforeAll|BeforeClass)\\b");
-    private static final Pattern TEST_MARKER = Pattern.compile(
-            "(?m)^\\s*+@(?:Test|ParameterizedTest)\\b");
     private static final Pattern TOKEN_SPLIT = Pattern.compile("[^a-z0-9]++");
     private static final Set<String> NON_METHOD_KEYWORDS = Set.of(
             "if", "for", "while", "switch", "catch", "return", "new", "throw", "class", "interface", "record", "enum");
     private static final Set<String> MODIFIERS = Set.of(
             "public", "protected", "private", "static", "final", "synchronized", "default", "abstract");
+    private static final Set<String> FIELD_MODIFIERS = Set.of("private", "protected", "public", "static", "final");
+    private static final List<String> FIXTURE_ANNOTATIONS = List.of(
+            "@BeforeEach", "@BeforeMethod", "@BeforeAll", "@BeforeClass");
+    private static final List<String> TEST_ANNOTATIONS = List.of("@Test", "@ParameterizedTest");
     private static final Set<String> SKIPPED_DIRS = Set.of(
             ".git", "target", "node_modules", ".gradle", ".idea", "build");
     private static final int DEFAULT_MAX_CHARS = 16_000;
@@ -174,8 +172,8 @@ public final class ShaftCodeExploreSlicer {
         StringBuilder out = new StringBuilder();
         out.append(hit.fileName()).append('\n');
         String[] lines = hit.source().split("\\R", -1);
-        appendMatches(out, hit.source(), lines, LOCATOR_FIELD, 6, "locator");
-        appendMatches(out, hit.source(), lines, FIXTURE_MARKER, 4, "fixture");
+        appendLabeledLines(out, lines, ShaftCodeExploreSlicer::isLocatorFieldLine, 6, "locator");
+        appendLabeledLines(out, lines, ShaftCodeExploreSlicer::isFixtureMarkerLine, 4, "fixture");
         appendMethods(out, lines, 12);
         appendDependentTests(out, hit, allSources);
         return out.toString();
@@ -196,11 +194,12 @@ public final class ShaftCodeExploreSlicer {
         if (trimmed.isEmpty() || trimmed.startsWith("//") || trimmed.startsWith("*")) {
             return false;
         }
-        int paren = trimmed.indexOf('(');
+        String cleaned = stripLeadingAnnotations(trimmed).trim();
+        int paren = cleaned.indexOf('(');
         if (paren <= 0) {
             return false;
         }
-        String header = stripLeadingAnnotations(trimmed.substring(0, paren)).trim();
+        String header = cleaned.substring(0, paren).trim();
         int lastSpace = header.lastIndexOf(' ');
         if (lastSpace <= 0) {
             return false;
@@ -272,24 +271,64 @@ public final class ShaftCodeExploreSlicer {
         return true;
     }
 
-    private static void appendMatches(
+    private static void appendLabeledLines(
             StringBuilder out,
-            String source,
             String[] lines,
-            Pattern pattern,
+            Predicate<String> matcher,
             int maxMatches,
             String label) {
-        Matcher matcher = pattern.matcher(source);
         int emitted = 0;
-        while (matcher.find() && emitted < maxMatches) {
-            int line = lineOf(source, matcher.start());
-            out.append(line).append(": ");
-            if (!label.isEmpty()) {
-                out.append('[').append(label).append("] ");
+        for (int i = 0; i < lines.length && emitted < maxMatches; i++) {
+            String trimmed = lines[i].trim();
+            if (matcher.test(trimmed)) {
+                out.append(i + 1).append(": [").append(label).append("] ").append(trimmed).append('\n');
+                emitted++;
             }
-            out.append(lines[Math.max(0, line - 1)].trim()).append('\n');
-            emitted++;
         }
+    }
+
+    private static boolean isLocatorFieldLine(String trimmed) {
+        if (trimmed.isEmpty() || trimmed.startsWith("//") || trimmed.startsWith("*")) {
+            return false;
+        }
+        String[] tokens = trimmed.split("[ \\t]++", -1);
+        int idx = 0;
+        while (idx < tokens.length && FIELD_MODIFIERS.contains(tokens[idx])) {
+            idx++;
+        }
+        return idx + 1 < tokens.length && "By".equals(tokens[idx]) && isJavaIdentifier(tokens[idx + 1]);
+    }
+
+    private static boolean isFixtureMarkerLine(String trimmed) {
+        return startsWithAnyAnnotation(trimmed, FIXTURE_ANNOTATIONS);
+    }
+
+    private static boolean containsTestMarker(String source) {
+        int start = 0;
+        int len = source.length();
+        while (start <= len) {
+            int end = source.indexOf('\n', start);
+            String line = (end < 0 ? source.substring(start) : source.substring(start, end)).trim();
+            if (startsWithAnyAnnotation(line, TEST_ANNOTATIONS)) {
+                return true;
+            }
+            if (end < 0) {
+                break;
+            }
+            start = end + 1;
+        }
+        return false;
+    }
+
+    private static boolean startsWithAnyAnnotation(String trimmed, List<String> annotations) {
+        for (String annotation : annotations) {
+            if (trimmed.startsWith(annotation)
+                    && (trimmed.length() == annotation.length()
+                            || !Character.isJavaIdentifierPart(trimmed.charAt(annotation.length())))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void appendDependentTests(StringBuilder out, Hit hit, List<JavaSource> allSources) {
@@ -304,7 +343,7 @@ public final class ShaftCodeExploreSlicer {
             if (candidate.file().equals(hit.path())) {
                 continue;
             }
-            if (candidate.content().contains(simpleType) && TEST_MARKER.matcher(candidate.content()).find()) {
+            if (candidate.content().contains(simpleType) && containsTestMarker(candidate.content())) {
                 tests.add(candidate.fileName());
                 if (tests.size() >= 6) {
                     break;
@@ -314,16 +353,6 @@ public final class ShaftCodeExploreSlicer {
         if (!tests.isEmpty()) {
             out.append("  dependentTests: ").append(String.join(", ", tests)).append('\n');
         }
-    }
-
-    private static int lineOf(String source, int offset) {
-        int line = 1;
-        for (int i = 0; i < offset && i < source.length(); i++) {
-            if (source.charAt(i) == '\n') {
-                line++;
-            }
-        }
-        return line;
     }
 
     private record JavaSource(Path file, String fileName, String content) {

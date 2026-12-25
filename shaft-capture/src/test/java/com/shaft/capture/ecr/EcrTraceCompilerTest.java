@@ -45,6 +45,9 @@ class EcrTraceCompilerTest {
         assertTrue(wrong.validate().stream().anyMatch(error -> error.contains("schema")));
         assertTrue(wrong.validate().stream().anyMatch(error -> error.contains("secret")));
         assertFalse(new EcrTrace.AuthPrefix("vault:user", "").containsPlaintextSecret());
+        assertEquals("", new EcrTrace.AuthPrefix(null, null).vaultKey());
+        assertTrue(new EcrTrace.AuthPrefix("vault:a\nb", "").containsPlaintextSecret());
+        assertTrue(new EcrTrace.AuthPrefix("\n", "").containsPlaintextSecret());
         assertTrue(new EcrTrace.AuthPrefix("user-123456", "").containsPlaintextSecret());
         assertTrue(new EcrTrace.AuthPrefix("plaintext-password", "").containsPlaintextSecret());
     }

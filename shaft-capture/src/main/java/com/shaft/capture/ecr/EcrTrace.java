@@ -62,6 +62,14 @@ public record EcrTrace(String schema, List<EcrStep> steps, AuthPrefix auth) {
      */
     public record AuthPrefix(String vaultKey, String otpVaultKey) {
         /**
+         * Normalizes nullable auth fields without stripping control characters so validation fails closed.
+         */
+        public AuthPrefix {
+            vaultKey = vaultKey == null ? "" : vaultKey;
+            otpVaultKey = otpVaultKey == null ? "" : otpVaultKey;
+        }
+
+        /**
          * Empty auth prefix.
          *
          * @return none
@@ -80,10 +88,22 @@ public record EcrTrace(String schema, List<EcrStep> steps, AuthPrefix auth) {
         }
 
         private static boolean invalidAuthRef(String candidate) {
-            if (candidate == null || candidate.isBlank()) {
+            if (candidate.isEmpty()) {
                 return false;
             }
-            return !VAULT_KEY.matcher(candidate.trim()).matches();
+            if (candidate.isBlank()) {
+                return hasControlChar(candidate);
+            }
+            return hasControlChar(candidate) || !VAULT_KEY.matcher(candidate.trim()).matches();
+        }
+
+        private static boolean hasControlChar(String text) {
+            for (int i = 0; i < text.length(); i++) {
+                if (text.charAt(i) < 0x20 || text.charAt(i) == 0x7F) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 

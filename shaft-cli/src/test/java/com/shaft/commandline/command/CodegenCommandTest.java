@@ -149,20 +149,21 @@ class CodegenCommandTest {
 
     @Test
     void ecrOutWritesAndCheckDetectsOnDiskDrift() throws Exception {
-        Path trace = temp.resolve("trace.json");
-        Path outDir = temp.resolve("gen-out");
+        Path work = temp.toRealPath();
+        Path trace = work.resolve("trace.json");
+        Path outDir = work.resolve("gen-out");
         Files.writeString(trace, """
                 {"schema":"shaft.ecr.trace/v1","steps":[{"action":"click","locator":"login","matchCount":1,"value":""}],"auth":{"vaultKey":"vault:password","otpVaultKey":"vault:otp"}}
                 """);
         StringWriter missingErr = new StringWriter();
-        int missingExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+        int missingExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), work.resolve("recordings")))
                 .setErr(new PrintWriter(missingErr, true))
                 .execute("--check", "--ecr", trace.toString(), "--out", outDir.toString());
         assertEquals(1, missingExit);
         assertTrue(missingErr.toString().contains("missing"));
 
         StringWriter writeOut = new StringWriter();
-        int writeExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+        int writeExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), work.resolve("recordings")))
                 .setOut(new PrintWriter(writeOut, true))
                 .execute("--ecr", trace.toString(), "--out=" + outDir);
         assertEquals(0, writeExit);
@@ -170,7 +171,7 @@ class CodegenCommandTest {
         assertTrue(Files.isRegularFile(outDir.resolve("GeneratedEcrPage.java")));
 
         StringWriter okOut = new StringWriter();
-        int checkOk = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+        int checkOk = new CommandLine(new CodegenCommand(new RecordingDelegate(0), work.resolve("recordings")))
                 .setOut(new PrintWriter(okOut, true))
                 .execute("--check", "--ecr", trace.toString(), "--out", outDir.toString());
         assertEquals(0, checkOk);
@@ -178,27 +179,45 @@ class CodegenCommandTest {
 
         Files.writeString(outDir.resolve("GeneratedEcrTest.java"), "// drifted\n");
         StringWriter driftErr = new StringWriter();
-        int checkDrift = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+        int checkDrift = new CommandLine(new CodegenCommand(new RecordingDelegate(0), work.resolve("recordings")))
                 .setErr(new PrintWriter(driftErr, true))
                 .execute("--check", "--ecr", trace.toString(), "--out", outDir.toString());
         assertEquals(1, checkDrift);
         assertTrue(driftErr.toString().contains("ECR drift detected"));
 
         StringWriter flagErr = new StringWriter();
-        int flagValueExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+        int flagValueExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), work.resolve("recordings")))
                 .setErr(new PrintWriter(flagErr, true))
                 .execute("--ecr", "--check");
         assertEquals(2, flagValueExit);
 
-        Path symlinkOut = temp.resolve("symlink-out");
+        StringWriter bogusOutErr = new StringWriter();
+        int bogusOutExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), work.resolve("recordings")))
+                .setErr(new PrintWriter(bogusOutErr, true))
+                .execute("--check", "--ecr", trace.toString(), "--out", "--bogus");
+        assertEquals(2, bogusOutExit);
+        assertTrue(bogusOutErr.toString().contains("--out"));
+
+        Path symlinkOut = work.resolve("symlink-out");
+        Path outside = Files.createDirectories(work.resolve("outside"));
+        Path symlinkAncestor = work.resolve("sym-ancestor");
         try {
             Files.createSymbolicLink(symlinkOut, outDir);
             StringWriter symErr = new StringWriter();
-            int symExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), temp.resolve("recordings")))
+            int symExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), work.resolve("recordings")))
                     .setErr(new PrintWriter(symErr, true))
                     .execute("--ecr", trace.toString(), "--out", symlinkOut.toString());
             assertEquals(1, symExit);
             assertTrue(symErr.toString().contains("symlink"));
+
+            Files.createSymbolicLink(symlinkAncestor, outside);
+            StringWriter nestedSymErr = new StringWriter();
+            int nestedSymExit = new CommandLine(new CodegenCommand(new RecordingDelegate(0), work.resolve("recordings")))
+                    .setErr(new PrintWriter(nestedSymErr, true))
+                    .execute("--ecr", trace.toString(), "--out", symlinkAncestor.resolve("nested").toString());
+            assertEquals(1, nestedSymExit);
+            assertTrue(nestedSymErr.toString().contains("symlink"));
+            assertFalse(Files.exists(outside.resolve("nested")));
         } catch (UnsupportedOperationException ignored) {
             // Non-symlink filesystem.
         }

@@ -54,13 +54,13 @@ public final class ChaosHubAguiSanitizer {
 
     private static String stripEmails(String text) {
         int at = text.indexOf('@');
-        if (at <= 0) {
+        if (at < 0) {
             return text;
         }
         StringBuilder out = new StringBuilder(text.length());
         int cursor = 0;
         while (at >= 0) {
-            int start = scanEmailLocalStart(text, at);
+            int start = scanEmailLocalStart(text, at, cursor);
             int end = scanEmailDomainEnd(text, at);
             if (start < at && isValidEmailDomain(text, at + 1, end)) {
                 out.append(text, cursor, start);
@@ -74,9 +74,9 @@ public final class ChaosHubAguiSanitizer {
         return out.toString();
     }
 
-    private static int scanEmailLocalStart(String text, int at) {
+    private static int scanEmailLocalStart(String text, int at, int cursor) {
         int pos = at;
-        while (pos > 0 && isLocalChar(text.charAt(pos - 1))) {
+        while (pos > cursor && isLocalChar(text.charAt(pos - 1))) {
             pos--;
         }
         return pos;
@@ -94,8 +94,12 @@ public final class ChaosHubAguiSanitizer {
     }
 
     private static boolean isValidEmailDomain(String text, int start, int end) {
-        int dot = text.lastIndexOf('.', end - 1);
-        return dot > start && (end - dot - 1) >= 2;
+        for (int i = end - 1; i >= start; i--) {
+            if (text.charAt(i) == '.') {
+                return i > start && (end - i - 1) >= 2;
+            }
+        }
+        return false;
     }
 
     private static boolean isLocalChar(char ch) {

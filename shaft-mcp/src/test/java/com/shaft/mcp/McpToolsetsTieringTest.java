@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Verifies {@code gateway} (&lt; 2 KB), {@code core12} (12 tools), {@code SHAFT_MCP_FULL=1} (218 tools),
+ * Verifies {@code gateway} (&lt; 2 KB), {@code core12} (12 tools), {@code SHAFT_MCP_FULL=1} (219 tools),
  * {@code SHAFT_MCP_TOOLS} allowlist + typo fail-fast, {@code SHAFT_MCP_READ_ONLY=1} mutation refusal,
  * and direct {@code tools/call} reachability (#8612 / #8613).
  */

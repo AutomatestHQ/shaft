@@ -93,6 +93,11 @@ class EcrTraceRecorderTest {
         assertEquals(2, trace.validate().size());
         assertThrows(IllegalArgumentException.class, () -> EcrTraceRecorder.toJson(trace));
         assertThrows(IllegalArgumentException.class, () -> EcrTraceCompiler.compile(trace));
+
+        EcrTrace missingMatchCount = EcrTraceRecorder.fromJson(
+                "{\"schema\":\"shaft.ecr.trace/v1\",\"steps\":[{\"action\":\"click\",\"locator\":\"#btn\",\"value\":\"\"}]}");
+        assertEquals(0, missingMatchCount.steps().getFirst().matchCount());
+        assertFalse(missingMatchCount.validate().isEmpty());
     }
 
     @Test

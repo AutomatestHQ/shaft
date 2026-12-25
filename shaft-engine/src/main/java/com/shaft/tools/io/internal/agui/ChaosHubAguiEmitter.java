@@ -101,6 +101,11 @@ public final class ChaosHubAguiEmitter {
                 impactedTestCount, directCallersCount, blastRadiusDepth, graphProvenance, retryAttempt, elapsedMs));
     }
 
+    /** Clears any staged blast-radius metadata on the current thread. */
+    public static void clearStagedBlastRadius() {
+        STAGED_IMPACT.remove();
+    }
+
     /** Emits {@code RUN_STARTED} when AG-UI telemetry is enabled. */
     public static void runStarted() {
         if (!enabled()) {

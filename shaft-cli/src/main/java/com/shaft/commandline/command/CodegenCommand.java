@@ -93,10 +93,15 @@ public final class CodegenCommand implements Callable<Integer> {
 
     private int compileEcrCheck() {
         String ecrPath = optionValue("--ecr");
+        boolean outSpecified = hasOption("--out");
         String outDir = optionValue("--out");
         boolean checkOnly = passthrough.contains("--check");
         if (ecrPath.isBlank()) {
             spec.commandLine().getErr().println("shaft-cli codegen --check requires --ecr <trace.json>");
+            return 2;
+        }
+        if (outSpecified && outDir.isBlank()) {
+            spec.commandLine().getErr().println("shaft-cli codegen --out requires a directory path");
             return 2;
         }
         try {
@@ -126,21 +131,38 @@ public final class CodegenCommand implements Callable<Integer> {
             com.shaft.capture.ecr.EcrTraceCompiler.Compiled compiled,
             boolean checkOnly) throws IOException {
         Path normalizedOut = outputDir.toAbsolutePath().normalize();
-        if (Files.isSymbolicLink(normalizedOut)) {
-            throw new IOException("Refusing to use symlinked output directory: " + outputDir);
-        }
+        ensureNoSymlinkAncestors(normalizedOut);
         Path testFile = resolveSafeChild(normalizedOut, "GeneratedEcrTest.java");
         Path pageFile = resolveSafeChild(normalizedOut, "GeneratedEcrPage.java");
         if (checkOnly) {
+            verifyRealOutputDir(normalizedOut);
             return checkOnDiskDrift(outputDir, testFile, pageFile, compiled);
         }
         Files.createDirectories(normalizedOut);
+        verifyRealOutputDir(normalizedOut);
         ensureNotSymlink(testFile);
         ensureNotSymlink(pageFile);
         Files.writeString(testFile, compiled.testJava());
         Files.writeString(pageFile, compiled.pageObjectJava());
         spec.commandLine().getOut().println(testFile);
         return 0;
+    }
+
+    private static void ensureNoSymlinkAncestors(Path normalizedOut) throws IOException {
+        Path cursor = normalizedOut;
+        while (cursor != null) {
+            if (Files.isSymbolicLink(cursor)) {
+                throw new IOException("Refusing symlinked path segment in output directory: " + cursor);
+            }
+            cursor = cursor.getParent();
+        }
+    }
+
+    private static void verifyRealOutputDir(Path normalizedOut) throws IOException {
+        if (Files.exists(normalizedOut, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                && !normalizedOut.toRealPath().equals(normalizedOut)) {
+            throw new IOException("Refusing output directory whose real path differs (symlink ancestor): " + normalizedOut);
+        }
     }
 
     private int checkOnDiskDrift(
@@ -178,6 +200,11 @@ public final class CodegenCommand implements Callable<Integer> {
         if (Files.isSymbolicLink(target)) {
             throw new IOException("Refusing symlink target: " + target);
         }
+    }
+
+    private boolean hasOption(String flag) {
+        String prefix = flag + "=";
+        return passthrough.stream().anyMatch(token -> flag.equals(token) || token.startsWith(prefix));
     }
 
     private static boolean isEcrFlag(String token) {

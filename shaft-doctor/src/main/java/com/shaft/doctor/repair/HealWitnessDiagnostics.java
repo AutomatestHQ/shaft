@@ -59,8 +59,8 @@ public final class HealWitnessDiagnostics {
      */
     public static Summary inspect(JsonNode healReport) {
         List<String> findings = new ArrayList<>();
-        if (healReport == null || healReport.isMissingNode() || healReport.isNull()) {
-            findings.add("Heal report is missing.");
+        if (healReport == null || healReport.isMissingNode() || healReport.isNull() || !healReport.isObject()) {
+            findings.add("Heal report is missing or not a JSON object.");
             return new Summary(false, false, 1, false, "NONE", 0, findings);
         }
         String reason = healReport.path("decision").path("reason").asText("");

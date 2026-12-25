@@ -65,7 +65,7 @@ public final class EcrTraceRecorder {
             steps.add(new EcrTrace.EcrStep(
                     stepNode.path("action").asText(""),
                     stepNode.path("locator").asText(""),
-                    stepNode.path("matchCount").asInt(1),
+                    stepNode.path("matchCount").asInt(0),
                     stepNode.path("value").asText("")));
         }
         return new EcrTrace(

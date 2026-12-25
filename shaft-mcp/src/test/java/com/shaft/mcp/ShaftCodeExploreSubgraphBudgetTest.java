@@ -23,6 +23,7 @@ class ShaftCodeExploreSubgraphBudgetTest {
                 public class LoginPage {
                   private static final By LOGIN_BUTTON = By.id("login");
                   @BeforeEach void setup() {}
+                  @Tool(name = "click") public void annotatedMethod() {}
                   public void login() {}
                   public void pay() {}
                 }
@@ -36,6 +37,7 @@ class ShaftCodeExploreSubgraphBudgetTest {
         assertTrue(packet.contains("LoginPage"));
         assertTrue(packet.contains("[locator]"));
         assertTrue(packet.contains("[fixture]"));
+        assertTrue(packet.contains("annotatedMethod()"), packet);
         assertTrue(packet.contains("public void login()"), packet);
         assertTrue(packet.contains("public void pay()"), packet);
         assertTrue(packet.contains("dependentTests: LoginFlowTest.java"));
@@ -59,5 +61,17 @@ class ShaftCodeExploreSubgraphBudgetTest {
         assertTrue(ShaftCodeExploreSlicer.explore(null, "login", 0, 0).contains("missing"));
         assertTrue(ShaftCodeExploreSlicer.explore(temp, null, 6, 16_000).contains("LoginPage")
                 || ShaftCodeExploreSlicer.explore(temp, null, 6, 16_000).contains("Other"));
+    }
+
+    @Test
+    void whitespaceHeavySourceStaysLinearWithoutRedos() throws Exception {
+        Path stressDir = Files.createDirectories(temp.resolve("stress"));
+        Files.writeString(stressDir.resolve("SlowPage.java"),
+                "   \n".repeat(25_000) + "public class SlowPage { public void login() {} }\n");
+        long startNanos = System.nanoTime();
+        String packet = ShaftCodeExploreSlicer.explore(stressDir, "login", 6, 16_000);
+        long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+        assertTrue(packet.contains("public void login()"), packet);
+        assertTrue(elapsedMs < 500L, "slicing whitespace-heavy file took too long: " + elapsedMs + "ms");
     }
 }
