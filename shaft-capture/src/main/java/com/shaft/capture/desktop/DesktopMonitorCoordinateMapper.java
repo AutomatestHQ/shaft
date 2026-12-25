@@ -241,8 +241,8 @@ public final class DesktopMonitorCoordinateMapper {
         requireFinite(lx, ly);
         LogicalMonitor target = findByLogical(lx, ly);
         Monitor m = target.monitor();
-        long rawPx = m.physicalX() + Math.round((lx - target.logicalX()) * m.scale());
-        long rawPy = m.physicalY() + Math.round((ly - target.logicalY()) * m.scale());
+        long rawPx = Math.round(m.physicalX() + (lx - target.logicalX()) * m.scale());
+        long rawPy = Math.round(m.physicalY() + (ly - target.logicalY()) * m.scale());
         if (target.containsLogical(lx, ly)) {
             int maxPx = m.physicalX() + m.physicalWidth() - 1;
             int maxPy = m.physicalY() + m.physicalHeight() - 1;

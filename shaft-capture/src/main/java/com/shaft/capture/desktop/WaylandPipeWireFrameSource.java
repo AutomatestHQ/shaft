@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
@@ -302,20 +301,22 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
 
     static byte[] collectProcessPng(Process proc, long numericNodeId, Path tmp, long timeoutMillis)
             throws IOException, InterruptedException {
+        Thread errThread = Thread.ofVirtual().start(() -> drainQuietly(proc.getErrorStream()));
         try {
-            CompletableFuture<byte[]> errOutput = CompletableFuture.supplyAsync(() -> drainQuietly(proc.getErrorStream()));
             if (!proc.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
                 proc.destroyForcibly();
-                errOutput.cancel(true);
+                proc.waitFor(250L, TimeUnit.MILLISECONDS);
+                errThread.interrupt();
                 LOG.fine("PipeWire gst-launch timed out for node " + numericNodeId);
                 return new byte[0];
             }
-            errOutput.getNow(new byte[0]);
+            errThread.join(1_000L);
             if (proc.exitValue() != 0 || !Files.isRegularFile(tmp, LinkOption.NOFOLLOW_LINKS)) {
                 return new byte[0];
             }
             return readBoundedPng(tmp);
         } finally {
+            errThread.interrupt();
             closeProcessStreams(proc);
         }
     }

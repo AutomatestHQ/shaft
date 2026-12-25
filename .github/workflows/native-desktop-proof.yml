@@ -190,7 +190,7 @@ jobs:
           flags: shaft-capture
 
   macos-native-proof:
-    name: macOS CoreGraphics Proof (fallback-aware)
+    name: macOS CoreGraphics Proof (native backend required)
     runs-on: macos-15
     timeout-minutes: 25
     steps:

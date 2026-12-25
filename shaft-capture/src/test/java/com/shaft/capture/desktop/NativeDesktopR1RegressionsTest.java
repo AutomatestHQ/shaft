@@ -101,6 +101,10 @@ class NativeDesktopR1RegressionsTest {
         int[] huge = horiz.logicalToPhysical(1e300, -1e300);
         assertEquals(Integer.MAX_VALUE, huge[0]);
         assertEquals(Integer.MIN_VALUE, huge[1]);
+
+        var offsetOnly = new DesktopMonitorCoordinateMapper(List.of(bottomRight), "BR");
+        assertArrayEquals(new int[]{Integer.MAX_VALUE, 720}, offsetOnly.logicalToPhysical(1e300, 0.0));
+        assertArrayEquals(new int[]{Integer.MIN_VALUE, Integer.MAX_VALUE}, offsetOnly.logicalToPhysical(-1e300, 1e300));
     }
 
     @Test

@@ -287,35 +287,49 @@ public final class WaylandWindowBoundsLookup implements WindowBoundsLookup {
         int i = 0;
         while (i < body.length()) {
             char c = body.charAt(i);
-            if (c == '<' && braceDepth == 0 && bracketDepth == 0
-                    && i + 1 < body.length() && (body.charAt(i + 1) == '\'' || body.charAt(i + 1) == '"')) {
+            if (isTopLevelQuotedVariant(body, i, braceDepth, bracketDepth)) {
                 topLevel.append("<>");
-                i = skipQuoted(body, i + 2, body.charAt(i + 1));
-                if (i < body.length() && body.charAt(i) == '>') {
-                    i++;
-                }
-            } else if ((c == '\'' || c == '"') && (braceDepth > 0 || bracketDepth > 0)) {
+                i = skipTopLevelQuotedVariant(body, i);
+            } else if (isNestedQuote(c, braceDepth, bracketDepth)) {
                 i = skipQuoted(body, i + 1, c);
-            } else if (c == '{') {
-                braceDepth++;
+            } else if (c == '{' || c == '}') {
+                braceDepth = Math.max(0, braceDepth + (c == '{' ? 1 : -1));
                 i++;
-            } else if (c == '}') {
-                braceDepth = Math.max(0, braceDepth - 1);
-                i++;
-            } else if (c == '[') {
-                bracketDepth++;
-                i++;
-            } else if (c == ']') {
-                bracketDepth = Math.max(0, bracketDepth - 1);
+            } else if (c == '[' || c == ']') {
+                bracketDepth = Math.max(0, bracketDepth + (c == '[' ? 1 : -1));
                 i++;
             } else {
-                if (braceDepth == 0 && bracketDepth == 0) {
-                    topLevel.append(c);
-                }
+                appendIfTopLevel(topLevel, c, braceDepth, bracketDepth);
                 i++;
             }
         }
         return parseGVariantRect(topLevel.toString());
+    }
+
+    private static boolean isQuote(char c) {
+        return c == '\'' || c == '"';
+    }
+
+    private static boolean isTopLevelQuotedVariant(String body, int i, int braceDepth, int bracketDepth) {
+        return braceDepth == 0 && bracketDepth == 0
+                && body.charAt(i) == '<'
+                && i + 1 < body.length()
+                && isQuote(body.charAt(i + 1));
+    }
+
+    private static boolean isNestedQuote(char c, int braceDepth, int bracketDepth) {
+        return isQuote(c) && (braceDepth > 0 || bracketDepth > 0);
+    }
+
+    private static int skipTopLevelQuotedVariant(String body, int i) {
+        int next = skipQuoted(body, i + 2, body.charAt(i + 1));
+        return (next < body.length() && body.charAt(next) == '>') ? next + 1 : next;
+    }
+
+    private static void appendIfTopLevel(StringBuilder out, char c, int braceDepth, int bracketDepth) {
+        if (braceDepth == 0 && bracketDepth == 0) {
+            out.append(c);
+        }
     }
 
     private static int skipQuoted(String text, int start, char quote) {
