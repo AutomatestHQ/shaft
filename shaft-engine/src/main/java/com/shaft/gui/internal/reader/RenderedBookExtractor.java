@@ -203,7 +203,19 @@ public final class RenderedBookExtractor {
     }
 
     private static boolean isPrivateOrSpecialIpv6(byte[] b) {
-        return (b[0] & 0xFE) == 0xFC || isNat64WellKnownPrefix(b);
+        return (b[0] & 0xFE) == 0xFC || isNat64WellKnownPrefix(b) || isIpv4TranslatedPrefix(b);
+    }
+
+    private static boolean isIpv4TranslatedPrefix(byte[] b) {
+        if ((b[8] & 0xFF) != 0xFF || (b[9] & 0xFF) != 0xFF || b[10] != 0 || b[11] != 0) {
+            return false;
+        }
+        for (int i = 0; i < 8; i++) {
+            if (b[i] != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isNat64WellKnownPrefix(byte[] b) {

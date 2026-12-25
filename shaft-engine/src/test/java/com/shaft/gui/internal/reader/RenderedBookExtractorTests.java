@@ -50,7 +50,9 @@ class RenderedBookExtractorTests {
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://169.254.169.254/", "/latest"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[::1]/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[::ffff:93.184.216.34]/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[::ffff:0:127.0.0.1]/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[64:ff9b::93.184.216.34]/", "/a"));
+        assertTrue(RenderedBookExtractor.isSafeSameOrigin("http://[2606:2800:220:1:248:1893:25c8:1946]/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[fc00::1]/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[fd12:3456::1]/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("not a url :::", "/a"));
