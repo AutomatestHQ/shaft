@@ -46,9 +46,18 @@
 <div class="toc-header">Contents&nbsp;<input type="text" class="filter-input" disabled placeholder="Filter contents (type .)" aria-label="Filter table of contents" autocomplete="off" spellcheck="false"><input type="reset" class="reset-filter" disabled tabindex="-1" value="Reset"></div>
 <ol class="toc-list" tabindex="-1">
 <li><a href="#" tabindex="0">Description</a></li>
+<li><a href="#field-summary" tabindex="0">Field Summary</a></li>
 <li><a href="#method-summary" tabindex="0">Method Summary</a></li>
+<li><a href="#field-detail" tabindex="0">Field Details</a>
+<ol class="toc-list">
+<li><a href="#DETERMINISTIC_PROPERTY" tabindex="0">DETERMINISTIC_PROPERTY</a></li>
+<li><a href="#AA_TOLERANCE_PROPERTY" tabindex="0">AA_TOLERANCE_PROPERTY</a></li>
+<li><a href="#DEFAULT_AA_TOLERANCE" tabindex="0">DEFAULT_AA_TOLERANCE</a></li>
+</ol>
+</li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
+<li><a href="#resolveAaTolerance(double)" tabindex="0">resolveAaTolerance(double)</a></li>
 <li><a href="#preloadShimScript()" tabindex="0">preloadShimScript()</a></li>
 <li><a href="#stepToFrameScript(int,double)" tabindex="0">stepToFrameScript(int, double)</a></li>
 <li><a href="#nonBidiFallbackStepScript(int,double)" tabindex="0">nonBidiFallbackStepScript(int, double)</a></li>
@@ -76,6 +85,33 @@ fallback (for example SafariDriver on macOS), including keyframe-pose stepping h
 </section>
 <section class="summary">
 <ul class="summary-list">
+<!-- =========== FIELD SUMMARY =========== -->
+<li>
+<section class="field-summary" id="field-summary">
+<h2>Field Summary</h2>
+<div class="caption"><span>Fields</span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Field</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="#AA_TOLERANCE_PROPERTY" class="member-name-link">AA_TOLERANCE_PROPERTY</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Property configuring cross-GPU anti-aliasing perceptual tolerance (default <code>0.005</code>).</div>
+</div>
+<div class="col-first odd-row-color"><code>static final double</code></div>
+<div class="col-second odd-row-color"><code><a href="#DEFAULT_AA_TOLERANCE" class="member-name-link">DEFAULT_AA_TOLERANCE</a></code></div>
+<div class="col-last odd-row-color">
+<div class="block">Default Oklab/SSIM perceptual tolerance (<code>1.0 - 0.005 = 0.995</code> minimum match).</div>
+</div>
+<div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="#DETERMINISTIC_PROPERTY" class="member-name-link">DETERMINISTIC_PROPERTY</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Opt-in property enabling deterministic WebGL frame-clock &amp; drawing-buffer preservation.</div>
+</div>
+</div>
+</section>
+</li>
 <!-- ========== METHOD SUMMARY =========== -->
 <li>
 <section class="method-summary" id="method-summary">
@@ -98,13 +134,21 @@ missing and immediately steps to <code>frameIndex</code>.</div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#preloadShimScript()" class="member-name-link">preloadShimScript</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns the preload JavaScript that shims <code>getContext('webgl'|'webgl2')</code> with
-<code>preserveDrawingBuffer: true</code> and exposes deterministic frame-clock hooks
-(<code>window.__shaftSetFrameTime(tMs)</code> and <code>window.__shaftRenderAtFrame(idx, fps)</code>).</div>
+<code>preserveDrawingBuffer: true</code>, hooks <code>webglcontextlost</code> and status-based shader
+compile/link diagnostics (deferring when <code>KHR_parallel_shader_compile</code> is pending),
+freezes <code>performance.now</code>/<code>Date.now</code>/<code>requestAnimationFrame</code>/
+<code>cancelAnimationFrame</code>, and exposes <code>window.__shaftSetFrameTime(tMs)</code>,
+<code>window.__shaftRenderAtFrame(idx, fps)</code>, and <code>window.__shaftStepWebGlFrame(idx, fps)</code>.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#stepToFrameScript(int,double)" class="member-name-link">stepToFrameScript</a><wbr>(int&nbsp;frameIndex,
- double&nbsp;fps)</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static double</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#resolveAaTolerance(double)" class="member-name-link">resolveAaTolerance</a><wbr>(double&nbsp;configured)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Resolves configured cross-GPU anti-aliasing tolerance, defaulting to <a href="#DEFAULT_AA_TOLERANCE"><code>DEFAULT_AA_TOLERANCE</code></a>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#stepToFrameScript(int,double)" class="member-name-link">stepToFrameScript</a><wbr>(int&nbsp;frameIndex,
+ double&nbsp;fps)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Builds the per-frame step command for advancing a WebGL scene or keyframe track
 to <code>frameIndex</code> at <code>fps</code>, flushing GL draw calls before screenshot capture.</div>
 </div>
@@ -120,19 +164,96 @@ to <code>frameIndex</code> at <code>fps</code>, flushing GL draw calls before sc
 </section>
 <section class="details">
 <ul class="details-list">
+<!-- ============ FIELD DETAIL =========== -->
+<li>
+<section class="field-details" id="field-detail">
+<h2>Field Details</h2>
+<ul class="member-list">
+<li>
+<section class="detail" id="DETERMINISTIC_PROPERTY">
+<h3>DETERMINISTIC_PROPERTY</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">DETERMINISTIC_PROPERTY</span></div>
+<div class="block">Opt-in property enabling deterministic WebGL frame-clock &amp; drawing-buffer preservation.</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../../constant-values.html#com.shaft.validation.internal.webgl.WebGlFrameClockInjector.DETERMINISTIC_PROPERTY">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="AA_TOLERANCE_PROPERTY">
+<h3>AA_TOLERANCE_PROPERTY</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">AA_TOLERANCE_PROPERTY</span></div>
+<div class="block">Property configuring cross-GPU anti-aliasing perceptual tolerance (default <code>0.005</code>).</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../../constant-values.html#com.shaft.validation.internal.webgl.WebGlFrameClockInjector.AA_TOLERANCE_PROPERTY">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="DEFAULT_AA_TOLERANCE">
+<h3>DEFAULT_AA_TOLERANCE</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type">double</span>&nbsp;<span class="element-name">DEFAULT_AA_TOLERANCE</span></div>
+<div class="block">Default Oklab/SSIM perceptual tolerance (<code>1.0 - 0.005 = 0.995</code> minimum match).</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../../constant-values.html#com.shaft.validation.internal.webgl.WebGlFrameClockInjector.DEFAULT_AA_TOLERANCE">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+</ul>
+</section>
+</li>
 <!-- ============ METHOD DETAIL ========== -->
 <li>
 <section class="method-details" id="method-detail">
 <h2>Method Details</h2>
 <ul class="member-list">
 <li>
+<section class="detail" id="resolveAaTolerance(double)">
+<h3>resolveAaTolerance</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">double</span>&nbsp;<span class="element-name">resolveAaTolerance</span><wbr><span class="parameters">(double&nbsp;configured)</span></div>
+<div class="block">Resolves configured cross-GPU anti-aliasing tolerance, defaulting to <a href="#DEFAULT_AA_TOLERANCE"><code>DEFAULT_AA_TOLERANCE</code></a>.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>configured</code> - optional raw tolerance value</dd>
+<dt>Returns:</dt>
+<dd>clamped tolerance in <code>[0.0, 0.25]</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="preloadShimScript()">
 <h3>preloadShimScript</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">preloadShimScript</span>()</div>
 <div class="block">Returns the preload JavaScript that shims <code>getContext('webgl'|'webgl2')</code> with
-<code>preserveDrawingBuffer: true</code> and exposes deterministic frame-clock hooks
-(<code>window.__shaftSetFrameTime(tMs)</code> and <code>window.__shaftRenderAtFrame(idx, fps)</code>).</div>
+<code>preserveDrawingBuffer: true</code>, hooks <code>webglcontextlost</code> and status-based shader
+compile/link diagnostics (deferring when <code>KHR_parallel_shader_compile</code> is pending),
+freezes <code>performance.now</code>/<code>Date.now</code>/<code>requestAnimationFrame</code>/
+<code>cancelAnimationFrame</code>, and exposes <code>window.__shaftSetFrameTime(tMs)</code>,
+<code>window.__shaftRenderAtFrame(idx, fps)</code>, and <code>window.__shaftStepWebGlFrame(idx, fps)</code>.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>preload shim script</dd>

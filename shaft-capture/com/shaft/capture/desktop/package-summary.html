@@ -86,41 +86,80 @@ XXH3 unchanged-frame short-circuit.</div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Deterministic in-memory frame source for CI.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="HudWindowMasker.html" title="class in com.shaft.capture.desktop">HudWindowMasker</a></div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="DesktopMonitorCoordinateMapper.html" title="class in com.shaft.capture.desktop">DesktopMonitorCoordinateMapper</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Bijective mixed-DPI multi-monitor coordinate mapper for live XRandR <code>--setmonitor</code>
+and 2D/stacked virtual desktop layouts, including negative-origin logical coordinates.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="DesktopMonitorCoordinateMapper.LogicalMonitor.html" title="class in com.shaft.capture.desktop">DesktopMonitorCoordinateMapper.LogicalMonitor</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="block">Monitor anchored in logical desktop space (monitors left/above primary have negative origins).</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="DesktopMonitorCoordinateMapper.Monitor.html" title="class in com.shaft.capture.desktop">DesktopMonitorCoordinateMapper.Monitor</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">One physical monitor geometry with derived DPI scale and logical coordinates.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="HudWindowMasker.html" title="class in com.shaft.capture.desktop">HudWindowMasker</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Paints excluded HUD window rectangles out of a captured desktop frame.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="MacOsNativeFrameSource.html" title="class in com.shaft.capture.desktop">MacOsNativeFrameSource</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab2">
-<div class="block">Native macOS CoreGraphics frame source using JDK 25 FFM (<code>CGWindowListCreateImage</code> /
-<code>CGDisplayBounds</code>) with <a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop"><code>RobotFrameSource</code></a> fallback when unavailable.</div>
-</div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="MacOsWindowBoundsLookup.html" title="class in com.shaft.capture.desktop">MacOsWindowBoundsLookup</a></div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="MacOsNativeFrameSource.html" title="class in com.shaft.capture.desktop">MacOsNativeFrameSource</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
-<div class="block">Resolves macOS window bounds on live macOS hosts via CoreGraphics/AppleScript window query.</div>
+<div class="block">Native macOS ScreenCaptureKit / CGDisplayStream / CoreGraphics frame source using JDK 25 FFM
+(<code>ScreenCaptureKit.framework</code>, <code>CoreGraphics.framework</code>, <code>CoreFoundation.framework</code>)
+with HUD window exclusion and <a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop"><code>RobotFrameSource</code></a> fallback when unavailable.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="NativeDesktopFrameSourceFactory.html" title="class in com.shaft.capture.desktop">NativeDesktopFrameSourceFactory</a></div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="MacOsWindowBoundsLookup.html" title="class in com.shaft.capture.desktop">MacOsWindowBoundsLookup</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Resolves macOS HUD window bounds via explicit <code>SHAFT_MACOS_HUD_RECT_&lt;windowId&gt;</code> override.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="NativeDesktopFrameSourceFactory.html" title="class in com.shaft.capture.desktop">NativeDesktopFrameSourceFactory</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Selects the optimal live native OS <a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop"><code>DesktopFrameCapturer.FrameSource</code></a> and matching
 <a href="WindowBoundsLookup.html" title="interface in com.shaft.capture.desktop"><code>WindowBoundsLookup</code></a> for the current platform and display server.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="PngFrameSource.html" title="class in com.shaft.capture.desktop">PngFrameSource</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="NativeDesktopTimingReport.html" title="class in com.shaft.capture.desktop">NativeDesktopTimingReport</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Computes percentile capture timings (<code>median_ms</code>, <code>p95_ms</code>) and writes structured
+proof receipts under <code>target/native-desktop-proof/timing.json</code>.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="NativeDesktopTimingReport.TimingSummary.html" title="class in com.shaft.capture.desktop">NativeDesktopTimingReport.TimingSummary</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Structured capture timing summary.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="PngFrameSource.html" title="class in com.shaft.capture.desktop">PngFrameSource</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Frame source that decodes one encoded PNG for <a href="DesktopFrameCapturer.html" title="class in com.shaft.capture.desktop"><code>DesktopFrameCapturer</code></a>.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop">RobotFrameSource</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop">RobotFrameSource</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Live AWT screen source.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="WaylandPipeWireFrameSource.html" title="class in com.shaft.capture.desktop">WaylandPipeWireFrameSource</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="WaylandPipeWireFrameSource.html" title="class in com.shaft.capture.desktop">WaylandPipeWireFrameSource</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Wayland ScreenCast PipeWire frame source preferring PipeWire portal node capture
-(<code>gst-launch-1.0 pipewiresrc</code>) over <code>grim</code>, and persisting the portal
-<code>restore_token</code> with owner-only <code>0600</code> permissions.</div>
+(<code>gst-launch-1.0 pipewiresrc</code>) with automatic <code>xdg-desktop-portal</code> ScreenCast
+<code>CreateSession</code>/<code>SelectSources</code>/<code>Start</code> <code>node_id</code> discovery over a
+retained persistent D-Bus Unix-socket connection, persisting the portal <code>restore_token</code>
+with owner-only <code>0600</code> permissions in a <code>0700</code> dir.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="WaylandPipeWireFrameSource.ScreenCastDiscovery.html" title="class in com.shaft.capture.desktop">WaylandPipeWireFrameSource.ScreenCastDiscovery</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Outcome of an automatic <code>xdg-desktop-portal</code> ScreenCast discovery handshake.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="WaylandRemoteDesktopProbe.html" title="class in com.shaft.capture.desktop">WaylandRemoteDesktopProbe</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Rootless Wayland <code>xdg-desktop-portal</code> RemoteDesktop + <code>libei</code> probe and input
+injector over a single persistent D-Bus Unix-socket connection (zero <code>sudo</code>, zero <code>ydotoold</code>).</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="WaylandRemoteDesktopProbe.ProofTranscript.html" title="class in com.shaft.capture.desktop">WaylandRemoteDesktopProbe.ProofTranscript</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Structured rootless Wayland input proof transcript.</div>
 </div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="WaylandWindowBoundsLookup.html" title="class in com.shaft.capture.desktop">WaylandWindowBoundsLookup</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
-<div class="block">Resolves HUD/overlay window bounds on Wayland compositors (Sway/Hyprland/env override),
+<div class="block">Resolves HUD/overlay window bounds on Wayland compositors (env override -&gt; Sway <code>swaymsg</code>
+-&gt; Hyprland <code>hyprctl clients -j</code> -&gt; GNOME Shell <code>Introspect.GetWindows</code>),
 falling back to <code>null</code> when compositor geometry cannot be queried.</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab1"><a href="WindowBoundsLookup.html" title="interface in com.shaft.capture.desktop">WindowBoundsLookup</a></div>
@@ -129,8 +168,10 @@ falling back to <code>null</code> when compositor geometry cannot be queried.</d
 </div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="WindowsNativeFrameSource.html" title="class in com.shaft.capture.desktop">WindowsNativeFrameSource</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
-<div class="block">Native Windows Win32/GDI+WDA frame source using JDK 25 FFM (<code>user32.dll</code>/<code>gdi32.dll</code>)
-supporting hardware HUD window exclusion via <code>SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)</code>.</div>
+<div class="block">Native Windows Graphics Capture (<code>Direct3D11Capture</code> / <code>IGraphicsCaptureItemInterop</code>)
+and Win32 GDI+WDA frame source using JDK 25 FFM (<code>d3d11.dll</code>/<code>combase.dll</code>/
+<code>user32.dll</code>/<code>gdi32.dll</code>), supporting hardware HUD window exclusion via
+<code>SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)</code>.</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="WindowsWindowBoundsLookup.html" title="class in com.shaft.capture.desktop">WindowsWindowBoundsLookup</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">

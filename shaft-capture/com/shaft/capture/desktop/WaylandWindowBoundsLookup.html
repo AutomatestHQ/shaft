@@ -58,6 +58,8 @@
 <li><a href="#bounds(long)" tabindex="0">bounds(long)</a></li>
 <li><a href="#parseRectCsv(java.lang.String)" tabindex="0">parseRectCsv(String)</a></li>
 <li><a href="#parseSwayTree(java.lang.String,long)" tabindex="0">parseSwayTree(String, long)</a></li>
+<li><a href="#parseHyprctlClients(java.lang.String,long)" tabindex="0">parseHyprctlClients(String, long)</a></li>
+<li><a href="#parseGnomeWindows(java.lang.String,long)" tabindex="0">parseGnomeWindows(String, long)</a></li>
 </ol>
 </li>
 </ol>
@@ -80,7 +82,8 @@
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">WaylandWindowBoundsLookup</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>
 implements <a href="WindowBoundsLookup.html" title="interface in com.shaft.capture.desktop">WindowBoundsLookup</a></span></div>
-<div class="block">Resolves HUD/overlay window bounds on Wayland compositors (Sway/Hyprland/env override),
+<div class="block">Resolves HUD/overlay window bounds on Wayland compositors (env override -&gt; Sway <code>swaymsg</code>
+-&gt; Hyprland <code>hyprctl clients -j</code> -&gt; GNOME Shell <code>Introspect.GetWindows</code>),
 falling back to <code>null</code> when compositor geometry cannot be queried.</div>
 </div>
 </section>
@@ -95,7 +98,9 @@ falling back to <code>null</code> when compositor geometry cannot be queried.</d
 <div class="table-header col-first">Constructor</div>
 <div class="table-header col-last">Description</div>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E()" class="member-name-link">WaylandWindowBoundsLookup</a>()</code></div>
-<div class="col-last even-row-color">&nbsp;</div>
+<div class="col-last even-row-color">
+<div class="block">Creates a lookup backed by host Wayland compositor CLIs.</div>
+</div>
 </div>
 </section>
 </li>
@@ -116,12 +121,27 @@ falling back to <code>null</code> when compositor geometry cannot be queried.</d
 <div class="block">Looks up the current bounds of one window.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseGnomeWindows(java.lang.String,long)" class="member-name-link">parseGnomeWindows</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;raw,
+ long&nbsp;windowId)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Extracts window bounds for <code>windowId</code> from GNOME Shell <code>Introspect.GetWindows</code>
+GVariant output (using a quote- and brace-aware scanner immune to titles containing
+closing braces or spoofed dicts) or a GNOME window-list JSON fallback.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseHyprctlClients(java.lang.String,long)" class="member-name-link">parseHyprctlClients</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;json,
+ long&nbsp;windowId)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Extracts window bounds for <code>windowId</code> from <code>hyprctl clients -j</code> JSON, matching
+either the client's hex/decimal <code>address</code> or numeric <code>pid</code>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseRectCsv(java.lang.String)" class="member-name-link">parseRectCsv</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;csv)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Parses a <code>x,y,width,height</code> rectangle string.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseSwayTree(java.lang.String,long)" class="member-name-link">parseSwayTree</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;json,
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseSwayTree(java.lang.String,long)" class="member-name-link">parseSwayTree</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;json,
  long&nbsp;windowId)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Extracts window bounds for <code>windowId</code> from <code>swaymsg -t get_tree</code> JSON using
@@ -149,6 +169,7 @@ exact structural traversal (immune to nested/sibling <code>rect</code> mis-bindi
 <h3>WaylandWindowBoundsLookup</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">WaylandWindowBoundsLookup</span>()</div>
+<div class="block">Creates a lookup backed by host Wayland compositor CLIs.</div>
 </div>
 </section>
 </li>
@@ -197,7 +218,7 @@ exact structural traversal (immune to nested/sibling <code>rect</code> mis-bindi
 <section class="detail" id="parseSwayTree(java.lang.String,long)">
 <h3>parseSwayTree</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></span>&nbsp;<span class="element-name">parseSwayTree</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;json,
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></span>&nbsp;<span class="element-name">parseSwayTree</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;json,
  long&nbsp;windowId)</span></div>
 <div class="block">Extracts window bounds for <code>windowId</code> from <code>swaymsg -t get_tree</code> JSON using
 exact structural traversal (immune to nested/sibling <code>rect</code> mis-binding).</div>
@@ -205,6 +226,43 @@ exact structural traversal (immune to nested/sibling <code>rect</code> mis-bindi
 <dt>Parameters:</dt>
 <dd><code>json</code> - raw sway tree JSON</dd>
 <dd><code>windowId</code> - numeric window id</dd>
+<dt>Returns:</dt>
+<dd>matched rectangle or <code>null</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="parseHyprctlClients(java.lang.String,long)">
+<h3>parseHyprctlClients</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></span>&nbsp;<span class="element-name">parseHyprctlClients</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;json,
+ long&nbsp;windowId)</span></div>
+<div class="block">Extracts window bounds for <code>windowId</code> from <code>hyprctl clients -j</code> JSON, matching
+either the client's hex/decimal <code>address</code> or numeric <code>pid</code>.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>json</code> - raw <code>hyprctl clients -j</code> JSON array</dd>
+<dd><code>windowId</code> - numeric window address or pid</dd>
+<dt>Returns:</dt>
+<dd>matched rectangle or <code>null</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="parseGnomeWindows(java.lang.String,long)">
+<h3>parseGnomeWindows</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></span>&nbsp;<span class="element-name">parseGnomeWindows</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;raw,
+ long&nbsp;windowId)</span></div>
+<div class="block">Extracts window bounds for <code>windowId</code> from GNOME Shell <code>Introspect.GetWindows</code>
+GVariant output (using a quote- and brace-aware scanner immune to titles containing
+closing braces or spoofed dicts) or a GNOME window-list JSON fallback.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>raw</code> - GVariant or JSON output</dd>
+<dd><code>windowId</code> - numeric GNOME window id</dd>
 <dt>Returns:</dt>
 <dd>matched rectangle or <code>null</code></dd>
 </dl>

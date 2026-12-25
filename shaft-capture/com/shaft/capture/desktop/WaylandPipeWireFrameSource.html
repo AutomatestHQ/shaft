@@ -46,6 +46,7 @@
 <div class="toc-header">Contents&nbsp;<input type="text" class="filter-input" disabled placeholder="Filter contents (type .)" aria-label="Filter table of contents" autocomplete="off" spellcheck="false"><input type="reset" class="reset-filter" disabled tabindex="-1" value="Reset"></div>
 <ol class="toc-list" tabindex="-1">
 <li><a href="#" tabindex="0">Description</a></li>
+<li><a href="#nested-class-summary" tabindex="0">Nested Class Summary</a></li>
 <li><a href="#constructor-summary" tabindex="0">Constructor Summary</a></li>
 <li><a href="#method-summary" tabindex="0">Method Summary</a></li>
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
@@ -62,7 +63,11 @@
 <li><a href="#persistRestoreToken(java.lang.String)" tabindex="0">persistRestoreToken(String)</a></li>
 <li><a href="#loadRestoreToken()" tabindex="0">loadRestoreToken()</a></li>
 <li><a href="#capturePipeWirePng(java.lang.String)" tabindex="0">capturePipeWirePng(String)</a></li>
+<li><a href="#discoverPortalStream()" tabindex="0">discoverPortalStream()</a></li>
+<li><a href="#parseStartNodeId(java.lang.String)" tabindex="0">parseStartNodeId(String)</a></li>
+<li><a href="#parseRestoreToken(java.lang.String)" tabindex="0">parseRestoreToken(String)</a></li>
 <li><a href="#capture()" tabindex="0">capture()</a></li>
+<li><a href="#close()" tabindex="0">close()</a></li>
 <li><a href="#captureBounds()" tabindex="0">captureBounds()</a></li>
 </ol>
 </li>
@@ -79,20 +84,39 @@
 <section class="class-description" id="class-description">
 <dl class="notes">
 <dt>All Implemented Interfaces:</dt>
-<dd><code><a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a></code></dd>
+<dd><code><a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AutoCloseable.html" title="class or interface in java.lang" class="external-link">AutoCloseable</a></code></dd>
 </dl>
 <hr>
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">WaylandPipeWireFrameSource</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>
-implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a></span></div>
+implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AutoCloseable.html" title="class or interface in java.lang" class="external-link">AutoCloseable</a></span></div>
 <div class="block">Wayland ScreenCast PipeWire frame source preferring PipeWire portal node capture
-(<code>gst-launch-1.0 pipewiresrc</code>) over <code>grim</code>, and persisting the portal
-<code>restore_token</code> with owner-only <code>0600</code> permissions.</div>
+(<code>gst-launch-1.0 pipewiresrc</code>) with automatic <code>xdg-desktop-portal</code> ScreenCast
+<code>CreateSession</code>/<code>SelectSources</code>/<code>Start</code> <code>node_id</code> discovery over a
+retained persistent D-Bus Unix-socket connection, persisting the portal <code>restore_token</code>
+with owner-only <code>0600</code> permissions in a <code>0700</code> dir.</div>
 </div>
 </section>
 <section class="summary">
 <ul class="summary-list">
+<!-- ======== NESTED CLASS SUMMARY ======== -->
+<li>
+<section class="nested-class-summary" id="nested-class-summary">
+<h2>Nested Class Summary</h2>
+<div class="caption"><span>Nested Classes</span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Class</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="WaylandPipeWireFrameSource.ScreenCastDiscovery.html" class="type-name-link" title="class in com.shaft.capture.desktop">WaylandPipeWireFrameSource.ScreenCastDiscovery</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Outcome of an automatic <code>xdg-desktop-portal</code> ScreenCast discovery handshake.</div>
+</div>
+</div>
+</section>
+</li>
 <!-- ======== CONSTRUCTOR SUMMARY ======== -->
 <li>
 <section class="constructor-summary" id="constructor-summary">
@@ -145,6 +169,19 @@ implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in c
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Captures one PNG frame directly from a PipeWire ScreenCast node via GStreamer <code>pipewiresrc</code>.</div>
 </div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#close()" class="member-name-link">close</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Closes any retained persistent D-Bus ScreenCast portal session.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="WaylandPipeWireFrameSource.ScreenCastDiscovery.html" title="class in com.shaft.capture.desktop">WaylandPipeWireFrameSource.ScreenCastDiscovery</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#discoverPortalStream()" class="member-name-link">discoverPortalStream</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Performs automatic <code>xdg-desktop-portal</code> ScreenCast <code>CreateSession</code>,
+<code>SelectSources</code>, and <code>Start</code> discovery on a retained persistent D-Bus
+session-bus connection, keeping the session alive until <a href="#close()"><code>close()</code></a> or session reset
+and persisting any returned <code>restore_token</code> with <code>0600</code> permissions.</div>
+</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isWaylandSession()" class="member-name-link">isWaylandSession</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
@@ -160,10 +197,21 @@ implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in c
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Loads a previously persisted portal <code>restore_token</code>, or <code>null</code> if absent.</div>
 </div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseRestoreToken(java.lang.String)" class="member-name-link">parseRestoreToken</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Extracts a ScreenCast <code>restore_token</code> from a portal response.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseStartNodeId(java.lang.String)" class="member-name-link">parseStartNodeId</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Extracts a PipeWire stream <code>node_id</code> from a portal <code>ScreenCast.Start</code> response.</div>
+</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#persistRestoreToken(java.lang.String)" class="member-name-link">persistRestoreToken</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;token)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Persists a portal <code>restore_token</code> with owner-only <code>0600</code> POSIX permissions.</div>
+<div class="block">Persists a portal <code>restore_token</code> with owner-only <code>0600</code> POSIX permissions
+inside an owner-only <code>0700</code> parent directory.</div>
 </div>
 </div>
 </div>
@@ -249,7 +297,8 @@ implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in c
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">persistRestoreToken</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;token)</span>
                          throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
-<div class="block">Persists a portal <code>restore_token</code> with owner-only <code>0600</code> POSIX permissions.</div>
+<div class="block">Persists a portal <code>restore_token</code> with owner-only <code>0600</code> POSIX permissions
+inside an owner-only <code>0700</code> parent directory.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>token</code> - opaque portal restore token</dd>
@@ -288,6 +337,52 @@ implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in c
 </section>
 </li>
 <li>
+<section class="detail" id="discoverPortalStream()">
+<h3>discoverPortalStream</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="WaylandPipeWireFrameSource.ScreenCastDiscovery.html" title="class in com.shaft.capture.desktop">WaylandPipeWireFrameSource.ScreenCastDiscovery</a></span>&nbsp;<span class="element-name">discoverPortalStream</span>()</div>
+<div class="block">Performs automatic <code>xdg-desktop-portal</code> ScreenCast <code>CreateSession</code>,
+<code>SelectSources</code>, and <code>Start</code> discovery on a retained persistent D-Bus
+session-bus connection, keeping the session alive until <a href="#close()"><code>close()</code></a> or session reset
+and persisting any returned <code>restore_token</code> with <code>0600</code> permissions.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>discovery outcome containing the PipeWire <code>node_id</code> when available</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="parseStartNodeId(java.lang.String)">
+<h3>parseStartNodeId</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">parseStartNodeId</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</span></div>
+<div class="block">Extracts a PipeWire stream <code>node_id</code> from a portal <code>ScreenCast.Start</code> response.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>output</code> - raw GVariant response text</dd>
+<dt>Returns:</dt>
+<dd>numeric node id, or <code>null</code> when absent</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="parseRestoreToken(java.lang.String)">
+<h3>parseRestoreToken</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">parseRestoreToken</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</span></div>
+<div class="block">Extracts a ScreenCast <code>restore_token</code> from a portal response.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>output</code> - raw GVariant response text</dd>
+<dt>Returns:</dt>
+<dd>validated restore token, or <code>null</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="capture()">
 <h3>capture</h3>
 <div class="horizontal-scroll">
@@ -299,6 +394,19 @@ implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in c
 <dd><code><a href="DesktopFrameCapturer.FrameSource.html#capture()">capture</a></code>&nbsp;in interface&nbsp;<code><a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a></code></dd>
 <dt>Returns:</dt>
 <dd>latest full virtual-desktop frame</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="close()">
+<h3>close</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">close</span>()</div>
+<div class="block">Closes any retained persistent D-Bus ScreenCast portal session.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AutoCloseable.html#close()" title="class or interface in java.lang" class="external-link">close</a></code>&nbsp;in interface&nbsp;<code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AutoCloseable.html" title="class or interface in java.lang" class="external-link">AutoCloseable</a></code></dd>
 </dl>
 </div>
 </section>

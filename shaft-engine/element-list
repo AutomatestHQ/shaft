@@ -32,6 +32,9 @@ com.shaft.gui.internal.ocr
 com.shaft.gui.internal.perf
 com.shaft.gui.internal.reader
 com.shaft.gui.internal.video
+com.shaft.gui.internal.visual.a11y
+com.shaft.gui.internal.visual.motion
+com.shaft.gui.internal.visual.som
 com.shaft.gui.mobile
 com.shaft.gui.mobile.internal
 com.shaft.gui.ocr
@@ -46,6 +49,7 @@ com.shaft.properties
 com.shaft.properties.internal
 com.shaft.security.internal
 com.shaft.tools.internal
+com.shaft.tools.internal.icm
 com.shaft.tools.internal.security
 com.shaft.tools.internal.support
 com.shaft.tools.internal.tms
@@ -63,4 +67,6 @@ com.shaft.validation.internal
 com.shaft.validation.internal.media
 com.shaft.validation.internal.webgl
 com.shaft.validation.media
+com.shaft.validation.media.audio
 com.shaft.validation.security
+com.shaft.validation.web.seo

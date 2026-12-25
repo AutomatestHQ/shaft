@@ -52,11 +52,16 @@
 <ol class="toc-list">
 <li><a href="#%3Cinit%3E()" tabindex="0">MacOsNativeFrameSource()</a></li>
 <li><a href="#%3Cinit%3E(com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource)" tabindex="0">MacOsNativeFrameSource(DesktopFrameCapturer.FrameSource)</a></li>
+<li><a href="#%3Cinit%3E(com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource,java.util.Set)" tabindex="0">MacOsNativeFrameSource(DesktopFrameCapturer.FrameSource, Set)</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#isMacOs()" tabindex="0">isMacOs()</a></li>
+<li><a href="#isScreenCaptureKitAvailable()" tabindex="0">isScreenCaptureKitAvailable()</a></li>
+<li><a href="#isCgDisplayStreamAvailable()" tabindex="0">isCgDisplayStreamAvailable()</a></li>
+<li><a href="#setExcludedWindowIds(java.util.Set)" tabindex="0">setExcludedWindowIds(Set)</a></li>
+<li><a href="#excludedWindowIds()" tabindex="0">excludedWindowIds()</a></li>
 <li><a href="#backendName()" tabindex="0">backendName()</a></li>
 <li><a href="#lastCaptureNanos()" tabindex="0">lastCaptureNanos()</a></li>
 <li><a href="#capture()" tabindex="0">capture()</a></li>
@@ -83,8 +88,9 @@
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">MacOsNativeFrameSource</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>
 implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a></span></div>
-<div class="block">Native macOS CoreGraphics frame source using JDK 25 FFM (<code>CGWindowListCreateImage</code> /
-<code>CGDisplayBounds</code>) with <a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop"><code>RobotFrameSource</code></a> fallback when unavailable.</div>
+<div class="block">Native macOS ScreenCaptureKit / CGDisplayStream / CoreGraphics frame source using JDK 25 FFM
+(<code>ScreenCaptureKit.framework</code>, <code>CoreGraphics.framework</code>, <code>CoreFoundation.framework</code>)
+with HUD window exclusion and <a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop"><code>RobotFrameSource</code></a> fallback when unavailable.</div>
 </div>
 </section>
 <section class="summary">
@@ -99,11 +105,16 @@ implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in c
 <div class="table-header col-last">Description</div>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E()" class="member-name-link">MacOsNativeFrameSource</a>()</code></div>
 <div class="col-last even-row-color">
-<div class="block">Creates a macOS CoreGraphics frame source with <a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop"><code>RobotFrameSource</code></a> fallback.</div>
+<div class="block">Creates a macOS CoreGraphics/ScreenCaptureKit frame source with <a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop"><code>RobotFrameSource</code></a> fallback.</div>
 </div>
 <div class="col-constructor-name odd-row-color"><code><a href="#%3Cinit%3E(com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource)" class="member-name-link">MacOsNativeFrameSource</a><wbr>(<a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>&nbsp;fallback)</code></div>
 <div class="col-last odd-row-color">
-<div class="block">Creates a macOS CoreGraphics frame source with an explicit fallback.</div>
+<div class="block">Creates a macOS frame source with an explicit fallback.</div>
+</div>
+<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource,java.util.Set)" class="member-name-link">MacOsNativeFrameSource</a><wbr>(<a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>&nbsp;fallback,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;&nbsp;excludedWindowIds)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Creates a macOS frame source with an explicit fallback and HUD window exclusion set.</div>
 </div>
 </div>
 </section>
@@ -134,15 +145,35 @@ implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in c
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the virtual-desktop origin of <a href="DesktopFrameCapturer.FrameSource.html#capture()"><code>DesktopFrameCapturer.FrameSource.capture()</code></a> so HUD bounds can be translated.</div>
 </div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#excludedWindowIds()" class="member-name-link">excludedWindowIds</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns configured excluded macOS <code>CGWindowID</code> values.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isCgDisplayStreamAvailable()" class="member-name-link">isCgDisplayStreamAvailable</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Probes whether CoreGraphics <code>CGDisplayStream</code> symbols are present on macOS.</div>
+</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isMacOs()" class="member-name-link">isMacOs</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns <code>true</code> when running on macOS.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>long</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#lastCaptureNanos()" class="member-name-link">lastCaptureNanos</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isScreenCaptureKitAvailable()" class="member-name-link">isScreenCaptureKitAvailable</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Probes whether macOS <code>ScreenCaptureKit</code> (<code>SCShareableContent</code>) is loadable.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>long</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#lastCaptureNanos()" class="member-name-link">lastCaptureNanos</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the duration of the most recent capture in nanoseconds, or <code>-1</code>.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setExcludedWindowIds(java.util.Set)" class="member-name-link">setExcludedWindowIds</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;&nbsp;windowIds)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Configures macOS <code>CGWindowID</code> values excluded natively during capture.</div>
 </div>
 </div>
 </div>
@@ -166,7 +197,7 @@ implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in c
 <h3>MacOsNativeFrameSource</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">MacOsNativeFrameSource</span>()</div>
-<div class="block">Creates a macOS CoreGraphics frame source with <a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop"><code>RobotFrameSource</code></a> fallback.</div>
+<div class="block">Creates a macOS CoreGraphics/ScreenCaptureKit frame source with <a href="RobotFrameSource.html" title="class in com.shaft.capture.desktop"><code>RobotFrameSource</code></a> fallback.</div>
 </div>
 </section>
 </li>
@@ -175,10 +206,25 @@ implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in c
 <h3>MacOsNativeFrameSource</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">MacOsNativeFrameSource</span><wbr><span class="parameters">(<a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>&nbsp;fallback)</span></div>
-<div class="block">Creates a macOS CoreGraphics frame source with an explicit fallback.</div>
+<div class="block">Creates a macOS frame source with an explicit fallback.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>fallback</code> - fallback frame source</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="&lt;init&gt;(com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource,java.util.Set)">
+<h3>MacOsNativeFrameSource</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">MacOsNativeFrameSource</span><wbr><span class="parameters">(<a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>&nbsp;fallback,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;&nbsp;excludedWindowIds)</span></div>
+<div class="block">Creates a macOS frame source with an explicit fallback and HUD window exclusion set.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>fallback</code> - fallback frame source</dd>
+<dd><code>excludedWindowIds</code> - macOS <code>CGWindowID</code> values excluded from capture</dd>
 </dl>
 </div>
 </section>
@@ -197,6 +243,58 @@ implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in c
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">isMacOs</span>()</div>
 <div class="block">Returns <code>true</code> when running on macOS.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="isScreenCaptureKitAvailable()">
+<h3>isScreenCaptureKitAvailable</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">isScreenCaptureKitAvailable</span>()</div>
+<div class="block">Probes whether macOS <code>ScreenCaptureKit</code> (<code>SCShareableContent</code>) is loadable.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd><code>true</code> when ScreenCaptureKit framework and ObjC runtime resolve on macOS</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="isCgDisplayStreamAvailable()">
+<h3>isCgDisplayStreamAvailable</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">isCgDisplayStreamAvailable</span>()</div>
+<div class="block">Probes whether CoreGraphics <code>CGDisplayStream</code> symbols are present on macOS.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd><code>true</code> when <code>CGDisplayStreamCreate</code>, <code>Start</code>, and <code>Stop</code> resolve</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="setExcludedWindowIds(java.util.Set)">
+<h3>setExcludedWindowIds</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">setExcludedWindowIds</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;&nbsp;windowIds)</span></div>
+<div class="block">Configures macOS <code>CGWindowID</code> values excluded natively during capture.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>windowIds</code> - HUD window IDs</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="excludedWindowIds()">
+<h3>excludedWindowIds</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;</span>&nbsp;<span class="element-name">excludedWindowIds</span>()</div>
+<div class="block">Returns configured excluded macOS <code>CGWindowID</code> values.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>immutable window ID set</dd>
+</dl>
 </div>
 </section>
 </li>

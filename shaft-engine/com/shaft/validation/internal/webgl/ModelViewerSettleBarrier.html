@@ -70,7 +70,9 @@
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">ModelViewerSettleBarrier</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
 <div class="block">Zero-sleep quiescence barrier for <code>&lt;model-viewer&gt;</code> and Three.js WebGL scenes.
-Waits for asset readiness plus two consecutive idle frames before signaling capture readiness.</div>
+Waits for asset readiness (including open Shadow DOM elements and
+<code>KHR_parallel_shader_compile</code> completion) plus two consecutive idle frames
+before signaling capture readiness.</div>
 </div>
 </section>
 <section class="summary">
@@ -114,7 +116,9 @@ Waits for asset readiness plus two consecutive idle frames before signaling capt
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#browserReadyProbeScript()" class="member-name-link">browserReadyProbeScript</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns the browser-side JavaScript probe returning <code>true</code> when all
-<code>&lt;model-viewer&gt;</code> elements report loaded and no pending WebGL animation frames remain.</div>
+<code>&lt;model-viewer&gt;</code> elements (including open Shadow DOM) report truthy <code>loaded</code>
+and <code>modelIsVisible</code>, <code>KHR_parallel_shader_compile</code> completes, and
+<code>gl.finish()</code> flushes pending draw calls.</div>
 </div>
 </div>
 </div>
@@ -139,7 +143,9 @@ Waits for asset readiness plus two consecutive idle frames before signaling capt
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">browserReadyProbeScript</span>()</div>
 <div class="block">Returns the browser-side JavaScript probe returning <code>true</code> when all
-<code>&lt;model-viewer&gt;</code> elements report loaded and no pending WebGL animation frames remain.</div>
+<code>&lt;model-viewer&gt;</code> elements (including open Shadow DOM) report truthy <code>loaded</code>
+and <code>modelIsVisible</code>, <code>KHR_parallel_shader_compile</code> completes, and
+<code>gl.finish()</code> flushes pending draw calls.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>boolean probe JavaScript</dd>

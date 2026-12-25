@@ -58,6 +58,8 @@
 <ol class="toc-list">
 <li><a href="#probeScript()" tabindex="0">probeScript()</a></li>
 <li><a href="#evaluate(com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.WebGlSnapshot,boolean)" tabindex="0">evaluate(WebGlDiagnosticsGate.WebGlSnapshot, boolean)</a></li>
+<li><a href="#evaluate(com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.WebGlSnapshot,boolean,com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.GpuTelemetry,double)" tabindex="0">evaluate(WebGlDiagnosticsGate.WebGlSnapshot, boolean, WebGlDiagnosticsGate.GpuTelemetry, double)</a></li>
+<li><a href="#toAllureDiagnosticJson(com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.GateResult,com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.GpuTelemetry)" tabindex="0">toAllureDiagnosticJson(WebGlDiagnosticsGate.GateResult, WebGlDiagnosticsGate.GpuTelemetry)</a></li>
 </ol>
 </li>
 </ol>
@@ -77,8 +79,9 @@
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
 <div class="block">WebGL runtime diagnostics and production Studio bundle-inclusion gate.
 
-<p>Checks WebGL context-loss flags, shader compilation errors, and accidental inclusion
-of <code>window.__TheatreJS_StudioBundle</code> when
+<p>Checks WebGL context-loss flags, shader compilation/link errors, <code>gl.getError()</code>,
+cross-GPU perceptual similarity tolerance, and accidental inclusion of
+<code>window.__TheatreJS_StudioBundle</code> when
 <code>shaft.oculix.webgl.failOnCopyleftStudioLeak</code> is enabled.</p></div>
 </div>
 </section>
@@ -99,8 +102,13 @@ of <code>window.__TheatreJS_StudioBundle</code> when
 <div class="block">Gate evaluation result ready for Allure 3 attachment or assertion failure.</div>
 </div>
 <div class="col-first odd-row-color"><code>static final record&nbsp;</code></div>
-<div class="col-second odd-row-color"><code><a href="WebGlDiagnosticsGate.WebGlSnapshot.html" class="type-name-link" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.WebGlSnapshot</a></code></div>
+<div class="col-second odd-row-color"><code><a href="WebGlDiagnosticsGate.GpuTelemetry.html" class="type-name-link" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.GpuTelemetry</a></code></div>
 <div class="col-last odd-row-color">
+<div class="block">Optional GPU renderer &amp; canvas telemetry attached to Allure 3 reports.</div>
+</div>
+<div class="col-first even-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="WebGlDiagnosticsGate.WebGlSnapshot.html" class="type-name-link" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.WebGlSnapshot</a></code></div>
+<div class="col-last even-row-color">
 <div class="block">Captured WebGL diagnostic snapshot from a browser session.</div>
 </div>
 </div>
@@ -135,15 +143,31 @@ of <code>window.__TheatreJS_StudioBundle</code> when
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="WebGlDiagnosticsGate.GateResult.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.GateResult</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#evaluate(com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.WebGlSnapshot,boolean)" class="member-name-link">evaluate</a><wbr>(<a href="WebGlDiagnosticsGate.WebGlSnapshot.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.WebGlSnapshot</a>&nbsp;snapshot,
- boolean&nbsp;failOnCopyleftStudioLeak)</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#evaluate(com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.WebGlSnapshot,boolean,com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.GpuTelemetry,double)" class="member-name-link">evaluate</a><wbr>(@Nullable <a href="WebGlDiagnosticsGate.WebGlSnapshot.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.WebGlSnapshot</a>&nbsp;snapshot,
+ boolean&nbsp;failOnCopyleftStudioLeak,
+ @Nullable <a href="WebGlDiagnosticsGate.GpuTelemetry.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.GpuTelemetry</a>&nbsp;telemetry,
+ double&nbsp;aaTolerance)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Evaluates a captured <a href="WebGlDiagnosticsGate.WebGlSnapshot.html" title="class in com.shaft.validation.internal.webgl"><code>WebGlDiagnosticsGate.WebGlSnapshot</code></a> together with optional <a href="WebGlDiagnosticsGate.GpuTelemetry.html" title="class in com.shaft.validation.internal.webgl"><code>WebGlDiagnosticsGate.GpuTelemetry</code></a>
+and anti-aliasing perceptual tolerance.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="WebGlDiagnosticsGate.GateResult.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.GateResult</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#evaluate(com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.WebGlSnapshot,boolean)" class="member-name-link">evaluate</a><wbr>(<a href="WebGlDiagnosticsGate.WebGlSnapshot.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.WebGlSnapshot</a>&nbsp;snapshot,
+ boolean&nbsp;failOnCopyleftStudioLeak)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Evaluates a captured <a href="WebGlDiagnosticsGate.WebGlSnapshot.html" title="class in com.shaft.validation.internal.webgl"><code>WebGlDiagnosticsGate.WebGlSnapshot</code></a> under the configured compliance flag.</div>
 </div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#probeScript()" class="member-name-link">probeScript</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Returns the browser-side probe JavaScript inspecting WebGL errors, <code>gl.getError()</code>,
+<code>WEBGL_debug_renderer_info</code>, canvas dimensions, and studio bundle presence.</div>
+</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#probeScript()" class="member-name-link">probeScript</a>()</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#toAllureDiagnosticJson(com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.GateResult,com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.GpuTelemetry)" class="member-name-link">toAllureDiagnosticJson</a><wbr>(<a href="WebGlDiagnosticsGate.GateResult.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.GateResult</a>&nbsp;result,
+ @Nullable <a href="WebGlDiagnosticsGate.GpuTelemetry.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.GpuTelemetry</a>&nbsp;telemetry)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Returns the browser-side probe JavaScript inspecting WebGL errors and studio bundle presence.</div>
+<div class="block">Renders a compact deterministic JSON badge suitable for Allure 3 attachment.</div>
 </div>
 </div>
 </div>
@@ -192,7 +216,8 @@ of <code>window.__TheatreJS_StudioBundle</code> when
 <h3>probeScript</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">probeScript</span>()</div>
-<div class="block">Returns the browser-side probe JavaScript inspecting WebGL errors and studio bundle presence.</div>
+<div class="block">Returns the browser-side probe JavaScript inspecting WebGL errors, <code>gl.getError()</code>,
+<code>WEBGL_debug_renderer_info</code>, canvas dimensions, and studio bundle presence.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>probe JavaScript</dd>
@@ -213,6 +238,45 @@ of <code>window.__TheatreJS_StudioBundle</code> when
 <dd><code>failOnCopyleftStudioLeak</code> - whether to reject <code>__TheatreJS_StudioBundle</code></dd>
 <dt>Returns:</dt>
 <dd>gate verdict with concrete violation messages</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="evaluate(com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.WebGlSnapshot,boolean,com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.GpuTelemetry,double)">
+<h3>evaluate</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="WebGlDiagnosticsGate.GateResult.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.GateResult</a></span>&nbsp;<span class="element-name">evaluate</span><wbr><span class="parameters">(@Nullable <a href="WebGlDiagnosticsGate.WebGlSnapshot.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.WebGlSnapshot</a>&nbsp;snapshot,
+ boolean&nbsp;failOnCopyleftStudioLeak,
+ @Nullable <a href="WebGlDiagnosticsGate.GpuTelemetry.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.GpuTelemetry</a>&nbsp;telemetry,
+ double&nbsp;aaTolerance)</span></div>
+<div class="block">Evaluates a captured <a href="WebGlDiagnosticsGate.WebGlSnapshot.html" title="class in com.shaft.validation.internal.webgl"><code>WebGlDiagnosticsGate.WebGlSnapshot</code></a> together with optional <a href="WebGlDiagnosticsGate.GpuTelemetry.html" title="class in com.shaft.validation.internal.webgl"><code>WebGlDiagnosticsGate.GpuTelemetry</code></a>
+and anti-aliasing perceptual tolerance.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>snapshot</code> - collected diagnostics</dd>
+<dd><code>failOnCopyleftStudioLeak</code> - whether to reject <code>__TheatreJS_StudioBundle</code></dd>
+<dd><code>telemetry</code> - optional GPU renderer, GL error, and perceptual similarity telemetry</dd>
+<dd><code>aaTolerance</code> - allowed perceptual tolerance in <code>[0.0, 0.25]</code></dd>
+<dt>Returns:</dt>
+<dd>gate verdict with concrete violation messages</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="toAllureDiagnosticJson(com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.GateResult,com.shaft.validation.internal.webgl.WebGlDiagnosticsGate.GpuTelemetry)">
+<h3>toAllureDiagnosticJson</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">toAllureDiagnosticJson</span><wbr><span class="parameters">(<a href="WebGlDiagnosticsGate.GateResult.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.GateResult</a>&nbsp;result,
+ @Nullable <a href="WebGlDiagnosticsGate.GpuTelemetry.html" title="class in com.shaft.validation.internal.webgl">WebGlDiagnosticsGate.GpuTelemetry</a>&nbsp;telemetry)</span></div>
+<div class="block">Renders a compact deterministic JSON badge suitable for Allure 3 attachment.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>result</code> - gate verdict</dd>
+<dd><code>telemetry</code> - optional GPU telemetry</dd>
+<dt>Returns:</dt>
+<dd>JSON string</dd>
 </dl>
 </div>
 </section>

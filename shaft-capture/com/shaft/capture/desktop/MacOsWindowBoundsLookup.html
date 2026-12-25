@@ -79,7 +79,9 @@
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">MacOsWindowBoundsLookup</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>
 implements <a href="WindowBoundsLookup.html" title="interface in com.shaft.capture.desktop">WindowBoundsLookup</a></span></div>
-<div class="block">Resolves macOS window bounds on live macOS hosts via CoreGraphics/AppleScript window query.</div>
+<div class="block">Resolves macOS HUD window bounds via explicit <code>SHAFT_MACOS_HUD_RECT_&lt;windowId&gt;</code> override.
+Native CoreGraphics <code>CGWindowListCopyWindowInfo</code> dictionary decoding remains deferred
+until verified directly on a live macOS runner (tracked under #8588).</div>
 </div>
 </section>
 <section class="summary">
@@ -114,7 +116,7 @@ implements <a href="WindowBoundsLookup.html" title="interface in com.shaft.captu
 <div class="block">Looks up the current bounds of one window.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseBounds(java.lang.String)" class="member-name-link">parseBounds</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseBounds(java.lang.String)" class="member-name-link">parseBounds</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Parses <code>x, y, width, height</code> bounds text into a rectangle.</div>
 </div>
@@ -173,13 +175,13 @@ implements <a href="WindowBoundsLookup.html" title="interface in com.shaft.captu
 <section class="detail" id="parseBounds(java.lang.String)">
 <h3>parseBounds</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></span>&nbsp;<span class="element-name">parseBounds</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</span></div>
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></span>&nbsp;<span class="element-name">parseBounds</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</span></div>
 <div class="block">Parses <code>x, y, width, height</code> bounds text into a rectangle.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>output</code> - raw output</dd>
 <dt>Returns:</dt>
-<dd>parsed rectangle, or <code>null</code> when malformed</dd>
+<dd>parsed rectangle, or <code>null</code> when malformed or overflowing</dd>
 </dl>
 </div>
 </section>

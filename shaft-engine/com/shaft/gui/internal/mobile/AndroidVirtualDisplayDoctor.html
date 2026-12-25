@@ -53,6 +53,7 @@
 <li><a href="#findOrphanVirtualDisplays(java.lang.String)" tabindex="0">findOrphanVirtualDisplays(String)</a></li>
 <li><a href="#negotiateFlags(int)" tabindex="0">negotiateFlags(int)</a></li>
 <li><a href="#isFlagSecureBlackFrame(java.awt.image.BufferedImage,java.lang.String)" tabindex="0">isFlagSecureBlackFrame(BufferedImage, String)</a></li>
+<li><a href="#assertNotFlagSecure(java.awt.image.BufferedImage,java.lang.String)" tabindex="0">assertNotFlagSecure(BufferedImage, String)</a></li>
 </ol>
 </li>
 </ol>
@@ -105,20 +106,27 @@ and classify <code>FLAG_SECURE</code> black frames.</div>
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&gt;</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#findOrphanVirtualDisplays(java.lang.String)" class="member-name-link">findOrphanVirtualDisplays</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;dumpsysDisplay)</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#assertNotFlagSecure(java.awt.image.BufferedImage,java.lang.String)" class="member-name-link">assertNotFlagSecure</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/image/BufferedImage.html" title="class or interface in java.awt.image" class="external-link">BufferedImage</a>&nbsp;frame,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;dumpsysWindow)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Throws <a href="FlagSecureSurfaceException.html" title="class in com.shaft.gui.internal.mobile"><code>FlagSecureSurfaceException</code></a> when <code>frame</code> is blanked by Android
+<code>FLAG_SECURE</code> according to <code>dumpsysWindow</code>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#findOrphanVirtualDisplays(java.lang.String)" class="member-name-link">findOrphanVirtualDisplays</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;dumpsysDisplay)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Parses <code>dumpsys display</code> output to locate orphaned SHAFT/virtual display ids.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isFlagSecureBlackFrame(java.awt.image.BufferedImage,java.lang.String)" class="member-name-link">isFlagSecureBlackFrame</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/image/BufferedImage.html" title="class or interface in java.awt.image" class="external-link">BufferedImage</a>&nbsp;frame,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isFlagSecureBlackFrame(java.awt.image.BufferedImage,java.lang.String)" class="member-name-link">isFlagSecureBlackFrame</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/image/BufferedImage.html" title="class or interface in java.awt.image" class="external-link">BufferedImage</a>&nbsp;frame,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;dumpsysWindow)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Classifies whether a captured frame is likely blanked by <code>FLAG_SECURE</code>.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="AndroidVirtualDisplayDoctor.DisplayFlagPlan.html" title="class in com.shaft.gui.internal.mobile">AndroidVirtualDisplayDoctor.DisplayFlagPlan</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#negotiateFlags(int)" class="member-name-link">negotiateFlags</a><wbr>(int&nbsp;apiLevel)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="AndroidVirtualDisplayDoctor.DisplayFlagPlan.html" title="class in com.shaft.gui.internal.mobile">AndroidVirtualDisplayDoctor.DisplayFlagPlan</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#negotiateFlags(int)" class="member-name-link">negotiateFlags</a><wbr>(int&nbsp;apiLevel)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Negotiates API 34-36 safe VirtualDisplay flags avoiding <code>SecurityException</code>.</div>
 </div>
 </div>
@@ -181,6 +189,24 @@ and classify <code>FLAG_SECURE</code> black frames.</div>
 <dd><code>dumpsysWindow</code> - raw <code>adb shell dumpsys window</code> text</dd>
 <dt>Returns:</dt>
 <dd><code>true</code> when window declares <code>FLAG_SECURE</code> and frame is uniformly black</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="assertNotFlagSecure(java.awt.image.BufferedImage,java.lang.String)">
+<h3>assertNotFlagSecure</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">assertNotFlagSecure</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/image/BufferedImage.html" title="class or interface in java.awt.image" class="external-link">BufferedImage</a>&nbsp;frame,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;dumpsysWindow)</span></div>
+<div class="block">Throws <a href="FlagSecureSurfaceException.html" title="class in com.shaft.gui.internal.mobile"><code>FlagSecureSurfaceException</code></a> when <code>frame</code> is blanked by Android
+<code>FLAG_SECURE</code> according to <code>dumpsysWindow</code>.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>frame</code> - captured frame</dd>
+<dd><code>dumpsysWindow</code> - raw <code>adb shell dumpsys window</code> text</dd>
+<dt>Throws:</dt>
+<dd><code><a href="FlagSecureSurfaceException.html" title="class in com.shaft.gui.internal.mobile">FlagSecureSurfaceException</a></code> - when <code>FLAG_SECURE</code> blanked the captured surface</dd>
 </dl>
 </div>
 </section>
