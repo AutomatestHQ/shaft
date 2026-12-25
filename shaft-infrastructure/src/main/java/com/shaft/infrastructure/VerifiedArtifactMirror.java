@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 /** Ephemeral loopback-only HTTP mirror for already verified setup artifacts. */
 final class VerifiedArtifactMirror implements AutoCloseable {
@@ -60,18 +61,40 @@ final class VerifiedArtifactMirror implements AutoCloseable {
         if (verified.isEmpty()) throw new IllegalArgumentException("Artifact mirror must not be empty.");
 
         InetAddress loopback = InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
-        ServerSocketChannel server = ServerSocketChannel.open();
-        server.setOption(StandardSocketOptions.SO_REUSEADDR, true);
-        server.bind(new InetSocketAddress(loopback, 0));
-        int localPort = ((InetSocketAddress) server.getLocalAddress()).getPort();
-        ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "shaft-playwright-artifact-mirror");
-            thread.setDaemon(true);
-            return thread;
-        });
-        VerifiedArtifactMirror mirror = new VerifiedArtifactMirror(server, localPort, executor, Map.copyOf(verified));
-        executor.execute(mirror::serve);
-        return mirror;
+        return openWithChannel(Map.copyOf(verified), ServerSocketChannel.open(), loopback, () ->
+                Executors.newSingleThreadExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "shaft-playwright-artifact-mirror");
+                    thread.setDaemon(true);
+                    return thread;
+                }));
+    }
+
+    static VerifiedArtifactMirror openWithChannel(
+            Map<String, Path> verified,
+            ServerSocketChannel server,
+            InetAddress loopback,
+            Supplier<ExecutorService> executorFactory) throws IOException {
+        try {
+            server.setOption(StandardSocketOptions.SO_REUSEADDR, true);
+            server.bind(new InetSocketAddress(loopback, 0));
+            int localPort = ((InetSocketAddress) server.getLocalAddress()).getPort();
+            ExecutorService executor = executorFactory.get();
+            VerifiedArtifactMirror mirror = new VerifiedArtifactMirror(server, localPort, executor, verified);
+            try {
+                executor.execute(mirror::serve);
+            } catch (Throwable failure) {
+                executor.shutdownNow();
+                throw failure;
+            }
+            return mirror;
+        } catch (Throwable failure) {
+            try {
+                server.close();
+            } catch (IOException suppressed) {
+                failure.addSuppressed(suppressed);
+            }
+            throw failure;
+        }
     }
 
     URI baseUri() {
