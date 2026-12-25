@@ -103,5 +103,29 @@ class AutobotGitProcessSanitizerTest {
         assertEquals(List.of("git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
                 "push", "-u", "origin", "main"),
                 AutobotGitProcessSanitizer.hardenCommand(List.of("git", "push", "-u", "origin", "main")));
+
+        assertTrue(AutobotGitProcessSanitizer.hardenCommand(List.of()).isEmpty());
+        assertEquals(List.of("  "), AutobotGitProcessSanitizer.hardenCommand(List.of("  ")));
+        assertTrue(AutobotGitProcessSanitizer.hardenCommand(List.of("git.exe", "show", "HEAD")).contains("--no-ext-diff"));
+        assertTrue(AutobotGitProcessSanitizer.hardenCommand(List.of("git", "log", "-1")).contains("--no-ext-diff"));
+        assertFalse(AutobotGitProcessSanitizer.hardenCommand(List.of("git", "--", "diff")).contains("--no-ext-diff"));
+        assertFalse(AutobotGitProcessSanitizer.hardenCommand(List.of("git", "--version")).contains("--no-ext-diff"));
+        assertThrows(IllegalArgumentException.class,
+                () -> AutobotGitProcessSanitizer.hardenCommand(java.util.Arrays.asList("git", "status", null)));
+        assertThrows(IllegalArgumentException.class,
+                () -> AutobotGitProcessSanitizer.hardenCommand(List.of("git", "fetch", "--upload-pack", "sh")));
+
+        Map<String, String> nullableEnv = new java.util.HashMap<>();
+        nullableEnv.put("KEEP", "1");
+        nullableEnv.put(null, "ignored");
+        Map<String, String> overrides = new java.util.HashMap<>();
+        overrides.put(null, "x");
+        overrides.put("VAL_NULL", null);
+        overrides.put("OK", "2");
+        AutobotGitProcessSanitizer.sanitizeEnvironment(nullableEnv, overrides);
+        AutobotGitProcessSanitizer.sanitizeEnvironment(nullableEnv, null);
+        assertEquals("2", nullableEnv.get("OK"));
+        assertTrue(AutobotGitProcessSanitizer.scrubbedCopy(null).isEmpty());
+        assertEquals(Map.of("OK", "2"), AutobotGitProcessSanitizer.scrubbedCopy(overrides));
     }
 }

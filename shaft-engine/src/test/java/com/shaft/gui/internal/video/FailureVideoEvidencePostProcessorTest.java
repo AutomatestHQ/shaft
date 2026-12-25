@@ -180,6 +180,47 @@ public class FailureVideoEvidencePostProcessorTest {
                 "ffmpeg", "ffprobe", FailureVideoEvidencePostProcessorTest::simulateLookFailure, 5L);
         Assert.assertEquals(lookFail.processFailureVideo(input, temp.resolve("lf"), "t3", 1.0, null).errorKind(),
                 "ffmpeg_error");
+
+        // Missing file, directory input, playlist extensions (.mpd / .ts), no-drawtext fallback, bad generated probes
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> lookFail.processFailureVideo(temp.resolve("absent.mp4"), temp.resolve("o1"), "t", 1.0, null));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> lookFail.processFailureVideo(temp, temp.resolve("o2"), "t", 1.0, null));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> lookFail.processFailureVideo(Path.of("stream.mpd"), temp.resolve("o3"), "t", 1.0, null));
+
+        // No drawtext filter available + blank caseId + failureTimeSec == 0.0 + failureTimeSec > duration
+        FailureVideoEvidencePostProcessor noDrawtext = new FailureVideoEvidencePostProcessor(
+                "ffmpeg", "ffprobe", (cmd, t) -> {
+            if (cmd.contains("-version")) {
+                return new FailureVideoEvidencePostProcessor.CommandOutput(0, "ok", "", false);
+            }
+            if (cmd.contains("-filters")) {
+                return new FailureVideoEvidencePostProcessor.CommandOutput(0, "scale", "", false);
+            }
+            if (cmd.getFirst().equals("ffprobe")) {
+                return new FailureVideoEvidencePostProcessor.CommandOutput(0, SAMPLE_PROBE_JSON, "", false);
+            }
+            try {
+                Files.writeString(Path.of(cmd.getLast()), "derived", StandardCharsets.UTF_8);
+            } catch (Exception ex) {
+                return new FailureVideoEvidencePostProcessor.CommandOutput(1, "", String.valueOf(ex.getMessage()), false);
+            }
+            return new FailureVideoEvidencePostProcessor.CommandOutput(0, "", "", false);
+        }, 5L);
+        Assert.assertEquals(noDrawtext.processFailureVideo(input, temp.resolve("nd"), "   ", 0.0, null).status(), "ok");
+        Assert.assertEquals(noDrawtext.processFailureVideo(input, temp.resolve("nd2"), "end", 99.0, null).status(), "ok");
+
+        // Symlink clip/look/receipt outputs refused
+        Path symOutDir = Files.createDirectories(temp.resolve("sym-out"));
+        try {
+            Path realFile = Files.writeString(temp.resolve("real-target.mp4"), "x", StandardCharsets.UTF_8);
+            Files.createSymbolicLink(symOutDir.resolve("s1-failure-clip.mp4"), realFile);
+            Assert.assertThrows(IllegalArgumentException.class,
+                    () -> noDrawtext.processFailureVideo(input, symOutDir, "s1", 1.0, null));
+        } catch (UnsupportedOperationException ignored) {
+            // Skip symlink check on unsupported filesystems
+        }
     }
 
     private static FailureVideoEvidencePostProcessor.CommandOutput simulateLookFailure(List<String> cmd, long t) {

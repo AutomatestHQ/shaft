@@ -117,5 +117,14 @@ class EvidenceReviewPageGeneratorTest {
                 "demo", "sub/clip-1.mp4", "sub/look_3x2.png", List.of(), List.of());
         assertTrue(ok.contains("sub/clip-1.mp4"));
         assertTrue(ok.contains("sub/look_3x2.png"));
+
+        String escaped = EvidenceReviewPageGenerator.renderHtml(
+                "   ", "   ", "",
+                List.of(new EvidenceReviewPageGenerator.EvidenceMark("F1", "00:02.000", "<#a&\"'>", "fail 'x'", true)),
+                List.of(new EvidenceReviewPageGenerator.VdcCheckBadge("b1", "unverified", "pending")));
+        assertTrue(escaped.contains("SHAFT Evidence Review"));
+        assertTrue(escaped.contains(">run<") || escaped.contains("run</title>"));
+        assertTrue(escaped.contains("&lt;#a&amp;&quot;&#39;&gt;"));
+        assertTrue(escaped.contains("UNVERIFIED"));
     }
 }

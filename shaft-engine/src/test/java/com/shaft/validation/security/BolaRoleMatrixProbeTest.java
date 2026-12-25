@@ -183,4 +183,94 @@ public class BolaRoleMatrixProbeTest {
         String json = Sarif210Exporter.toSarifJson(List.of(ctrlReceipt));
         Assert.assertTrue(json.contains("col1\\tcol2\\u0007bell"), json);
     }
+
+    @Test
+    public void coversDastGuardRedactionAndSafeProbeBranches() throws Exception {
+        Assert.assertEquals(Sarif210Exporter.redactSecrets(null), "");
+        Assert.assertEquals(Sarif210Exporter.redactSecrets(""), "");
+        Assert.assertEquals(Sarif210Exporter.redactSecrets("clean text"), "clean text");
+        Assert.assertEquals(Sarif210Exporter.redactSecrets("token=}"), "token=}");
+        Assert.assertEquals(Sarif210Exporter.redactSecrets("token="), "token=");
+        Assert.assertFalse(Sarif210Exporter.redactSecrets("\"token\":\"a\\\"b\"").contains("a\\\"b"));
+        Assert.assertFalse(Sarif210Exporter.redactSecrets("\"token\":\"unterminated").contains("unterminated"));
+        Assert.assertFalse(Sarif210Exporter.redactSecrets("\\\"token\\\":\\\"a\\\\\\\\\\\"").contains("a\\\\"));
+        Assert.assertFalse(Sarif210Exporter.redactSecrets("\\\"token\\\":\\\"unterminated").contains("unterminated"));
+        Assert.assertFalse(Sarif210Exporter.redactSecrets("password=val1, token=val2; secret='s1'").contains("val2"));
+        Assert.assertTrue(Sarif210Exporter.toSarifJson(null).contains("\"results\": []"));
+        Assert.assertTrue(Sarif210Exporter.toSarifJson(List.of()).contains("\"results\": []"));
+        PocReceipt escaped = new PocReceipt("R3", "CWE-200", "GET", "/a\\b\"c\nd\re", 200, 200, true, "m\\n\"\r\n");
+        String sarifEscaped = Sarif210Exporter.toSarifJson(List.of(escaped));
+        Assert.assertTrue(sarifEscaped.contains("\\r\\n"));
+
+        Path tmpDir = Files.createTempDirectory("shaft-sarif-edge-");
+        try {
+            Path nestedOut = tmpDir.resolve("nested/sub/out.sarif");
+            Sarif210Exporter.writeSarif(List.of(escaped), nestedOut);
+            Assert.assertTrue(Files.isRegularFile(nestedOut));
+            try {
+                Path symFile = Files.createSymbolicLink(tmpDir.resolve("link.sarif"), nestedOut);
+                Assert.assertThrows(java.io.IOException.class, () -> Sarif210Exporter.writeSarif(List.of(), symFile));
+                Path symDir = Files.createSymbolicLink(tmpDir.resolve("link-dir"), nestedOut.getParent());
+                Assert.assertThrows(java.io.IOException.class,
+                        () -> Sarif210Exporter.writeSarif(List.of(), symDir.resolve("x.sarif")));
+            } catch (UnsupportedOperationException ignored) {
+                // Skip symlink checks on filesystems without symlink support
+            }
+        } finally {
+            try (var walk = Files.walk(tmpDir)) {
+                for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(p);
+                }
+            }
+        }
+
+        Assert.assertThrows(SecurityException.class,
+                () -> DastTargetGuard.assertAllowedTarget(URI.create("http:///no-host"), Set.of()));
+        Assert.assertThrows(SecurityException.class,
+                () -> DastTargetGuard.assertAllowedTarget(URI.create("http://127..0.1/a"), Set.of()));
+        Set<String> withBlank = new java.util.LinkedHashSet<>();
+        withBlank.add("   ");
+        withBlank.add("ok.example.test");
+        DastTargetGuard.assertAllowedTarget(URI.create("https://ok.example.test/p"), withBlank);
+
+        HttpServer server = HttpServer.create(new InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+        try {
+            server.createContext("/safe-json", ex -> {
+                byte[] body = "{\"q\":\"shaftCanary9x7\\\"<>\"}".getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+                ex.sendResponseHeaders(200, body.length);
+                ex.getResponseBody().write(body);
+                ex.close();
+            });
+            server.createContext("/safe-redir", ex -> {
+                ex.getResponseHeaders().add("Location", "/home");
+                ex.sendResponseHeaders(302, -1);
+                ex.close();
+            });
+            server.createContext("/same-status-no-canary", ex -> {
+                String auth = ex.getRequestHeaders().getFirst("Authorization");
+                byte[] body = ("Bearer owner".equals(auth) ? "CANARY-1" : "other-data").getBytes(StandardCharsets.UTF_8);
+                ex.sendResponseHeaders(200, body.length);
+                ex.getResponseBody().write(body);
+                ex.close();
+            });
+            server.start();
+
+            int port = server.getAddress().getPort();
+            HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+            Assert.assertFalse(ReflectedCanarySinkProbe.verifyReflectedCanaryEscaped(
+                    client, URI.create("http://127.0.0.1:" + port + "/safe-json?existing=1"), Set.of(), null)
+                    .confirmedVulnerable());
+            Assert.assertFalse(ReflectedCanarySinkProbe.verifyOpenRedirectBlocked(
+                    client, URI.create("http://127.0.0.1:" + port + "/safe-redir"), Set.of(), "next")
+                    .confirmedVulnerable());
+            Assert.assertFalse(BolaRoleMatrixProbe.verifyCrossTenantReadBlocked(
+                    client, URI.create("http://127.0.0.1:" + port + "/same-status-no-canary"),
+                    Set.of(), "owner", "", "CANARY-1").confirmedVulnerable());
+            Assert.assertFalse(SecurityHeadersAndCookieProbe.cookieAttributesSecure("a=1; HttpOnly; SameSite", false));
+        } finally {
+            server.stop(0);
+        }
+    }
 }

@@ -119,6 +119,30 @@ class SpecCliMcpParityTest {
             assertFalse(mismatch.passed());
             assertTrue(mismatch.defects().stream().anyMatch(d -> d.contains("Duplicate live ToolCallback")));
             assertTrue(mismatch.defects().stream().anyMatch(d -> d.contains("Live tool missing from tool-index.json")));
+
+            // Additional drift branches: param name divergence, duplicate SyncToolSpecification, null defects/commands
+            assertTrue(new SpecCliMcpContractVerifier.VerificationReport(true, 0, 0, null).defects().isEmpty());
+            assertFalse(SpecCliMcpContractVerifier.isValidTryCommand("shaft-cli triage", null));
+            ToolCallback badParamsTool = new ToolCallback() {
+                @Override
+                public org.springframework.ai.tool.definition.ToolDefinition getToolDefinition() {
+                    return org.springframework.ai.tool.definition.DefaultToolDefinition.builder()
+                            .name("file_read")
+                            .description("bad-params")
+                            .inputSchema("{\"type\":\"object\",\"properties\":{\"wrongParam\":{\"type\":\"string\"}}}")
+                            .build();
+                }
+
+                @Override
+                public String call(String toolInput) {
+                    return "{}";
+                }
+            };
+            SpecCliMcpContractVerifier.VerificationReport paramDrift =
+                    SpecCliMcpContractVerifier.verify(List.of(badParamsTool), List.of(specs.getFirst(), specs.getFirst()), null);
+            assertFalse(paramDrift.passed());
+            assertTrue(paramDrift.defects().stream().anyMatch(d -> d.contains("param names diverge")));
+            assertTrue(paramDrift.defects().stream().anyMatch(d -> d.contains("Duplicate live SyncToolSpecification")));
         } finally {
             Files.deleteIfExists(tmpDir.resolve("bad-cmd.json"));
             Files.deleteIfExists(tmpDir.resolve("empty-cmd.json"));

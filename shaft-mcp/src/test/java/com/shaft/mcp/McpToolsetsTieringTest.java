@@ -165,6 +165,40 @@ class McpToolsetsTieringTest {
         McpSchema.CallToolResult specRefused = roSpecs.getFirst().callHandler()
                 .apply(null, new McpSchema.CallToolRequest("capture_generate_replay", Map.of()));
         assertTrue(Boolean.TRUE.equals(specRefused.isError()));
+
+        // Additional McpToolsets helper branches
+        assertTrue(McpToolsets.isFullModeEnabled("yes", null));
+        assertTrue(McpToolsets.isReadOnlyModeEnabled(null, "yes"));
+        assertFalse(McpToolsets.isReadOnlyModeEnabled("  ", ""));
+        assertFalse(McpToolsets.isToolReadOnly(null));
+        assertFalse(McpToolsets.isToolReadOnly("  "));
+        assertFalse(McpToolsets.isToolReadOnly("no_such_tool"));
+        assertTrue(McpToolsets.parseExplicitTools(null, Set.of("file_read")).isEmpty());
+        assertTrue(McpToolsets.parseExplicitTools("   ", Set.of("file_read")).isEmpty());
+        assertEquals(Set.of("file_read", "file_write"),
+                McpToolsets.parseExplicitTools("file_read, , file_write", Set.of("file_read", "file_write")));
+        assertEquals("[1,2]", McpToolsets.stripSchemaJson("[1,2]"));
+        assertFalse(McpToolsets.validGroupNames().isBlank());
+        assertFalse(McpToolsets.views(List.of(), rawSpecs).isEmpty());
+        assertTrue(McpToolsets.compactToolsListBytes(
+                List.of(new McpToolsets.ToolView("t", null, "{}"))) > 0);
+        List<Object> nonSpecs = List.of("not-a-spec");
+        assertEquals(nonSpecs, McpToolsets.exposeToolSpecs("all", false, null, false, nonSpecs));
+        @SuppressWarnings("unchecked")
+        List<McpServerFeatures.SyncToolSpecification> explicitSpec =
+                (List<McpServerFeatures.SyncToolSpecification>) McpToolsets.exposeToolSpecs(
+                        "", false, "capture_generate_replay, ", false, rawSpecs);
+        assertEquals(1, explicitSpec.size());
+        assertTrue(callToolCb.call(null).contains("read_only_mutation_refused"));
+        assertTrue(callToolCb.call("").contains("read_only_mutation_refused"));
+        assertTrue(callToolCb.call("[]").contains("read_only_mutation_refused"));
+        assertTrue(callToolCb.call("{\"name\":\"   \"}").contains("read_only_mutation_refused"));
+
+        // ReadOnlyGuardedCallback allows read-only tool invocation directly
+        Map<String, List<ToolCallback>> cliGrouped = McpToolsets.groupServices(List.of(cli));
+        List<ToolCallback> roCli = McpToolsets.exposeCallbacks("", false, "file_read", true, cliGrouped);
+        String directRo = roCli.getFirst().call("{\"path\":\"ro-spring.txt\"}");
+        assertTrue(directRo.contains("spring-ro"), directRo);
     }
 
     @Test

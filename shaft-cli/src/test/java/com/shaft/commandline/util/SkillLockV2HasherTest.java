@@ -69,6 +69,21 @@ class SkillLockV2HasherTest {
             assertNotEquals(
                     "93c36952d8843b33e68ae970ebabcc03e1687c9bb0dd1ecaf357060318952f55",
                     SkillLockV2Hasher.computeFolderHash(confinedSkill, temp));
+
+            // Leading slashes, backslash paths, broken symlink, symlinked subdir, and .git symlink target
+            assertEquals(
+                    "93c36952d8843b33e68ae970ebabcc03e1687c9bb0dd1ecaf357060318952f55",
+                    SkillLockV2Hasher.hashEntries(List.of(
+                            new SkillLockV2Hasher.SkillFileEntry("///SKILL.md", "# hi\n".getBytes(StandardCharsets.UTF_8)))));
+            Path subDir = Files.createDirectories(confinedRoot.resolve("shared-sub"));
+            Files.writeString(subDir.resolve("extra.md"), "ok\n", StandardCharsets.UTF_8);
+            Files.createSymbolicLink(confinedSkill.resolve("broken.md"), confinedRoot.resolve("does-not-exist"));
+            Files.createSymbolicLink(confinedSkill.resolve("linked-sub"), subDir);
+            Path linkedGit = Files.createDirectories(confinedRoot.resolve(".git"));
+            Files.writeString(linkedGit.resolve("HEAD"), "ref\n", StandardCharsets.UTF_8);
+            Files.createSymbolicLink(confinedSkill.resolve("git-link"), linkedGit);
+            String withSubHash = SkillLockV2Hasher.computeFolderHash(confinedSkill, confinedRoot);
+            assertNotEquals("93c36952d8843b33e68ae970ebabcc03e1687c9bb0dd1ecaf357060318952f55", withSubHash);
         } catch (UnsupportedOperationException ignored) {
             // Filesystems without symlink support skip the symlink confinement branch.
         }

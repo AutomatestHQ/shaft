@@ -110,4 +110,63 @@ public class DomSourceProvenanceTest {
                 DomSourceProvenanceResolver.extractSources(mapWithEscapedMarker),
                 List.of("src/Ok.tsx"));
     }
+
+    @Test
+    public void coversSourceMapEdgeCasesEscapesAndMultiLineVlq() throws Exception {
+        DomSourceProvenance base = new DomSourceProvenance("dist/app.js", 2, 5, "Btn", "react-fiber");
+        Assert.assertNull(DomSourceProvenanceResolver.resolveWithSourceMap(null, Path.of("unused.map")));
+        DomSourceProvenance zeroLine = new DomSourceProvenance("dist/app.js", 0, 0, "", "data-oid");
+        Assert.assertSame(zeroLine, DomSourceProvenanceResolver.resolveWithSourceMap(zeroLine, Path.of("unused.map")));
+
+        Path tmpDir = Files.createTempDirectory("shaft-smap-edge-");
+        try {
+            Assert.assertSame(base, DomSourceProvenanceResolver.resolveWithSourceMap(base, tmpDir));
+            Assert.assertSame(base, DomSourceProvenanceResolver.resolveWithSourceMap(base, tmpDir.resolve("missing.map")));
+
+            Path targetMap = Files.writeString(tmpDir.resolve("real.map"),
+                    "{\"sources\":[\"a.tsx\"],\"mappings\":\"AAAA\"}", StandardCharsets.UTF_8);
+            try {
+                Path linkMap = Files.createSymbolicLink(tmpDir.resolve("link.map"), targetMap);
+                Assert.assertSame(base, DomSourceProvenanceResolver.resolveWithSourceMap(base, linkMap));
+            } catch (UnsupportedOperationException ignored) {
+                // Skip symlink assertion on filesystems without symlink support
+            }
+
+            String multiMap = """
+                    {"sources":["src/First.tsx","src/Second.tsx"],"mappings":"AAAA,,!bad!,A;AACA,ICDA"}
+                    """;
+            Optional<DomSourceProvenance> mapped = DomSourceProvenanceResolver.lookupSourceMapPosition(base, multiMap);
+            Assert.assertTrue(mapped.isPresent());
+            Assert.assertEquals(mapped.get().filePath(), "src/Second.tsx");
+
+            Assert.assertEquals(
+                    DomSourceProvenanceResolver.extractSources(
+                            "{\"sources\":\"not-array\",\"sources\" : [\"a\\nb\\rc\\td\\\"e\\\\f\\/g\\xh\"]}"),
+                    List.of("a\nb\rc\td\"e\\f/gxh"));
+            Assert.assertTrue(DomSourceProvenanceResolver.extractSources("{\"sources\":[\"unterminated}").isEmpty());
+            Assert.assertTrue(DomSourceProvenanceResolver.extractSources("{\"other\":[]}").isEmpty());
+            Assert.assertTrue(DomSourceProvenanceResolver.extractSources("{\"sources\" \"no-colon\"}").isEmpty());
+
+            String json = DomSourceProvenanceResolver.toAttachmentJson(
+                    new DomSourceProvenance("a\\b\"c\nd\re\tf\u0001.tsx", 1, 1, "Comp", "react-fiber"));
+            Assert.assertTrue(json.contains("\\\\"));
+            Assert.assertTrue(json.contains("\\\""));
+            Assert.assertTrue(json.contains("\\n"));
+            Assert.assertTrue(json.contains("\\r"));
+            Assert.assertTrue(json.contains("\\t"));
+            Assert.assertTrue(json.contains("\\u0001"));
+
+            Optional<DomSourceProvenance> fallback = DomSourceProvenance.fromJsMap(Map.of(
+                    "filePath", "src/Fallback.tsx",
+                    "lineNumber", "not-a-number",
+                    "columnNumber", 0));
+            Assert.assertTrue(fallback.isPresent());
+            Assert.assertEquals(fallback.get().lineNumber(), 0);
+            Assert.assertEquals(fallback.get().locationLabel(), "src/Fallback.tsx");
+        } finally {
+            Files.deleteIfExists(tmpDir.resolve("link.map"));
+            Files.deleteIfExists(tmpDir.resolve("real.map"));
+            Files.deleteIfExists(tmpDir);
+        }
+    }
 }

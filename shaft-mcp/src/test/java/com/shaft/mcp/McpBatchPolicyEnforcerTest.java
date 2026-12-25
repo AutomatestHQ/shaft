@@ -77,6 +77,34 @@ class McpBatchPolicyEnforcerTest {
         assertFalse(McpBatchPolicyEnforcer.evaluate(List.of(wrappedWrite), Set.of(), false).allowed());
         assertTrue(McpBatchPolicyEnforcer.evaluate(List.of(wrappedWrite), Set.of("file_write"), false).allowed());
         assertFalse(McpBatchPolicyEnforcer.evaluate(List.of(wrappedWrite), Set.of("file_write"), true).allowed());
+
+        // Blank/null/recursive toolName, null args, nested lists, depth cap, null sensitive value, null decision fields
+        assertTrue(new McpBatchPolicyEnforcer.BatchStep("file_read", null).arguments().isEmpty());
+        assertFalse(McpBatchPolicyEnforcer.evaluate(List.of(
+                new McpBatchPolicyEnforcer.BatchStep(null, Map.of()),
+                new McpBatchPolicyEnforcer.BatchStep("shaft_call_tool", Map.of("name", "shaft_call_tool")),
+                new McpBatchPolicyEnforcer.BatchStep("shaft_call_tool", Map.of("name", 123))),
+                null, false).allowed());
+        Map<String, Object> deep = new java.util.LinkedHashMap<>();
+        deep.put("", "ignored-blank-key");
+        deep.put("password", null);
+        deep.put("matrix", List.of(List.of(Map.of("secretKey", "abc"))));
+        Map<String, Object> cur = deep;
+        for (int i = 0; i < 10; i++) {
+            Map<String, Object> next = new java.util.LinkedHashMap<>();
+            cur.put("lvl" + i, next);
+            cur = next;
+        }
+        cur.put("token", "too-deep");
+        Map<String, String> deepSummary = McpBatchPolicyEnforcer.summarizeSensitiveParameters(deep);
+        assertEquals("[vault:len=0]", deepSummary.get("password"));
+        assertTrue(deepSummary.containsKey("matrix[0][0].secretKey"));
+        assertFalse(deepSummary.values().stream().anyMatch(v -> v.contains("too-deep")));
+        assertTrue(new McpBatchPolicyEnforcer.StepDryRunSummary(0, "t", true, true, null).sensitiveParameters().isEmpty());
+        McpBatchPolicyEnforcer.BatchPolicyDecision nullDecision =
+                new McpBatchPolicyEnforcer.BatchPolicyDecision(true, "", null, null);
+        assertTrue(nullDecision.deniedSteps().isEmpty());
+        assertTrue(nullDecision.dryRunSummary().isEmpty());
     }
 
     @Test
@@ -101,6 +129,23 @@ class McpBatchPolicyEnforcerTest {
                 AcpErrorMapper.fromThrowable(new RuntimeException("boom")).code());
         assertEquals(AcpErrorMapper.CODE_INTERNAL_ERROR,
                 AcpErrorMapper.fromThrowable(null).code());
+
+        // Cover default messages, all signal keywords, HTTP 400/401, newline flattening & 240-char truncation
+        assertEquals(AcpErrorMapper.CODE_QUOTA_EXHAUSTED, AcpErrorMapper.map(429, null).code());
+        assertEquals(AcpErrorMapper.CODE_QUOTA_EXHAUSTED, AcpErrorMapper.map(0, "quota exceeded").code());
+        assertEquals(AcpErrorMapper.CODE_QUOTA_EXHAUSTED, AcpErrorMapper.map(0, "rate limit").code());
+        assertEquals(AcpErrorMapper.CODE_QUOTA_EXHAUSTED, AcpErrorMapper.map(0, "rate_limit").code());
+        assertEquals(AcpErrorMapper.CODE_QUOTA_EXHAUSTED, AcpErrorMapper.map(0, "too many requests").code());
+        assertEquals(AcpErrorMapper.CODE_POLICY_DENIED, AcpErrorMapper.map(401, null).code());
+        assertEquals(AcpErrorMapper.CODE_POLICY_DENIED, AcpErrorMapper.map(0, "read_only_mutation_refused").code());
+        assertEquals(AcpErrorMapper.CODE_POLICY_DENIED, AcpErrorMapper.map(0, "forbidden").code());
+        assertEquals(AcpErrorMapper.CODE_INVALID_PARAMS, AcpErrorMapper.map(400, null).code());
+        assertEquals(AcpErrorMapper.CODE_INVALID_PARAMS, AcpErrorMapper.map(0, "invalid param x").code());
+        assertEquals(AcpErrorMapper.CODE_INVALID_PARAMS, AcpErrorMapper.map(0, "unknown parameter y").code());
+        AcpErrorMapper.AcpError truncated = AcpErrorMapper.map(500, "a\r\n" + "z".repeat(300));
+        assertEquals(AcpErrorMapper.CODE_INTERNAL_ERROR, truncated.code());
+        assertTrue(truncated.message().endsWith("..."));
+        assertFalse(truncated.message().contains("\n"));
     }
 
     @Test

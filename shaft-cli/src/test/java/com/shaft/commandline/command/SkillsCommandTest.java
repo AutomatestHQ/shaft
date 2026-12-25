@@ -70,6 +70,46 @@ class SkillsCommandTest {
         assertEquals(0, found.exitCode());
         assertTrue(found.out().contains("browser-testing.md"));
         assertTrue(found.out().contains("2"));
+
+        // Find with missing dir, non-md file, and non-matching query
+        Files.writeString(specialists.resolve("notes.txt"), "playwright", StandardCharsets.UTF_8);
+        ExecResult noMatch = run("skills", "find", "--specialists-dir", specialists.toString(), "nonexistent-xyz");
+        assertEquals(0, noMatch.exitCode());
+        assertEquals("[]", noMatch.out().replace(" ", "").trim());
+        assertEquals(0, run("skills", "find", "--specialists-dir", temp.resolve("no-dir").toString(), "x").exitCode());
+
+        // Sync overwrites existing lock & dir cleanly (even when lock was a JSON array)
+        Files.writeString(temp.resolve("skills-lock.json"), "[]", StandardCharsets.UTF_8);
+        assertEquals(0, run("skills", "sync", "--source-dir", source.toString(), "--project-dir", temp.toString()).exitCode());
+
+        // Missing installed skill directory returns missing_dir
+        Path installedDir = temp.resolve(".agents/skills/shaft-developer");
+        try (var walk = Files.walk(installedDir)) {
+            for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(p);
+            }
+        }
+        ExecResult missingDir = run("skills", "check", "--project-dir", temp.toString(), "--json");
+        assertEquals(1, missingDir.exitCode());
+        assertTrue(missingDir.out().contains("missing_dir"));
+
+        // Symlinked skill directory rejected during check
+        try {
+            Files.createSymbolicLink(installedDir, source);
+            ExecResult symCheck = run("skills", "check", "--project-dir", temp.toString(), "--json");
+            assertEquals(1, symCheck.exitCode());
+            assertTrue(symCheck.out().contains("symlink_rejected"));
+            Files.deleteIfExists(installedDir);
+
+            // Symlinked skills-lock.json rejected during sync
+            Path realLock = temp.resolve("real-lock.json");
+            Files.writeString(realLock, "{}", StandardCharsets.UTF_8);
+            Files.deleteIfExists(temp.resolve("skills-lock.json"));
+            Files.createSymbolicLink(temp.resolve("skills-lock.json"), realLock);
+            assertEquals(1, run("skills", "sync", "--source-dir", source.toString(), "--project-dir", temp.toString()).exitCode());
+        } catch (UnsupportedOperationException ignored) {
+            // Skip symlink checks on filesystems without symlink support
+        }
     }
 
     private static ExecResult run(String... args) {

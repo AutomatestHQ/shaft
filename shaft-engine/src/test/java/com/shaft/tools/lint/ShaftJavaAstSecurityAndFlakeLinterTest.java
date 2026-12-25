@@ -111,4 +111,55 @@ public class ShaftJavaAstSecurityAndFlakeLinterTest {
                 ShaftJavaAstSecurityAndFlakeLinter.lintSource("ClearedTaint.java", clearedTaint).isEmpty(),
                 "Expected clean result after taint cleared by literal reassignment");
     }
+
+    @Test
+    public void coversAdditionalRuleBranchesAndFileGuards() throws Exception {
+        String mixed = String.join("\n",
+                "class ExtraCases {",
+                "    private WebDriver instanceDriver;",
+                "    private static String staticName = \"ok\";",
+                "    private String target;",
+                "    @Deprecated",
+                "    void notATest(String userArg, String userArg2, java.sql.Statement stmt) throws Exception {",
+                "        boolean neq = userArg != userArg;",
+                "        boolean eqTwo = equals(userArg, userArg);",
+                "        boolean diff = userArg.equals(userArg2);",
+                "        String ok = \"prefix\" + userArg2;",
+                "        Runtime.getRuntime().exec(\"echo safe\");",
+                "        new ProcessBuilder(\"echo\");",
+                "        new FirefoxDriver();",
+                "        this.target = userArg;",
+                "        stmt.executeUpdate(target);",
+                "        other.sleep(10);",
+                "    }",
+                "}");
+        List<ShaftJavaAstSecurityAndFlakeLinter.LintFinding> findings =
+                ShaftJavaAstSecurityAndFlakeLinter.lintSource("NoExt", mixed);
+        Set<String> ids = findings.stream()
+                .map(ShaftJavaAstSecurityAndFlakeLinter.LintFinding::ruleId)
+                .collect(Collectors.toSet());
+        Assert.assertTrue(ids.contains("SHAFT-ASSERT-001"), findings.toString());
+        Assert.assertTrue(ids.contains("SHAFT-DRIVER-001"), findings.toString());
+        Assert.assertTrue(ids.contains("SHAFT-SEC-001"), findings.toString());
+        Assert.assertFalse(ids.contains("SHAFT-FLAKE-001"), findings.toString());
+        Assert.assertFalse(ids.contains("SHAFT-DRIVER-002"), findings.toString());
+
+        Assert.assertTrue(ShaftJavaAstSecurityAndFlakeLinter.lintSource(null, null).isEmpty());
+
+        Path tmpDir = Files.createTempDirectory("shaft-lint-guard-");
+        try {
+            Assert.assertThrows(java.io.IOException.class, () -> ShaftJavaAstSecurityAndFlakeLinter.lintFile(tmpDir));
+            Path realFile = Files.writeString(tmpDir.resolve("Ok.java"), "class Ok {}", StandardCharsets.UTF_8);
+            try {
+                Path link = Files.createSymbolicLink(tmpDir.resolve("Link.java"), realFile);
+                Assert.assertThrows(java.io.IOException.class, () -> ShaftJavaAstSecurityAndFlakeLinter.lintFile(link));
+            } catch (UnsupportedOperationException ignored) {
+                // Skip symlink test on unsupported filesystems
+            }
+        } finally {
+            Files.deleteIfExists(tmpDir.resolve("Link.java"));
+            Files.deleteIfExists(tmpDir.resolve("Ok.java"));
+            Files.deleteIfExists(tmpDir);
+        }
+    }
 }
