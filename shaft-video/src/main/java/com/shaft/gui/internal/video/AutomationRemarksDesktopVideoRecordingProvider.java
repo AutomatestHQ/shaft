@@ -28,7 +28,7 @@ import java.io.InputStream;
  * desktop-only libraries.</p>
  */
 public class AutomationRemarksDesktopVideoRecordingProvider implements DesktopVideoRecordingProvider {
-    private final ThreadLocal<IVideoRecorder> recorder = new ThreadLocal<>();
+    private static final ThreadLocal<IVideoRecorder> recorder = new ThreadLocal<>();
 
     /**
      * Starts a Monte desktop recording for the current test thread.

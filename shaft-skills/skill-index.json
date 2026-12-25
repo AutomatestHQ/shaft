@@ -735,7 +735,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 717,
+      "bytes": 1689,
       "hopDistance": 1,
       "keywords": [
         "third",
@@ -743,7 +743,7 @@
         "notices"
       ],
       "path": "shaft-developer/references/third-party-notices.md",
-      "sha256": "a770b95093558a4c8291bc8bf8f59eaa282cac6b56e08068d49890a395f45b9b",
+      "sha256": "194878578ac7b03c5fce421bcc8d983ae8f1f36f5156216f29e7d644b7fcd1cc",
       "tier": "L2"
     },
     {
