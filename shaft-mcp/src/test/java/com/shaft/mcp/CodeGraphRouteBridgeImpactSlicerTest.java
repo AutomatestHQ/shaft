@@ -14,6 +14,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CodeGraphRouteBridgeImpactSlicerTest {
@@ -206,6 +207,55 @@ class CodeGraphRouteBridgeImpactSlicerTest {
         assertEquals(CodeGraphRouteBridgeImpactSlicer.ContextTier.L1, slice.tier());
         assertEquals(1, slice.hits().size());
         assertTrue(CodeGraphRouteBridgeImpactSlicer.sliceImpact(graph, "", null, -1d).hits().isEmpty());
-        assertFalse(slice.hits() instanceof ArrayList<?>);
+        assertThrows(UnsupportedOperationException.class, () -> slice.hits().clear());
+    }
+
+    @Test
+    void coversWeightsTiersPythonRoutesOversizedFilesAndCompactBranchThree() throws Exception {
+        assertEquals(1.0d, CodeGraphRouteBridgeImpactSlicer.EdgeProvenance.EXTRACTED.weight());
+        assertEquals(0.85d, CodeGraphRouteBridgeImpactSlicer.EdgeProvenance.BRIDGE.weight());
+        assertEquals(0.65d, CodeGraphRouteBridgeImpactSlicer.EdgeProvenance.HEURISTIC.weight());
+        assertEquals(600, CodeGraphRouteBridgeImpactSlicer.ContextTier.L0.maxTokens());
+        assertEquals(2_200, CodeGraphRouteBridgeImpactSlicer.ContextTier.L1.maxTokens());
+        assertEquals(5_500, CodeGraphRouteBridgeImpactSlicer.ContextTier.L2.maxTokens());
+
+        Files.writeString(temp.resolve("api.py"), "@app.post(\"/v2/checkout\")\ndef checkout(): return True\n");
+        Files.writeString(temp.resolve("Health.java"),
+                "class Health { @RequestMapping(path = \"/v1/health\") String ok() { return \"ok\"; } }");
+        Files.writeString(temp.resolve("README.md"), "ignored non-source");
+        Files.writeString(temp.resolve("Huge.java"), "class Huge { String s = \"" + "a".repeat(1_048_600) + "\"; }");
+        var graph = CodeGraphRouteBridgeImpactSlicer.scanWorkspace(temp);
+        assertTrue(graph.nodes().contains("route:/v2/checkout"));
+        assertTrue(graph.nodes().contains("route:/v1/health"));
+        assertTrue(graph.skippedPaths().stream().anyMatch(s -> s.startsWith("oversized:Huge.java")));
+        assertTrue(CodeGraphRouteBridgeImpactSlicer.scanWorkspace(temp.resolve("missing")).nodes().isEmpty());
+        assertTrue(CodeGraphRouteBridgeImpactSlicer.scanWorkspace(temp.resolve("README.md")).nodes().isEmpty());
+
+        String ultraLong = CodeGraphRouteBridgeImpactSlicer.compactResidualAnchor(
+                "very/deep/nested/package/directory/structure/SomeLongServiceFile.java",
+                "VeryLongClassNameExceedingBudgetEasily",
+                "veryLongMethodNameExceedingBudgetEasily",
+                100, 120, "payload");
+        assertTrue(CodeGraphRouteBridgeImpactSlicer.estimateTokens(ultraLong)
+                <= CodeGraphRouteBridgeImpactSlicer.RESIDUAL_RECEIPT_MAX_TOKENS, ultraLong);
+
+        // Competing paths into "mid" exercise Dijkstra relaxation and stale PQ skipping branches.
+        var edges = List.of(
+                new CodeGraphRouteBridgeImpactSlicer.ImpactEdge(
+                        "s", "mid", CodeGraphRouteBridgeImpactSlicer.EdgeProvenance.HEURISTIC, "h"),
+                new CodeGraphRouteBridgeImpactSlicer.ImpactEdge(
+                        "s", "hop", CodeGraphRouteBridgeImpactSlicer.EdgeProvenance.EXTRACTED, "e"),
+                new CodeGraphRouteBridgeImpactSlicer.ImpactEdge(
+                        "hop", "mid", CodeGraphRouteBridgeImpactSlicer.EdgeProvenance.BRIDGE, "b"),
+                new CodeGraphRouteBridgeImpactSlicer.ImpactEdge(
+                        "mid", "drop", CodeGraphRouteBridgeImpactSlicer.EdgeProvenance.HEURISTIC, "d"));
+        var competeGraph = new CodeGraphRouteBridgeImpactSlicer.ImpactGraph(
+                Set.of("s", "mid", "hop", "drop"), edges, List.of(),
+                CodeGraphRouteBridgeImpactSlicer.GraphCompleteness.COMPLETE);
+        var competeSlice = CodeGraphRouteBridgeImpactSlicer.sliceImpact(
+                competeGraph, "s", CodeGraphRouteBridgeImpactSlicer.ContextTier.L2, 0.7d);
+        var midHit = competeSlice.hits().stream().filter(h -> h.nodeId().equals("mid")).findFirst().orElseThrow();
+        assertEquals(CodeGraphRouteBridgeImpactSlicer.EdgeProvenance.BRIDGE, midHit.provenance());
+        assertFalse(competeSlice.hits().stream().anyMatch(h -> h.nodeId().equals("drop")));
     }
 }
