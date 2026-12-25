@@ -267,7 +267,10 @@ public class ShaftMcpApplication {
             PropertiesMcpService propertiesMcpService,
             VisualMcpService visualMcpService,
             GatewayMcpService gatewayMcpService) {
-        return McpToolsets.exposeCallbacks(selectedToolsets(), McpToolsets.groupServices(List.of(
+        return McpToolsets.exposeCallbacks(
+                selectedToolsets(),
+                environment == null ? null : environment.getProperty("shaft.mcp.readOnly"),
+                McpToolsets.groupServices(List.of(
                 engineService,
                 browserService,
                 elementService,
@@ -313,7 +316,10 @@ public class ShaftMcpApplication {
                 if (!"toolSpecs".equals(beanName) || !(bean instanceof List<?> specs)) {
                     return bean;
                 }
-                return McpToolsets.exposeToolSpecs(environment.getProperty("shaft.mcp.toolsets"), specs);
+                return McpToolsets.exposeToolSpecs(
+                        environment.getProperty("shaft.mcp.toolsets"),
+                        environment.getProperty("shaft.mcp.readOnly"),
+                        specs);
             }
         };
     }

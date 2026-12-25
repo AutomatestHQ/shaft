@@ -8,6 +8,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AutobotGitProcessSanitizerTest {
@@ -57,7 +58,7 @@ class AutobotGitProcessSanitizerTest {
                 List.of("git", "push", "--receive-pack=sh"),
                 List.of("git", "diff", "--ext-diff"),
                 List.of("git", "clone", "ext::sh -c evil"))) {
-            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+            assertThrows(IllegalArgumentException.class,
                     () -> AutobotGitProcessSanitizer.hardenCommand(bad));
         }
 
@@ -78,5 +79,29 @@ class AutobotGitProcessSanitizerTest {
         rceEnv.put("SAFE", "ok");
         AutobotGitProcessSanitizer.sanitizeEnvironment(rceEnv, Map.of("git_config_value_0", "evil"));
         assertEquals(Map.of("SAFE", "ok"), rceEnv);
+    }
+
+    @Test
+    void rejectsAdditionalGitRceFlagsAndCloneUploadPackShortOption() {
+        for (List<String> bad : List.of(
+                List.of("git", "--exec-path", "/tmp/evil", "status"),
+                List.of("git", "--exec-path=/tmp/evil", "status"),
+                List.of("git", "--config", "core.editor=sh", "status"),
+                List.of("git", "--config=core.editor=sh", "status"),
+                List.of("git", "--template", "/tmp/tpl", "init"),
+                List.of("git", "--template=/tmp/tpl", "init"),
+                List.of("git", "-ccore.editor=sh", "status"),
+                List.of("git", "clone", "-u", "sh", "https://example.com/repo.git"),
+                List.of("git", "ls-remote", "-ush", "https://example.com/repo.git"))) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> AutobotGitProcessSanitizer.hardenCommand(bad),
+                    "Expected rejection for " + bad);
+        }
+
+        assertEquals(List.of("git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "status", "-u"),
+                AutobotGitProcessSanitizer.hardenCommand(List.of("git", "status", "-u")));
+        assertEquals(List.of("git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                "push", "-u", "origin", "main"),
+                AutobotGitProcessSanitizer.hardenCommand(List.of("git", "push", "-u", "origin", "main")));
     }
 }

@@ -156,4 +156,31 @@ public class BolaRoleMatrixProbeTest {
             server.stop(0);
         }
     }
+
+    @Test
+    public void validatesCookieSameSiteParsingAndSarifEscapedSecrets() {
+        Assert.assertFalse(SecurityHeadersAndCookieProbe.cookieAttributesSecure(
+                "a=1; HttpOnly; SameSite=\"None\"; Secure", true));
+        Assert.assertFalse(SecurityHeadersAndCookieProbe.cookieAttributesSecure(
+                "a=1; HttpOnly; SameSite=Bogus", false));
+        Assert.assertFalse(SecurityHeadersAndCookieProbe.cookieAttributesSecure(
+                "a=1; HttpOnly; SameSite = None", false));
+        Assert.assertTrue(SecurityHeadersAndCookieProbe.cookieAttributesSecure(
+                "a=1; HttpOnly; SameSite = Lax", false));
+        Assert.assertTrue(SecurityHeadersAndCookieProbe.cookieAttributesSecure(
+                "a=1; HttpOnly; Secure; SameSite = None", true));
+
+        String escapedDouble = Sarif210Exporter.redactSecrets("\\\"token\\\":\\\"a\\\\\\\"b\\\"");
+        Assert.assertFalse(escapedDouble.contains("a\\\\\\\"b"), escapedDouble);
+        Assert.assertTrue(escapedDouble.contains("[vault]"), escapedDouble);
+
+        String escapedSingle = Sarif210Exporter.redactSecrets("'secret':'x\\'y'");
+        Assert.assertFalse(escapedSingle.contains("x\\'y"), escapedSingle);
+        Assert.assertTrue(escapedSingle.contains("[vault]"), escapedSingle);
+
+        PocReceipt ctrlReceipt = new PocReceipt("R2", "CWE-200", "GET", "/ctrl", 200, 200, true,
+                "col1\tcol2\u0007bell");
+        String json = Sarif210Exporter.toSarifJson(List.of(ctrlReceipt));
+        Assert.assertTrue(json.contains("col1\\tcol2\\u0007bell"), json);
+    }
 }

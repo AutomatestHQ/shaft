@@ -92,16 +92,18 @@ public final class SecurityHeadersAndCookieProbe {
         String sameSite = "";
         for (int i = 1; i < parts.length; i++) {
             String attr = parts[i].trim().toLowerCase(Locale.ROOT);
+            int eq = attr.indexOf('=');
             if ("httponly".equals(attr)) {
                 httpOnly = true;
             } else if ("secure".equals(attr)) {
                 secure = true;
-            } else if (attr.startsWith("samesite=")) {
-                sameSite = attr.substring("samesite=".length()).trim();
+            } else if (eq > 0 && "samesite".equals(attr.substring(0, eq).trim())) {
+                sameSite = attr.substring(eq + 1).trim();
             }
         }
+        boolean validSameSite = "strict".equals(sameSite) || "lax".equals(sameSite) || "none".equals(sameSite);
         boolean needsSecure = isHttps || "none".equals(sameSite);
-        return httpOnly && !sameSite.isEmpty() && (!needsSecure || secure);
+        return httpOnly && validSameSite && (!needsSecure || secure);
     }
 
     private static String extractCookieName(String cookie) {

@@ -65,6 +65,13 @@ public final class ShaftJavaAstRuleScanner extends TreePathScanner<Void, Void> {
     public Void visitClass(ClassTree node, Void unused) {
         Set<String> prevTaint = taintedVars;
         taintedVars = new HashSet<>(prevTaint);
+        for (Tree member : node.getMembers()) {
+            if (member instanceof VariableTree field
+                    && field.getInitializer() != null
+                    && isTaintedExpression(field.getInitializer(), taintedVars)) {
+                taintedVars.add(field.getName().toString());
+            }
+        }
         try {
             return super.visitClass(node, null);
         } finally {
@@ -93,18 +100,26 @@ public final class ShaftJavaAstRuleScanner extends TreePathScanner<Void, Void> {
     @Override
     public Void visitVariable(VariableTree node, Void unused) {
         checkStaticWebDriverField(node);
-        if (node.getInitializer() != null && isTaintedExpression(node.getInitializer(), taintedVars)) {
-            taintedVars.add(node.getName().toString());
+        String name = node.getName().toString();
+        if (node.getInitializer() != null) {
+            if (isTaintedExpression(node.getInitializer(), taintedVars)) {
+                taintedVars.add(name);
+            } else {
+                taintedVars.remove(name);
+            }
         }
         return super.visitVariable(node, null);
     }
 
     @Override
     public Void visitAssignment(AssignmentTree node, Void unused) {
-        if (isTaintedExpression(node.getExpression(), taintedVars)) {
-            String target = normalizeExpr(node.getVariable());
-            if (!target.isEmpty()) {
-                taintedVars.add(simpleTypeName(target));
+        String target = normalizeExpr(node.getVariable());
+        if (!target.isEmpty()) {
+            String varName = simpleTypeName(target);
+            if (isTaintedExpression(node.getExpression(), taintedVars)) {
+                taintedVars.add(varName);
+            } else {
+                taintedVars.remove(varName);
             }
         }
         return super.visitAssignment(node, null);

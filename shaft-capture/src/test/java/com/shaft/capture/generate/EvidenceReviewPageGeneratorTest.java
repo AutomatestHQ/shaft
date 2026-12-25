@@ -103,4 +103,19 @@ class EvidenceReviewPageGeneratorTest {
                     () -> EvidenceReviewPageGenerator.renderHtml("demo", badMedia, null, List.of(), List.of()));
         }
     }
+
+    @Test
+    void rejectsEncodedTraversalAndNonAllowlistedMediaPaths() {
+        for (String bad : List.of(
+                "%2e%2e/a.mp4", "a%2fb.mp4", "a b.mp4", "a.mp4?x=1",
+                "a.mp4#x", "./a.mp4", "sub/../a.mp4", "sub/./a.mp4", "a\u007fb.mp4")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> EvidenceReviewPageGenerator.renderHtml("demo", bad, null, List.of(), List.of()),
+                    "Expected rejection for " + bad);
+        }
+        String ok = EvidenceReviewPageGenerator.renderHtml(
+                "demo", "sub/clip-1.mp4", "sub/look_3x2.png", List.of(), List.of());
+        assertTrue(ok.contains("sub/clip-1.mp4"));
+        assertTrue(ok.contains("sub/look_3x2.png"));
+    }
 }

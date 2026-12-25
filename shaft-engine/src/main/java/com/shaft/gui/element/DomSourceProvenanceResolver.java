@@ -147,14 +147,11 @@ public final class DomSourceProvenanceResolver {
 
     /**
      * Quote-aware linear JSON string-array scanner for {@code "sources":[...]} so paths containing
-     * brackets (e.g. Next.js {@code app/users/[id]/page.tsx}) are parsed verbatim.
+     * brackets (e.g. Next.js {@code app/users/[id]/page.tsx}) are parsed verbatim and earlier
+     * literal occurrences of {@code "sources"} inside strings are skipped.
      */
     static List<String> extractSources(String mapJson) {
-        int keyIdx = mapJson.indexOf("\"sources\"");
-        if (keyIdx < 0) {
-            return List.of();
-        }
-        int bracket = mapJson.indexOf('[', keyIdx + "\"sources\"".length());
+        int bracket = findSourcesArrayStart(mapJson);
         if (bracket < 0) {
             return List.of();
         }
@@ -177,6 +174,44 @@ public final class DomSourceProvenanceResolver {
             }
         }
         return out;
+    }
+
+    private static int findSourcesArrayStart(String mapJson) {
+        String key = "\"sources\"";
+        int searchFrom = 0;
+        while (searchFrom < mapJson.length()) {
+            int keyIdx = mapJson.indexOf(key, searchFrom);
+            if (keyIdx < 0) {
+                return -1;
+            }
+            if (!isEscapedQuote(mapJson, keyIdx)) {
+                int pos = skipWhitespace(mapJson, keyIdx + key.length());
+                if (pos < mapJson.length() && mapJson.charAt(pos) == ':') {
+                    pos = skipWhitespace(mapJson, pos + 1);
+                    if (pos < mapJson.length() && mapJson.charAt(pos) == '[') {
+                        return pos;
+                    }
+                }
+            }
+            searchFrom = keyIdx + key.length();
+        }
+        return -1;
+    }
+
+    private static boolean isEscapedQuote(String src, int quoteIdx) {
+        int backslashes = 0;
+        for (int i = quoteIdx - 1; i >= 0 && src.charAt(i) == '\\'; i--) {
+            backslashes++;
+        }
+        return (backslashes & 1) == 1;
+    }
+
+    private static int skipWhitespace(String src, int idx) {
+        int i = idx;
+        while (i < src.length() && Character.isWhitespace(src.charAt(i))) {
+            i++;
+        }
+        return i;
     }
 
     private static int readQuotedJsonString(String src, int start, StringBuilder out) {

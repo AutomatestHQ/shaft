@@ -244,16 +244,24 @@ public final class EvidenceReviewPageGenerator {
             return null;
         }
         String trimmed = raw.trim();
-        if (trimmed.startsWith("/") || trimmed.contains(":") || trimmed.contains("//")
-                || trimmed.contains("..") || trimmed.contains("\\")) {
-            throw new IllegalArgumentException("Media reference must be a safe local relative path: " + trimmed);
-        }
-        for (int i = 0; i < trimmed.length(); i++) {
-            if (trimmed.charAt(i) < 0x20) {
-                throw new IllegalArgumentException("Media reference contains control character.");
+        for (String segment : trimmed.split("/", -1)) {
+            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment) || !isSafeMediaSegment(segment)) {
+                throw new IllegalArgumentException("Media reference must be a safe local relative path: " + trimmed);
             }
         }
         return trimmed;
+    }
+
+    private static boolean isSafeMediaSegment(String segment) {
+        for (int i = 0; i < segment.length(); i++) {
+            char c = segment.charAt(i);
+            boolean allowed = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+            if (!allowed) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static List<EvidenceMark> collectMarks(Path runDir) {

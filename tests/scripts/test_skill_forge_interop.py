@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -168,6 +169,19 @@ class SkillForgeInteropTests(unittest.TestCase):
         self.assertEqual(payload["skills"][0]["name"], "shaft-developer")
         self.assertTrue(payload["skills"][0]["digest"].startswith("sha256:"))
         self.assertEqual(len(payload["skills_lock_v2_computed_hash"]), 64)
+
+    def test_compute_skills_lock_v2_hash_skips_fifo_without_blocking(self) -> None:
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("mkfifo not available on this platform")
+        with tempfile.TemporaryDirectory() as tmp:
+            fifo_dir = Path(tmp) / "fifo-skill"
+            fifo_dir.mkdir()
+            (fifo_dir / "SKILL.md").write_bytes(b"# hi\r\n")
+            os.mkfifo(fifo_dir / "blocking-pipe.md")
+            self.assertEqual(
+                skill_forge_interop.compute_skills_lock_v2_hash(fifo_dir),
+                "93c36952d8843b33e68ae970ebabcc03e1687c9bb0dd1ecaf357060318952f55",
+            )
 
 
 if __name__ == "__main__":

@@ -84,4 +84,31 @@ public class ShaftJavaAstSecurityAndFlakeLinterTest {
             Files.deleteIfExists(cleanFile);
         }
     }
+
+    @Test
+    public void preScansDeclaredAfterFieldsAndClearsReassignedTaint() {
+        String declaredAfterField = String.join("\n",
+                "class LateFieldTaint {",
+                "    void run() {",
+                "        new ProcessBuilder().command(lateField);",
+                "    }",
+                "    String lateField = System.getProperty(\"cmd\");",
+                "}");
+        List<ShaftJavaAstSecurityAndFlakeLinter.LintFinding> lateFindings =
+                ShaftJavaAstSecurityAndFlakeLinter.lintSource("LateFieldTaint.java", declaredAfterField);
+        Assert.assertTrue(lateFindings.stream().anyMatch(f -> "SHAFT-SEC-001".equals(f.ruleId())),
+                "Expected SHAFT-SEC-001 for field declared after method: " + lateFindings);
+
+        String clearedTaint = String.join("\n",
+                "class ClearedTaint {",
+                "    void run() {",
+                "        String copy = System.getProperty(\"cmd\");",
+                "        copy = \"safe-literal\";",
+                "        new ProcessBuilder().command(copy);",
+                "    }",
+                "}");
+        Assert.assertTrue(
+                ShaftJavaAstSecurityAndFlakeLinter.lintSource("ClearedTaint.java", clearedTaint).isEmpty(),
+                "Expected clean result after taint cleared by literal reassignment");
+    }
 }

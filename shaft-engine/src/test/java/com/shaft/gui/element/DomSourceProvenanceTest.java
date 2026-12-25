@@ -9,6 +9,7 @@ import org.testng.annotations.Test;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -80,7 +81,7 @@ public class DomSourceProvenanceTest {
             Assert.assertTrue(DomSourceProvenance.READ_ONLY_PROVENANCE_JS.contains("hops < 256"));
             Assert.assertEquals(
                     DomSourceProvenanceResolver.extractSources("{\"sources\":[\"app/users/[id]/page.tsx\"]}"),
-                    java.util.List.of("app/users/[id]/page.tsx"));
+                    List.of("app/users/[id]/page.tsx"));
             Assert.assertTrue(DomSourceProvenanceResolver.toAttachmentJson(
                     new DomSourceProvenance("a\u0007b.tsx", 1, 1, "C", "data-oid")).contains("\\u0007"));
             Assert.assertTrue(DomSourceProvenanceResolver.lookupSourceMapPosition(minified, "{}").isEmpty());
@@ -93,5 +94,20 @@ public class DomSourceProvenanceTest {
         } finally {
             Files.deleteIfExists(mapFile);
         }
+    }
+
+    @Test
+    public void extractSourcesSkipsEarlierStringOccurrencesAndHandlesWhitespace() {
+        String mapWithEarlierLiteral =
+                "{\"file\":\"not \\\"sources\\\" here\",\"sources\" : [ \"src/Real.tsx\" , \"app/[id]/page.tsx\" ]}";
+        Assert.assertEquals(
+                DomSourceProvenanceResolver.extractSources(mapWithEarlierLiteral),
+                List.of("src/Real.tsx", "app/[id]/page.tsx"));
+
+        String mapWithEscapedMarker =
+                "{\"note\":\"escaped \\\"sources\\\":[1]\",\"sources\":[\"src/Ok.tsx\"]}";
+        Assert.assertEquals(
+                DomSourceProvenanceResolver.extractSources(mapWithEscapedMarker),
+                List.of("src/Ok.tsx"));
     }
 }

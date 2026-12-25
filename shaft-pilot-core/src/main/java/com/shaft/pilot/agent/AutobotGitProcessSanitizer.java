@@ -37,12 +37,15 @@ public final class AutobotGitProcessSanitizer {
             "GIT_ALLOW_PROTOCOL");
 
     private static final Set<String> DIFF_SUBCOMMANDS = Set.of("diff", "show", "log");
+    private static final Set<String> UPLOAD_PACK_SHORT_U_SUBCOMMANDS = Set.of("clone", "ls-remote");
     private static final Set<String> GIT_GLOBAL_OPTS_WITH_VALUE = Set.of(
             "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--list-cmds");
     private static final Set<String> FORBIDDEN_LONG_FLAGS = Set.of(
-            "--config-env", "--upload-pack", "--receive-pack", "--exec", "--ext-diff");
+            "--config-env", "--config", "--exec-path", "--template",
+            "--upload-pack", "--receive-pack", "--exec", "--ext-diff");
     private static final List<String> FORBIDDEN_LOWER_PREFIXES = List.of(
-            "--config-env=", "--upload-pack=", "--receive-pack=", "--exec=", "ext::");
+            "--config-env=", "--config=", "--exec-path=", "--template=",
+            "--upload-pack=", "--receive-pack=", "--exec=", "ext::");
 
     private AutobotGitProcessSanitizer() {
         throw new IllegalStateException("Utility class");
@@ -61,8 +64,9 @@ public final class AutobotGitProcessSanitizer {
         if (command == null || command.isEmpty() || !isGitExecutable(command.getFirst())) {
             return command == null ? List.of() : List.copyOf(command);
         }
-        validateGitArgs(command);
         int subcommandIndex = findFirstGitSubcommandIndex(command);
+        String subcommand = subcommandIndex > 0 ? command.get(subcommandIndex).toLowerCase(Locale.ROOT) : "";
+        validateGitArgs(command, subcommand);
         List<String> hardened = new ArrayList<>(command.size() + 6);
         hardened.add(command.getFirst());
         hardened.add("-c");
@@ -116,20 +120,25 @@ public final class AutobotGitProcessSanitizer {
         return Map.copyOf(copy);
     }
 
-    private static void validateGitArgs(List<String> command) {
+    private static void validateGitArgs(List<String> command, String subcommand) {
+        boolean forbidShortU = UPLOAD_PACK_SHORT_U_SUBCOMMANDS.contains(subcommand);
         for (int i = 1; i < command.size(); i++) {
             String token = command.get(i);
             if (token == null) {
                 throw new IllegalArgumentException("Null git argument is forbidden.");
             }
-            if (isForbiddenGitToken(token)) {
+            if (isForbiddenGitToken(token) || (forbidShortU && isShortUploadPackOption(token))) {
                 throw new IllegalArgumentException("Forbidden git RCE argument: " + token);
             }
         }
     }
 
+    private static boolean isShortUploadPackOption(String token) {
+        return "-u".equals(token) || (token.startsWith("-u") && !token.startsWith("--"));
+    }
+
     private static boolean isForbiddenGitToken(String token) {
-        if ("-c".equals(token) || token.startsWith("-c=")) {
+        if ("-c".equals(token) || (token.startsWith("-c") && token.contains("="))) {
             return true;
         }
         String lower = token.toLowerCase(Locale.ROOT);

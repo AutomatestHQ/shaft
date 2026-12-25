@@ -298,7 +298,7 @@ def _has_symlink_ancestor(root: Path, target: Path) -> bool:
 
 
 def _read_regular_bounded(fp: Path, max_bytes: int = MAX_SKILL_FILE_BYTES) -> bytes | None:
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = os.open(str(fp), flags)
     except OSError:

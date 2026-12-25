@@ -142,11 +142,20 @@ final class McpToolsets {
 
     static List<ToolCallback> exposeCallbacks(
             @Nullable String springProperty, Map<String, List<ToolCallback>> grouped) {
+        return exposeCallbacks(springProperty, null, grouped);
+    }
+
+    static List<ToolCallback> exposeCallbacks(
+            @Nullable String springProperty,
+            @Nullable String readOnlySpringProperty,
+            Map<String, List<ToolCallback>> grouped) {
+        boolean readOnly = isReadOnlyModeEnabled(readOnlySpringProperty, System.getenv("SHAFT_MCP_READ_ONLY"))
+                || isReadOnlyModeActive();
         return exposeCallbacks(
                 springProperty,
                 isFullModeEnabled(null, System.getenv("SHAFT_MCP_FULL")),
                 System.getenv("SHAFT_MCP_TOOLS"),
-                isReadOnlyModeActive(),
+                readOnly,
                 grouped);
     }
 
@@ -161,9 +170,13 @@ final class McpToolsets {
         List<ToolCallback> wrapped = new ArrayList<>(selected.size());
         for (ToolCallback callback : selected) {
             ToolCallback stripped = new StrippedCallback(callback);
-            boolean wrapReadOnly = readOnlyMode
-                    && !"shaft_call_tool".equals(stripped.getToolDefinition().name());
-            wrapped.add(wrapReadOnly ? new ReadOnlyGuardedCallback(stripped) : stripped);
+            if (!readOnlyMode) {
+                wrapped.add(stripped);
+            } else if ("shaft_call_tool".equals(stripped.getToolDefinition().name())) {
+                wrapped.add(new ReadOnlyGatewayCallToolCallback(stripped));
+            } else {
+                wrapped.add(new ReadOnlyGuardedCallback(stripped));
+            }
         }
         return List.copyOf(wrapped);
     }
@@ -290,11 +303,18 @@ final class McpToolsets {
     }
 
     static Object exposeToolSpecs(@Nullable String springProperty, List<?> specs) {
+        return exposeToolSpecs(springProperty, null, specs);
+    }
+
+    static Object exposeToolSpecs(
+            @Nullable String springProperty, @Nullable String readOnlySpringProperty, List<?> specs) {
+        boolean readOnly = isReadOnlyModeEnabled(readOnlySpringProperty, System.getenv("SHAFT_MCP_READ_ONLY"))
+                || isReadOnlyModeActive();
         return exposeToolSpecs(
                 springProperty,
                 isFullModeEnabled(null, System.getenv("SHAFT_MCP_FULL")),
                 System.getenv("SHAFT_MCP_TOOLS"),
-                isReadOnlyModeActive(),
+                readOnly,
                 specs);
     }
 
@@ -670,6 +690,56 @@ final class McpToolsets {
                 return readOnlyRefusalJson(name);
             }
             return delegate.call(toolInput, toolContext);
+        }
+    }
+
+    private static final class ReadOnlyGatewayCallToolCallback implements ToolCallback {
+        private final ToolCallback delegate;
+
+        private ReadOnlyGatewayCallToolCallback(ToolCallback delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public ToolDefinition getToolDefinition() {
+            return delegate.getToolDefinition();
+        }
+
+        @Override
+        public ToolMetadata getToolMetadata() {
+            return delegate.getToolMetadata();
+        }
+
+        @Override
+        public String call(String toolInput) {
+            String refusal = checkInnerTarget(toolInput);
+            return refusal != null ? refusal : delegate.call(toolInput);
+        }
+
+        @Override
+        public String call(String toolInput, @Nullable ToolContext toolContext) {
+            String refusal = checkInnerTarget(toolInput);
+            return refusal != null ? refusal : delegate.call(toolInput, toolContext);
+        }
+
+        private static @Nullable String checkInnerTarget(@Nullable String toolInput) {
+            if (toolInput == null || toolInput.isBlank()) {
+                return readOnlyRefusalJson("shaft_call_tool");
+            }
+            try {
+                JsonNode root = MAPPER.readTree(toolInput);
+                JsonNode nameNode = root.path("name");
+                if (!nameNode.isString()) {
+                    return readOnlyRefusalJson("shaft_call_tool");
+                }
+                String inner = nameNode.asText("").trim().toLowerCase(Locale.ROOT);
+                if (inner.isEmpty() || "shaft_call_tool".equals(inner) || !isToolReadOnly(inner)) {
+                    return readOnlyRefusalJson(inner.isEmpty() ? "shaft_call_tool" : inner);
+                }
+                return null;
+            } catch (RuntimeException ignored) {
+                return readOnlyRefusalJson("shaft_call_tool");
+            }
         }
     }
 }

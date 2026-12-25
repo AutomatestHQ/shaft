@@ -130,6 +130,44 @@ class McpToolsetsTieringTest {
     }
 
     @Test
+    void readOnlyGatewayCallbackAndSpringPropertyEnforceInnerToolPolicy(@TempDir Path temp) throws Exception {
+        java.nio.file.Files.writeString(temp.resolve("ro-spring.txt"), "spring-ro",
+                java.nio.charset.StandardCharsets.UTF_8);
+        TerminalFileMcpService cli = new TerminalFileMcpService(
+                McpWorkspacePolicy.of(temp), McpProcessRunner.system());
+        GatewayMcpService exposedGw = new GatewayMcpService(List.of(cli));
+        Map<String, List<ToolCallback>> gwGrouped = McpToolsets.groupServices(List.of(exposedGw));
+
+        List<ToolCallback> exposed = McpToolsets.exposeCallbacks("", "true", gwGrouped);
+        ToolCallback callToolCb = exposed.stream()
+                .filter(cb -> "shaft_call_tool".equals(cb.getToolDefinition().name()))
+                .findFirst().orElseThrow();
+
+        String ok = callToolCb.call("{\"name\":\"file_read\",\"arguments\":{\"path\":\"ro-spring.txt\"}}");
+        assertTrue(ok.contains("spring-ro"), ok);
+
+        for (String blockedInput : List.of(
+                "{\"name\":\"file_write\",\"arguments\":{\"path\":\"x.txt\",\"content\":\"no\"}}",
+                "{malformed-json",
+                "{}",
+                "{\"name\":123}",
+                "{\"name\":\"shaft_call_tool\",\"arguments\":{\"name\":\"file_write\"}}")) {
+            String refused = callToolCb.call(blockedInput);
+            assertTrue(refused.contains("read_only_mutation_refused"),
+                    "Expected refusal for " + blockedInput + " but got: " + refused);
+        }
+
+        @SuppressWarnings("unchecked")
+        List<McpServerFeatures.SyncToolSpecification> rawSpecs = context.getBean("toolSpecs", List.class);
+        @SuppressWarnings("unchecked")
+        List<McpServerFeatures.SyncToolSpecification> roSpecs =
+                (List<McpServerFeatures.SyncToolSpecification>) McpToolsets.exposeToolSpecs("all", "true", rawSpecs);
+        McpSchema.CallToolResult specRefused = roSpecs.getFirst().callHandler()
+                .apply(null, new McpSchema.CallToolRequest("capture_generate_replay", Map.of()));
+        assertTrue(Boolean.TRUE.equals(specRefused.isError()));
+    }
+
+    @Test
     void doctorEnvPreflightReportsThreeStateMediaCapability(@TempDir Path temp) {
         DoctorService available = new DoctorService(
                 McpWorkspacePolicy.of(temp), new McpDoctorRemediationService(),
