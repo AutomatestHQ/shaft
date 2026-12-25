@@ -252,10 +252,7 @@ public final class GatewayMcpService {
             copy.put("_observationTaint", taintBlock);
             return copy;
         }
-        if (result instanceof List<?> || result instanceof String) {
-            return Map.of("result", result, "_observationTaint", taintBlock);
-        }
-        return result;
+        return Map.of("result", result, "_observationTaint", taintBlock);
     }
 
     private static Map<String, JsonNode> filterByStage(Map<String, JsonNode> byName, Set<String> activeStage) {

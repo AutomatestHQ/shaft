@@ -53,7 +53,8 @@ public final class McpBrowserUrlPolicy {
             return p.indexOf('*') >= 0;
         }
         String suffix = p.substring(2);
-        if (suffix.indexOf('*') >= 0 || suffix.indexOf('.') < 0) {
+        if (suffix.indexOf('*') >= 0 || suffix.indexOf('.') < 0
+                || suffix.startsWith(".") || suffix.contains("..")) {
             return true;
         }
         return BROAD_WILDCARD_SUFFIXES.stream()

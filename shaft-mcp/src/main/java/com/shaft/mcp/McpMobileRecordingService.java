@@ -189,13 +189,13 @@ final class McpMobileRecordingService {
         boolean sensitiveStored = !detectedSensitive || recording.includeSensitiveValues();
         if (detectedSensitive && !recording.includeSensitiveValues()) {
             if (sensitive) {
-                safeParameters = Map.of("value", "<redacted>");
+                safeParameters = redactExplicitSensitiveParameter(safeParameters);
             }
             warnings.add("Sensitive value omitted; this action requires manual value replacement before replay.");
         }
         String persistedCode = sensitiveStored
                 ? javaCode
-                : sanitizeRecordedCode(redactedJavaCode, parameters, safeParameters);
+                : sanitizeRecordedCode(redactedJavaCode, parameters, safeParameters, sensitive);
         String stepId = "m" + recording.nextStepId();
         McpMobileRecordedAction recorded = new McpMobileRecordedAction(
                 stepId,
@@ -239,19 +239,42 @@ final class McpMobileRecordingService {
         return Map.copyOf(out);
     }
 
+    private static Map<String, String> redactExplicitSensitiveParameter(Map<String, String> current) {
+        Map<String, String> out = new LinkedHashMap<>(current);
+        out.put("value", "<redacted>");
+        return Map.copyOf(out);
+    }
+
     private static String sanitizeRecordedCode(
-            String redactedJavaCode, Map<String, String> rawParameters, Map<String, String> safeParameters) {
+            String redactedJavaCode,
+            Map<String, String> rawParameters,
+            Map<String, String> safeParameters,
+            boolean explicitSensitive) {
         String sanitized = redactedJavaCode == null ? "" : redactedJavaCode;
         if (rawParameters != null) {
             for (Map.Entry<String, String> entry : rawParameters.entrySet()) {
+                String key = entry.getKey();
                 String rawVal = entry.getValue();
-                if (rawVal != null && !rawVal.isEmpty()) {
-                    String replacement = safeParameters.getOrDefault(entry.getKey(), "{{VAULT_SECRET:REDACTED}}");
-                    sanitized = sanitized.replace(rawVal, replacement);
+                String safeVal = safeParameters.get(key);
+                boolean changed = rawVal != null && !rawVal.isEmpty()
+                        && (!rawVal.equals(safeVal) || (explicitSensitive && "value".equals(key)));
+                if (changed) {
+                    String replacement = safeVal == null ? "{{VAULT_SECRET:REDACTED}}" : safeVal;
+                    String escaped = javaEscapeString(rawVal);
+                    sanitized = sanitized.replace("\"" + escaped + "\"", "\"" + replacement + "\"");
+                    sanitized = sanitized.replace("\"" + rawVal + "\"", "\"" + replacement + "\"");
                 }
             }
         }
         return RecorderMaskingPolicy.maskValue("", sanitized, false);
+    }
+
+    private static String javaEscapeString(String raw) {
+        return raw.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
     }
 
     synchronized void recordWarning(String warning) {

@@ -19,6 +19,7 @@ class RenderedBookExtractorTests {
         assertTrue(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("WeakSet"));
         assertTrue(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("d > 64"));
         assertTrue(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("&amp;"));
+        assertTrue(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("t === 'script'"));
         assertFalse(RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS.contains("n.outerHTML"));
 
         // P0-4: SSRF same-origin guard blocks trailing dots, octal/int/hex IPs, CGNAT, ULA, 0/8, benchmark, .internal
@@ -44,9 +45,12 @@ class RenderedBookExtractorTests {
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://100.64.0.1/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://192.0.0.1/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://198.18.0.1/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://240.0.0.1/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://10.0.0.1/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://169.254.169.254/", "/latest"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[::1]/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[::ffff:93.184.216.34]/", "/a"));
+        assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[64:ff9b::93.184.216.34]/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[fc00::1]/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("http://[fd12:3456::1]/", "/a"));
         assertFalse(RenderedBookExtractor.isSafeSameOrigin("not a url :::", "/a"));

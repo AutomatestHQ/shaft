@@ -69,6 +69,7 @@ public final class RenderedBookExtractor {
                     + "return (a.length ? a : [...n.childNodes]).map(c => s(c, d + 1)).join(''); } "
                     + "const attrs = [...(n.attributes || [])].map(a => ` ${a.name}=\"${escA(a.value)}\"`).join(''); "
                     + "if (V.has(t) && !n.shadowRoot) return `<${t}${attrs}>`; "
+                    + "if (t === 'script' && !n.shadowRoot) { const raw = [...n.childNodes].filter(c => c.nodeType === 3).map(c => String(c.nodeValue || '')).join('').replace(/<\\/script/gi, '<\\\\/script'); return `<${t}${attrs}>${raw}</${t}>`; } "
                     + "const src = n.shadowRoot ? [...n.shadowRoot.childNodes].filter(c => !(c.nodeType === 1 && (c.localName === 'style' "
                     + "|| (c.localName === 'link' && c.rel === 'stylesheet')))) : [...n.childNodes]; "
                     + "return `<${t}${attrs}>${src.map(c => s(c, d + 1)).join('')}</${t}>`; }; "
@@ -169,11 +170,15 @@ public final class RenderedBookExtractor {
     private static boolean isPublicIpLiteral(String host) {
         try {
             InetAddress addr = InetAddress.getByName(host);
+            byte[] raw = addr.getAddress();
+            if (host.contains(":") && raw.length == 4) {
+                return false;
+            }
             if (addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress()
                     || addr.isAnyLocalAddress() || addr.isMulticastAddress()) {
                 return false;
             }
-            return !isPrivateOrSpecialRange(addr.getAddress());
+            return !isPrivateOrSpecialRange(raw);
         } catch (UnknownHostException ex) {
             return false;
         }
@@ -181,15 +186,37 @@ public final class RenderedBookExtractor {
 
     private static boolean isPrivateOrSpecialRange(byte[] bytes) {
         if (bytes.length == 4) {
-            int b0 = bytes[0] & 0xFF;
-            int b1 = bytes[1] & 0xFF;
-            int b2 = bytes[2] & 0xFF;
-            return b0 == 0
-                    || (b0 == 100 && (b1 & 0xC0) == 64)
-                    || (b0 == 192 && b1 == 0 && b2 == 0)
-                    || (b0 == 198 && (b1 == 18 || b1 == 19));
+            return isPrivateOrSpecialIpv4(bytes);
         }
-        return bytes.length == 16 && (bytes[0] & 0xFE) == 0xFC;
+        return bytes.length == 16 && isPrivateOrSpecialIpv6(bytes);
+    }
+
+    private static boolean isPrivateOrSpecialIpv4(byte[] bytes) {
+        int b0 = bytes[0] & 0xFF;
+        int b1 = bytes[1] & 0xFF;
+        int b2 = bytes[2] & 0xFF;
+        return b0 == 0
+                || (b0 == 100 && (b1 & 0xC0) == 64)
+                || (b0 == 192 && b1 == 0 && b2 == 0)
+                || (b0 == 198 && (b1 == 18 || b1 == 19))
+                || (b0 & 0xF0) == 0xF0;
+    }
+
+    private static boolean isPrivateOrSpecialIpv6(byte[] b) {
+        return (b[0] & 0xFE) == 0xFC || isNat64WellKnownPrefix(b);
+    }
+
+    private static boolean isNat64WellKnownPrefix(byte[] b) {
+        if ((b[0] & 0xFF) != 0x00 || (b[1] & 0xFF) != 0x64
+                || (b[2] & 0xFF) != 0xFF || (b[3] & 0xFF) != 0x9B) {
+            return false;
+        }
+        for (int i = 4; i < 12; i++) {
+            if (b[i] != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String stripTrailingDots(String value) {

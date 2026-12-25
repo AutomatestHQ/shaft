@@ -32,6 +32,7 @@ import java.util.Base64;
 import java.util.Enumeration;
 import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -152,7 +153,10 @@ final class McpHttpHostOriginFilter extends OncePerRequestFilter {
             return null;
         }
         String rawValue = trimmed.substring(space + 1).trim();
-        return rawValue.isEmpty() ? null : sha256Base64Url(rawValue);
+        if (rawValue.isEmpty() || rawValue.chars().anyMatch(c -> c <= 0x20 || c == ',' || c >= 0x7F)) {
+            return null;
+        }
+        return sha256Base64Url(rawValue);
     }
 
     private static String sha256Base64Url(String rawValue) {
@@ -308,7 +312,18 @@ final class McpHttpHostOriginFilter extends OncePerRequestFilter {
         }
 
         @Override
+        public int available() throws IOException {
+            int headAvail = prefix.available();
+            int tailAvail = (remainder == null || remainderEof) ? 0 : Math.max(0, remainder.available());
+            return (int) Math.min(Integer.MAX_VALUE, (long) headAvail + tailAvail);
+        }
+
+        @Override
         public int read(byte[] b, int off, int len) throws IOException {
+            Objects.checkFromIndexSize(off, len, b.length);
+            if (len == 0) {
+                return 0;
+            }
             if (prefix.available() > 0) {
                 return prefix.read(b, off, len);
             }
