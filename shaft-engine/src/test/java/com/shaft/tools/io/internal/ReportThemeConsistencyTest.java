@@ -16,15 +16,16 @@ import java.util.Locale;
  */
 public class ReportThemeConsistencyTest {
 
-    /** Core Caliber v2.0 brand hexes that must appear in BOTH theme surfaces. */
+    /** Core Caliber v2.0 Obsidian-first brand hexes that must appear in BOTH theme surfaces. */
     private static final String[] SHARED_BRAND_HEXES = {
-            "#005596", // Krypton Sapphire primary (light)
-            "#8cc8ff", // Caliber dark-mode highlight
-            "#00335c", // Deep Navy structural steel
+            "#005596", // Krypton Sapphire primary accent
+            "#00335c", // Deep Navy structural steel (light)
             "#0f172a", // Stealth Obsidian dark canvas
-            "#c8d6e7", // muted (light)
-            "#dff5f4", // muted (dark)
-            "#f5fdff", // on-dark surface text
+            "#162033", // Obsidian elevated card surface (dark)
+            "#1e293b", // Obsidian secondary surface (dark)
+            "#334155", // Obsidian hairline border (dark)
+            "#cbd5e1", // Neutral keyline / muted text
+            "#ffffff", // Calm Canvas light bg / dark primary text
     };
 
     /** Status hexes owned by the SHAFT report tokens (not part of the Allure structural block). */

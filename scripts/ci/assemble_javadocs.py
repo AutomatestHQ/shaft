@@ -109,7 +109,7 @@ def assemble_javadocs(root: Path = ROOT, destination: Path | None = None) -> Pat
         "a{color:#005596;font-weight:600;text-decoration:none;}a:hover{color:#00335C;text-decoration:underline;}"
         "ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;list-style:none;padding:0;}"
         "li{border:1px solid #CBD5E1;border-radius:8px;padding:12px 14px;background:#FFFFFF;}"
-        "@media (prefers-color-scheme: dark){body{background:#0F172A;color:#F5FDFF;}li{background:#00335C;border-color:rgba(203,213,225,.24);}a{color:#8CC8FF;}a:hover{color:#FFFFFF;}}"
+        "@media (prefers-color-scheme: dark){body{background:#0F172A;color:#FFFFFF;}header{background:#0F172A;border-bottom:1px solid #334155;}li{background:#162033;border-color:#334155;}a{color:#FFFFFF;text-decoration:underline;text-decoration-color:#005596;text-underline-offset:3px;}a:hover{color:#CBD5E1;}}"
         "</style></head><body>"
         f"<header>{emblem_svg}<h1>SHAFT {version} JavaDocs</h1></header>"
         f"<main><ul>{''.join(links)}</ul></main>"

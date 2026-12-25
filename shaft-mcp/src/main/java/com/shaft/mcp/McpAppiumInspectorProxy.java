@@ -232,17 +232,28 @@ final class McpAppiumInspectorProxy implements AutoCloseable {
                   <style>
                     :root {
                       color-scheme: light dark;
-                      --shaft-primary: #006ec0;
-                      --shaft-primary-rgb: 0, 110, 192;
-                      --shaft-deep: #102a31;
-                      --shaft-deep-alt: #181f2a;
-                      --shaft-muted: #c8d6e7;
+                      --shaft-primary: #005596;
+                      --shaft-primary-rgb: 0, 85, 150;
+                      --shaft-deep: #00335c;
+                      --shaft-deep-alt: #0f172a;
+                      --shaft-muted: #cbd5e1;
                       --shaft-on-dark: #ffffff;
                       --shaft-bg: #f7f9fb;
                       --shaft-surface: #ffffff;
-                      --shaft-text: #17202a;
-                      --shaft-text-muted: #5f6f81;
-                      --shaft-border: #d9e2ec;
+                      --shaft-text: #0f172a;
+                      --shaft-text-muted: #475569;
+                      --shaft-border: #cbd5e1;
+                    }
+                    @media (prefers-color-scheme: dark) {
+                      :root {
+                        --shaft-deep: #0f172a;
+                        --shaft-deep-alt: #1e293b;
+                        --shaft-bg: #0f172a;
+                        --shaft-surface: #162033;
+                        --shaft-text: #ffffff;
+                        --shaft-text-muted: #cbd5e1;
+                        --shaft-border: #334155;
+                      }
                     }
                     * { box-sizing: border-box; }
                     html, body {
@@ -290,7 +301,11 @@ final class McpAppiumInspectorProxy implements AutoCloseable {
                       cursor: pointer;
                       font-weight: 700;
                     }
-                    button:hover { background: rgba(var(--shaft-primary-rgb), .08); }
+                    button:hover { background: #f1f5f9; }
+                    @media (prefers-color-scheme: dark) {
+                      button { color: #ffffff; background: #1e293b; }
+                      button:hover { background: #334155; }
+                    }
                     .spacer { flex: 1; }
                     .status-chip {
                       display: inline-flex;

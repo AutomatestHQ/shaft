@@ -1464,22 +1464,22 @@
     style.id = "shaft-capture-ui-style";
     style.textContent = `
       #shaft-capture-ui {
-        --shaft-primary: #006ec0;
-        --shaft-primary-rgb: 0, 110, 192;
-        --shaft-deep: #102a31;
-        --shaft-deep-alt: #181f2a;
-        --shaft-muted: #c8d6e7;
+        --shaft-primary: #005596;
+        --shaft-primary-rgb: 0, 85, 150;
+        --shaft-deep: #00335c;
+        --shaft-deep-alt: #0f172a;
+        --shaft-muted: #cbd5e1;
         --shaft-on-dark: #ffffff;
         --shaft-bg: #f7f9fb;
         --shaft-surface: #ffffff;
-        --shaft-text: #17202a;
-        --shaft-text-muted: #5f6f81;
-        --shaft-border: #d9e2ec;
+        --shaft-text: #0f172a;
+        --shaft-text-muted: #475569;
+        --shaft-border: #cbd5e1;
         --shaft-pass: #14804a;
-        --shaft-warn: #b7791f;
+        --shaft-warn: #7c4a03;
         --shaft-fail: #c53030;
         --shaft-on-primary: #ffffff;
-        --shaft-shadow: 0 18px 45px rgba(24, 31, 42, .22);
+        --shaft-shadow: 0 18px 45px rgba(15, 23, 42, .22);
         position: fixed;
         right: 16px;
         bottom: 16px;
@@ -1500,21 +1500,24 @@
         box-shadow: var(--shaft-shadow);
         font: 13px/1.35 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
-      /* Dark palette kept in lockstep with ReportHtmlTheme (soft consistency per #3501). */
+      /* Dark palette kept in lockstep with ReportHtmlTheme (Obsidian-First Caliber v2.0). */
       @media (prefers-color-scheme: dark) {
         #shaft-capture-ui {
-          --shaft-primary: #4cc2ff;
-          --shaft-primary-rgb: 76, 194, 255;
-          --shaft-deep: #07111f;
-          --shaft-deep-alt: #102a31;
-          --shaft-muted: #dff5f4;
-          --shaft-on-dark: #f5fdff;
-          --shaft-on-primary: #07111f;
-          --shaft-bg: #07111f;
-          --shaft-surface: #102a31;
-          --shaft-text: #f5fdff;
-          --shaft-text-muted: #c8d6e7;
-          --shaft-border: rgba(223, 245, 244, .24);
+          --shaft-primary: #005596;
+          --shaft-primary-rgb: 0, 85, 150;
+          --shaft-deep: #0f172a;
+          --shaft-deep-alt: #1e293b;
+          --shaft-muted: #cbd5e1;
+          --shaft-on-dark: #ffffff;
+          --shaft-on-primary: #ffffff;
+          --shaft-bg: #0f172a;
+          --shaft-surface: #162033;
+          --shaft-text: #ffffff;
+          --shaft-text-muted: #cbd5e1;
+          --shaft-border: #334155;
+          --shaft-pass: #68d391;
+          --shaft-warn: #f6e05e;
+          --shaft-fail: #feb2b2;
           --shaft-shadow: 0 18px 45px rgba(0, 0, 0, .34);
         }
       }
@@ -1543,9 +1546,9 @@
         max-width: calc(100vw - 32px);
         padding: 10px 18px;
         border-radius: 8px;
-        border: 2px solid #b7791f;
-        background: #fff8e6;
-        color: #17202a;
+        border: 2px solid #005596;
+        background: #ffffff;
+        color: #0f172a;
         font: 600 14px/1.4 system-ui, sans-serif;
         box-shadow: 0 6px 24px rgba(0, 0, 0, .25);
       }
@@ -2015,9 +2018,9 @@
         position: fixed;
         z-index: 2147483646;
         pointer-events: none;
-        border: 2px solid #006ec0;
+        border: 2px solid #005596;
         border-radius: 6px;
-        box-shadow: 0 0 0 3px rgba(0, 110, 192, .2);
+        box-shadow: 0 0 0 3px rgba(0, 85, 150, .2);
       }
       /* C1 (#3536): opt-in persistent log of suppressed (transparently-ignored) navigations. */
       #shaft-capture-suppressed-toggle {
@@ -2034,6 +2037,14 @@
         text-align: left;
       }
       #shaft-capture-suppressed-toggle[hidden] { display: none; }
+      @media (prefers-color-scheme: dark) {
+        #shaft-capture-ui button,
+        #shaft-capture-mode-pill,
+        #shaft-capture-ui .step-badge,
+        #shaft-capture-suppressed-toggle { color: #ffffff; }
+        #shaft-capture-mode-pill,
+        #shaft-capture-ui .step-badge { border-color: #cbd5e1; }
+      }
       #shaft-capture-suppressed-log {
         margin: 4px 0 0;
         padding: 6px 8px;

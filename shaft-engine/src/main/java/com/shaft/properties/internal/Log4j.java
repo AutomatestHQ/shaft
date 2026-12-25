@@ -97,13 +97,13 @@ public interface Log4j extends EngineProperties<Log4j> {
      * Log4j2 pattern layout reference.
      *
      * <p>Default: {@code %highlight{[%p]}{FATAL=red blink, ERROR=red bold, WARN=yellow bold,
-     * INFO=fg_#0060a8 bold, DEBUG=fg_#43b02a bold, TRACE=black} %style{%d{HH:mm:ss}}{bright_black}
+     * INFO=fg_#005596 bold, DEBUG=fg_#43b02a bold, TRACE=black} %style{%d{HH:mm:ss}}{bright_black}
      * %style{|}{bright_black} %m%n}.
      *
      * @return the configured value of {@code appender.console.layout.pattern}
      */
     @Key("appender.console.layout.pattern")
-    @DefaultValue("%highlight{[%p]}{FATAL=red blink, ERROR=red bold, WARN=yellow bold, INFO=fg_#0060a8 bold, DEBUG=fg_#43b02a bold, TRACE=black} %style{%d{HH:mm:ss}}{bright_black} %style{|}{bright_black} %m%n")
+    @DefaultValue("%highlight{[%p]}{FATAL=red blink, ERROR=red bold, WARN=yellow bold, INFO=fg_#005596 bold, DEBUG=fg_#43b02a bold, TRACE=black} %style{%d{HH:mm:ss}}{bright_black} %style{|}{bright_black} %m%n")
     String appenderConsoleLayoutPattern();
 
     /**

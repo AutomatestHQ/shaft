@@ -248,7 +248,8 @@ public class AllureManagerCoverageUnitTest {
         Assert.assertTrue(html.contains("shaft-allure-image-modal"), html);
         Assert.assertTrue(html.contains("--color-intent-primary-bg: #005596"), html);
         Assert.assertTrue(html.contains(":root[data-theme=\"dark\"]"), html);
-        Assert.assertTrue(html.contains("--color-intent-primary-bg: #8cc8ff"), html);
+        Assert.assertTrue(html.contains("--color-text-primary: #ffffff"), html);
+        Assert.assertFalse(html.toLowerCase(java.util.Locale.ROOT).contains("#8cc8ff"), html);
         // Scoped to the theme-colors block itself: it must use the "--color-intent-primary-bg"
         // naming scheme, never the older/rejected "--color-bg-*" prefix. Scoping (rather than
         // scanning the whole combined patched file) keeps this guard from tripping on unrelated

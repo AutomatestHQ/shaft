@@ -29,6 +29,7 @@ class LocalMuteStoreTest {
         assertEquals(1, table.entries().size());
         assertEquals("com.example.FlakyTest#testFlip", table.entries().get(0).testId());
         assertEquals("timeout flake on agent disk", table.entries().get(0).reason());
+        assertTrue(table.entries().get(0).muted());
         assertFalse(table.writeSurefireExcludes());
         assertFalse(table.surefireExcludeWritten());
         assertTrue(Files.isRegularFile(storeFile));

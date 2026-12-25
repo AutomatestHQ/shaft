@@ -172,7 +172,7 @@ final class AllureManagerThemePatches {
               --color-text-secondary: #0f172a;
               --color-text-muted: #475569;
               --color-text-inverse: #ffffff;
-              --color-text-inverse-secondary: #c8d6e7;
+              --color-text-inverse-secondary: #cbd5e1;
               --color-text-on-accent: #ffffff;
               --color-icon-primary: #00335c;
               --color-icon-secondary: #475569;
@@ -183,9 +183,9 @@ final class AllureManagerThemePatches {
               --color-border-control: rgba(0, 51, 92, 0.28);
               --color-border-strong: #00335c;
               --color-focus-ring: #005596;
-              --color-control-bg: rgba(200, 214, 231, 0.55);
-              --color-control-bg-hover: rgba(200, 214, 231, 0.75);
-              --color-control-bg-active: rgba(200, 214, 231, 0.92);
+              --color-control-bg: rgba(203, 213, 225, 0.55);
+              --color-control-bg-hover: rgba(203, 213, 225, 0.75);
+              --color-control-bg-active: rgba(203, 213, 225, 0.92);
               --color-control-bg-ghost-hover: rgba(0, 85, 150, 0.08);
               --color-control-bg-ghost-active: rgba(0, 85, 150, 0.14);
               --color-nav-item-bg-hover: rgba(0, 85, 150, 0.08);
@@ -201,113 +201,113 @@ final class AllureManagerThemePatches {
               --color-link-text-hover: #005596;
               --color-link-text-active: #00335c;
               --color-intent-primary-bg: #005596;
-              --color-intent-primary-bg-hover: #00447a;
-              --color-intent-primary-bg-active: #00335c;
+              --color-intent-primary-bg-hover: #00335c;
+              --color-intent-primary-bg-active: #0f172a;
               --color-intent-primary-text: #005596;
               --color-intent-primary-on-bg: #ffffff;
               --color-chart-categorical-1: #005596;
               --color-chart-categorical-2: #00335c;
-              --color-chart-categorical-3: #8cc8ff;
+              --color-chart-categorical-3: #94a3b8;
               --color-chart-categorical-4: #0f172a;
-              --color-chart-categorical-5: #c8d6e7;
-              --color-tag-default-bg: rgba(200, 214, 231, 0.65);
+              --color-chart-categorical-5: #cbd5e1;
+              --color-tag-default-bg: rgba(203, 213, 225, 0.65);
               --color-tag-default-text: #00335c;
             }
             @media (prefers-color-scheme: dark) {
               :root:not([data-theme="light"]) {
                 color-scheme: dark;
-                --color-text-primary: #f5fdff;
-                --color-text-secondary: #dff5f4;
-                --color-text-muted: #c8d6e7;
-                --color-text-inverse: #f5fdff;
-                --color-text-inverse-secondary: #dff5f4;
-                --color-text-on-accent: #0f172a;
-                --color-icon-primary: #f5fdff;
-                --color-icon-secondary: #dff5f4;
-                --color-icon-muted: #c8d6e7;
-                --color-border-subtle: rgba(223, 245, 244, 0.10);
-                --color-border-default: rgba(223, 245, 244, 0.18);
-                --color-border-medium: rgba(223, 245, 244, 0.28);
-                --color-border-control: rgba(223, 245, 244, 0.28);
-                --color-border-strong: #dff5f4;
-                --color-focus-ring: #8cc8ff;
-                --color-control-bg: rgba(223, 245, 244, 0.08);
-                --color-control-bg-hover: rgba(223, 245, 244, 0.13);
-                --color-control-bg-active: rgba(223, 245, 244, 0.18);
-                --color-control-bg-ghost-hover: rgba(140, 200, 255, 0.10);
-                --color-control-bg-ghost-active: rgba(140, 200, 255, 0.16);
-                --color-nav-item-bg-hover: rgba(140, 200, 255, 0.10);
-                --color-nav-item-bg-active: rgba(140, 200, 255, 0.16);
-                --color-nav-item-bg-active-hover: rgba(140, 200, 255, 0.22);
-                --color-nav-item-text-active: #8cc8ff;
-                --color-nav-item-icon-active: #8cc8ff;
-                --color-row-bg-hover: rgba(140, 200, 255, 0.08);
-                --color-row-bg-selected: rgba(140, 200, 255, 0.12);
-                --color-row-bg-selected-hover: rgba(140, 200, 255, 0.18);
-                --color-sorter-fg-active: #8cc8ff;
-                --color-link-text: #8cc8ff;
-                --color-link-text-hover: #b3dcff;
-                --color-link-text-active: #d9eeff;
-                --color-intent-primary-bg: #8cc8ff;
-                --color-intent-primary-bg-hover: #b3dcff;
-                --color-intent-primary-bg-active: #d9eeff;
-                --color-intent-primary-text: #8cc8ff;
-                --color-intent-primary-on-bg: #0f172a;
-                --color-chart-categorical-1: #8cc8ff;
-                --color-chart-categorical-2: #dff5f4;
-                --color-chart-categorical-3: #00335c;
-                --color-chart-categorical-4: #f5fdff;
-                --color-chart-categorical-5: #c8d6e7;
-                --color-tag-default-bg: rgba(223, 245, 244, 0.10);
-                --color-tag-default-text: #f5fdff;
+                --color-text-primary: #ffffff;
+                --color-text-secondary: #cbd5e1;
+                --color-text-muted: #94a3b8;
+                --color-text-inverse: #ffffff;
+                --color-text-inverse-secondary: #cbd5e1;
+                --color-text-on-accent: #ffffff;
+                --color-icon-primary: #ffffff;
+                --color-icon-secondary: #cbd5e1;
+                --color-icon-muted: #94a3b8;
+                --color-border-subtle: rgba(203, 213, 225, 0.12);
+                --color-border-default: #334155;
+                --color-border-medium: #334155;
+                --color-border-control: #334155;
+                --color-border-strong: #cbd5e1;
+                --color-focus-ring: #cbd5e1;
+                --color-control-bg: rgba(203, 213, 225, 0.08);
+                --color-control-bg-hover: rgba(203, 213, 225, 0.14);
+                --color-control-bg-active: #1e293b;
+                --color-control-bg-ghost-hover: rgba(0, 85, 150, 0.18);
+                --color-control-bg-ghost-active: rgba(0, 85, 150, 0.28);
+                --color-nav-item-bg-hover: rgba(0, 85, 150, 0.18);
+                --color-nav-item-bg-active: rgba(0, 85, 150, 0.28);
+                --color-nav-item-bg-active-hover: rgba(0, 85, 150, 0.36);
+                --color-nav-item-text-active: #ffffff;
+                --color-nav-item-icon-active: #ffffff;
+                --color-row-bg-hover: rgba(203, 213, 225, 0.06);
+                --color-row-bg-selected: rgba(0, 85, 150, 0.24);
+                --color-row-bg-selected-hover: rgba(0, 85, 150, 0.32);
+                --color-sorter-fg-active: #ffffff;
+                --color-link-text: #ffffff;
+                --color-link-text-hover: #cbd5e1;
+                --color-link-text-active: #94a3b8;
+                --color-intent-primary-bg: #005596;
+                --color-intent-primary-bg-hover: #1e293b;
+                --color-intent-primary-bg-active: #162033;
+                --color-intent-primary-text: #ffffff;
+                --color-intent-primary-on-bg: #ffffff;
+                --color-chart-categorical-1: #005596;
+                --color-chart-categorical-2: #cbd5e1;
+                --color-chart-categorical-3: #1e293b;
+                --color-chart-categorical-4: #ffffff;
+                --color-chart-categorical-5: #94a3b8;
+                --color-tag-default-bg: #1e293b;
+                --color-tag-default-text: #ffffff;
               }
             }
             :root[data-theme="dark"] {
               color-scheme: dark;
-              --color-text-primary: #f5fdff;
-              --color-text-secondary: #dff5f4;
-              --color-text-muted: #c8d6e7;
-              --color-text-inverse: #f5fdff;
-              --color-text-inverse-secondary: #dff5f4;
-              --color-text-on-accent: #0f172a;
-              --color-icon-primary: #f5fdff;
-              --color-icon-secondary: #dff5f4;
-              --color-icon-muted: #c8d6e7;
-              --color-border-subtle: rgba(223, 245, 244, 0.10);
-              --color-border-default: rgba(223, 245, 244, 0.18);
-              --color-border-medium: rgba(223, 245, 244, 0.28);
-              --color-border-control: rgba(223, 245, 244, 0.28);
-              --color-border-strong: #dff5f4;
-              --color-focus-ring: #8cc8ff;
-              --color-control-bg: rgba(223, 245, 244, 0.08);
-              --color-control-bg-hover: rgba(223, 245, 244, 0.13);
-              --color-control-bg-active: rgba(223, 245, 244, 0.18);
-              --color-control-bg-ghost-hover: rgba(140, 200, 255, 0.10);
-              --color-control-bg-ghost-active: rgba(140, 200, 255, 0.16);
-              --color-nav-item-bg-hover: rgba(140, 200, 255, 0.10);
-              --color-nav-item-bg-active: rgba(140, 200, 255, 0.16);
-              --color-nav-item-bg-active-hover: rgba(140, 200, 255, 0.22);
-              --color-nav-item-text-active: #8cc8ff;
-              --color-nav-item-icon-active: #8cc8ff;
-              --color-row-bg-hover: rgba(140, 200, 255, 0.08);
-              --color-row-bg-selected: rgba(140, 200, 255, 0.12);
-              --color-row-bg-selected-hover: rgba(140, 200, 255, 0.18);
-              --color-sorter-fg-active: #8cc8ff;
-              --color-link-text: #8cc8ff;
-              --color-link-text-hover: #b3dcff;
-              --color-link-text-active: #d9eeff;
-              --color-intent-primary-bg: #8cc8ff;
-              --color-intent-primary-bg-hover: #b3dcff;
-              --color-intent-primary-bg-active: #d9eeff;
-              --color-intent-primary-text: #8cc8ff;
-              --color-intent-primary-on-bg: #0f172a;
-              --color-chart-categorical-1: #8cc8ff;
-              --color-chart-categorical-2: #dff5f4;
-              --color-chart-categorical-3: #00335c;
-              --color-chart-categorical-4: #f5fdff;
-              --color-chart-categorical-5: #c8d6e7;
-              --color-tag-default-bg: rgba(223, 245, 244, 0.10);
-              --color-tag-default-text: #f5fdff;
+              --color-text-primary: #ffffff;
+              --color-text-secondary: #cbd5e1;
+              --color-text-muted: #94a3b8;
+              --color-text-inverse: #ffffff;
+              --color-text-inverse-secondary: #cbd5e1;
+              --color-text-on-accent: #ffffff;
+              --color-icon-primary: #ffffff;
+              --color-icon-secondary: #cbd5e1;
+              --color-icon-muted: #94a3b8;
+              --color-border-subtle: rgba(203, 213, 225, 0.12);
+              --color-border-default: #334155;
+              --color-border-medium: #334155;
+              --color-border-control: #334155;
+              --color-border-strong: #cbd5e1;
+              --color-focus-ring: #cbd5e1;
+              --color-control-bg: rgba(203, 213, 225, 0.08);
+              --color-control-bg-hover: rgba(203, 213, 225, 0.14);
+              --color-control-bg-active: #1e293b;
+              --color-control-bg-ghost-hover: rgba(0, 85, 150, 0.18);
+              --color-control-bg-ghost-active: rgba(0, 85, 150, 0.28);
+              --color-nav-item-bg-hover: rgba(0, 85, 150, 0.18);
+              --color-nav-item-bg-active: rgba(0, 85, 150, 0.28);
+              --color-nav-item-bg-active-hover: rgba(0, 85, 150, 0.36);
+              --color-nav-item-text-active: #ffffff;
+              --color-nav-item-icon-active: #ffffff;
+              --color-row-bg-hover: rgba(203, 213, 225, 0.06);
+              --color-row-bg-selected: rgba(0, 85, 150, 0.24);
+              --color-row-bg-selected-hover: rgba(0, 85, 150, 0.32);
+              --color-sorter-fg-active: #ffffff;
+              --color-link-text: #ffffff;
+              --color-link-text-hover: #cbd5e1;
+              --color-link-text-active: #94a3b8;
+              --color-intent-primary-bg: #005596;
+              --color-intent-primary-bg-hover: #1e293b;
+              --color-intent-primary-bg-active: #162033;
+              --color-intent-primary-text: #ffffff;
+              --color-intent-primary-on-bg: #ffffff;
+              --color-chart-categorical-1: #005596;
+              --color-chart-categorical-2: #cbd5e1;
+              --color-chart-categorical-3: #1e293b;
+              --color-chart-categorical-4: #ffffff;
+              --color-chart-categorical-5: #94a3b8;
+              --color-tag-default-bg: #1e293b;
+              --color-tag-default-text: #ffffff;
             }
             </style>
             """;
@@ -503,7 +503,7 @@ final class AllureManagerThemePatches {
             @media (prefers-color-scheme: dark) {
               :root:not([data-theme="light"]) #shaft-header-buttons {
                 background: #0f172a;
-                border-bottom-color: rgba(223, 245, 244, 0.14);
+                border-bottom-color: #334155;
               }
 
               :root:not([data-theme="light"]) .shaft-header-brand {
@@ -514,7 +514,7 @@ final class AllureManagerThemePatches {
 
             :root[data-theme="dark"] #shaft-header-buttons {
               background: #0f172a;
-              border-bottom-color: rgba(223, 245, 244, 0.14);
+              border-bottom-color: #334155;
             }
 
             :root[data-theme="dark"] .shaft-header-brand {
@@ -529,7 +529,7 @@ final class AllureManagerThemePatches {
               font-size: 13px;
               font-weight: 600;
               line-height: 1.2;
-              background: var(--color-control-bg, rgba(200, 214, 231, 0.55));
+              background: var(--color-control-bg, rgba(203, 213, 225, 0.55));
               color: var(--color-text-primary, #00335c);
               border: 1px solid var(--color-border-default, rgba(0, 51, 92, 0.18));
               cursor: pointer;
@@ -547,14 +547,14 @@ final class AllureManagerThemePatches {
 
             @media (prefers-color-scheme: dark) {
               :root:not([data-theme="light"]) .shaft-theme-select option {
-                background: #00335c;
-                color: #f5fdff;
+                background: #162033;
+                color: #ffffff;
               }
             }
 
             :root[data-theme="dark"] .shaft-theme-select option {
-              background: #00335c;
-              color: #f5fdff;
+              background: #162033;
+              color: #ffffff;
             }
 
             .shaft-header-btn {
@@ -585,25 +585,25 @@ final class AllureManagerThemePatches {
             }
 
             .shaft-header-btn--primary:hover {
-              background: var(--color-intent-primary-bg-hover, #00447a);
+              background: var(--color-intent-primary-bg-hover, #00335c);
             }
 
             .shaft-header-btn--primary:active {
-              background: var(--color-intent-primary-bg-active, #00335c);
+              background: var(--color-intent-primary-bg-active, #0f172a);
             }
 
             .shaft-header-btn--secondary {
-              background: var(--color-control-bg, rgba(200, 214, 231, 0.55));
+              background: var(--color-control-bg, rgba(203, 213, 225, 0.55));
               color: var(--color-text-primary, #00335c);
               border: 1px solid var(--color-border-default, rgba(0, 51, 92, 0.18));
             }
 
             .shaft-header-btn--secondary:hover {
-              background: var(--color-control-bg-hover, rgba(200, 214, 231, 0.75));
+              background: var(--color-control-bg-hover, rgba(203, 213, 225, 0.75));
             }
 
             .shaft-header-btn--secondary:active {
-              background: var(--color-control-bg-active, rgba(200, 214, 231, 0.92));
+              background: var(--color-control-bg-active, rgba(203, 213, 225, 0.92));
             }
 
             .shaft-header-btn-star {
