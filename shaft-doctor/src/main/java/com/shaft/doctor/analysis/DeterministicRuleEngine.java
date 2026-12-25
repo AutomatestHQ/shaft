@@ -1,5 +1,6 @@
 package com.shaft.doctor.analysis;
 
+import com.shaft.doctor.GatewayTriageTable;
 import com.shaft.doctor.internal.DoctorHashing;
 import com.shaft.doctor.model.CauseCategory;
 import com.shaft.doctor.model.Confidence;
@@ -146,8 +147,25 @@ public final class DeterministicRuleEngine {
                     text -> containsAny(text, "no x11 display", "xvfb", "at-spi2", "winappdriver",
                             "ui automation", "dpi scaling", "tesseract", "sikulix"),
                     "Desktop display server, accessibility bridge, or DPI configuration fault",
-                    "Ensure Xvfb is started for headless Linux runs (`--headless`) or verify native OS UIA/Mac2 accessibility permissions.")
+                    "Ensure Xvfb is started for headless Linux runs (`--headless`) or verify native OS UIA/Mac2 accessibility permissions."),
+            rule("mcp-http-gateway-triage", CauseCategory.ENVIRONMENT_CONFIGURATION, Confidence.HIGH,
+                    text -> containsAny(text, "shaft_mcp_invalid_dpop", "shaft_mcp_forbidden_host_or_origin",
+                            "dpop_jti_replay", "jti replay", "spki", "pin mismatch", "tool_timeout_120s",
+                            "policy_or_allowlist_denied"),
+                    "Remote SHAFT MCP HTTP gateway authentication, pin, allowlist, or timeout failure",
+                    "Apply layered gateway triage (401/403 bearer/DPoP -> jti replay -> 429 quota -> TLS/SPKI pin -> 120s timeout) without escalating roles.")
     );
+
+    /**
+     * Classifies a remote {@code shaft-mcp} HTTP gateway failure using {@link GatewayTriageTable}.
+     *
+     * @param httpStatus HTTP status code
+     * @param detail diagnostic detail text
+     * @return structured layered gateway diagnosis
+     */
+    public static GatewayTriageTable.Diagnosis classifyGatewayFailure(int httpStatus, String detail) {
+        return GatewayTriageTable.classify(httpStatus, detail);
+    }
 
     private final List<Rule> rules;
     private final List<String> projectLoadErrors;

@@ -40,14 +40,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** MCP adapter over the provider-neutral setup coordinator. */
 @Service
 public final class InfrastructureMcpService {
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final long DEFAULT_PLAN_TTL_SECONDS = 900L;
     private final InfrastructureSetupService coordinator;
     private final McpWorkspacePolicy workspacePolicy;
     private final CloudHttpExecutor cloudExecutor;
+    private final Map<String, SetupPlanBounds> issuedPlanBounds = new ConcurrentHashMap<>();
 
     @FunctionalInterface
     interface CloudHttpExecutor {
@@ -290,7 +293,10 @@ public final class InfrastructureMcpService {
         SetupPlan plan = operation == SetupOperation.INSTALL
                 ? coordinator.plan(value.options(), value.selection())
                 : coordinator.plan(value.options(), value.selection(), operation);
-        return new McpSetupPlanResult(plan, SetupPlanJson.write(plan), plan.digest());
+        String planJson = SetupPlanJson.write(plan);
+        issuedPlanBounds.put(plan.digest(),
+                SetupPlanBounds.issue(plan.digest(), computePlanEtag(planJson, value), DEFAULT_PLAN_TTL_SECONDS));
+        return new McpSetupPlanResult(plan, planJson, plan.digest());
     }
 
     /**
@@ -311,6 +317,10 @@ public final class InfrastructureMcpService {
         McpSetupRequest value = requireRequest(request);
         if (SetupOperation.fromPlan(plan) != value.setupOperation()) {
             throw new IllegalArgumentException("Setup plan operation does not match the request.");
+        }
+        SetupPlanBounds bounds = issuedPlanBounds.get(plan.digest());
+        if (bounds != null) {
+            bounds.verify(approvedDigest, computePlanEtag(planJson, value), Instant.now().toEpochMilli());
         }
         SetupSelection selection = installSelection(plan, value);
         return coordinator.install(plan, new SetupApproval(approvedDigest, Instant.now(),
@@ -400,6 +410,29 @@ public final class InfrastructureMcpService {
                     "", Map.of(), plan.digest(), "");
         } catch (UnsupportedOperationException unsupported) {
             return unsupported(plan.profile().name(), "stop");
+        }
+    }
+
+    /** Computes deterministic forwarder-PID and ADB disconnect teardown commands for {@code setup_stop} (#8562). */
+    List<List<String>> mobileLeaseTeardownCommands(List<Long> forwarderPids, @Nullable String adbTarget) {
+        return DeviceCatalogResolver.teardownCommands(forwarderPids, adbTarget == null ? "" : adbTarget);
+    }
+
+    void recordIssuedPlanBounds(String digest, SetupPlanBounds bounds) {
+        issuedPlanBounds.put(digest, bounds);
+    }
+
+    private static String computePlanEtag(String planJson, McpSetupRequest request) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            md.update(planJson.getBytes(StandardCharsets.UTF_8));
+            md.update((byte) '|');
+            md.update(String.valueOf(request.profile()).getBytes(StandardCharsets.UTF_8));
+            md.update((byte) '|');
+            md.update(String.valueOf(request.setupOperation()).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(md.digest()).substring(0, 24);
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
         }
     }
 

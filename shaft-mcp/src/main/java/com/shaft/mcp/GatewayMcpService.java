@@ -1,7 +1,13 @@
 package com.shaft.mcp;
 
 
+import com.shaft.mcp.guard.McpSessionStuckDetector;
+import com.shaft.mcp.guard.ObservationTaintTagger;
+import com.shaft.mcp.toolset.ComposableMcpToolset;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
+import java.util.HexFormat;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.support.ToolCallbacks;
@@ -43,6 +49,8 @@ public final class GatewayMcpService {
 
     private final @Nullable List<Object> explicitServices;
     private final BooleanSupplier readOnlyMode;
+    private final Set<String> stageAllowedTools;
+    private final McpSessionStuckDetector stuckDetector = new McpSessionStuckDetector();
     private volatile @Nullable Map<String, ToolCallback> cachedCallbacks;
     private volatile @Nullable CaptureService cachedCaptureService;
     private volatile @Nullable Map<String, JsonNode> cachedIndexByName;
@@ -51,16 +59,25 @@ public final class GatewayMcpService {
     public GatewayMcpService() {
         this.explicitServices = null;
         this.readOnlyMode = McpToolsets::isReadOnlyModeActive;
+        this.stageAllowedTools = parseStageAllowedTools();
     }
 
     /** Creates an isolated gateway instance backed by explicit domain service instances for tests. */
     GatewayMcpService(@Nullable List<Object> targetServices) {
-        this(targetServices, McpToolsets::isReadOnlyModeActive);
+        this(targetServices, McpToolsets::isReadOnlyModeActive, Set.of());
     }
 
     GatewayMcpService(@Nullable List<Object> targetServices, BooleanSupplier readOnlyMode) {
+        this(targetServices, readOnlyMode, Set.of());
+    }
+
+    GatewayMcpService(
+            @Nullable List<Object> targetServices,
+            BooleanSupplier readOnlyMode,
+            Set<String> stageAllowedTools) {
         this.explicitServices = targetServices == null ? List.of() : List.copyOf(targetServices);
         this.readOnlyMode = readOnlyMode;
+        this.stageAllowedTools = stageAllowedTools == null ? Set.of() : Set.copyOf(stageAllowedTools);
     }
 
     /** Lists registered domain toolsets, counts, and presets without loading tool schemas. */
@@ -90,19 +107,29 @@ public final class GatewayMcpService {
         out.put("totalDomainTools", byName.values().stream()
                 .filter(n -> !"GatewayMcpService".equals(n.path("service").asText("")))
                 .count());
+        out.put("toolsManifestSha256", computeToolsManifestSha256(byName));
         out.put("presets", McpToolsets.presetDefinitions());
         out.put("toolsets", toolsets);
         return out;
     }
 
     /** Searches domain tools by keyword, service group, or preset via {@link McpToolCatalogSearch}. */
+    public Map<String, Object> findTools(
+            @Nullable String query,
+            @Nullable String toolset,
+            @Nullable Integer limit) {
+        return findTools(query, toolset, limit, null);
+    }
+
+    /** Searches domain tools by keyword, service group, or preset with optional cursor pagination. */
     @Tool(name = "shaft_find_tools", description = "Finds SHAFT MCP tools by query or toolset.")
     public Map<String, Object> findTools(
             @ToolParam(required = false, description = "Search query") @Nullable String query,
             @ToolParam(required = false, description = "Optional toolset") @Nullable String toolset,
-            @ToolParam(required = false, description = "Max results") @Nullable Integer limit) {
+            @ToolParam(required = false, description = "Max results") @Nullable Integer limit,
+            @ToolParam(required = false, description = "Next page cursor") @Nullable String cursor) {
         int bounded = limit == null ? 10 : Math.max(1, Math.min(limit, 50));
-        return McpToolCatalogSearch.search(query, toolset, bounded);
+        return McpToolCatalogSearch.searchPage(query, toolset, bounded, cursor);
     }
 
     /** Returns parameter schema, description, and CLI syntax for a single tool name. */
@@ -128,6 +155,10 @@ public final class GatewayMcpService {
         if (GATEWAY_TOOL_NAMES.contains(target)) {
             throw new IllegalArgumentException("Gateway tools cannot invoke `" + target + "` recursively.");
         }
+        Set<String> activeStage = activeStageAllowedTools();
+        if (!activeStage.isEmpty()) {
+            StreamableHttpPingCoordinator.requireAllowedStageTool(target, activeStage);
+        }
         if (readOnlyMode.getAsBoolean() && !McpToolsets.isToolReadOnly(target)) {
             return Map.of(
                     "status", "failed",
@@ -145,7 +176,101 @@ public final class GatewayMcpService {
         if (callback == null) {
             throw new IllegalArgumentException("No active handler registered for tool `" + target + "`.");
         }
-        return dispatchCallback(target, callback, safeArgs);
+        Object result = dispatchCallback(target, callback, safeArgs);
+        return applySessionGuards(target, safeArgs, result);
+    }
+
+    void resetStuckDetector() {
+        stuckDetector.reset();
+    }
+
+    private Object applySessionGuards(String target, Map<String, Object> safeArgs, Object result) {
+        if (isInteractiveLoopAction(target)) {
+            String argsDigest = shortSha256(String.valueOf(safeArgs));
+            String resultDigest = shortSha256(String.valueOf(result));
+            if (stuckDetector.recordAndCheckStuck(
+                    new McpSessionStuckDetector.StepSignature(target, argsDigest, resultDigest))) {
+                return Map.of(
+                        "status", "failed",
+                        "error", Map.of(
+                                "kind", "loop_breaker",
+                                "reason", "stuck_oscillation_detected",
+                                "tool", target));
+            }
+        }
+        return annotateTaintIfMatched(result);
+    }
+
+    private static boolean isInteractiveLoopAction(String toolName) {
+        return toolName.startsWith("element_")
+                || toolName.equals("browser_navigate")
+                || toolName.startsWith("mobile_click")
+                || toolName.startsWith("mobile_tap")
+                || toolName.startsWith("desktop_click");
+    }
+
+    private static Object annotateTaintIfMatched(Object result) {
+        if (!(result instanceof Map<?, ?> map)) {
+            return result;
+        }
+        ObservationTaintTagger.TaintAnnotation taint = ObservationTaintTagger.tag(String.valueOf(map));
+        if (taint.atrMatches().isEmpty()) {
+            return result;
+        }
+        Map<String, Object> copy = new LinkedHashMap<>();
+        map.forEach((k, v) -> copy.put(String.valueOf(k), v));
+        copy.put("_observationTaint", Map.of(
+                "untrustedSource", taint.untrustedSource(),
+                "atrMatches", taint.atrMatches()));
+        return copy;
+    }
+
+    private Set<String> activeStageAllowedTools() {
+        return stageAllowedTools.isEmpty() ? parseStageAllowedTools() : stageAllowedTools;
+    }
+
+    private static Set<String> parseStageAllowedTools() {
+        String raw = System.getProperty("shaft.mcp.stageTools");
+        if (raw == null || raw.isBlank()) {
+            raw = System.getenv("SHAFT_MCP_STAGE_TOOLS");
+        }
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
+        Set<String> allowed = new LinkedHashSet<>();
+        for (String token : raw.split(",", -1)) {
+            String trimmed = token.trim().toLowerCase(Locale.ROOT);
+            if (!trimmed.isEmpty()) {
+                allowed.add(trimmed);
+            }
+        }
+        return Set.copyOf(allowed);
+    }
+
+    private static String computeToolsManifestSha256(Map<String, JsonNode> byName) {
+        ComposableMcpToolset domainToolset = ComposableMcpToolset.of(byName)
+                .filtered(name -> {
+                    JsonNode entry = byName.get(name);
+                    return entry != null && !"GatewayMcpService".equals(entry.path("service").asText(""));
+                });
+        List<ToolManifestDigest.ToolEntry> entries = new ArrayList<>();
+        for (String name : domainToolset.names()) {
+            JsonNode node = byName.get(name);
+            if (node != null) {
+                entries.add(new ToolManifestDigest.ToolEntry(
+                        name, node.path("description").asText(""), node.path("params").toString()));
+            }
+        }
+        return ToolManifestDigest.sha256(entries);
+    }
+
+    private static String shortSha256(String text) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(text.getBytes(StandardCharsets.UTF_8))).substring(0, 16);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
     }
 
     private static Object dispatchCallback(

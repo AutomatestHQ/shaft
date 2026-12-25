@@ -113,6 +113,39 @@ public final class McpBrowserSecurityGuard {
         }
         URI uri = parseNavigationUri(trimmed);
         validateNavigationScheme(uri.getScheme(), allowFileScheme);
+        validateConfiguredDomainAllowlist(trimmed, uri.getScheme());
+    }
+
+    private static void validateConfiguredDomainAllowlist(String trimmedUrl, @Nullable String rawScheme) {
+        if (!"http".equalsIgnoreCase(rawScheme) && !"https".equalsIgnoreCase(rawScheme)) {
+            return;
+        }
+        List<String> patterns = configuredAllowedDomains();
+        if (patterns.isEmpty()) {
+            return;
+        }
+        McpBrowserUrlPolicy.validateAllowlist(patterns);
+        if (!McpBrowserUrlPolicy.isAllowed(trimmedUrl, Set.copyOf(patterns))) {
+            throw new SecurityException("Navigation URL blocked by allowedDomains / anti-bounce policy: "
+                    + redactUrlParams(trimmedUrl));
+        }
+    }
+
+    private static List<String> configuredAllowedDomains() {
+        String csv = System.getProperty("shaft.mcp.allowedDomains");
+        if (csv == null || csv.isBlank()) {
+            csv = System.getenv("SHAFT_MCP_ALLOWED_DOMAINS");
+        }
+        if (csv == null || csv.isBlank()) {
+            return List.of();
+        }
+        List<String> patterns = new ArrayList<>();
+        for (String token : csv.split(",", -1)) {
+            if (!token.isBlank()) {
+                patterns.add(token.trim());
+            }
+        }
+        return patterns;
     }
 
     /** Convenience helper enforcing default {@code shaft.mcp.allowFileUrls} system property. */

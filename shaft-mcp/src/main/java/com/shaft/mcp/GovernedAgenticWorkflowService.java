@@ -64,4 +64,60 @@ public class GovernedAgenticWorkflowService {
         AgenticProposal proposal = workflow.runFixture(seed, advice, exitCode);
         return McpAgenticWorkflowResult.from(proposal);
     }
+
+    /**
+     * Emits an AG-UI 1.0 {@code shaft.parts-not-loaded} startup diagnostic payload listing optional
+     * subsystems ({@code driver}, {@code grid}, {@code appium}, {@code browserstack}, {@code ocr})
+     * unavailable in the active session (#8556).
+     *
+     * @param missingSubsystems unavailable subsystem identifiers
+     * @param reasons human-readable reason per subsystem
+     * @return structured AG-UI diagnostic event map
+     */
+    public java.util.Map<String, Object> partsNotLoadedEvent(
+            List<String> missingSubsystems, java.util.Map<String, String> reasons) {
+        List<String> parts = missingSubsystems == null ? List.of() : List.copyOf(missingSubsystems);
+        java.util.Map<String, String> detail = reasons == null ? java.util.Map.of() : java.util.Map.copyOf(reasons);
+        return java.util.Map.of(
+                "type", "shaft.parts-not-loaded",
+                "schemaVersion", "1.0",
+                "missingParts", parts,
+                "reasons", detail);
+    }
+
+    /**
+     * Emits an AG-UI 1.0 {@code test.help_requested} human-takeover pause event for interactive
+     * challenges (2FA, CAPTCHA, SSO) that automation must never bypass (#8556).
+     *
+     * @param challengeId unique challenge identifier
+     * @param challengeType challenge kind (e.g. {@code 2fa}, {@code captcha}, {@code sso})
+     * @param guidance actionable instructions for the human operator
+     * @return structured takeover pause event map
+     */
+    public java.util.Map<String, Object> requestHumanTakeover(
+            String challengeId, String challengeType, String guidance) {
+        return java.util.Map.of(
+                "type", "test.help_requested",
+                "schemaVersion", "1.0",
+                "challengeId", challengeId == null ? "" : challengeId.trim(),
+                "challengeType", challengeType == null ? "interactive" : challengeType.trim(),
+                "guidance", guidance == null ? "Complete the interactive step and confirm handled." : guidance.trim(),
+                "state", "PAUSED_AWAITING_HUMAN");
+    }
+
+    /**
+     * Emits an AG-UI 1.0 {@code test.help_handled} resume receipt after human takeover completes (#8556).
+     *
+     * @param challengeId matching challenge identifier
+     * @param handled whether the operator confirmed completion
+     * @return structured resume receipt map
+     */
+    public java.util.Map<String, Object> resumeAfterHumanTakeover(String challengeId, boolean handled) {
+        return java.util.Map.of(
+                "type", "test.help_handled",
+                "schemaVersion", "1.0",
+                "challengeId", challengeId == null ? "" : challengeId.trim(),
+                "handled", handled,
+                "state", handled ? "RESUMED" : "ABORTED");
+    }
 }

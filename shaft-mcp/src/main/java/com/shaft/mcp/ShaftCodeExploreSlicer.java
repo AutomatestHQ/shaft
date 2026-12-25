@@ -174,9 +174,31 @@ public final class ShaftCodeExploreSlicer {
         String[] lines = hit.source().split("\\R", -1);
         appendLabeledLines(out, lines, ShaftCodeExploreSlicer::isLocatorFieldLine, 6, "locator");
         appendLabeledLines(out, lines, ShaftCodeExploreSlicer::isFixtureMarkerLine, 4, "fixture");
-        appendMethods(out, lines, 12);
+        appendAstOverlayOrMethods(out, hit, lines, 12);
         appendDependentTests(out, hit, allSources);
         return out.toString();
+    }
+
+    private static void appendAstOverlayOrMethods(StringBuilder out, Hit hit, String[] lines, int maxMatches) {
+        List<JdkDirtyFileSymbolOverlay.SymbolRange> astSymbols =
+                JdkDirtyFileSymbolOverlay.parseSymbols(hit.fileName(), hit.source());
+        int emitted = 0;
+        for (JdkDirtyFileSymbolOverlay.SymbolRange sym : astSymbols) {
+            if (!"method".equals(sym.kind())) {
+                continue;
+            }
+            int lineIdx = (int) Math.max(0L, Math.min(lines.length - 1L, sym.startLine() - 1L));
+            String header = lines.length > 0 ? lines[lineIdx].trim() : sym.name();
+            out.append(sym.startLine()).append('-').append(sym.endLine())
+                    .append(": ").append(header).append('\n');
+            emitted++;
+            if (emitted >= maxMatches) {
+                break;
+            }
+        }
+        if (emitted == 0) {
+            appendMethods(out, lines, maxMatches);
+        }
     }
 
     private static void appendMethods(StringBuilder out, String[] lines, int maxMatches) {

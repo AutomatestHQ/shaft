@@ -178,14 +178,19 @@ final class McpMobileRecordingService {
         if (recording == null) {
             return null;
         }
-        Map<String, String> safeParameters = parameters == null ? Map.of() : parameters;
+        Map<String, String> safeParameters = maskMobileParameters(
+                locatorValue, parameters, recording.includeSensitiveValues());
+        boolean detectedSensitive = sensitive || RecorderMaskingPolicy.isSensitiveField(locatorValue)
+                || !safeParameters.equals(parameters == null ? Map.of() : parameters);
         List<String> warnings = new ArrayList<>();
         if (McpAppiumLocatorSuggester.isCoordinateFallback(action, locatorStrategy)) {
             warnings.add(McpAppiumLocatorSuggester.COORDINATE_FALLBACK_WARNING);
         }
-        boolean sensitiveStored = !sensitive || recording.includeSensitiveValues();
-        if (sensitive && !recording.includeSensitiveValues()) {
-            safeParameters = Map.of("value", "<redacted>");
+        boolean sensitiveStored = !detectedSensitive || recording.includeSensitiveValues();
+        if (detectedSensitive && !recording.includeSensitiveValues()) {
+            if (sensitive) {
+                safeParameters = Map.of("value", "<redacted>");
+            }
             warnings.add("Sensitive value omitted; this action requires manual value replacement before replay.");
         }
         String stepId = "m" + recording.nextStepId();
@@ -216,6 +221,19 @@ final class McpMobileRecordingService {
                 recording.nextStepId() + 1);
         persist();
         return recorded;
+    }
+
+    private static Map<String, String> maskMobileParameters(
+            String locatorValue, Map<String, String> parameters, boolean includeSensitiveValues) {
+        if (parameters == null || parameters.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> out = new LinkedHashMap<>();
+        parameters.forEach((key, val) -> {
+            String field = (key == null ? "" : key) + " " + (locatorValue == null ? "" : locatorValue);
+            out.put(key, RecorderMaskingPolicy.maskValue(field, val, includeSensitiveValues));
+        });
+        return Map.copyOf(out);
     }
 
     synchronized void recordWarning(String warning) {

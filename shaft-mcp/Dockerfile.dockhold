@@ -12,6 +12,7 @@ LABEL io.modelcontextprotocol.server.name="io.github.ShaftHQ/shaft-mcp"
 EXPOSE 8081
 ENV HOME=/tmp
 ENV SPRING_PROFILES_ACTIVE=http
+ENV SHAFT_MCP_HTTP_BIND=0.0.0.0
 
 # dumb-init reaps the Chrome processes each browser session leaves behind.
 ENTRYPOINT ["dumb-init", "--"]
