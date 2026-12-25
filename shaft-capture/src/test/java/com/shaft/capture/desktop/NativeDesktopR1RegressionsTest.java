@@ -306,6 +306,170 @@ class NativeDesktopR1RegressionsTest {
     }
 
     @Test
+    void dbusReaderSkipValueCoversPrimitivesCompoundsHeadersAndErrorPaths() throws Exception {
+        assertNull(PortalDbusClient.resolveSessionBusPath("unix:path=", null));
+        assertNull(PortalDbusClient.resolveSessionBusPath(null, null));
+
+        PortalDbusClient.Writer w = new PortalDbusClient.Writer();
+        w.writeString("hi");
+        w.writeString("/o");
+        w.writeSignature("u");
+        w.writeInt(7);
+        w.writeByte((byte) 3);
+        w.align(2);
+        w.writeBytes(new byte[]{1, 0});
+        w.align(2);
+        w.writeBytes(new byte[]{2, 0});
+        w.align(8);
+        w.writeBytes(new byte[8]);
+        w.writeDouble(3.5);
+        w.writeInt(4);
+        w.writeInt(99);
+        w.writeDict(java.util.Map.of("k", PortalDbusClient.Variant.str("v")));
+        w.writeInt(8);
+        w.align(8);
+        w.writeInt(1);
+        w.writeInt(2);
+        w.align(8);
+        w.writeString("s");
+        w.align(2);
+        w.writeBytes(new byte[]{4, 0});
+        w.writeSignature("y");
+        w.writeByte((byte) 9);
+
+        byte[] payload = w.toBytes();
+        PortalDbusClient.Reader r = new PortalDbusClient.Reader(payload);
+        for (String sig : List.of("s", "o", "g", "u", "y", "n", "q", "x", "d", "au", "a{sv}", "a(ii)", "(sq)", "v")) {
+            r.skipValue(sig, 0);
+        }
+        assertEquals(payload.length, r.pos());
+        assertThrows(IOException.class, () -> r.skipValue("u", 17));
+        assertThrows(IOException.class, () -> r.skipValue("z", 0));
+        assertThrows(IOException.class, () -> new PortalDbusClient.Reader(new byte[16]).skipValue("(a)", 0));
+        assertThrows(IOException.class, () -> new PortalDbusClient.Reader(new byte[16]).skipValue("(ii", 0));
+        assertThrows(IOException.class, () -> new PortalDbusClient.Reader(new byte[16]).skipValue("((ii)", 0));
+        assertThrows(IOException.class, () -> new PortalDbusClient.Reader(new byte[16]).skipValue("({sv)", 0));
+
+        PortalDbusClient.Writer hdr = new PortalDbusClient.Writer();
+        hdr.writeHeaderField((byte) 4, "s", "org.freedesktop.DBus.Error.Failed");
+        hdr.writeHeaderField((byte) 6, "s", ":1.1");
+        hdr.writeHeaderFieldSig((byte) 8, "s");
+        byte[] hdrBytes = hdr.toBytes();
+        PortalDbusClient.Message parsed = PortalDbusClient.parseHeaderFields(
+                PortalDbusClient.MSG_ERROR, 5, hdrBytes, hdrBytes.length, new byte[0], ByteOrder.LITTLE_ENDIAN);
+        assertEquals("org.freedesktop.DBus.Error.Failed", parsed.errorName());
+        assertEquals("s", parsed.signature());
+        assertThrows(IOException.class, () -> PortalDbusClient.parseHeaderFields(
+                PortalDbusClient.MSG_ERROR, 5, hdrBytes, -1, new byte[0], ByteOrder.LITTLE_ENDIAN));
+        assertThrows(IOException.class, () -> PortalDbusClient.parseHeaderFields(
+                PortalDbusClient.MSG_ERROR, 5, hdrBytes, hdrBytes.length + 1, new byte[0], ByteOrder.LITTLE_ENDIAN));
+
+        PortalDbusClient.Writer respBody = new PortalDbusClient.Writer();
+        respBody.writeInt(0);
+        respBody.writeDict(java.util.Map.of(
+                "session_handle", new PortalDbusClient.Variant("o", "/s/obj"),
+                "unknown_extra", PortalDbusClient.Variant.str("skip-me")));
+        PortalDbusClient.PortalResponse resp = PortalDbusClient.decodePortalResponse(
+                respBody.toBytes(), ByteOrder.LITTLE_ENDIAN);
+        assertEquals("/s/obj", resp.sessionHandle());
+    }
+
+    @Test
+    void dbusConnectRejectsMissingSocketAuthFailureAndMethodErrors() throws Exception {
+        Path tempDir = Files.createTempDirectory("shaft-dbus-errs");
+        assertThrows(IOException.class,
+                () -> PortalDbusClient.connect(tempDir.resolve("absent"), "1000", TimeUnit.SECONDS.toNanos(1)));
+
+        Path authSock = tempDir.resolve("auth-fail");
+        try (FakePortalDbusDaemon d = FakePortalDbusDaemon.startWithMode(authSock, DaemonMode.REJECT_AUTH)) {
+            assertThrows(IOException.class,
+                    () -> PortalDbusClient.connect(authSock, "1000", TimeUnit.SECONDS.toNanos(2)));
+        }
+        Path helloSock = tempDir.resolve("hello-err");
+        try (FakePortalDbusDaemon d = FakePortalDbusDaemon.startWithMode(helloSock, DaemonMode.ERROR_HELLO)) {
+            assertThrows(IOException.class,
+                    () -> PortalDbusClient.connect(helloSock, "1000", TimeUnit.SECONDS.toNanos(2)));
+        }
+        Path errSock = tempDir.resolve("method-err");
+        try (FakePortalDbusDaemon d = FakePortalDbusDaemon.startWithMode(errSock, DaemonMode.ERROR_METHODS);
+                PortalDbusClient c = PortalDbusClient.connect(errSock, "1000", TimeUnit.SECONDS.toNanos(2))) {
+            assertThrows(IOException.class, c::subscribePortalResponses);
+            assertEquals("", c.introspectPortal());
+            assertFalse(c.callPortalVoid(PortalDbusClient.REMOTEDESKTOP_IFACE, "NotifyPointerButton", "oa{sv}iu",
+                    PortalDbusClient.encodeIntUintAction("/s", 272, 1)));
+        }
+    }
+
+    @Test
+    void waylandPipeWireDiscoveryHandlesRejectionsIoFailureAndSessionReuse() throws Exception {
+        Path tempDir = Files.createTempDirectory("shaft-pw-modes");
+        var fallbackImg = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+        var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
+        var pngOut = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(fallbackImg, "png", pngOut);
+        byte[] validPng = pngOut.toByteArray();
+
+        for (DaemonMode mode : List.of(
+                DaemonMode.REJECT_CREATE, DaemonMode.REJECT_SELECT, DaemonMode.REJECT_START,
+                DaemonMode.ERROR_PORTAL_CALL, DaemonMode.DROP_AFTER_HELLO)) {
+            Path sock = tempDir.resolve("bus-" + mode.name());
+            try (FakePortalDbusDaemon d = FakePortalDbusDaemon.startWithMode(sock, mode);
+                    WaylandPipeWireFrameSource pw = new WaylandPipeWireFrameSource(
+                            null, tempDir.resolve("tok-" + mode.name()), fallback,
+                            () -> connectQuietly(sock), node -> validPng, 0L)) {
+                assertNull(pw.discoverPortalStream().nodeId(), "Mode " + mode + " must return null nodeId");
+                assertFalse(pw.hasRetainedSession());
+            }
+        }
+
+        Path okSock = tempDir.resolve("bus-ok");
+        try (FakePortalDbusDaemon d = FakePortalDbusDaemon.startWithMode(okSock, DaemonMode.NORMAL);
+                WaylandPipeWireFrameSource pw = new WaylandPipeWireFrameSource(
+                        null, tempDir.resolve("tok-ok"), fallback,
+                        () -> connectQuietly(okSock), node -> validPng, 0L)) {
+            assertEquals("108", pw.discoverPortalStream().nodeId());
+            assertEquals("108", pw.discoverPortalStream().nodeId());
+            assertTrue(pw.hasRetainedSession());
+            assertEquals(8, pw.captureForSession(true).getWidth());
+            assertEquals("wayland-pipewire", pw.backendName());
+            assertEquals("108", pw.resolveActiveNodeId());
+        }
+    }
+
+    @Test
+    void remoteDesktopProbeCoversUnavailablePortalSessionRejectionsAndFailedInputs() throws Exception {
+        Path tempDir = Files.createTempDirectory("shaft-rd-modes");
+
+        Path noPortalSock = tempDir.resolve("no-portal");
+        try (FakePortalDbusDaemon d = FakePortalDbusDaemon.startWithMode(noPortalSock, DaemonMode.NO_PORTAL);
+                PortalDbusClient c = PortalDbusClient.connect(noPortalSock, "1000", TimeUnit.SECONDS.toNanos(2))) {
+            var tr = WaylandRemoteDesktopProbe.runProof(c, false, 10.0, 20.0, "a", "ctrl+a");
+            assertFalse(tr.remoteDesktopPortalAvailable());
+            assertFalse(tr.clickOk());
+        }
+
+        for (DaemonMode mode : List.of(DaemonMode.REJECT_CREATE, DaemonMode.REJECT_SELECT, DaemonMode.REJECT_START)) {
+            Path sock = tempDir.resolve("rd-" + mode.name());
+            try (FakePortalDbusDaemon d = FakePortalDbusDaemon.startWithMode(sock, mode);
+                    PortalDbusClient c = PortalDbusClient.connect(sock, "1000", TimeUnit.SECONDS.toNanos(2))) {
+                var tr = WaylandRemoteDesktopProbe.runProof(c, true, 10.0, 20.0, "a", "ctrl+a");
+                assertTrue(tr.remoteDesktopPortalAvailable());
+                assertFalse(tr.clickOk(), "Mode " + mode + " must fail session start");
+            }
+        }
+
+        Path errNotifySock = tempDir.resolve("rd-err-notify");
+        try (FakePortalDbusDaemon d = FakePortalDbusDaemon.startWithMode(errNotifySock, DaemonMode.ERROR_NOTIFY);
+                PortalDbusClient c = PortalDbusClient.connect(errNotifySock, "1000", TimeUnit.SECONDS.toNanos(2))) {
+            var tr = WaylandRemoteDesktopProbe.runProof(c, true, 10.0, 20.0, "a", "ctrl+a");
+            assertFalse(tr.clickOk());
+            assertFalse(tr.typeOk());
+            assertFalse(tr.hotkeyOk());
+            assertFalse(tr.diagnostic().isEmpty());
+        }
+    }
+
+    @Test
     void failedPortalDiscoveryAppliesBackoffInsteadOfRespawningEveryFrame() {
         var fallback = new DesktopFrameCapturer.MockFrameSource(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB));
         AtomicInteger attempts = new AtomicInteger();
@@ -332,6 +496,20 @@ class NativeDesktopR1RegressionsTest {
         }
     }
 
+    private enum DaemonMode {
+        NORMAL,
+        NO_PORTAL,
+        REJECT_AUTH,
+        ERROR_HELLO,
+        ERROR_METHODS,
+        ERROR_NOTIFY,
+        ERROR_PORTAL_CALL,
+        REJECT_CREATE,
+        REJECT_SELECT,
+        REJECT_START,
+        DROP_AFTER_HELLO
+    }
+
     /** Minimal real Unix-domain-socket D-Bus daemon for wire-level portal protocol tests. */
     private static final class FakePortalDbusDaemon implements AutoCloseable {
         private static final String PORTAL_OWNER = ":1.99";
@@ -351,11 +529,26 @@ class NativeDesktopR1RegressionsTest {
                 boolean signalBeforeReply,
                 boolean injectSpoofedSender,
                 boolean includeRdStreams) throws IOException {
+            DaemonMode mode = allowPortal ? DaemonMode.NORMAL : DaemonMode.NO_PORTAL;
+            return startInternal(socketPath, recordedCalls, mode, signalBeforeReply, injectSpoofedSender, includeRdStreams);
+        }
+
+        static FakePortalDbusDaemon startWithMode(Path socketPath, DaemonMode mode) throws IOException {
+            return startInternal(socketPath, new CopyOnWriteArrayList<>(), mode, false, false, true);
+        }
+
+        private static FakePortalDbusDaemon startInternal(
+                Path socketPath,
+                List<String> recordedCalls,
+                DaemonMode mode,
+                boolean signalBeforeReply,
+                boolean injectSpoofedSender,
+                boolean includeRdStreams) throws IOException {
             ServerSocketChannel server = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
             server.bind(UnixDomainSocketAddress.of(socketPath));
             FakePortalDbusDaemon[] ref = new FakePortalDbusDaemon[1];
             Thread t = new Thread(() -> acceptLoop(
-                    server, recordedCalls, allowPortal, signalBeforeReply, injectSpoofedSender, includeRdStreams, ref),
+                    server, recordedCalls, mode, signalBeforeReply, injectSpoofedSender, includeRdStreams, ref),
                     "fake-dbus");
             t.setDaemon(true);
             FakePortalDbusDaemon daemon = new FakePortalDbusDaemon(server, t);
@@ -367,14 +560,14 @@ class NativeDesktopR1RegressionsTest {
         private static void acceptLoop(
                 ServerSocketChannel server,
                 List<String> calls,
-                boolean allowPortal,
+                DaemonMode mode,
                 boolean signalBeforeReply,
                 boolean injectSpoofedSender,
                 boolean includeRdStreams,
                 FakePortalDbusDaemon[] ref) {
             while (ref[0].running) {
                 try (SocketChannel client = server.accept()) {
-                    serveClient(client, calls, allowPortal, signalBeforeReply, injectSpoofedSender, includeRdStreams);
+                    serveClient(client, calls, mode, signalBeforeReply, injectSpoofedSender, includeRdStreams);
                 } catch (IOException ignored) {
                     return;
                 }
@@ -384,11 +577,15 @@ class NativeDesktopR1RegressionsTest {
         private static void serveClient(
                 SocketChannel ch,
                 List<String> calls,
-                boolean allowPortal,
+                DaemonMode mode,
                 boolean signalBeforeReply,
                 boolean injectSpoofedSender,
                 boolean includeRdStreams) throws IOException {
             if (!readLine(ch).contains("AUTH EXTERNAL")) {
+                return;
+            }
+            if (mode == DaemonMode.REJECT_AUTH) {
+                writeAll(ch, "REJECTED EXTERNAL\r\n".getBytes(StandardCharsets.US_ASCII));
                 return;
             }
             writeAll(ch, "OK 0123456789abcdef0123456789abcdef\r\n".getBytes(StandardCharsets.US_ASCII));
@@ -402,8 +599,11 @@ class NativeDesktopR1RegressionsTest {
                     return;
                 }
                 calls.add(msg.iface() + "." + msg.member() + ":" + msg.path() + ":" + msg.signature());
+                if (mode == DaemonMode.DROP_AFTER_HELLO && !"Hello".equals(msg.member())) {
+                    return;
+                }
                 serverSerial = handleMethod(
-                        ch, msg, serverSerial, allowPortal, signalBeforeReply, injectSpoofedSender, includeRdStreams);
+                        ch, msg, serverSerial, mode, signalBeforeReply, injectSpoofedSender, includeRdStreams);
             }
         }
 
@@ -411,40 +611,66 @@ class NativeDesktopR1RegressionsTest {
                 SocketChannel ch,
                 PortalDbusClient.Message msg,
                 int serial,
-                boolean allowPortal,
+                DaemonMode mode,
                 boolean signalBeforeReply,
                 boolean injectSpoofedSender,
                 boolean includeRdStreams) throws IOException {
             String member = msg.member() == null ? "" : msg.member();
-            if (handleSimpleMethod(ch, msg, ++serial, member, allowPortal)) {
+            if (handleSimpleMethod(ch, msg, ++serial, member, mode)) {
                 return serial;
             }
             return handlePortalRequest(
-                    ch, msg, serial - 1, member, signalBeforeReply, injectSpoofedSender, includeRdStreams);
+                    ch, msg, serial - 1, member, mode, signalBeforeReply, injectSpoofedSender, includeRdStreams);
         }
 
         private static boolean handleSimpleMethod(
-                SocketChannel ch, PortalDbusClient.Message msg, int serial, String member, boolean allowPortal)
+                SocketChannel ch, PortalDbusClient.Message msg, int serial, String member, DaemonMode mode)
                 throws IOException {
-            if ("Hello".equals(member) || "GetNameOwner".equals(member)) {
+            if ("Hello".equals(member)) {
+                if (mode == DaemonMode.ERROR_HELLO) {
+                    sendError(ch, serial, msg.serial(), "org.freedesktop.DBus.Error.AccessDenied");
+                    return true;
+                }
                 PortalDbusClient.Writer w = new PortalDbusClient.Writer();
-                w.writeString("Hello".equals(member) ? ":1.1" : PORTAL_OWNER);
+                w.writeString(":1.1");
+                sendReply(ch, serial, msg.serial(), "s", w.toBytes());
+                return true;
+            }
+            if ("GetNameOwner".equals(member)) {
+                PortalDbusClient.Writer w = new PortalDbusClient.Writer();
+                w.writeString(PORTAL_OWNER);
                 sendReply(ch, serial, msg.serial(), "s", w.toBytes());
                 return true;
             }
             if ("AddMatch".equals(member) || member.startsWith("Notify")) {
-                sendReply(ch, serial, msg.serial(), "", new byte[0]);
+                boolean err = mode == DaemonMode.ERROR_METHODS
+                        || (mode == DaemonMode.ERROR_NOTIFY && member.startsWith("Notify"));
+                if (err) {
+                    sendError(ch, serial, msg.serial(), "org.freedesktop.DBus.Error.Failed");
+                } else {
+                    sendReply(ch, serial, msg.serial(), "", new byte[0]);
+                }
                 return true;
             }
-            if ("Introspect".equals(member)) {
-                PortalDbusClient.Writer w = new PortalDbusClient.Writer();
-                w.writeString(allowPortal ? "<node><interface name='org.freedesktop.portal.RemoteDesktop'>"
-                        + "<method name='NotifyPointerMotionAbsolute'/><method name='NotifyKeyboardKeysym'/>"
-                        + "<method name='ConnectToEIS'/></interface></node>" : "<node/>");
-                sendReply(ch, serial, msg.serial(), "s", w.toBytes());
+            return handleIntrospect(ch, msg, serial, member, mode);
+        }
+
+        private static boolean handleIntrospect(
+                SocketChannel ch, PortalDbusClient.Message msg, int serial, String member, DaemonMode mode)
+                throws IOException {
+            if (!"Introspect".equals(member)) {
+                return false;
+            }
+            if (mode == DaemonMode.ERROR_METHODS) {
+                sendError(ch, serial, msg.serial(), "org.freedesktop.DBus.Error.Failed");
                 return true;
             }
-            return false;
+            PortalDbusClient.Writer w = new PortalDbusClient.Writer();
+            w.writeString(mode != DaemonMode.NO_PORTAL ? "<node><interface name='org.freedesktop.portal.RemoteDesktop'>"
+                    + "<method name='NotifyPointerMotionAbsolute'/><method name='NotifyKeyboardKeysym'/>"
+                    + "<method name='ConnectToEIS'/></interface></node>" : "<node/>");
+            sendReply(ch, serial, msg.serial(), "s", w.toBytes());
+            return true;
         }
 
         private static int handlePortalRequest(
@@ -452,9 +678,14 @@ class NativeDesktopR1RegressionsTest {
                 PortalDbusClient.Message msg,
                 int serial,
                 String member,
+                DaemonMode mode,
                 boolean signalBeforeReply,
                 boolean injectSpoofedSender,
                 boolean includeRdStreams) throws IOException {
+            if (mode == DaemonMode.ERROR_PORTAL_CALL) {
+                sendError(ch, ++serial, msg.serial(), "org.freedesktop.portal.Error.Failed");
+                return serial;
+            }
             String reqPath = "/org/freedesktop/portal/desktop/request/1_1/r" + msg.serial();
             PortalDbusClient.Writer reqReply = new PortalDbusClient.Writer();
             reqReply.writeString(reqPath);
@@ -462,11 +693,11 @@ class NativeDesktopR1RegressionsTest {
                 sendSpoofedSignal(ch, ++serial, reqPath);
             }
             if (signalBeforeReply) {
-                sendPortalResponseSignal(ch, ++serial, reqPath, msg.iface(), member, includeRdStreams);
+                sendPortalResponseSignal(ch, ++serial, reqPath, msg.iface(), member, mode, includeRdStreams);
                 sendReply(ch, ++serial, msg.serial(), "o", reqReply.toBytes());
             } else {
                 sendReply(ch, ++serial, msg.serial(), "o", reqReply.toBytes());
-                sendPortalResponseSignal(ch, ++serial, reqPath, msg.iface(), member, includeRdStreams);
+                sendPortalResponseSignal(ch, ++serial, reqPath, msg.iface(), member, mode, includeRdStreams);
             }
             return serial;
         }
@@ -487,15 +718,17 @@ class NativeDesktopR1RegressionsTest {
                 String reqPath,
                 String iface,
                 String member,
+                DaemonMode mode,
                 boolean includeRdStreams) throws IOException {
+            int respCode = shouldRejectMember(mode, member) ? 1 : 0;
             PortalDbusClient.Writer body = new PortalDbusClient.Writer();
-            body.writeInt(0);
-            if ("CreateSession".equals(member)) {
+            body.writeInt(respCode);
+            if (respCode == 0 && "CreateSession".equals(member)) {
                 String session = PortalDbusClient.SCREENCAST_IFACE.equals(iface)
                         ? "/org/freedesktop/portal/desktop/session/1_1/sc1"
                         : "/org/freedesktop/portal/desktop/session/1_1/rd1";
                 body.writeDict(java.util.Map.of("session_handle", PortalDbusClient.Variant.str(session)));
-            } else if ("Start".equals(member)) {
+            } else if (respCode == 0 && "Start".equals(member)) {
                 if (PortalDbusClient.SCREENCAST_IFACE.equals(iface)) {
                     writeStartResultsDict(body, 108, "pw-tok-0600");
                 } else if (includeRdStreams) {
@@ -510,6 +743,32 @@ class NativeDesktopR1RegressionsTest {
                     PortalDbusClient.MSG_SIGNAL, serial, 0, null, reqPath,
                     PortalDbusClient.REQUEST_IFACE, "Response", PORTAL_OWNER, "ua{sv}", body.toBytes());
             writeAll(ch, sig);
+        }
+
+        private static boolean shouldRejectMember(DaemonMode mode, String member) {
+            return (mode == DaemonMode.REJECT_CREATE && "CreateSession".equals(member))
+                    || (mode == DaemonMode.REJECT_SELECT
+                            && ("SelectSources".equals(member) || "SelectDevices".equals(member)))
+                    || (mode == DaemonMode.REJECT_START && "Start".equals(member));
+        }
+
+        private static void sendError(SocketChannel ch, int serial, int replySerial, String errorName)
+                throws IOException {
+            PortalDbusClient.Writer fields = new PortalDbusClient.Writer();
+            fields.writeHeaderField((byte) 4, "s", errorName);
+            fields.writeHeaderFieldUint((byte) 5, replySerial);
+            byte[] fieldBytes = fields.toBytes();
+            PortalDbusClient.Writer msg = new PortalDbusClient.Writer();
+            msg.writeByte((byte) 'l');
+            msg.writeByte(PortalDbusClient.MSG_ERROR);
+            msg.writeByte((byte) 0);
+            msg.writeByte((byte) 1);
+            msg.writeInt(0);
+            msg.writeInt(serial);
+            msg.writeInt(fieldBytes.length);
+            msg.writeBytes(fieldBytes);
+            msg.align(8);
+            writeAll(ch, msg.toBytes());
         }
 
         private static void writeStartResultsDict(
