@@ -145,7 +145,7 @@ public record HealingReport(
                         "")
                 : contextMetadata;
         candidates = candidates == null ? List.of() : List.copyOf(candidates);
-        decision = Objects.requireNonNull(decision, "decision");
+        Objects.requireNonNull(decision, "decision");
         provider = provider == null ? ProviderMetadata.disabled() : provider;
         privacy = privacy == null ? PrivacyMetadata.minimized() : privacy;
         action = action == null ? ActionMetadata.pending("") : action;

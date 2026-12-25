@@ -14,6 +14,7 @@ import org.openqa.selenium.devtools.HasDevTools;
 import org.openqa.selenium.devtools.NetworkInterceptor;
 import org.openqa.selenium.remote.http.Contents;
 import org.openqa.selenium.remote.http.Filter;
+import org.openqa.selenium.remote.http.HttpHandler;
 import org.openqa.selenium.remote.http.HttpRequest;
 import org.openqa.selenium.remote.http.HttpResponse;
 
@@ -85,7 +86,7 @@ public final class CaptureNetworkRecorder implements AutoCloseable {
      * @param sessionId owning capture session identifier, used for deterministic secret-ref derivation
      * @param currentPageUrlSupplier supplies the last-known top-level page URL for first-party
      *                               classification and {@code initiatorPageUrl} tagging; must be a
-     *                               non-blocking read (see {@link #createFilter()} for why it must
+     *                               non-blocking read (see {@link #interceptRequest(HttpHandler)} for why it must
      *                               never call back into the WebDriver session)
      * @param sink destination for each recorded, redacted network transaction
      * @param warn destination for safe one-time warnings
@@ -143,7 +144,7 @@ public final class CaptureNetworkRecorder implements AutoCloseable {
             return false;
         }
         try {
-            interceptor = new NetworkInterceptor(driver, createFilter());
+            interceptor = new NetworkInterceptor(driver, this::interceptRequest);
             started = true;
             return true;
         } catch (RuntimeException exception) {
@@ -206,8 +207,8 @@ public final class CaptureNetworkRecorder implements AutoCloseable {
         }
     }
 
-    private Filter createFilter() {
-        return next -> request -> {
+    private HttpHandler interceptRequest(HttpHandler next) {
+        return request -> {
             long transactionId = nextTransactionId.incrementAndGet();
             String pageOrigin = currentPageOrigin();
             byte[] requestBody = copyRequestBody(request);

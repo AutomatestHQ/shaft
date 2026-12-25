@@ -153,7 +153,7 @@ public final class CaptureJsonCodec {
         Path temporary = null;
         try {
             Files.createDirectories(parent);
-            temporary = Files.createTempFile(parent, "." + absolute.getFileName(), ".tmp");
+            temporary = Files.createTempFile(parent, ".shaft-capture-json-", ".tmp");
             Files.writeString(temporary, content, StandardCharsets.UTF_8);
             try {
                 moveReplacing(temporary, absolute);

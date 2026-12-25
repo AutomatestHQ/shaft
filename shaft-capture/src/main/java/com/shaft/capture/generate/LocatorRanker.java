@@ -76,7 +76,11 @@ public final class LocatorRanker {
      * worth +1000 outvoting a policy-mandated preference outright).
      */
     private static int tierRank(ScoredLocator scored) {
-        return scored.plan().map(plan -> plan.tier().ordinal()).orElse(LocatorPolicy.Tier.values().length);
+        return scored.plan().map(plan -> switch (plan.tier()) {
+            case UNIQUE_ID -> 0;
+            case VERIFIED_ROLE -> 1;
+            case VERIFIED_XPATH -> 2;
+        }).orElse(3);
     }
 
     private static ScoredLocator score(

@@ -387,20 +387,26 @@ final class DefaultAndroidToolchainOperations implements AndroidToolchainOperati
     }
 
     private void copyAppiumManifest(Path staging, String expectedLock) throws IOException {
-        for (String name : List.of("package.json", "package-lock.json", "repair-shell-quote.js")) {
-            try (InputStream input = getClass().getResourceAsStream("/com/shaft/infrastructure/appium/" + name)) {
-                if (input == null) throw new IOException("Missing bundled Appium manifest: " + name);
-                byte[] content = input.readAllBytes();
-                if (name.equals("package-lock.json")) content = new String(content, StandardCharsets.UTF_8)
-                        .replace("\r\n", "\n").replace('\r', '\n').getBytes(StandardCharsets.UTF_8);
-                Files.write(staging.resolve(name), content);
-            }
-        }
+        copyBundledResource(staging, "package.json", false);
+        copyBundledResource(staging, "package-lock.json", true);
+        copyBundledResource(staging, "repair-shell-quote.js", false);
         String digest = "sha256:" + VerifiedArtifactStore.digest(staging.resolve("package-lock.json"));
         if (expectedLock == null || !java.security.MessageDigest.isEqual(
                 digest.toLowerCase(java.util.Locale.ROOT).getBytes(StandardCharsets.UTF_8),
                 expectedLock.toLowerCase(java.util.Locale.ROOT).getBytes(StandardCharsets.UTF_8))) {
             throw new IOException("Bundled Appium lock does not match the approved plan.");
+        }
+    }
+
+    private void copyBundledResource(Path staging, String name, boolean normalizeLf) throws IOException {
+        try (InputStream input = getClass().getResourceAsStream("/com/shaft/infrastructure/appium/" + name)) {
+            if (input == null) throw new IOException("Missing bundled Appium manifest: " + name);
+            byte[] content = input.readAllBytes();
+            if (normalizeLf) {
+                content = new String(content, StandardCharsets.UTF_8)
+                        .replace("\r\n", "\n").replace('\r', '\n').getBytes(StandardCharsets.UTF_8);
+            }
+            Files.write(staging.resolve(name), content);
         }
     }
 

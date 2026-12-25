@@ -204,7 +204,7 @@ public final class SecretHeaderReplacer {
         Path temporary = null;
         try {
             Files.createDirectories(absolute.getParent());
-            temporary = Files.createTempFile(absolute.getParent(), "." + absolute.getFileName(), ".tmp");
+            temporary = Files.createTempFile(absolute.getParent(), ".shaft-capture-secret-", ".tmp");
             Files.writeString(temporary, content, StandardCharsets.UTF_8);
             moveReplacing(temporary, absolute);
         } finally {

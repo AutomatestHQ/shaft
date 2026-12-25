@@ -298,7 +298,7 @@ final class CaptureGeneratorModels {
         Path temporary = null;
         try {
             Files.createDirectories(parent);
-            temporary = Files.createTempFile(parent, "." + absolute.getFileName(), ".tmp");
+            temporary = Files.createTempFile(parent, ".shaft-capture-gen-", ".tmp");
             Files.writeString(temporary, content, StandardCharsets.UTF_8);
             moveReplacing(temporary, absolute);
         } catch (IOException exception) {

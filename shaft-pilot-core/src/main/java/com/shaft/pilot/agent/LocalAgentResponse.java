@@ -35,9 +35,9 @@ public record LocalAgentResponse(
      * Creates and defensively copies a response.
      */
     public LocalAgentResponse {
-        status = Objects.requireNonNull(status, "status");
-        client = Objects.requireNonNull(client, "client");
-        mode = Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(client, "client");
+        Objects.requireNonNull(mode, "mode");
         command = command == null ? List.of() : List.copyOf(command);
         stdout = Objects.requireNonNullElse(stdout, "");
         stderr = Objects.requireNonNullElse(stderr, "");

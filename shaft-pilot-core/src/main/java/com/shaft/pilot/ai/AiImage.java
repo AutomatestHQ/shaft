@@ -15,7 +15,7 @@ public record AiImage(EvidenceCategory category, String mediaType, byte[] data) 
      * Creates an immutable defensive copy of image data.
      */
     public AiImage {
-        category = Objects.requireNonNull(category, "category");
+        Objects.requireNonNull(category, "category");
         mediaType = Objects.requireNonNullElse(mediaType, "image/png");
         data = data == null ? new byte[0] : Arrays.copyOf(data, data.length);
     }

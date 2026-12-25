@@ -77,7 +77,7 @@ public final class ExternalTestDataWriter {
         Path temporary = null;
         try {
             Files.createDirectories(absolute.getParent());
-            temporary = Files.createTempFile(absolute.getParent(), "." + absolute.getFileName(), ".tmp");
+            temporary = Files.createTempFile(absolute.getParent(), ".shaft-capture-data-", ".tmp");
             Files.writeString(temporary, json, StandardCharsets.UTF_8);
             moveReplacing(temporary, absolute);
         } catch (IOException exception) {

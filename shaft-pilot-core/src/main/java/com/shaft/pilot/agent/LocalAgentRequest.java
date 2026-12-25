@@ -35,8 +35,8 @@ public record LocalAgentRequest(
      * Creates and defensively copies a request.
      */
     public LocalAgentRequest {
-        client = Objects.requireNonNull(client, "client");
-        mode = Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(client, "client");
+        Objects.requireNonNull(mode, "mode");
         prompt = Objects.requireNonNullElse(prompt, "").trim();
         if (prompt.isEmpty()) {
             throw new IllegalArgumentException("Local agent prompt is required.");

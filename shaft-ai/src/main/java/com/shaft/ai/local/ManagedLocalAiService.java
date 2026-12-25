@@ -753,13 +753,13 @@ public final class ManagedLocalAiService {
             ManagedLocalAiManifest.RuntimeAsset asset = manifest.runtime().assets().stream()
                     .filter(candidate -> candidate.platform().equals(profile.platform())).findFirst().orElseThrow();
             long total = Math.addExact(asset.size(), model.size());
-            ProvisionContext context = new ProvisionContext(cache, manifest, profile, model, settings, host,
-                    cancelled, progress, asset, total);
+            ProvisionExecutionContext context = new ProvisionExecutionContext(cache, manifest, profile, model, settings,
+                    host, cancelled, progress, asset, total);
             return ManagedLocalAiCache.withLock(cache, Duration.ofSeconds(settings.lockTimeoutSeconds()),
                     () -> provisionLocked(context));
         }
 
-        private ProvisionResult provisionLocked(ProvisionContext context) throws Exception {
+        private ProvisionResult provisionLocked(ProvisionExecutionContext context) throws Exception {
             validateLockedSelection(context);
             String runtimeId = runtimeInstallationId(context.manifest(), context.profile().platform());
             String modelId = modelInstallationId(context.model());
@@ -770,7 +770,7 @@ public final class ManagedLocalAiService {
             return installMissing(context, runtimeId, modelId, runtimeHealth, modelHealth);
         }
 
-        private static void validateLockedSelection(ProvisionContext context) {
+        private static void validateLockedSelection(ProvisionExecutionContext context) {
             ManagedLocalAiHardware.Profile lockedProfile = ManagedLocalAiHardware.profile(
                     context.cache(), context.host());
             ManagedLocalAiHardware.Selection lockedSelection = ManagedLocalAiHardware.select(
@@ -788,7 +788,7 @@ public final class ManagedLocalAiService {
             }
         }
 
-        private ProvisionResult installMissing(ProvisionContext context, String runtimeId, String modelId,
+        private ProvisionResult installMissing(ProvisionExecutionContext context, String runtimeId, String modelId,
                                                ManagedLocalAiSnapshot.CacheHealth runtimeHealth,
                                                ManagedLocalAiSnapshot.CacheHealth modelHealth) throws Exception {
             boolean installedRuntime = false;
@@ -815,7 +815,7 @@ public final class ManagedLocalAiService {
             return new ProvisionResult(installed);
         }
 
-        private boolean installRuntimeIfMissing(ProvisionContext context, String runtimeId,
+        private boolean installRuntimeIfMissing(ProvisionExecutionContext context, String runtimeId,
                                                 ManagedLocalAiSnapshot.CacheHealth health) throws Exception {
             if (health != ManagedLocalAiSnapshot.CacheHealth.MISSING) {
                 return false;
@@ -827,7 +827,7 @@ public final class ManagedLocalAiService {
             return true;
         }
 
-        private boolean installModelIfMissing(ProvisionContext context, String modelId,
+        private boolean installModelIfMissing(ProvisionExecutionContext context, String modelId,
                                               ManagedLocalAiSnapshot.CacheHealth health) throws Exception {
             if (health != ManagedLocalAiSnapshot.CacheHealth.MISSING) {
                 return false;
@@ -855,12 +855,12 @@ public final class ManagedLocalAiService {
             }
         }
 
-        private record ProvisionContext(Path cache, ManagedLocalAiManifest manifest,
-                                        ManagedLocalAiHardware.Profile profile,
-                                        ManagedLocalAiManifest.ModelManifest model, Settings settings,
-                                        ManagedLocalAiHardware.HostAccess host, BooleanSupplier cancelled,
-                                        Consumer<Progress> progress, ManagedLocalAiManifest.RuntimeAsset asset,
-                                        long total) {
+        private record ProvisionExecutionContext(Path cache, ManagedLocalAiManifest manifest,
+                                                 ManagedLocalAiHardware.Profile profile,
+                                                 ManagedLocalAiManifest.ModelManifest model, Settings settings,
+                                                 ManagedLocalAiHardware.HostAccess host, BooleanSupplier cancelled,
+                                                 Consumer<Progress> progress, ManagedLocalAiManifest.RuntimeAsset asset,
+                                                 long total) {
         }
 
         private void installRuntime(Path cache, ManagedLocalAiManifest.RuntimeAsset asset, String id,

@@ -226,9 +226,9 @@ final class SemanticFingerprintProposals {
      */
     record Proposal(SemanticLocatorStrategy strategy, String expression, By locator, double confidence) {
         Proposal {
-            strategy = Objects.requireNonNull(strategy, "strategy");
+            Objects.requireNonNull(strategy, "strategy");
             expression = Objects.requireNonNullElse(expression, "");
-            locator = Objects.requireNonNull(locator, "locator");
+            Objects.requireNonNull(locator, "locator");
             if (confidence < 0.0 || confidence > 1.0) {
                 throw new IllegalArgumentException("confidence must be in [0,1]");
             }
