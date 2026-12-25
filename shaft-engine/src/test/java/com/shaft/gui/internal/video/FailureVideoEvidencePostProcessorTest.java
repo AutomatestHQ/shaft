@@ -181,13 +181,13 @@ public class FailureVideoEvidencePostProcessorTest {
         Assert.assertEquals(lookFail.processFailureVideo(input, temp.resolve("lf"), "t3", 1.0, null).errorKind(),
                 "ffmpeg_error");
 
-        // Missing file, directory input, playlist extensions (.mpd / .ts), no-drawtext fallback, bad generated probes
-        Assert.assertThrows(IllegalArgumentException.class,
+        // Missing file, directory input, URL/playlist inputs, symlink input, and no-drawtext fallback
+        Assert.assertThrows(java.io.IOException.class,
                 () -> lookFail.processFailureVideo(temp.resolve("absent.mp4"), temp.resolve("o1"), "t", 1.0, null));
         Assert.assertThrows(IllegalArgumentException.class,
                 () -> lookFail.processFailureVideo(temp, temp.resolve("o2"), "t", 1.0, null));
         Assert.assertThrows(IllegalArgumentException.class,
-                () -> lookFail.processFailureVideo(Path.of("stream.mpd"), temp.resolve("o3"), "t", 1.0, null));
+                () -> lookFail.processFailureVideo(Path.of("stream.pls"), temp.resolve("o3"), "t", 1.0, null));
 
         // No drawtext filter available + blank caseId + failureTimeSec == 0.0 + failureTimeSec > duration
         FailureVideoEvidencePostProcessor noDrawtext = new FailureVideoEvidencePostProcessor(
@@ -214,6 +214,9 @@ public class FailureVideoEvidencePostProcessorTest {
         // Symlink clip/look/receipt outputs refused
         Path symOutDir = Files.createDirectories(temp.resolve("sym-out"));
         try {
+            Path symInput = Files.createSymbolicLink(temp.resolve("in-link.mp4"), input);
+            Assert.assertThrows(IllegalArgumentException.class,
+                    () -> noDrawtext.processFailureVideo(symInput, symOutDir, "s0", 1.0, null));
             Path realFile = Files.writeString(temp.resolve("real-target.mp4"), "x", StandardCharsets.UTF_8);
             Files.createSymbolicLink(symOutDir.resolve("s1-failure-clip.mp4"), realFile);
             Assert.assertThrows(IllegalArgumentException.class,
