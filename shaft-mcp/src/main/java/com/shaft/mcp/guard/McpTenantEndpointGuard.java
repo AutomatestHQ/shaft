@@ -505,20 +505,32 @@ public final class McpTenantEndpointGuard {
         return url.length();
     }
 
-    private static byte @Nullable [] parseStrictIpv4Octets(String host) {
+    static byte @Nullable [] parseStrictIpv4Octets(String host) {
         String[] parts = host.split("\\.", -1);
         if (parts.length != 4) {
             return null;
         }
         byte[] octets = new byte[4];
         for (int i = 0; i < 4; i++) {
-            int val = Integer.parseInt(parts[i]);
-            if (val < 0 || val > 255) {
+            int val = parseIpv4Octet(parts[i]);
+            if (val < 0) {
                 return null;
             }
             octets[i] = (byte) val;
         }
         return octets;
+    }
+
+    private static int parseIpv4Octet(String segment) {
+        if (segment.isEmpty() || segment.length() > 3 || segment.charAt(0) == '+' || segment.charAt(0) == '-') {
+            return -1;
+        }
+        try {
+            int val = Integer.parseInt(segment);
+            return val <= 255 ? val : -1;
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     private static boolean isDisallowedIpv4Bytes(byte[] raw, boolean allowLoopback) {

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class McpTenantEndpointGuardTest {
@@ -227,11 +228,28 @@ class McpTenantEndpointGuardTest {
         // Invalid IPv4 octet (>255) and out-of-range TCP ports rejected as invalid_endpoint_url
         for (String badUrl : List.of(
                 "https://999.1.1.1/mcp",
+                "https://+1.2.3.4/mcp",
                 "https://mcp.example.com:0/mcp",
                 "https://mcp.example.com:70000/mcp")) {
             var badRes = McpTenantEndpointGuard.inspect(
                     new McpTenantEndpointGuard.ServerSpec("bad", null, null, badUrl, null));
             assertTrue(badRes.errors().contains("invalid_endpoint_url:bad"), badUrl + " -> " + badRes.errors());
+        }
+
+        // Malformed IPv4 octet forms rejected fail-closed without NumberFormatException
+        for (String malformedUrl : List.of("https://1.2.3.999999999999/mcp", "https://1.2.3./mcp")) {
+            assertFalse(McpTenantEndpointGuard.inspect(
+                    new McpTenantEndpointGuard.ServerSpec("mal", null, null, malformedUrl, null)).ok(), malformedUrl);
+        }
+        for (String badHost : List.of(
+                "+1.2.3.4",
+                "-1.2.3.4",
+                "1.2.3.999999999999",
+                "1.2.3.",
+                "1.2.3.abc",
+                "1.2.3",
+                "999.1.1.1")) {
+            assertNull(McpTenantEndpointGuard.parseStrictIpv4Octets(badHost), badHost);
         }
 
         // Legitimate hex-letter domains must NOT be misclassified as obfuscated numeric IPs
