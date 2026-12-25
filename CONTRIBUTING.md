@@ -193,28 +193,51 @@ For `shaft-capture` browser tests (`ManagedCaptureRecorderBrowserTest`), pass
 mvn -pl shaft-capture test -DincludeCaptureBrowserE2E "-Dtest=ManagedCaptureRecorderBrowserTest" "-DheadlessExecution=true"
 ```
 
-Before pushing Java changes, run both Error Prone and SpotBugs on the affected
-modules (some patterns satisfy one analyzer while tripping the other, e.g. unused
-return values vs dead local stores):
+Before pushing Java changes, run the preflight (`java-complexity` <= 15,
+`java-javadoc-html-entity`, `java-test-global-property-leak`, NPath, and line
+hygiene), forced-clean Error Prone (omitting `clean` skips up-to-date
+classfiles and hides NullAway/Error Prone warnings), SpotBugs, and `javadoc:jar`
+on the affected modules:
 
 ```bash
-mvn --batch-mode -Perrorprone -pl <module> -am install -DskipTests -Dmaven.javadoc.skip -Dgpg.skip 2>&1 | tee errorprone.log
+python3 scripts/ci/code_quality_preflight.py --base origin/main
+mvn --batch-mode -Perrorprone -pl <module> -am clean test "-Dtest=<TestClass>" "-Dsurefire.failIfNoSpecifiedTests=false" "-DheadlessExecution=true" "-Dallure.automaticallyOpen=false" -Dgpg.skip 2>&1 | tee errorprone.log
 python3 scripts/ci/errorprone_ratchet.py errorprone.log --modules <module>
 mvn --batch-mode -Pspotbugs -pl <module> -am test-compile com.github.spotbugs:spotbugs-maven-plugin:4.10.5.0:spotbugs -Dgpg.skip
 python3 scripts/ci/spotbugs_trend.py
+mvn --batch-mode -pl <module> javadoc:jar -Dgpg.skip
 ```
+
+Because `shaft-engine` sets `testFailureIgnore=true`, Maven can exit `0` even
+when tests fail. Always audit `*/target/surefire-reports/TEST-*.xml` and confirm
+`failures == 0` and `errors == 0`:
+
+```bash
+python3 scripts/ci/assert_surefire_green.py <module>/target/surefire-reports --label <module>
+```
+
+Additional pre-push gates by change surface:
+
+- **MCP `@Tool` methods changed:** run `McpToolSchemaContractTest`,
+  `ShaftMcpApplicationTests`, `McpToolsetsTieringTest`, `SpecCliMcpParityTest`,
+  and `test_generate_shaft_skills_tool_catalog.py`.
+- **`tests/scripts/test_*.py` added or public Java members changed:** register
+  new script tests in `scripts/ci/harness_pr_gate.py`, a reachable playbook,
+  and `tests/scripts/test_shaft_skill_quality.py`, then run:
+  ```bash
+  python3 -m unittest tests.scripts.test_harness_pr_gate tests.scripts.test_validate_agent_setup tests.scripts.test_shaft_skill_quality
+  python3 scripts/ci/validate_test_reference_coverage.py
+  ```
+- **SSRF / URL host security review:** `InetAddress.getByName("::ffff:127.0.0.1")`
+  normalizes to a 4-byte `Inet4Address`, whereas RFC 2765 SIIT `::ffff:0:0:0/96`
+  stays a 16-byte `Inet6Address`; check all three IPv4-in-IPv6 transition
+  prefixes together (`::ffff:0:0/96`, `::ffff:0:0:0/96`, `64:ff9b::/96`).
 
 When upgrading `error_prone_core` or `nullaway` in root `pom.xml`, **do not raise** `.github/errorprone-baseline.json`: `scripts/ci/harness_pr_gate.py` enforces shrink-only `_CEILING_PATHS` and rejects baseline increases. Instead, fix any newly flagged findings in product code or, for broad style checks introduced by an analyzer bump (such as `IfChainToSwitch` or `MixedMutabilityReturnType`), explicitly configure `-Xep:<CheckName>:OFF` in `pom.xml`'s `errorprone` profile and verify `errorprone_ratchet.py` stays at or below the existing baseline.
 
 Then run one compile/package pass appropriate to the change. For broad API,
 concurrency, build, or release changes, run targeted tests and the full
 compile/package command before opening a pull request.
-
-When public JavaDocs change, also run:
-
-```bash
-mvn -pl shaft-engine javadoc:javadoc
-```
 
 For visual behavior changes, include image or browser evidence. Run external or
 credentialed cloud suites only when the required infrastructure is available and

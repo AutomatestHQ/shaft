@@ -1,8 +1,11 @@
 package com.shaft.tools.io.internal;
 
+import com.shaft.tools.internal.support.HTMLHelper;
 import com.shaft.tools.internal.support.ReportHtmlTheme;
 import org.testng.Assert;
 import org.testng.annotations.Test;
+
+import java.util.Locale;
 
 /**
  * Enforces the single SHAFT brand palette across both report theme surfaces (issue #3504 R3):
@@ -43,10 +46,25 @@ public class ReportThemeConsistencyTest {
             Assert.assertTrue(shaftTheme.contains(hex),
                     "ReportHtmlTheme.style() must carry the status hex " + hex);
         }
-        // Both surfaces theme light and dark; guard the dark hooks so a future edit can't drop one.
+        // Both surfaces default to OS scheme (prefers-color-scheme) and honor explicit light/dark overrides.
         Assert.assertTrue(shaftTheme.contains("prefers-color-scheme: dark"),
-                "ReportHtmlTheme must keep its dark-mode block.");
+                "ReportHtmlTheme must keep its dark-mode media query.");
+        Assert.assertTrue(shaftTheme.contains(":root[data-theme=\"light\"]"),
+                "ReportHtmlTheme must support explicit light override.");
+        Assert.assertTrue(allureTheme.contains("prefers-color-scheme: dark"),
+                "The Allure theme override must honor OS dark mode.");
+        Assert.assertTrue(allureTheme.contains(":root[data-theme=\"light\"]"),
+                "The Allure theme override must support explicit light override.");
         Assert.assertTrue(allureTheme.contains("[data-theme=\"dark\"]"),
                 "The Allure theme override must keep its dark-mode block.");
+        String headerPatch = AllureManagerThemePatches.allureHeaderButtonsPatch().toLowerCase(Locale.ROOT);
+        Assert.assertTrue(headerPatch.contains("id=\"shaft-theme-select\""),
+                "Allure header patch must include the 3-state theme selector.");
+        Assert.assertTrue(headerPatch.contains("value=\"system\"") && headerPatch.contains("value=\"light\"")
+                        && headerPatch.contains("value=\"dark\""),
+                "Allure theme selector must expose system/light/dark modes.");
+        String summaryHtml = HTMLHelper.EXECUTION_SUMMARY.getValue().toLowerCase(Locale.ROOT);
+        Assert.assertTrue(summaryHtml.contains("value=\"system\"") && summaryHtml.contains("prefers-color-scheme: dark"),
+                "Execution summary report must expose 3-state system/light/dark theme tracking.");
     }
 }

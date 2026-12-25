@@ -129,8 +129,20 @@
     const brand = cfg.brand || {};
     const accent = brand.accentColor;
     if (accent && /^#[0-9A-Fa-f]{6}$/.test(accent)) {
-      document.documentElement.style.setProperty('--shaft-accent', accent);
-      document.documentElement.style.setProperty('--shaft-accent-hover', accent);
+      const rootStyle = document.documentElement.style;
+      if (accent.toLowerCase() === '#005596') {
+        rootStyle.removeProperty('--shaft-accent');
+        rootStyle.removeProperty('--shaft-accent-hover');
+        rootStyle.removeProperty('--shaft-on-accent');
+      } else {
+        const r = parseInt(accent.slice(1, 3), 16) / 255;
+        const g = parseInt(accent.slice(3, 5), 16) / 255;
+        const b = parseInt(accent.slice(5, 7), 16) / 255;
+        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        rootStyle.setProperty('--shaft-accent', accent);
+        rootStyle.setProperty('--shaft-accent-hover', accent);
+        rootStyle.setProperty('--shaft-on-accent', lum > 0.45 ? '#0F172A' : '#FFFFFF');
+      }
     }
     const titleEl = document.getElementById('brand-project-name');
     if (titleEl && cfg.project?.name) {

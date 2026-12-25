@@ -31,6 +31,16 @@ public enum HTMLHelper {
                 .checkpoint-test-link { font: inherit; color: var(--shaft-primary); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
                 .checkpoint-test-link:hover { text-decoration: none; }
               </style>
+              <script>
+                (function () {
+                  try {
+                    var saved = localStorage.getItem('shaft-report-theme');
+                    if (saved === 'dark' || saved === 'light') {
+                      document.documentElement.setAttribute('data-theme', saved);
+                    }
+                  } catch (e) {}
+                })();
+              </script>
             </head>
             <body>
               <div class="report-shell">
@@ -135,7 +145,8 @@ public enum HTMLHelper {
               <style>
             """ + ReportHtmlTheme.style() + """
                 .header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; max-width: 1180px; margin: 0 auto; flex-wrap: wrap; }
-                .theme-toggle { background: rgba(255, 255, 255, .12); color: var(--shaft-on-dark); border: 1px solid rgba(255, 255, 255, .28); font-size: 12px; min-height: 34px; padding: 6px 12px; }
+                .theme-toggle { background: rgba(255, 255, 255, .12); color: var(--shaft-on-dark); border: 1px solid rgba(255, 255, 255, .28); border-radius: 8px; font-size: 12px; font-weight: 600; min-height: 34px; padding: 6px 10px; cursor: pointer; }
+                .theme-toggle option { background: var(--shaft-surface); color: var(--shaft-text); }
                 .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
                 .kpi-card { padding: 12px 14px; border: 1px solid var(--shaft-border); border-radius: 8px; background: rgba(var(--shaft-primary-rgb), .04); display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
                 .kpi-card .metric-value { font-size: 22px; line-height: 1.15; }
@@ -156,6 +167,16 @@ public enum HTMLHelper {
                 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
                 tr.case-hidden { display: none; }
               </style>
+              <script>
+                (function () {
+                  try {
+                    var saved = localStorage.getItem('shaft-report-theme');
+                    if (saved === 'dark' || saved === 'light') {
+                      document.documentElement.setAttribute('data-theme', saved);
+                    }
+                  } catch (e) {}
+                })();
+              </script>
             </head>
             <body>
               <div class="report-shell">
@@ -169,7 +190,11 @@ public enum HTMLHelper {
                         <p class="subtitle">${DATE} · ${START_TIME} - ${END_TIME} · ${TOTAL_TIME}</p>
                       </div>
                     </div>
-                    <button type="button" id="themeToggle" class="theme-toggle" aria-label="Toggle dark or light color theme">Toggle Theme</button>
+                    <select id="themeToggle" class="theme-toggle" aria-label="Color theme mode">
+                      <option value="system">Theme: System</option>
+                      <option value="light">Theme: Light</option>
+                      <option value="dark">Theme: Dark</option>
+                    </select>
                   </div>
                 </header>
                 <main class="report-main" role="main">
@@ -270,17 +295,30 @@ public enum HTMLHelper {
                 (function () {
                   var root = document.documentElement;
                   var toggle = document.getElementById('themeToggle');
-                  try {
-                    var savedTheme = localStorage.getItem('shaft-report-theme');
-                    if (savedTheme === 'dark' || savedTheme === 'light') { root.setAttribute('data-theme', savedTheme); }
-                  } catch (e) {}
+                  var storageKey = 'shaft-report-theme';
+                  function applyMode(mode) {
+                    var valid = (mode === 'dark' || mode === 'light') ? mode : 'system';
+                    if (valid === 'system') { root.removeAttribute('data-theme'); }
+                    else { root.setAttribute('data-theme', valid); }
+                    if (toggle) { toggle.value = valid; }
+                    return valid;
+                  }
+                  var initial = 'system';
+                  try { initial = localStorage.getItem(storageKey) || 'system'; } catch (e) {}
+                  applyMode(initial);
                   if (toggle) {
-                    toggle.addEventListener('click', function () {
-                      var current = root.getAttribute('data-theme');
-                      var next = current === 'dark' ? 'light' : 'dark';
-                      root.setAttribute('data-theme', next);
-                      try { localStorage.setItem('shaft-report-theme', next); } catch (e) {}
+                    toggle.addEventListener('change', function () {
+                      var next = applyMode(toggle.value);
+                      try { localStorage.setItem(storageKey, next); } catch (e) {}
                     });
+                  }
+                  if (window.matchMedia) {
+                    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+                    var onSchemeChange = function () {
+                      if (!root.hasAttribute('data-theme')) { applyMode('system'); }
+                    };
+                    if (mq.addEventListener) { mq.addEventListener('change', onSchemeChange); }
+                    else if (mq.addListener) { mq.addListener(onSchemeChange); }
                   }
                 })();
                 var activePillHealed = false;

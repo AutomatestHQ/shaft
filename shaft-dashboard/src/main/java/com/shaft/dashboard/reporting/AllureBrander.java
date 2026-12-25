@@ -169,7 +169,7 @@ public final class AllureBrander {
         String template = "\n<style id=\"shaft-brand-css\">\n"
                 + ":root { --shaft-brand-accent: __ACCENT__; }\n"
                 + "#shaft-brand-banner { display:flex; align-items:center; gap:12px; padding:10px 18px; "
-                + "background:#0B1B2B; color:#FFFFFF; border-bottom:3px solid __ACCENT__; "
+                + "background:#00335C; color:#FFFFFF; border-bottom:3px solid __ACCENT__; "
                 + "font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif; "
                 + "font-size:14px; font-weight:600; }\n"
                 + "#shaft-brand-banner img { height:28px; width:auto; border-radius:4px; "
