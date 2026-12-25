@@ -59,6 +59,7 @@
 <li><a href="#reset()" tabindex="0">reset()</a></li>
 <li><a href="#recordCaseStart(java.lang.String,java.lang.String)" tabindex="0">recordCaseStart(String, String)</a></li>
 <li><a href="#recordHealedLocator(java.lang.String,java.lang.String,java.lang.String,double)" tabindex="0">recordHealedLocator(String, String, String, double)</a></li>
+<li><a href="#recordHealedLocator(java.lang.String,java.lang.String,java.lang.String,double,int,int,int,java.lang.String)" tabindex="0">recordHealedLocator(String, String, String, double, int, int, int, String)</a></li>
 <li><a href="#casesDetailsIncrement(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String)" tabindex="0">casesDetailsIncrement(String, String, String, String, String, String, String)</a></li>
 <li><a href="#casesDetailsIncrement(com.shaft.tools.io.internal.ExecutionSummaryReport.CaseSummaryRecord)" tabindex="0">casesDetailsIncrement(ExecutionSummaryReport.CaseSummaryRecord)</a></li>
 <li><a href="#getCaseRecordsSnapshot()" tabindex="0">getCaseRecordsSnapshot()</a></li>
@@ -182,13 +183,26 @@
 <div class="block">Records a successful self-healing recovery event for inclusion in HTML/Markdown/JSON/CLI summaries.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#reset()" class="member-name-link">reset</a>()</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#recordHealedLocator(java.lang.String,java.lang.String,java.lang.String,double,int,int,int,java.lang.String)" class="member-name-link">recordHealedLocator</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sourceLocation,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;originalLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healedLocator,
+ double&nbsp;confidence,
+ int&nbsp;impactedTestCount,
+ int&nbsp;directCallersCount,
+ int&nbsp;blastRadiusDepth,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;graphProvenance)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Resets in-memory report telemetry between isolated executions or unit-test fixtures.</div>
+<div class="block">Records a successful self-healing recovery event along with blast-radius impact metadata for
+opt-in INV-03 sanitized AG-UI telemetry.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validationsIncrement(com.shaft.tools.io.internal.CheckpointStatus)" class="member-name-link">validationsIncrement</a><wbr>(<a href="CheckpointStatus.html" title="enum class in com.shaft.tools.io.internal">CheckpointStatus</a>&nbsp;status)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#reset()" class="member-name-link">reset</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Resets in-memory report telemetry between isolated executions or unit-test fixtures.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validationsIncrement(com.shaft.tools.io.internal.CheckpointStatus)" class="member-name-link">validationsIncrement</a><wbr>(<a href="CheckpointStatus.html" title="enum class in com.shaft.tools.io.internal">CheckpointStatus</a>&nbsp;status)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
 </div>
 </div>
 </div>
@@ -250,6 +264,34 @@
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healedLocator,
  double&nbsp;confidence)</span></div>
 <div class="block">Records a successful self-healing recovery event for inclusion in HTML/Markdown/JSON/CLI summaries.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="recordHealedLocator(java.lang.String,java.lang.String,java.lang.String,double,int,int,int,java.lang.String)">
+<h3>recordHealedLocator</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">recordHealedLocator</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sourceLocation,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;originalLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healedLocator,
+ double&nbsp;confidence,
+ int&nbsp;impactedTestCount,
+ int&nbsp;directCallersCount,
+ int&nbsp;blastRadiusDepth,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;graphProvenance)</span></div>
+<div class="block">Records a successful self-healing recovery event along with blast-radius impact metadata for
+opt-in INV-03 sanitized AG-UI telemetry.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>sourceLocation</code> - caller source site</dd>
+<dd><code>originalLocator</code> - original locator expression</dd>
+<dd><code>healedLocator</code> - healed locator expression</dd>
+<dd><code>confidence</code> - provider confidence score</dd>
+<dd><code>impactedTestCount</code> - reverse-caller fan-in count</dd>
+<dd><code>directCallersCount</code> - direct caller count</dd>
+<dd><code>blastRadiusDepth</code> - reverse-closure depth</dd>
+<dd><code>graphProvenance</code> - graph provenance (<code>asm</code> or <code>scip</code>)</dd>
+</dl>
 </div>
 </section>
 </li>

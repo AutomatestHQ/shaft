@@ -50,11 +50,14 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#enabled()" tabindex="0">enabled()</a></li>
+<li><a href="#stageBlastRadius(int,int,int,java.lang.String,int,long)" tabindex="0">stageBlastRadius(int, int, int, String, int, long)</a></li>
+<li><a href="#clearStagedBlastRadius()" tabindex="0">clearStagedBlastRadius()</a></li>
 <li><a href="#runStarted()" tabindex="0">runStarted()</a></li>
 <li><a href="#runFinished()" tabindex="0">runFinished()</a></li>
 <li><a href="#stepStarted(java.lang.String)" tabindex="0">stepStarted(String)</a></li>
 <li><a href="#stepFinished(java.lang.String)" tabindex="0">stepFinished(String)</a></li>
 <li><a href="#autoHeal(java.lang.String,java.lang.String,java.lang.String,double)" tabindex="0">autoHeal(String, String, String, double)</a></li>
+<li><a href="#autoHeal(java.lang.String,java.lang.String,java.lang.String,java.lang.String,double,double,int,boolean,long,int,int,int,java.lang.String)" tabindex="0">autoHeal(String, String, String, String, double, double, int, boolean, long, int, int, int, String)</a></li>
 </ol>
 </li>
 </ol>
@@ -72,8 +75,8 @@
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">ChaosHubAguiEmitter</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
-<div class="block">Opt-in, default-off ChaosHub AG-UI 1.0 emitter. Disabled mode allocates no threads or sockets.
-HTTP failures fail open so user suites never fail because of the sink.</div>
+<div class="block">Opt-in, default-off ChaosHub AG-UI 1.0 emitter. Disabled mode allocates no threads, sockets,
+UUIDs, or payload maps. HTTP failures fail open so user suites never fail because of the sink.</div>
 </div>
 </section>
 <section class="summary">
@@ -94,7 +97,32 @@ HTTP failures fail open so user suites never fail because of the sink.</div>
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;originalLocator,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healedLocator,
  double&nbsp;confidence)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Emits an INV-03 sanitized <code>chaoshub:shaft_autoheal</code> custom event, consuming any staged
+blast-radius metadata on the current thread.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#autoHeal(java.lang.String,java.lang.String,java.lang.String,java.lang.String,double,double,int,boolean,long,int,int,int,java.lang.String)" class="member-name-link">autoHeal</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sourceLocation,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;originalLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healedLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healingStrategy,
+ double&nbsp;confidenceScore,
+ double&nbsp;confidenceDelta,
+ int&nbsp;retryAttempt,
+ boolean&nbsp;quarantineCandidate,
+ long&nbsp;elapsedMs,
+ int&nbsp;impactedTestCount,
+ int&nbsp;directCallersCount,
+ int&nbsp;blastRadiusDepth,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;graphProvenance)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Emits an INV-03 sanitized <code>chaoshub:shaft_autoheal</code> custom event enriched with blast-radius impact fields.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#clearStagedBlastRadius()" class="member-name-link">clearStagedBlastRadius</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Clears any staged blast-radius metadata on the current thread.</div>
+</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#enabled()" class="member-name-link">enabled</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
@@ -102,16 +130,35 @@ HTTP failures fail open so user suites never fail because of the sink.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#runFinished()" class="member-name-link">runFinished</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Emits <code>RUN_FINISHED</code> and releases thread-local run state when enabled.</div>
+</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#runStarted()" class="member-name-link">runStarted</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Emits <code>RUN_STARTED</code> when AG-UI telemetry is enabled.</div>
+</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#stepFinished(java.lang.String)" class="member-name-link">stepFinished</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;stepName)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#stageBlastRadius(int,int,int,java.lang.String,int,long)" class="member-name-link">stageBlastRadius</a><wbr>(int&nbsp;impactedTestCount,
+ int&nbsp;directCallersCount,
+ int&nbsp;blastRadiusDepth,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;graphProvenance,
+ int&nbsp;retryAttempt,
+ long&nbsp;elapsedMs)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Stages blast-radius metadata on the current thread for the next <code>autoHeal</code> emission
+so one single enriched event is posted without duplicate default-impact frames.</div>
+</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#stepStarted(java.lang.String)" class="member-name-link">stepStarted</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;stepName)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#stepFinished(java.lang.String)" class="member-name-link">stepFinished</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;stepName)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Emits <code>STEP_FINISHED</code> with a SHA-256 hashed step name when enabled.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#stepStarted(java.lang.String)" class="member-name-link">stepStarted</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;stepName)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Emits <code>STEP_STARTED</code> with a SHA-256 hashed step name when enabled.</div>
+</div>
 </div>
 </div>
 </div>
@@ -139,10 +186,44 @@ HTTP failures fail open so user suites never fail because of the sink.</div>
 </section>
 </li>
 <li>
+<section class="detail" id="stageBlastRadius(int,int,int,java.lang.String,int,long)">
+<h3>stageBlastRadius</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">stageBlastRadius</span><wbr><span class="parameters">(int&nbsp;impactedTestCount,
+ int&nbsp;directCallersCount,
+ int&nbsp;blastRadiusDepth,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;graphProvenance,
+ int&nbsp;retryAttempt,
+ long&nbsp;elapsedMs)</span></div>
+<div class="block">Stages blast-radius metadata on the current thread for the next <code>autoHeal</code> emission
+so one single enriched event is posted without duplicate default-impact frames.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>impactedTestCount</code> - reverse-caller fan-in count</dd>
+<dd><code>directCallersCount</code> - direct caller count</dd>
+<dd><code>blastRadiusDepth</code> - reverse-closure depth</dd>
+<dd><code>graphProvenance</code> - graph provenance (<code>asm</code> or <code>scip</code>)</dd>
+<dd><code>retryAttempt</code> - ladder rungs / retry attempt count</dd>
+<dd><code>elapsedMs</code> - elapsed healing milliseconds</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="clearStagedBlastRadius()">
+<h3>clearStagedBlastRadius</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">clearStagedBlastRadius</span>()</div>
+<div class="block">Clears any staged blast-radius metadata on the current thread.</div>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="runStarted()">
 <h3>runStarted</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">runStarted</span>()</div>
+<div class="block">Emits <code>RUN_STARTED</code> when AG-UI telemetry is enabled.</div>
 </div>
 </section>
 </li>
@@ -151,6 +232,7 @@ HTTP failures fail open so user suites never fail because of the sink.</div>
 <h3>runFinished</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">runFinished</span>()</div>
+<div class="block">Emits <code>RUN_FINISHED</code> and releases thread-local run state when enabled.</div>
 </div>
 </section>
 </li>
@@ -159,6 +241,7 @@ HTTP failures fail open so user suites never fail because of the sink.</div>
 <h3>stepStarted</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">stepStarted</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;stepName)</span></div>
+<div class="block">Emits <code>STEP_STARTED</code> with a SHA-256 hashed step name when enabled.</div>
 </div>
 </section>
 </li>
@@ -167,6 +250,7 @@ HTTP failures fail open so user suites never fail because of the sink.</div>
 <h3>stepFinished</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">stepFinished</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;stepName)</span></div>
+<div class="block">Emits <code>STEP_FINISHED</code> with a SHA-256 hashed step name when enabled.</div>
 </div>
 </section>
 </li>
@@ -178,6 +262,52 @@ HTTP failures fail open so user suites never fail because of the sink.</div>
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;originalLocator,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healedLocator,
  double&nbsp;confidence)</span></div>
+<div class="block">Emits an INV-03 sanitized <code>chaoshub:shaft_autoheal</code> custom event, consuming any staged
+blast-radius metadata on the current thread.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>sourceLocation</code> - caller source site (hashed, never emitted raw)</dd>
+<dd><code>originalLocator</code> - original locator expression (hashed, never emitted raw)</dd>
+<dd><code>healedLocator</code> - healed locator expression (hashed, never emitted raw)</dd>
+<dd><code>confidence</code> - confidence score</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="autoHeal(java.lang.String,java.lang.String,java.lang.String,java.lang.String,double,double,int,boolean,long,int,int,int,java.lang.String)">
+<h3>autoHeal</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">autoHeal</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sourceLocation,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;originalLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healedLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;healingStrategy,
+ double&nbsp;confidenceScore,
+ double&nbsp;confidenceDelta,
+ int&nbsp;retryAttempt,
+ boolean&nbsp;quarantineCandidate,
+ long&nbsp;elapsedMs,
+ int&nbsp;impactedTestCount,
+ int&nbsp;directCallersCount,
+ int&nbsp;blastRadiusDepth,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;graphProvenance)</span></div>
+<div class="block">Emits an INV-03 sanitized <code>chaoshub:shaft_autoheal</code> custom event enriched with blast-radius impact fields.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>sourceLocation</code> - caller source site (hashed, never emitted raw)</dd>
+<dd><code>originalLocator</code> - original locator expression (hashed, never emitted raw)</dd>
+<dd><code>healedLocator</code> - healed locator expression (hashed, never emitted raw)</dd>
+<dd><code>healingStrategy</code> - healing strategy label</dd>
+<dd><code>confidenceScore</code> - final confidence score</dd>
+<dd><code>confidenceDelta</code> - confidence delta</dd>
+<dd><code>retryAttempt</code> - retry attempt count</dd>
+<dd><code>quarantineCandidate</code> - whether the test is a quarantine candidate</dd>
+<dd><code>elapsedMs</code> - elapsed healing milliseconds</dd>
+<dd><code>impactedTestCount</code> - reverse-caller fan-in count</dd>
+<dd><code>directCallersCount</code> - direct caller count</dd>
+<dd><code>blastRadiusDepth</code> - reverse-closure depth</dd>
+<dd><code>graphProvenance</code> - graph provenance (<code>asm</code> or <code>scip</code>)</dd>
+</dl>
 </div>
 </section>
 </li>

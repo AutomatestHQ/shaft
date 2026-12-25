@@ -107,7 +107,7 @@
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(java.lang.String,java.lang.String)" class="member-name-link">AuthPrefix</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;vaultKey,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;otpVaultKey)</code></div>
 <div class="col-last even-row-color">
-<div class="block">Creates an instance of a <code>AuthPrefix</code> record class.</div>
+<div class="block">Normalizes nullable auth fields without stripping control characters so validation fails closed.</div>
 </div>
 </div>
 </section>
@@ -126,7 +126,7 @@
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#containsPlaintextSecret()" class="member-name-link">containsPlaintextSecret</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Detects live secrets that are not vault-key references.</div>
+<div class="block">Detects live secrets or non-vault references in the auth prefix.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final boolean</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#equals(java.lang.Object)" class="member-name-link">equals</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&nbsp;o)</code></div>
@@ -181,12 +181,7 @@
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">AuthPrefix</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;vaultKey,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;otpVaultKey)</span></div>
-<div class="block">Creates an instance of a <code>AuthPrefix</code> record class.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>vaultKey</code> - the value for the <a href="#param-vaultKey"><code>vaultKey</code></a> record component</dd>
-<dd><code>otpVaultKey</code> - the value for the <a href="#param-otpVaultKey"><code>otpVaultKey</code></a> record component</dd>
-</dl>
+<div class="block">Normalizes nullable auth fields without stripping control characters so validation fails closed.</div>
 </div>
 </section>
 </li>
@@ -216,10 +211,10 @@
 <h3>containsPlaintextSecret</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">containsPlaintextSecret</span>()</div>
-<div class="block">Detects live secrets that are not vault-key references.</div>
+<div class="block">Detects live secrets or non-vault references in the auth prefix.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd><code>true</code> when either value looks like a live secret rather than a vault key</dd>
+<dd><code>true</code> when either non-blank value is not a valid <code>vault:</code> key</dd>
 </dl>
 </div>
 </section>

@@ -47,10 +47,17 @@
 <ol class="toc-list" tabindex="-1">
 <li><a href="#" tabindex="0">Description</a></li>
 <li><a href="#nested-class-summary" tabindex="0">Nested Class Summary</a></li>
+<li><a href="#field-summary" tabindex="0">Field Summary</a></li>
 <li><a href="#method-summary" tabindex="0">Method Summary</a></li>
+<li><a href="#field-detail" tabindex="0">Field Details</a>
+<ol class="toc-list">
+<li><a href="#MAX_REPAIR_ATTEMPTS" tabindex="0">MAX_REPAIR_ATTEMPTS</a></li>
+</ol>
+</li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#acceptHeal(com.shaft.heal.OracleLockWitnessVerifier.StateWitness,boolean,int)" tabindex="0">acceptHeal(OracleLockWitnessVerifier.StateWitness, boolean, int)</a></li>
+<li><a href="#verifyWithBoundedRepair(com.shaft.heal.OracleLockWitnessVerifier.Kind,com.shaft.heal.OracleLockWitnessVerifier.StateWitnessEvaluator,java.util.function.BooleanSupplier,com.shaft.heal.OracleLockWitnessVerifier.RepairAction)" tabindex="0">verifyWithBoundedRepair(OracleLockWitnessVerifier.Kind, OracleLockWitnessVerifier.StateWitnessEvaluator, BooleanSupplier, OracleLockWitnessVerifier.RepairAction)</a></li>
 <li><a href="#wouldFalseGreen(boolean,boolean)" tabindex="0">wouldFalseGreen(boolean, boolean)</a></li>
 <li><a href="#parse(java.lang.String)" tabindex="0">parse(String)</a></li>
 </ol>
@@ -90,10 +97,42 @@ the product assertion still holds. Repair retries never exceed <code>k = 2</code
 <div class="col-last even-row-color">
 <div class="block">Witness sources.</div>
 </div>
+<div class="col-first odd-row-color"><code>static interface&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="OracleLockWitnessVerifier.RepairAction.html" class="type-name-link" title="interface in com.shaft.heal">OracleLockWitnessVerifier.RepairAction</a></code></div>
+<div class="col-last odd-row-color">
+<div class="block">Executes one bounded modal-dismiss or scroll-into-view repair step.</div>
+</div>
+<div class="col-first even-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="OracleLockWitnessVerifier.RepairOutcome.html" class="type-name-link" title="class in com.shaft.heal">OracleLockWitnessVerifier.RepairOutcome</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Result of an oracle-locked bounded repair verification.</div>
+</div>
 <div class="col-first odd-row-color"><code>static final record&nbsp;</code></div>
 <div class="col-second odd-row-color"><code><a href="OracleLockWitnessVerifier.StateWitness.html" class="type-name-link" title="class in com.shaft.heal">OracleLockWitnessVerifier.StateWitness</a></code></div>
 <div class="col-last odd-row-color">
 <div class="block">One post-step witness.</div>
+</div>
+<div class="col-first even-row-color"><code>static interface&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="OracleLockWitnessVerifier.StateWitnessEvaluator.html" class="type-name-link" title="interface in com.shaft.heal">OracleLockWitnessVerifier.StateWitnessEvaluator</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Evaluates a post-step state witness (DOM, OculiX 4.0, or OS predicate).</div>
+</div>
+</div>
+</section>
+</li>
+<!-- =========== FIELD SUMMARY =========== -->
+<li>
+<section class="field-summary" id="field-summary">
+<h2>Field Summary</h2>
+<div class="caption"><span>Fields</span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Field</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code>static final int</code></div>
+<div class="col-second even-row-color"><code><a href="#MAX_REPAIR_ATTEMPTS" class="member-name-link">MAX_REPAIR_ATTEMPTS</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Hard upper bound on modal-dismiss or scroll-into-view repair retries (<code>k &lt;= 2</code>).</div>
 </div>
 </div>
 </section>
@@ -121,10 +160,18 @@ the product assertion still holds. Repair retries never exceed <code>k = 2</code
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Parses a witness kind name, defaulting to DOM.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#wouldFalseGreen(boolean,boolean)" class="member-name-link">wouldFalseGreen</a><wbr>(boolean&nbsp;productBugPresent,
- boolean&nbsp;locatorHealed)</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="OracleLockWitnessVerifier.RepairOutcome.html" title="class in com.shaft.heal">OracleLockWitnessVerifier.RepairOutcome</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#verifyWithBoundedRepair(com.shaft.heal.OracleLockWitnessVerifier.Kind,com.shaft.heal.OracleLockWitnessVerifier.StateWitnessEvaluator,java.util.function.BooleanSupplier,com.shaft.heal.OracleLockWitnessVerifier.RepairAction)" class="member-name-link">verifyWithBoundedRepair</a><wbr>(<a href="OracleLockWitnessVerifier.Kind.html" title="enum class in com.shaft.heal">OracleLockWitnessVerifier.Kind</a>&nbsp;witnessKind,
+ <a href="OracleLockWitnessVerifier.StateWitnessEvaluator.html" title="interface in com.shaft.heal">OracleLockWitnessVerifier.StateWitnessEvaluator</a>&nbsp;witnessEvaluator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/BooleanSupplier.html" title="class or interface in java.util.function" class="external-link">BooleanSupplier</a>&nbsp;productAssertion,
+ <a href="OracleLockWitnessVerifier.RepairAction.html" title="interface in com.shaft.heal">OracleLockWitnessVerifier.RepairAction</a>&nbsp;repairAction)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Runs the bounded <code>k &lt;= 2</code> oracle-locked repair loop.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#wouldFalseGreen(boolean,boolean)" class="member-name-link">wouldFalseGreen</a><wbr>(boolean&nbsp;productBugPresent,
+ boolean&nbsp;locatorHealed)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Bounded modal/scroll repair loop.</div>
 </div>
 </div>
@@ -139,6 +186,31 @@ the product assertion still holds. Repair retries never exceed <code>k = 2</code
 </section>
 <section class="details">
 <ul class="details-list">
+<!-- ============ FIELD DETAIL =========== -->
+<li>
+<section class="field-details" id="field-detail">
+<h2>Field Details</h2>
+<ul class="member-list">
+<li>
+<section class="detail" id="MAX_REPAIR_ATTEMPTS">
+<h3>MAX_REPAIR_ATTEMPTS</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">MAX_REPAIR_ATTEMPTS</span></div>
+<div class="block">Hard upper bound on modal-dismiss or scroll-into-view repair retries (<code>k &lt;= 2</code>).</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../constant-values.html#com.shaft.heal.OracleLockWitnessVerifier.MAX_REPAIR_ATTEMPTS">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+</ul>
+</section>
+</li>
 <!-- ============ METHOD DETAIL ========== -->
 <li>
 <section class="method-details" id="method-detail">
@@ -159,6 +231,28 @@ the product assertion still holds. Repair retries never exceed <code>k = 2</code
 <dd><code>repairAttempt</code> - 0-based repair attempt</dd>
 <dt>Returns:</dt>
 <dd><code>true</code> only when the heal is locked to a passing witness and assertion</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="verifyWithBoundedRepair(com.shaft.heal.OracleLockWitnessVerifier.Kind,com.shaft.heal.OracleLockWitnessVerifier.StateWitnessEvaluator,java.util.function.BooleanSupplier,com.shaft.heal.OracleLockWitnessVerifier.RepairAction)">
+<h3>verifyWithBoundedRepair</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="OracleLockWitnessVerifier.RepairOutcome.html" title="class in com.shaft.heal">OracleLockWitnessVerifier.RepairOutcome</a></span>&nbsp;<span class="element-name">verifyWithBoundedRepair</span><wbr><span class="parameters">(<a href="OracleLockWitnessVerifier.Kind.html" title="enum class in com.shaft.heal">OracleLockWitnessVerifier.Kind</a>&nbsp;witnessKind,
+ <a href="OracleLockWitnessVerifier.StateWitnessEvaluator.html" title="interface in com.shaft.heal">OracleLockWitnessVerifier.StateWitnessEvaluator</a>&nbsp;witnessEvaluator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/BooleanSupplier.html" title="class or interface in java.util.function" class="external-link">BooleanSupplier</a>&nbsp;productAssertion,
+ <a href="OracleLockWitnessVerifier.RepairAction.html" title="interface in com.shaft.heal">OracleLockWitnessVerifier.RepairAction</a>&nbsp;repairAction)</span></div>
+<div class="block">Runs the bounded <code>k &lt;= 2</code> oracle-locked repair loop. Product assertion failures
+(<code>D6</code>) abort immediately so real regressions never heal into false greens.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>witnessKind</code> - post-step witness kind (<code>DOM</code>, <code>OCULIX</code>, or <code>OS_PREDICATE</code>)</dd>
+<dd><code>witnessEvaluator</code> - post-step witness evaluator SPI</dd>
+<dd><code>productAssertion</code> - original product assertion check</dd>
+<dd><code>repairAction</code> - optional bounded modal/scroll repair callback</dd>
+<dt>Returns:</dt>
+<dd>fail-closed <a href="OracleLockWitnessVerifier.RepairOutcome.html" title="class in com.shaft.heal"><code>OracleLockWitnessVerifier.RepairOutcome</code></a></dd>
 </dl>
 </div>
 </section>

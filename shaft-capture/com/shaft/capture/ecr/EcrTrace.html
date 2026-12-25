@@ -53,6 +53,7 @@
 <li><a href="#field-detail" tabindex="0">Field Details</a>
 <ol class="toc-list">
 <li><a href="#SCHEMA" tabindex="0">SCHEMA</a></li>
+<li><a href="#ALLOWED_ACTIONS" tabindex="0">ALLOWED_ACTIONS</a></li>
 </ol>
 </li>
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
@@ -124,9 +125,14 @@
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Field</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color"><code><a href="#SCHEMA" class="member-name-link">SCHEMA</a></code></div>
+<div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
+<div class="col-second even-row-color"><code><a href="#ALLOWED_ACTIONS" class="member-name-link">ALLOWED_ACTIONS</a></code></div>
 <div class="col-last even-row-color">
+<div class="block">Allowlisted step action verbs emitted into generated Java code.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color"><code><a href="#SCHEMA" class="member-name-link">SCHEMA</a></code></div>
+<div class="col-last odd-row-color">
 <div class="block">Canonical schema id.</div>
 </div>
 </div>
@@ -193,7 +199,8 @@
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#validate()" class="member-name-link">validate</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Rejects traces whose pre-action locator is not unique or whose auth prefix leaks secrets.</div>
+<div class="block">Rejects traces whose pre-action locator is not unique, whose action is not allowlisted,
+or whose auth/step values leak plaintext secrets.</div>
 </div>
 </div>
 </div>
@@ -229,6 +236,15 @@
 </div>
 </section>
 </li>
+<li>
+<section class="detail" id="ALLOWED_ACTIONS">
+<h3>ALLOWED_ACTIONS</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">ALLOWED_ACTIONS</span></div>
+<div class="block">Allowlisted step action verbs emitted into generated Java code.</div>
+</div>
+</section>
+</li>
 </ul>
 </section>
 </li>
@@ -261,7 +277,8 @@
 <h3>validate</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">validate</span>()</div>
-<div class="block">Rejects traces whose pre-action locator is not unique or whose auth prefix leaks secrets.</div>
+<div class="block">Rejects traces whose pre-action locator is not unique, whose action is not allowlisted,
+or whose auth/step values leak plaintext secrets.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>validation errors, empty when valid</dd>

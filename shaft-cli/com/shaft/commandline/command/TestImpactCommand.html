@@ -56,6 +56,7 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#call()" tabindex="0">call()</a></li>
+<li><a href="#toJunitMethodSelector(java.lang.String)" tabindex="0">toJunitMethodSelector(String)</a></li>
 <li><a href="#requiresFullModule(java.util.List)" tabindex="0">requiresFullModule(List)</a></li>
 <li><a href="#changedClassNodes(java.util.List,com.shaft.commandline.tia.AsmBytecodeGraphExtractor.Graph)" tabindex="0">changedClassNodes(List, AsmBytecodeGraphExtractor.Graph)</a></li>
 </ol>
@@ -123,6 +124,12 @@ implements <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Reports whether a change set must fall back to the full module.</div>
 </div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#toJunitMethodSelector(java.lang.String)" class="member-name-link">toJunitMethodSelector</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;asmNodeId)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Converts a canonical ASM test method node id (such as <code>com/foo/BarTest#baz()V</code>)
+into a runnable Maven <code>-Dtest</code> / JUnit 6 method selector (<code>com.foo.BarTest#baz</code>).</div>
+</div>
 </div>
 </div>
 </div>
@@ -167,6 +174,22 @@ implements <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Callable.html#call()" title="class or interface in java.util.concurrent" class="external-link">call</a></code>&nbsp;in interface&nbsp;<code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Callable.html" title="class or interface in java.util.concurrent" class="external-link">Callable</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&gt;</code></dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Exception.html" title="class or interface in java.lang" class="external-link">Exception</a></code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="toJunitMethodSelector(java.lang.String)">
+<h3>toJunitMethodSelector</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">toJunitMethodSelector</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;asmNodeId)</span></div>
+<div class="block">Converts a canonical ASM test method node id (such as <code>com/foo/BarTest#baz()V</code>)
+into a runnable Maven <code>-Dtest</code> / JUnit 6 method selector (<code>com.foo.BarTest#baz</code>).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>asmNodeId</code> - canonical ASM method node id</dd>
+<dt>Returns:</dt>
+<dd>runnable <code>fqcn#method</code> selector</dd>
 </dl>
 </div>
 </section>

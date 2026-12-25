@@ -57,6 +57,7 @@
 <ol class="toc-list">
 <li><a href="#chaosHubAguiStreamPath(java.lang.String)" tabindex="0">chaosHubAguiStreamPath(String)</a></li>
 <li><a href="#extractData(java.lang.String)" tabindex="0">extractData(String)</a></li>
+<li><a href="#parseAguiEvents(java.lang.String)" tabindex="0">parseAguiEvents(String)</a></li>
 </ol>
 </li>
 </ol>
@@ -126,6 +127,12 @@ Per the SSE spec, multiple <code>data:</code> lines within one event are joined 
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Concatenates the <code>data:</code> lines of an SSE body into their raw payload.</div>
 </div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseAguiEvents(java.lang.String)" class="member-name-link">parseAguiEvents</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;body)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Splits a multi-event ChaosHub AG-UI SSE stream (<code>/api/v1/agui/runs/{runId}/stream</code>)
+into individual JSON event payloads separated by blank lines.</div>
+</div>
 </div>
 </div>
 </div>
@@ -188,6 +195,22 @@ Per the SSE spec, multiple <code>data:</code> lines within one event are joined 
 <dd><code>body</code> - the raw SSE response body</dd>
 <dt>Returns:</dt>
 <dd>the concatenated <code>data</code> payload (typically a JSON string)</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="parseAguiEvents(java.lang.String)">
+<h3>parseAguiEvents</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">parseAguiEvents</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;body)</span></div>
+<div class="block">Splits a multi-event ChaosHub AG-UI SSE stream (<code>/api/v1/agui/runs/{runId}/stream</code>)
+into individual JSON event payloads separated by blank lines.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>body</code> - raw SSE stream body (bounded to 4 MiB and 10,000 events)</dd>
+<dt>Returns:</dt>
+<dd>ordered list of non-blank event payloads</dd>
 </dl>
 </div>
 </section>
