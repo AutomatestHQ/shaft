@@ -58,7 +58,7 @@ public final class ReportHtmlTheme {
                   --shaft-primary-rgb: 0, 85, 150;
                   --shaft-deep: #00335c;
                   --shaft-deep-alt: #0f172a;
-                  --shaft-muted: #c8d6e7;
+                  --shaft-muted: #cbd5e1;
                   --shaft-on-dark: #ffffff;
                   --shaft-on-primary: #ffffff;
                   --shaft-bg: #f7f9fb;
@@ -77,18 +77,18 @@ public final class ReportHtmlTheme {
                 @media (prefers-color-scheme: dark) {
                   :root:not([data-theme="light"]) {
                     color-scheme: dark;
-                    --shaft-primary: #8cc8ff;
-                    --shaft-primary-rgb: 140, 200, 255;
+                    --shaft-primary: #005596;
+                    --shaft-primary-rgb: 0, 85, 150;
                     --shaft-deep: #0f172a;
-                    --shaft-deep-alt: #00335c;
-                    --shaft-muted: #dff5f4;
-                    --shaft-on-dark: #f5fdff;
-                    --shaft-on-primary: #0f172a;
+                    --shaft-deep-alt: #1e293b;
+                    --shaft-muted: #cbd5e1;
+                    --shaft-on-dark: #ffffff;
+                    --shaft-on-primary: #ffffff;
                     --shaft-bg: #0f172a;
-                    --shaft-surface: #00335c;
-                    --shaft-text: #f5fdff;
-                    --shaft-text-muted: #c8d6e7;
-                    --shaft-border: rgba(223, 245, 244, .24);
+                    --shaft-surface: #162033;
+                    --shaft-text: #ffffff;
+                    --shaft-text-muted: #cbd5e1;
+                    --shaft-border: #334155;
                     --shaft-pass: #68d391;
                     --shaft-warn: #f6e05e;
                     --shaft-fail: #feb2b2;
@@ -97,18 +97,18 @@ public final class ReportHtmlTheme {
                 }
                 :root[data-theme="dark"] {
                   color-scheme: dark;
-                  --shaft-primary: #8cc8ff;
-                  --shaft-primary-rgb: 140, 200, 255;
+                  --shaft-primary: #005596;
+                  --shaft-primary-rgb: 0, 85, 150;
                   --shaft-deep: #0f172a;
-                  --shaft-deep-alt: #00335c;
-                  --shaft-muted: #dff5f4;
-                  --shaft-on-dark: #f5fdff;
-                  --shaft-on-primary: #0f172a;
+                  --shaft-deep-alt: #1e293b;
+                  --shaft-muted: #cbd5e1;
+                  --shaft-on-dark: #ffffff;
+                  --shaft-on-primary: #ffffff;
                   --shaft-bg: #0f172a;
-                  --shaft-surface: #00335c;
-                  --shaft-text: #f5fdff;
-                  --shaft-text-muted: #c8d6e7;
-                  --shaft-border: rgba(223, 245, 244, .24);
+                  --shaft-surface: #162033;
+                  --shaft-text: #ffffff;
+                  --shaft-text-muted: #cbd5e1;
+                  --shaft-border: #334155;
                   --shaft-pass: #68d391;
                   --shaft-warn: #f6e05e;
                   --shaft-fail: #feb2b2;
@@ -237,6 +237,20 @@ public final class ReportHtmlTheme {
                 :root[data-theme="dark"] .status-chip.warning,
                 :root[data-theme="dark"] .status-chip.skipped,
                 :root[data-theme="dark"] .status-chip.healed { color: var(--shaft-warn); }
+                @media (prefers-color-scheme: dark) {
+                  :root:not([data-theme="light"]) a,
+                  :root:not([data-theme="light"]) code,
+                  :root:not([data-theme="light"]) button.secondary,
+                  :root:not([data-theme="light"]) .checkpoint-test-link,
+                  :root:not([data-theme="light"]) .forensics-drawer summary { color: #ffffff; }
+                  :root:not([data-theme="light"]) a { text-decoration: underline; text-decoration-color: #005596; text-underline-offset: 2px; }
+                }
+                :root[data-theme="dark"] a,
+                :root[data-theme="dark"] code,
+                :root[data-theme="dark"] button.secondary,
+                :root[data-theme="dark"] .checkpoint-test-link,
+                :root[data-theme="dark"] .forensics-drawer summary { color: #ffffff; }
+                :root[data-theme="dark"] a { text-decoration: underline; text-decoration-color: #005596; text-underline-offset: 2px; }
                 .toolbar {
                   display: flex;
                   flex-wrap: wrap;
@@ -317,8 +331,13 @@ public final class ReportHtmlTheme {
                 details { border: 1px solid var(--shaft-border); border-radius: 8px; background: var(--shaft-surface); }
                 summary { cursor: pointer; padding: 12px 14px; font-weight: 700; }
                 details > div { padding: 0 14px 14px; }
+                pre code { color: inherit; }
                 .muted { color: var(--shaft-text-muted); }
-                .warn { color: var(--shaft-warn); font-weight: 700; }
+                .warn { color: #7c4a03; font-weight: 700; }
+                @media (prefers-color-scheme: dark) {
+                  :root:not([data-theme="light"]) .warn { color: var(--shaft-warn); }
+                }
+                :root[data-theme="dark"] .warn { color: var(--shaft-warn); }
                 .donut-wrap { position: relative; display: inline-grid; place-items: center; margin-top: 8px; }
                 .donut-center {
                   position: absolute;

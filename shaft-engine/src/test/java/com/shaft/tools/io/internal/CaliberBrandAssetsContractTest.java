@@ -38,11 +38,42 @@ class CaliberBrandAssetsContractTest {
 
     private static final List<String> FORBIDDEN_HEXES = List.of(
             "#c4162a",
-            "#ff3b4d",
             "#526378",
-            "#484848",
             "#06080d",
-            "#10141c");
+            "#10141c",
+            "#161c28",
+            "#f2f7ff",
+            "#ff3b4d",
+            "#2f7dff",
+            "#61d4ff",
+            "#1b5fd6",
+            "#0a6fbf",
+            "#0060a8",
+            "#006ec0",
+            "#0162ab",
+            "#00e5ff",
+            "#474747",
+            "#484848",
+            "#083344",
+            "#06b6d4",
+            "#0b1220",
+            "#07111f",
+            "#102a31",
+            "#00263f",
+            "#af0505",
+            "#ffb547",
+            "#ffc46b",
+            "#7fd8c4",
+            "#4cc2ff",
+            "#8cc8ff",
+            "#7cc4fa",
+            "#f5fdff",
+            "#dff5f4",
+            "#0ea5e9",
+            "#14b8a6",
+            "#00447a",
+            "#b3dcff",
+            "#d9eeff");
 
     private static final List<int[]> FORBIDDEN_RGB = List.of(
             new int[]{0x48, 0x48, 0x48}, // legacy monochrome charcoal
@@ -123,17 +154,21 @@ class CaliberBrandAssetsContractTest {
         Assertions.assertTrue(themeCss.contains("color: #00335c;"),
                 ".brand-mark must retain high-contrast Deep Navy text color for letter-badge callers");
         Assertions.assertTrue(themeCss.contains("--shaft-pass: #68d391;"),
-                "Dark theme must override --shaft-pass for WCAG AA contrast on #00335C");
+                "Dark theme must override --shaft-pass for WCAG AA contrast on #0F172A");
         Assertions.assertTrue(themeCss.contains("--shaft-warn: #f6e05e;"),
-                "Dark theme must override --shaft-warn for WCAG AA contrast on #00335C");
+                "Dark theme must override --shaft-warn for WCAG AA contrast on #0F172A");
         Assertions.assertTrue(themeCss.contains("--shaft-fail: #feb2b2;"),
-                "Dark theme must override --shaft-fail for WCAG AA contrast on #00335C");
+                "Dark theme must override --shaft-fail for WCAG AA contrast on #0F172A");
+        Assertions.assertTrue(themeCss.contains("--shaft-surface: #162033;"),
+                "Dark theme must use obsidian elevated card surface #162033 (never #00335C slab)");
+        assertNoForbiddenHexes(themeCss, "ReportHtmlTheme.style()");
 
         Path engineRoot = resolveShaftEngineRoot();
+        Path repoRoot = engineRoot.toAbsolutePath().normalize().getParent();
         String javadocCss = Files.readString(
                 engineRoot.resolve("src/main/javadoc/resources/caliber-javadoc.css"), StandardCharsets.UTF_8);
         Assertions.assertTrue(javadocCss.contains(".top-nav a:hover"), "caliber-javadoc.css must style .top-nav a:hover");
-        Assertions.assertTrue(javadocCss.contains("#8CC8FF"), "caliber-javadoc.css top-nav hover must use #8CC8FF");
+        Assertions.assertTrue(javadocCss.contains("#CBD5E1"), "caliber-javadoc.css top-nav hover must use #CBD5E1");
         Assertions.assertTrue(javadocCss.contains("--table-header-color:"), "caliber-javadoc.css must set JDK 25 --table-header-color");
         assertNoForbiddenHexes(javadocCss.toLowerCase(Locale.ROOT), "caliber-javadoc.css");
 
@@ -142,11 +177,38 @@ class CaliberBrandAssetsContractTest {
                 .toLowerCase(Locale.ROOT);
         Assertions.assertTrue(viewerCss.contains("--shaft-primary:#005596"), "viewer.css must use Caliber #005596");
         Assertions.assertTrue(viewerCss.contains("--shaft-deep:#00335c"), "viewer.css must use Caliber #00335C");
-        Assertions.assertTrue(viewerCss.contains("--shaft-primary:#8cc8ff"), "viewer.css dark theme must use #8CC8FF");
-        Assertions.assertFalse(viewerCss.contains("#006ec0"), "viewer.css must retire legacy #006ec0");
-        Assertions.assertFalse(viewerCss.contains("#102a31"), "viewer.css must retire legacy #102a31");
-        Assertions.assertFalse(viewerCss.contains("#4cc2ff"), "viewer.css must retire legacy #4cc2ff");
-        Assertions.assertFalse(viewerCss.contains("#07111f"), "viewer.css must retire legacy #07111f");
+        Assertions.assertTrue(viewerCss.contains("--shaft-surface:#162033"), "viewer.css dark theme must use #162033");
+        assertNoForbiddenHexes(viewerCss, "viewer.css");
+
+        String log4jJava = Files.readString(
+                engineRoot.resolve("src/main/java/com/shaft/properties/internal/Log4j.java"), StandardCharsets.UTF_8)
+                .toLowerCase(Locale.ROOT);
+        Assertions.assertTrue(log4jJava.contains("fg_#005596"), "Log4j.java must use #005596");
+        assertNoForbiddenHexes(log4jJava, "Log4j.java");
+
+        if (repoRoot != null) {
+            Path javadocIndexScript = repoRoot.resolve("scripts/ci/assemble_javadocs.py");
+            if (Files.isRegularFile(javadocIndexScript)) {
+                String scriptText = Files.readString(javadocIndexScript, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+                Assertions.assertFalse(scriptText.contains("li{background:#00335c"),
+                        "assemble_javadocs.py dark mode must not use #00335C card slabs");
+                Assertions.assertTrue(scriptText.contains("header{background:#0f172a"),
+                        "assemble_javadocs.py dark mode must override header to obsidian #0F172A");
+                assertNoForbiddenHexes(scriptText, "assemble_javadocs.py");
+            }
+            Path recorderJs = repoRoot.resolve("shaft-capture/src/main/resources/browser/shaft-capture-recorder.js");
+            if (Files.isRegularFile(recorderJs)) {
+                assertNoForbiddenHexes(
+                        Files.readString(recorderJs, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT),
+                        "shaft-capture-recorder.js");
+            }
+            Path inspectorProxy = repoRoot.resolve("shaft-mcp/src/main/java/com/shaft/mcp/McpAppiumInspectorProxy.java");
+            if (Files.isRegularFile(inspectorProxy)) {
+                assertNoForbiddenHexes(
+                        Files.readString(inspectorProxy, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT),
+                        "McpAppiumInspectorProxy.java");
+            }
+        }
     }
 
     @Test
