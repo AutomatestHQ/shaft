@@ -72,12 +72,9 @@ final class McpSessionRegistry {
         executor.scheduleAtFixedRate(McpSessionRegistry::pruneExpired, 60, 60, TimeUnit.SECONDS);
     }
 
-    /** Returns the session bound to the current execution scope, or {@value #DEFAULT_SESSION_ID}. */
+    /** Returns the session bound to the current execution scope, selected session, or {@value #DEFAULT_SESSION_ID}. */
     static McpSessionContext currentSession() {
-        String id = ACTIVE_SESSION_ID.get();
-        McpSessionContext context = session(id == null || id.isBlank() ? DEFAULT_SESSION_ID : id);
-        context.touch();
-        return context;
+        return session(currentSessionId());
     }
 
     /** Returns or creates the named session (defaults to {@value #DEFAULT_SESSION_ID}). */
@@ -187,9 +184,7 @@ final class McpSessionRegistry {
      */
     static boolean closeSession(@Nullable String sessionId) {
         String normalized = normalizeSessionId(sessionId);
-        if (normalized.equals(DEFAULT_SELECTED_SESSION_ID.get())) {
-            DEFAULT_SELECTED_SESSION_ID.set(DEFAULT_SESSION_ID);
-        }
+        DEFAULT_SELECTED_SESSION_ID.compareAndSet(normalized, DEFAULT_SESSION_ID);
         McpSessionContext removed = DEFAULT_SESSION_ID.equals(normalized)
                 ? SESSIONS.get(DEFAULT_SESSION_ID)
                 : SESSIONS.remove(normalized);
@@ -218,6 +213,7 @@ final class McpSessionRegistry {
         for (Map.Entry<String, McpSessionContext> entry : List.copyOf(SESSIONS.entrySet())) {
             McpSessionContext ctx = entry.getValue();
             if (ctx.isExpired(now) && SESSIONS.remove(entry.getKey(), ctx)) {
+                DEFAULT_SELECTED_SESSION_ID.compareAndSet(ctx.sessionId, DEFAULT_SESSION_ID);
                 boolean liveAttach = ctx.shouldDetachOnClose();
                 ctx.close();
                 if (!liveAttach && isValidSessionId(ctx.sessionId)) {

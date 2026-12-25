@@ -276,11 +276,21 @@ class Wave2SurfaceServicesTest {
         assertEquals(null, ThreadLocalPropertiesManager.snapshot().getProperty("headlessExecution"));
 
         EngineService engine = new EngineService();
-        Map<String, Object> selected = engine.manageSessions("select", "wave2-prop-a", null);
-        assertEquals(true, selected.get("selected"));
-        assertEquals("wave2-prop-a", McpSessionRegistry.currentSessionId());
-        assertTrue(McpSessionRegistry.closeSession("wave2-prop-a"));
-        assertEquals("default", McpSessionRegistry.currentSessionId());
+        boolean propAClosed = false;
+        try {
+            Map<String, Object> selected = engine.manageSessions("select", "wave2-prop-a", null);
+            assertEquals(true, selected.get("selected"));
+            assertEquals("wave2-prop-a", McpSessionRegistry.currentSessionId());
+            assertEquals("wave2-prop-a", McpSessionRegistry.currentSession().sessionId);
+            assertTrue(McpSessionRegistry.closeSession("wave2-prop-a"));
+            propAClosed = true;
+            assertEquals("default", McpSessionRegistry.currentSessionId());
+            assertEquals("default", McpSessionRegistry.currentSession().sessionId);
+        } finally {
+            if (!propAClosed) {
+                McpSessionRegistry.closeSession("wave2-prop-a");
+            }
+        }
 
         DatabaseMcpService db = new DatabaseMcpService();
         boolean stackedRejected = false;
@@ -567,39 +577,7 @@ class Wave2SurfaceServicesTest {
                 return org.mockito.Mockito.mock(Process.class);
             }
         };
-        DesktopMcpService desktop = new DesktopMcpService(policy, fakeRunner);
-        String origOs = System.getProperty("os.name");
-        try {
-            for (String os : List.of("Mac OS X", "Windows 11", "Linux")) {
-                System.setProperty("os.name", os);
-                desktop.startSession(ExecutionMode.HEADLESS, "auto", "Calculator", "desk-" + os.charAt(0));
-                assertEquals(true, ((int) desktop.listWindows("desk-" + os.charAt(0)).get("count")) >= 1);
-                var treeRes = desktop.inspectTree(null, "desk-" + os.charAt(0));
-                assertEquals(true, treeRes.containsKey("snapshot"));
-                if ((int) treeRes.get("nodeCount") > 0) {
-                    var clickRes = desktop.clickDesktop("@e1", null, null, "desk-" + os.charAt(0));
-                    if ("Linux".equals(os)) {
-                        // Without bounds, Linux reports clicked=false honestly rather than returning a fake success.
-                        assertEquals(false, clickRes.get("clicked"));
-                        assertTrue(clickRes.containsKey("diagnostic"));
-                    } else {
-                        assertEquals(true, clickRes.get("clicked"));
-                    }
-                } else {
-                    var coordClick = desktop.clickDesktop(null, 12, 34, "desk-" + os.charAt(0));
-                    boolean expectClicked = !java.awt.GraphicsEnvironment.isHeadless() || "Linux".equals(os);
-                    assertEquals(expectClicked, coordClick.get("clicked"));
-                    if (!expectClicked) {
-                        assertTrue(String.valueOf(coordClick.get("diagnostic")).contains("Headless"));
-                    }
-                }
-                desktop.typeText("hi \"world\"", "desk-" + os.charAt(0));
-                desktop.sendHotkey("CTRL+C", "desk-" + os.charAt(0));
-                McpSessionRegistry.closeSession("desk-" + os.charAt(0));
-            }
-        } finally {
-            System.setProperty("os.name", origOs);
-        }
+        exerciseDesktopAcrossOs(new DesktopMcpService(policy, fakeRunner));
 
         // McpMobileLifecycleHelper full surface via fakeRunner
         McpMobileLifecycleHelper helper = new McpMobileLifecycleHelper(fakeRunner, tempDir);
@@ -610,16 +588,76 @@ class Wave2SurfaceServicesTest {
         assertEquals(true, helper.installApp("Android", "emulator-5554", "/tmp/a.apk").get("successful"));
         assertEquals(true, helper.setPermissions("iOS", "booted", "com.app", "camera", true).get("successful"));
 
-        // EngineService manageSessions & switchDisplayMode on mocked Playwright/Web
+        exerciseDesktopEngineSessionLifecycle();
+    }
+
+    private static void exerciseDesktopAcrossOs(DesktopMcpService desktop) {
+        String origOs = System.getProperty("os.name");
+        try {
+            for (String os : List.of("Mac OS X", "Windows 11", "Linux")) {
+                System.setProperty("os.name", os);
+                String sid = "desk-" + os.charAt(0);
+                try {
+                    desktop.startSession(ExecutionMode.HEADLESS, "auto", "Calculator", sid);
+                    assertEquals(true, ((int) desktop.listWindows(sid).get("count")) >= 1);
+                    var treeRes = desktop.inspectTree(null, sid);
+                    assertEquals(true, treeRes.containsKey("snapshot"));
+                    assertDesktopClickResult(desktop, os, sid, (int) treeRes.get("nodeCount"));
+                    desktop.typeText("hi \"world\"", sid);
+                    desktop.sendHotkey("CTRL+C", sid);
+                } finally {
+                    McpSessionRegistry.closeSession(sid);
+                }
+            }
+        } finally {
+            System.setProperty("os.name", origOs);
+        }
+    }
+
+    private static void assertDesktopClickResult(DesktopMcpService desktop, String os, String sid, int nodeCount) {
+        if (nodeCount > 0) {
+            var clickRes = desktop.clickDesktop("@e1", null, null, sid);
+            if ("Linux".equals(os)) {
+                // Without bounds, Linux reports clicked=false honestly rather than returning a fake success.
+                assertEquals(false, clickRes.get("clicked"));
+                assertTrue(clickRes.containsKey("diagnostic"));
+            } else {
+                assertEquals(true, clickRes.get("clicked"));
+            }
+            return;
+        }
+        var coordClick = desktop.clickDesktop(null, 12, 34, sid);
+        boolean expectClicked = !java.awt.GraphicsEnvironment.isHeadless() || "Linux".equals(os);
+        assertEquals(expectClicked, coordClick.get("clicked"));
+        if (!expectClicked) {
+            assertTrue(String.valueOf(coordClick.get("diagnostic")).contains("Headless"));
+        }
+    }
+
+    private static void exerciseDesktopEngineSessionLifecycle() {
         PlaywrightService pwMock = org.mockito.Mockito.mock(PlaywrightService.class);
         EngineService engine = new EngineService(pwMock);
-        engine.manageSessions("create", "e2e-s1", 600);
-        assertEquals("e2e-s1", engine.manageSessions("select", "e2e-s1", 600).get("sessionId"));
-        assertEquals(true, ((List<?>) engine.manageSessions("list", null, null).get("sessions")).size() >= 1);
-        engine.initializeDriver(BrowserType.CHROME, ActiveEngine.DESKTOP, null);
-        engine.quitDriver();
-        assertEquals(true, engine.manageSessions("close", "e2e-s1", null).get("closed"));
-        engine.manageSessions("prune", null, null);
+        boolean e2eClosed = false;
+        try {
+            engine.manageSessions("create", "e2e-s1", 600);
+            assertEquals("e2e-s1", engine.manageSessions("select", "e2e-s1", 600).get("sessionId"));
+            assertEquals(true, ((List<?>) engine.manageSessions("list", null, null).get("sessions")).size() >= 1);
+            // Stub engine bootstrap offline so this unit test never hits raw.githubusercontent.com (#8650).
+            try (org.mockito.MockedStatic<McpEngineSessionState> mockedEng = org.mockito.Mockito.mockStatic(
+                    McpEngineSessionState.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                mockedEng.when(McpEngineSessionState::ensureEngineInitialized).thenAnswer(inv -> null);
+                engine.initializeDriver(BrowserType.CHROME, ActiveEngine.DESKTOP, null);
+                assertEquals(ActiveEngine.DESKTOP, McpEngineSessionState.activeEngine());
+                engine.quitDriver();
+            }
+            assertEquals(true, engine.manageSessions("close", "e2e-s1", null).get("closed"));
+            e2eClosed = true;
+            engine.manageSessions("prune", null, null);
+        } finally {
+            if (!e2eClosed) {
+                McpSessionRegistry.closeSession("e2e-s1");
+            }
+        }
     }
 
     @Test
