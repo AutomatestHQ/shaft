@@ -56,6 +56,7 @@
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
+<li><a href="#classifyGatewayFailure(int,java.lang.String)" tabindex="0">classifyGatewayFailure(int, String)</a></li>
 <li><a href="#withProjectRuleFiles(java.util.List)" tabindex="0">withProjectRuleFiles(List)</a></li>
 <li><a href="#withDiscoveredProjectRules(java.util.List)" tabindex="0">withDiscoveredProjectRules(List)</a></li>
 <li><a href="#diagnose(com.shaft.doctor.model.EvidenceBundle,java.util.List)" tabindex="0">diagnose(EvidenceBundle, List)</a></li>
@@ -119,38 +120,44 @@ remove built-ins; invalid regex fails closed.</p></div>
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#clusterableFailure(com.shaft.doctor.model.EvidenceItem)" class="member-name-link">clusterableFailure</a><wbr>(<a href="../model/EvidenceItem.html" title="class in com.shaft.doctor.model">EvidenceItem</a>&nbsp;item)</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="../GatewayTriageTable.Diagnosis.html" title="class in com.shaft.doctor">GatewayTriageTable.Diagnosis</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#classifyGatewayFailure(int,java.lang.String)" class="member-name-link">classifyGatewayFailure</a><wbr>(int&nbsp;httpStatus,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;detail)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Classifies a remote <code>shaft-mcp</code> HTTP gateway failure using <a href="../GatewayTriageTable.html" title="class in com.shaft.doctor"><code>GatewayTriageTable</code></a>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#clusterableFailure(com.shaft.doctor.model.EvidenceItem)" class="member-name-link">clusterableFailure</a><wbr>(<a href="../model/EvidenceItem.html" title="class in com.shaft.doctor.model">EvidenceItem</a>&nbsp;item)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Whether an evidence item participates in unique-error / historical-signature clustering
 (failed/broken Allure results or items that already carry a <code>clusterFingerprint</code>).</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#clusteringKey(com.shaft.doctor.model.EvidenceItem)" class="member-name-link">clusteringKey</a><wbr>(<a href="../model/EvidenceItem.html" title="class in com.shaft.doctor.model">EvidenceItem</a>&nbsp;item)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#clusteringKey(com.shaft.doctor.model.EvidenceItem)" class="member-name-link">clusteringKey</a><wbr>(<a href="../model/EvidenceItem.html" title="class in com.shaft.doctor.model">EvidenceItem</a>&nbsp;item)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Doctor historical-signature clustering key for one item (issue #5969 / S3-03).</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#clusteringKey(com.shaft.doctor.model.EvidenceItem,java.util.List)" class="member-name-link">clusteringKey</a><wbr>(<a href="../model/EvidenceItem.html" title="class in com.shaft.doctor.model">EvidenceItem</a>&nbsp;item,
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#clusteringKey(com.shaft.doctor.model.EvidenceItem,java.util.List)" class="member-name-link">clusteringKey</a><wbr>(<a href="../model/EvidenceItem.html" title="class in com.shaft.doctor.model">EvidenceItem</a>&nbsp;item,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="../model/EvidenceItem.html" title="class in com.shaft.doctor.model">EvidenceItem</a>&gt;&nbsp;siblings)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Doctor historical-signature clustering key, preferring <code>clusterFingerprint</code> on the item
 or a diagnostics sibling in the same bundle (same rule as historical-signature-correlation).</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../model/Diagnosis.html" title="class in com.shaft.doctor.model">Diagnosis</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#diagnose(com.shaft.doctor.model.EvidenceBundle,java.util.List)" class="member-name-link">diagnose</a><wbr>(<a href="../model/EvidenceBundle.html" title="class in com.shaft.doctor.model">EvidenceBundle</a>&nbsp;bundle,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../model/Diagnosis.html" title="class in com.shaft.doctor.model">Diagnosis</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#diagnose(com.shaft.doctor.model.EvidenceBundle,java.util.List)" class="member-name-link">diagnose</a><wbr>(<a href="../model/EvidenceBundle.html" title="class in com.shaft.doctor.model">EvidenceBundle</a>&nbsp;bundle,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="../model/EvidenceBundle.html" title="class in com.shaft.doctor.model">EvidenceBundle</a>&gt;&nbsp;history)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Diagnoses one current bundle with optional historical bundles.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="DeterministicRuleEngine.html" title="class in com.shaft.doctor.analysis">DeterministicRuleEngine</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#withDiscoveredProjectRules(java.util.List)" class="member-name-link">withDiscoveredProjectRules</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&gt;&nbsp;inputPaths)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="DeterministicRuleEngine.html" title="class in com.shaft.doctor.analysis">DeterministicRuleEngine</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#withDiscoveredProjectRules(java.util.List)" class="member-name-link">withDiscoveredProjectRules</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&gt;&nbsp;inputPaths)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns this engine when no project files exist; otherwise a new engine with those files.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="DeterministicRuleEngine.html" title="class in com.shaft.doctor.analysis">DeterministicRuleEngine</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#withProjectRuleFiles(java.util.List)" class="member-name-link">withProjectRuleFiles</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&gt;&nbsp;files)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="DeterministicRuleEngine.html" title="class in com.shaft.doctor.analysis">DeterministicRuleEngine</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#withProjectRuleFiles(java.util.List)" class="member-name-link">withProjectRuleFiles</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&gt;&nbsp;files)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Loads optional project rule files on top of built-ins.</div>
 </div>
 </div>
@@ -202,6 +209,23 @@ or a diagnostics sibling in the same bundle (same rule as historical-signature-c
 <section class="method-details" id="method-detail">
 <h2>Method Details</h2>
 <ul class="member-list">
+<li>
+<section class="detail" id="classifyGatewayFailure(int,java.lang.String)">
+<h3>classifyGatewayFailure</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="../GatewayTriageTable.Diagnosis.html" title="class in com.shaft.doctor">GatewayTriageTable.Diagnosis</a></span>&nbsp;<span class="element-name">classifyGatewayFailure</span><wbr><span class="parameters">(int&nbsp;httpStatus,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;detail)</span></div>
+<div class="block">Classifies a remote <code>shaft-mcp</code> HTTP gateway failure using <a href="../GatewayTriageTable.html" title="class in com.shaft.doctor"><code>GatewayTriageTable</code></a>.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>httpStatus</code> - HTTP status code</dd>
+<dd><code>detail</code> - diagnostic detail text</dd>
+<dt>Returns:</dt>
+<dd>structured layered gateway diagnosis</dd>
+</dl>
+</div>
+</section>
+</li>
 <li>
 <section class="detail" id="withProjectRuleFiles(java.util.List)">
 <h3>withProjectRuleFiles</h3>

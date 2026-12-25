@@ -30,6 +30,7 @@ com.shaft.gui.internal.mobile
 com.shaft.gui.internal.natural
 com.shaft.gui.internal.ocr
 com.shaft.gui.internal.perf
+com.shaft.gui.internal.reader
 com.shaft.gui.internal.video
 com.shaft.gui.mobile
 com.shaft.gui.mobile.internal

@@ -63,7 +63,9 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#registerOutgoingRequest(java.lang.String)" tabindex="0">registerOutgoingRequest(String)</a></li>
+<li><a href="#registerOutgoingRequest(java.lang.String,java.lang.String)" tabindex="0">registerOutgoingRequest(String, String)</a></li>
 <li><a href="#handleClientReply(java.lang.String)" tabindex="0">handleClientReply(String)</a></li>
+<li><a href="#handleClientReply(java.lang.String,java.lang.String)" tabindex="0">handleClientReply(String, String)</a></li>
 <li><a href="#requireAllowedStageTool(java.lang.String,java.util.Set)" tabindex="0">requireAllowedStageTool(String, Set)</a></li>
 <li><a href="#pendingCount()" tabindex="0">pendingCount()</a></li>
 </ol>
@@ -139,15 +141,28 @@ dual <code>tools/list</code> + <code>tools/call</code> stage narrowing (#8571).<
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#handleClientReply(java.lang.String)" class="member-name-link">handleClientReply</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestId)</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#handleClientReply(java.lang.String,java.lang.String)" class="member-name-link">handleClientReply</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sessionId,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestId)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns HTTP status code for an incoming session-scoped client reply: <code>202</code> when
+matching a live pending server-initiated request ID for that session, else <code>400</code>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#handleClientReply(java.lang.String)" class="member-name-link">handleClientReply</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestId)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns HTTP status code for an incoming client reply: <code>202</code> when matching a live
 pending server-initiated request ID, else <code>400</code>.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#pendingCount()" class="member-name-link">pendingCount</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#pendingCount()" class="member-name-link">pendingCount</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns count of currently pending correlated IDs.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#registerOutgoingRequest(java.lang.String,java.lang.String)" class="member-name-link">registerOutgoingRequest</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sessionId,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestId)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Registers a session-scoped server-to-client request ID awaiting a client POST response.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#registerOutgoingRequest(java.lang.String)" class="member-name-link">registerOutgoingRequest</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestId)</code></div>
@@ -246,12 +261,33 @@ pending server-initiated request ID, else <code>400</code>.</div>
 </section>
 </li>
 <li>
+<section class="detail" id="registerOutgoingRequest(java.lang.String,java.lang.String)">
+<h3>registerOutgoingRequest</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">registerOutgoingRequest</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sessionId,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestId)</span></div>
+<div class="block">Registers a session-scoped server-to-client request ID awaiting a client POST response.</div>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="handleClientReply(java.lang.String)">
 <h3>handleClientReply</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">handleClientReply</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestId)</span></div>
 <div class="block">Returns HTTP status code for an incoming client reply: <code>202</code> when matching a live
 pending server-initiated request ID, else <code>400</code>.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="handleClientReply(java.lang.String,java.lang.String)">
+<h3>handleClientReply</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">handleClientReply</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;sessionId,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestId)</span></div>
+<div class="block">Returns HTTP status code for an incoming session-scoped client reply: <code>202</code> when
+matching a live pending server-initiated request ID for that session, else <code>400</code>.</div>
 </div>
 </section>
 </li>

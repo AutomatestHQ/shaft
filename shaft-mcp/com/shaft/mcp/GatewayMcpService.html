@@ -57,6 +57,7 @@
 <ol class="toc-list">
 <li><a href="#listToolsets()" tabindex="0">listToolsets()</a></li>
 <li><a href="#findTools(java.lang.String,java.lang.String,java.lang.Integer)" tabindex="0">findTools(String, String, Integer)</a></li>
+<li><a href="#findTools(java.lang.String,java.lang.String,java.lang.Integer,java.lang.String)" tabindex="0">findTools(String, String, Integer, String)</a></li>
 <li><a href="#describeTool(java.lang.String)" tabindex="0">describeTool(String)</a></li>
 <li><a href="#callTool(java.lang.String,java.util.Map)" tabindex="0">callTool(String, Map)</a></li>
 </ol>
@@ -128,8 +129,16 @@ Keeps <code>tools/list</code> under 2,048 bytes and avoids mid-session schema mu
 <div class="block">Searches domain tools by keyword, service group, or preset via <code>McpToolCatalogSearch</code>.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#listToolsets()" class="member-name-link">listToolsets</a>()</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#findTools(java.lang.String,java.lang.String,java.lang.Integer,java.lang.String)" class="member-name-link">findTools</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;query,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;toolset,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&nbsp;limit,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;cursor)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Searches domain tools by keyword, service group, or preset with optional cursor pagination.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#listToolsets()" class="member-name-link">listToolsets</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Lists registered domain toolsets, counts, and presets without loading tool schemas.</div>
 </div>
 </div>
@@ -181,6 +190,17 @@ Keeps <code>tools/list</code> under 2,048 bytes and avoids mid-session schema mu
 <section class="detail" id="findTools(java.lang.String,java.lang.String,java.lang.Integer)">
 <h3>findTools</h3>
 <div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">findTools</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;query,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;toolset,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&nbsp;limit)</span></div>
+<div class="block">Searches domain tools by keyword, service group, or preset via <code>McpToolCatalogSearch</code>.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="findTools(java.lang.String,java.lang.String,java.lang.Integer,java.lang.String)">
+<h3>findTools</h3>
+<div class="horizontal-scroll">
 <div class="member-signature"><span class="annotations">@Tool(name="shaft_find_tools",
       description="Finds SHAFT MCP tools by query or toolset.")
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">findTools</span><wbr><span class="parameters">(@ToolParam(required=false,description="Search query")
@@ -188,8 +208,10 @@ Keeps <code>tools/list</code> under 2,048 bytes and avoids mid-session schema mu
  @ToolParam(required=false,description="Optional toolset")
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;toolset,
  @ToolParam(required=false,description="Max results")
- @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&nbsp;limit)</span></div>
-<div class="block">Searches domain tools by keyword, service group, or preset via <code>McpToolCatalogSearch</code>.</div>
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" title="class or interface in java.lang" class="external-link">Integer</a>&nbsp;limit,
+ @ToolParam(required=false,description="Next page cursor")
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;cursor)</span></div>
+<div class="block">Searches domain tools by keyword, service group, or preset with optional cursor pagination.</div>
 </div>
 </section>
 </li>

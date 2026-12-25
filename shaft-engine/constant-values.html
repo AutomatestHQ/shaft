@@ -257,6 +257,19 @@
 </ul>
 <ul class="block-list">
 <li>
+<div class="caption"><span>com.shaft.gui.internal.reader.<a href="com/shaft/gui/internal/reader/RenderedBookExtractor.html" title="class in com.shaft.gui.internal.reader">RenderedBookExtractor</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Constant Field</div>
+<div class="table-header col-last">Value</div>
+<div class="col-first even-row-color"><code id="com.shaft.gui.internal.reader.RenderedBookExtractor.SHADOW_DOM_FLATTEN_JS">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/gui/internal/reader/RenderedBookExtractor.html#SHADOW_DOM_FLATTEN_JS">SHADOW_DOM_FLATTEN_JS</a></code></div>
+<div class="col-last even-row-color"><code>"(() =&gt; { const V = new Set([\'area\',\'base\',\'br\',\'col\',\'embed\',\'hr\',\'img\',\'input\',\'link\',\'meta\',\'param\',\'source\',\'track\',\'wbr\']); const esc = (v) =&gt; String(v || \'\').replace(/&amp;/g,\'&amp;amp;\').replace(/&lt;/g,\'&amp;lt;\').replace(/&gt;/g,\'&amp;gt;\'); const escA = (v) =&gt; esc(v).replace(/\"/g,\'&amp;quot;\'); const seen = new WeakSet(); const s = (n, d) =&gt; { if (!n || d &gt; 64) return \'\'; if (n.nodeType === 3) return esc(n.nodeValue); if (n.nodeType !== 1 || seen.has(n)) return \'\'; seen.add(n); const t = n.localName; if (t === \'slot\' &amp;&amp; n.assignedNodes) { const a = n.assignedNodes({flatten:true}); return (a.length ? a : [...n.childNodes]).map(c =&gt; s(c, d + 1)).join(\'\'); } const attrs = [...(n.attributes || [])].map(a =&gt; ` ${a.name}=\"${escA(a.value)}\"`).join(\'\'); if (V.has(t) &amp;&amp; !n.shadowRoot) return `&lt;${t}${attrs}&gt;`; if (t === \'script\' &amp;&amp; !n.shadowRoot) { const raw = [...n.childNodes].filter(c =&gt; c.nodeType === 3).map(c =&gt; String(c.nodeValue || \'\')).join(\'\').replace(/&lt;\\/script/gi, \'&lt;\\\\/script\'); return `&lt;${t}${attrs}&gt;${raw}&lt;/${t}&gt;`; } const src = n.shadowRoot ? [...n.shadowRoot.childNodes].filter(c =&gt; !(c.nodeType === 1 &amp;&amp; (c.localName === \'style\' || (c.localName === \'link\' &amp;&amp; c.rel === \'stylesheet\')))) : [...n.childNodes]; return `&lt;${t}${attrs}&gt;${src.map(c =&gt; s(c, d + 1)).join(\'\')}&lt;/${t}&gt;`; }; return s(document.documentElement, 0); })()"</code></div>
+</div>
+</li>
+</ul>
+<ul class="block-list">
+<li>
 <div class="caption"><span>com.shaft.gui.internal.video.<a href="com/shaft/gui/internal/video/FailureVideoEvidencePostProcessor.html" title="class in com.shaft.gui.internal.video">FailureVideoEvidencePostProcessor</a></span></div>
 <div class="summary-table three-column-summary">
 <div class="table-header col-first">Modifier and Type</div>

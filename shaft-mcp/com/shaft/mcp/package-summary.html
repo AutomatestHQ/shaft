@@ -256,7 +256,8 @@ they were outlined in the browser (issue #6640).</div>
 </div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="FileReadTracker.html" title="class in com.shaft.mcp">FileReadTracker</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
-<div class="block">Confinement-aware read-before-edit tracker keyed by <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html#toRealPath(java.nio.file.LinkOption...)" title="class or interface in java.nio.file" class="external-link"><code>Path.toRealPath(LinkOption...)</code></a> and <code>(mtime, sha256)</code>.</div>
+<div class="block">Confinement-aware read-before-edit tracker keyed by <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html#toRealPath(java.nio.file.LinkOption...)" title="class or interface in java.nio.file" class="external-link"><code>Path.toRealPath(LinkOption...)</code></a> and <code>(mtime, sha256)</code>,
+using bounded 8 KiB streaming SHA-256 and a capped LRU read table to avoid heap OOM (#8556).</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab4"><a href="FileReadTracker.Snapshot.html" title="class in com.shaft.mcp">FileReadTracker.Snapshot</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab4">
