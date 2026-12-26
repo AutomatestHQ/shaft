@@ -1503,7 +1503,8 @@ jobs:
           PR_HEAD_REF: ${{ github.head_ref }}
         run: |
           pr_json="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body,title,labels)"
-          printf '%s' "$pr_json" | jq -e 'type == "object"' >/dev/null
+          test -n "$pr_json"
+          printf '%s' "$pr_json" | jq -e -s 'length == 1 and (.[0] | type == "object") and (.[0] | has("body") and has("title") and has("labels")) and ((.[0].body == null) or (.[0].body | type == "string")) and ((.[0].title == null) or (.[0].title | type == "string")) and ((.[0].labels == null) or (.[0].labels | type == "array"))' >/dev/null
           PR_BODY="$(printf '%s' "$pr_json" | jq -r '.body // ""')"
           PR_TITLE="$(printf '%s' "$pr_json" | jq -r '.title // ""')"
           PR_LABELS="$(printf '%s' "$pr_json" | jq -r '(.labels // []) | map(.name) | join(",")')"

@@ -66,7 +66,7 @@ class HarnessResidueTest(unittest.TestCase):
         job = workflow[job_start:job_end]
         self.assertIn('PR_NUMBER: ${{ github.event.pull_request.number }}', job)
         self.assertIn('gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body,title,labels', job)
-        self.assertIn("jq -e 'type == \"object\"'", job)
+        self.assertIn("jq -e -s 'length == 1", job)
         self.assertIn("export PR_BODY PR_TITLE PR_LABELS", job)
         self.assertNotIn("github.event.pull_request.body", job)
         self.assertNotIn("github.event.pull_request.title", job)
@@ -132,7 +132,7 @@ class HarnessResidueTest(unittest.TestCase):
 
             null_res = subprocess.run(
                 ["bash", "-euo", "pipefail", "-c", script],
-                env={**base_env, "FAKE_GH_JSON": '{"body":null,"title":null,"labels":[]}'},
+                env={**base_env, "FAKE_GH_JSON": '{"body":null,"title":null,"labels":null}'},
                 capture_output=True,
                 text=True,
                 check=False,
@@ -145,7 +145,12 @@ class HarnessResidueTest(unittest.TestCase):
 
             for bad_env in (
                 {"FAKE_GH_JSON": "", "FAKE_GH_RC": "0"},
+                {"FAKE_GH_JSON": "   ", "FAKE_GH_RC": "0"},
+                {"FAKE_GH_JSON": "null", "FAKE_GH_RC": "0"},
+                {"FAKE_GH_JSON": "{}", "FAKE_GH_RC": "0"},
                 {"FAKE_GH_JSON": "[]", "FAKE_GH_RC": "0"},
+                {"FAKE_GH_JSON": '{"body":"a","title":"b","labels":[]}{}', "FAKE_GH_RC": "0"},
+                {"FAKE_GH_JSON": '{"body":123,"title":"b","labels":[]}', "FAKE_GH_RC": "0"},
                 {"FAKE_GH_JSON": "not-json", "FAKE_GH_RC": "0"},
                 {"FAKE_GH_JSON": payload, "FAKE_GH_RC": "1"},
             ):

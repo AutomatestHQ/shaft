@@ -186,6 +186,10 @@ final class McpElementInspector {
             return "SHAFT.GUI.Locator.hasTagName(\"" + javaEscape(tag)
                     + "\").hasAttribute(\"name\", \"" + javaEscape(attrName) + "\").build()";
         }
+        return fallbackWebXpath(tag, name);
+    }
+
+    private static String fallbackWebXpath(String tag, String name) {
         String safeTag = tag == null || tag.isBlank() ? "*" : tag;
         if (name.isBlank() || SemanticLocatorFacade.isMaskedSecret(name)) {
             return "By.xpath(\"//" + javaEscape(safeTag) + "\")";
