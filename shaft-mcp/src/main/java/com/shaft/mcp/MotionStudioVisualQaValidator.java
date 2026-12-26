@@ -45,6 +45,7 @@ public final class MotionStudioVisualQaValidator {
         }
     }
 
+    /** Validates Caliber v2.0 SVG zero-CLS root {@code viewBox}, dual-theme style, palette, and script safety. */
     public static ValidationResult validateCaliberSvg(String svgMarkup) {
         List<String> issues = new ArrayList<>();
         String stripped = stripXmlComments(svgMarkup == null ? "" : svgMarkup);
@@ -62,6 +63,7 @@ public final class MotionStudioVisualQaValidator {
         return new ValidationResult(issues.isEmpty(), issues);
     }
 
+    /** Validates Lottie JSON payloads against CWE-95 expression and dynamic script execution tokens. */
     public static ValidationResult validateLottiePayload(String lottieJson) {
         List<String> issues = new ArrayList<>();
         String raw = lottieJson == null ? "" : lottieJson;
@@ -75,6 +77,7 @@ public final class MotionStudioVisualQaValidator {
         return new ValidationResult(issues.isEmpty(), issues);
     }
 
+    /** Validates WebGL frame-time, active context count, GPU disposal, and A/V sync drift budgets. */
     public static ValidationResult validateWebGlAndMediaTelemetry(
             double p95FrameTimeMs,
             double maxFrameBudgetMs,

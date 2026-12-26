@@ -129,6 +129,8 @@ class McpVfsAndLivingWikiAuditorTest {
 
         var first = auditor.compileLivingWiki(tmp, entries);
         assertEquals(3, first.writtenFiles().size());
+        assertEquals("01_business-domain", McpVfsAndLivingWikiAuditor.WikiPillar.BUSINESS_DOMAIN.folder());
+        assertEquals("Business Domain", McpVfsAndLivingWikiAuditor.WikiPillar.BUSINESS_DOMAIN.label());
         assertTrue(Files.exists(tmp.resolve("01_business-domain/checkout-journey.md")));
         assertTrue(Files.exists(tmp.resolve("04_decisions/adr-001-readonly-vfs.md")));
         assertTrue(Files.readString(tmp.resolve("01_business-domain/checkout-journey.md"), StandardCharsets.UTF_8)

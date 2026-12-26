@@ -74,10 +74,12 @@ public final class McpVfsAndLivingWikiAuditor {
             this.label = label;
         }
 
+        /** Returns the canonical pillar directory name. */
         public String folder() {
             return folder;
         }
 
+        /** Returns the human-readable pillar display label. */
         public String label() {
             return label;
         }
@@ -161,6 +163,7 @@ public final class McpVfsAndLivingWikiAuditor {
             projectedPathToUri = Collections.unmodifiableMap(new LinkedHashMap<>(projectedPathToUri));
         }
 
+        /** Returns {@code true} when the audit recorded zero conformance findings. */
         public boolean passed() {
             return findings.isEmpty();
         }
@@ -199,6 +202,7 @@ public final class McpVfsAndLivingWikiAuditor {
         }
     }
 
+    /** Computes a lowercase {@code sha256:} digest string for the given payload bytes. */
     public static String sha256Prefixed(byte[] bytes) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
@@ -235,6 +239,7 @@ public final class McpVfsAndLivingWikiAuditor {
                 .replace(":", "~suffix-colon");
     }
 
+    /** Audits skill manifests and tool mounts for integrity, bijection, and lease invariants. */
     public AuditReport audit(List<SkillManifestEntry> skills, List<ToolMountDescriptor> tools) {
         List<AuditFinding> findings = new ArrayList<>();
         Map<String, String> projectedToUri = new LinkedHashMap<>();
