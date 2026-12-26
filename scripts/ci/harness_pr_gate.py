@@ -243,6 +243,7 @@ CHECKS = {
             "tests.scripts.test_nvme_kv_slot_oracle",
             "tests.scripts.test_svg_visual_legibility_gate",
             "tests.scripts.test_voice_media_contract_oracle",
+            "tests.scripts.test_audio_postprod_contract_oracle",
         ),
     ),
     "setup-aggregator-contract": Check(
@@ -791,6 +792,8 @@ SURFACE_PATTERNS = {
         "tests/scripts/test_verify_skill_generator.py",
         "scripts/ci/skill_forge_interop.py",
         "tests/scripts/test_skill_forge_interop.py",
+        "scripts/ci/audio_postprod_contract_oracle.py",
+        "tests/scripts/test_audio_postprod_contract_oracle.py",
 
     ),
     "documentation": (
