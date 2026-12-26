@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Assertions;
 import org.openqa.selenium.By;
 import org.openqa.selenium.support.locators.RelativeLocator;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Base64;
@@ -23,6 +25,7 @@ public class JavaHelper {
     private static final Pattern NON_ALPHANUMERIC_PATTERN = Pattern.compile("[^a-z0-9]", Pattern.CASE_INSENSITIVE);
     // Tokenises camelCase/PascalCase text into words; compiled once and reused in convertToSentenceCase()
     private static final Pattern WORD_FINDER_PATTERN = Pattern.compile("(([A-Z]*[a-z]*)|([A-Z]))");
+    private static final MathContext DOUBLE_PRECISION = new MathContext(15);
     private static volatile Function<By, String> locatorFormatter = locator -> null;
 
     /** Abstraction for numeric comparison operators used by validation callers. */
@@ -152,16 +155,36 @@ public class JavaHelper {
     }
 
     private static Boolean getNumberComparisonState(Object expectedValue, Object actualValue, NumberRelation numbersComparativeRelation) {
-        Float expected = Float.parseFloat(String.valueOf(expectedValue));
-        Float actual = Float.parseFloat(String.valueOf(actualValue));
+        if (isNaN(expectedValue) || isNaN(actualValue)) {
+            return "==".equals(numbersComparativeRelation.getValue()) && isNaN(expectedValue) && isNaN(actualValue);
+        }
+        // Doubles are only reliable to 15 digits, so 0.1 + 0.2 still equals 0.3
+        boolean hasDouble = expectedValue instanceof Double || actualValue instanceof Double;
+        int comparison = compareNumbers(actualValue, expectedValue, hasDouble ? DOUBLE_PRECISION : MathContext.UNLIMITED);
         return switch (numbersComparativeRelation.getValue()) {
-            case ">" -> actual > expected;
-            case ">=" -> actual >= expected;
-            case "<" -> actual < expected;
-            case "<=" -> actual <= expected;
-            case "==" -> actual.equals(expected);
+            case ">" -> comparison > 0;
+            case ">=" -> comparison >= 0;
+            case "<" -> comparison < 0;
+            case "<=" -> comparison <= 0;
+            case "==" -> comparison == 0;
             default -> false;
         };
+    }
+
+    private static boolean isNaN(Object value) {
+        return "NaN".equals(String.valueOf(value));
+    }
+
+    // Compares decimal values, because float and double round different large numbers to the same value
+    private static int compareNumbers(Object first, Object second, MathContext precision) {
+        String firstText = String.valueOf(first);
+        String secondText = String.valueOf(second);
+        try {
+            return new BigDecimal(firstText, precision).compareTo(new BigDecimal(secondText, precision));
+        } catch (NumberFormatException e) {
+            // NaN and Infinity have no BigDecimal form
+            return Double.compare(Double.parseDouble(firstText), Double.parseDouble(secondText));
+        }
     }
 
     private static int compareTwoObjectsPositively(Object expectedValue, Object actualValue, int comparisonType) {
@@ -173,7 +196,7 @@ public class JavaHelper {
                     case String expectedString when actualValue instanceof String actualString ->
                             Assertions.assertEquals(expectedString, actualString);
                     case Number expectedNumber when actualValue instanceof Number actualNumber ->
-                            Assertions.assertEquals(expectedNumber.doubleValue(), actualNumber.doubleValue());
+                            Assertions.assertEquals(0, compareNumbers(expectedNumber, actualNumber, MathContext.UNLIMITED));
                     default -> Assertions.assertEquals(expectedValue, actualValue);
                 }
             }
@@ -203,7 +226,7 @@ public class JavaHelper {
                     case String expectedString when actualValue instanceof String actualString ->
                             Assertions.assertNotEquals(expectedString, actualString);
                     case Number expectedNumber when actualValue instanceof Number actualNumber ->
-                            Assertions.assertNotEquals(expectedNumber.doubleValue(), actualNumber.doubleValue());
+                            Assertions.assertNotEquals(0, compareNumbers(expectedNumber, actualNumber, MathContext.UNLIMITED));
                     default -> Assertions.assertNotEquals(expectedValue, actualValue);
                 }
             }

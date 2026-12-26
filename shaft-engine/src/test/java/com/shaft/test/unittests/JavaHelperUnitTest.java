@@ -348,6 +348,29 @@ public class JavaHelperUnitTest {
         Assert.assertEquals(result, 0, "actual not > expected should return 0");
     }
 
+    @Test(description = "compareTwoObjects: close and large numbers should not be rounded to the same value")
+    public void compareTwoObjectsShouldKeepNumberPrecision() {
+        var equals = ValidationEnums.NumbersComparativeRelation.EQUALS;
+        var greaterThan = ValidationEnums.NumbersComparativeRelation.GREATER_THAN;
+
+        Assert.assertEquals(JavaHelper.compareTwoObjects(16777216, 16777217, equals, true), 0);
+        Assert.assertEquals(JavaHelper.compareTwoObjects(1000000.02, 1000000.01, equals, true), 0);
+        Assert.assertEquals(JavaHelper.compareTwoObjects(1766750000000L, 1766750060000L, greaterThan, true), 1);
+        Assert.assertEquals(JavaHelper.compareTwoObjects(9007199254740992L, 9007199254740993L, 1, true), 0);
+        Assert.assertEquals(JavaHelper.compareTwoObjects(9007199254740992L, 9007199254740993L, 1, false), 1);
+    }
+
+    @Test(description = "compareTwoObjects: calculated doubles, NaN and infinity should keep comparing as before")
+    public void compareTwoObjectsShouldHandleSpecialDoubles() {
+        var equals = ValidationEnums.NumbersComparativeRelation.EQUALS;
+        var greaterThan = ValidationEnums.NumbersComparativeRelation.GREATER_THAN;
+
+        Assert.assertEquals(JavaHelper.compareTwoObjects(0.3, 0.1 + 0.2, equals, true), 1);
+        Assert.assertEquals(JavaHelper.compareTwoObjects(1, Double.NaN, greaterThan, true), 0);
+        Assert.assertEquals(JavaHelper.compareTwoObjects(Double.NaN, Double.NaN, equals, true), 1);
+        Assert.assertEquals(JavaHelper.compareTwoObjects(1, Double.POSITIVE_INFINITY, greaterThan, true), 1);
+    }
+
     // ─── convertToSentenceCase ─────────────────────────────────────────────────
 
     @Test(description = "convertToSentenceCase: camelCase input produces sentence")
