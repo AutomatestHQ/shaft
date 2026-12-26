@@ -238,6 +238,7 @@ CHECKS = {
             "tests.scripts.test_check_patch_coverage",
             "tests.scripts.test_verify_skill_generator",
             "tests.scripts.test_skill_forge_interop",
+            "tests.scripts.test_hyperframes_ffmpeg_contract_oracle",
             "tests.scripts.test_inference_compositor_oracle",
             "tests.scripts.test_nvme_kv_slot_oracle",
             "tests.scripts.test_svg_visual_legibility_gate",
