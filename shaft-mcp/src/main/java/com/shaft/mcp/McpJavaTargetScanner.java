@@ -15,7 +15,6 @@ import java.util.regex.Pattern;
  * Scans Java test sources for Capture record-at-target insertion candidates.
  */
 final class McpJavaTargetScanner {
-    private static final Pattern PACKAGE = Pattern.compile("\\bpackage\\s++([A-Za-z_$][\\w$]*+(?:\\.[A-Za-z_$][\\w$]*+)*+)\\s*+;");
     private static final Pattern CLASS = Pattern.compile("\\bclass\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern DRIVER = Pattern.compile("\\bSHAFT\\.GUI\\.(?:WebDriver|Playwright)\\s+([A-Za-z_$][\\w$]*)\\b");
     private static final Pattern LOCATOR = Pattern.compile(
@@ -60,7 +59,7 @@ final class McpJavaTargetScanner {
             int score = score(path, source, className, driver, anchors, locators, actions);
             return new Candidate(
                     root.relativize(path).toString().replace('\\', '/'),
-                    first(PACKAGE, source),
+                    extractPackage(source),
                     className,
                     driver.isBlank() ? "driver" : driver,
                     anchors,
@@ -169,6 +168,71 @@ final class McpJavaTargetScanner {
 
     private static String abbreviate(String value) {
         return value.length() <= 100 ? value : value.substring(0, 97) + "...";
+    }
+
+    static String extractPackage(String source) {
+        int len = source.length();
+        int searchFrom = 0;
+        while (searchFrom < len) {
+            int idx = source.indexOf("package", searchFrom);
+            if (idx < 0) {
+                return "";
+            }
+            if (idx > 0 && isJavaIdentPart(source.charAt(idx - 1))) {
+                searchFrom = idx + 7;
+                continue;
+            }
+            int i = skipAsciiWhitespace(source, idx + 7);
+            if (i == idx + 7 || i >= len || !isJavaIdentStart(source.charAt(i))) {
+                searchFrom = idx + 7;
+                continue;
+            }
+            int pkgStart = i;
+            i = readJavaPackageName(source, i);
+            int pkgEnd = i;
+            i = skipAsciiWhitespace(source, i);
+            if (i < len && source.charAt(i) == ';') {
+                return source.substring(pkgStart, pkgEnd);
+            }
+            searchFrom = idx + 7;
+        }
+        return "";
+    }
+
+    private static int readJavaPackageName(String s, int start) {
+        int i = start + 1;
+        int len = s.length();
+        while (i < len && isJavaIdentPart(s.charAt(i))) {
+            i++;
+        }
+        while (i + 1 < len && s.charAt(i) == '.' && isJavaIdentStart(s.charAt(i + 1))) {
+            i += 2;
+            while (i < len && isJavaIdentPart(s.charAt(i))) {
+                i++;
+            }
+        }
+        return i;
+    }
+
+    private static int skipAsciiWhitespace(String s, int start) {
+        int i = start;
+        int len = s.length();
+        while (i < len) {
+            char c = s.charAt(i);
+            if (c != ' ' && c != '\t' && c != '\n' && c != '\u000B' && c != '\f' && c != '\r') {
+                break;
+            }
+            i++;
+        }
+        return i;
+    }
+
+    private static boolean isJavaIdentStart(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$';
+    }
+
+    private static boolean isJavaIdentPart(char c) {
+        return isJavaIdentStart(c) || (c >= '0' && c <= '9');
     }
 
     private static String first(Pattern pattern, String source) {
