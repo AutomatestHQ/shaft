@@ -20,7 +20,7 @@ public interface Internal extends EngineProperties<Internal> {
     /**
      * Engine version used by update checks, telemetry metadata, and internal tooling.
      *
-     * <p>Default: {@code 10.3.20260930}. Possible values: version string.
+     * <p>Default: {@code 10.4.20261217}. Possible values: version string.
      *
      * @return the configured value of {@code shaftEngineVersion}
      */

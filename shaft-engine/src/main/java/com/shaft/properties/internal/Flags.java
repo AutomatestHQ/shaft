@@ -372,7 +372,7 @@ public interface Flags extends EngineProperties<Flags> {
     /**
      * ChaosHub AG-UI sink URL used only when {@code chaoshub.agui.enabled=true}.
      *
-     * <p>Default: {@code }. Possible values: HTTP(S) URL.
+     * <p>Default: empty string. Possible values: HTTP(S) URL.
      *
      * @return the configured value of {@code chaoshub.agui.endpoint}
      */

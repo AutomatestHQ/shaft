@@ -137,6 +137,16 @@ class CaliberBrandAssetsContractTest {
                         "shaft-symbol.svg must match canonical Caliber v2.0 SHA-256");
             }
             assertCaliberSvg(new String(raw, StandardCharsets.UTF_8), svgName);
+            if ("shaft-lockup-dark.svg".equals(svgName)) {
+                String darkLockup = new String(raw, StandardCharsets.UTF_8);
+                Assertions.assertFalse(
+                        Pattern.compile("<text[^>]*fill=\"#005596\"", Pattern.CASE_INSENSITIVE).matcher(darkLockup).find(),
+                        "shaft-lockup-dark.svg text must not use low-contrast #005596 on #0F172A");
+                Assertions.assertTrue(
+                        Pattern.compile("<text[^>]*fill=\"#CBD5E1\"[^>]*>\\s*TEST AUTOMATION ENGINE\\s*</text>",
+                                Pattern.CASE_INSENSITIVE).matcher(darkLockup).find(),
+                        "shaft-lockup-dark.svg subtitle must use AAA #CBD5E1 on #0F172A");
+            }
         }
 
         for (Map.Entry<String, int[]> entry : EXPECTED_PNG_DIMENSIONS.entrySet()) {
@@ -207,6 +217,15 @@ class CaliberBrandAssetsContractTest {
                 assertNoForbiddenHexes(
                         Files.readString(inspectorProxy, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT),
                         "McpAppiumInspectorProxy.java");
+            }
+            for (String module : List.of("shaft-engine", "shaft-capture", "shaft-capture-proxy", "shaft-cli")) {
+                Path log4jProps = repoRoot.resolve(module + "/src/main/resources/properties/default/log4j2.properties");
+                Assertions.assertTrue(Files.isRegularFile(log4jProps),
+                        "Missing default/log4j2.properties in " + module + ": " + log4jProps);
+                String content = Files.readString(log4jProps, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+                Assertions.assertTrue(content.contains("fg_#005596"),
+                        module + " default/log4j2.properties must use Caliber fg_#005596");
+                assertNoForbiddenHexes(content, module + " default/log4j2.properties");
             }
         }
     }

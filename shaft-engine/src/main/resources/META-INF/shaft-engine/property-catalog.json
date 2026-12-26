@@ -1302,7 +1302,7 @@
     {
       "category": "flags",
       "defaultValue": "",
-      "description": "ChaosHub AG-UI sink URL used only when chaoshub.agui.enabled=true. Default: . Possible values: HTTP(S) URL.",
+      "description": "ChaosHub AG-UI sink URL used only when chaoshub.agui.enabled=true. Default: empty string. Possible values: HTTP(S) URL.",
       "enumValues": [],
       "key": "chaoshub.agui.endpoint",
       "ownerInterface": "Flags",
@@ -5191,7 +5191,7 @@
     {
       "category": "internal",
       "defaultValue": "10.4.20261217",
-      "description": "Engine version used by update checks, telemetry metadata, and internal tooling. Default: 10.3.20260930. Possible values: version string.",
+      "description": "Engine version used by update checks, telemetry metadata, and internal tooling. Default: 10.4.20261217. Possible values: version string.",
       "enumValues": [],
       "key": "shaftEngineVersion",
       "ownerInterface": "Internal",

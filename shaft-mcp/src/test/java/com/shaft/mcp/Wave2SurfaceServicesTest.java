@@ -66,12 +66,12 @@ class Wave2SurfaceServicesTest {
         Path sdk = Files.createDirectories(macHome.resolve("Library/Android/sdk"));
         Path cmd9 = Files.createDirectories(sdk.resolve("cmdline-tools/9.0/bin")).resolve("sdkmanager");
         Path cmd19 = Files.createDirectories(sdk.resolve("cmdline-tools/19.0/bin")).resolve("sdkmanager");
-        Files.writeString(cmd9, "");
-        Files.writeString(cmd19, "");
+        Files.writeString(cmd9, "", StandardCharsets.UTF_8);
+        Files.writeString(cmd19, "", StandardCharsets.UTF_8);
         assertEquals(cmd19.toAbsolutePath().normalize().toString(),
                 McpMobileLifecycleHelper.resolveAndroidBinary("sdkmanager", "Mac OS X", Map.of(), macHome));
         Path latest = Files.createDirectories(sdk.resolve("cmdline-tools/latest/bin")).resolve("sdkmanager");
-        Files.writeString(latest, "");
+        Files.writeString(latest, "", StandardCharsets.UTF_8);
         assertEquals(latest.toAbsolutePath().normalize().toString(),
                 McpMobileLifecycleHelper.resolveAndroidBinary("sdkmanager", "Mac OS X", Map.of(), macHome));
     }
@@ -81,9 +81,9 @@ class Wave2SurfaceServicesTest {
         Path avdHome = Files.createDirectories(tempDir.resolve("avd-home"));
         Path avdDir = Files.createDirectories(avdHome.resolve("Test_36_1.avd"));
         Files.writeString(avdDir.resolve("config.ini"),
-                "image.sysdir.1=system-images/android-36.1/google_apis/x86_64/\n");
+                "image.sysdir.1=system-images/android-36.1/google_apis/x86_64/\n", StandardCharsets.UTF_8);
         Path avdIni = avdHome.resolve("Test_36_1.ini");
-        Files.writeString(avdIni, "path=" + avdDir + "\ntarget=android-0\n");
+        Files.writeString(avdIni, "path=" + avdDir + "\ntarget=android-0\n", StandardCharsets.UTF_8);
 
         McpProcessRunner fakeRunner = new McpProcessRunner() {
             @Override
@@ -94,7 +94,7 @@ class Wave2SurfaceServicesTest {
             @Override
             public Process start(List<String> command, Path workingDirectory, Map<String, String> environment) {
                 try {
-                    assertTrue(Files.readString(avdIni).contains("target=android-36.1"));
+                    assertTrue(Files.readString(avdIni, StandardCharsets.UTF_8).contains("target=android-36.1"));
                 } catch (Exception e) {
                     throw new AssertionError(e);
                 }
@@ -106,7 +106,7 @@ class Wave2SurfaceServicesTest {
 
         Map<String, Object> started = helper.startEmulator("Android", "Test_36_1", true);
         assertEquals("Test_36_1", started.get("target"));
-        assertEquals("target=android-36.1\n", Files.readString(avdIni).lines()
+        assertEquals("target=android-36.1\n", Files.readString(avdIni, StandardCharsets.UTF_8).lines()
                 .filter(l -> l.startsWith("target=")).findFirst().orElse("") + "\n");
     }
 
@@ -236,39 +236,45 @@ class Wave2SurfaceServicesTest {
 
     @Test
     void sessionRegistryIsolatesNamedSessionsAndCleansStatelessScopes() {
-        McpSessionRegistry.runInScope("wave2-iso-a", false, () -> {
-            McpEngineSessionState.setActiveEngine(ActiveEngine.PLAYWRIGHT);
-            McpSessionRegistry.currentSession().setExecutionMode(ExecutionMode.HEADLESS);
-        });
-        McpSessionRegistry.runInScope("wave2-iso-b", false, () -> {
-            McpEngineSessionState.setActiveEngine(ActiveEngine.MOBILE_NATIVE);
-            McpSessionRegistry.currentSession().setExecutionMode(ExecutionMode.HEADED);
-        });
+        try {
+            McpSessionRegistry.runInScope("wave2-iso-a", false, () -> {
+                McpEngineSessionState.setActiveEngine(ActiveEngine.PLAYWRIGHT);
+                McpSessionRegistry.currentSession().setExecutionMode(ExecutionMode.HEADLESS);
+            });
+            McpSessionRegistry.runInScope("wave2-iso-b", false, () -> {
+                McpEngineSessionState.setActiveEngine(ActiveEngine.MOBILE_NATIVE);
+                McpSessionRegistry.currentSession().setExecutionMode(ExecutionMode.HEADED);
+            });
 
-        assertEquals(ActiveEngine.PLAYWRIGHT, McpSessionRegistry.existingSession("wave2-iso-a").activeEngine());
-        assertEquals(ExecutionMode.HEADLESS, McpSessionRegistry.existingSession("wave2-iso-a").executionMode());
-        assertEquals(ActiveEngine.MOBILE_NATIVE, McpSessionRegistry.existingSession("wave2-iso-b").activeEngine());
-        assertEquals(ExecutionMode.HEADED, McpSessionRegistry.existingSession("wave2-iso-b").executionMode());
-        assertEquals("default", McpSessionRegistry.currentSessionId());
+            assertEquals(ActiveEngine.PLAYWRIGHT, McpSessionRegistry.existingSession("wave2-iso-a").activeEngine());
+            assertEquals(ExecutionMode.HEADLESS, McpSessionRegistry.existingSession("wave2-iso-a").executionMode());
+            assertEquals(ActiveEngine.MOBILE_NATIVE, McpSessionRegistry.existingSession("wave2-iso-b").activeEngine());
+            assertEquals(ExecutionMode.HEADED, McpSessionRegistry.existingSession("wave2-iso-b").executionMode());
+            assertEquals("default", McpSessionRegistry.currentSessionId());
 
-        String[] statelessId = new String[1];
-        McpSessionRegistry.runInScope(null, true, () -> {
-            statelessId[0] = McpSessionRegistry.currentSessionId();
-            McpEngineSessionState.setActiveEngine(ActiveEngine.DESKTOP);
-        });
-        assertEquals("default", McpSessionRegistry.currentSessionId());
-        assertEquals(null, McpSessionRegistry.existingSession(statelessId[0]));
-        assertTrue(McpSessionRegistry.closeSession("wave2-iso-a"));
-        assertTrue(McpSessionRegistry.closeSession("wave2-iso-b"));
+            String[] statelessId = new String[1];
+            McpSessionRegistry.runInScope(null, true, () -> {
+                statelessId[0] = McpSessionRegistry.currentSessionId();
+                McpEngineSessionState.setActiveEngine(ActiveEngine.DESKTOP);
+            });
+            assertEquals("default", McpSessionRegistry.currentSessionId());
+            assertEquals(null, McpSessionRegistry.existingSession(statelessId[0]));
+            assertTrue(McpSessionRegistry.closeSession("wave2-iso-a"));
+            assertTrue(McpSessionRegistry.closeSession("wave2-iso-b"));
 
-        McpSessionContext expiring = McpSessionRegistry.session("wave2-expiring");
-        expiring.setIdleTtl(Duration.ofSeconds(30));
-        McpSessionRegistry.selectSession("wave2-expiring");
-        int pruned = McpSessionRegistry.pruneExpired(java.time.Instant.now().plusSeconds(120));
-        assertTrue(pruned >= 1);
-        assertEquals(null, McpSessionRegistry.existingSession("wave2-expiring"));
-        assertEquals("default", McpSessionRegistry.currentSessionId());
-        assertEquals("default", McpSessionRegistry.currentSession().sessionId);
+            McpSessionContext expiring = McpSessionRegistry.session("wave2-expiring");
+            expiring.setIdleTtl(Duration.ofSeconds(30));
+            McpSessionRegistry.selectSession("wave2-expiring");
+            int pruned = McpSessionRegistry.pruneExpired(java.time.Instant.now().plusSeconds(120));
+            assertTrue(pruned >= 1);
+            assertEquals(null, McpSessionRegistry.existingSession("wave2-expiring"));
+            assertEquals("default", McpSessionRegistry.currentSessionId());
+            assertEquals("default", McpSessionRegistry.currentSession().sessionId);
+        } finally {
+            McpSessionRegistry.closeSession("wave2-iso-a");
+            McpSessionRegistry.closeSession("wave2-iso-b");
+            McpSessionRegistry.closeSession("wave2-expiring");
+        }
     }
 
     @Test
@@ -352,16 +358,16 @@ class Wave2SurfaceServicesTest {
         assertEquals(false, grpc.get("channelReachable"));
 
         var sseServer = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-        sseServer.createContext("/sse", exchange -> {
-            byte[] payload = "id: 1\nevent: tick\ndata: hello\n\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, payload.length);
-            try (var os = exchange.getResponseBody()) {
-                os.write(payload);
-            }
-        });
-        sseServer.start();
         try {
+            sseServer.createContext("/sse", exchange -> {
+                byte[] payload = "id: 1\nevent: tick\ndata: hello\n\n".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+                exchange.sendResponseHeaders(200, payload.length);
+                try (var os = exchange.getResponseBody()) {
+                    os.write(payload);
+                }
+            });
+            sseServer.start();
             Map<String, Object> sse = api.sseSample("http://127.0.0.1:" + sseServer.getAddress().getPort(),
                     "/sse", "GET", 1, null, null);
             assertEquals(1, sse.get("eventCount"));
@@ -376,17 +382,18 @@ class Wave2SurfaceServicesTest {
                 () -> db.assertQuery("DELETE FROM users", null, null, null, null, null, null, null, true));
 
         // Desktop tools coverage via injected workspace & process runner + default constructor check
-        DesktopMcpService defaultDesktop = new DesktopMcpService();
-        assertFalse(defaultDesktop.listWindows(null).isEmpty());
-        DesktopMcpService desktop = new DesktopMcpService(policy, okRunner);
-        assertEquals(true, desktop.inspectTree(null, null).containsKey("nodeCount"));
-        assertThrows(IllegalArgumentException.class, () -> desktop.clickDesktop("missing", null, null, null));
-        assertTrue(desktop.typeText("abc", null).containsKey("typed"));
-        assertTrue(desktop.sendHotkey("CTRL+C", null).containsKey("dispatched"));
         Path tpl = tempDir.resolve("tpl.png");
         java.nio.file.Files.write(tpl, new byte[]{1, 2, 3});
-        assertFalse((Boolean) desktop.visualClick(tpl.toString()).get("clicked"));
-        assertTrue(desktop.ocrRead(tpl.toString(), "eng").containsKey("successful"));
+        try (DesktopMcpService defaultDesktop = new DesktopMcpService();
+             DesktopMcpService desktop = new DesktopMcpService(policy, okRunner)) {
+            assertFalse(defaultDesktop.listWindows(null).isEmpty());
+            assertEquals(true, desktop.inspectTree(null, null).containsKey("nodeCount"));
+            assertThrows(IllegalArgumentException.class, () -> desktop.clickDesktop("missing", null, null, null));
+            assertTrue(desktop.typeText("abc", null).containsKey("typed"));
+            assertTrue(desktop.sendHotkey("CTRL+C", null).containsKey("dispatched"));
+            assertFalse((Boolean) desktop.visualClick(tpl.toString()).get("clicked"));
+            assertTrue(desktop.ocrRead(tpl.toString(), "eng").containsKey("successful"));
+        }
 
         // EngineService searchTools, switchDisplayMode & generateTestReport
         EngineService engine = new EngineService();
@@ -507,29 +514,30 @@ class Wave2SurfaceServicesTest {
     @Test
     void apiDesktopEngineAndMobileLifecycleCoverLiveExecutionBranches(@TempDir Path tempDir) throws Exception {
         var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/items", ex -> {
-            byte[] req = ex.getRequestBody().readAllBytes();
-            byte[] body = ("{\"method\":\"" + ex.getRequestMethod() + "\",\"len\":" + req.length + "}").getBytes();
-            ex.getResponseHeaders().add("Content-Type", "application/json");
-            ex.sendResponseHeaders(200, body.length);
-            try (var os = ex.getResponseBody()) { os.write(body); }
-        });
-        server.createContext("/graphql", ex -> {
-            byte[] body = "{\"data\":{\"hello\":\"world\"}}".getBytes();
-            ex.getResponseHeaders().add("Content-Type", "application/json");
-            ex.sendResponseHeaders(200, body.length);
-            try (var os = ex.getResponseBody()) { os.write(body); }
-        });
-        server.createContext("/boom", ex -> {
-            byte[] body = "{\"error\":\"boom\"}".getBytes();
-            ex.getResponseHeaders().add("Content-Type", "application/json");
-            ex.sendResponseHeaders(500, body.length);
-            try (var os = ex.getResponseBody()) { os.write(body); }
-        });
-        server.start();
-        String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-        McpWorkspacePolicy policy = McpWorkspacePolicy.of(tempDir);
         try {
+            server.createContext("/items", ex -> {
+                byte[] req = ex.getRequestBody().readAllBytes();
+                byte[] body = ("{\"method\":\"" + ex.getRequestMethod() + "\",\"len\":" + req.length + "}")
+                        .getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.sendResponseHeaders(200, body.length);
+                try (var os = ex.getResponseBody()) { os.write(body); }
+            });
+            server.createContext("/graphql", ex -> {
+                byte[] body = "{\"data\":{\"hello\":\"world\"}}".getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.sendResponseHeaders(200, body.length);
+                try (var os = ex.getResponseBody()) { os.write(body); }
+            });
+            server.createContext("/boom", ex -> {
+                byte[] body = "{\"error\":\"boom\"}".getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.sendResponseHeaders(500, body.length);
+                try (var os = ex.getResponseBody()) { os.write(body); }
+            });
+            server.start();
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            McpWorkspacePolicy policy = McpWorkspacePolicy.of(tempDir);
             ApiMcpService api = new ApiMcpService(policy);
             for (String m : List.of("GET", "POST", "PUT", "PATCH", "DELETE")) {
                 Map<String, Object> r = api.request(baseUrl, "/items", m, "{\"X-A\":\"1\"}",
@@ -556,7 +564,6 @@ class Wave2SurfaceServicesTest {
             assertEquals(500, serverBoom.get("statusCode"));
             assertEquals("FAIL", serverBoom.get("status"));
             assertEquals(false, serverBoom.get("passed"));
-            McpSessionRegistry.closeSession("api-sess-500");
             Map<String, Object> badJsonRule = api.request(baseUrl, "/items", "GET", "",
                     "", "", false, "api-sess-1", true, 0, "noequals", true);
             assertTrue(String.valueOf(badJsonRule.get("javaSnippet")).contains("api.get(\"/items\")"));
@@ -569,6 +576,7 @@ class Wave2SurfaceServicesTest {
         } finally {
             server.stop(0);
             McpSessionRegistry.closeSession("api-sess-1");
+            McpSessionRegistry.closeSession("api-sess-500");
         }
 
         // Desktop across simulated OS values
@@ -580,7 +588,10 @@ class Wave2SurfaceServicesTest {
                 return org.mockito.Mockito.mock(Process.class);
             }
         };
-        exerciseDesktopAcrossOs(new DesktopMcpService(policy, fakeRunner));
+        McpWorkspacePolicy policy = McpWorkspacePolicy.of(tempDir);
+        try (DesktopMcpService desktop = new DesktopMcpService(policy, fakeRunner)) {
+            exerciseDesktopAcrossOs(desktop);
+        }
 
         // McpMobileLifecycleHelper full surface via fakeRunner
         McpMobileLifecycleHelper helper = new McpMobileLifecycleHelper(fakeRunner, tempDir);
@@ -835,6 +846,9 @@ class Wave2SurfaceServicesTest {
             assertTrue(McpSessionRegistry.closeSession("pw-switch"));
             assertTrue(McpSessionRegistry.closeSession("pw-direct-cov"));
         } finally {
+            McpSessionRegistry.closeSession("pw-switch");
+            McpSessionRegistry.closeSession("pw-direct-cov");
+            McpSessionRegistry.currentSession().setActiveEngine(ActiveEngine.NONE);
             if (prevRootProp == null) {
                 System.clearProperty(McpRuntimePaths.WORKSPACE_SYSTEM_PROPERTY);
             } else {
@@ -863,7 +877,7 @@ class Wave2SurfaceServicesTest {
                 }
             };
             McpWorkspacePolicy wp = McpWorkspacePolicy.of(tempDir);
-            DesktopMcpService deskFail = new DesktopMcpService(wp, failRunner);
+            try (DesktopMcpService deskFail = new DesktopMcpService(wp, failRunner)) {
 
             // Terminal docker target & missing file error branches
             TerminalFileMcpService cli = new TerminalFileMcpService(McpWorkspacePolicy.of(tempDir), new McpProcessRunner() {
@@ -992,8 +1006,8 @@ class Wave2SurfaceServicesTest {
             McpSessionRegistry.closeSession("desk-null");
 
             // API file-backed schema & mismatch branches + compareJson object/array mismatches
-            java.nio.file.Files.writeString(tempDir.resolve("p.json"), "{\"x\":\"bad\"}");
-            java.nio.file.Files.writeString(tempDir.resolve("s.json"), "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\"}}}");
+            Files.writeString(tempDir.resolve("p.json"), "{\"x\":\"bad\"}", StandardCharsets.UTF_8);
+            Files.writeString(tempDir.resolve("s.json"), "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\"}}}", StandardCharsets.UTF_8);
             ApiMcpService api2 = new ApiMcpService(wp);
             assertEquals(false, api2.assertSchema(null, "p.json", null, "s.json").get("valid"));
             assertThrows(IllegalArgumentException.class, () -> api2.assertSchema(null, null, "{}", null));
@@ -1001,7 +1015,13 @@ class Wave2SurfaceServicesTest {
             assertEquals(false, api2.compareJson("[1,2]", "{\"a\":1}", "contains").get("matched"));
             assertEquals(false, api2.compareJson("[1,2]", "[1,3]", "contains").get("matched"));
             assertThrows(IllegalArgumentException.class, () -> api2.grpcUnary(" ", null, null, null));
+            }
         } finally {
+            McpSessionRegistry.closeSession("db-err");
+            McpSessionRegistry.closeSession("ref-cov");
+            McpSessionRegistry.closeSession("web-quit-cov");
+            McpSessionRegistry.closeSession("ctx-teardown-cov");
+            McpSessionRegistry.closeSession("desk-null");
             if (prevRootProp == null) {
                 System.clearProperty(McpRuntimePaths.WORKSPACE_SYSTEM_PROPERTY);
             } else {
@@ -1024,18 +1044,19 @@ class Wave2SurfaceServicesTest {
             org.mockito.Mockito.when(webBr.getCurrentURL()).thenReturn("https://example.test/web");
             PlaywrightService pwInitMock = org.mockito.Mockito.mock(PlaywrightService.class);
             McpWorkspacePolicy wp = McpWorkspacePolicy.of(tempDir);
-            DesktopMcpService deskFail = new DesktopMcpService(wp, new McpProcessRunner() {
+            try (DesktopMcpService deskFail = new DesktopMcpService(wp, new McpProcessRunner() {
                 @Override public ProcessResult run(List<String> cmd, Path cwd, Map<String, String> env, Duration t) {
                     return new ProcessResult(1, "", "err", false);
                 }
                 @Override public Process start(List<String> cmd, Path cwd, Map<String, String> env) {
                     throw new IllegalStateException("no Xvfb");
                 }
-            });
-            Path unusedPng = tempDir.resolve("tmp.png");
-            java.nio.file.Files.write(unusedPng, pngA);
-            assertTrue(java.nio.file.Files.exists(unusedPng));
-            assertFalse(Boolean.TRUE.equals(deskFail.screenshot("shots/f.png", null).get("captured")));
+            })) {
+                Path unusedPng = tempDir.resolve("tmp.png");
+                Files.write(unusedPng, pngA);
+                assertTrue(Files.exists(unusedPng));
+                assertFalse(Boolean.TRUE.equals(deskFail.screenshot("shots/f.png", null).get("captured")));
+            }
 
             // High-yield full-branch coverage: EngineService.switchDisplayMode(WEB), Desktop Xvfb PNG capture, DB edge branches, Mobile filePushPull/biometric
             EngineService switchEng = new EngineService(pwInitMock) {
@@ -1063,7 +1084,7 @@ class Wave2SurfaceServicesTest {
                         @Override byte[] elementScreenshot(locatorStrategy s, String v) { return pngA; }
                     },
                     org.mockito.Mockito.mock(MobileService.class));
-            DesktopMcpService xvfbDesktop2 = new DesktopMcpService(wp, new McpProcessRunner() {
+            try (DesktopMcpService xvfbDesktop2 = new DesktopMcpService(wp, new McpProcessRunner() {
                 @Override public ProcessResult run(List<String> cmd, Path cwd, Map<String, String> env, Duration t) {
                     if (!cmd.isEmpty() && "import".equals(cmd.get(0))) {
                         try { java.nio.file.Files.write(Path.of(cmd.get(3)), pngA); } catch (Exception ignored) {}
@@ -1073,16 +1094,17 @@ class Wave2SurfaceServicesTest {
                 @Override public Process start(List<String> cmd, Path cwd, Map<String, String> env) {
                     return org.mockito.Mockito.mock(Process.class);
                 }
-            });
-            McpSessionRegistry.runInScope("desk-png", false, () -> {
-                McpSessionContext dc = McpSessionRegistry.currentSession();
-                dc.setXvfb(":188", null);
-                dc.setActiveEngine(ActiveEngine.DESKTOP);
-                assertTrue(Boolean.TRUE.equals(xvfbDesktop2.screenshot("shots/d.png", "desk-png").get("captured")));
-                assertTrue(Boolean.TRUE.equals(xvfbDesktop2.ocrRead(null, null).get("successful")));
-                assertEquals("DESKTOP", webElService.inspectElements(false, false, "desk-png").get("surface"));
-                return null;
-            });
+            })) {
+                McpSessionRegistry.runInScope("desk-png", false, () -> {
+                    McpSessionContext dc = McpSessionRegistry.currentSession();
+                    dc.setXvfb(":188", null);
+                    dc.setActiveEngine(ActiveEngine.DESKTOP);
+                    assertTrue(Boolean.TRUE.equals(xvfbDesktop2.screenshot("shots/d.png", "desk-png").get("captured")));
+                    assertTrue(Boolean.TRUE.equals(xvfbDesktop2.ocrRead(null, null).get("successful")));
+                    assertEquals("DESKTOP", webElService.inspectElements(false, false, "desk-png").get("surface"));
+                    return null;
+                });
+            }
             assertTrue(McpSessionRegistry.closeSession("desk-png"));
 
             java.awt.image.BufferedImage img3 = new java.awt.image.BufferedImage(3, 3, java.awt.image.BufferedImage.TYPE_INT_ARGB);
@@ -1094,6 +1116,9 @@ class Wave2SurfaceServicesTest {
             assertFalse(Boolean.TRUE.equals(pwProxyEl.visualAssertElement(locatorStrategy.ID, "go", "ref3.png", 0.99).get("passed")));
             assertFalse(Boolean.TRUE.equals(pwProxyEl.visualAssertElement(locatorStrategy.ID, "go", "badimg.png", 0.99).get("passed")));
         } finally {
+            McpSessionRegistry.closeSession("web-switch-real");
+            McpSessionRegistry.closeSession("desk-png");
+            McpSessionRegistry.currentSession().setActiveEngine(ActiveEngine.NONE);
             if (prevRootProp == null) {
                 System.clearProperty(McpRuntimePaths.WORKSPACE_SYSTEM_PROPERTY);
             } else {
@@ -1164,21 +1189,21 @@ class Wave2SurfaceServicesTest {
 
             // Final branch/partial sweep: ApiMcpService optionals & raw socket + McpElementInspector HTML/iOS + TerminalFileMcpService optionals
             var srv2 = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-            srv2.createContext("/ok", ex -> {
-                byte[] b = "{\"v\":1}".getBytes();
-                ex.getResponseHeaders().add("Content-Type", "application/json");
-                ex.sendResponseHeaders(200, b.length);
-                try (var os = ex.getResponseBody()) { os.write(b); }
-            });
-            srv2.createContext("/sse", ex -> {
-                byte[] b = "data: ping\n\n".getBytes();
-                ex.getResponseHeaders().add("Content-Type", "text/event-stream");
-                ex.sendResponseHeaders(200, b.length);
-                try (var os = ex.getResponseBody()) { os.write(b); }
-            });
-            srv2.start();
-            String u2 = "http://127.0.0.1:" + srv2.getAddress().getPort();
             try (java.net.ServerSocket tcpSock = new java.net.ServerSocket(0)) {
+                srv2.createContext("/ok", ex -> {
+                    byte[] b = "{\"v\":1}".getBytes(StandardCharsets.UTF_8);
+                    ex.getResponseHeaders().add("Content-Type", "application/json");
+                    ex.sendResponseHeaders(200, b.length);
+                    try (var os = ex.getResponseBody()) { os.write(b); }
+                });
+                srv2.createContext("/sse", ex -> {
+                    byte[] b = "data: ping\n\n".getBytes(StandardCharsets.UTF_8);
+                    ex.getResponseHeaders().add("Content-Type", "text/event-stream");
+                    ex.sendResponseHeaders(200, b.length);
+                    try (var os = ex.getResponseBody()) { os.write(b); }
+                });
+                srv2.start();
+                String u2 = "http://127.0.0.1:" + srv2.getAddress().getPort();
                 ApiMcpService apiB = new ApiMcpService(wp);
                 McpSessionRegistry.runInScope("api-b-cov", false, () -> {
                     McpSessionRegistry.currentSession().putApiHeaders(Map.of("X-Def", "1"));
@@ -1190,7 +1215,6 @@ class Wave2SurfaceServicesTest {
                     assertEquals(true, apiB.grpcUnary("127.0.0.1:" + tcpSock.getLocalPort(), null, null, null).get("channelReachable"));
                     return null;
                 });
-                McpSessionRegistry.closeSession("api-b-cov");
                 assertThrows(IllegalArgumentException.class, () -> apiB.grpcUnary(":::bad", null, null, null));
                 assertEquals(false, apiB.compareJson("{\"a\":1}", "{}", "strict").get("matched"));
                 assertEquals(false, apiB.compareJson("{\"a\":1}", "{\"a\":1,\"b\":2}", "strict").get("matched"));
@@ -1198,6 +1222,7 @@ class Wave2SurfaceServicesTest {
                 assertThrows(IllegalArgumentException.class, () -> apiB.assertSchema(null, "missing.json", "{}", null));
             } finally {
                 srv2.stop(0);
+                McpSessionRegistry.closeSession("api-b-cov");
             }
         } finally {
             if (prevRootProp == null) {
@@ -1261,14 +1286,14 @@ class Wave2SurfaceServicesTest {
                 org.mockito.Mockito.when(webBr.getAllCookies()).thenReturn(java.util.Set.of(bridgeCookie));
                 mockedEng.when(McpEngineSessionState::getDriver).thenReturn(webMock);
                 var srv3 = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-                srv3.createContext("/", ex -> {
-                    byte[] b = "{\"c\":true}".getBytes();
-                    ex.getResponseHeaders().add("Content-Type", "application/json");
-                    ex.sendResponseHeaders(200, b.length);
-                    try (var os = ex.getResponseBody()) { os.write(b); }
-                });
-                srv3.start();
                 try {
+                    srv3.createContext("/", ex -> {
+                        byte[] b = "{\"c\":true}".getBytes(StandardCharsets.UTF_8);
+                        ex.getResponseHeaders().add("Content-Type", "application/json");
+                        ex.sendResponseHeaders(200, b.length);
+                        try (var os = ex.getResponseBody()) { os.write(b); }
+                    });
+                    srv3.start();
                     ApiMcpService apiC = new ApiMcpService(wp);
                     assertEquals(200, apiC.request("http://127.0.0.1:" + srv3.getAddress().getPort(), null, "PATCH", null, null, null, true, "api-c", true).get("statusCode"));
                 } finally {
@@ -1280,7 +1305,7 @@ class Wave2SurfaceServicesTest {
             java.io.ByteArrayOutputStream pngBaos = new java.io.ByteArrayOutputStream();
             javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", pngBaos);
             byte[] pngBytes = pngBaos.toByteArray();
-            DesktopMcpService deskFail = new DesktopMcpService(wp, new McpProcessRunner() {
+            try (DesktopMcpService deskFail = new DesktopMcpService(wp, new McpProcessRunner() {
                 @Override public ProcessResult run(List<String> cmd, Path cwd, Map<String, String> env, Duration t) {
                     return new ProcessResult(1, "", "err", false);
                 }
@@ -1288,7 +1313,7 @@ class Wave2SurfaceServicesTest {
                     throw new IllegalStateException("no Xvfb");
                 }
             });
-            DesktopMcpService xvfbDesktop = new DesktopMcpService(wp, new McpProcessRunner() {
+                    DesktopMcpService xvfbDesktop = new DesktopMcpService(wp, new McpProcessRunner() {
                 @Override public ProcessResult run(List<String> cmd, Path cwd, Map<String, String> env, Duration t) {
                     writeImportPngIfRequested(cmd, pngBytes);
                     return new ProcessResult(0, "", "", false);
@@ -1296,23 +1321,24 @@ class Wave2SurfaceServicesTest {
                 @Override public Process start(List<String> cmd, Path cwd, Map<String, String> env) {
                     return org.mockito.Mockito.mock(Process.class);
                 }
-            });
-            McpSessionRegistry.session("desk-png").setXvfb(":188", null);
-            assertTrue(Boolean.TRUE.equals(xvfbDesktop.screenshot(null, "desk-png").get("captured")));
-            assertTrue(Integer.valueOf(0).equals(xvfbDesktop.inspectTree("nomatch", "desk-png").get("nodeCount")));
-            McpSessionRegistry.closeSession("desk-png");
-            assertFalse(Boolean.TRUE.equals(deskFail.clickDesktop(null, 5, 5, null).get("clicked")));
-            String prevOs3 = System.getProperty("os.name");
-            try {
-                for (String os : List.of("Mac OS X", "Windows 11")) {
-                    System.setProperty("os.name", os);
-                    deskFail.listWindows(null);
+            })) {
+                McpSessionRegistry.session("desk-png").setXvfb(":188", null);
+                assertTrue(Boolean.TRUE.equals(xvfbDesktop.screenshot(null, "desk-png").get("captured")));
+                assertTrue(Integer.valueOf(0).equals(xvfbDesktop.inspectTree("nomatch", "desk-png").get("nodeCount")));
+                McpSessionRegistry.closeSession("desk-png");
+                assertFalse(Boolean.TRUE.equals(deskFail.clickDesktop(null, 5, 5, null).get("clicked")));
+                String prevOs3 = System.getProperty("os.name");
+                try {
+                    for (String os : List.of("Mac OS X", "Windows 11")) {
+                        System.setProperty("os.name", os);
+                        deskFail.listWindows(null);
+                    }
+                } finally {
+                    System.setProperty("os.name", prevOs3);
                 }
-            } finally {
-                System.setProperty("os.name", prevOs3);
+                xvfbDesktop.startSession(ExecutionMode.HEADED, " ", null, "desk-hd");
+                assertTrue(McpSessionRegistry.closeSession("desk-hd"));
             }
-            xvfbDesktop.startSession(ExecutionMode.HEADED, " ", null, "desk-hd");
-            assertTrue(McpSessionRegistry.closeSession("desk-hd"));
 
             EngineService initEng = new EngineService(pwInitMock) {
                 @Override void initializeConfiguredDriver(String sessionName, ActiveEngine engine) {
@@ -1332,6 +1358,9 @@ class Wave2SurfaceServicesTest {
             String extraXml = "<node resource-id='' content-desc='' text='' name='' label='' enabled='false'/><XCUIElementTypeButton value='v' clickable='true'/>";
             assertFalse(McpElementInspector.inspectNativeXml(extraXml, "Android").nodes().isEmpty());
         } finally {
+            McpSessionRegistry.closeSession("desk-png");
+            McpSessionRegistry.closeSession("desk-hd");
+            McpSessionRegistry.closeSession("eng-full");
             if (prevRootProp == null) {
                 System.clearProperty(McpRuntimePaths.WORKSPACE_SYSTEM_PROPERTY);
             } else {
@@ -1349,7 +1378,7 @@ class Wave2SurfaceServicesTest {
             CaptureService captureSvc = new CaptureService();
             Path uiEvents = tempDir.resolve("target/ui-events.json");
             java.nio.file.Files.createDirectories(uiEvents.getParent());
-            java.nio.file.Files.writeString(uiEvents, "{\"events\":[{\"type\":\"click\",\"selector\":\"#go\"}]}");
+            Files.writeString(uiEvents, "{\"events\":[{\"type\":\"click\",\"selector\":\"#go\"}]}", StandardCharsets.UTF_8);
             Map<String, Object> bundle1 = captureSvc.buildHybridBundle(
                     "target/ui-events.json",
                     "[{\"url\":\"/api/items\",\"status\":200}]",
@@ -1361,14 +1390,14 @@ class Wave2SurfaceServicesTest {
             assertEquals(3, bundle1.get("eventCount"));
 
             Path uiActions = tempDir.resolve("target/ui-actions.json");
-            java.nio.file.Files.writeString(uiActions, "{\"actions\":[{\"type\":\"fill\"}]}");
+            Files.writeString(uiActions, "{\"actions\":[{\"type\":\"fill\"}]}", StandardCharsets.UTF_8);
             Map<String, Object> bundle2 = captureSvc.buildHybridBundle(
                     "target/ui-actions.json", "", null, null, Boolean.FALSE);
             assertEquals("UNCONFIRMED", bundle2.get("status"));
             assertFalse(Boolean.TRUE.equals(bundle2.get("successful")));
 
             Path invalidJson = tempDir.resolve("target/bad-ui.json");
-            java.nio.file.Files.writeString(invalidJson, "{not-valid-json");
+            Files.writeString(invalidJson, "{not-valid-json", StandardCharsets.UTF_8);
             assertThrows(RuntimeException.class, () ->
                     captureSvc.buildHybridBundle("target/bad-ui.json", null, null, "target/b-err.json", false));
 
@@ -1396,26 +1425,29 @@ class Wave2SurfaceServicesTest {
                     };
                 }
             };
-            DesktopMcpService deskOk = new DesktopMcpService(policy, fakeOkRunner);
-            Map<String, Object> deskSess = deskOk.startSession(ExecutionMode.HEADLESS, "", null, "desk-cov");
-            assertTrue(deskSess.containsKey("backend"));
-            McpSessionRegistry.session("desk-cov").replaceElementRefs(Map.of(
-                    "@e1", new McpSessionContext.ElementRefEntry("@e1", "button", "Save", "#save", "//button", "id", "save")), "h", "@e1");
-            assertEquals("a11y-ref", deskOk.clickDesktop("@e1", null, null, "desk-cov").get("mode"));
-            assertThrows(IllegalArgumentException.class, () -> deskOk.clickDesktop(null, null, null, "desk-cov"));
-            assertThrows(IllegalArgumentException.class, () -> deskOk.typeText(null, "desk-cov"));
-            assertThrows(IllegalArgumentException.class, () -> deskOk.sendHotkey(" ", "desk-cov"));
-            String prevOs = System.getProperty("os.name");
-            try {
-                for (String os : List.of("Linux", "Mac OS X", "Windows 11")) {
-                    System.setProperty("os.name", os);
-                    assertTrue(Boolean.TRUE.equals(deskOk.sendHotkey("CTRL+C", "desk-cov").get("dispatched")));
+            try (DesktopMcpService deskOk = new DesktopMcpService(policy, fakeOkRunner)) {
+                Map<String, Object> deskSess = deskOk.startSession(ExecutionMode.HEADLESS, "", null, "desk-cov");
+                assertTrue(deskSess.containsKey("backend"));
+                McpSessionRegistry.session("desk-cov").replaceElementRefs(Map.of(
+                        "@e1", new McpSessionContext.ElementRefEntry("@e1", "button", "Save", "#save", "//button", "id", "save")), "h", "@e1");
+                assertEquals("a11y-ref", deskOk.clickDesktop("@e1", null, null, "desk-cov").get("mode"));
+                assertThrows(IllegalArgumentException.class, () -> deskOk.clickDesktop(null, null, null, "desk-cov"));
+                assertThrows(IllegalArgumentException.class, () -> deskOk.typeText(null, "desk-cov"));
+                assertThrows(IllegalArgumentException.class, () -> deskOk.sendHotkey(" ", "desk-cov"));
+                String prevOs = System.getProperty("os.name");
+                try {
+                    for (String os : List.of("Linux", "Mac OS X", "Windows 11")) {
+                        System.setProperty("os.name", os);
+                        assertTrue(Boolean.TRUE.equals(deskOk.sendHotkey("CTRL+C", "desk-cov").get("dispatched")));
+                    }
+                } finally {
+                    System.setProperty("os.name", prevOs);
                 }
+                assertFalse(Boolean.TRUE.equals(deskOk.visualClick("target/ui-events.json").get("clicked")));
+                assertTrue(McpSessionRegistry.closeSession("desk-cov"));
             } finally {
-                System.setProperty("os.name", prevOs);
+                McpSessionRegistry.closeSession("desk-cov");
             }
-            assertFalse(Boolean.TRUE.equals(deskOk.visualClick("target/ui-events.json").get("clicked")));
-            assertTrue(McpSessionRegistry.closeSession("desk-cov"));
 
             // TerminalFileMcpService truncation, append, PDF & workingDir branches
             TerminalFileMcpService cliSvc = new TerminalFileMcpService(policy, fakeOkRunner);
@@ -1463,15 +1495,16 @@ class Wave2SurfaceServicesTest {
     void apiRequestCollectsAllAssertionErrorsAndStillEmitsJavaSnippet(@TempDir Path tempDir) throws Exception {
         com.sun.net.httpserver.HttpServer srv = com.sun.net.httpserver.HttpServer.create(
                 new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-        srv.createContext("/err", ex -> {
-            byte[] b = "{\"id\":99}".getBytes(StandardCharsets.UTF_8);
-            ex.getResponseHeaders().add("Content-Type", "application/json");
-            ex.sendResponseHeaders(500, b.length);
-            ex.getResponseBody().write(b);
-            ex.close();
-        });
-        srv.start();
         try {
+            srv.createContext("/err", ex -> {
+                byte[] b = "{\"id\":99}".getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.sendResponseHeaders(500, b.length);
+                try (var os = ex.getResponseBody()) {
+                    os.write(b);
+                }
+            });
+            srv.start();
             ApiMcpService api = new ApiMcpService(McpWorkspacePolicy.of(tempDir));
             Map<String, Object> r = api.request("http://127.0.0.1:" + srv.getAddress().getPort(),
                     "/err", "GET", null, null, null, false, null, true, 200, "$.id=1", true);

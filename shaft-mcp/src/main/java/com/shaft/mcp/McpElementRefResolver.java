@@ -1,5 +1,6 @@
 package com.shaft.mcp;
 
+import org.jspecify.annotations.Nullable;
 import org.openqa.selenium.By;
 
 /**
@@ -11,7 +12,7 @@ final class McpElementRefResolver {
     private McpElementRefResolver() {
     }
 
-    static ResolvedLocator resolve(locatorStrategy strategy, String value) {
+    static ResolvedLocator resolve(@Nullable locatorStrategy strategy, @Nullable String value) {
         String trimmed = value == null ? "" : value.trim();
         if (McpAriaSnapshotFencer.isCompositeRef(trimmed)) {
             return resolveCompositeRef(trimmed);
@@ -27,6 +28,10 @@ final class McpElementRefResolver {
             }
             throw new IllegalArgumentException(
                     "locatorStrategy is required unless locatorValue is an @eN or g<gen>:f<ord>-e<id> element ref.");
+        }
+        if (value == null) {
+            throw new IllegalArgumentException(
+                    "locatorValue is required unless an @eN or g<gen>:f<ord>-e<id> element ref is provided.");
         }
         return new ResolvedLocator(strategy, value, McpEngineSessionState.getLocator(strategy, value));
     }

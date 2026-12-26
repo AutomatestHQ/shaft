@@ -58,19 +58,23 @@ public class AllureManager {
     private static final String allureReportPath = "allure-report";
     private static final String allureConfigFileName = "allurerc.yaml";
 
-    private static volatile String cachedAllureCommandPrefix = null;
+    private static volatile @Nullable String cachedAllureCommandPrefix = null;
     private static final InternalCliBridge.TerminalOperations internalTerminalSession = InternalCliBridge.terminal();
     private static final InternalCliBridge.FileOperations internalFileSession = InternalCliBridge.files();
     private static String allureResultsFolderPath = "";
     private static String allureOutPutDirectory = "";
-    private static volatile Process realtimeMonitoringProcess;
+    private static volatile @Nullable Process realtimeMonitoringProcess;
 
-    static String allureCommandPrefix() {
+    static @Nullable String allureCommandPrefix() {
         return cachedAllureCommandPrefix;
     }
 
-    static void allureCommandPrefix(String prefix) {
+    static void allureCommandPrefix(@Nullable String prefix) {
         cachedAllureCommandPrefix = prefix;
+    }
+
+    static void allureOutputDirectory(String path) {
+        allureOutPutDirectory = path;
     }
 
     static String allureResultsFolder() {
@@ -232,7 +236,7 @@ public class AllureManager {
     }
 
     @Nullable
-    private static String renameAllureReport() {
+    static String renameAllureReport() {
         String newFileName = "AllureReport.html";
         if (Properties.allure.accumulateReports()) {
             newFileName = LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS")) + "_AllureReport.html";
@@ -304,7 +308,7 @@ public class AllureManager {
         }
     }
 
-    private static String getResultsPath() {
+    static String getResultsPath() {
         if (allureResultsFolderPath == null || allureResultsFolderPath.isEmpty()) {
             return allureResultsFolderPath;
         }
@@ -315,7 +319,7 @@ public class AllureManager {
         return allureResultsFolderPath;
     }
 
-    private static Path getExecutionRootPath() {
+    static Path getExecutionRootPath() {
         String resultsPath = getResultsPath();
         if (resultsPath != null && !resultsPath.isBlank()) {
             Path configuredResultsPath = Path.of(resultsPath);
@@ -352,7 +356,7 @@ public class AllureManager {
         return resolveExecutionPath("target", "allure-watch.log");
     }
 
-    private static void writeGenerateReportShellFilesToProjectDirectory() {
+    static void writeGenerateReportShellFilesToProjectDirectory() {
         String resultsPath = getResultsPath();
         String allure3Version = Properties.internal.allure3Version();
         String cliPrefix = resolveAllureCommandPrefix();
@@ -371,7 +375,7 @@ public class AllureManager {
         internalTerminalSession.performTerminalCommand("chmod u+x \"" + scriptPath + "\"");
     }
 
-    private static void cleanAllureResultsDirectory() {
+    static void cleanAllureResultsDirectory() {
         if (!Properties.allure.cleanResultsDirectory()) {
             return;
         }
@@ -385,7 +389,7 @@ public class AllureManager {
         ensureAllureResultsDirectoryExists(allureResultsPath);
     }
 
-    private static void cleanAllureResultsDirectoryContents(String allureResultsPath) throws IOException {
+    static void cleanAllureResultsDirectoryContents(String allureResultsPath) throws IOException {
         if (allureResultsPath == null || allureResultsPath.isBlank()) {
             return;
         }
@@ -409,7 +413,7 @@ public class AllureManager {
         }
     }
 
-    private static void ensureAllureResultsDirectoryExists(String allureResultsPath) {
+    static void ensureAllureResultsDirectoryExists(String allureResultsPath) {
         if (allureResultsPath == null || allureResultsPath.isBlank()) {
             return;
         }
@@ -621,13 +625,11 @@ public class AllureManager {
                            long headEndOffset, long bodyEndOffset, long appRootOffset) {
     }
 
-    private static void patchGeneratedAllureReportIndex(Path reportDirectory) {
+    static void patchGeneratedAllureReportIndex(Path reportDirectory) {
         AllureManagerThemePatches.patchGeneratedAllureReportIndex(reportDirectory);
     }
 
-    // Invoked reflectively by AllureManagerUnitTest.
-    @SuppressWarnings("UnusedMethod")
-    private static IndexMarkerScan scanIndexMarkers(InputStream in) throws IOException {
+    static IndexMarkerScan scanIndexMarkers(InputStream in) throws IOException {
         AllureManagerThemePatches.RawScanResult r = AllureManagerThemePatches.scanIndexMarkers(in);
         return new IndexMarkerScan(r.previewFixPresent(), r.previewScriptPresent(), r.themeColorsPresent(),
                 r.overviewPanelPresent(), r.headerButtonsPresent(), r.headEndOffset(), r.bodyEndOffset(), r.appRootOffset());
@@ -659,7 +661,7 @@ public class AllureManager {
         environment.put("NODE_OPTIONS", existing.isEmpty() ? flag : existing + " " + flag);
     }
 
-    private static void executeAllureGenerateCommand(String command) {
+    static void executeAllureGenerateCommand(String command) {
         ReportManager.logDiscrete("Running Allure report generation command: \"" + command + "\".");
         ProcessBuilder processBuilder = SystemUtils.IS_OS_WINDOWS
                 ? new ProcessBuilder("cmd.exe", "/c", command)
@@ -707,7 +709,7 @@ public class AllureManager {
         }
     }
 
-    private static String getCompletedProcessOutput(Future<String> output, String streamName) {
+    static String getCompletedProcessOutput(Future<String> output, String streamName) {
         try {
             return output.get();
         } catch (InterruptedException e) {
@@ -772,7 +774,7 @@ public class AllureManager {
         }
     }
 
-    private static void stopRealtimeMonitoring() {
+    static void stopRealtimeMonitoring() {
         Process process = realtimeMonitoringProcess;
         realtimeMonitoringProcess = null;
         if (process == null || !process.isAlive()) {
@@ -798,7 +800,7 @@ public class AllureManager {
                 .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
     }
 
-    private static void patchMissingStatusDetailsInResults(String resultsPath) {
+    static void patchMissingStatusDetailsInResults(String resultsPath) {
         AllureManagerJsonHelper.patchMissingStatusDetailsInResults(resultsPath);
     }
 
@@ -807,7 +809,7 @@ public class AllureManager {
         return AllureManagerJsonHelper.patchStatusDetailsInJson(json);
     }
 
-    private static String getCommandToCreateAllureReport() {
+    static String getCommandToCreateAllureReport() {
         String prefix = resolveAllureCommandPrefix();
         if (prefix == null) {
             return null;
