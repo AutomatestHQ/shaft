@@ -186,8 +186,16 @@ final class McpElementInspector {
             return "SHAFT.GUI.Locator.hasTagName(\"" + javaEscape(tag)
                     + "\").hasAttribute(\"name\", \"" + javaEscape(attrName) + "\").build()";
         }
+        return fallbackWebXpath(tag, name);
+    }
+
+    private static String fallbackWebXpath(String tag, String name) {
         String safeTag = tag == null || tag.isBlank() ? "*" : tag;
-        return "By.xpath(\"//" + safeTag + (name.isBlank() ? "" : "[normalize-space()='" + name.replace("'", "\\'") + "']") + "\")";
+        if (name.isBlank() || SemanticLocatorFacade.isMaskedSecret(name)) {
+            return "By.xpath(\"//" + javaEscape(safeTag) + "\")";
+        }
+        String predicate = "[normalize-space()=" + xpathStringLiteral(name) + "]";
+        return "By.xpath(\"//" + javaEscape(safeTag) + javaEscape(predicate) + "\")";
     }
 
     private static InspectionBundle buildBundle(
@@ -254,8 +262,31 @@ final class McpElementInspector {
         return id.replace("\"", "\\\"");
     }
 
-    private static String javaEscape(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"");
+    static String javaEscape(String value) {
+        return value == null ? "" : value
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
+    }
+
+    private static String xpathStringLiteral(String value) {
+        if (!value.contains("'")) {
+            return "'" + value + "'";
+        }
+        if (!value.contains("\"")) {
+            return "\"" + value + "\"";
+        }
+        String[] parts = value.split("'", -1);
+        StringBuilder sb = new StringBuilder("concat(");
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) {
+                sb.append(", \"'\", ");
+            }
+            sb.append('\'').append(parts[i]).append('\'');
+        }
+        return sb.append(')').toString();
     }
 
     private static String sha256(String value) {
