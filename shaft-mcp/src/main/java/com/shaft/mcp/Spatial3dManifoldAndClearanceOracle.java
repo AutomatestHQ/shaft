@@ -379,40 +379,46 @@ public final class Spatial3dManifoldAndClearanceOracle {
                 if (c < 0x20) {
                     throw new IllegalArgumentException("Unescaped control char");
                 }
-                if (c != '\\') {
+                if (c == '\\') {
+                    appendEscape(sb);
+                } else {
                     sb.append(c);
-                    continue;
-                }
-                if (pos >= s.length()) {
-                    throw new IllegalArgumentException("Unterminated escape");
-                }
-                char esc = s.charAt(pos++);
-                switch (esc) {
-                    case '"', '\\', '/' -> sb.append(esc);
-                    case 'b' -> sb.append('\b');
-                    case 'f' -> sb.append('\f');
-                    case 'n' -> sb.append('\n');
-                    case 'r' -> sb.append('\r');
-                    case 't' -> sb.append('\t');
-                    case 'u' -> {
-                        if (pos > s.length() - 4) {
-                            throw new IllegalArgumentException("Short unicode escape");
-                        }
-                        int code = 0;
-                        for (int i = 0; i < 4; i++) {
-                            int digit = Character.digit(s.charAt(pos + i), 16);
-                            if (digit < 0) {
-                                throw new IllegalArgumentException("Invalid unicode escape");
-                            }
-                            code = (code << 4) | digit;
-                        }
-                        pos += 4;
-                        sb.append((char) code);
-                    }
-                    default -> throw new IllegalArgumentException("Invalid escape");
                 }
             }
             throw new IllegalArgumentException("Unterminated string");
+        }
+
+        private void appendEscape(StringBuilder sb) {
+            if (pos >= s.length()) {
+                throw new IllegalArgumentException("Unterminated escape");
+            }
+            char esc = s.charAt(pos++);
+            switch (esc) {
+                case '"', '\\', '/' -> sb.append(esc);
+                case 'b' -> sb.append('\b');
+                case 'f' -> sb.append('\f');
+                case 'n' -> sb.append('\n');
+                case 'r' -> sb.append('\r');
+                case 't' -> sb.append('\t');
+                case 'u' -> sb.append(parseUnicodeEscape());
+                default -> throw new IllegalArgumentException("Invalid escape");
+            }
+        }
+
+        private char parseUnicodeEscape() {
+            if (pos > s.length() - 4) {
+                throw new IllegalArgumentException("Short unicode escape");
+            }
+            int code = 0;
+            for (int i = 0; i < 4; i++) {
+                int digit = Character.digit(s.charAt(pos + i), 16);
+                if (digit < 0) {
+                    throw new IllegalArgumentException("Invalid unicode escape");
+                }
+                code = (code << 4) | digit;
+            }
+            pos += 4;
+            return (char) code;
         }
 
         private @Nullable Object parseLiteral(String literal, @Nullable Object value) {
