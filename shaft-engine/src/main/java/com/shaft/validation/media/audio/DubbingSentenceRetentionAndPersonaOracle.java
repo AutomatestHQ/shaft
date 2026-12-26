@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -71,8 +72,17 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
     private static final int POSIX_FILE_TYPE_MASK = 0170000;
     private static final int POSIX_SYMLINK = 0120000;
     private static final int ZIP_HOST_UNIX = 3;
-    private static final Set<String> AUDIO_EXTENSIONS =
-            Set.of(".wav", ".ogg", ".opus", ".flac", ".mp3", ".m4a", ".aac", ".webm");
+    private static final Map<String, Predicate<byte[]>> AUDIO_MAGIC_CHECKERS = Map.of(
+            ".wav", head -> head.length >= 12 && hasAsciiMagic(head, 0, "RIFF") && hasAsciiMagic(head, 8, "WAVE"),
+            ".ogg", head -> hasAsciiMagic(head, 0, "OggS"),
+            ".opus", head -> hasAsciiMagic(head, 0, "OggS"),
+            ".flac", head -> hasAsciiMagic(head, 0, "fLaC"),
+            ".mp3", head -> hasAsciiMagic(head, 0, "ID3") || hasFrameSync(head, 0xE0),
+            ".m4a", head -> head.length >= 8 && hasAsciiMagic(head, 4, "ftyp"),
+            ".aac", head -> hasAsciiMagic(head, 0, "ADIF") || hasFrameSync(head, 0xF0),
+            ".webm", DubbingSentenceRetentionAndPersonaOracle::hasWebmMagic);
+    private static final Map<Character, Character> JSON_SIMPLE_ESCAPES = Map.of(
+            '"', '"', '\\', '\\', '/', '/', 'b', '\b', 'f', '\f', 'n', '\n', 'r', '\r', 't', '\t');
     private static final List<String> METADATA_KEYS_BOOL = List.of("preview_only", "watermarked");
     private static final List<String> METADATA_KEYS_LICENSE = List.of("license", "spdx_license");
 
@@ -896,7 +906,7 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         }
         String stem = base.substring(0, dot);
         String ext = base.substring(dot);
-        return AUDIO_EXTENSIONS.contains(ext)
+        return AUDIO_MAGIC_CHECKERS.containsKey(ext)
                 && ("consent_audio".equals(stem) || stem.startsWith("consent_audio_"));
     }
 
@@ -905,16 +915,8 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         if (head.length < 4 || dot < 0) {
             return false;
         }
-        return switch (base.substring(dot)) {
-            case ".wav" -> head.length >= 12 && hasAsciiMagic(head, 0, "RIFF") && hasAsciiMagic(head, 8, "WAVE");
-            case ".ogg", ".opus" -> hasAsciiMagic(head, 0, "OggS");
-            case ".flac" -> hasAsciiMagic(head, 0, "fLaC");
-            case ".mp3" -> hasAsciiMagic(head, 0, "ID3") || hasFrameSync(head, 0xE0);
-            case ".m4a" -> head.length >= 8 && hasAsciiMagic(head, 4, "ftyp");
-            case ".aac" -> hasAsciiMagic(head, 0, "ADIF") || hasFrameSync(head, 0xF0);
-            case ".webm" -> hasWebmMagic(head);
-            default -> false;
-        };
+        Predicate<byte[]> checker = AUDIO_MAGIC_CHECKERS.get(base.substring(dot));
+        return checker != null && checker.test(head);
     }
 
     private static boolean hasAsciiMagic(byte[] head, int offset, String magic) {
@@ -1388,34 +1390,15 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
             return false;
         }
         char esc = cur.s.charAt(cur.i++);
-        return switch (esc) {
-            case '"', '\\', '/' -> {
-                sb.append(esc);
-                yield true;
-            }
-            case 'b' -> {
-                sb.append('\b');
-                yield true;
-            }
-            case 'f' -> {
-                sb.append('\f');
-                yield true;
-            }
-            case 'n' -> {
-                sb.append('\n');
-                yield true;
-            }
-            case 'r' -> {
-                sb.append('\r');
-                yield true;
-            }
-            case 't' -> {
-                sb.append('\t');
-                yield true;
-            }
-            case 'u' -> appendUnicodeEscape(cur, sb);
-            default -> false;
-        };
+        if (esc == 'u') {
+            return appendUnicodeEscape(cur, sb);
+        }
+        Character mapped = JSON_SIMPLE_ESCAPES.get(esc);
+        if (mapped == null) {
+            return false;
+        }
+        sb.append(mapped.charValue());
+        return true;
     }
 
     private static boolean appendUnicodeEscape(JsonCursor cur, StringBuilder sb) {
