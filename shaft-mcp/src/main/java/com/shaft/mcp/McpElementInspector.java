@@ -208,9 +208,6 @@ final class McpElementInspector {
             return "By.xpath(\"//" + javaEscape(safeTag) + "\")";
         }
         String normalized = WHITESPACE.matcher(name.trim()).replaceAll(" ");
-        if (normalized.isBlank()) {
-            return "By.xpath(\"//" + javaEscape(safeTag) + "\")";
-        }
         String predicate = "[normalize-space()=" + xpathStringLiteral(normalized) + "]";
         return "By.xpath(\"//" + javaEscape(safeTag) + javaEscape(predicate) + "\")";
     }

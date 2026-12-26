@@ -132,4 +132,25 @@ public class AllureTelemetryStripTest {
             Files.deleteIfExists(dir);
         }
     }
+
+    @Test
+    public void stripsMixedCaseLoaderAndHandlesMissingTagShell() throws Exception {
+        Path dir = Files.createTempDirectory("shaft-allure-gtag-case");
+        try {
+            Path index = dir.resolve("index.html");
+            String html = "<html><head></head><body>"
+                    + "<SCRIPT async src=\"https://www.GOOGLETAGMANAGER.COM/gtag/js?id=G-LNDJ3J7WT0\"></SCRIPT>\n"
+                    + "<script>window.afterCase = true;</script></body></html>";
+            Files.writeString(index, html, StandardCharsets.UTF_8);
+
+            AllureManagerThemePatches.patchGeneratedAllureReportIndex(dir);
+            String patched = Files.readString(index, StandardCharsets.UTF_8);
+
+            Assert.assertFalse(patched.toLowerCase(java.util.Locale.ROOT).contains("googletagmanager.com"));
+            Assert.assertTrue(patched.contains("window.afterCase = true;"));
+        } finally {
+            Files.deleteIfExists(dir.resolve("index.html"));
+            Files.deleteIfExists(dir);
+        }
+    }
 }

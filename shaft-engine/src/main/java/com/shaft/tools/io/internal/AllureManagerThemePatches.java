@@ -941,10 +941,7 @@ final class AllureManagerThemePatches {
     private static int resolveTelemetryEnd(String text, int start, int end) {
         String matched = text.substring(start, end);
         Matcher loaderEnd = GTAG_LOADER_END.matcher(matched);
-        if (!loaderEnd.find()) {
-            return end;
-        }
-        int firstEnd = loaderEnd.end();
+        int firstEnd = loaderEnd.find() ? loaderEnd.end() : end;
         String tail = matched.substring(firstEnd);
         if (tail.isBlank() || GTAG_INLINE_CONFIG.matcher(tail).find()) {
             return end;

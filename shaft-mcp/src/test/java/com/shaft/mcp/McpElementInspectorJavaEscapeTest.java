@@ -126,5 +126,19 @@ class McpElementInspectorJavaEscapeTest {
         assertEquals("***", bundle.nodes().get(4).name());
         assertEquals("***", bundle.refEntries().get("@e5").name());
         assertEquals(60, bundle.nodes().get(5).name().length());
+
+        String attrHtml = "<input name=\"user_email\" />"
+                + "<button id=\":r1:\">Continue</button>"
+                + "<button name=\"" + longJwt + "\"></button>";
+        McpElementInspector.InspectionBundle attrBundle = McpElementInspector.inspectHtmlDom(attrHtml, null);
+        assertEquals(3, attrBundle.nodes().size());
+        assertEquals("main", attrBundle.nodes().get(0).frame());
+        assertEquals("input[name=\"user_email\"]", attrBundle.nodes().get(0).selector());
+        assertEquals(
+                "SHAFT.GUI.Locator.hasTagName(\"input\").hasAttribute(\"name\", \"user_email\").build()",
+                attrBundle.nodes().get(0).recommendedLocator());
+        assertEquals("button", attrBundle.nodes().get(1).selector());
+        assertEquals("By.xpath(\"//button\")", attrBundle.nodes().get(2).recommendedLocator());
+        assertFalse(attrBundle.compactSummary().contains("eyJ"), attrBundle.compactSummary());
     }
 }
