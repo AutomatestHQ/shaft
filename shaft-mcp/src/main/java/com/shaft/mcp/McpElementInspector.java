@@ -54,10 +54,10 @@ final class McpElementInspector {
             String tag = el.tagName();
             String id = el.id().trim();
             String role = resolveRole(el, tag);
-            String safeRole = SemanticLocatorFacade.isMaskedSecret(role) ? "***" : role;
+            String safeRole = maskIfSecret(role);
             String name = resolveAccessibleName(labelsByFor, el);
-            String safeName = SemanticLocatorFacade.isMaskedSecret(name) ? "***" : name;
-            String shaftLocator = recommendThreeTierWebLocator(tag, id, safeRole, name, el);
+            String safeName = maskIfSecret(name);
+            String shaftLocator = recommendThreeTierWebLocator(tag, id, role, name, el);
             String css = resolveWebCssSelector(tag, id, el);
             boolean enabled = !el.hasAttr("disabled") && !"true".equalsIgnoreCase(el.attr("aria-disabled"));
             boolean hittable = enabled && !"hidden".equalsIgnoreCase(el.attr("type")) && !"none".equalsIgnoreCase(el.attr("display"));
@@ -106,16 +106,17 @@ final class McpElementInspector {
         boolean hittable = !isIos || !"false".equalsIgnoreCase(el.attr("hittable"));
         String strategy = resolveNativeStrategy(contentDesc, iosName, resourceId);
         String val = resolveNativeValue(el.tagName(), contentDesc, iosName, resourceId, text);
-        boolean maskedVal = isSecret(val) || isSecret(resourceId);
-        String shaftLocator = formatNativeLocator(el.tagName(), contentDesc, iosName, resourceId, val, maskedVal);
-        String safeVal = maskedVal ? "***" : val;
-        String xpath = locatorStrategy.XPATH.name().equals(strategy) ? safeVal : "";
+        boolean maskedVal = isSecret(val);
+        String safeStrategy = maskedVal ? locatorStrategy.XPATH.name() : strategy;
+        String safeVal = maskedVal ? "//" + el.tagName() : val;
+        String shaftLocator = formatNativeLocator(contentDesc, iosName, resourceId, safeVal, maskedVal);
+        String xpath = locatorStrategy.XPATH.name().equals(safeStrategy) ? safeVal : "";
         List<String> badges = hittable ? List.of() : List.of("ios_hittable_false");
 
         nodes.add(new InspectedNode(ref, el.tagName(), safeDisplayName, el.tagName(), "NATIVE_APP",
                 shaftLocator, "", hittable, badges));
         refEntries.put(ref, new McpSessionContext.ElementRefEntry(
-                ref, el.tagName(), safeDisplayName, "", xpath, strategy, safeVal));
+                ref, el.tagName(), safeDisplayName, "", xpath, safeStrategy, safeVal));
         return true;
     }
 
@@ -134,10 +135,10 @@ final class McpElementInspector {
     }
 
     private static String formatNativeLocator(
-            String tagName, String contentDesc, String iosName, String resourceId, String val, boolean maskedVal) {
+            String contentDesc, String iosName, String resourceId, String safeVal, boolean maskedVal) {
         return maskedVal
-                ? "By.xpath(\"//" + javaEscape(tagName) + "\")"
-                : buildNativeShaftLocator(contentDesc, iosName, resourceId, val);
+                ? "By.xpath(\"" + javaEscape(safeVal) + "\")"
+                : buildNativeShaftLocator(contentDesc, iosName, resourceId, safeVal);
     }
 
     private static String firstNonBlank(String... values) {
@@ -225,7 +226,7 @@ final class McpElementInspector {
         if (!id.isBlank() && !FRAMEWORK_RECYCLED_ID.matcher(id).matches() && !SemanticLocatorFacade.isMaskedSecret(id)) {
             return "SHAFT.GUI.Locator.hasAnyTagName().hasId(\"" + javaEscape(id) + "\").build()";
         }
-        if (!role.isBlank() && !name.isBlank() && !SemanticLocatorFacade.isMaskedSecret(name)) {
+        if (!role.isBlank() && !isSecret(role) && !name.isBlank() && !isSecret(name)) {
             return "SHAFT.GUI.Locator.hasRole(\"" + javaEscape(role)
                     + "\").hasNormalizedText(\"" + javaEscape(name) + "\").build()";
         }

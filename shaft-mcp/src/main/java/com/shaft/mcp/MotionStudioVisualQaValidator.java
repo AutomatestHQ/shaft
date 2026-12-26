@@ -176,8 +176,8 @@ public final class MotionStudioVisualQaValidator {
             issues.add("SVG_ZERO_CLS_VIEWBOX_MISSING: root <svg> element with positive numeric viewBox required");
             return;
         }
-        String[] parts = VIEWBOX_SEP.split(viewBox);
-        if (parts.length != 4) {
+        String[] parts = VIEWBOX_SEP.split(viewBox, -1);
+        if (parts.length != 4 || !areSvgNumbers(parts)) {
             issues.add("SVG_ZERO_CLS_VIEWBOX_MISSING: explicit positive numeric viewBox required");
             return;
         }
@@ -192,6 +192,51 @@ public final class MotionStudioVisualQaValidator {
         if (!Double.isFinite(w) || !Double.isFinite(h) || w <= 0.0 || h <= 0.0) {
             issues.add("SVG_VIEWBOX_NON_POSITIVE: viewBox width and height must be finite and exceed 0");
         }
+    }
+
+    private static boolean areSvgNumbers(String[] parts) {
+        for (String part : parts) {
+            if (!isSvgNumber(part)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isSvgNumber(String raw) {
+        int n = raw.length();
+        int i = skipSign(raw, 0);
+        int intDigits = countDigits(raw, i);
+        i += intDigits;
+        int fracDigits = (i < n && raw.charAt(i) == '.') ? countDigits(raw, i + 1) : -1;
+        if (fracDigits >= 0) {
+            i += 1 + fracDigits;
+        }
+        if (intDigits == 0 && fracDigits <= 0) {
+            return false;
+        }
+        return readExponentEnd(raw, i) == n;
+    }
+
+    private static int skipSign(String s, int i) {
+        return (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-')) ? i + 1 : i;
+    }
+
+    private static int readExponentEnd(String raw, int i) {
+        if (i >= raw.length() || (raw.charAt(i) != 'e' && raw.charAt(i) != 'E')) {
+            return i;
+        }
+        int start = skipSign(raw, i + 1);
+        int digits = countDigits(raw, start);
+        return digits > 0 ? start + digits : -1;
+    }
+
+    private static int countDigits(String s, int start) {
+        int i = start;
+        while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
+            i++;
+        }
+        return i - start;
     }
 
     private static double parseDimension(String raw) {

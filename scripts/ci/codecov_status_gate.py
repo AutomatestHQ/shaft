@@ -145,20 +145,35 @@ def latest_producer_completed_at(check_runs: list[dict]) -> datetime | None:
     return latest
 
 
-def latest_codecov_timestamp(check_runs: list[dict], statuses: list[dict]) -> datetime | None:
-    """Newest timestamp across wanted Codecov check runs and commit statuses."""
-    latest: datetime | None = None
+def latest_codecov_timestamps(check_runs: list[dict], statuses: list[dict]) -> dict[str, datetime | None]:
+    """Newest completed/updated timestamp per wanted Codecov context."""
+    timestamps: dict[str, datetime | None] = {}
+
+    def record(context: str, ts: datetime | None) -> None:
+        if ts is None:
+            timestamps.setdefault(context, None)
+            return
+        existing = timestamps.get(context)
+        if existing is None or ts > existing:
+            timestamps[context] = ts
+
     for status in statuses:
-        if _wanted(status.get("context", "")):
-            ts = _parse_ts(status.get("updated_at") or status.get("created_at"))
-            if ts is not None and (latest is None or ts > latest):
-                latest = ts
+        context = status.get("context", "")
+        if _wanted(context):
+            record(context, _parse_ts(status.get("updated_at") or status.get("created_at")))
     for run in check_runs:
-        if _wanted(run.get("name", "")):
-            ts = _parse_ts(run.get("completed_at") or run.get("started_at"))
-            if ts is not None and (latest is None or ts > latest):
-                latest = ts
-    return latest
+        name = run.get("name", "")
+        if not _wanted(name):
+            continue
+        ts = _parse_ts(run.get("completed_at")) if run.get("status") == "completed" else None
+        record(name, ts)
+    return timestamps
+
+
+def latest_codecov_timestamp(check_runs: list[dict], statuses: list[dict]) -> datetime | None:
+    """Newest completed/updated timestamp across wanted Codecov check runs and commit statuses."""
+    vals = [ts for ts in latest_codecov_timestamps(check_runs, statuses).values() if ts is not None]
+    return max(vals) if vals else None
 
 
 def is_stale(
@@ -166,10 +181,24 @@ def is_stale(
     producer_ts: datetime | None,
     skew_seconds: int = STALE_PRODUCER_SKEW_SECONDS,
 ) -> bool:
-    """True when Codecov's newest update predates the latest completed shard upload."""
+    """True when a Codecov verdict predates the latest completed shard upload."""
     if codecov_ts is None or producer_ts is None:
         return False
     return codecov_ts < producer_ts - timedelta(seconds=skew_seconds)
+
+
+def stale_contexts(
+    states: dict[str, str],
+    context_ts: dict[str, datetime | None],
+    producer_ts: datetime | None,
+    skew_seconds: int = STALE_PRODUCER_SKEW_SECONDS,
+) -> list[str]:
+    """Return wanted contexts whose latest completed verdict predates producer_ts."""
+    if producer_ts is None:
+        return []
+    return sorted(
+        ctx for ctx in states if is_stale(context_ts.get(ctx), producer_ts, skew_seconds)
+    )
 
 
 def _get_check_runs(base: str, token: str) -> list[dict]:
@@ -189,14 +218,14 @@ def fetch(repo: str, sha: str, token: str) -> tuple[dict[str, str], tuple]:
 
 def fetch_snapshot(
     repo: str, sha: str, token: str
-) -> tuple[dict[str, str], tuple, datetime | None, datetime | None]:
+) -> tuple[dict[str, str], tuple, dict[str, datetime | None], datetime | None]:
     base = f"https://api.github.com/repos/{repo}/commits/{sha}"
     runs = _get_check_runs(base, token)
     statuses = _get(f"{base}/statuses?per_page=100", token)
     return (
         latest_states(runs, statuses),
         signature(runs, statuses),
-        latest_codecov_timestamp(runs, statuses),
+        latest_codecov_timestamps(runs, statuses),
         latest_producer_completed_at(runs),
     )
 
@@ -221,16 +250,16 @@ def main(argv: list[str] | None = None) -> int:
     seen: tuple | None = None
     stable_since = started
     while True:
-        states, sig, codecov_ts, producer_ts = fetch_snapshot(args.repo, args.sha, token)
+        states, sig, context_ts, producer_ts = fetch_snapshot(args.repo, args.sha, token)
         now = time.monotonic()
         deadline = started + (args.timeout if strict or states else min(args.timeout, 60))
-        stale = is_stale(codecov_ts, producer_ts)
+        stale = stale_contexts(states, context_ts, producer_ts)
         if sig != seen or stale:
             seen, stable_since = sig, now
         result, failing = verdict(states)
         settled = not stale and (now - stable_since >= args.settle)
         if result == "fail" and (settled or now >= deadline):
-            stale_note = " (stale vs latest shard completion)" if stale else ""
+            stale_note = f" (stale vs latest shard completion: {', '.join(stale)})" if stale else ""
             print(f"::error::Codecov red on PR head{stale_note}: {', '.join(failing)} (patch target 80%, project threshold 0.5%). Add tests, then push.")
             return 1
         if result == "pass" and settled:

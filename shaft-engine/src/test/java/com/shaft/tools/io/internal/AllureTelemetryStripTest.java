@@ -160,18 +160,20 @@ public class AllureTelemetryStripTest {
         try {
             Path index = dir.resolve("index.html");
             String html = SHELL_HEAD
-                    + "<script async src=\"//www.googletagmanager.com/gtag/js?id=G-LNDJ3J7WT0&l=dataLayer\"></script>\n"
+                    + "<script data-x=\"a>b\" data-src=\"https://other.invalid\" async src=\"//www.googletagmanager.com/gtag/js?id=G-LNDJ3J7WT0&l=dataLayer\"></script>\n"
                     + "<script>window.dataLayer = []; gtag('config', 'G-LNDJ3J7WT0');</script>\n"
                     + "<script async src=\"//www.googletagmanager.com/gtag/js?id=G-ABCDEFGH&amp;l=customLayer\"></script>\n"
+                    + "<script data-src=\"https://www.googletagmanager.com/gtag/js?id=G-DECOY\" src=\"/local.js\"></script>\n"
                     + "<script>window.keepProto = true;</script></body></html>";
             Files.writeString(index, html, StandardCharsets.UTF_8);
 
             AllureManagerThemePatches.patchGeneratedAllureReportIndex(dir);
             String patched = Files.readString(index, StandardCharsets.UTF_8);
 
-            Assert.assertFalse(patched.contains("googletagmanager.com"), patched);
             Assert.assertFalse(patched.contains("G-LNDJ3J7WT0"), patched);
             Assert.assertFalse(patched.contains("G-ABCDEFGH"), patched);
+            Assert.assertTrue(patched.contains("G-DECOY"), patched);
+            Assert.assertTrue(patched.contains("/local.js"), patched);
             Assert.assertTrue(patched.contains("window.keepProto = true;"));
         } finally {
             Files.deleteIfExists(dir.resolve("index.html"));

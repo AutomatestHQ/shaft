@@ -26,6 +26,11 @@ class MotionStudioVisualQaValidatorTest {
         String overflow = "<svg viewBox=\"0 0 " + "9".repeat(400) + " 100\"><style>@media (prefers-color-scheme: dark){}</style></svg>";
         assertEquals(List.of("SVG_VIEWBOX_NON_POSITIVE"), codes(MotionStudioVisualQaValidator.validateCaliberSvg(overflow).violations()));
 
+        for (String badVb : List.of("0 0 10 10,", "0 0 10f 10d", "0 0 0x1p2 10")) {
+            String svg = "<svg viewBox=\"" + badVb + "\"><style>@media (prefers-color-scheme: dark){}</style></svg>";
+            assertEquals(List.of("SVG_ZERO_CLS_VIEWBOX_MISSING"), codes(MotionStudioVisualQaValidator.validateCaliberSvg(svg).violations()), badVb);
+        }
+
         String spliced = "<svg vi<!-- -->ewBox=\"0 0 10 10\"><style>@media (pref<!-- -->ers-color-scheme: dark){}</style></svg>";
         assertTrue(codes(MotionStudioVisualQaValidator.validateCaliberSvg(spliced).violations())
                 .containsAll(List.of("SVG_ZERO_CLS_VIEWBOX_MISSING", "SVG_DUAL_THEME_MISSING")));

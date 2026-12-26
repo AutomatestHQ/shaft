@@ -920,7 +920,7 @@ final class AllureManagerThemePatches {
         if (open < 0 || !hasScriptBoundary(low, open + SCRIPT_OPEN.length())) {
             return null;
         }
-        int openEnd = low.indexOf('>', open + SCRIPT_OPEN.length());
+        int openEnd = findTagEnd(low, open + SCRIPT_OPEN.length());
         if (openEnd < 0 || openEnd < markerOffset || !isGtagLoaderTag(low.substring(open, openEnd))) {
             return null;
         }
@@ -931,6 +931,23 @@ final class AllureManagerThemePatches {
         int loaderEnd = close + SCRIPT_CLOSE.length();
         int inlineEnd = findFollowingInlineConfigEnd(slice, low, loaderEnd);
         return new int[]{open, inlineEnd > loaderEnd ? inlineEnd : loaderEnd};
+    }
+
+    private static int findTagEnd(String text, int start) {
+        char quote = 0;
+        for (int i = start; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == '>') {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static boolean hasScriptBoundary(String low, int idx) {
@@ -950,42 +967,55 @@ final class AllureManagerThemePatches {
     }
 
     private static String extractQuotedSrcUrl(String openTagLower) {
-        int searchFrom = 0;
-        while (searchFrom < openTagLower.length()) {
-            int src = openTagLower.indexOf("src", searchFrom);
-            if (src < 0) {
-                return null;
-            }
-            searchFrom = src + 3;
-            if (src == 0 || !Character.isWhitespace(openTagLower.charAt(src - 1))) {
+        int i = SCRIPT_OPEN.length();
+        int n = openTagLower.length();
+        while (i < n) {
+            int nameStart = skipWhitespace(openTagLower, i);
+            int nameEnd = readAttrNameEnd(openTagLower, nameStart);
+            if (nameEnd == nameStart) {
+                i = nameStart + 1;
                 continue;
             }
-            String url = readQuotedAttrAfterEquals(openTagLower, src + 3);
-            if (url != null) {
-                return url;
+            String name = openTagLower.substring(nameStart, nameEnd);
+            int afterName = skipWhitespace(openTagLower, nameEnd);
+            if (afterName >= n || openTagLower.charAt(afterName) != '=') {
+                i = afterName;
+                continue;
             }
+            int[] valueSpan = readAttrValueSpan(openTagLower, skipWhitespace(openTagLower, afterName + 1));
+            if ("src".equals(name)) {
+                return openTagLower.substring(valueSpan[0], valueSpan[1]);
+            }
+            i = valueSpan[2];
         }
         return null;
     }
 
-    private static String readQuotedAttrAfterEquals(String text, int afterName) {
-        int eq = text.indexOf('=', afterName);
-        if (eq < 0 || !text.substring(afterName, eq).isBlank()) {
-            return null;
+    private static int readAttrNameEnd(String text, int start) {
+        int i = start;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (Character.isWhitespace(c) || c == '=' || c == '/' || c == '>') {
+                break;
+            }
+            i++;
         }
-        int qStart = eq + 1;
-        while (qStart < text.length() && Character.isWhitespace(text.charAt(qStart))) {
-            qStart++;
+        return i;
+    }
+
+    private static int[] readAttrValueSpan(String text, int start) {
+        int n = text.length();
+        if (start < n && (text.charAt(start) == '"' || text.charAt(start) == '\'')) {
+            char quote = text.charAt(start);
+            int end = text.indexOf(quote, start + 1);
+            int valEnd = end < 0 ? n : end;
+            return new int[]{start + 1, valEnd, end < 0 ? n : end + 1};
         }
-        if (qStart >= text.length()) {
-            return null;
+        int end = start;
+        while (end < n && !Character.isWhitespace(text.charAt(end))) {
+            end++;
         }
-        char quote = text.charAt(qStart);
-        if (quote != '"' && quote != '\'') {
-            return null;
-        }
-        int qEnd = text.indexOf(quote, qStart + 1);
-        return qEnd < 0 ? null : text.substring(qStart + 1, qEnd);
+        return new int[]{start, end, end};
     }
 
     private static int findFollowingInlineConfigEnd(String slice, String low, int loaderEnd) {
@@ -993,7 +1023,7 @@ final class AllureManagerThemePatches {
         if (!low.startsWith(SCRIPT_OPEN, next) || !hasScriptBoundary(low, next + SCRIPT_OPEN.length())) {
             return loaderEnd;
         }
-        int openEnd = low.indexOf('>', next + SCRIPT_OPEN.length());
+        int openEnd = findTagEnd(low, next + SCRIPT_OPEN.length());
         if (openEnd < 0) {
             return loaderEnd;
         }

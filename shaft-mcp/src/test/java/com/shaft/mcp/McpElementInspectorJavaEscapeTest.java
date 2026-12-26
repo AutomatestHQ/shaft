@@ -148,15 +148,25 @@ class McpElementInspectorJavaEscapeTest {
         String html = "<div role=\"" + jwt + "\">Open</div><input id=\"a\nb\rc\fd\" />";
         McpElementInspector.InspectionBundle web = McpElementInspector.inspectHtmlDom(html, "main");
         assertEquals("***", web.nodes().get(0).role());
+        assertEquals("By.xpath(\"//div[normalize-space()='Open']\")", web.nodes().get(0).recommendedLocator());
         assertFalse(web.compactSummary().contains("eyJ"), web.compactSummary());
         assertEquals("#a\\a b\\d c\\c d", web.nodes().get(1).selector());
 
         String xml = "<hierarchy><node class=\"android.widget.TextView\" content-desc=\"" + jwt + "\" clickable=\"true\" /></hierarchy>";
         McpElementInspector.InspectionBundle nat = McpElementInspector.inspectNativeXml(xml, "Android");
         assertEquals("***", nat.nodes().get(0).name());
-        assertEquals("***", nat.refEntries().get("@e1").value());
+        assertEquals("XPATH", nat.refEntries().get("@e1").strategy());
+        assertEquals("//node", nat.refEntries().get("@e1").xpath());
+        assertEquals("//node", nat.refEntries().get("@e1").value());
         assertFalse(nat.compactSummary().contains("eyJ"), nat.compactSummary());
         assertEquals("By.xpath(\"//node\")", nat.nodes().get(0).recommendedLocator());
+
+        String nonSecretDescSecretId = "<hierarchy><node class=\"android.widget.Button\" "
+                + "content-desc=\"Pay\" resource-id=\"" + jwt + "\" clickable=\"true\" /></hierarchy>";
+        McpElementInspector.InspectionBundle keepDesc = McpElementInspector.inspectNativeXml(nonSecretDescSecretId, "Android");
+        assertEquals("AppiumBy.accessibilityId(\"Pay\")", keepDesc.nodes().get(0).recommendedLocator());
+        assertEquals("ACCESSIBILITY_ID", keepDesc.refEntries().get("@e1").strategy());
+        assertEquals("Pay", keepDesc.refEntries().get("@e1").value());
 
         String quotesXml = "<hierarchy><node class=\"android.widget.TextView\" text=\"He said &quot;O'Brien&quot;\" clickable=\"true\" /></hierarchy>";
         McpElementInspector.InspectionBundle quoted = McpElementInspector.inspectNativeXml(quotesXml, "Android");
