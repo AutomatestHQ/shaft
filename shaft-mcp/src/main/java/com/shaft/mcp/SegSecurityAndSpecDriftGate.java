@@ -86,7 +86,7 @@ public final class SegSecurityAndSpecDriftGate {
         int blocking = 0;
         for (CandidateFinding f : candidates == null ? List.<CandidateFinding>of() : candidates) {
             String normFile = eligibleNormalizedFile(f, normChanged);
-            if (normFile == null) continue;
+            if (normFile.isEmpty()) continue;
             verified.add(f);
             if (f.severity().rank() >= failOn.rank()) blocking++;
             appendSarifResult(resultsJson, f, normFile, verified.size() - 1);
@@ -146,16 +146,16 @@ public final class SegSecurityAndSpecDriftGate {
     private static void addIf(List<SecurityHypothesis> out, boolean cond, String v, String r, String cls, String surf) { if (cond) out.add(new SecurityHypothesis(v, r, cls, surf)); }
     private static Set<String> normalizePaths(Set<String> paths) {
         Set<String> out = new HashSet<>();
-        if (paths != null) for (String p : paths) { String n = normalizeRelPath(p); if (n != null) out.add(n); }
+        if (paths != null) for (String p : paths) { String n = normalizeRelPath(p); if (!n.isEmpty()) out.add(n); }
         return out;
     }
     private static String normalizeRelPath(String raw) {
-        if (isBlank(raw) || raw.indexOf('\0') >= 0) return null;
+        if (isBlank(raw) || raw.indexOf('\0') >= 0) return "";
         String unix = raw.replace('\\', '/');
-        if (unix.startsWith("/") || (unix.length() >= 2 && unix.charAt(1) == ':')) return null;
+        if (unix.startsWith("/") || (unix.length() >= 2 && unix.charAt(1) == ':')) return "";
         Deque<String> stack = new ArrayDeque<>();
-        for (String seg : unix.split("/", -1)) if (!applySegment(stack, seg)) return null;
-        if (stack.isEmpty()) return null;
+        for (String seg : unix.split("/", -1)) if (!applySegment(stack, seg)) return "";
+        if (stack.isEmpty()) return "";
         List<String> ordered = new ArrayList<>(stack); Collections.reverse(ordered); return String.join("/", ordered);
     }
     private static boolean applySegment(Deque<String> stack, String seg) {
@@ -164,8 +164,8 @@ public final class SegSecurityAndSpecDriftGate {
         if (stack.isEmpty()) return false; stack.pop(); return true;
     }
     private static String eligibleNormalizedFile(CandidateFinding f, Set<String> normChanged) {
-        if (f == null || !f.pocVerified() || isBlank(f.ruleId()) || isBlank(f.pocReceipt()) || normChanged.isEmpty()) return null;
-        String normFile = normalizeRelPath(f.relativeFile()); return (normFile != null && normChanged.contains(normFile)) ? normFile : null;
+        if (f == null || !f.pocVerified() || isBlank(f.ruleId()) || isBlank(f.pocReceipt()) || normChanged.isEmpty()) return "";
+        String normFile = normalizeRelPath(f.relativeFile()); return (!normFile.isEmpty() && normChanged.contains(normFile)) ? normFile : "";
     }
     private static void appendSarifResult(StringBuilder out, CandidateFinding f, String normFile, int idx) {
         if (idx > 0) out.append(',');
@@ -215,7 +215,7 @@ public final class SegSecurityAndSpecDriftGate {
             Matcher tm = TEST_ANN.matcher(code);
             while (tm.find()) {
                 String name = extractMethodName(code, skipAnnotations(code, tm.end()));
-                if (name != null) methods.add(name);
+                if (!name.isEmpty()) methods.add(name);
             }
         } catch (IOException ignored) { /* Skip unreadable or symlink-swapped file cleanly */ }
     }
@@ -223,10 +223,10 @@ public final class SegSecurityAndSpecDriftGate {
         Matcher mod = MODIFIERS.matcher(code).region(pos, code.length());
         int i = mod.lookingAt() ? mod.end() : pos;
         Matcher ret = IDENT.matcher(code).region(i, code.length());
-        if (!ret.lookingAt()) return null;
+        if (!ret.lookingAt()) return "";
         i = skipBalanced(code, skipWs(code, ret.end()), '<', '>');
         Matcher fn = METHOD_NAME.matcher(code).region(i, code.length());
-        return fn.lookingAt() ? fn.group(1) : null;
+        return fn.lookingAt() ? fn.group(1) : "";
     }
     private static int skipAnnotations(String s, int pos) {
         int i = skipWs(s, pos);

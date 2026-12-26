@@ -85,6 +85,7 @@ public final class McpVfsAndLivingWikiAuditor {
         }
     }
 
+    @SuppressWarnings("ArrayRecordComponent")
     public record SkillManifestEntry(
             String id,
             String uri,
@@ -286,7 +287,7 @@ public final class McpVfsAndLivingWikiAuditor {
             if (!seenKeys.add(key)) {
                 throw new IllegalArgumentException("Duplicate wiki entry: " + key);
             }
-            byPillar.get(entry.pillar()).add(entry);
+            byPillar.computeIfAbsent(entry.pillar(), k -> new ArrayList<>()).add(entry);
             Path pillarDir = wikiRoot.resolve(entry.pillar().folder());
             Path cardPath = safeResolveContained(pillarDir, realRoot, entry.slug() + ".md");
             recordWriteOutcome(cardPath, realRoot, renderCard(entry).getBytes(StandardCharsets.UTF_8), written, unchanged);
@@ -645,7 +646,7 @@ public final class McpVfsAndLivingWikiAuditor {
         }
         for (String part : projectedPath.split("/", -1)) {
             String collidedTag = matchingReservedTag(part, allowedEncodedCounts);
-            if (collidedTag != null) {
+            if (!collidedTag.isEmpty()) {
                 findings.add(new AuditFinding(
                         "RESERVED_TAG_COLLISION",
                         target,
@@ -657,13 +658,13 @@ public final class McpVfsAndLivingWikiAuditor {
 
     private static String matchingReservedTag(String part, Map<String, Integer> allowedEncodedCounts) {
         String hit = findReservedMarker(part);
-        if (hit == null) {
-            return null;
+        if (hit.isEmpty()) {
+            return "";
         }
         int remaining = allowedEncodedCounts.getOrDefault(part, 0);
         if (remaining > 0) {
             allowedEncodedCounts.put(part, remaining - 1);
-            return null;
+            return "";
         }
         return hit;
     }
@@ -674,7 +675,7 @@ public final class McpVfsAndLivingWikiAuditor {
                 return tag;
             }
         }
-        return null;
+        return "";
     }
 
     private static String requireValidSlug(String rawSlug) {

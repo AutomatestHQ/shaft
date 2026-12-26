@@ -144,8 +144,8 @@ public final class MotionStudioVisualQaValidator {
 
     private static void checkViewBox(String strippedSvg, List<String> issues) {
         String rootTag = findRootSvgOpenTag(strippedSvg);
-        String viewBox = rootTag == null ? null : extractAttribute(rootTag, "viewbox");
-        if (viewBox == null) {
+        String viewBox = rootTag.isEmpty() ? "" : extractAttribute(rootTag, "viewbox");
+        if (viewBox.isEmpty()) {
             issues.add("SVG_ZERO_CLS_VIEWBOX_MISSING: root <svg> element with positive numeric viewBox required");
             return;
         }
@@ -166,14 +166,14 @@ public final class MotionStudioVisualQaValidator {
         int idx = 0;
         while (idx < outsideBlocks.length()) {
             int lt = outsideBlocks.indexOf('<', idx);
-            if (lt < 0) return null;
+            if (lt < 0) return "";
             int gt = findTagEnd(outsideBlocks, lt + 1);
-            if (gt < 0) return null;
+            if (gt < 0) return "";
             String tag = outsideBlocks.substring(lt, gt + 1);
             if (isSvgOpenTag(tag)) return tag;
             idx = gt + 1;
         }
-        return null;
+        return "";
     }
 
     private static boolean isSvgOpenTag(String tag) {
@@ -210,7 +210,7 @@ public final class MotionStudioVisualQaValidator {
             if (name.equals(lowerName)) return openTag.substring(span[0], span[1]);
             i = span[2];
         }
-        return null;
+        return "";
     }
 
     private static int skipSpaces(String s, int i, int n) {

@@ -47,14 +47,18 @@ class MotionStudioVisualQaValidatorTest {
         String mediaOutsideStyle = "<svg viewBox=\"0 0 10 10\"><text>@media (prefers-color-scheme: dark){}</text></svg>";
         assertEquals(List.of("SVG_DUAL_THEME_MISSING"), codes(MotionStudioVisualQaValidator.validateCaliberSvg(mediaOutsideStyle).violations()));
 
-        assertFalse(MotionStudioVisualQaValidator.validateCaliberSvg(null).passed());
+        @SuppressWarnings("NullAway")
+        boolean nullSvgPassed = MotionStudioVisualQaValidator.validateCaliberSvg(null).passed();
+        assertFalse(nullSvgPassed);
     }
 
     @Test
     void lottiePayloadBlocksExpressionsAndUnicodeEscapesWithoutFalsePositives() {
         assertTrue(MotionStudioVisualQaValidator.validateLottiePayload(
                 "{\"v\":\"5.13.0\",\"nm\":\"retrieval(v1)\",\"o\":{\"x\":[0.167]},\"layers\":[]}").passed());
-        assertTrue(MotionStudioVisualQaValidator.validateLottiePayload(null).passed());
+        @SuppressWarnings("NullAway")
+        boolean nullLottiePassed = MotionStudioVisualQaValidator.validateLottiePayload(null).passed();
+        assertTrue(nullLottiePassed);
         assertTrue(MotionStudioVisualQaValidator.validateLottiePayload("{\"nm\":\"\\\\u0065val(1)\"}").passed());
         assertTrue(MotionStudioVisualQaValidator.validateLottiePayload("{\"nm\":\"\\u+078\"}").passed());
 

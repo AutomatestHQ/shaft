@@ -144,6 +144,7 @@ class SegSecurityAndSpecDriftGateTest {
     }
 
     @Test
+    @SuppressWarnings("NullAway")
     void capsToolsetRecommendationsAtTwo() {
         var picks = SegSecurityAndSpecDriftGate.recommendShaftToolsets(
                 Set.of("OpenAPI", "graphql", "playwright", "appium", "sql"));
