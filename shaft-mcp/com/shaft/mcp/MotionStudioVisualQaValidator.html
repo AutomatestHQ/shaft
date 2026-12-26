@@ -51,6 +51,7 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#validateCaliberSvg(java.lang.String)" tabindex="0">validateCaliberSvg(String)</a></li>
+<li><a href="#validateCaliberSvg(java.lang.String,com.shaft.mcp.MotionStudioVisualQaValidator.BrandScope)" tabindex="0">validateCaliberSvg(String, MotionStudioVisualQaValidator.BrandScope)</a></li>
 <li><a href="#validateLottiePayload(java.lang.String)" tabindex="0">validateLottiePayload(String)</a></li>
 <li><a href="#validateWebGlAndMediaTelemetry(double,double,int,int,double,double)" tabindex="0">validateWebGlAndMediaTelemetry(double, double, int, int, double, double)</a></li>
 </ol>
@@ -86,9 +87,14 @@ quarantine (CWE-95), WebGL/R3F frame-time and GPU context budgets, and media tra
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Class</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color"><code>static final record&nbsp;</code></div>
-<div class="col-second even-row-color"><code><a href="MotionStudioVisualQaValidator.ValidationResult.html" class="type-name-link" title="class in com.shaft.mcp">MotionStudioVisualQaValidator.ValidationResult</a></code></div>
-<div class="col-last even-row-color">&nbsp;</div>
+<div class="col-first even-row-color"><code>static enum&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="MotionStudioVisualQaValidator.BrandScope.html" class="type-name-link" title="enum class in com.shaft.mcp">MotionStudioVisualQaValidator.BrandScope</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Caliber Design System v2.0 brand scope governing <code>#005596</code> Krypton Sapphire usage.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="MotionStudioVisualQaValidator.ValidationResult.html" class="type-name-link" title="class in com.shaft.mcp">MotionStudioVisualQaValidator.ValidationResult</a></code></div>
+<div class="col-last odd-row-color">&nbsp;</div>
 </div>
 </section>
 </li>
@@ -106,21 +112,27 @@ quarantine (CWE-95), WebGL/R3F frame-time and GPU context budgets, and media tra
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="MotionStudioVisualQaValidator.ValidationResult.html" title="class in com.shaft.mcp">MotionStudioVisualQaValidator.ValidationResult</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateCaliberSvg(java.lang.String)" class="member-name-link">validateCaliberSvg</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;svgMarkup)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Validates Caliber v2.0 SVG zero-CLS root <code>viewBox</code>, dual-theme style, palette, and script safety.</div>
+<div class="block">Validates Caliber v2.0 SVG invariants using the strict <a href="MotionStudioVisualQaValidator.BrandScope.html#CHAOS"><code>MotionStudioVisualQaValidator.BrandScope.CHAOS</code></a> palette rule.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="MotionStudioVisualQaValidator.ValidationResult.html" title="class in com.shaft.mcp">MotionStudioVisualQaValidator.ValidationResult</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateLottiePayload(java.lang.String)" class="member-name-link">validateLottiePayload</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;lottieJson)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateCaliberSvg(java.lang.String,com.shaft.mcp.MotionStudioVisualQaValidator.BrandScope)" class="member-name-link">validateCaliberSvg</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;svgMarkup,
+ <a href="MotionStudioVisualQaValidator.BrandScope.html" title="enum class in com.shaft.mcp">MotionStudioVisualQaValidator.BrandScope</a>&nbsp;brandScope)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Validates Lottie JSON payloads against CWE-95 expression and dynamic script execution tokens.</div>
+<div class="block">Validates Caliber v2.0 SVG zero-CLS root <code>viewBox</code>, dual-theme style, palette, and script safety.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="MotionStudioVisualQaValidator.ValidationResult.html" title="class in com.shaft.mcp">MotionStudioVisualQaValidator.ValidationResult</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateWebGlAndMediaTelemetry(double,double,int,int,double,double)" class="member-name-link">validateWebGlAndMediaTelemetry</a><wbr>(double&nbsp;p95FrameTimeMs,
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateLottiePayload(java.lang.String)" class="member-name-link">validateLottiePayload</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;lottieJson)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Validates Lottie JSON payloads against CWE-95 expression and dynamic script execution tokens.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="MotionStudioVisualQaValidator.ValidationResult.html" title="class in com.shaft.mcp">MotionStudioVisualQaValidator.ValidationResult</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateWebGlAndMediaTelemetry(double,double,int,int,double,double)" class="member-name-link">validateWebGlAndMediaTelemetry</a><wbr>(double&nbsp;p95FrameTimeMs,
  double&nbsp;maxFrameBudgetMs,
  int&nbsp;activeWebGlContexts,
  int&nbsp;unfreedGpuResources,
  double&nbsp;audioVideoDriftMs,
  double&nbsp;maxAllowedDriftMs)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Validates WebGL frame-time, active context count, GPU disposal, and A/V sync drift budgets.</div>
 </div>
 </div>
@@ -145,7 +157,19 @@ quarantine (CWE-95), WebGL/R3F frame-time and GPU context budgets, and media tra
 <h3>validateCaliberSvg</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="MotionStudioVisualQaValidator.ValidationResult.html" title="class in com.shaft.mcp">MotionStudioVisualQaValidator.ValidationResult</a></span>&nbsp;<span class="element-name">validateCaliberSvg</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;svgMarkup)</span></div>
-<div class="block">Validates Caliber v2.0 SVG zero-CLS root <code>viewBox</code>, dual-theme style, palette, and script safety.</div>
+<div class="block">Validates Caliber v2.0 SVG invariants using the strict <a href="MotionStudioVisualQaValidator.BrandScope.html#CHAOS"><code>MotionStudioVisualQaValidator.BrandScope.CHAOS</code></a> palette rule.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="validateCaliberSvg(java.lang.String,com.shaft.mcp.MotionStudioVisualQaValidator.BrandScope)">
+<h3>validateCaliberSvg</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="MotionStudioVisualQaValidator.ValidationResult.html" title="class in com.shaft.mcp">MotionStudioVisualQaValidator.ValidationResult</a></span>&nbsp;<span class="element-name">validateCaliberSvg</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;svgMarkup,
+ <a href="MotionStudioVisualQaValidator.BrandScope.html" title="enum class in com.shaft.mcp">MotionStudioVisualQaValidator.BrandScope</a>&nbsp;brandScope)</span></div>
+<div class="block">Validates Caliber v2.0 SVG zero-CLS root <code>viewBox</code>, dual-theme style, palette, and script safety.
+Under Caliber v2.0, <code>#005596</code> (Krypton Sapphire) is permitted for <a href="MotionStudioVisualQaValidator.BrandScope.html#SHAFT"><code>MotionStudioVisualQaValidator.BrandScope.SHAFT</code></a>
+and <a href="MotionStudioVisualQaValidator.BrandScope.html#AUTOMATEST"><code>MotionStudioVisualQaValidator.BrandScope.AUTOMATEST</code></a>, and rejected for <a href="MotionStudioVisualQaValidator.BrandScope.html#CHAOS"><code>MotionStudioVisualQaValidator.BrandScope.CHAOS</code></a> (and <code>null</code>).</div>
 </div>
 </section>
 </li>
