@@ -1303,11 +1303,12 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         if (boolVal != null) {
             return boolVal;
         }
-        if (c == '{' || c == '[') {
-            return skipJsonContainer(cur) ? new JsonVal(JsonKind.OTHER, null, false) : null;
-        }
-        skipJsonBareToken(cur);
-        return new JsonVal(JsonKind.OTHER, null, false);
+        return parseOtherJsonValue(cur, c);
+    }
+
+    private static @Nullable JsonVal parseOtherJsonValue(JsonCursor cur, char c) {
+        boolean ok = (c == '{' || c == '[') ? skipJsonContainer(cur) : skipJsonBareToken(cur);
+        return ok ? new JsonVal(JsonKind.OTHER, null, false) : null;
     }
 
     private static @Nullable JsonVal tryParseJsonBoolean(JsonCursor cur) {
@@ -1322,10 +1323,12 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         return null;
     }
 
-    private static void skipJsonBareToken(JsonCursor cur) {
+    private static boolean skipJsonBareToken(JsonCursor cur) {
+        int start = cur.i;
         while (!cur.eof() && !isJsonDelimiterAfter(cur.s, cur.i)) {
             cur.i++;
         }
+        return cur.i > start;
     }
 
     private static boolean skipJsonContainer(JsonCursor cur) {
@@ -1455,7 +1458,7 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
             return pos + 1;
         }
         int j = pos + 2;
-        if (j < len && isKaraokeVariantChar(tagBlock.charAt(j))) {
+        if (j < len && "fFoO".indexOf(tagBlock.charAt(j)) >= 0) {
             j++;
         } else if (j < len && Character.isLetter(tagBlock.charAt(j))) {
             return j + 1;
@@ -1488,9 +1491,5 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         } catch (NumberFormatException ex) {
             return -1;
         }
-    }
-
-    private static boolean isKaraokeVariantChar(char c) {
-        return c == 'f' || c == 'F' || c == 'o' || c == 'O';
     }
 }
