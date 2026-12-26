@@ -750,6 +750,11 @@
                     <include>ariaSnapshot.js</include>
                     <include>images/shaft_report_logo.png</include>
                     <include>images/shaft-symbol.svg</include>
+                    <include>fonts/CaliberDisplay-SemiBold.woff2</include>
+                    <include>fonts/CaliberText-Medium.woff2</include>
+                    <include>fonts/CaliberText-Regular.woff2</include>
+                    <include>fonts/caliber-duo.css</include>
+                    <include>fonts/caliber-duo-font-manifest.json</include>
                 </includes>
             </resource>
         </resources>

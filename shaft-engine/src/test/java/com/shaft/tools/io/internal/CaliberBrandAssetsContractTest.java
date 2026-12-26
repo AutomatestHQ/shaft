@@ -31,6 +31,16 @@ class CaliberBrandAssetsContractTest {
     private static final String CANONICAL_SHAFT_SYMBOL_SHA256 =
             "ee937ab59c15bec03b13e5f20cebc45619f4d35e4834896f54218c0ab1a60fbf";
 
+    private static final Map<String, String> VERIFIED_CALIBER_DUO_WOFF2_SHA256 = Map.of(
+            "CaliberDisplay-SemiBold.woff2", "83b6920ba5acbdad10f682b60ff8e4a8c27f4c7cea34f96962f5195db43547ec",
+            "CaliberText-Medium.woff2", "17bac170c7a0a3197c4520844452e5ae56e72536401a2b5cd0e386385f67b350",
+            "CaliberText-Regular.woff2", "6f0f5df375a4bb02c858ca0442a0f302f4a0cb47788824372b03003c928bdbe5");
+
+    private static final Map<String, Integer> VERIFIED_CALIBER_DUO_WOFF2_BYTES = Map.of(
+            "CaliberDisplay-SemiBold.woff2", 3480,
+            "CaliberText-Medium.woff2", 3952,
+            "CaliberText-Regular.woff2", 4832);
+
     private static final List<String> CANONICAL_CALIBER_PATHS = List.of(
             "M 288 256 L 368 176 H 748 L 840 268 V 356 H 696 V 316 H 392 Z",
             "M 736 768 L 656 848 H 276 L 184 756 V 668 H 328 V 708 H 632 Z",
@@ -126,9 +136,7 @@ class CaliberBrandAssetsContractTest {
         for (String svgName : List.of(
                 "shaft-symbol.svg",
                 "shaft-symbol-light.svg",
-                "shaft-symbol-dark.svg",
-                "shaft-lockup-light.svg",
-                "shaft-lockup-dark.svg")) {
+                "shaft-symbol-dark.svg")) {
             Path svgPath = imagesDir.resolve(svgName);
             Assertions.assertTrue(Files.isRegularFile(svgPath), "Missing canonical Caliber SVG: " + svgPath);
             byte[] raw = Files.readAllBytes(svgPath);
@@ -137,16 +145,12 @@ class CaliberBrandAssetsContractTest {
                         "shaft-symbol.svg must match canonical Caliber v2.0 SHA-256");
             }
             assertCaliberSvg(new String(raw, StandardCharsets.UTF_8), svgName);
-            if ("shaft-lockup-dark.svg".equals(svgName)) {
-                String darkLockup = new String(raw, StandardCharsets.UTF_8);
-                Assertions.assertFalse(
-                        Pattern.compile("<text[^>]*fill=\"#005596\"", Pattern.CASE_INSENSITIVE).matcher(darkLockup).find(),
-                        "shaft-lockup-dark.svg text must not use low-contrast #005596 on #0F172A");
-                Assertions.assertTrue(
-                        Pattern.compile("<text[^>]*fill=\"#CBD5E1\"[^>]*>\\s*TEST AUTOMATION ENGINE\\s*</text>",
-                                Pattern.CASE_INSENSITIVE).matcher(darkLockup).find(),
-                        "shaft-lockup-dark.svg subtitle must use AAA #CBD5E1 on #0F172A");
-            }
+        }
+
+        for (String lockupName : List.of("shaft-lockup-light.svg", "shaft-lockup-dark.svg")) {
+            Path lockupPath = imagesDir.resolve(lockupName);
+            Assertions.assertTrue(Files.isRegularFile(lockupPath), "Missing canonical Caliber lockup SVG: " + lockupPath);
+            assertCaliberLockupSvg(Files.readString(lockupPath, StandardCharsets.UTF_8), lockupName);
         }
 
         for (Map.Entry<String, int[]> entry : EXPECTED_PNG_DIMENSIONS.entrySet()) {
@@ -171,6 +175,12 @@ class CaliberBrandAssetsContractTest {
                 "Dark theme must override --shaft-fail for WCAG AA contrast on #0F172A");
         Assertions.assertTrue(themeCss.contains("--shaft-surface: #162033;"),
                 "Dark theme must use obsidian elevated card surface #162033 (never #00335C slab)");
+        Assertions.assertTrue(themeCss.contains("--caliber-font-display:"),
+                "ReportHtmlTheme must declare --caliber-font-display token");
+        Assertions.assertTrue(themeCss.contains("--caliber-font-text:"),
+                "ReportHtmlTheme must declare --caliber-font-text token");
+        Assertions.assertFalse(themeCss.contains("ibm plex"),
+                "ReportHtmlTheme must not reference retired IBM Plex font");
         assertNoForbiddenHexes(themeCss, "ReportHtmlTheme.style()");
 
         Path engineRoot = resolveShaftEngineRoot();
@@ -180,6 +190,8 @@ class CaliberBrandAssetsContractTest {
         Assertions.assertTrue(javadocCss.contains(".top-nav a:hover"), "caliber-javadoc.css must style .top-nav a:hover");
         Assertions.assertTrue(javadocCss.contains("#CBD5E1"), "caliber-javadoc.css top-nav hover must use #CBD5E1");
         Assertions.assertTrue(javadocCss.contains("--table-header-color:"), "caliber-javadoc.css must set JDK 25 --table-header-color");
+        Assertions.assertTrue(javadocCss.contains("--caliber-font-display:"), "caliber-javadoc.css must declare --caliber-font-display");
+        Assertions.assertFalse(javadocCss.toLowerCase(Locale.ROOT).contains("ibm plex"), "caliber-javadoc.css must not use retired IBM Plex");
         assertNoForbiddenHexes(javadocCss.toLowerCase(Locale.ROOT), "caliber-javadoc.css");
 
         String viewerCss = Files.readString(
@@ -204,6 +216,10 @@ class CaliberBrandAssetsContractTest {
                         "assemble_javadocs.py dark mode must not use #00335C card slabs");
                 Assertions.assertTrue(scriptText.contains("header{background:#0f172a"),
                         "assemble_javadocs.py dark mode must override header to obsidian #0F172A");
+                Assertions.assertTrue(scriptText.contains("caliber text"),
+                        "assemble_javadocs.py must use Caliber Text font stack");
+                Assertions.assertFalse(scriptText.contains("ibm plex"),
+                        "assemble_javadocs.py must not reference retired IBM Plex font");
                 assertNoForbiddenHexes(scriptText, "assemble_javadocs.py");
             }
             Path recorderJs = repoRoot.resolve("shaft-capture/src/main/resources/browser/shaft-capture-recorder.js");
@@ -228,6 +244,52 @@ class CaliberBrandAssetsContractTest {
                 assertNoForbiddenHexes(content, module + " default/log4j2.properties");
             }
         }
+    }
+
+    @Test
+    void caliberDuoFontBundleMatchesVerifiedManifestAndOmitsCorruptBold() throws Exception {
+        Path fontsDir = resolveShaftEngineRoot().resolve("src/main/resources/fonts");
+        Assertions.assertTrue(Files.isDirectory(fontsDir), "fonts resource directory must exist");
+        Assertions.assertFalse(Files.exists(fontsDir.resolve("CaliberDisplay-Bold.woff2")),
+                "Corrupt CaliberDisplay-Bold.woff2 must remain omitted pending clean upstream upload");
+        Assertions.assertNull(
+                CaliberBrandAssetsContractTest.class.getResourceAsStream("/fonts/CaliberDisplay-Bold.woff2"),
+                "Corrupt CaliberDisplay-Bold.woff2 must not exist on classpath");
+
+        for (Map.Entry<String, String> entry : VERIFIED_CALIBER_DUO_WOFF2_SHA256.entrySet()) {
+            String fileName = entry.getKey();
+            byte[] repoBytes = Files.readAllBytes(fontsDir.resolve(fileName));
+            Assertions.assertEquals(VERIFIED_CALIBER_DUO_WOFF2_BYTES.get(fileName).intValue(), repoBytes.length,
+                    fileName + " byte length mismatch");
+            Assertions.assertEquals(entry.getValue(), sha256Hex(repoBytes), fileName + " SHA-256 mismatch");
+            Assertions.assertEquals("wOF2", new String(repoBytes, 0, 4, StandardCharsets.US_ASCII),
+                    fileName + " must carry wOF2 header");
+
+            try (InputStream cp = CaliberBrandAssetsContractTest.class.getResourceAsStream("/fonts/" + fileName)) {
+                Assertions.assertNotNull(cp, "Missing classpath font: /fonts/" + fileName);
+                Assertions.assertEquals(entry.getValue(), sha256Hex(cp.readAllBytes()),
+                        "classpath:/fonts/" + fileName + " SHA-256 mismatch");
+            }
+        }
+
+        String css = Files.readString(fontsDir.resolve("caliber-duo.css"), StandardCharsets.UTF_8);
+        String cssLower = css.toLowerCase(Locale.ROOT);
+        Assertions.assertFalse(cssLower.contains("src: url('./caliberdisplay-bold.woff2')"),
+                "caliber-duo.css must omit @font-face rule for corrupt CaliberDisplay-Bold.woff2");
+        Assertions.assertTrue(cssLower.contains("caliberdisplay-semibold.woff2"), "caliber-duo.css missing SemiBold");
+        Assertions.assertTrue(cssLower.contains("calibertext-medium.woff2"), "caliber-duo.css missing Medium");
+        Assertions.assertTrue(cssLower.contains("calibertext-regular.woff2"), "caliber-duo.css missing Regular");
+        Assertions.assertFalse(cssLower.contains("ibm plex"), "caliber-duo.css must not reference IBM Plex");
+        Assertions.assertFalse(cssLower.contains("http://") || cssLower.contains("https://"),
+                "caliber-duo.css must perform 0 external fetches");
+        assertNoForbiddenHexes(cssLower, "caliber-duo.css");
+
+        String manifest = Files.readString(fontsDir.resolve("caliber-duo-font-manifest.json"), StandardCharsets.UTF_8);
+        Assertions.assertTrue(manifest.contains("\"pendingUpstream\""), "manifest must record pendingUpstream");
+        Assertions.assertTrue(manifest.contains("1L1TP2_GBbolctWyJ8m7n-CFrv9ADqkaK"),
+                "manifest must record corrupt Drive file ID for CaliberDisplay-Bold.woff2");
+        Assertions.assertTrue(manifest.contains("\"missingTtfMasters\""), "manifest must record missingTtfMasters");
+        Assertions.assertTrue(manifest.contains("\"SHAFT Engine\""), "manifest must use Space-Separated Title Case");
     }
 
     @Test
@@ -308,9 +370,58 @@ class CaliberBrandAssetsContractTest {
                 label + " must embed inline 32x32 rx=7.5 Caliber SVG favicon");
         Assertions.assertTrue(html.contains(ReportHtmlTheme.caliberMarkSvg()),
                 label + " must embed inline Caliber SHAFT SVG mark");
+        Assertions.assertTrue(lower.contains("data:font/woff2;base64,"),
+                label + " must inline verified Caliber Duo WOFF2 @font-face rules offline");
+        Assertions.assertFalse(lower.contains("font-weight: 700; font-style: normal; font-display: swap;"),
+                label + " must omit Bold 700 @font-face until clean CaliberDisplay-Bold.woff2 lands");
         assertNoForbiddenHexes(lower, label);
         Assertions.assertFalse(EXTERNAL_RESOURCE_TAG.matcher(html).find(),
                 label + " must perform 0 external http(s) image/script/stylesheet fetches");
+    }
+
+    private static void assertCaliberLockupSvg(String svg, String label) {
+        String lower = svg.toLowerCase(Locale.ROOT);
+        boolean isDark = label.contains("dark");
+        Assertions.assertTrue(lower.contains("width=\"1077.8\"") && lower.contains("height=\"240\"")
+                && lower.contains("viewbox=\"0 0 1077.8 240\""), label + " must use 1077.8x240 wide-header geometry");
+        Assertions.assertTrue(lower.contains("data-geometry=\"caliber-v1\""), label + " missing data-geometry=caliber-v1");
+        Assertions.assertTrue(lower.contains("role=\"img\"") && svg.contains("aria-label=\"SHAFT Engine\""),
+                label + " must declare role=img and Space-Separated Title Case aria-label");
+        Assertions.assertFalse(lower.contains("<text") || lower.contains("ibm plex") || lower.contains("shaft_engine"),
+                label + " must use outlined Caliber wordmark with zero <text>, IBM Plex, or SHAFT_ENGINE");
+        Assertions.assertTrue(lower.contains("#00335c") && lower.contains("#005596") && lower.contains("#ffffff"),
+                label + " missing canonical SHAFT emblem colors");
+        if (isDark) {
+            Assertions.assertTrue(lower.contains("#334155") && lower.contains("#f8fafc"),
+                    label + " missing dark lockup keyline #334155 / Crisp White #F8FAFC");
+        } else {
+            Assertions.assertTrue(lower.contains("#cbd5e1") && lower.contains("#181d27"),
+                    label + " missing light lockup keyline #CBD5E1 / Caliber Ink #181D27");
+        }
+        Assertions.assertTrue(lower.contains("fill-rule=\"evenodd\""),
+                label + " wordmark path must preserve fill-rule=evenodd for hollow counters");
+        Assertions.assertFalse(lower.replace("http://www.w3.org/2000/svg", "").contains("http://"),
+                label + " must not reference external http:// URIs");
+        Assertions.assertFalse(lower.contains("https://"), label + " must not reference external https:// URIs");
+        assertNoForbiddenHexes(lower, label);
+
+        for (String canonicalPath : CANONICAL_CALIBER_PATHS) {
+            Assertions.assertTrue(svg.contains("d=\"" + canonicalPath + "\""),
+                    label + " missing canonical caliber-v1 path: " + canonicalPath);
+        }
+
+        Matcher pathMatcher = SVG_PATH_D.matcher(svg);
+        int pathCount = 0;
+        while (pathMatcher.find()) {
+            pathCount++;
+            Matcher cmdMatcher = PATH_CMD.matcher(pathMatcher.group(1));
+            while (cmdMatcher.find()) {
+                String cmd = cmdMatcher.group();
+                Assertions.assertTrue("MLHVZ".contains(cmd),
+                        label + " path uses non-MLHVZ command: " + cmd);
+            }
+        }
+        Assertions.assertEquals(4, pathCount, label + " must contain 3 canonical emblem paths + 1 outlined wordmark path");
     }
 
     private static void assertCaliberSvg(String svg, String label) {

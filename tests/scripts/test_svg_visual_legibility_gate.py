@@ -129,6 +129,22 @@ class SvgVisualLegibilityGateTest(unittest.TestCase):
         self.assertFalse(res.ok)
         self.assertIn("SVG_EDGE_CLIP", [f.code for f in res.findings])
 
+        scaled_ok = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">'
+            '<g transform="translate(24,24) scale(0.1875)">'
+            '<rect x="16" y="16" width="992" height="992" rx="220" fill="#FFFFFF" stroke="#CBD5E1"/>'
+            "</g></svg>"
+        )
+        self.assertTrue(validate_svg_text(scaled_ok, brand_profile="shaft-2tone").ok)
+
+        scaled_clip = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">'
+            '<g transform="translate(100,0) scale(0.2)">'
+            '<rect x="0" y="0" width="900" height="200" fill="#00335C"/>'
+            "</g></svg>"
+        )
+        self.assertIn("SVG_EDGE_CLIP", [f.code for f in validate_svg_text(scaled_clip).findings])
+
     def test_text_under_shape_and_full_canvas_occlusion_detected(self) -> None:
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">'

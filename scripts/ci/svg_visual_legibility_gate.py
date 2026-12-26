@@ -49,9 +49,9 @@ SVG_MAX_BYTES_DEFAULT = 200 * 1024  # 200 KB
 MAX_LEDGER_BYTES = 16 * 1024 * 1024  # 16 MiB
 DEFAULT_MIN_TEXT_RATIO = 0.6
 
-# Caliber v2.0 SHAFT pure two-tone brand accents (#00335C, #005596) + neutral canvas/border tokens
+# Caliber v2.0 SHAFT pure two-tone brand accents (#00335C, #005596) + neutral canvas/ink/keyline tokens
 # matching CaliberBrandAssetsContractTest.java. Strictly forbids Garnet (#C4162A) & Titanium (#526378).
-SHAFT_2TONE_ALLOWED = frozenset({"#00335C", "#005596", "#FFFFFF", "#0F172A", "#CBD5E1"})
+SHAFT_2TONE_ALLOWED = frozenset({"#00335C", "#005596", "#FFFFFF", "#0F172A", "#CBD5E1", "#181D27", "#334155", "#F8FAFC"})
 VALID_BRAND_PROFILES = frozenset({"shaft-2tone", "chaos-strict"})
 GARNET_HEX = "#C4162A"
 TITANIUM_HEX = "#526378"
@@ -514,14 +514,66 @@ def _check_brand_profile(root: ET.Element, brand_profile: str | None, report: Ga
         report.findings.append(GateFinding("BRAND_SAPPHIRE_FORBIDDEN", "ERROR", "chaos-strict forbids SHAFT Sapphire #005596"))
 
 
+_IDENTITY_CTM = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+_TRANSFORM_OP_RE = re.compile(r"(translate|scale|matrix)\s*\(([^()]*)\)", re.IGNORECASE)
+
+
+def _mul_ctm(
+    m1: tuple[float, float, float, float, float, float],
+    m2: tuple[float, float, float, float, float, float],
+) -> tuple[float, float, float, float, float, float]:
+    a1, b1, c1, d1, e1, f1 = m1
+    a2, b2, c2, d2, e2, f2 = m2
+    return (
+        a1 * a2 + c1 * b2,
+        b1 * a2 + d1 * b2,
+        a1 * c2 + c1 * d2,
+        b1 * c2 + d1 * d2,
+        a1 * e2 + c1 * f2 + e1,
+        b1 * e2 + d1 * f2 + f1,
+    )
+
+
+def _parse_transform(raw: str | None) -> tuple[float, float, float, float, float, float]:
+    if not raw:
+        return _IDENTITY_CTM
+    ctm = _IDENTITY_CTM
+    for match in _TRANSFORM_OP_RE.finditer(raw):
+        op = match.group(1).lower()
+        nums = [float(n) for n in NUM_RE.findall(match.group(2))]
+        if op == "translate" and len(nums) >= 1:
+            ctm = _mul_ctm(ctm, (1.0, 0.0, 0.0, 1.0, nums[0], nums[1] if len(nums) >= 2 else 0.0))
+        elif op == "scale" and len(nums) >= 1:
+            sx = nums[0]
+            ctm = _mul_ctm(ctm, (sx, 0.0, 0.0, nums[1] if len(nums) >= 2 else sx, 0.0, 0.0))
+        elif op == "matrix" and len(nums) == 6:
+            ctm = _mul_ctm(ctm, (nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]))
+    return ctm
+
+
+def _apply_ctm(
+    box: tuple[float, float, float, float],
+    ctm: tuple[float, float, float, float, float, float],
+) -> tuple[float, float, float, float]:
+    if ctm == _IDENTITY_CTM:
+        return box
+    a, b, c, d, e, f = ctm
+    x0, y0, x1, y1 = box
+    pts = [(a * x + c * y + e, b * x + d * y + f) for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
 def _check_shape_element(
     el: ET.Element, tname: str, viewbox: tuple[float, float, float, float],
     seen_texts: Sequence[tuple[str, tuple[float, float, float, float]]], report: GateReport,
+    ctm: tuple[float, float, float, float, float, float] = _IDENTITY_CTM,
 ) -> None:
     vx0, vy0, vx1, vy1 = viewbox
     box = _BBOX_PARSERS[tname](el, vx1 - vx0, vy1 - vy0)
     if box is None:
         return
+    box = _apply_ctm(box, ctm)
     bx0, by0, bx1, by1 = box
     if bx0 < vx0 - 1.0 or by0 < vy0 - 1.0 or bx1 > vx1 + 1.0 or by1 > vy1 + 1.0:
         report.findings.append(
@@ -564,12 +616,14 @@ def _check_text_element(
     el: ET.Element, viewbox: tuple[float, float, float, float], *,
     min_text_ratio: float, bg_hex: str, icon_scales: Sequence[int], check_contrast: bool,
     seen_texts: list[tuple[str, tuple[float, float, float, float]]], report: GateReport,
+    ctm: tuple[float, float, float, float, float, float] = _IDENTITY_CTM,
 ) -> None:
     vx0, vy0, vx1, vy1 = viewbox
     vw, vh = vx1 - vx0, vy1 - vy0
     tbox = _text_bbox(el, vw, vh)
     if tbox is None:
         return
+    tbox = _apply_ctm(tbox, ctm)
     txt_val = "".join(el.itertext()).strip()
     tx0, ty0, tx1, ty1 = tbox
     if tx0 < vx0 - 1.0 or ty0 < vy0 - 1.0 or tx1 > vx1 + 1.0 or ty1 > vy1 + 1.0:
@@ -626,15 +680,21 @@ def validate_svg_text(
     _check_security(root, report)
     _check_brand_profile(root, brand_profile, report)
     seen_texts: list[tuple[str, tuple[float, float, float, float]]] = []
-    for el in root.iter():
+
+    def _walk(el: ET.Element, parent_ctm: tuple[float, float, float, float, float, float]) -> None:
+        ctm = _mul_ctm(parent_ctm, _parse_transform(el.get("transform")))
         tname = _local_tag(el)
         if tname in _SHAPE_TAGS:
-            _check_shape_element(el, tname, viewbox, seen_texts, report)
+            _check_shape_element(el, tname, viewbox, seen_texts, report, ctm=ctm)
         elif tname == "text":
             _check_text_element(
                 el, viewbox, min_text_ratio=min_text_ratio, bg_hex=bg_hex,
-                icon_scales=icon_scales, check_contrast=check_contrast, seen_texts=seen_texts, report=report,
+                icon_scales=icon_scales, check_contrast=check_contrast, seen_texts=seen_texts, report=report, ctm=ctm,
             )
+        for child in el:
+            _walk(child, ctm)
+
+    _walk(root, _IDENTITY_CTM)
     return report
 
 

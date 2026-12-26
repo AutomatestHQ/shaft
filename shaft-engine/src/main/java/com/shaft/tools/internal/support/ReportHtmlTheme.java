@@ -1,11 +1,16 @@
 package com.shaft.tools.internal.support;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Base64;
 import java.util.Locale;
 
 /**
  * Shared CSS tokens for SHAFT-generated offline HTML reports.
  */
 public final class ReportHtmlTheme {
+    private static final String CALIBER_DUO_FONT_CSS = loadCaliberDuoFontFaceCss();
+
     private static final String CALIBER_MARK_SVG = """
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" data-geometry="caliber-v1" data-product="shaft" role="img" aria-label="SHAFT Engine">\
             <rect width="1024" height="1024" rx="220" fill="#FFFFFF"/>\
@@ -46,6 +51,38 @@ public final class ReportHtmlTheme {
     }
 
     /**
+     * Returns offline {@code @font-face} rules with inlined base64 WOFF2 data for the verified
+     * Caliber Duo v1.0.0 subset ({@code CaliberDisplay-SemiBold}, {@code CaliberText-Medium},
+     * {@code CaliberText-Regular}). {@code CaliberDisplay-Bold.woff2} (weight 700) is omitted
+     * pending a clean upstream upload (corrupt Drive artifact {@code 1L1TP2_GBbolctWyJ8m7n-CFrv9ADqkaK}).
+     *
+     * @return self-contained {@code @font-face} CSS with zero external network references
+     */
+    public static String caliberDuoFontFaceCss() {
+        return CALIBER_DUO_FONT_CSS;
+    }
+
+    private static String loadCaliberDuoFontFaceCss() {
+        return woff2FontFace("Caliber Display", 600, "/fonts/CaliberDisplay-SemiBold.woff2")
+                + woff2FontFace("Caliber Text", 500, "/fonts/CaliberText-Medium.woff2")
+                + woff2FontFace("Caliber Text", 400, "/fonts/CaliberText-Regular.woff2");
+    }
+
+    private static String woff2FontFace(String family, int weight, String resourcePath) {
+        try (InputStream in = ReportHtmlTheme.class.getResourceAsStream(resourcePath)) {
+            if (in == null) {
+                throw new IllegalStateException("Bundled Caliber Duo font resource is missing: " + resourcePath);
+            }
+            String b64 = Base64.getEncoder().encodeToString(in.readAllBytes());
+            return "@font-face { font-family: '" + family + "'; "
+                    + "src: url('data:font/woff2;base64," + b64 + "') format('woff2'); "
+                    + "font-weight: " + weight + "; font-style: normal; font-display: swap; }\n";
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to load bundled Caliber Duo font: " + resourcePath, e);
+        }
+    }
+
+    /**
      * Returns the self-contained SHAFT report stylesheet.
      *
      * @return CSS stylesheet for generated reports
@@ -54,6 +91,11 @@ public final class ReportHtmlTheme {
         return """
                 :root {
                   color-scheme: light dark;
+                  --caliber-font-display: 'Caliber Display', 'Roboto Slab', -apple-system, BlinkMacSystemFont, sans-serif;
+                  --caliber-font-text: 'Caliber Text', 'Lato', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                  --caliber-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                  --caliber-header-tracking: 0.02em;
+                  --caliber-lockup-gap-ratio: 0.35;
                   --shaft-primary: #005596;
                   --shaft-primary-rgb: 0, 85, 150;
                   --shaft-deep: #00335c;
@@ -127,7 +169,7 @@ public final class ReportHtmlTheme {
                   overflow-x: hidden;
                   background: var(--shaft-bg);
                   color: var(--shaft-text);
-                  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+                  font-family: var(--caliber-font-text);
                   font-size: 14px;
                   line-height: 1.5;
                 }
@@ -167,7 +209,7 @@ public final class ReportHtmlTheme {
                   height: 100%;
                   display: block;
                 }
-                h1, h2, h3 { margin: 0; line-height: 1.2; }
+                h1, h2, h3 { margin: 0; line-height: 1.2; font-family: var(--caliber-font-display); }
                 h1 { font-size: 24px; font-weight: 700; }
                 h2 { font-size: 17px; font-weight: 700; }
                 h3 { font-size: 15px; font-weight: 700; }
@@ -311,7 +353,7 @@ public final class ReportHtmlTheme {
                 }
                 tr:hover td { background: rgba(var(--shaft-primary-rgb), .04); }
                 pre, code {
-                  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+                  font-family: var(--caliber-font-mono);
                 }
                 pre {
                   max-height: 62vh;

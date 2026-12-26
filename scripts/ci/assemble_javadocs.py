@@ -103,7 +103,8 @@ def assemble_javadocs(root: Path = ROOT, destination: Path | None = None) -> Pat
         f'<link rel="icon" type="image/svg+xml" href="{favicon_uri}">'
         f"<title>SHAFT {version} JavaDocs</title>"
         "<style>"
-        "body{margin:0;font-family:'IBM Plex Sans',Inter,system-ui,sans-serif;background:#FFFFFF;color:#0F172A;}"
+        "body{margin:0;font-family:'Caliber Text','Lato','Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#FFFFFF;color:#0F172A;}"
+        "h1,h2,h3{font-family:'Caliber Display','Roboto Slab',-apple-system,BlinkMacSystemFont,sans-serif;}"
         "header{background:#00335C;color:#FFFFFF;padding:20px 24px;display:flex;align-items:center;gap:14px;}"
         "main{max-width:960px;margin:24px auto;padding:0 24px;}"
         "a{color:#005596;font-weight:600;text-decoration:none;}a:hover{color:#00335C;text-decoration:underline;}"
