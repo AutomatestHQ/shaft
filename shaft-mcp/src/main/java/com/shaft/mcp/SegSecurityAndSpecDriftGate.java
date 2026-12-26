@@ -38,7 +38,8 @@ public final class SegSecurityAndSpecDriftGate {
             '\n', "\\n", '\r', "\\r", '\t', "\\t", '\b', "\\b", '\f', "\\f");
     private static final Pattern OBL_PATTERN = Pattern.compile(
             "^\\s*-\\s*\\[(TEST-OBL-[A-Za-z0-9_-]+)]\\s*`([A-Za-z_][A-Za-z0-9_]*)`\\s*:\\s*(.+)$", Pattern.MULTILINE);
-    private static final Pattern TEST_ANN = Pattern.compile("@(?:[A-Za-z_][A-Za-z0-9_]*\\.)*(?:Test|ParameterizedTest|RepeatedTest|TestFactory)\\b");
+    private static final Pattern TEST_ANN = Pattern.compile("@([A-Za-z0-9_.]+)\\b");
+    private static final Set<String> TEST_ANNOTATION_NAMES = Set.of("Test", "ParameterizedTest", "RepeatedTest", "TestFactory");
     private static final Pattern MODIFIERS = Pattern.compile("\\s*(?:(?:public|protected|private|static|final|synchronized|default)\\s+)*");
     private static final Pattern IDENT = Pattern.compile("\\s*([A-Za-z_][A-Za-z0-9_.]*)");
     private static final Pattern METHOD_NAME = Pattern.compile("\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*\\(");
@@ -56,7 +57,11 @@ public final class SegSecurityAndSpecDriftGate {
         public CandidateFinding { Objects.requireNonNull(severity, "severity"); }
     }
     /** Result of PoC-gated diff-scoped SARIF 2.1.0 evaluation. */
-    public record SarifGateResult(int exitCode, List<CandidateFinding> verifiedFindings, String sarifJson) {}
+    public record SarifGateResult(int exitCode, List<CandidateFinding> verifiedFindings, String sarifJson) {
+        public SarifGateResult {
+            verifiedFindings = List.copyOf(verifiedFindings);
+        }
+    }
     /** Single spec-vs-test drift record. */
     public record DriftRecord(String obligationId, String testMethod, DriftCategory category, String detail) {}
     private SegSecurityAndSpecDriftGate() { throw new IllegalStateException("Utility class"); }
@@ -214,6 +219,11 @@ public final class SegSecurityAndSpecDriftGate {
             String code = stripJavaCommentsAndStrings(new String(buf, StandardCharsets.UTF_8));
             Matcher tm = TEST_ANN.matcher(code);
             while (tm.find()) {
+                String annName = tm.group(1);
+                int dot = annName.lastIndexOf('.');
+                if (!TEST_ANNOTATION_NAMES.contains(dot >= 0 ? annName.substring(dot + 1) : annName)) {
+                    continue;
+                }
                 String name = extractMethodName(code, skipAnnotations(code, tm.end()));
                 if (!name.isEmpty()) methods.add(name);
             }

@@ -32,18 +32,57 @@ class CodecovStatusGateTest(unittest.TestCase):
 
     def test_settled_failure_blocks_and_absent_never_hangs(self) -> None:
         red = {"codecov/patch": "failure"}
-        with mock.patch.object(gate, "fetch", return_value=(red, ())), mock.patch.object(gate.time, "sleep"):
+        with mock.patch.object(gate, "fetch_snapshot", return_value=(red, (), {}, None)), mock.patch.object(gate.time, "sleep"):
             self.assertEqual(1, gate.main(["--repo", "o/r", "--sha", "x", "--settle", "0"]))
-        with mock.patch.object(gate, "fetch", return_value=({}, ())), mock.patch.object(gate.time, "sleep"):
+        with mock.patch.object(gate, "fetch_snapshot", return_value=({}, (), {}, None)), mock.patch.object(gate.time, "sleep"):
             self.assertEqual(0, gate.main(["--repo", "o/r", "--sha", "x", "--timeout", "0"]))
 
     def test_java_main_pr_fails_when_codecov_never_reports(self) -> None:
-        with mock.patch.object(gate, "fetch", return_value=({}, ())), mock.patch.object(gate.time, "sleep"), \
+        with mock.patch.object(gate, "fetch_snapshot", return_value=({}, (), {}, None)), mock.patch.object(gate.time, "sleep"), \
                 mock.patch.object(gate, "pr_changes_java_main", return_value=True):
             self.assertEqual(1, gate.main(["--repo", "o/r", "--sha", "x", "--pr", "7", "--timeout", "0"]))
-        with mock.patch.object(gate, "fetch", return_value=({"codecov/patch": "pending"}, ())), \
+        with mock.patch.object(gate, "fetch_snapshot", return_value=({"codecov/patch": "pending"}, (), {}, None)), \
                 mock.patch.object(gate.time, "sleep"), mock.patch.object(gate, "pr_changes_java_main", return_value=False):
             self.assertEqual(0, gate.main(["--repo", "o/r", "--sha", "x", "--pr", "7", "--timeout", "0"]))
+
+    def test_late_shard_upload_defers_stale_red_until_fresh_green(self) -> None:
+        stale_ts = gate._parse_ts("2026-12-26T09:20:09Z")
+        shard2_ts = gate._parse_ts("2026-12-26T09:28:49Z")
+        fresh_ts = gate._parse_ts("2026-12-26T09:29:15Z")
+        self.assertTrue(gate.is_stale(stale_ts, shard2_ts))
+        self.assertFalse(gate.is_stale(gate._parse_ts("2026-12-26T09:28:20Z"), shard2_ts))
+        self.assertFalse(gate.is_stale(fresh_ts, shard2_ts))
+        self.assertEqual(
+            shard2_ts,
+            gate.latest_producer_completed_at([
+                {"name": "Unit Tests (shaft-engine-shard-1)", "status": "completed", "completed_at": "2026-12-26T09:20:00Z"},
+                {"name": "Unit Tests (shaft-engine-shard-2)", "status": "completed", "completed_at": "2026-12-26T09:28:49Z"},
+                {"name": "CodeQL", "status": "completed", "completed_at": "2026-12-26T09:35:00Z"},
+            ]),
+        )
+        # Fresh/in-progress codecov/project must not unmask a stale failing codecov/patch.
+        per_ctx = gate.latest_codecov_timestamps(
+            [
+                {"name": "codecov/patch", "status": "completed", "conclusion": "failure", "completed_at": "2026-12-26T09:20:09Z"},
+                {"name": "codecov/project", "status": "in_progress", "started_at": "2026-12-26T09:29:10Z"},
+            ],
+            [],
+        )
+        self.assertEqual(["codecov/patch"], gate.stale_contexts({"codecov/patch": "failure", "codecov/project": "pending"}, per_ctx, shard2_ts))
+        snapshots = [
+            ({"codecov/patch": "failure", "codecov/project": "success"}, ("sig1",), {"codecov/patch": stale_ts, "codecov/project": fresh_ts}, shard2_ts),
+            ({"codecov/patch": "success", "codecov/project": "success"}, ("sig2",), {"codecov/patch": fresh_ts, "codecov/project": fresh_ts}, shard2_ts),
+        ]
+        with mock.patch.object(gate, "fetch_snapshot", side_effect=snapshots), mock.patch.object(gate.time, "sleep"):
+            self.assertEqual(0, gate.main(["--repo", "o/r", "--sha", "x", "--settle", "0", "--timeout", "120"]))
+
+    def test_stale_red_still_fails_at_deadline(self) -> None:
+        stale_ts = gate._parse_ts("2026-12-26T09:20:09Z")
+        shard2_ts = gate._parse_ts("2026-12-26T09:28:49Z")
+        with mock.patch.object(
+            gate, "fetch_snapshot", return_value=({"codecov/patch": "failure"}, ("sig1",), {"codecov/patch": stale_ts}, shard2_ts)
+        ), mock.patch.object(gate.time, "sleep"):
+            self.assertEqual(1, gate.main(["--repo", "o/r", "--sha", "x", "--settle", "0", "--timeout", "0"]))
 
     def test_signature_moves_with_codecov_recompute(self) -> None:
         a = [{"name": "codecov/project", "conclusion": "failure", "output": {"title": "59.85%"}, "completed_at": "t1"}]

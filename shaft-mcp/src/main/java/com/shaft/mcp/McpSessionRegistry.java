@@ -59,14 +59,15 @@ final class McpSessionRegistry {
     private static final Object LIFECYCLE_LOCK = new Object();
 
     private static final Logger LOGGER = LoggerFactory.getLogger(McpSessionRegistry.class);
-    private static final ScheduledExecutorService REAPER;
+    private static @Nullable ScheduledExecutorService reaper;
+    private static boolean shuttingDown;
 
     static {
         SESSIONS.putIfAbsent(DEFAULT_SESSION_ID, new McpSessionContext(DEFAULT_SESSION_ID, false, DEFAULT_IDLE_TTL));
-        REAPER = startReaper();
+        reaper = startReaper();
         try {
             Runtime.getRuntime().addShutdownHook(
-                    new Thread(McpSessionRegistry::shutdownReaper, "shaft-mcp-reaper-shutdown"));
+                    new Thread(McpSessionRegistry::onJvmShutdown, "shaft-mcp-reaper-shutdown"));
         } catch (IllegalStateException ignored) {
             // Class initialized during JVM shutdown; daemon reaper exits automatically.
         }
@@ -86,8 +87,38 @@ final class McpSessionRegistry {
         return executor;
     }
 
+    private static void onJvmShutdown() {
+        synchronized (LIFECYCLE_LOCK) {
+            shuttingDown = true;
+            shutdownReaperLocked();
+        }
+    }
+
     static void shutdownReaper() {
-        REAPER.shutdownNow();
+        synchronized (LIFECYCLE_LOCK) {
+            shutdownReaperLocked();
+        }
+    }
+
+    private static void shutdownReaperLocked() {
+        if (reaper != null) {
+            reaper.shutdownNow();
+            reaper = null;
+        }
+    }
+
+    static void restartReaper() {
+        synchronized (LIFECYCLE_LOCK) {
+            if (!shuttingDown && (reaper == null || reaper.isShutdown())) {
+                reaper = startReaper();
+            }
+        }
+    }
+
+    static boolean isReaperRunning() {
+        synchronized (LIFECYCLE_LOCK) {
+            return reaper != null && !reaper.isShutdown();
+        }
     }
 
     /** Returns the session bound to the current execution scope, selected session, or {@value #DEFAULT_SESSION_ID}. */

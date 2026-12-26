@@ -13,9 +13,7 @@ import java.util.regex.Pattern;
  */
 public final class MotionStudioVisualQaValidator {
 
-    private static final String NUM = "[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?";
-    private static final Pattern POSITIVE_VIEWBOX = Pattern.compile(
-            "^\\s*" + NUM + "[\\s,]+" + NUM + "[\\s,]+(" + NUM + ")[\\s,]+(" + NUM + ")\\s*$");
+    private static final Pattern VIEWBOX_SEP = Pattern.compile("[\\s,]+");
     private static final Pattern STYLE_BLOCK = Pattern.compile("<style\\b[^>]*>([\\s\\S]*?)</style>", Pattern.CASE_INSENSITIVE);
     private static final Pattern NON_ROOT_TEXT_BLOCK = Pattern.compile(
             "<(?:style|title|desc|text)\\b[^>]*>[\\s\\S]*?</(?:style|title|desc|text)>", Pattern.CASE_INSENSITIVE);
@@ -39,19 +37,41 @@ public final class MotionStudioVisualQaValidator {
     private MotionStudioVisualQaValidator() {
     }
 
+    /** Caliber Design System v2.0 brand scope governing {@code #005596} Krypton Sapphire usage. */
+    public enum BrandScope {
+        /** SHAFT Engine surfaces: {@code #005596} Krypton Sapphire is permitted. */
+        SHAFT,
+        /** Automatest corporate/docs surfaces: {@code #005596} Krypton Sapphire is permitted. */
+        AUTOMATEST,
+        /** Chaos* product surfaces: {@code #005596} Krypton Sapphire is forbidden. */
+        CHAOS
+    }
+
     public record ValidationResult(boolean passed, List<String> violations) {
         public ValidationResult {
             violations = List.copyOf(violations);
         }
     }
 
-    /** Validates Caliber v2.0 SVG zero-CLS root {@code viewBox}, dual-theme style, palette, and script safety. */
+    /** Validates Caliber v2.0 SVG invariants using the strict {@link BrandScope#CHAOS} palette rule. */
     public static ValidationResult validateCaliberSvg(String svgMarkup) {
+        return validateCaliberSvg(svgMarkup, BrandScope.CHAOS);
+    }
+
+    /**
+     * Validates Caliber v2.0 SVG zero-CLS root {@code viewBox}, dual-theme style, palette, and script safety.
+     * Under Caliber v2.0, {@code #005596} (Krypton Sapphire) is permitted for {@link BrandScope#SHAFT}
+     * and {@link BrandScope#AUTOMATEST}, and rejected for {@link BrandScope#CHAOS} (and {@code null}).
+     */
+    public static ValidationResult validateCaliberSvg(String svgMarkup, BrandScope brandScope) {
         List<String> issues = new ArrayList<>();
         String stripped = stripXmlComments(svgMarkup == null ? "" : svgMarkup);
-        String low = stripped.toLowerCase(Locale.ROOT);
-        if (low.contains(FORBIDDEN_LEGACY_BRAND_HEX) || LEGACY_RGB_BRAND.matcher(stripped).find()) {
-            issues.add("LEGACY_HEX_FORBIDDEN: #005596 is banned under Caliber v2.0");
+        BrandScope scope = brandScope == null ? BrandScope.CHAOS : brandScope;
+        if (scope == BrandScope.CHAOS) {
+            String low = stripped.toLowerCase(Locale.ROOT);
+            if (low.contains(FORBIDDEN_LEGACY_BRAND_HEX) || LEGACY_RGB_BRAND.matcher(stripped).find()) {
+                issues.add("LEGACY_HEX_FORBIDDEN: #005596 is banned on Chaos surfaces under Caliber v2.0");
+            }
         }
         checkViewBox(stripped, issues);
         if (!hasDualThemeStyle(stripped)) {
@@ -151,21 +171,72 @@ public final class MotionStudioVisualQaValidator {
 
     private static void checkViewBox(String strippedSvg, List<String> issues) {
         String rootTag = findRootSvgOpenTag(strippedSvg);
-        String viewBox = rootTag.isEmpty() ? "" : extractAttribute(rootTag, "viewbox");
+        String viewBox = rootTag.isEmpty() ? "" : extractAttribute(rootTag, "viewbox").trim();
         if (viewBox.isEmpty()) {
             issues.add("SVG_ZERO_CLS_VIEWBOX_MISSING: root <svg> element with positive numeric viewBox required");
             return;
         }
-        Matcher matcher = POSITIVE_VIEWBOX.matcher(viewBox);
-        if (!matcher.matches()) {
+        String[] parts = VIEWBOX_SEP.split(viewBox, -1);
+        if (parts.length != 4 || !areSvgNumbers(parts)) {
             issues.add("SVG_ZERO_CLS_VIEWBOX_MISSING: explicit positive numeric viewBox required");
             return;
         }
-        double w = parseDimension(matcher.group(1));
-        double h = parseDimension(matcher.group(2));
+        double minX = parseDimension(parts[0]);
+        double minY = parseDimension(parts[1]);
+        double w = parseDimension(parts[2]);
+        double h = parseDimension(parts[3]);
+        if (!Double.isFinite(minX) || !Double.isFinite(minY)) {
+            issues.add("SVG_ZERO_CLS_VIEWBOX_MISSING: explicit positive numeric viewBox required");
+            return;
+        }
         if (!Double.isFinite(w) || !Double.isFinite(h) || w <= 0.0 || h <= 0.0) {
             issues.add("SVG_VIEWBOX_NON_POSITIVE: viewBox width and height must be finite and exceed 0");
         }
+    }
+
+    private static boolean areSvgNumbers(String[] parts) {
+        for (String part : parts) {
+            if (!isSvgNumber(part)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isSvgNumber(String raw) {
+        int n = raw.length();
+        int i = skipSign(raw, 0);
+        int intDigits = countDigits(raw, i);
+        i += intDigits;
+        int fracDigits = (i < n && raw.charAt(i) == '.') ? countDigits(raw, i + 1) : -1;
+        if (fracDigits >= 0) {
+            i += 1 + fracDigits;
+        }
+        if (intDigits == 0 && fracDigits <= 0) {
+            return false;
+        }
+        return readExponentEnd(raw, i) == n;
+    }
+
+    private static int skipSign(String s, int i) {
+        return (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-')) ? i + 1 : i;
+    }
+
+    private static int readExponentEnd(String raw, int i) {
+        if (i >= raw.length() || (raw.charAt(i) != 'e' && raw.charAt(i) != 'E')) {
+            return i;
+        }
+        int start = skipSign(raw, i + 1);
+        int digits = countDigits(raw, start);
+        return digits > 0 ? start + digits : -1;
+    }
+
+    private static int countDigits(String s, int start) {
+        int i = start;
+        while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
+            i++;
+        }
+        return i - start;
     }
 
     private static double parseDimension(String raw) {

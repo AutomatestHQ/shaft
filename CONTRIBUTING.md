@@ -226,7 +226,16 @@ Additional pre-push gates by change surface:
   and `tests/scripts/test_shaft_skill_quality.py`, then run:
   ```bash
   python3 -m unittest tests.scripts.test_harness_pr_gate tests.scripts.test_validate_agent_setup tests.scripts.test_shaft_skill_quality
+  python3 scripts/ci/validate_javadoc_coverage.py
   python3 scripts/ci/validate_test_reference_coverage.py
+  ```
+- **Bundled npm lockfile changed (`package-lock.json`):** verify SHA-256 lock pins stay aligned before pushing:
+  ```bash
+  python3 scripts/ci/refresh_setup_lock_pins.py --check
+  ```
+- **Before submitting to the merge queue:** confirm zero unresolved PR review threads:
+  ```bash
+  python3 scripts/ci/unresolved_review_threads.py --repo AutomatestHQ/shaft --pr <PR_NUMBER>
   ```
 - **SSRF / URL host security review:** `InetAddress.getByName("::ffff:127.0.0.1")`
   normalizes to a 4-byte `Inet4Address`, whereas RFC 2765 SIIT `::ffff:0:0:0/96`

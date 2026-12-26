@@ -153,4 +153,65 @@ public class AllureTelemetryStripTest {
             Files.deleteIfExists(dir);
         }
     }
+
+    @Test
+    public void stripsProtocolRelativeAndDataLayerParamGtagBlocks() throws Exception {
+        Path dir = Files.createTempDirectory("shaft-allure-gtag-proto-rel");
+        try {
+            Path index = dir.resolve("index.html");
+            String html = SHELL_HEAD
+                    + "<script data-x=\"a>b\" data-src=\"https://other.invalid\" async src=\"//www.googletagmanager.com/gtag/js?id=G-LNDJ3J7WT0&l=dataLayer\"></script>\n"
+                    + "<script>window.dataLayer = []; gtag('config', 'G-LNDJ3J7WT0');</script>\n"
+                    + "<script async src=\"//www.googletagmanager.com/gtag/js?id=G-ABCDEFGH&amp;l=customLayer\"></script>\n"
+                    + "<script data-src=\"https://www.googletagmanager.com/gtag/js?id=G-DECOY\" src=\"/local.js\"></script>\n"
+                    + "<script>window.keepProto = true;</script></body></html>";
+            Files.writeString(index, html, StandardCharsets.UTF_8);
+
+            AllureManagerThemePatches.patchGeneratedAllureReportIndex(dir);
+            String patched = Files.readString(index, StandardCharsets.UTF_8);
+
+            Assert.assertFalse(patched.contains("G-LNDJ3J7WT0"), patched);
+            Assert.assertFalse(patched.contains("G-ABCDEFGH"), patched);
+            Assert.assertTrue(patched.contains("G-DECOY"), patched);
+            Assert.assertTrue(patched.contains("/local.js"), patched);
+            Assert.assertTrue(patched.contains("window.keepProto = true;"));
+        } finally {
+            Files.deleteIfExists(dir.resolve("index.html"));
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    @Test
+    public void handlesHttpSingleUnquotedAndMalformedGtagEdgeCases() throws Exception {
+        Path dir = Files.createTempDirectory("shaft-allure-gtag-edges");
+        try {
+            Path index = dir.resolve("index.html");
+            String hugeInline = "<script>window.dataLayer=[];gtag('config','G-HUGE');/*" + "x".repeat(2100) + "*/</script>";
+            String html = SHELL_HEAD
+                    + "<script async src='http://www.googletagmanager.com/gtag/js?id=G-HTTP1'></script>\n"
+                    + "<script>window.keepNonConfig = true;</script>\n"
+                    + "<script src=https://www.googletagmanager.com/gtag/js?id=G-UNQ></script>\n"
+                    + hugeInline + "\n"
+                    + "<script data-note=\"googletagmanager.com/gtag/js\">window.keepNoSrc = true;</script>\n"
+                    + "<script src=\"https://www.googletagmanager.com/gtag/js?id=G-NONEMPTY\">window.keepBody = 1;</script>\n"
+                    + "<scriptx src=\"https://www.googletagmanager.com/gtag/js?id=G-BADTAG\"></scriptx>\n"
+                    + "<script src=\"https://www.googletagmanager.com/gtag/js?id=G-TAIL\"</body></html>";
+            Files.writeString(index, html, StandardCharsets.UTF_8);
+
+            AllureManagerThemePatches.patchGeneratedAllureReportIndex(dir);
+            String patched = Files.readString(index, StandardCharsets.UTF_8);
+
+            Assert.assertFalse(patched.contains("G-HTTP1"), patched);
+            Assert.assertFalse(patched.contains("G-UNQ"), patched);
+            Assert.assertTrue(patched.contains("window.keepNonConfig = true;"), patched);
+            Assert.assertTrue(patched.contains("G-HUGE"), patched);
+            Assert.assertTrue(patched.contains("window.keepNoSrc = true;"), patched);
+            Assert.assertTrue(patched.contains("G-NONEMPTY"), patched);
+            Assert.assertTrue(patched.contains("G-BADTAG"), patched);
+            Assert.assertTrue(patched.contains("G-TAIL"), patched);
+        } finally {
+            Files.deleteIfExists(dir.resolve("index.html"));
+            Files.deleteIfExists(dir);
+        }
+    }
 }

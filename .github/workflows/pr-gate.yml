@@ -1475,6 +1475,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      # Note: private repositories require `issues: read` for label lookup via the issues endpoint;
+      # public repos serve `gh pr view --json body,title,labels` under `pull-requests: read`.
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

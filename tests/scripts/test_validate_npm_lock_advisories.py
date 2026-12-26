@@ -264,6 +264,31 @@ class ValidateNpmLockAdvisoriesTest(unittest.TestCase):
             repaired = json.loads((nested / "package.json").read_text(encoding="utf-8"))
             self.assertEqual("7.8.6", repaired["version"])
 
+    def test_nested_axios_and_ws_below_floor_fail_validator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lock_path = root / "package-lock.json"
+            lock_path.write_text(
+                json.dumps(
+                    {
+                        "packages": {
+                            "node_modules/axios": {"version": "1.22.0"},
+                            "node_modules/appium-windows-driver/node_modules/axios": {
+                                "version": "1.20.0",
+                                "inBundle": True,
+                            },
+                            "node_modules/@appium/base-driver/node_modules/ws": {"version": "8.22.0"},
+                            "node_modules/ws": {"version": "8.23.1"},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            errors = advisories.audit_lock(lock_path, root)
+            self.assertEqual(2, len(errors), errors)
+            self.assertTrue(any("axios@1.20.0" in err and "bundled" in err for err in errors), errors)
+            self.assertTrue(any("ws@8.22.0" in err and "resolved" in err for err in errors), errors)
+
     def test_repo_locks_currently_pass(self):
         self.assertEqual(0, advisories.main([]))
 
