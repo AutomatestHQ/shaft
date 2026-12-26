@@ -38,6 +38,9 @@ final class CrossDeviceContinuityAndCapabilityOracleTest {
         assertTrue(res.deficitRemedies().isEmpty());
         assertEquals(3, res.effectiveCaps().size());
         assertEquals(3, PowerLevel.ELEVATED.rank());
+        assertTrue(PowerLevel.ELEVATED.satisfies(PowerLevel.ASSIST));
+        assertFalse(PowerLevel.STANDARD.satisfies(PowerLevel.ASSIST));
+        assertEquals("code=[REDACTED_OTP]", CrossDeviceContinuityAndCapabilityOracle.redactOtpCodes("code=482910"));
     }
 
     @Test

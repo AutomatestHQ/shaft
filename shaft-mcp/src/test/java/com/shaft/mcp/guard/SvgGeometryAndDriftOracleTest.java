@@ -39,6 +39,13 @@ class SvgGeometryAndDriftOracleTest {
         var report = SvgGeometryAndDriftOracle.validateShowcase(VALID_HTML);
         assertTrue(report.ok(), report.checks().toString());
         assertEquals(9, report.checks().size());
+        var segH = new SvgGeometryAndDriftOracle.Segment("h", 0, 10, 20, 10);
+        assertTrue(segH.isHorizontal());
+        assertFalse(segH.isVertical());
+        assertTrue(segH.isOrthogonal());
+        var box = new SvgGeometryAndDriftOracle.Box("b", 10, 20, 30, 40);
+        assertEquals(40.0, box.x2());
+        assertEquals(60.0, box.y2());
     }
 
     private static SvgGeometryAndDriftOracle.GateResult gate(

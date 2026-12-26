@@ -18,6 +18,8 @@ class CrossOsFleetDisplayCoordinateOracleTest {
         assertEquals(1079, pt.desktopY());
         assertEquals(1920, pt.streamPixelX());
         assertEquals(2159, pt.streamPixelY());
+        assertEquals(3840, mon.physicalWidth());
+        assertEquals(2160, mon.physicalHeight());
 
         var oneByOne = new CrossOsFleetDisplayCoordinateOracle.DisplayGeometry(
                 "mon-1x1", -1920, -1080, 1, 1, 1.0, true);

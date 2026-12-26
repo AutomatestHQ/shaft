@@ -76,6 +76,9 @@ class OcrDeterministicTestReviewEngineTest {
         ReviewOutcome out = OcrDeterministicTestReviewEngine.executeHybridReview(
                 List.of(new ReviewCandidate("capture.png", "bin", 0, true)), Map.of(), List.of());
         Assertions.assertEquals("NO_REVIEWABLE_FILES", out.status());
+        Assertions.assertEquals(
+                "src/test/java/OrderTest.java",
+                new ReviewCandidate("./src/test//java/OrderTest.java", "class OrderTest {}\n", 1, false).normalizedPath());
     }
 
     @Test

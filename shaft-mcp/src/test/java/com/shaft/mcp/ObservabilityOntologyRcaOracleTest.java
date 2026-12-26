@@ -44,6 +44,8 @@ public class ObservabilityOntologyRcaOracleTest {
     void biTemporalAsOfFilterExcludesFutureFactsAndCatchesCanaryLeakage() {
         ObservabilityOntologyRcaOracle oracle = new ObservabilityOntologyRcaOracle();
         CatalogEntry active = new CatalogEntry("checkout-api", "Microservice", "payments", 0L, T0 + 100_000L);
+        Assertions.assertTrue(active.isActiveAt(T0));
+        Assertions.assertFalse(active.isActiveAt(T0 + 200_000L));
         ShaclGateResult gated = oracle.validateWriteGate(List.of(
                 new RawFact("ev-past", "obo_dep", SignalKind.SUT_DEPLOY_EVENT,
                         "checkout-api", "Microservice", "pre-T0 deploy", 0.9d,
