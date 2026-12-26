@@ -100,7 +100,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
                 {"manifest.json", "{\"license\":\"Apache-2.0\",\"preview_only\":false}"},
                 {"consent.json", "{\"statement\":\"I own this voice.\",\"preview_only\":false,\"watermarked\":false}"},
                 {"notes.json", "{\"ignored\":true}"},
-                {"consent_audio.wav", "RIFFDATA123456"}
+                {"consent_audio.wav", "RIFF1234WAVE56"}
         });
         DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict v =
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(zip, true, 10_000L);
@@ -111,7 +111,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] previewWatermarked = buildZip(new String[][] {
                 {"persona.json", "{\"spdx_license\":\"MIT\",\"preview_only\":true,\"watermarked\":true}"},
                 {"consent.json", "{\"statement\":\"I consent\",\"watermarked\":true}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         Assert.assertTrue(
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(previewWatermarked, true, 100L).valid());
@@ -129,7 +129,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
                 {"./dot.txt", "boom"},
                 {"file.txt:ads", "boom"},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict pathVerdict =
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(badPath, true, 100L);
@@ -144,7 +144,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
                 {"manifest.json", "{\"license\":\"AGPL-3.0-only\",\"preview_only\":true,\"watermarked\":false}"},
                 {"Manifest.json", "{\"license\":\"MIT\",\"preview_only\":false}"},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict dupVerdict =
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(dupZip, true, 100L);
@@ -156,7 +156,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] decoyConsent = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":\"Apache-2.0\"}"},
                 {"consent.json", "{\"meta\":{\"statement\":\"nested\"},\"note\":\"\\\"statement\\\": \\\"fake\\\"\",\"preview_only\":false}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict consentVerdict =
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(decoyConsent, true, 100L);
@@ -178,7 +178,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] dupKeysAndUnicode = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":\"Apache-2.0\",\"\\u006cicense\":\"A\\u0047PL-3.0-only\"}"},
                 {"consent.json", "{\"statement\":\"\\u0020\"}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict uniVerdict =
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(dupKeysAndUnicode, true, 100L);
@@ -190,7 +190,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] unicodeLicense = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":\"A\\u0047PL-3.0-only\"}"},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         Assert.assertTrue(
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(unicodeLicense, true, 100L)
@@ -200,7 +200,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] crossFileWm = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":\"Apache-2.0\",\"preview_only\":true,\"watermarked\":false}"},
                 {"consent.json", "{\"statement\":\"ok\",\"watermarked\":true}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict wmVerdict =
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(crossFileWm, true, 100L);
@@ -212,7 +212,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] dualLic = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":\"Apache-2.0\",\"spdx_license\":\"MIT OR AGPL\"}"},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict dualVerdict =
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(dualLic, true, 100L);
@@ -222,7 +222,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] nonStringLic = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":[\"AGPL-3.0-only\"]}"},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         Assert.assertTrue(
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(nonStringLic, true, 100L)
@@ -231,7 +231,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] ccByNc = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":\"CC-BY-NC-4.0\"}"},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         Assert.assertFalse(
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(ccByNc, true, 100L).valid());
@@ -241,7 +241,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] higgsSpace = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":\"Higgs Audio 2\"}"},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         Assert.assertFalse(
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(higgsSpace, true, 150_000L).valid());
@@ -249,6 +249,123 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(higgsSpace, true, 50_000L).valid());
         Assert.assertFalse(
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(higgsSpace, true, -1L).valid());
+
+        // Backslash metadata path still inspected
+        byte[] backslashMeta = buildZip(new String[][] {
+                {"sub\\manifest.json", "{\"license\":\"AGPL3\",\"preview_only\":true,\"watermarked\":false}"},
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.wav", "RIFF1234WAVE"}
+        });
+        DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict bsVerdict =
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(backslashMeta, true, 100L);
+        Assert.assertFalse(bsVerdict.valid());
+        Assert.assertTrue(bsVerdict.violations().stream()
+                .anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_LICENSE_BLOCKED)));
+
+        // Unterminated JSON, trailing JSON object, raw control char, and NUL consent statement rejected
+        byte[] unterminatedJson = buildZip(new String[][] {
+                {"consent.json", "{\"statement\":\"ok\""},
+                {"consent_audio.wav", "RIFF1234WAVE"}
+        });
+        Assert.assertFalse(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(unterminatedJson, true, 100L).valid());
+
+        byte[] trailingJson = buildZip(new String[][] {
+                {"manifest.json", "{\"license\":\"MIT\"}{\"license\":\"AGPL-3.0-only\"}"},
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.wav", "RIFF1234WAVE"}
+        });
+        Assert.assertTrue(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(trailingJson, true, 100L)
+                        .violations().stream().anyMatch(s -> s.contains("trailing data")));
+
+        byte[] nulStatement = buildZip(new String[][] {
+                {"consent.json", "{\"statement\":\"\\u0000\"}"},
+                {"consent_audio.wav", "RIFF1234WAVE"}
+        });
+        Assert.assertFalse(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(nulStatement, true, 100L).consentComplete());
+
+        byte[] rawCtrlJson = buildZip(new String[][] {
+                {"consent.json", "{\"statement\":\"ok\nline\"}"},
+                {"consent_audio.wav", "RIFF1234WAVE"}
+        });
+        Assert.assertFalse(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(rawCtrlJson, true, 100L).valid());
+
+        // Zero-width / multi-space / tab license obfuscations blocked
+        for (String lic : new String[] {"AGPL3", "CC  BY  NC", "A\\u200BGPL-3.0-only", "Higgs\\tAudio\\t2"}) {
+            byte[] obf = buildZip(new String[][] {
+                    {"manifest.json", "{\"license\":\"" + lic + "\"}"},
+                    {"consent.json", "{\"statement\":\"ok\"}"},
+                    {"consent_audio.wav", "RIFF1234WAVE"}
+            });
+            Assert.assertTrue(
+                    DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(obf, true, 150_000L)
+                            .violations().stream().anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_LICENSE_BLOCKED)),
+                    lic);
+        }
+
+        // Fake WAV (RIFF+WEBP) and fake MP3 rejected; valid container headers accepted
+        byte[] fakeWav = buildZip(new String[][] {
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.wav", "RIFF1234WEBP"}
+        });
+        Assert.assertFalse(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(fakeWav, true, 100L).consentComplete());
+        byte[] fakeMp3 = buildZip(new String[][] {
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.mp3", "FAKE"}
+        });
+        Assert.assertFalse(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(fakeMp3, true, 100L).consentComplete());
+        byte[] validMp3 = buildZip(new String[][] {
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.mp3", "ID3\u0003\u0000\u0000"}
+        });
+        Assert.assertTrue(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(validMp3, true, 100L).consentComplete());
+        byte[] validFlac = buildZip(new String[][] {
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.flac", "fLaC1234"}
+        });
+        Assert.assertTrue(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(validFlac, true, 100L).consentComplete());
+        byte[] validM4a = buildZip(new String[][] {
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.m4a", "\u0000\u0000\u0000\u0018ftypM4A "}
+        });
+        Assert.assertTrue(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(validM4a, true, 100L).consentComplete());
+
+        // Central Directory vs Local File Header differential blocked
+        byte[] cdSpoof = buildZip(new String[][] {
+                {"ok1234.txt", "benign"},
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.wav", "RIFF1234WAVE"}
+        });
+        byte[] needle = "ok1234.txt".getBytes(StandardCharsets.UTF_8);
+        byte[] spoof = "../a/b.txt".getBytes(StandardCharsets.UTF_8);
+        int lastIdx = -1;
+        for (int idx = 0; idx + needle.length <= cdSpoof.length; idx++) {
+            boolean match = true;
+            for (int k = 0; k < needle.length; k++) {
+                if (cdSpoof[idx + k] != needle[k]) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) {
+                lastIdx = idx;
+            }
+        }
+        Assert.assertTrue(lastIdx > 0);
+        System.arraycopy(spoof, 0, cdSpoof, lastIdx, spoof.length);
+        DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict cdVerdict =
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(cdSpoof, true, 100L);
+        Assert.assertFalse(cdVerdict.valid());
+        Assert.assertTrue(cdVerdict.violations().stream()
+                .anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_ZIP_PATH_TRAVERSAL)));
     }
 
     @Test
@@ -264,7 +381,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
 
         byte[] bomb = buildZip(new String[][] {
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "RIFF" + "A".repeat(40_000)}
+                {"consent_audio.wav", "RIFF1234WAVE" + "A".repeat(40_000)}
         });
         Assert.assertTrue(
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(bomb, true, 100L)
@@ -272,7 +389,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
 
         byte[] valid = buildZip(new String[][] {
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         byte[] polyglot = new byte[valid.length + 4];
         System.arraycopy(valid, 0, polyglot, 0, valid.length);
@@ -290,7 +407,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] bigMeta = buildZip(new String[][] {
                 {"manifest.json", pad.toString()},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "RIFFDATA"}
+                {"consent_audio.wav", "RIFF1234WAVE"}
         });
         Assert.assertTrue(
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(bigMeta, true, 100L)

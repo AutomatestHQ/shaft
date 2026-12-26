@@ -468,6 +468,7 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
 
     private static void scanCentralDirectoryEntries(byte[] bytes, int start, int end, ZipScanState state) {
         int pos = start;
+        int cdEntries = 0;
         while (pos + 46 <= end) {
             if (readU32Le(bytes, pos) != 0x02014B50L) {
                 state.violations.add("zip_io_error: corrupt central directory header");
@@ -483,24 +484,44 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
                 state.violations.add("zip_io_error: truncated central directory entry");
                 return;
             }
+            cdEntries++;
+            String entryName = new String(bytes, pos + 46, nameLen, StandardCharsets.UTF_8);
+            if (isUnsafeZipPath(entryName)) {
+                addViolationOnce(state.violations, CODE_ZIP_PATH_TRAVERSAL + ": " + entryName);
+            }
+            if (!state.seenEntries.contains(entryName.toLowerCase(Locale.ROOT))) {
+                state.violations.add(CODE_ZIP_LIMIT_EXCEEDED + ": central directory mismatch " + entryName);
+            }
             int hostOs = (versionMadeBy >>> 8) & 0xFF;
             int unixMode = (int) (externalAttrs >>> 16);
-            if (hostOs == ZIP_HOST_UNIX && (unixMode & POSIX_FILE_TYPE_MASK) == POSIX_SYMLINK) {
-                String entryName = new String(bytes, pos + 46, nameLen, StandardCharsets.UTF_8);
+            if ((hostOs == ZIP_HOST_UNIX || hostOs == 19) && (unixMode & POSIX_FILE_TYPE_MASK) == POSIX_SYMLINK) {
                 state.violations.add(CODE_ZIP_PATH_TRAVERSAL + ": symlink entry " + entryName);
             }
             pos = nextPos;
+        }
+        if (pos != end) {
+            state.violations.add("zip_io_error: trailing bytes in central directory");
+        }
+        if (cdEntries != state.entryCount) {
+            state.violations.add(CODE_ZIP_LIMIT_EXCEEDED + ": central directory entry count mismatch");
         }
     }
 
     private static int findEocdOffset(byte[] bytes) {
         int minOffset = Math.max(0, bytes.length - 65_557);
+        int fallback = -1;
         for (int i = bytes.length - 22; i >= minOffset; i--) {
             if (bytes[i] == 'P' && bytes[i + 1] == 'K' && bytes[i + 2] == 0x05 && bytes[i + 3] == 0x06) {
-                return i;
+                if (fallback < 0) {
+                    fallback = i;
+                }
+                int commentLen = readU16Le(bytes, i + 20);
+                if (i + 22 + commentLen == bytes.length) {
+                    return i;
+                }
             }
         }
-        return -1;
+        return fallback;
     }
 
     private static int readU16Le(byte[] b, int offset) {
@@ -705,7 +726,16 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
             return false;
         }
         String text = val.stringVal();
-        return text != null && !text.isBlank();
+        if (text == null) {
+            return false;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch > 0x20 && !Character.isISOControl(ch) && !Character.isWhitespace(ch)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void addViolationOnce(List<String> violations, String message) {
@@ -745,12 +775,12 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
 
     private static boolean addLicenseViolationIfBlocked(
             String spdxLicense, long annualActiveUsers, List<String> violations) {
-        String upper = spdxLicense.toUpperCase(Locale.ROOT);
-        if (containsToken(upper, "AGPL")) {
+        String cleaned = stripControlAndFormatChars(spdxLicense).toUpperCase(Locale.ROOT);
+        if (containsToken(cleaned, "AGPL")) {
             violations.add(CODE_LICENSE_BLOCKED + ": AGPL firewalled for commercial target (" + spdxLicense + ")");
             return true;
         }
-        String normalized = upper.replace('_', '-').replace(' ', '-');
+        String normalized = collapseLicenseSeparators(cleaned);
         if (normalized.contains("CC-BY-NC")) {
             violations.add(CODE_LICENSE_BLOCKED + ": CC-BY-NC firewalled for commercial target (" + spdxLicense + ")");
             return true;
@@ -764,13 +794,43 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         return false;
     }
 
+    private static String stripControlAndFormatChars(String input) {
+        StringBuilder sb = new StringBuilder(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+            int type = Character.getType(ch);
+            if (Character.isWhitespace(ch) || (type != Character.CONTROL && type != Character.FORMAT)) {
+                sb.append(ch);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String collapseLicenseSeparators(String input) {
+        StringBuilder sb = new StringBuilder(input.length());
+        boolean lastDash = false;
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+            if (ch == '_' || ch == '-' || Character.isWhitespace(ch)) {
+                if (!lastDash) {
+                    sb.append('-');
+                    lastDash = true;
+                }
+            } else {
+                sb.append(ch);
+                lastDash = false;
+            }
+        }
+        return sb.toString();
+    }
+
     private static boolean containsToken(String upper, String token) {
         int pos = 0;
         while ((pos = upper.indexOf(token, pos)) >= 0) {
             boolean leftOk = pos == 0 || !Character.isLetterOrDigit(upper.charAt(pos - 1));
             int after = pos + token.length();
             boolean rightOk = after == upper.length()
-                    || !Character.isLetterOrDigit(upper.charAt(after))
+                    || !Character.isLetter(upper.charAt(after))
                     || upper.charAt(after) == 'V';
             if (leftOk && rightOk) {
                 return true;
@@ -781,8 +841,8 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
     }
 
     private static String baseName(String lowerPath) {
-        int slash = lowerPath.lastIndexOf('/');
-        return slash >= 0 ? lowerPath.substring(slash + 1) : lowerPath;
+        int sep = Math.max(lowerPath.lastIndexOf('/'), lowerPath.lastIndexOf('\\'));
+        return sep >= 0 ? lowerPath.substring(sep + 1) : lowerPath;
     }
 
     private static boolean isMetadataJson(String lowerPath) {
@@ -806,7 +866,9 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
             return false;
         }
         if (base.endsWith(".wav")) {
-            return head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F';
+            return head.length >= 12
+                    && head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F'
+                    && head[8] == 'W' && head[9] == 'A' && head[10] == 'V' && head[11] == 'E';
         }
         if (base.endsWith(".ogg") || base.endsWith(".opus")) {
             return head[0] == 'O' && head[1] == 'g' && head[2] == 'g' && head[3] == 'S';
@@ -814,7 +876,25 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         if (base.endsWith(".flac")) {
             return head[0] == 'f' && head[1] == 'L' && head[2] == 'a' && head[3] == 'C';
         }
-        return true;
+        if (base.endsWith(".mp3")) {
+            boolean id3 = head[0] == 'I' && head[1] == 'D' && head[2] == '3';
+            boolean sync = (head[0] & 0xFF) == 0xFF && (head[1] & 0xE0) == 0xE0;
+            return id3 || sync;
+        }
+        if (base.endsWith(".m4a")) {
+            return head.length >= 8
+                    && head[4] == 'f' && head[5] == 't' && head[6] == 'y' && head[7] == 'p';
+        }
+        if (base.endsWith(".aac")) {
+            boolean adif = head[0] == 'A' && head[1] == 'D' && head[2] == 'I' && head[3] == 'F';
+            boolean adts = (head[0] & 0xFF) == 0xFF && (head[1] & 0xF0) == 0xF0;
+            return adif || adts;
+        }
+        return base.endsWith(".webm")
+                && (head[0] & 0xFF) == 0x1A
+                && (head[1] & 0xFF) == 0x45
+                && (head[2] & 0xFF) == 0xDF
+                && (head[3] & 0xFF) == 0xA3;
     }
 
     private static boolean checkDroppedSentence(DubLineRecord line, List<LineDefect> defects) {
@@ -1075,7 +1155,8 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
             return true;
         }
         for (int i = 0; i < name.length(); i++) {
-            if (name.charAt(i) < 0x20) {
+            char ch = name.charAt(i);
+            if (ch < 0x20 || ch == 0x7F) {
                 return true;
             }
         }
@@ -1101,6 +1182,11 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         cur.i++;
         cur.skipWs();
         if (!cur.eof() && cur.peek() == '}') {
+            cur.i++;
+            cur.skipWs();
+            if (!cur.eof()) {
+                violations.add("metadata_json_invalid: trailing data after object in " + entryName);
+            }
             return out;
         }
         while (!cur.eof()) {
@@ -1125,7 +1211,15 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
                 violations.add("metadata_json_duplicate_key: " + key + " in " + entryName);
             }
             cur.skipWs();
-            if (cur.eof() || cur.peek() == '}') {
+            if (cur.eof()) {
+                break;
+            }
+            if (cur.peek() == '}') {
+                cur.i++;
+                cur.skipWs();
+                if (!cur.eof()) {
+                    violations.add("metadata_json_invalid: trailing data after object in " + entryName);
+                }
                 return out;
             }
             if (cur.peek() != ',') {
@@ -1207,6 +1301,9 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
             char c = cur.s.charAt(cur.i++);
             if (c == '"') {
                 return sb.toString();
+            }
+            if (c < 0x20) {
+                return null;
             }
             if (c != '\\') {
                 sb.append(c);

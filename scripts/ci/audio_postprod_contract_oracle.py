@@ -54,7 +54,7 @@ def assert_bwe_unvoiced_hiss_invariance(
     if limit_db < 0.0:
         raise ValueError("max_boost_db must be non-negative")
     delta_db = proc_db - raw_db
-    ok = delta_db <= limit_db
+    ok = round(delta_db, 9) <= limit_db
     return {
         "ok": ok,
         "highband_delta_db": round(delta_db, 3),
