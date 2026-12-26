@@ -20,10 +20,11 @@ public class AttachmentTypeGuardTest {
     @Test
     public void mimeTypesAreRecognised() {
         for (String type : List.of("text/markdown", "image/png", "application/vnd.allure.image.diff",
-                "text/plain; charset=UTF-8", "image/svg+xml")) {
+                "text/plain; charset=UTF-8", "text/plain ; charset=UTF-8", "image/svg+xml")) {
             Assert.assertTrue(AttachmentTypeGuard.isMimeType(type), type);
         }
         for (String type : List.of("# J04 Services tab", "Markdown", "", "text/", "/plain", "a/b\nc",
+                "text/plain; bad\nline", "text/plain; bad\rline", "text/plain extra",
                 "text/" + "x".repeat(130))) {
             Assert.assertFalse(AttachmentTypeGuard.isMimeType(type), type);
         }

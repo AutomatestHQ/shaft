@@ -242,6 +242,7 @@ CHECKS = {
             "tests.scripts.test_nvme_kv_slot_oracle",
             "tests.scripts.test_svg_visual_legibility_gate",
             "tests.scripts.test_voice_media_contract_oracle",
+            "tests.scripts.test_audio_postprod_contract_oracle",
         ),
     ),
     "setup-aggregator-contract": Check(

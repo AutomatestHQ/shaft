@@ -2,7 +2,6 @@ package com.shaft.tools.io.internal;
 
 import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 /**
  * Spots attachment calls whose arguments were swapped (#7185).
@@ -16,7 +15,6 @@ public final class AttachmentTypeGuard {
     /** Longest type accepted as a MIME type, per RFC 6838 (127 characters per name part). */
     static final int MAX_TYPE_LENGTH = 127;
     private static final int QUOTED_LENGTH = 40;
-    private static final Pattern MIME = Pattern.compile("^[a-zA-Z0-9][\\w.+-]*/[\\w.+-]+(\\s*;[^\\r\\n]*)?$");
 
     private AttachmentTypeGuard() {
         throw new IllegalStateException("Utility class");
@@ -30,7 +28,56 @@ public final class AttachmentTypeGuard {
      * @return {@code true} for a MIME type
      */
     public static boolean isMimeType(String type) {
-        return type != null && type.length() <= MAX_TYPE_LENGTH && MIME.matcher(type.trim()).matches();
+        if (type == null || type.length() > MAX_TYPE_LENGTH) {
+            return false;
+        }
+        String s = type.trim();
+        int len = s.length();
+        if (len == 0 || !isAsciiAlnum(s.charAt(0))) {
+            return false;
+        }
+        int i = 1;
+        while (i < len && isMimeTokenChar(s.charAt(i))) {
+            i++;
+        }
+        if (i >= len || s.charAt(i) != '/') {
+            return false;
+        }
+        int subStart = ++i;
+        while (i < len && isMimeTokenChar(s.charAt(i))) {
+            i++;
+        }
+        if (i == subStart) {
+            return false;
+        }
+        if (i == len) {
+            return true;
+        }
+        while (i < len && isAsciiWhitespace(s.charAt(i))) {
+            i++;
+        }
+        if (i >= len || s.charAt(i) != ';') {
+            return false;
+        }
+        for (int j = i + 1; j < len; j++) {
+            char c = s.charAt(j);
+            if (c == '\r' || c == '\n') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isAsciiAlnum(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    }
+
+    private static boolean isMimeTokenChar(char c) {
+        return isAsciiAlnum(c) || c == '_' || c == '.' || c == '+' || c == '-';
+    }
+
+    private static boolean isAsciiWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
     }
 
     /**

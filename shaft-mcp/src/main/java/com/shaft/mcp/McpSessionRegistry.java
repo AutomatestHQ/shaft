@@ -59,12 +59,12 @@ final class McpSessionRegistry {
     private static final Object LIFECYCLE_LOCK = new Object();
 
     private static final Logger LOGGER = LoggerFactory.getLogger(McpSessionRegistry.class);
-    private static @Nullable ScheduledExecutorService reaper;
+    private static final AtomicReference<@Nullable ScheduledExecutorService> REAPER = new AtomicReference<>();
     private static boolean shuttingDown;
 
     static {
         SESSIONS.putIfAbsent(DEFAULT_SESSION_ID, new McpSessionContext(DEFAULT_SESSION_ID, false, DEFAULT_IDLE_TTL));
-        reaper = startReaper();
+        REAPER.set(startReaper());
         try {
             Runtime.getRuntime().addShutdownHook(
                     new Thread(McpSessionRegistry::onJvmShutdown, "shaft-mcp-reaper-shutdown"));
@@ -101,23 +101,25 @@ final class McpSessionRegistry {
     }
 
     private static void shutdownReaperLocked() {
-        if (reaper != null) {
-            reaper.shutdownNow();
-            reaper = null;
+        ScheduledExecutorService active = REAPER.getAndSet(null);
+        if (active != null) {
+            active.shutdownNow();
         }
     }
 
     static void restartReaper() {
         synchronized (LIFECYCLE_LOCK) {
-            if (!shuttingDown && (reaper == null || reaper.isShutdown())) {
-                reaper = startReaper();
+            ScheduledExecutorService active = REAPER.get();
+            if (!shuttingDown && (active == null || active.isShutdown())) {
+                REAPER.set(startReaper());
             }
         }
     }
 
     static boolean isReaperRunning() {
         synchronized (LIFECYCLE_LOCK) {
-            return reaper != null && !reaper.isShutdown();
+            ScheduledExecutorService active = REAPER.get();
+            return active != null && !active.isShutdown();
         }
     }
 
