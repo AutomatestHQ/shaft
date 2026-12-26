@@ -148,7 +148,7 @@ class Wave4AgenticAbilitiesTest {
 
         var ref4 = java.util.Objects.requireNonNull(androidBundle.refEntries().get("@e4"));
         assertEquals(locatorStrategy.XPATH.name(), ref4.strategy());
-        assertEquals("//android.widget.TextView[@text=concat('Don', \"'\", 't save')]", ref4.value());
+        assertEquals("//android.widget.TextView[@text=\"Don't save\"]", ref4.value());
         assertEquals(ref4.value(), ref4.xpath());
 
         String iosXml = "<XCUIElementTypeButton name=\"ios-login\" label=\"Login\"/>";
