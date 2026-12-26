@@ -126,14 +126,21 @@ public final class MotionStudioVisualQaValidator {
         Matcher m = HTML_ENTITY.matcher(src);
         StringBuilder out = new StringBuilder(src.length());
         while (m.find()) {
-            String num = m.group(1);
-            int cp = num.startsWith("x") || num.startsWith("X")
-                    ? Integer.parseInt(num.substring(1), 16) : Integer.parseInt(num, 10);
-            String repl = Character.isValidCodePoint(cp) ? new String(Character.toChars(cp)) : "";
+            int cp = parseEntityCodePoint(m.group(1));
+            String repl = cp >= 0 && Character.isValidCodePoint(cp) ? new String(Character.toChars(cp)) : "";
             m.appendReplacement(out, Matcher.quoteReplacement(repl));
         }
         m.appendTail(out);
         return out.toString();
+    }
+
+    private static int parseEntityCodePoint(String num) {
+        try {
+            return num.startsWith("x") || num.startsWith("X")
+                    ? Integer.parseInt(num.substring(1), 16) : Integer.parseInt(num, 10);
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     private static boolean hasDynamicCode(String json) {
@@ -154,10 +161,18 @@ public final class MotionStudioVisualQaValidator {
             issues.add("SVG_ZERO_CLS_VIEWBOX_MISSING: explicit positive numeric viewBox required");
             return;
         }
-        double w = Double.parseDouble(matcher.group(1));
-        double h = Double.parseDouble(matcher.group(2));
+        double w = parseDimension(matcher.group(1));
+        double h = parseDimension(matcher.group(2));
         if (!Double.isFinite(w) || !Double.isFinite(h) || w <= 0.0 || h <= 0.0) {
             issues.add("SVG_VIEWBOX_NON_POSITIVE: viewBox width and height must be finite and exceed 0");
+        }
+    }
+
+    private static double parseDimension(String raw) {
+        try {
+            return Double.parseDouble(raw);
+        } catch (NumberFormatException ignored) {
+            return Double.NaN;
         }
     }
 
@@ -274,16 +289,27 @@ public final class MotionStudioVisualQaValidator {
         while (i < src.length()) {
             char c = src.charAt(i);
             if (backslashes % 2 == 0 && isStrictUnicodeEscape(src, i)) {
-                out.append((char) Integer.parseInt(src.substring(i + 2, i + 6), 16));
-                backslashes = 0;
-                i += 6;
-            } else {
-                out.append(c);
-                backslashes = (c == '\\') ? backslashes + 1 : 0;
-                i++;
+                int cp = parseHexEscape(src.substring(i + 2, i + 6));
+                if (cp >= 0) {
+                    out.append((char) cp);
+                    backslashes = 0;
+                    i += 6;
+                    continue;
+                }
             }
+            out.append(c);
+            backslashes = (c == '\\') ? backslashes + 1 : 0;
+            i++;
         }
         return out.toString();
+    }
+
+    private static int parseHexEscape(String hex) {
+        try {
+            return Integer.parseInt(hex, 16);
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     private static boolean isStrictUnicodeEscape(String src, int index) {

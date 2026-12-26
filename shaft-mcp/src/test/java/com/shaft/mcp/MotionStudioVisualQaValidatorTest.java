@@ -38,7 +38,7 @@ class MotionStudioVisualQaValidatorTest {
         assertEquals(List.of("SVG_ZERO_CLS_VIEWBOX_MISSING"), codes(MotionStudioVisualQaValidator.validateCaliberSvg(nestedAttrVb).violations()));
 
         String entityJs = "<svg viewBox=\"0 0 10 10\"><style>@media (prefers-color-scheme: dark){}</style>"
-                + "<a href=\"&#106;ava&#x09;script:alert(1)\">x</a></svg>";
+                + "<a href=\"&#106;ava&#x09;script:alert(1)\">&#99999999999999999;</a></svg>";
         assertEquals(List.of("SVG_INLINE_SCRIPT_FORBIDDEN"), codes(MotionStudioVisualQaValidator.validateCaliberSvg(entityJs).violations()));
 
         String rgb4 = "<svg viewBox=\"0 0 10 10\" fill=\"rgb(0 85 150)\"><style>@media (prefers-color-scheme: dark){}</style></svg>";

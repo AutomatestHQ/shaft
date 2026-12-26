@@ -267,7 +267,7 @@ public final class SegSecurityAndSpecDriftGate {
     private static int skipTextBlock(String s, int i, int n) {
         while (i < n) {
             if (s.charAt(i) == '\\') { i += 2; continue; }
-            if (s.startsWith("\"\"\"", i)) { i += 3; while (i < n && s.charAt(i) == '"') i++; return i; }
+            if (s.startsWith("\"\"\"", i)) { i += 3; while (i < n && s.charAt(i) == '"') { i++; } return i; }
             i++;
         }
         return n;
@@ -276,7 +276,7 @@ public final class SegSecurityAndSpecDriftGate {
         while (i < n) { char c = s.charAt(i++); if (c == '\\') i++; else if (c == q) return i; }
         return n;
     }
-    private static int skipWs(String s, int i) { while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++; return i; }
+    private static int skipWs(String s, int i) { while (i < s.length() && Character.isWhitespace(s.charAt(i))) { i++; } return i; }
     private static boolean isBlank(String s) { return s == null || s.isBlank(); }
     private static String escapeJson(String raw) {
         if (raw == null) return "";
