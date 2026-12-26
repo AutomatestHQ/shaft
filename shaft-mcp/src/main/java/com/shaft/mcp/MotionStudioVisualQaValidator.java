@@ -13,9 +13,7 @@ import java.util.regex.Pattern;
  */
 public final class MotionStudioVisualQaValidator {
 
-    private static final String NUM = "[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?";
-    private static final Pattern POSITIVE_VIEWBOX = Pattern.compile(
-            "^\\s*" + NUM + "[\\s,]+" + NUM + "[\\s,]+(" + NUM + ")[\\s,]+(" + NUM + ")\\s*$");
+    private static final Pattern VIEWBOX_SEP = Pattern.compile("[\\s,]+");
     private static final Pattern STYLE_BLOCK = Pattern.compile("<style\\b[^>]*>([\\s\\S]*?)</style>", Pattern.CASE_INSENSITIVE);
     private static final Pattern NON_ROOT_TEXT_BLOCK = Pattern.compile(
             "<(?:style|title|desc|text)\\b[^>]*>[\\s\\S]*?</(?:style|title|desc|text)>", Pattern.CASE_INSENSITIVE);
@@ -173,18 +171,24 @@ public final class MotionStudioVisualQaValidator {
 
     private static void checkViewBox(String strippedSvg, List<String> issues) {
         String rootTag = findRootSvgOpenTag(strippedSvg);
-        String viewBox = rootTag.isEmpty() ? "" : extractAttribute(rootTag, "viewbox");
+        String viewBox = rootTag.isEmpty() ? "" : extractAttribute(rootTag, "viewbox").trim();
         if (viewBox.isEmpty()) {
             issues.add("SVG_ZERO_CLS_VIEWBOX_MISSING: root <svg> element with positive numeric viewBox required");
             return;
         }
-        Matcher matcher = POSITIVE_VIEWBOX.matcher(viewBox);
-        if (!matcher.matches()) {
+        String[] parts = VIEWBOX_SEP.split(viewBox);
+        if (parts.length != 4) {
             issues.add("SVG_ZERO_CLS_VIEWBOX_MISSING: explicit positive numeric viewBox required");
             return;
         }
-        double w = parseDimension(matcher.group(1));
-        double h = parseDimension(matcher.group(2));
+        double minX = parseDimension(parts[0]);
+        double minY = parseDimension(parts[1]);
+        double w = parseDimension(parts[2]);
+        double h = parseDimension(parts[3]);
+        if (!Double.isFinite(minX) || !Double.isFinite(minY)) {
+            issues.add("SVG_ZERO_CLS_VIEWBOX_MISSING: explicit positive numeric viewBox required");
+            return;
+        }
         if (!Double.isFinite(w) || !Double.isFinite(h) || w <= 0.0 || h <= 0.0) {
             issues.add("SVG_VIEWBOX_NON_POSITIVE: viewBox width and height must be finite and exceed 0");
         }

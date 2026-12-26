@@ -187,8 +187,8 @@ public final class McpVfsAndLivingWikiAuditor {
             title = requireNonBlank(title, "title");
             summary = requireNonBlank(summary, "summary");
             sourceRef = requireNonBlank(sourceRef, "sourceRef");
-            hits = cleanStringList(hits, "hits");
-            doesNotHit = cleanStringList(doesNotHit, "doesNotHit");
+            hits = List.copyOf(cleanStringList(hits, "hits"));
+            doesNotHit = List.copyOf(cleanStringList(doesNotHit, "doesNotHit"));
         }
     }
 

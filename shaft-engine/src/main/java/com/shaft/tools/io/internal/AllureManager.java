@@ -809,7 +809,7 @@ public class AllureManager {
         return AllureManagerJsonHelper.patchStatusDetailsInJson(json);
     }
 
-    static String getCommandToCreateAllureReport() {
+    static @Nullable String getCommandToCreateAllureReport() {
         String prefix = resolveAllureCommandPrefix();
         if (prefix == null) {
             return null;
@@ -820,7 +820,7 @@ public class AllureManager {
                 + resultsPath + "\" -o \"" + allureOutPutDirectory + "\"";
     }
 
-    private static synchronized String resolveAllureCommandPrefix() {
+    private static synchronized @Nullable String resolveAllureCommandPrefix() {
         if (cachedAllureCommandPrefix != null) {
             return cachedAllureCommandPrefix.isEmpty() ? null : cachedAllureCommandPrefix;
         }

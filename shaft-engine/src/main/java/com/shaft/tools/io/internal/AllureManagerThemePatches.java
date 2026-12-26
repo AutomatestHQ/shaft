@@ -35,12 +35,11 @@ final class AllureManagerThemePatches {
     private static final int TELEMETRY_CARRY_SIZE = 4096;
     private static final int TELEMETRY_LOOKBEHIND = 256;
     private static final int TELEMETRY_LOOKAHEAD = 2560;
+    private static final int TELEMETRY_INLINE_MAX = 2048;
     private static final byte[] GTAG_HOST_MARKER = "googletagmanager.com/gtag/js".getBytes(StandardCharsets.US_ASCII);
-    private static final Pattern ALLURE_GTAG_BLOCK = Pattern.compile(
-            "(?is)<script\\b[^>]*\\bsrc\\s*=\\s*[\"'](?:https?:)?//www\\.googletagmanager\\.com/gtag/js\\?id=[A-Za-z0-9_-]+(?:&[A-Za-z0-9_=&%;-]*)?[\"'][^>]*>\\s*</script>"
-                    + "(?:\\s*<script\\b[^>]*>(?:(?!</script>)[\\s\\S]){0,2048}</script>)?");
+    private static final String SCRIPT_OPEN = "<script";
+    private static final String SCRIPT_CLOSE = "</script>";
     private static final Pattern GTAG_INLINE_CONFIG = Pattern.compile("(?is)\\bdataLayer\\b[\\s\\S]*\\bgtag\\s*\\(\\s*[\"']config[\"']");
-    private static final Pattern GTAG_LOADER_END = Pattern.compile("(?is)</script>");
     private static final byte[] EMPTY_BYTES = new byte[0];
 
     record ByteRange(long start, long end) {
@@ -901,19 +900,120 @@ final class AllureManagerThemePatches {
             int sliceStart = Math.max(0, hit - TELEMETRY_LOOKBEHIND);
             int sliceEnd = Math.min(len, hit + TELEMETRY_LOOKAHEAD);
             String slice = new String(window, sliceStart, sliceEnd - sliceStart, StandardCharsets.ISO_8859_1);
-            Matcher matcher = ALLURE_GTAG_BLOCK.matcher(slice);
+            int[] span = findGtagScriptSpan(slice, hit - sliceStart);
             int nextFrom = hit + GTAG_HOST_MARKER.length;
-            while (matcher.find()) {
-                long start = startOffset + sliceStart + matcher.start();
-                int resolvedEnd = resolveTelemetryEnd(slice, matcher.start(), matcher.end());
-                long end = startOffset + sliceStart + resolvedEnd;
+            if (span != null) {
+                long start = startOffset + sliceStart + span[0];
+                long end = startOffset + sliceStart + span[1];
                 if (end > start) {
                     ranges.add(new ByteRange(start, end));
-                    nextFrom = Math.max(nextFrom, sliceStart + resolvedEnd);
+                    nextFrom = Math.max(nextFrom, sliceStart + span[1]);
                 }
             }
             hit = indexOfAsciiIgnoreCase(window, len, nextFrom, GTAG_HOST_MARKER);
         }
+    }
+
+    private static int[] findGtagScriptSpan(String slice, int markerOffset) {
+        String low = slice.toLowerCase(java.util.Locale.ROOT);
+        int open = low.lastIndexOf(SCRIPT_OPEN, markerOffset);
+        if (open < 0 || !hasScriptBoundary(low, open + SCRIPT_OPEN.length())) {
+            return null;
+        }
+        int openEnd = low.indexOf('>', open + SCRIPT_OPEN.length());
+        if (openEnd < 0 || openEnd < markerOffset || !isGtagLoaderTag(low.substring(open, openEnd))) {
+            return null;
+        }
+        int close = low.indexOf(SCRIPT_CLOSE, openEnd + 1);
+        if (close < 0 || !low.substring(openEnd + 1, close).isBlank()) {
+            return null;
+        }
+        int loaderEnd = close + SCRIPT_CLOSE.length();
+        int inlineEnd = findFollowingInlineConfigEnd(slice, low, loaderEnd);
+        return new int[]{open, inlineEnd > loaderEnd ? inlineEnd : loaderEnd};
+    }
+
+    private static boolean hasScriptBoundary(String low, int idx) {
+        if (idx >= low.length()) {
+            return false;
+        }
+        char ch = low.charAt(idx);
+        return Character.isWhitespace(ch) || ch == '>';
+    }
+
+    private static boolean isGtagLoaderTag(String openTagLower) {
+        String url = extractQuotedSrcUrl(openTagLower);
+        return url != null
+                && (url.startsWith("https://www.googletagmanager.com/gtag/js?id=")
+                || url.startsWith("http://www.googletagmanager.com/gtag/js?id=")
+                || url.startsWith("//www.googletagmanager.com/gtag/js?id="));
+    }
+
+    private static String extractQuotedSrcUrl(String openTagLower) {
+        int searchFrom = 0;
+        while (searchFrom < openTagLower.length()) {
+            int src = openTagLower.indexOf("src", searchFrom);
+            if (src < 0) {
+                return null;
+            }
+            searchFrom = src + 3;
+            if (src == 0 || !Character.isWhitespace(openTagLower.charAt(src - 1))) {
+                continue;
+            }
+            String url = readQuotedAttrAfterEquals(openTagLower, src + 3);
+            if (url != null) {
+                return url;
+            }
+        }
+        return null;
+    }
+
+    private static String readQuotedAttrAfterEquals(String text, int afterName) {
+        int eq = text.indexOf('=', afterName);
+        if (eq < 0 || !text.substring(afterName, eq).isBlank()) {
+            return null;
+        }
+        int qStart = eq + 1;
+        while (qStart < text.length() && Character.isWhitespace(text.charAt(qStart))) {
+            qStart++;
+        }
+        if (qStart >= text.length()) {
+            return null;
+        }
+        char quote = text.charAt(qStart);
+        if (quote != '"' && quote != '\'') {
+            return null;
+        }
+        int qEnd = text.indexOf(quote, qStart + 1);
+        return qEnd < 0 ? null : text.substring(qStart + 1, qEnd);
+    }
+
+    private static int findFollowingInlineConfigEnd(String slice, String low, int loaderEnd) {
+        int next = skipWhitespace(low, loaderEnd);
+        if (!low.startsWith(SCRIPT_OPEN, next) || !hasScriptBoundary(low, next + SCRIPT_OPEN.length())) {
+            return loaderEnd;
+        }
+        int openEnd = low.indexOf('>', next + SCRIPT_OPEN.length());
+        if (openEnd < 0) {
+            return loaderEnd;
+        }
+        int close = low.indexOf(SCRIPT_CLOSE, openEnd + 1);
+        return isInlineGtagConfigBody(slice, openEnd + 1, close) ? close + SCRIPT_CLOSE.length() : loaderEnd;
+    }
+
+    private static int skipWhitespace(String text, int start) {
+        int idx = start;
+        while (idx < text.length() && Character.isWhitespace(text.charAt(idx))) {
+            idx++;
+        }
+        return idx;
+    }
+
+    private static boolean isInlineGtagConfigBody(String slice, int bodyStart, int close) {
+        if (close < 0 || close - bodyStart > TELEMETRY_INLINE_MAX) {
+            return false;
+        }
+        return GTAG_INLINE_CONFIG.matcher(slice.substring(bodyStart, close)).find();
     }
 
     private static int indexOfAsciiIgnoreCase(byte[] window, int len, int fromIndex, byte[] needle) {
@@ -939,17 +1039,6 @@ final class AllureManagerThemePatches {
 
     private static int toAsciiLower(int ch) {
         return (ch >= 'A' && ch <= 'Z') ? ch + ('a' - 'A') : ch;
-    }
-
-    private static int resolveTelemetryEnd(String text, int start, int end) {
-        String matched = text.substring(start, end);
-        Matcher loaderEnd = GTAG_LOADER_END.matcher(matched);
-        int firstEnd = loaderEnd.find() ? loaderEnd.end() : end;
-        String tail = matched.substring(firstEnd);
-        if (tail.isBlank() || GTAG_INLINE_CONFIG.matcher(tail).find()) {
-            return end;
-        }
-        return start + firstEnd;
     }
 
     private static List<ByteRange> mergeRanges(List<ByteRange> raw) {

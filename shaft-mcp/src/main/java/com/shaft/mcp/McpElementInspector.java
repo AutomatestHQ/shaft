@@ -41,6 +41,7 @@ final class McpElementInspector {
 
     static InspectionBundle inspectHtmlDom(String html, String frameContext) {
         Document doc = Jsoup.parse(html == null ? "" : html);
+        Map<String, String> labelsByFor = indexLabelsByFor(doc);
         Elements candidates = doc.select("a, button, input, select, textarea, [role], [data-testid]");
         List<InspectedNode> nodes = new ArrayList<>();
         Map<String, McpSessionContext.ElementRefEntry> refEntries = new LinkedHashMap<>();
@@ -53,17 +54,18 @@ final class McpElementInspector {
             String tag = el.tagName();
             String id = el.id().trim();
             String role = resolveRole(el, tag);
-            String name = resolveAccessibleName(doc, el);
+            String safeRole = SemanticLocatorFacade.isMaskedSecret(role) ? "***" : role;
+            String name = resolveAccessibleName(labelsByFor, el);
             String safeName = SemanticLocatorFacade.isMaskedSecret(name) ? "***" : name;
-            String shaftLocator = recommendThreeTierWebLocator(tag, id, role, name, el);
+            String shaftLocator = recommendThreeTierWebLocator(tag, id, safeRole, name, el);
             String css = resolveWebCssSelector(tag, id, el);
             boolean enabled = !el.hasAttr("disabled") && !"true".equalsIgnoreCase(el.attr("aria-disabled"));
             boolean hittable = enabled && !"hidden".equalsIgnoreCase(el.attr("type")) && !"none".equalsIgnoreCase(el.attr("display"));
 
-            nodes.add(new InspectedNode(ref, role, safeName, tag, frameContext == null ? "main" : frameContext,
+            nodes.add(new InspectedNode(ref, safeRole, safeName, tag, frameContext == null ? "main" : frameContext,
                     shaftLocator, css, hittable, List.of()));
             refEntries.put(ref, new McpSessionContext.ElementRefEntry(
-                    ref, role, safeName, css, "", locatorStrategy.CSSSELECTOR.name(), css));
+                    ref, safeRole, safeName, css, "", locatorStrategy.CSSSELECTOR.name(), css));
         }
         return buildBundle("WEB_DOM", nodes, refEntries);
     }
@@ -96,23 +98,46 @@ final class McpElementInspector {
         String text = el.attr("text").trim();
         String iosName = el.attr("name").trim();
         String iosLabel = el.attr("label").trim();
-        boolean clickable = "true".equalsIgnoreCase(el.attr("clickable")) || el.tagName().contains("Button");
-        if (resourceId.isBlank() && contentDesc.isBlank() && text.isBlank() && iosName.isBlank() && !clickable) {
+        if (!isNativeCandidate(el, resourceId, contentDesc, text, iosName)) {
             return false;
         }
         String ref = "@e" + index;
-        String displayName = firstNonBlank(contentDesc, iosLabel, text, iosName);
+        String safeDisplayName = maskIfSecret(firstNonBlank(contentDesc, iosLabel, text, iosName));
         boolean hittable = !isIos || !"false".equalsIgnoreCase(el.attr("hittable"));
         String strategy = resolveNativeStrategy(contentDesc, iosName, resourceId);
         String val = resolveNativeValue(el.tagName(), contentDesc, iosName, resourceId, text);
-        String shaftLocator = buildNativeShaftLocator(contentDesc, iosName, resourceId, val);
-        String xpath = locatorStrategy.XPATH.name().equals(strategy) ? val : "";
+        boolean maskedVal = isSecret(val) || isSecret(resourceId);
+        String shaftLocator = formatNativeLocator(el.tagName(), contentDesc, iosName, resourceId, val, maskedVal);
+        String safeVal = maskedVal ? "***" : val;
+        String xpath = locatorStrategy.XPATH.name().equals(strategy) ? safeVal : "";
+        List<String> badges = hittable ? List.of() : List.of("ios_hittable_false");
 
-        nodes.add(new InspectedNode(ref, el.tagName(), displayName, el.tagName(), "NATIVE_APP",
-                shaftLocator, "", hittable, hittable ? List.of() : List.of("ios_hittable_false")));
+        nodes.add(new InspectedNode(ref, el.tagName(), safeDisplayName, el.tagName(), "NATIVE_APP",
+                shaftLocator, "", hittable, badges));
         refEntries.put(ref, new McpSessionContext.ElementRefEntry(
-                ref, el.tagName(), displayName, "", xpath, strategy, val));
+                ref, el.tagName(), safeDisplayName, "", xpath, strategy, safeVal));
         return true;
+    }
+
+    private static boolean isNativeCandidate(
+            Element el, String resourceId, String contentDesc, String text, String iosName) {
+        boolean clickable = "true".equalsIgnoreCase(el.attr("clickable")) || el.tagName().contains("Button");
+        return !resourceId.isBlank() || !contentDesc.isBlank() || !text.isBlank() || !iosName.isBlank() || clickable;
+    }
+
+    private static boolean isSecret(String value) {
+        return SemanticLocatorFacade.isMaskedSecret(value);
+    }
+
+    private static String maskIfSecret(String value) {
+        return isSecret(value) ? "***" : value;
+    }
+
+    private static String formatNativeLocator(
+            String tagName, String contentDesc, String iosName, String resourceId, String val, boolean maskedVal) {
+        return maskedVal
+                ? "By.xpath(\"//" + javaEscape(tagName) + "\")"
+                : buildNativeShaftLocator(contentDesc, iosName, resourceId, val);
     }
 
     private static String firstNonBlank(String... values) {
@@ -142,22 +167,7 @@ final class McpElementInspector {
         if (!resourceId.isBlank()) {
             return resourceId;
         }
-        return "//" + tagName + (text.isBlank() ? "" : "[@text=" + xpathLiteral(text) + "]");
-    }
-
-    private static String xpathLiteral(String value) {
-        if (!value.contains("'")) {
-            return "'" + value + "'";
-        }
-        String[] parts = value.split("'", -1);
-        StringBuilder sb = new StringBuilder("concat(");
-        for (int i = 0; i < parts.length; i++) {
-            if (i > 0) {
-                sb.append(", \"'\", ");
-            }
-            sb.append('\'').append(parts[i]).append('\'');
-        }
-        return sb.append(')').toString();
+        return "//" + tagName + (text.isBlank() ? "" : "[@text=" + xpathStringLiteral(text) + "]");
     }
 
     private static String buildNativeShaftLocator(String contentDesc, String iosName, String resourceId, String val) {
@@ -278,16 +288,16 @@ final class McpElementInspector {
         };
     }
 
-    private static String resolveAccessibleName(Document doc, Element el) {
+    private static String resolveAccessibleName(Map<String, String> labelsByFor, Element el) {
         String ariaLabel = el.attr("aria-label").trim();
         if (!ariaLabel.isBlank()) {
             return ariaLabel;
         }
         String id = el.id().trim();
         if (!id.isBlank()) {
-            Element label = findLabelFor(doc, id);
-            if (label != null && !label.text().isBlank()) {
-                return label.text().trim();
+            String labelText = labelsByFor.get(id);
+            if (labelText != null && !labelText.isBlank()) {
+                return labelText;
             }
         }
         String text = el.text().trim();
@@ -300,17 +310,24 @@ final class McpElementInspector {
         return el.attr("placeholder").trim();
     }
 
-    private static Element findLabelFor(Document doc, String id) {
+    private static Map<String, String> indexLabelsByFor(Document doc) {
+        Map<String, String> labels = new LinkedHashMap<>();
         for (Element label : doc.select("label[for]")) {
-            if (id.equals(label.attr("for").trim())) {
-                return label;
+            String forId = label.attr("for").trim();
+            String labelText = label.text().trim();
+            if (!forId.isBlank() && !labelText.isBlank()) {
+                labels.putIfAbsent(forId, labelText);
             }
         }
-        return null;
+        return labels;
     }
 
     private static String cssEscape(String id) {
-        return id.replace("\\", "\\\\").replace("\"", "\\\"");
+        return id.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\a ")
+                .replace("\r", "\\d ")
+                .replace("\f", "\\c ");
     }
 
     static String javaEscape(String value) {

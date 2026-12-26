@@ -227,4 +227,17 @@ class Wave4AgenticAbilitiesTest {
             assertFalse(String.valueOf(generated.get("javaCode")).isBlank());
         }
     }
+
+    @Test
+    void sessionRegistryReaperShutdownIsIdempotentAndRestartable() {
+        try {
+            McpSessionRegistry.shutdownReaper();
+            assertFalse(McpSessionRegistry.isReaperRunning());
+            McpSessionRegistry.shutdownReaper();
+            assertFalse(McpSessionRegistry.isReaperRunning());
+        } finally {
+            McpSessionRegistry.restartReaper();
+        }
+        assertTrue(McpSessionRegistry.isReaperRunning());
+    }
 }

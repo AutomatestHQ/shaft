@@ -141,4 +141,27 @@ class McpElementInspectorJavaEscapeTest {
         assertEquals("By.xpath(\"//button\")", attrBundle.nodes().get(2).recommendedLocator());
         assertFalse(attrBundle.compactSummary().contains("eyJ"), attrBundle.compactSummary());
     }
+
+    @Test
+    void masksSecretsInRoleNativeXmlAndEscapesCssControlChars() {
+        String jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signaturevalue";
+        String html = "<div role=\"" + jwt + "\">Open</div><input id=\"a\nb\rc\fd\" />";
+        McpElementInspector.InspectionBundle web = McpElementInspector.inspectHtmlDom(html, "main");
+        assertEquals("***", web.nodes().get(0).role());
+        assertFalse(web.compactSummary().contains("eyJ"), web.compactSummary());
+        assertEquals("#a\\a b\\d c\\c d", web.nodes().get(1).selector());
+
+        String xml = "<hierarchy><node class=\"android.widget.TextView\" content-desc=\"" + jwt + "\" clickable=\"true\" /></hierarchy>";
+        McpElementInspector.InspectionBundle nat = McpElementInspector.inspectNativeXml(xml, "Android");
+        assertEquals("***", nat.nodes().get(0).name());
+        assertEquals("***", nat.refEntries().get("@e1").value());
+        assertFalse(nat.compactSummary().contains("eyJ"), nat.compactSummary());
+        assertEquals("By.xpath(\"//node\")", nat.nodes().get(0).recommendedLocator());
+
+        String quotesXml = "<hierarchy><node class=\"android.widget.TextView\" text=\"He said &quot;O'Brien&quot;\" clickable=\"true\" /></hierarchy>";
+        McpElementInspector.InspectionBundle quoted = McpElementInspector.inspectNativeXml(quotesXml, "Android");
+        assertEquals(
+                "By.xpath(\"//node[@text=concat('He said \\\"O', \\\"'\\\", 'Brien\\\"')]\")",
+                quoted.nodes().get(0).recommendedLocator());
+    }
 }
