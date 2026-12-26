@@ -27,6 +27,7 @@ INSTALLED_FLOORS = {
     "follow-redirects": (1, 16, 2),
     "shell-quote": (1, 11, 0),
     "semver": (7, 8, 6),
+    "axios": (1, 22, 0),
 }
 # npm ci --ignore-scripts extracts these bundled copies even when the lock node was rewritten.
 # xcuitest 13.1.3 no longer bundles glob 13.0.6; it still bundles minimatch 10.2.6 under readdir-glob.

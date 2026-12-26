@@ -82,8 +82,11 @@ class McpElementInspectorJavaEscapeTest {
         assertFalse(complex.contains("\r"));
         assertFalse(complex.contains("\t"));
         assertEquals(
-                "By.xpath(\"//div[normalize-space()=concat('He said \\\"O', \\\"'\\\", 'Brien\\\"\\n\\t\\\\now')]\")",
+                "By.xpath(\"//div[normalize-space()=concat('He said \\\"O', \\\"'\\\", 'Brien\\\" \\\\now')]\")",
                 complex);
+        assertEquals(
+                "By.xpath(\"//div\")",
+                McpElementInspector.recommendThreeTierWebLocator("div", "", "", "  \n\t  ", bare));
         String jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signaturevalue";
         assertEquals(
                 "By.xpath(\"//div\")",
@@ -94,5 +97,34 @@ class McpElementInspectorJavaEscapeTest {
         assertEquals(
                 "By.xpath(\"//div\\\\\\\"\\n\")",
                 McpElementInspector.recommendThreeTierWebLocator("div\\\"\n", "", "", "", bare));
+    }
+
+    @Test
+    void inspectHtmlDomMasksSecretsBeforeTruncationAndInIdsAndAttrNames() {
+        String longJwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAiLCJuYW1lIjoiQWxpY2UifQ.sig1234567890";
+        String lateJwt = "a".repeat(65) + " " + longJwt;
+        String longSafe = "safe text ".repeat(8).trim();
+        String html = "<button>" + longJwt + "</button>"
+                + "<input id=\"" + longJwt + "\" name=\"" + longJwt + "\" />"
+                + "<button name=\"" + longJwt + "\">Save</button>"
+                + "<label for=\"a\\b&quot;c\">Label Text</label>"
+                + "<input id=\"a\\b&quot;c\" />"
+                + "<button>" + lateJwt + "</button>"
+                + "<button>" + longSafe + "</button>";
+        McpElementInspector.InspectionBundle bundle = McpElementInspector.inspectHtmlDom(html, "main");
+        assertEquals(6, bundle.nodes().size());
+        assertFalse(bundle.compactSummary().contains("eyJ"), bundle.compactSummary());
+        assertTrue(bundle.compactSummary().contains("\"***\""), bundle.compactSummary());
+        assertEquals("***", bundle.nodes().get(0).name());
+        assertEquals("***", bundle.refEntries().get("@e1").name());
+        assertEquals("By.xpath(\"//button\")", bundle.nodes().get(0).recommendedLocator());
+        assertEquals("input", bundle.nodes().get(1).selector());
+        assertEquals("By.xpath(\"//input\")", bundle.nodes().get(1).recommendedLocator());
+        assertEquals("button", bundle.nodes().get(2).selector());
+        assertEquals("#a\\\\b\\\"c", bundle.nodes().get(3).selector());
+        assertEquals("Label Text", bundle.nodes().get(3).name());
+        assertEquals("***", bundle.nodes().get(4).name());
+        assertEquals("***", bundle.refEntries().get("@e5").name());
+        assertEquals(60, bundle.nodes().get(5).name().length());
     }
 }

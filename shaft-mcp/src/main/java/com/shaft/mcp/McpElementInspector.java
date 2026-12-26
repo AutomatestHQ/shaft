@@ -33,6 +33,7 @@ import javax.imageio.ImageIO;
 final class McpElementInspector {
     private static final Pattern FRAMEWORK_RECYCLED_ID = Pattern.compile(
             "^(:r\\d+:|mat-input-\\d+|cdk-overlay-\\d+|ember\\d+|j_idt\\d+|ctl00_.*|sc-[A-Za-z]{4,})$");
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final int MAX_REFS = 150;
 
     private McpElementInspector() {
@@ -53,17 +54,16 @@ final class McpElementInspector {
             String id = el.id().trim();
             String role = resolveRole(el, tag);
             String name = resolveAccessibleName(doc, el);
+            String safeName = SemanticLocatorFacade.isMaskedSecret(name) ? "***" : name;
             String shaftLocator = recommendThreeTierWebLocator(tag, id, role, name, el);
-            String css = (!id.isBlank() && !FRAMEWORK_RECYCLED_ID.matcher(id).matches())
-                    ? "#" + cssEscape(id)
-                    : tag + (el.hasAttr("name") ? "[name=\"" + el.attr("name") + "\"]" : "");
+            String css = resolveWebCssSelector(tag, id, el);
             boolean enabled = !el.hasAttr("disabled") && !"true".equalsIgnoreCase(el.attr("aria-disabled"));
             boolean hittable = enabled && !"hidden".equalsIgnoreCase(el.attr("type")) && !"none".equalsIgnoreCase(el.attr("display"));
 
-            nodes.add(new InspectedNode(ref, role, name, tag, frameContext == null ? "main" : frameContext,
+            nodes.add(new InspectedNode(ref, role, safeName, tag, frameContext == null ? "main" : frameContext,
                     shaftLocator, css, hittable, List.of()));
             refEntries.put(ref, new McpSessionContext.ElementRefEntry(
-                    ref, role, name, css, "", locatorStrategy.CSSSELECTOR.name(), css));
+                    ref, role, safeName, css, "", locatorStrategy.CSSSELECTOR.name(), css));
         }
         return buildBundle("WEB_DOM", nodes, refEntries);
     }
@@ -173,8 +173,21 @@ final class McpElementInspector {
         return out.toByteArray();
     }
 
+    private static String resolveWebCssSelector(String tag, String id, Element el) {
+        if (!id.isBlank() && !FRAMEWORK_RECYCLED_ID.matcher(id).matches() && !SemanticLocatorFacade.isMaskedSecret(id)) {
+            return "#" + cssEscape(id);
+        }
+        if (el.hasAttr("name")) {
+            String attrName = el.attr("name");
+            if (!SemanticLocatorFacade.isMaskedSecret(attrName)) {
+                return tag + "[name=\"" + cssEscape(attrName) + "\"]";
+            }
+        }
+        return tag;
+    }
+
     static String recommendThreeTierWebLocator(String tag, String id, String role, String name, Element el) {
-        if (!id.isBlank() && !FRAMEWORK_RECYCLED_ID.matcher(id).matches()) {
+        if (!id.isBlank() && !FRAMEWORK_RECYCLED_ID.matcher(id).matches() && !SemanticLocatorFacade.isMaskedSecret(id)) {
             return "SHAFT.GUI.Locator.hasAnyTagName().hasId(\"" + javaEscape(id) + "\").build()";
         }
         if (!role.isBlank() && !name.isBlank() && !SemanticLocatorFacade.isMaskedSecret(name)) {
@@ -182,7 +195,7 @@ final class McpElementInspector {
                     + "\").hasNormalizedText(\"" + javaEscape(name) + "\").build()";
         }
         String attrName = el.attr("name").trim();
-        if (!attrName.isBlank()) {
+        if (!attrName.isBlank() && !SemanticLocatorFacade.isMaskedSecret(attrName)) {
             return "SHAFT.GUI.Locator.hasTagName(\"" + javaEscape(tag)
                     + "\").hasAttribute(\"name\", \"" + javaEscape(attrName) + "\").build()";
         }
@@ -194,7 +207,11 @@ final class McpElementInspector {
         if (name.isBlank() || SemanticLocatorFacade.isMaskedSecret(name)) {
             return "By.xpath(\"//" + javaEscape(safeTag) + "\")";
         }
-        String predicate = "[normalize-space()=" + xpathStringLiteral(name) + "]";
+        String normalized = WHITESPACE.matcher(name.trim()).replaceAll(" ");
+        if (normalized.isBlank()) {
+            return "By.xpath(\"//" + javaEscape(safeTag) + "\")";
+        }
+        String predicate = "[normalize-space()=" + xpathStringLiteral(normalized) + "]";
         return "By.xpath(\"//" + javaEscape(safeTag) + javaEscape(predicate) + "\")";
     }
 
@@ -246,20 +263,32 @@ final class McpElementInspector {
         }
         String id = el.id().trim();
         if (!id.isBlank()) {
-            Element label = doc.selectFirst("label[for=\"" + cssEscape(id) + "\"]");
+            Element label = findLabelFor(doc, id);
             if (label != null && !label.text().isBlank()) {
                 return label.text().trim();
             }
         }
         String text = el.text().trim();
         if (!text.isBlank()) {
+            if (SemanticLocatorFacade.isMaskedSecret(text)) {
+                return text;
+            }
             return text.length() <= 60 ? text : text.substring(0, 60);
         }
         return el.attr("placeholder").trim();
     }
 
+    private static Element findLabelFor(Document doc, String id) {
+        for (Element label : doc.select("label[for]")) {
+            if (id.equals(label.attr("for").trim())) {
+                return label;
+            }
+        }
+        return null;
+    }
+
     private static String cssEscape(String id) {
-        return id.replace("\"", "\\\"");
+        return id.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     static String javaEscape(String value) {

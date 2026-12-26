@@ -1046,7 +1046,7 @@ jobs:
       - name: Fetch provider-compatible iOS sample app
         run: |
           app_path="shaft-engine/src/test/resources/testDataFiles/apps/BStackSampleApp.ipa"
-          curl --fail --location --silent --show-error --retry 3 --retry-delay 5 \
+          curl --fail --location --silent --show-error --connect-timeout 30 --max-time 120 --retry 6 --retry-delay 10 --retry-max-time 180 \
             --output "$app_path" \
             "https://raw.githubusercontent.com/browserstack/testng-appium-app-browserstack/71e73f10a613a7bb765bde05a1700829a8d5e057/ios/testng-examples/BStackSampleApp.ipa"
           echo "76a8bb0250f6d8c0a6bb0b71fcddf60515de92f5920d5624f790da1ecdbc87d9  $app_path" \
@@ -1160,7 +1160,7 @@ jobs:
       - name: Fetch provider-compatible iOS sample app
         run: |
           app_path="shaft-engine/src/test/resources/testDataFiles/apps/BStackSampleApp.ipa"
-          curl --fail --location --silent --show-error --retry 3 --retry-delay 5 \
+          curl --fail --location --silent --show-error --connect-timeout 30 --max-time 120 --retry 6 --retry-delay 10 --retry-max-time 180 \
             --output "$app_path" \
             "https://raw.githubusercontent.com/browserstack/testng-appium-app-browserstack/71e73f10a613a7bb765bde05a1700829a8d5e057/ios/testng-examples/BStackSampleApp.ipa"
           echo "76a8bb0250f6d8c0a6bb0b71fcddf60515de92f5920d5624f790da1ecdbc87d9  $app_path" \
@@ -1250,7 +1250,7 @@ jobs:
       - name: Fetch provider-compatible iOS sample app
         run: |
           app_path="shaft-engine/src/test/resources/testDataFiles/apps/BStackSampleApp.ipa"
-          curl --fail --location --silent --show-error --retry 3 --retry-delay 5 \
+          curl --fail --location --silent --show-error --connect-timeout 30 --max-time 120 --retry 6 --retry-delay 10 --retry-max-time 180 \
             --output "$app_path" \
             "https://raw.githubusercontent.com/browserstack/testng-appium-app-browserstack/71e73f10a613a7bb765bde05a1700829a8d5e057/ios/testng-examples/BStackSampleApp.ipa"
           echo "76a8bb0250f6d8c0a6bb0b71fcddf60515de92f5920d5624f790da1ecdbc87d9  $app_path" \
