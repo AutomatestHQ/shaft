@@ -176,12 +176,9 @@ final class RestActionsSupport {
             return false;
         }
         if (expectedJsonArray != null) {
-            if (!jsonPathToTargetArray.isEmpty()) {
-                return containsAllArrayElements(expectedJsonArray, actualJsonArrayFromList(actualJsonListSupplier.get()));
-            }
-            String actual = actualJsonArray == null ? GSON.toJson(actualJsonObject) : actualJsonArray.toString();
-            String expected = GSON.toJson(JACKSON_MAPPER.readTree(expectedJsonArray.toString()));
-            return actual.contains(expected.substring(1));
+            ArrayNode actualArray = jsonPathToTargetArray.isEmpty()
+                    ? actualJsonArray : actualJsonArrayFromList(actualJsonListSupplier.get());
+            return containsAllArrayElements(expectedJsonArray, actualArray);
         }
         if (expectedJsonObject != null) {
             boolean initial = JSONCompare.compareJSON(

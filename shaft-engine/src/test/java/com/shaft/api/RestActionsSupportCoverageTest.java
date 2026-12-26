@@ -89,6 +89,18 @@ class RestActionsSupportCoverageTest {
     }
 
     @Test
+    void compareJsonContainsFindsElementsInRootArray() throws Exception {
+        var actual = MAPPER.readTree("[{\"id\":1},{\"id\":2},{\"id\":3}]");
+
+        for (String expected : List.of("[{\"id\":1},{\"id\":2},{\"id\":3}]", "[{\"id\":1}]", "[{\"id\":3},{\"id\":1}]")) {
+            assertTrue(RestActionsSupport.compareJsonRoots(actual, MAPPER.readTree(expected), "CONTAINS", "",
+                    MAPPER::createArrayNode, List::of), expected);
+        }
+        assertFalse(RestActionsSupport.compareJsonRoots(actual, MAPPER.readTree("[{\"id\":1},{\"id\":4}]"), "CONTAINS", "",
+                MAPPER::createArrayNode, List::of));
+    }
+
+    @Test
     void prepareMultipartAndCookieConversionsCoverAllBranches() throws Exception {
         Path file = temp.resolve("sample.txt");
         Files.writeString(file, "hello");
