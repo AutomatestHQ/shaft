@@ -78,13 +78,16 @@ public final class Spatial3dManifoldAndClearanceOracle {
 
     public record Aabb3d(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         public Aabb3d {
-            if (!Double.isFinite(minX) || !Double.isFinite(minY) || !Double.isFinite(minZ)
-                    || !Double.isFinite(maxX) || !Double.isFinite(maxY) || !Double.isFinite(maxZ)
-                    || minX > maxX || minY > maxY || minZ > maxZ) {
+            if (!isValidSpan(minX, maxX) || !isValidSpan(minY, maxY) || !isValidSpan(minZ, maxZ)) {
                 throw new IllegalArgumentException("Invalid AABB bounds");
             }
         }
 
+        private static boolean isValidSpan(double lo, double hi) {
+            return Double.isFinite(lo) && Double.isFinite(hi) && lo <= hi;
+        }
+
+        /** Returns the midpoint coordinate along axis {@code x}, {@code y}, or {@code z}. */
         public double center(char axis) {
             return switch (Character.toLowerCase(axis)) {
                 case 'x' -> midpoint(minX, maxX);
@@ -102,63 +105,87 @@ public final class Spatial3dManifoldAndClearanceOracle {
 
     private Spatial3dManifoldAndClearanceOracle() {}
 
+    private static final List<String> FORBIDDEN_SPDX_MARKERS = List.of(
+            "GPL 3", "GPL 2", "GPL3", "GPL2", "GPL V3", "GPL V2",
+            "GPL.3", "GPL.2", "GPLV3", "GPLV2", "AGPL", "LGPL", "BLENDER DERIVATIVE"
+    );
+
+    /** Inspects a binary GLB 2.0 container for header, JSON policy, taint, SPDX, and URI safety. */
     public static GlbInspectionResult inspectBinaryGlbV2(byte[] glbBytes, boolean rejectApproximateTaint) {
         Objects.requireNonNull(glbBytes, "glbBytes");
         if (glbBytes.length < 20) {
             return new GlbInspectionResult(false, glbBytes.length, 0, "GLB_TRUNCATED");
         }
         ByteBuffer buf = ByteBuffer.wrap(glbBytes).order(ByteOrder.LITTLE_ENDIAN);
-        int magic = buf.getInt();
-        int version = buf.getInt();
-        int totalLen = buf.getInt();
-        if (magic != GLB_MAGIC || version != GLB_VERSION_2 || totalLen != glbBytes.length) {
+        if (!hasValidGlbHeader(buf, glbBytes.length)) {
             return new GlbInspectionResult(false, glbBytes.length, 0, "GLB_HEADER_MISMATCH");
         }
         int jsonLen = buf.getInt();
         int jsonType = buf.getInt();
-        if (jsonType != CHUNK_JSON || jsonLen <= 0 || (jsonLen & 3) != 0 || jsonLen > glbBytes.length - 20) {
+        if (!isValidJsonChunkHeader(jsonType, jsonLen, glbBytes.length)) {
             return new GlbInspectionResult(false, glbBytes.length, 0, "GLB_JSON_CHUNK_INVALID");
         }
+        Map<?, ?> root = parseGlbJsonRoot(glbBytes, jsonLen);
+        if (root == null) {
+            return new GlbInspectionResult(false, glbBytes.length, 0, "GLB_JSON_CHUNK_INVALID");
+        }
+        String policyError = validateGlbRootPolicy(root, rejectApproximateTaint);
+        if (policyError != null) {
+            return new GlbInspectionResult(false, glbBytes.length, 0, policyError);
+        }
+        return scanTrailingChunks(buf, glbBytes.length, 20 + jsonLen);
+    }
+
+    private static boolean hasValidGlbHeader(ByteBuffer buf, int length) {
+        return buf.getInt() == GLB_MAGIC && buf.getInt() == GLB_VERSION_2 && buf.getInt() == length;
+    }
+
+    private static boolean isValidJsonChunkHeader(int jsonType, int jsonLen, int totalLen) {
+        return jsonType == CHUNK_JSON && jsonLen > 0 && (jsonLen & 3) == 0 && jsonLen <= totalLen - 20;
+    }
+
+    private static @Nullable Map<?, ?> parseGlbJsonRoot(byte[] glbBytes, int jsonLen) {
         String jsonText = new String(glbBytes, 20, jsonLen, StandardCharsets.UTF_8);
-        Object parsed;
         try {
-            parsed = new MiniJsonParser(jsonText).parseValueAndEof();
+            Object parsed = new MiniJsonParser(jsonText).parseValueAndEof();
+            return parsed instanceof Map<?, ?> map ? map : null;
         } catch (IllegalArgumentException ex) {
-            return new GlbInspectionResult(false, glbBytes.length, 0, "GLB_JSON_CHUNK_INVALID");
+            return null;
         }
-        if (!(parsed instanceof Map<?, ?> root)) {
-            return new GlbInspectionResult(false, glbBytes.length, 0, "GLB_JSON_CHUNK_INVALID");
-        }
+    }
+
+    private static @Nullable String validateGlbRootPolicy(Map<?, ?> root, boolean rejectApproximateTaint) {
         Object assetObj = root.get("asset");
         if (!(assetObj instanceof Map<?, ?> asset) || !"2.0".equals(asset.get("version"))) {
-            return new GlbInspectionResult(false, glbBytes.length, 0, "GLTF_VERSION_NOT_2_0");
+            return "GLTF_VERSION_NOT_2_0";
         }
         if (rejectApproximateTaint && hasTrueBooleanKey(root, "boolean_approximate")) {
-            return new GlbInspectionResult(false, glbBytes.length, 0, "GLTF_APPROXIMATE_TAINT_REJECTED");
+            return "GLTF_APPROXIMATE_TAINT_REJECTED";
         }
         if (hasForbiddenSpdx(root)) {
-            return new GlbInspectionResult(false, glbBytes.length, 0, "GLTF_SPDX_FORBIDDEN");
+            return "GLTF_SPDX_FORBIDDEN";
         }
-        if (hasForbiddenUri(root)) {
-            return new GlbInspectionResult(false, glbBytes.length, 0, "GLTF_EXTERNAL_URI_FORBIDDEN");
-        }
-        int offset = 20 + jsonLen;
+        return hasForbiddenUri(root) ? "GLTF_EXTERNAL_URI_FORBIDDEN" : null;
+    }
+
+    private static GlbInspectionResult scanTrailingChunks(ByteBuffer buf, int totalLen, int startOffset) {
+        int offset = startOffset;
         int binBytes = 0;
-        while (offset < glbBytes.length) {
-            if (offset > glbBytes.length - 8) {
-                return new GlbInspectionResult(false, glbBytes.length, binBytes, "GLB_TRAILING_CHUNK_TRUNCATED");
+        while (offset < totalLen) {
+            if (offset > totalLen - 8) {
+                return new GlbInspectionResult(false, totalLen, binBytes, "GLB_TRAILING_CHUNK_TRUNCATED");
             }
             int cLen = buf.getInt(offset);
             int cType = buf.getInt(offset + 4);
-            if (cLen < 0 || (cLen & 3) != 0 || cLen > glbBytes.length - (offset + 8)) {
-                return new GlbInspectionResult(false, glbBytes.length, binBytes, "GLB_CHUNK_OVERFLOW");
+            if (cLen < 0 || (cLen & 3) != 0 || cLen > totalLen - (offset + 8)) {
+                return new GlbInspectionResult(false, totalLen, binBytes, "GLB_CHUNK_OVERFLOW");
             }
             if (cType == CHUNK_BIN) {
                 binBytes += cLen;
             }
             offset += 8 + cLen;
         }
-        return new GlbInspectionResult(true, glbBytes.length, binBytes, "OK");
+        return new GlbInspectionResult(true, totalLen, binBytes, "OK");
     }
 
     private static boolean hasTrueBooleanKey(@Nullable Object node, String targetKey) {
@@ -188,26 +215,14 @@ public final class Spatial3dManifoldAndClearanceOracle {
                     .replace('_', ' ')
                     .replaceAll("\\s+", " ")
                     .trim();
-            return norm.contains("GPL 3") || norm.contains("GPL 2")
-                    || norm.contains("GPL3") || norm.contains("GPL2")
-                    || norm.contains("GPL V3") || norm.contains("GPL V2")
-                    || norm.contains("GPL.3") || norm.contains("GPL.2")
-                    || norm.contains("GPLV3") || norm.contains("GPLV2")
-                    || norm.contains("AGPL") || norm.contains("LGPL")
-                    || norm.contains("BLENDER DERIVATIVE");
+            return FORBIDDEN_SPDX_MARKERS.stream().anyMatch(norm::contains);
         }
         if (node instanceof Map<?, ?> map) {
-            for (Map.Entry<?, ?> e : map.entrySet()) {
-                if (hasForbiddenSpdx(e.getKey()) || hasForbiddenSpdx(e.getValue())) {
-                    return true;
-                }
-            }
-        } else if (node instanceof List<?> list) {
-            for (Object item : list) {
-                if (hasForbiddenSpdx(item)) {
-                    return true;
-                }
-            }
+            return map.entrySet().stream()
+                    .anyMatch(e -> hasForbiddenSpdx(e.getKey()) || hasForbiddenSpdx(e.getValue()));
+        }
+        if (node instanceof List<?> list) {
+            return list.stream().anyMatch(Spatial3dManifoldAndClearanceOracle::hasForbiddenSpdx);
         }
         return false;
     }
@@ -223,28 +238,24 @@ public final class Spatial3dManifoldAndClearanceOracle {
 
     private static boolean hasForbiddenUri(@Nullable Object node) {
         if (node instanceof Map<?, ?> map) {
-            for (Map.Entry<?, ?> e : map.entrySet()) {
-                if (e.getKey() instanceof String key && "uri".equalsIgnoreCase(key)) {
-                    if (!(e.getValue() instanceof String uri)) {
-                        return true;
-                    }
-                    String trimmed = uri.trim();
-                    if (!trimmed.isEmpty() && !isAllowedEmbeddedDataUri(trimmed)) {
-                        return true;
-                    }
-                }
-                if (hasForbiddenUri(e.getValue())) {
-                    return true;
-                }
-            }
-        } else if (node instanceof List<?> list) {
-            for (Object item : list) {
-                if (hasForbiddenUri(item)) {
-                    return true;
-                }
-            }
+            return map.entrySet().stream()
+                    .anyMatch(e -> isDisallowedUriEntry(e) || hasForbiddenUri(e.getValue()));
+        }
+        if (node instanceof List<?> list) {
+            return list.stream().anyMatch(Spatial3dManifoldAndClearanceOracle::hasForbiddenUri);
         }
         return false;
+    }
+
+    private static boolean isDisallowedUriEntry(Map.Entry<?, ?> entry) {
+        if (!(entry.getKey() instanceof String key) || !"uri".equalsIgnoreCase(key)) {
+            return false;
+        }
+        if (!(entry.getValue() instanceof String uri)) {
+            return true;
+        }
+        String trimmed = uri.trim();
+        return !trimmed.isEmpty() && !isAllowedEmbeddedDataUri(trimmed);
     }
 
     private static final class MiniJsonParser {
@@ -429,76 +440,106 @@ public final class Spatial3dManifoldAndClearanceOracle {
         }
     }
 
+    /** Audits triangle mesh watertightness, non-manifold edges, Euler characteristic, volume, and CoM. */
     public static ManifoldReport auditMeshTopologyAndMass(double[][] vertices, int[][] faces) {
         Objects.requireNonNull(vertices, "vertices");
         Objects.requireNonNull(faces, "faces");
         Map<Long, Integer> directed = new HashMap<>();
         Map<Long, Integer> undirected = new HashMap<>();
-        double signedVol6 = 0.0;
-        double cx6 = 0.0;
-        double cy6 = 0.0;
-        double cz6 = 0.0;
+        double[] accum = new double[4];
 
         for (int[] tri : faces) {
-            if (tri == null || tri.length != 3
-                    || tri[0] < 0 || tri[1] < 0 || tri[2] < 0
-                    || tri[0] >= vertices.length || tri[1] >= vertices.length || tri[2] >= vertices.length
-                    || tri[0] == tri[1] || tri[1] == tri[2] || tri[0] == tri[2]) {
+            if (!isValidTriangle(tri, vertices)) {
                 return new ManifoldReport(false, 1, 0, 0.0, new double[]{0.0, 0.0, 0.0});
             }
-            int a = tri[0];
-            int b = tri[1];
-            int c = tri[2];
-            double[] va = vertices[a];
-            double[] vb = vertices[b];
-            double[] vc = vertices[c];
-            if (!isValidVertex(va) || !isValidVertex(vb) || !isValidVertex(vc)) {
-                return new ManifoldReport(false, 1, 0, 0.0, new double[]{0.0, 0.0, 0.0});
-            }
-            int[][] edges = {{a, b}, {b, c}, {c, a}};
-            for (int[] e : edges) {
-                long dKey = (((long) e[0]) << 32) | (e[1] & 0xFFFFFFFFL);
-                directed.merge(dKey, 1, Integer::sum);
-                int lo = Math.min(e[0], e[1]);
-                int hi = Math.max(e[0], e[1]);
-                long uKey = (((long) lo) << 32) | (hi & 0xFFFFFFFFL);
-                undirected.merge(uKey, 1, Integer::sum);
-            }
-            double det = va[0] * (vb[1] * vc[2] - vb[2] * vc[1])
-                    - va[1] * (vb[0] * vc[2] - vb[2] * vc[0])
-                    + va[2] * (vb[0] * vc[1] - vb[1] * vc[0]);
-            signedVol6 += det;
-            cx6 += det * (va[0] + vb[0] + vc[0]);
-            cy6 += det * (va[1] + vb[1] + vc[1]);
-            cz6 += det * (va[2] + vb[2] + vc[2]);
+            recordTriangleEdges(tri, directed, undirected);
+            accumulateTetrahedron(vertices[tri[0]], vertices[tri[1]], vertices[tri[2]], accum);
         }
 
+        int nmEdges = countNonManifoldEdges(undirected);
+        int unpaired = countUnpairedDirectedEdges(directed);
+        if (!allFinite(accum)) {
+            return new ManifoldReport(false, nmEdges, 0, 0.0, new double[]{0.0, 0.0, 0.0});
+        }
+        boolean wt = nmEdges == 0 && unpaired == 0 && faces.length >= 4;
+        int euler = vertices.length - undirected.size() + faces.length;
+        double vol = Math.abs(accum[0]) / 6.0;
+        double[] com = Math.abs(accum[0]) > 1e-12
+                ? new double[]{accum[1] / (4.0 * accum[0]), accum[2] / (4.0 * accum[0]), accum[3] / (4.0 * accum[0])}
+                : new double[]{0.0, 0.0, 0.0};
+        return new ManifoldReport(wt, nmEdges, euler, vol, com);
+    }
+
+    private static boolean isValidTriangle(int @Nullable [] tri, double[][] vertices) {
+        if (tri == null || tri.length != 3) {
+            return false;
+        }
+        int a = tri[0];
+        int b = tri[1];
+        int c = tri[2];
+        if (!isValidIndex(a, vertices.length) || !isValidIndex(b, vertices.length) || !isValidIndex(c, vertices.length)) {
+            return false;
+        }
+        return a != b && b != c && a != c
+                && isValidVertex(vertices[a]) && isValidVertex(vertices[b]) && isValidVertex(vertices[c]);
+    }
+
+    private static boolean isValidIndex(int idx, int bound) {
+        return idx >= 0 && idx < bound;
+    }
+
+    private static void recordTriangleEdges(
+            int[] tri, Map<Long, Integer> directed, Map<Long, Integer> undirected) {
+        int[][] edges = {{tri[0], tri[1]}, {tri[1], tri[2]}, {tri[2], tri[0]}};
+        for (int[] e : edges) {
+            directed.merge(edgeKey(e[0], e[1]), 1, Integer::sum);
+            undirected.merge(edgeKey(Math.min(e[0], e[1]), Math.max(e[0], e[1])), 1, Integer::sum);
+        }
+    }
+
+    private static long edgeKey(int u, int v) {
+        return (((long) u) << 32) | (v & 0xFFFFFFFFL);
+    }
+
+    private static void accumulateTetrahedron(double[] va, double[] vb, double[] vc, double[] accum) {
+        double det = va[0] * (vb[1] * vc[2] - vb[2] * vc[1])
+                - va[1] * (vb[0] * vc[2] - vb[2] * vc[0])
+                + va[2] * (vb[0] * vc[1] - vb[1] * vc[0]);
+        accum[0] += det;
+        accum[1] += det * (va[0] + vb[0] + vc[0]);
+        accum[2] += det * (va[1] + vb[1] + vc[1]);
+        accum[3] += det * (va[2] + vb[2] + vc[2]);
+    }
+
+    private static int countNonManifoldEdges(Map<Long, Integer> undirected) {
         int nmEdges = 0;
         for (int count : undirected.values()) {
             if (count != 2) {
                 nmEdges++;
             }
         }
+        return nmEdges;
+    }
+
+    private static int countUnpairedDirectedEdges(Map<Long, Integer> directed) {
         int unpaired = 0;
         for (Map.Entry<Long, Integer> entry : directed.entrySet()) {
             long key = entry.getKey();
-            int u = (int) (key >> 32);
-            int v = (int) key;
-            long rev = (((long) v) << 32) | (u & 0xFFFFFFFFL);
+            long rev = edgeKey((int) key, (int) (key >> 32));
             if (entry.getValue() != 1 || directed.getOrDefault(rev, 0) != 1) {
                 unpaired++;
             }
         }
-        if (!Double.isFinite(signedVol6) || !Double.isFinite(cx6) || !Double.isFinite(cy6) || !Double.isFinite(cz6)) {
-            return new ManifoldReport(false, nmEdges, 0, 0.0, new double[]{0.0, 0.0, 0.0});
+        return unpaired;
+    }
+
+    private static boolean allFinite(double[] values) {
+        for (double v : values) {
+            if (!Double.isFinite(v)) {
+                return false;
+            }
         }
-        boolean wt = nmEdges == 0 && unpaired == 0 && faces.length >= 4;
-        int euler = vertices.length - undirected.size() + faces.length;
-        double vol = Math.abs(signedVol6) / 6.0;
-        double[] com = Math.abs(signedVol6) > 1e-12
-                ? new double[]{cx6 / (4.0 * signedVol6), cy6 / (4.0 * signedVol6), cz6 / (4.0 * signedVol6)}
-                : new double[]{0.0, 0.0, 0.0};
-        return new ManifoldReport(wt, nmEdges, euler, vol, com);
+        return true;
     }
 
     private static boolean isValidVertex(double[] v) {
@@ -506,34 +547,59 @@ public final class Spatial3dManifoldAndClearanceOracle {
                 && Double.isFinite(v[0]) && Double.isFinite(v[1]) && Double.isFinite(v[2]);
     }
 
+    /** Evaluates whether the projected center of mass sits inside the 2D ground support polygon. */
     public static TippingReport evaluateTippingStability(double[][] vertices, double[] centerOfMass,
                                                          double groundEpsilon, double minMargin) {
         Objects.requireNonNull(vertices, "vertices");
         Objects.requireNonNull(centerOfMass, "centerOfMass");
-        if (vertices.length == 0 || centerOfMass.length < 2
-                || !Double.isFinite(centerOfMass[0]) || !Double.isFinite(centerOfMass[1])
-                || !Double.isFinite(groundEpsilon) || groundEpsilon < 0.0
-                || !Double.isFinite(minMargin)) {
+        if (!hasValidTippingInputs(vertices, centerOfMass, groundEpsilon, minMargin)) {
             return new TippingReport(false, -1.0);
         }
+        double minZ = findMinZ(vertices);
+        if (!Double.isFinite(minZ)) {
+            return new TippingReport(false, -1.0);
+        }
+        List<double[]> hull = convexHull2d(collectContactPoints(vertices, minZ, groundEpsilon));
+        if (hull.size() < 3) {
+            return new TippingReport(false, -1.0);
+        }
+        double minEdgeSignedDist = minInwardHullDistance(hull, centerOfMass);
+        return Double.isFinite(minEdgeSignedDist)
+                ? new TippingReport(minEdgeSignedDist >= minMargin, minEdgeSignedDist)
+                : new TippingReport(false, -1.0);
+    }
+
+    private static boolean hasValidTippingInputs(
+            double[][] vertices, double[] centerOfMass, double groundEpsilon, double minMargin) {
+        return vertices.length > 0 && centerOfMass.length >= 2
+                && Double.isFinite(centerOfMass[0]) && Double.isFinite(centerOfMass[1])
+                && Double.isFinite(groundEpsilon) && groundEpsilon >= 0.0
+                && Double.isFinite(minMargin);
+    }
+
+    private static double findMinZ(double[][] vertices) {
         double minZ = Double.POSITIVE_INFINITY;
         for (double[] v : vertices) {
             if (!isValidVertex(v)) {
-                return new TippingReport(false, -1.0);
+                return Double.NaN;
             }
             minZ = Math.min(minZ, v[2]);
         }
+        return minZ;
+    }
+
+    private static List<double[]> collectContactPoints(double[][] vertices, double minZ, double groundEpsilon) {
         List<double[]> contactPts = new ArrayList<>();
         for (double[] v : vertices) {
             if (Math.abs(v[2] - minZ) <= groundEpsilon) {
                 contactPts.add(new double[]{v[0], v[1]});
             }
         }
-        List<double[]> hull = convexHull2d(contactPts);
-        if (hull.size() < 3) {
-            return new TippingReport(false, -1.0);
-        }
-        double minEdgeSignedDist = Double.POSITIVE_INFINITY;
+        return contactPts;
+    }
+
+    private static double minInwardHullDistance(List<double[]> hull, double[] centerOfMass) {
+        double minDist = Double.POSITIVE_INFINITY;
         for (int i = 0; i < hull.size(); i++) {
             double[] p0 = hull.get(i);
             double[] p1 = hull.get((i + 1) % hull.size());
@@ -545,13 +611,9 @@ public final class Spatial3dManifoldAndClearanceOracle {
             }
             // Signed inward distance for CCW hull
             double signedDist = (ex * (centerOfMass[1] - p0[1]) - ey * (centerOfMass[0] - p0[0])) / len;
-            minEdgeSignedDist = Math.min(minEdgeSignedDist, signedDist);
+            minDist = Math.min(minDist, signedDist);
         }
-        if (!Double.isFinite(minEdgeSignedDist)) {
-            return new TippingReport(false, -1.0);
-        }
-        boolean ok = minEdgeSignedDist >= minMargin;
-        return new TippingReport(ok, minEdgeSignedDist);
+        return minDist;
     }
 
     private static List<double[]> convexHull2d(List<double[]> pts) {
@@ -585,6 +647,7 @@ public final class Spatial3dManifoldAndClearanceOracle {
         return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     }
 
+    /** Computes signed penetration (negative) or Euclidean gap distance (positive) between two AABBs. */
     public static double computeClearance(Aabb3d a, Aabb3d b) {
         double gx = Math.max(0.0, Math.max(b.minX() - a.maxX(), a.minX() - b.maxX()));
         double gy = Math.max(0.0, Math.max(b.minY() - a.maxY(), a.minY() - b.maxY()));
@@ -605,6 +668,7 @@ public final class Spatial3dManifoldAndClearanceOracle {
         return m * Math.sqrt(nx * nx + ny * ny + nz * nz);
     }
 
+    /** Classifies the pairwise contact relation between two AABBs using distance thresholds. */
     public static ContactRelation classifyContact(Aabb3d a, Aabb3d b, double contactTol, double nearGapThreshold) {
         if (!Double.isFinite(contactTol) || contactTol < 0.0
                 || !Double.isFinite(nearGapThreshold) || nearGapThreshold < contactTol) {
@@ -623,6 +687,7 @@ public final class Spatial3dManifoldAndClearanceOracle {
         return ContactRelation.DISJOINT;
     }
 
+    /** Returns true when {@code upper} rests vertically on top of {@code base} within {@code tol}. */
     public static boolean assertRestingOn(Aabb3d upper, Aabb3d base, double tol) {
         if (!Double.isFinite(tol) || tol < 0.0) {
             throw new IllegalArgumentException("Invalid resting tolerance");

@@ -123,6 +123,7 @@ public final class ObservabilityOntologyRcaOracle {
             }
         }
 
+        /** Returns true when this catalog entry is active at {@code epochMs}. */
         public boolean isActiveAt(long epochMs) {
             return epochMs >= validFromMs && epochMs <= validToMs;
         }
@@ -191,10 +192,12 @@ public final class ObservabilityOntologyRcaOracle {
     private final int maxFanOut;
     private final double madFloor;
 
+    /** Creates an oracle using default fan-out and MAD floor thresholds. */
     public ObservabilityOntologyRcaOracle() {
         this(DEFAULT_MAX_FAN_OUT, DEFAULT_MAD_FLOOR);
     }
 
+    /** Creates an oracle with explicit fan-out cap and finite positive MAD floor. */
     public ObservabilityOntologyRcaOracle(int maxFanOut, double madFloor) {
         if (maxFanOut <= 0) {
             throw new IllegalArgumentException("maxFanOut must be positive");
@@ -206,6 +209,7 @@ public final class ObservabilityOntologyRcaOracle {
         this.madFloor = madFloor;
     }
 
+    /** Returns true when {@code candidateSemVer} is SemVer-compatible with {@code requiredSemVer}. */
     public static boolean checkSemVerCompatible(@Nullable String requiredSemVer, @Nullable String candidateSemVer) {
         int[] req = parseSemVer(requiredSemVer);
         int[] cand = parseSemVer(candidateSemVer);
@@ -248,92 +252,112 @@ public final class ObservabilityOntologyRcaOracle {
         return out;
     }
 
+    /** Validates raw ontology facts against SHACL shape, uniqueness, clock, and confidence rules. */
     public ShaclGateResult validateWriteGate(List<RawFact> rawFacts) {
         Objects.requireNonNull(rawFacts, "rawFacts");
         List<ValidatedFact> accepted = new ArrayList<>();
         List<ShaclViolation> violations = new ArrayList<>();
         Set<String> seenIds = new LinkedHashSet<>();
-
         for (RawFact raw : rawFacts) {
-            if (raw == null) {
-                violations.add(new ShaclViolation("<null>", "SH_NULL_FACT", "Fact record is null"));
-                continue;
-            }
-            String rawEid = raw.evidenceId();
-            String eid = rawEid == null ? "" : rawEid.trim();
-            if (eid.isEmpty()) {
-                violations.add(new ShaclViolation("<missing>", "SH_MISSING_EVIDENCE_ID", "evidenceId is required"));
-                continue;
-            }
-            if (!seenIds.add(eid)) {
-                violations.add(new ShaclViolation(eid, "SH_DUPLICATE_EVIDENCE_ID",
-                        "Duplicate evidenceId in batch"));
-                continue;
-            }
-            String namespace = raw.namespace();
-            if (namespace == null || !NAMESPACES.contains(namespace)) {
-                violations.add(new ShaclViolation(eid, "SH_UNKNOWN_NAMESPACE", "Unknown ontology namespace"));
-                continue;
-            }
-            SignalKind kind = raw.kind();
-            if (kind == null) {
-                violations.add(new ShaclViolation(eid, "SH_MISSING_KIND", "SignalKind is required"));
-                continue;
-            }
-            String rawTargetId = raw.targetId();
-            String targetId = rawTargetId == null ? "" : rawTargetId.trim();
-            if (targetId.isEmpty()) {
-                violations.add(new ShaclViolation(eid, "SH_MISSING_TARGET", "targetId is required"));
-                continue;
-            }
-            String rawTargetType = raw.targetType();
-            String targetType = rawTargetType == null ? "" : rawTargetType.trim();
-            if (isGenericTargetType(targetType)) {
-                violations.add(new ShaclViolation(eid, "SH_GENERIC_TARGET_TYPE",
-                        "Generic Service target type is disallowed"));
-                continue;
-            }
-            TriClock clock = raw.clock();
-            if (clock == null) {
-                violations.add(new ShaclViolation(eid, "SH_MISSING_TRICLOCK", "Bi-temporal TriClock is required"));
-                continue;
-            }
-            if (raw.affectedTargets().size() > maxFanOut) {
-                violations.add(new ShaclViolation(eid, "SH_FAN_OUT_EXCEEDED",
-                        "affectedTargets exceeded maxFanOut=" + maxFanOut));
-                continue;
-            }
-            if (!Double.isFinite(raw.metricValue())) {
-                violations.add(new ShaclViolation(eid, "SH_NON_FINITE_METRIC", "metricValue must be finite"));
-                continue;
-            }
-            Object confObj = raw.confidenceRaw();
-            if (!(confObj instanceof Double d)) {
-                violations.add(new ShaclViolation(eid, "SH_CONFIDENCE_NOT_DOUBLE",
-                        "confidence must be Double, not String or untyped literal"));
-                continue;
-            }
-            if (!Double.isFinite(d) || d < 0.0d || d > 1.0d) {
-                violations.add(new ShaclViolation(eid, "SH_CONFIDENCE_RANGE",
-                        "confidence must be within [0.0, 1.0]"));
-                continue;
-            }
-            String rawSummary = raw.summary();
-            String summary = rawSummary == null ? "" : rawSummary.trim();
-            accepted.add(new ValidatedFact(
-                    eid,
-                    namespace,
-                    kind,
-                    targetId,
-                    targetType,
-                    summary,
-                    d,
-                    clock,
-                    raw.affectedTargets(),
-                    raw.metricValue()
-            ));
+            validateSingleRawFact(raw, seenIds, accepted, violations);
         }
         return new ShaclGateResult(accepted, violations);
+    }
+
+    private void validateSingleRawFact(
+            @Nullable RawFact raw,
+            Set<String> seenIds,
+            List<ValidatedFact> accepted,
+            List<ShaclViolation> violations) {
+        if (raw == null) {
+            violations.add(new ShaclViolation("<null>", "SH_NULL_FACT", "Fact record is null"));
+            return;
+        }
+        String eid = trimOrEmpty(raw.evidenceId());
+        String namespace = validateFactIdentity(raw, eid, seenIds, violations);
+        if (namespace == null) {
+            return;
+        }
+        ValidatedFact validated = validateFactPayload(raw, eid, namespace, violations);
+        if (validated != null) {
+            accepted.add(validated);
+        }
+    }
+
+    private static @Nullable String validateFactIdentity(
+            RawFact raw, String eid, Set<String> seenIds, List<ShaclViolation> violations) {
+        if (eid.isEmpty()) {
+            violations.add(new ShaclViolation("<missing>", "SH_MISSING_EVIDENCE_ID", "evidenceId is required"));
+            return null;
+        }
+        if (!seenIds.add(eid)) {
+            violations.add(new ShaclViolation(eid, "SH_DUPLICATE_EVIDENCE_ID", "Duplicate evidenceId in batch"));
+            return null;
+        }
+        String namespace = raw.namespace();
+        if (namespace == null || !NAMESPACES.contains(namespace)) {
+            violations.add(new ShaclViolation(eid, "SH_UNKNOWN_NAMESPACE", "Unknown ontology namespace"));
+            return null;
+        }
+        if (raw.kind() == null) {
+            violations.add(new ShaclViolation(eid, "SH_MISSING_KIND", "SignalKind is required"));
+            return null;
+        }
+        return namespace;
+    }
+
+    private @Nullable ValidatedFact validateFactPayload(
+            RawFact raw, String eid, String namespace, List<ShaclViolation> violations) {
+        String targetId = trimOrEmpty(raw.targetId());
+        if (targetId.isEmpty()) {
+            violations.add(new ShaclViolation(eid, "SH_MISSING_TARGET", "targetId is required"));
+            return null;
+        }
+        String targetType = trimOrEmpty(raw.targetType());
+        if (isGenericTargetType(targetType)) {
+            violations.add(new ShaclViolation(eid, "SH_GENERIC_TARGET_TYPE",
+                    "Generic Service target type is disallowed"));
+            return null;
+        }
+        TriClock clock = raw.clock();
+        if (clock == null) {
+            violations.add(new ShaclViolation(eid, "SH_MISSING_TRICLOCK", "Bi-temporal TriClock is required"));
+            return null;
+        }
+        Double confidence = validateNumericBounds(raw, eid, violations);
+        SignalKind kind = raw.kind();
+        if (confidence == null || kind == null) {
+            return null;
+        }
+        return new ValidatedFact(
+                eid, namespace, kind, targetId, targetType,
+                trimOrEmpty(raw.summary()), confidence, clock, raw.affectedTargets(), raw.metricValue());
+    }
+
+    private @Nullable Double validateNumericBounds(RawFact raw, String eid, List<ShaclViolation> violations) {
+        if (raw.affectedTargets().size() > maxFanOut) {
+            violations.add(new ShaclViolation(eid, "SH_FAN_OUT_EXCEEDED",
+                    "affectedTargets exceeded maxFanOut=" + maxFanOut));
+            return null;
+        }
+        if (!Double.isFinite(raw.metricValue())) {
+            violations.add(new ShaclViolation(eid, "SH_NON_FINITE_METRIC", "metricValue must be finite"));
+            return null;
+        }
+        if (!(raw.confidenceRaw() instanceof Double d)) {
+            violations.add(new ShaclViolation(eid, "SH_CONFIDENCE_NOT_DOUBLE",
+                    "confidence must be Double, not String or untyped literal"));
+            return null;
+        }
+        if (!Double.isFinite(d) || d < 0.0d || d > 1.0d) {
+            violations.add(new ShaclViolation(eid, "SH_CONFIDENCE_RANGE", "confidence must be within [0.0, 1.0]"));
+            return null;
+        }
+        return d;
+    }
+
+    private static String trimOrEmpty(@Nullable String value) {
+        return value == null ? "" : value.trim();
     }
 
     private static boolean isGenericTargetType(@Nullable String targetType) {
@@ -344,6 +368,7 @@ public final class ObservabilityOntologyRcaOracle {
         return norm.isEmpty() || GENERIC_SERVICE_TYPES.contains(norm);
     }
 
+    /** Builds a leakage-free as-of {@code t0} fact bundle and ranked causal RCA hypotheses. */
     public AsOfFactBundle buildAsOfFactBundle(
             long t0EpochMs,
             List<ValidatedFact> validatedFacts,
@@ -364,103 +389,126 @@ public final class ObservabilityOntologyRcaOracle {
         List<String> canaryIds = new ArrayList<>();
         Set<String> allowedIds = new LinkedHashSet<>();
         Map<String, List<ValidatedFact>> factsByTarget = new LinkedHashMap<>();
+        partitionVisibleFacts(
+                t0EpochMs, validatedFacts, catalog, visibleFacts, quarantined, canaryIds, allowedIds, factsByTarget);
 
+        Map<String, Double> medians = new LinkedHashMap<>();
+        Map<String, Double> mads = new LinkedHashMap<>();
+        List<RankedHypothesis> hypotheses = new ArrayList<>();
+        for (Map.Entry<String, List<ValidatedFact>> entry : factsByTarget.entrySet()) {
+            RankedHypothesis hyp = scoreTargetHypothesis(
+                    t0EpochMs, entry.getKey(), entry.getValue(), baselines, flywheel, rejected, medians, mads);
+            if (hyp != null) {
+                hypotheses.add(hyp);
+            }
+        }
+        hypotheses.sort(Comparator.comparingDouble(RankedHypothesis::combinedScore).reversed()
+                .thenComparing(RankedHypothesis::targetId));
+
+        return new AsOfFactBundle(
+                ONTOLOGY_SEMVER, t0EpochMs, visibleFacts, quarantined,
+                hypotheses, allowedIds, canaryIds, medians, mads);
+    }
+
+    private static void partitionVisibleFacts(
+            long t0EpochMs,
+            List<ValidatedFact> validatedFacts,
+            Map<String, CatalogEntry> catalog,
+            List<ValidatedFact> visibleFacts,
+            List<UnregisteredCandidate> quarantined,
+            List<String> canaryIds,
+            Set<String> allowedIds,
+            Map<String, List<ValidatedFact>> factsByTarget) {
         for (ValidatedFact fact : validatedFacts) {
             if (fact.kind() == SignalKind.CANARY_FUTURE_FACT) {
                 canaryIds.add(fact.evidenceId());
+                continue;
             }
             if (fact.clock().availableEpochMs() > t0EpochMs) {
                 continue;
             }
-            if (fact.kind() == SignalKind.CANARY_FUTURE_FACT) {
-                continue;
-            }
-            CatalogEntry entry = catalog.get(fact.targetId());
-            if (entry == null) {
-                quarantined.add(new UnregisteredCandidate(
-                        fact.targetId(), fact.evidenceId(), "NOT_IN_CATALOG"));
-                continue;
-            }
-            if (!entry.isActiveAt(t0EpochMs)) {
-                quarantined.add(new UnregisteredCandidate(
-                        fact.targetId(), fact.evidenceId(), "RETIRED_OR_NOT_YET_VALID_AT_T0"));
+            if (!checkCatalogActive(fact, catalog, t0EpochMs, quarantined)) {
                 continue;
             }
             visibleFacts.add(fact);
             allowedIds.add(fact.evidenceId());
             factsByTarget.computeIfAbsent(fact.targetId(), k -> new ArrayList<>()).add(fact);
         }
+    }
 
-        Map<String, Double> medians = new LinkedHashMap<>();
-        Map<String, Double> mads = new LinkedHashMap<>();
-        List<RankedHypothesis> hypotheses = new ArrayList<>();
+    private static boolean checkCatalogActive(
+            ValidatedFact fact,
+            Map<String, CatalogEntry> catalog,
+            long t0EpochMs,
+            List<UnregisteredCandidate> quarantined) {
+        CatalogEntry entry = catalog.get(fact.targetId());
+        if (entry == null) {
+            quarantined.add(new UnregisteredCandidate(fact.targetId(), fact.evidenceId(), "NOT_IN_CATALOG"));
+            return false;
+        }
+        if (!entry.isActiveAt(t0EpochMs)) {
+            quarantined.add(new UnregisteredCandidate(
+                    fact.targetId(), fact.evidenceId(), "RETIRED_OR_NOT_YET_VALID_AT_T0"));
+            return false;
+        }
+        return true;
+    }
 
-        for (Map.Entry<String, List<ValidatedFact>> entry : factsByTarget.entrySet()) {
-            String targetId = entry.getKey();
-            List<ValidatedFact> targetFacts = entry.getValue();
-            List<Double> history = baselines.getOrDefault(targetId, List.of());
-            double median = computeMedian(history);
-            double mad = computeMad(history, median, madFloor);
-            medians.put(targetId, median);
-            mads.put(targetId, mad);
+    private @Nullable RankedHypothesis scoreTargetHypothesis(
+            long t0EpochMs,
+            String targetId,
+            List<ValidatedFact> targetFacts,
+            Map<String, List<Double>> baselines,
+            Map<String, FlywheelStats> flywheel,
+            List<RejectedHypothesis> rejected,
+            Map<String, Double> medians,
+            Map<String, Double> mads) {
+        List<Double> history = baselines.getOrDefault(targetId, List.of());
+        double median = computeMedian(history);
+        double mad = computeMad(history, median, madFloor);
+        medians.put(targetId, median);
+        mads.put(targetId, mad);
 
-            double fastScore = 0.0d;
-            double slowScore = 0.0d;
-            List<String> evIds = new ArrayList<>();
-            for (ValidatedFact f : targetFacts) {
-                if (f.kind() == SignalKind.SUITE_OWNERSHIP) {
-                    continue;
-                }
-                long ageMs = t0EpochMs - f.clock().occurredEpochMs();
-                if (ageMs < 0L) {
-                    continue;
-                }
-                double z = Math.abs(f.metricValue() - median) / mad;
-                double boundedZ = Math.min(z, 10.0d) / 10.0d;
-                double weight = f.confidence() * (0.5d + 0.5d * boundedZ);
-                if (ageMs <= FAST_HORIZON_MS && isFastSignal(f.kind())) {
-                    fastScore += weight;
-                    evIds.add(f.evidenceId());
-                } else if (ageMs <= SLOW_HORIZON_MS) {
-                    slowScore += weight * 0.8d;
-                    evIds.add(f.evidenceId());
-                }
-            }
-            if (evIds.isEmpty()) {
+        double[] scores = new double[2];
+        List<String> evIds = new ArrayList<>();
+        accumulateTargetSignals(t0EpochMs, targetFacts, median, mad, scores, evIds);
+        if (evIds.isEmpty()) {
+            return null;
+        }
+        double fastScore = scores[0];
+        double slowScore = scores[1];
+        String horizon = fastScore >= slowScore ? "FAST_10M" : "SLOW_6H";
+        double causalScore = Math.max(fastScore, slowScore) + 0.25d * Math.min(fastScore, slowScore);
+        double lift = computeLaplaceFlywheelLift(flywheel.getOrDefault(targetId, new FlywheelStats(0, 0, 1)));
+        boolean suppressed = isSuppressedByNegativeMemory(targetId, horizon, t0EpochMs, rejected);
+        double combined = causalScore * lift * (suppressed ? DEFAULT_REJECTED_PENALTY : 1.0d);
+        return new RankedHypothesis(
+                "hyp:" + targetId + ":" + horizon, targetId, horizon,
+                round4(causalScore), round4(lift), round4(combined), suppressed, evIds);
+    }
+
+    private static void accumulateTargetSignals(
+            long t0EpochMs,
+            List<ValidatedFact> targetFacts,
+            double median,
+            double mad,
+            double[] scores,
+            List<String> evIds) {
+        for (ValidatedFact f : targetFacts) {
+            long ageMs = t0EpochMs - f.clock().occurredEpochMs();
+            if (f.kind() == SignalKind.SUITE_OWNERSHIP || ageMs < 0L) {
                 continue;
             }
-            String horizon = fastScore >= slowScore ? "FAST_10M" : "SLOW_6H";
-            double causalScore = Math.max(fastScore, slowScore) + 0.25d * Math.min(fastScore, slowScore);
-            FlywheelStats stats = flywheel.getOrDefault(targetId, new FlywheelStats(0, 0, 1));
-            double lift = computeLaplaceFlywheelLift(stats);
-            boolean suppressed = isSuppressedByNegativeMemory(targetId, horizon, t0EpochMs, rejected);
-            double combined = causalScore * lift * (suppressed ? DEFAULT_REJECTED_PENALTY : 1.0d);
-            hypotheses.add(new RankedHypothesis(
-                    "hyp:" + targetId + ":" + horizon,
-                    targetId,
-                    horizon,
-                    round4(causalScore),
-                    round4(lift),
-                    round4(combined),
-                    suppressed,
-                    evIds
-            ));
+            double boundedZ = Math.min(Math.abs(f.metricValue() - median) / mad, 10.0d) / 10.0d;
+            double weight = f.confidence() * (0.5d + 0.5d * boundedZ);
+            if (ageMs <= FAST_HORIZON_MS && isFastSignal(f.kind())) {
+                scores[0] += weight;
+                evIds.add(f.evidenceId());
+            } else if (ageMs <= SLOW_HORIZON_MS) {
+                scores[1] += weight * 0.8d;
+                evIds.add(f.evidenceId());
+            }
         }
-
-        hypotheses.sort(Comparator.comparingDouble(RankedHypothesis::combinedScore).reversed()
-                .thenComparing(RankedHypothesis::targetId));
-
-        return new AsOfFactBundle(
-                ONTOLOGY_SEMVER,
-                t0EpochMs,
-                visibleFacts,
-                quarantined,
-                hypotheses,
-                allowedIds,
-                canaryIds,
-                medians,
-                mads
-        );
     }
 
     private static boolean isFastSignal(SignalKind kind) {
@@ -486,6 +534,7 @@ public final class ObservabilityOntologyRcaOracle {
         return false;
     }
 
+    /** Computes the Laplace-smoothed flywheel lift factor adjusted for deploy volume. */
     public static double computeLaplaceFlywheelLift(FlywheelStats stats) {
         Objects.requireNonNull(stats, "stats");
         double approved = stats.approvedCount();
@@ -496,6 +545,7 @@ public final class ObservabilityOntologyRcaOracle {
         return posterior * (0.5d + baseRatePenalty);
     }
 
+    /** Returns true when no planted canary evidence ID leaked into visible facts or hypotheses. */
     public static boolean verifyNoCanaryLeakage(AsOfFactBundle bundle) {
         Objects.requireNonNull(bundle, "bundle");
         Set<String> canaries = new LinkedHashSet<>(bundle.canaryIdsPlanted());
@@ -519,6 +569,7 @@ public final class ObservabilityOntologyRcaOracle {
         return true;
     }
 
+    /** Verifies cited evidence IDs against the allowed IDs of {@code bundle}. */
     public static CitationVerificationResult verifyEvidenceIds(
             AsOfFactBundle bundle,
             List<String> citedIds
@@ -538,6 +589,7 @@ public final class ObservabilityOntologyRcaOracle {
         return new CitationVerificationResult(hallucinated.isEmpty(), verified, hallucinated);
     }
 
+    /** Computes the median of finite non-null values, or {@code 0.0} when empty. */
     public static double computeMedian(@Nullable List<Double> values) {
         if (values == null || values.isEmpty()) {
             return 0.0d;
@@ -560,6 +612,7 @@ public final class ObservabilityOntologyRcaOracle {
         return copy[mid - 1] + 0.5d * (copy[mid] - copy[mid - 1]);
     }
 
+    /** Computes the median absolute deviation bounded below by {@code floor}. */
     public static double computeMad(@Nullable List<Double> values, double median, double floor) {
         if (values == null || values.isEmpty()) {
             return floor;
@@ -581,6 +634,7 @@ public final class ObservabilityOntologyRcaOracle {
         return Math.round(v * 10000.0d) / 10000.0d;
     }
 
+    /** Returns all registered ontology namespaces in sorted immutable order. */
     public static List<String> immutableNamespacesSorted() {
         List<String> list = new ArrayList<>(NAMESPACES);
         Collections.sort(list);

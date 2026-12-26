@@ -150,40 +150,68 @@ public final class CrossDeviceContinuityAndCapabilityOracle {
                     "hello.caps exceeds max " + MAX_HELLO_CAPS + ": " + req.helloCaps().size());
         }
         List<String> invalidIds = new ArrayList<>();
+        Set<String> validHello = partitionHelloCaps(req.helloCaps(), invalidIds);
+        Set<String> effective = new LinkedHashSet<>();
+        Set<String> blockedStorage = new LinkedHashSet<>();
+        classifyEnabledCaps(req, validHello, effective, blockedStorage);
+        Set<String> missing = collectMissingCaps(req.requiredCaps(), effective);
+        List<String> remedies = buildDeficitRemedies(req, invalidIds, blockedStorage, missing);
+        boolean ready = invalidIds.isEmpty() && missing.isEmpty()
+                && req.actualPowerLevel().satisfies(req.requiredPowerLevel());
+        return new CapabilityNegotiationResult(
+                ready, effective, missing, blockedStorage, invalidIds, dedupe(remedies));
+    }
+
+    private static Set<String> partitionHelloCaps(List<String> helloCaps, List<String> invalidIds) {
         Set<String> validHello = new LinkedHashSet<>();
-        for (String cap : req.helloCaps()) {
+        for (String cap : helloCaps) {
             if (!CAP_ID_PATTERN.matcher(cap).matches()) {
                 invalidIds.add(cap);
             } else {
                 validHello.add(cap);
             }
         }
-        Set<String> effective = new LinkedHashSet<>();
-        Set<String> blockedStorage = new LinkedHashSet<>();
+        return validHello;
+    }
+
+    private static void classifyEnabledCaps(
+            CapabilityNegotiationRequest req,
+            Set<String> validHello,
+            Set<String> effective,
+            Set<String> blockedStorage) {
         for (String cap : validHello) {
             if (!req.peerEnabledToggles().contains(cap)) {
                 continue;
             }
-            if (isStorageCapability(cap)
+            boolean relayBlocked = isStorageCapability(cap)
                     && req.transportMode() == TransportMode.RELAY
-                    && !req.remoteFilesAllowed()) {
+                    && !req.remoteFilesAllowed();
+            if (relayBlocked) {
                 blockedStorage.add(cap);
-                continue;
+            } else {
+                effective.add(cap);
             }
-            effective.add(cap);
         }
+    }
+
+    private static Set<String> collectMissingCaps(Set<String> requiredCaps, Set<String> effective) {
         Set<String> missing = new LinkedHashSet<>();
-        List<String> remedies = new ArrayList<>();
-        for (String required : req.requiredCaps()) {
+        for (String required : requiredCaps) {
             if (!effective.contains(required)) {
                 missing.add(required);
             }
         }
+        return missing;
+    }
+
+    private static List<String> buildDeficitRemedies(
+            CapabilityNegotiationRequest req,
+            List<String> invalidIds,
+            Set<String> blockedStorage,
+            Set<String> missing) {
+        List<String> remedies = new ArrayList<>();
         if (!invalidIds.isEmpty()) {
-            List<String> sanitized = new ArrayList<>(invalidIds.size());
-            for (String bad : invalidIds) {
-                sanitized.add(bad.replaceAll("[\\r\\n,]", "?"));
-            }
+            List<String> sanitized = invalidIds.stream().map(bad -> bad.replaceAll("[\\r\\n,]", "?")).toList();
             remedies.add("REMEDY_SANITIZE_INVALID_CAP_IDS:" + String.join(",", sanitized));
         }
         if (!blockedStorage.isEmpty()) {
@@ -200,10 +228,7 @@ public final class CrossDeviceContinuityAndCapabilityOracle {
                 remedies.add("REMEDY_ENABLE_CAPABILITY:" + miss);
             }
         }
-        boolean ready = invalidIds.isEmpty() && missing.isEmpty()
-                && req.actualPowerLevel().satisfies(req.requiredPowerLevel());
-        return new CapabilityNegotiationResult(
-                ready, effective, missing, blockedStorage, invalidIds, dedupe(remedies));
+        return remedies;
     }
 
     /** Evaluates Android VirtualDisplay touch routing, frame rate, FLAG_SECURE, and USB stability. */

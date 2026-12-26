@@ -53,10 +53,12 @@ public final class RemotionProductDemoTimelineExporter {
             }
         }
 
+        /** Returns the horizontal center coordinate of this ROI box. */
         public double centerX() {
             return x + (width / 2.0);
         }
 
+        /** Returns the vertical center coordinate of this ROI box. */
         public double centerY() {
             return y + (height / 2.0);
         }
@@ -101,6 +103,7 @@ public final class RemotionProductDemoTimelineExporter {
         }
     }
 
+    /** Exports 30 fps E2E step traces into a normalized Remotion timeline with hold and cursor gates. */
     public TimelineExportResult export(List<DemoStepTrace> traces, int compositionFps) {
         Objects.requireNonNull(traces, "traces");
         if (compositionFps < 15 || compositionFps > 120) {
@@ -144,6 +147,7 @@ public final class RemotionProductDemoTimelineExporter {
         return new TimelineExportResult(compositionFps, maxEnd, minHoldFrames, beats);
     }
 
+    /** Evaluates the clamped minimum-jerk quintic ease curve on {@code [0, 1]}. */
     public static double quinticEase(double t) {
         if (!Double.isFinite(t)) {
             throw new IllegalArgumentException("t must be finite");
@@ -153,10 +157,12 @@ public final class RemotionProductDemoTimelineExporter {
         return c3 * (10.0 + c * (-15.0 + 6.0 * c));
     }
 
+    /** Scales a 30 fps frame index to {@code compositionFps} with exact overflow checking. */
     public static int scaleFrame(int frameAt30Fps, int compositionFps) {
         return Math.toIntExact(Math.round(frameAt30Fps * ((double) compositionFps / SOURCE_FPS)));
     }
 
+    /** Redacts URL userinfo, secret query/fragment parameters, Bearer tokens, and compact JWTs. */
     public static String sanitizeUrl(String rawUrl) {
         Objects.requireNonNull(rawUrl, "rawUrl");
         String s = USERINFO_PATTERN.matcher(rawUrl).replaceAll("//[REDACTED]@");

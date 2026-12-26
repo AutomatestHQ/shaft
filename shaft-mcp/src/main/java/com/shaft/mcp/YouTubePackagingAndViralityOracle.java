@@ -79,94 +79,125 @@ public final class YouTubePackagingAndViralityOracle {
         }
     }
 
+    private static final class TitleScanState {
+        final Deque<Character> bidiStack = new ArrayDeque<>();
+        final StringBuilder visible;
+        boolean hasForbiddenOverride;
+        boolean noMoreGt;
+
+        TitleScanState(int capacity) {
+            this.visible = new StringBuilder(capacity);
+        }
+    }
+
     /**
      * Linear O(N) shelf truncation and Arabic/English BiDi balance simulator.
      */
     public static ShelfTruncationResult simulateShelfTruncation(@Nullable String rawTitle) {
         String input = rawTitle == null ? "" : rawTitle.trim();
         List<String> defects = new ArrayList<>();
-
-        Deque<Character> bidiStack = new ArrayDeque<>();
-        boolean hasForbiddenOverride = false;
-        boolean noMoreGt = false;
-        StringBuilder visible = new StringBuilder(input.length());
-
+        TitleScanState state = new TitleScanState(input.length());
         int i = 0;
         int n = input.length();
         while (i < n) {
-            if (!noMoreGt && input.charAt(i) == '<') {
-                boolean isOpenBdi = isBdiTagPrefix(input, i, "<bdi");
-                boolean isCloseBdi = !isOpenBdi && isBdiTagPrefix(input, i, "</bdi");
-                if (isOpenBdi || isCloseBdi) {
-                    int close = input.indexOf('>', i);
-                    if (close < 0) {
-                        noMoreGt = true;
-                    } else {
-                        if (isOpenBdi) {
-                            bidiStack.push('b');
-                        } else if (!bidiStack.isEmpty() && bidiStack.peek() == 'b') {
-                            bidiStack.pop();
-                        } else {
-                            addUnique(defects, "UNBALANCED_BDI_CLOSING_TAG");
-                        }
-                        i = close + 1;
-                        continue;
-                    }
-                }
+            int nextAfterTag = tryConsumeBdiTag(input, i, state, defects);
+            if (nextAfterTag > i) {
+                i = nextAfterTag;
+                continue;
             }
             int cp = input.codePointAt(i);
             i += Character.charCount(cp);
-
-            if (cp >= 0x202A && cp <= 0x202E) {
-                hasForbiddenOverride = true;
-                continue;
-            }
-            if (cp >= 0x2066 && cp <= 0x2068) {
-                bidiStack.push('u');
-                continue;
-            }
-            if (cp == 0x2069) {
-                if (!bidiStack.isEmpty() && bidiStack.peek() == 'u') {
-                    bidiStack.pop();
-                } else {
-                    addUnique(defects, "UNBALANCED_UNICODE_BIDI_ISOLATE");
-                }
-                continue;
-            }
-            if (cp == 0x2014) {
-                addUnique(defects, "HB5_EM_DASH_FORBIDDEN");
-            }
-            visible.appendCodePoint(cp);
+            handleTitleCodePoint(cp, state, defects);
         }
+        return buildShelfResult(state, defects);
+    }
 
-        if (hasForbiddenOverride) {
+    private static int tryConsumeBdiTag(String input, int i, TitleScanState state, List<String> defects) {
+        if (state.noMoreGt || input.charAt(i) != '<') {
+            return i;
+        }
+        boolean isOpenBdi = isBdiTagPrefix(input, i, "<bdi");
+        boolean isCloseBdi = !isOpenBdi && isBdiTagPrefix(input, i, "</bdi");
+        if (!isOpenBdi && !isCloseBdi) {
+            return i;
+        }
+        int close = input.indexOf('>', i);
+        if (close < 0) {
+            state.noMoreGt = true;
+            return i;
+        }
+        recordBdiTag(isOpenBdi, state, defects);
+        return close + 1;
+    }
+
+    private static void recordBdiTag(boolean isOpenBdi, TitleScanState state, List<String> defects) {
+        if (isOpenBdi) {
+            state.bidiStack.push('b');
+        } else if (!state.bidiStack.isEmpty() && state.bidiStack.peek() == 'b') {
+            state.bidiStack.pop();
+        } else {
+            addUnique(defects, "UNBALANCED_BDI_CLOSING_TAG");
+        }
+    }
+
+    private static void handleTitleCodePoint(int cp, TitleScanState state, List<String> defects) {
+        if (cp >= 0x202A && cp <= 0x202E) {
+            state.hasForbiddenOverride = true;
+            return;
+        }
+        if (cp >= 0x2066 && cp <= 0x2068) {
+            state.bidiStack.push('u');
+            return;
+        }
+        if (cp == 0x2069) {
+            popUnicodeIsolate(state, defects);
+            return;
+        }
+        if (cp == 0x2014) {
+            addUnique(defects, "HB5_EM_DASH_FORBIDDEN");
+        }
+        state.visible.appendCodePoint(cp);
+    }
+
+    private static void popUnicodeIsolate(TitleScanState state, List<String> defects) {
+        if (!state.bidiStack.isEmpty() && state.bidiStack.peek() == 'u') {
+            state.bidiStack.pop();
+        } else {
+            addUnique(defects, "UNBALANCED_UNICODE_BIDI_ISOLATE");
+        }
+    }
+
+    private static ShelfTruncationResult buildShelfResult(TitleScanState state, List<String> defects) {
+        if (state.hasForbiddenOverride) {
             defects.add("RAW_BIDI_DIRECTIONAL_OVERRIDE_FORBIDDEN");
         }
-        if (bidiStack.contains('b')) {
+        if (state.bidiStack.contains('b')) {
             defects.add("UNCLOSED_BDI_TAG");
         }
-        if (bidiStack.contains('u')) {
+        if (state.bidiStack.contains('u')) {
             defects.add("UNCLOSED_UNICODE_BIDI_ISOLATE");
         }
-
-        String vis = visible.toString().trim();
+        String vis = state.visible.toString().trim();
         int cpCount = vis.codePointCount(0, vis.length());
         int px = estimateShelfPixels(vis);
-
-        boolean bidiOk = !hasForbiddenOverride
-                && bidiStack.isEmpty()
+        boolean bidiOk = !state.hasForbiddenOverride
+                && state.bidiStack.isEmpty()
                 && !defects.contains("UNBALANCED_BDI_CLOSING_TAG")
                 && !defects.contains("UNBALANCED_UNICODE_BIDI_ISOLATE");
-
-        boolean desktopOk = cpCount > 0 && cpCount <= DESKTOP_HOME_MAX_CODEPOINTS && px <= DESKTOP_HOME_MAX_PX;
-        boolean mobileOk = cpCount > 0 && cpCount <= MOBILE_HOME_MAX_CODEPOINTS && px <= MOBILE_HOME_MAX_PX;
-        boolean shortsOk = cpCount > 0 && cpCount <= SHORTS_OVERLAY_MAX_CODEPOINTS && px <= SHORTS_OVERLAY_MAX_PX;
-
         if (cpCount == 0) {
             defects.add("EMPTY_VISIBLE_TITLE");
         }
+        return new ShelfTruncationResult(
+                vis, cpCount, px, bidiOk,
+                fitsShelf(cpCount, px, DESKTOP_HOME_MAX_CODEPOINTS, DESKTOP_HOME_MAX_PX),
+                fitsShelf(cpCount, px, MOBILE_HOME_MAX_CODEPOINTS, MOBILE_HOME_MAX_PX),
+                fitsShelf(cpCount, px, SHORTS_OVERLAY_MAX_CODEPOINTS, SHORTS_OVERLAY_MAX_PX),
+                defects
+        );
+    }
 
-        return new ShelfTruncationResult(vis, cpCount, px, bidiOk, desktopOk, mobileOk, shortsOk, defects);
+    private static boolean fitsShelf(int cpCount, int px, int maxCp, int maxPx) {
+        return cpCount > 0 && cpCount <= maxCp && px <= maxPx;
     }
 
     private static boolean isBdiTagPrefix(String input, int offset, String prefix) {
@@ -313,8 +344,29 @@ public final class YouTubePackagingAndViralityOracle {
             boolean under48HoursOld
     ) {
         List<String> findings = new ArrayList<>();
-        boolean kill = false;
+        boolean kill = checkCorePackagingGates(
+                packagingPairCount, demandProved, deliverPromiseIntact,
+                isolatedVariablesCount, draftOnlyVisibility, findings
+        );
+        checkContrastMotionAudioGates(
+                squintContrastRatio, maxStaticSpanSeconds, shortsFormat,
+                vocalLufs, masterLufs, truePeakDbtp, findings
+        );
+        List<Integer> cliffs = new ArrayList<>();
+        String lagStatus = evaluateRetentionCurve(retentionCurve101, under48HoursOld, cliffs);
+        String verdict = kill ? "KILL" : (findings.isEmpty() ? "SHIP" : "FIX");
+        return new ViralityOracleReport(verdict, lagStatus, cliffs.size(), cliffs, findings);
+    }
 
+    private static boolean checkCorePackagingGates(
+            int packagingPairCount,
+            boolean demandProved,
+            boolean deliverPromiseIntact,
+            int isolatedVariablesCount,
+            boolean draftOnlyVisibility,
+            List<String> findings
+    ) {
+        boolean kill = false;
         if (!demandProved) {
             findings.add("G1_MISSING_OUTLIER_OR_COMMENT_DEMAND");
             kill = true;
@@ -329,6 +381,22 @@ public final class YouTubePackagingAndViralityOracle {
         if (isolatedVariablesCount != 1) {
             findings.add("G4_SINGLE_VARIABLE_ISOLATION_REQUIRED");
         }
+        if (!draftOnlyVisibility) {
+            findings.add("G8_ADR008_DRAFT_ONLY_CEILING_BREACH");
+            kill = true;
+        }
+        return kill;
+    }
+
+    private static void checkContrastMotionAudioGates(
+            double squintContrastRatio,
+            double maxStaticSpanSeconds,
+            boolean shortsFormat,
+            double vocalLufs,
+            double masterLufs,
+            double truePeakDbtp,
+            List<String> findings
+    ) {
         if (!Double.isFinite(squintContrastRatio) || squintContrastRatio < 4.5) {
             findings.add("G5_SQUINT_CONTRAST_BELOW_4_5");
         }
@@ -336,44 +404,45 @@ public final class YouTubePackagingAndViralityOracle {
         if (!Double.isFinite(maxStaticSpanSeconds) || maxStaticSpanSeconds < 0.0 || maxStaticSpanSeconds > staticLimit) {
             findings.add("G6_STATIC_SPAN_EXCEEDS_LIMIT");
         }
-        if (!Double.isFinite(vocalLufs) || !Double.isFinite(masterLufs) || !Double.isFinite(truePeakDbtp)
-                || vocalLufs < -17.0 || vocalLufs > -15.0 || masterLufs < -15.0 || masterLufs > -13.0 || truePeakDbtp > -1.5) {
+        if (!isAudioInRange(vocalLufs, masterLufs, truePeakDbtp)) {
             findings.add("G7_BROADCAST_AUDIO_OUT_OF_RANGE");
         }
-        if (!draftOnlyVisibility) {
-            findings.add("G8_ADR008_DRAFT_ONLY_CEILING_BREACH");
-            kill = true;
-        }
+    }
 
-        String lagStatus;
-        List<Integer> cliffs = new ArrayList<>();
+    private static boolean isAudioInRange(double vocalLufs, double masterLufs, double truePeakDbtp) {
+        return Double.isFinite(vocalLufs) && vocalLufs >= -17.0 && vocalLufs <= -15.0
+                && Double.isFinite(masterLufs) && masterLufs >= -15.0 && masterLufs <= -13.0
+                && Double.isFinite(truePeakDbtp) && truePeakDbtp <= -1.5;
+    }
+
+    private static String evaluateRetentionCurve(
+            @Nullable List<Double> retentionCurve101,
+            boolean under48HoursOld,
+            List<Integer> cliffs
+    ) {
         if (under48HoursOld && (retentionCurve101 == null || retentionCurve101.isEmpty())) {
-            lagStatus = "NOT_RETURNED_48H_LAG";
-        } else if (retentionCurve101 != null && retentionCurve101.size() == 101) {
-            boolean allFinite = true;
-            for (Double point : retentionCurve101) {
-                if (point == null || !Double.isFinite(point)) {
-                    allFinite = false;
-                    break;
-                }
-            }
-            if (!allFinite) {
-                lagStatus = "INVALID_RETENTION_DATA";
-            } else {
-                lagStatus = "READY_101_BINS";
-                for (int bin = 1; bin < 101; bin++) {
-                    double prev = retentionCurve101.get(bin - 1);
-                    double curr = retentionCurve101.get(bin);
-                    if ((prev - curr) >= 5.0) {
-                        cliffs.add(bin);
-                    }
-                }
-            }
-        } else {
-            lagStatus = "UNAVAILABLE";
+            return "NOT_RETURNED_48H_LAG";
         }
+        if (retentionCurve101 == null || retentionCurve101.size() != 101) {
+            return "UNAVAILABLE";
+        }
+        if (!allFinitePoints(retentionCurve101)) {
+            return "INVALID_RETENTION_DATA";
+        }
+        for (int bin = 1; bin < 101; bin++) {
+            if ((retentionCurve101.get(bin - 1) - retentionCurve101.get(bin)) >= 5.0) {
+                cliffs.add(bin);
+            }
+        }
+        return "READY_101_BINS";
+    }
 
-        String verdict = kill ? "KILL" : (findings.isEmpty() ? "SHIP" : "FIX");
-        return new ViralityOracleReport(verdict, lagStatus, cliffs.size(), cliffs, findings);
+    private static boolean allFinitePoints(List<Double> points) {
+        for (Double point : points) {
+            if (point == null || !Double.isFinite(point)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

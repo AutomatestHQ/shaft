@@ -96,6 +96,7 @@ public final class OcrDeterministicTestReviewEngine {
             }
         }
 
+        /** Returns the slash-normalized relative path of this candidate. */
         public String normalizedPath() {
             return normalizePath(path);
         }
@@ -146,6 +147,7 @@ public final class OcrDeterministicTestReviewEngine {
         return stem;
     }
 
+    /** Runs hybrid deterministic static rules and diff-anchored LLM falsification on review candidates. */
     public static ReviewOutcome executeHybridReview(
             List<ReviewCandidate> rawCandidates,
             Map<String, Map<Integer, String>> diffHunksByPath,
@@ -155,156 +157,17 @@ public final class OcrDeterministicTestReviewEngine {
         List<Finding> rawLlm = llmCandidates == null ? List.of() : llmCandidates;
 
         Map<String, String> coverage = new LinkedHashMap<>();
-        Map<String, ReviewCandidate> selectedByPath = new LinkedHashMap<>();
-
-        for (ReviewCandidate cand : rawCandidates) {
-            String norm = cand.normalizedPath();
-            if (cand.binary() || cand.content().indexOf('\0') >= 0) {
-                selectedByPath.remove(norm);
-                coverage.put(norm, "SKIPPED:binary");
-                continue;
-            }
-            if (isSecretPath(norm)) {
-                selectedByPath.remove(norm);
-                coverage.put(norm, "SKIPPED:secret_exclude");
-                continue;
-            }
-            if (!(norm.endsWith(".java") || norm.endsWith(".properties") || norm.endsWith(".yml") || norm.endsWith(".yaml"))) {
-                coverage.putIfAbsent(norm, "SKIPPED:unsupported_ext");
-                continue;
-            }
-            String existingStatus = coverage.get(norm);
-            if ("SKIPPED:binary".equals(existingStatus) || "SKIPPED:secret_exclude".equals(existingStatus)) {
-                continue;
-            }
-            if (selectedByPath.containsKey(norm)) {
-                continue;
-            }
-            selectedByPath.put(norm, new ReviewCandidate(norm, cand.content(), Math.max(0, cand.deltaLines()), false));
-            coverage.put(norm, "REVIEWED");
-        }
-        List<ReviewCandidate> selected = new ArrayList<>(selectedByPath.values());
-
+        List<ReviewCandidate> selected = selectReviewableCandidates(rawCandidates, coverage);
         if (selected.isEmpty()) {
             return new ReviewOutcome(
-                    "NO_REVIEWABLE_FILES",
-                    List.of(),
-                    Collections.unmodifiableMap(coverage),
-                    List.of(),
-                    List.of());
+                    "NO_REVIEWABLE_FILES", List.of(), Collections.unmodifiableMap(coverage), List.of(), List.of());
         }
 
         List<ReviewBundle> bundles = buildCoupledBundles(selected);
         List<Finding> verified = new ArrayList<>();
         List<Finding> falsified = new ArrayList<>();
-
-        // Stage 1: Zero-token deterministic SHAFT / TestNG / JUnit static rules (100% deterministic recall)
-        for (ReviewCandidate file : selected) {
-            String[] lines = file.content().split("\\R", -1);
-            for (int i = 0; i < lines.length; i++) {
-                int ln = i + 1;
-                String text = lines[i];
-                if (file.path().endsWith(".java")) {
-                    if (STATIC_DRIVER_PATTERN.matcher(text).find() && !text.contains("ThreadLocal")) {
-                        verified.add(new Finding(
-                                file.path(),
-                                ln,
-                                null,
-                                "STATIC_DRIVER_THREAD_HAZARD",
-                                "deterministic_static",
-                                "VERIFIED",
-                                text.trim(),
-                                "Mutable static WebDriver leaks browser sessions across parallel TestNG/JUnit threads."));
-                    }
-                    if (THREAD_SLEEP_PATTERN.matcher(text).find()) {
-                        verified.add(new Finding(
-                                file.path(),
-                                ln,
-                                null,
-                                "HARD_THREAD_SLEEP_FORBIDDEN",
-                                "deterministic_static",
-                                "VERIFIED",
-                                text.trim(),
-                                "Replace hard Thread.sleep with explicit SHAFT fluent synchronization."));
-                    }
-                    if (BRITTLE_XPATH_PATTERN.matcher(text).find()) {
-                        verified.add(new Finding(
-                                file.path(),
-                                ln,
-                                null,
-                                "BRITTLE_INDEXED_XPATH",
-                                "deterministic_static",
-                                "VERIFIED",
-                                text.trim(),
-                                "Positional multi-index XPath breaks under minor DOM wrapper changes."));
-                    }
-                } else if ((file.path().endsWith(".yml") || file.path().endsWith(".yaml"))
-                        && PR_TARGET_HAZARD_PATTERN.matcher(text).find()) {
-                    verified.add(new Finding(
-                            file.path(),
-                            ln,
-                            null,
-                            "CI_PULL_REQUEST_TARGET_HAZARD",
-                            "deterministic_static",
-                            "VERIFIED",
-                            text.trim(),
-                            "pull_request_target workflow exposes base secrets to untrusted PR head rules."));
-                }
-            }
-        }
-
-        // Stage 2: ReLocateComment line anchoring + asymmetric diff-only falsification for LLM candidates
-        Map<String, Map<Integer, String>> normalizedHunks = new LinkedHashMap<>();
-        for (Map.Entry<String, Map<Integer, String>> e : hunks.entrySet()) {
-            if (e.getKey() == null || e.getValue() == null || isUnsafePath(e.getKey())) {
-                continue;
-            }
-            normalizedHunks.computeIfAbsent(normalizePath(e.getKey()), k -> new LinkedHashMap<>())
-                    .putAll(e.getValue());
-        }
-        for (Finding cand : rawLlm) {
-            if (cand == null || cand.path() == null) {
-                continue;
-            }
-            String snippet = cand.existingCode() == null ? "" : cand.existingCode().trim();
-            if (isUnsafePath(cand.path())) {
-                falsified.add(new Finding(
-                        cand.path(), cand.line(), null, cand.ruleId(), "llm_agent", "FALSIFIED",
-                        snippet, "Dropped by unsafe path gate."));
-                continue;
-            }
-            String normPath = normalizePath(cand.path());
-            if (!"REVIEWED".equals(coverage.get(normPath))) {
-                falsified.add(new Finding(
-                        normPath, cand.line(), null, cand.ruleId(), "llm_agent", "FALSIFIED",
-                        snippet, "Dropped (path not in REVIEWED ledger)."));
-                continue;
-            }
-            Map<Integer, String> fileHunk = normalizedHunks.getOrDefault(normPath, Map.of());
-            Integer anchored = relocateLineInHunk(cand.line(), snippet, fileHunk);
-            if (anchored != null && !snippet.isEmpty()) {
-                Integer movedFrom = anchored.intValue() == cand.line() ? null : cand.line();
-                verified.add(new Finding(
-                        normPath,
-                        anchored,
-                        movedFrom,
-                        cand.ruleId(),
-                        "llm_agent",
-                        "VERIFIED",
-                        snippet,
-                        cand.message()));
-            } else {
-                falsified.add(new Finding(
-                        normPath,
-                        cand.line(),
-                        null,
-                        cand.ruleId(),
-                        "llm_agent",
-                        "FALSIFIED",
-                        snippet,
-                        "Dropped by asymmetric diff-only falsifier (ungrounded in hunk)."));
-            }
-        }
+        runDeterministicRules(selected, verified);
+        falsifyLlmCandidates(rawLlm, normalizeDiffHunks(hunks), coverage, verified, falsified);
 
         return new ReviewOutcome(
                 "READY",
@@ -312,6 +175,141 @@ public final class OcrDeterministicTestReviewEngine {
                 Collections.unmodifiableMap(coverage),
                 Collections.unmodifiableList(verified),
                 Collections.unmodifiableList(falsified));
+    }
+
+    private static List<ReviewCandidate> selectReviewableCandidates(
+            List<ReviewCandidate> rawCandidates, Map<String, String> coverage) {
+        Map<String, ReviewCandidate> selectedByPath = new LinkedHashMap<>();
+        for (ReviewCandidate cand : rawCandidates) {
+            classifyCandidate(cand, coverage, selectedByPath);
+        }
+        return new ArrayList<>(selectedByPath.values());
+    }
+
+    private static void classifyCandidate(
+            ReviewCandidate cand,
+            Map<String, String> coverage,
+            Map<String, ReviewCandidate> selectedByPath) {
+        String norm = cand.normalizedPath();
+        if (cand.binary() || cand.content().indexOf('\0') >= 0) {
+            selectedByPath.remove(norm);
+            coverage.put(norm, "SKIPPED:binary");
+            return;
+        }
+        if (isSecretPath(norm)) {
+            selectedByPath.remove(norm);
+            coverage.put(norm, "SKIPPED:secret_exclude");
+            return;
+        }
+        if (!isSupportedExtension(norm)) {
+            coverage.putIfAbsent(norm, "SKIPPED:unsupported_ext");
+            return;
+        }
+        String existingStatus = coverage.get(norm);
+        if ("SKIPPED:binary".equals(existingStatus) || "SKIPPED:secret_exclude".equals(existingStatus)
+                || selectedByPath.containsKey(norm)) {
+            return;
+        }
+        selectedByPath.put(norm, new ReviewCandidate(norm, cand.content(), Math.max(0, cand.deltaLines()), false));
+        coverage.put(norm, "REVIEWED");
+    }
+
+    private static boolean isSupportedExtension(String norm) {
+        return norm.endsWith(".java") || norm.endsWith(".properties")
+                || norm.endsWith(".yml") || norm.endsWith(".yaml");
+    }
+
+    private static void runDeterministicRules(List<ReviewCandidate> selected, List<Finding> verified) {
+        for (ReviewCandidate file : selected) {
+            String[] lines = file.content().split("\\R", -1);
+            boolean isJava = file.path().endsWith(".java");
+            boolean isYaml = file.path().endsWith(".yml") || file.path().endsWith(".yaml");
+            for (int i = 0; i < lines.length; i++) {
+                if (isJava) {
+                    checkJavaStaticLine(file.path(), i + 1, lines[i], verified);
+                } else if (isYaml && PR_TARGET_HAZARD_PATTERN.matcher(lines[i]).find()) {
+                    verified.add(new Finding(
+                            file.path(), i + 1, null, "CI_PULL_REQUEST_TARGET_HAZARD", "deterministic_static",
+                            "VERIFIED", lines[i].trim(),
+                            "pull_request_target workflow exposes base secrets to untrusted PR head rules."));
+                }
+            }
+        }
+    }
+
+    private static void checkJavaStaticLine(String path, int ln, String text, List<Finding> verified) {
+        String snippet = text.trim();
+        if (STATIC_DRIVER_PATTERN.matcher(text).find() && !text.contains("ThreadLocal")) {
+            verified.add(new Finding(
+                    path, ln, null, "STATIC_DRIVER_THREAD_HAZARD", "deterministic_static", "VERIFIED", snippet,
+                    "Mutable static WebDriver leaks browser sessions across parallel TestNG/JUnit threads."));
+        }
+        if (THREAD_SLEEP_PATTERN.matcher(text).find()) {
+            verified.add(new Finding(
+                    path, ln, null, "HARD_THREAD_SLEEP_FORBIDDEN", "deterministic_static", "VERIFIED", snippet,
+                    "Replace hard Thread.sleep with explicit SHAFT fluent synchronization."));
+        }
+        if (BRITTLE_XPATH_PATTERN.matcher(text).find()) {
+            verified.add(new Finding(
+                    path, ln, null, "BRITTLE_INDEXED_XPATH", "deterministic_static", "VERIFIED", snippet,
+                    "Positional multi-index XPath breaks under minor DOM wrapper changes."));
+        }
+    }
+
+    private static Map<String, Map<Integer, String>> normalizeDiffHunks(Map<String, Map<Integer, String>> hunks) {
+        Map<String, Map<Integer, String>> normalized = new LinkedHashMap<>();
+        for (Map.Entry<String, Map<Integer, String>> e : hunks.entrySet()) {
+            if (e.getKey() == null || e.getValue() == null || isUnsafePath(e.getKey())) {
+                continue;
+            }
+            normalized.computeIfAbsent(normalizePath(e.getKey()), k -> new LinkedHashMap<>()).putAll(e.getValue());
+        }
+        return normalized;
+    }
+
+    private static void falsifyLlmCandidates(
+            List<Finding> rawLlm,
+            Map<String, Map<Integer, String>> normalizedHunks,
+            Map<String, String> coverage,
+            List<Finding> verified,
+            List<Finding> falsified) {
+        for (Finding cand : rawLlm) {
+            if (cand != null && cand.path() != null) {
+                verifyOneLlmCandidate(cand, normalizedHunks, coverage, verified, falsified);
+            }
+        }
+    }
+
+    private static void verifyOneLlmCandidate(
+            Finding cand,
+            Map<String, Map<Integer, String>> normalizedHunks,
+            Map<String, String> coverage,
+            List<Finding> verified,
+            List<Finding> falsified) {
+        String rawCode = cand.existingCode();
+        String snippet = rawCode == null ? "" : rawCode.trim();
+        if (isUnsafePath(cand.path())) {
+            falsified.add(new Finding(
+                    cand.path(), cand.line(), null, cand.ruleId(), "llm_agent", "FALSIFIED",
+                    snippet, "Dropped by unsafe path gate."));
+            return;
+        }
+        String normPath = normalizePath(cand.path());
+        if (!"REVIEWED".equals(coverage.get(normPath))) {
+            falsified.add(new Finding(
+                    normPath, cand.line(), null, cand.ruleId(), "llm_agent", "FALSIFIED",
+                    snippet, "Dropped (path not in REVIEWED ledger)."));
+            return;
+        }
+        Integer anchored = relocateLineInHunk(cand.line(), snippet, normalizedHunks.getOrDefault(normPath, Map.of()));
+        if (anchored != null && !snippet.isEmpty()) {
+            Integer movedFrom = anchored.intValue() == cand.line() ? null : cand.line();
+            verified.add(new Finding(normPath, anchored, movedFrom, cand.ruleId(), "llm_agent",
+                    "VERIFIED", snippet, cand.message()));
+        } else {
+            falsified.add(new Finding(normPath, cand.line(), null, cand.ruleId(), "llm_agent",
+                    "FALSIFIED", snippet, "Dropped by asymmetric diff-only falsifier (ungrounded in hunk)."));
+        }
     }
 
     private static @Nullable Integer relocateLineInHunk(int reportedLine, String snippet, Map<Integer, String> fileHunk) {
@@ -325,18 +323,24 @@ public final class OcrDeterministicTestReviewEngine {
         Integer bestLine = null;
         long bestDistance = MAX_RELOCATE_DISTANCE + 1L;
         for (Map.Entry<Integer, String> entry : fileHunk.entrySet()) {
-            if (entry.getKey() == null) {
+            Integer lineNo = entry.getKey();
+            if (lineNo == null || entry.getValue() == null || !entry.getValue().contains(snippet)) {
                 continue;
             }
-            long distance = Math.abs((long) entry.getKey() - reportedLine);
-            if (distance <= MAX_RELOCATE_DISTANCE && entry.getValue() != null
-                    && entry.getValue().contains(snippet)
-                    && (distance < bestDistance || (distance == bestDistance && (bestLine == null || entry.getKey() < bestLine)))) {
+            long distance = Math.abs((long) lineNo - reportedLine);
+            if (isCloserCandidate(distance, bestDistance, lineNo, bestLine)) {
                 bestDistance = distance;
-                bestLine = entry.getKey();
+                bestLine = lineNo;
             }
         }
         return bestLine;
+    }
+
+    private static boolean isCloserCandidate(long distance, long bestDistance, int lineNo, @Nullable Integer bestLine) {
+        if (distance > MAX_RELOCATE_DISTANCE) {
+            return false;
+        }
+        return distance < bestDistance || (distance == bestDistance && (bestLine == null || lineNo < bestLine));
     }
 
     private static List<ReviewBundle> buildCoupledBundles(List<ReviewCandidate> selected) {
@@ -357,25 +361,34 @@ public final class OcrDeterministicTestReviewEngine {
                 smallLines += groupDelta;
                 continue;
             }
-            if (!smallCarry.isEmpty()) {
-                bundles.add(toBundle(bundles.size() + 1, smallCarry));
-                smallCarry.clear();
-                smallLines = 0L;
-            }
+            smallLines = flushSmallCarry(smallCarry, bundles);
             if (isSmallSingle) {
                 smallCarry.add(group.get(0));
                 smallLines = groupDelta;
-                continue;
-            }
-            for (int idx = 0; idx < group.size(); idx += MAX_FILES_PER_BUNDLE) {
-                List<ReviewCandidate> slice = group.subList(idx, Math.min(group.size(), idx + MAX_FILES_PER_BUNDLE));
-                bundles.add(toBundle(bundles.size() + 1, slice));
+            } else {
+                appendChunkedBundles(group, bundles);
             }
         }
+        flushSmallCarry(smallCarry, bundles);
+        assertUniqueBundleMembership(bundles);
+        return bundles;
+    }
+
+    private static long flushSmallCarry(List<ReviewCandidate> smallCarry, List<ReviewBundle> bundles) {
         if (!smallCarry.isEmpty()) {
             bundles.add(toBundle(bundles.size() + 1, smallCarry));
+            smallCarry.clear();
         }
+        return 0L;
+    }
 
+    private static void appendChunkedBundles(List<ReviewCandidate> group, List<ReviewBundle> bundles) {
+        for (int idx = 0; idx < group.size(); idx += MAX_FILES_PER_BUNDLE) {
+            bundles.add(toBundle(bundles.size() + 1, group.subList(idx, Math.min(group.size(), idx + MAX_FILES_PER_BUNDLE))));
+        }
+    }
+
+    private static void assertUniqueBundleMembership(List<ReviewBundle> bundles) {
         Set<String> seen = new LinkedHashSet<>();
         for (ReviewBundle b : bundles) {
             for (String p : b.targetFiles()) {
@@ -384,7 +397,6 @@ public final class OcrDeterministicTestReviewEngine {
                 }
             }
         }
-        return bundles;
     }
 
     private static ReviewBundle toBundle(int seq, List<ReviewCandidate> files) {

@@ -48,10 +48,12 @@ public final class SvgGeometryAndDriftOracle {
             this.rank = rank;
         }
 
+        /** Returns the numeric severity rank (lower is more severe). */
         public int rank() {
             return rank;
         }
 
+        /** Parses a severity name strictly, throwing on blank or unknown values. */
         public static Severity parseStrict(String raw) {
             if (raw == null || raw.isBlank()) {
                 throw new IllegalArgumentException("Severity threshold must be non-empty");
@@ -67,28 +69,34 @@ public final class SvgGeometryAndDriftOracle {
     }
 
     public record Segment(String relId, double x1, double y1, double x2, double y2) {
+        /** Returns true when this segment is horizontal within tolerance. */
         public boolean isHorizontal() {
             return Math.abs(y1 - y2) <= EPS;
         }
 
+        /** Returns true when this segment is vertical within tolerance. */
         public boolean isVertical() {
             return Math.abs(x1 - x2) <= EPS;
         }
 
+        /** Returns true when this segment is strictly horizontal or vertical. */
         public boolean isOrthogonal() {
             return isHorizontal() || isVertical();
         }
 
+        /** Returns the Euclidean length of this segment. */
         public double length() {
             return Math.hypot(x2 - x1, y2 - y1);
         }
     }
 
     public record Box(String ownerId, double x, double y, double w, double h) {
+        /** Returns the right edge coordinate ({@code x + w}). */
         public double x2() {
             return x + w;
         }
 
+        /** Returns the bottom edge coordinate ({@code y + h}). */
         public double y2() {
             return y + h;
         }
@@ -106,6 +114,7 @@ public final class SvgGeometryAndDriftOracle {
             checks = List.copyOf(Objects.requireNonNull(checks, "checks"));
         }
 
+        /** Returns an unmodifiable map of gate results keyed by gate name. */
         public Map<String, GateResult> byName() {
             Map<String, GateResult> map = new LinkedHashMap<>();
             for (GateResult g : checks) {
@@ -135,12 +144,30 @@ public final class SvgGeometryAndDriftOracle {
         }
     }
 
+    private static final class SvgScanState {
+        final List<String> roots = new ArrayList<>();
+        int svgDepth;
+        int rootStart = -1;
+        String ignoredRawTag = "";
+    }
+
     /**
      * Depth-aware HTML tokenizer extracting top-level {@code <svg>} blocks while ignoring
      * {@code <script>}/{@code <style>} raw text (#117) and nested {@code <foreignObject><svg>} (#1025).
      */
     public static List<String> extractTopLevelSvgs(String htmlOrSvg) {
         Objects.requireNonNull(htmlOrSvg, "htmlOrSvg");
+        checkDocumentSize(htmlOrSvg);
+        SvgScanState state = new SvgScanState();
+        int len = htmlOrSvg.length();
+        int i = 0;
+        while (i < len) {
+            i = advanceSvgScan(htmlOrSvg, i, len, state);
+        }
+        return List.copyOf(state.roots);
+    }
+
+    private static void checkDocumentSize(String htmlOrSvg) {
         if (htmlOrSvg.length() > MAX_DOCUMENT_BYTES) {
             throw new IllegalArgumentException("Document exceeds MAX_DOCUMENT_BYTES (chars=" + htmlOrSvg.length() + ")");
         }
@@ -148,92 +175,98 @@ public final class SvgGeometryAndDriftOracle {
         if (utf8.length > MAX_DOCUMENT_BYTES) {
             throw new IllegalArgumentException("Document exceeds MAX_DOCUMENT_BYTES (" + utf8.length + ")");
         }
+    }
 
-        List<String> roots = new ArrayList<>();
-        int len = htmlOrSvg.length();
-        int i = 0;
-        int svgDepth = 0;
-        int rootStart = -1;
-        String ignoredRawTag = null;
-
-        while (i < len) {
-            if (ignoredRawTag != null) {
-                int closeIdx = findRawTextClose(htmlOrSvg, i, ignoredRawTag);
-                if (closeIdx < 0) {
-                    break;
-                }
-                ignoredRawTag = null;
-                i = closeIdx;
-                continue;
-            }
-            int lt = htmlOrSvg.indexOf('<', i);
-            if (lt < 0) {
-                break;
-            }
-            if (htmlOrSvg.startsWith("<!--", lt)) {
-                if (htmlOrSvg.startsWith("<!-->", lt)) {
-                    i = lt + 5;
-                } else if (htmlOrSvg.startsWith("<!--->", lt)) {
-                    i = lt + 6;
-                } else {
-                    int endStd = htmlOrSvg.indexOf("-->", lt + 4);
-                    int endBang = htmlOrSvg.indexOf("--!>", lt + 4);
-                    if (endStd < 0 && endBang < 0) {
-                        i = len;
-                    } else if (endBang >= 0 && (endStd < 0 || endBang < endStd)) {
-                        i = endBang + 4;
-                    } else {
-                        i = endStd + 3;
-                    }
-                }
-                continue;
-            }
-            if (htmlOrSvg.startsWith("<![CDATA[", lt)) {
-                int endCdata = htmlOrSvg.indexOf("]]>", lt + 9);
-                i = (endCdata < 0) ? len : endCdata + 3;
-                continue;
-            }
-            int gt = findTagCloseRespectingQuotes(htmlOrSvg, lt + 1);
-            if (gt < 0) {
-                break;
-            }
-            String inside = htmlOrSvg.substring(lt + 1, gt).trim();
-            boolean closing = inside.startsWith("/");
-            String body = closing ? inside.substring(1).trim() : inside;
-            String tagName = extractTagName(body).toLowerCase(Locale.ROOT);
-            boolean isRawTextTag = "script".equals(tagName)
-                    || "style".equals(tagName)
-                    || "textarea".equals(tagName)
-                    || "xmp".equals(tagName)
-                    || "iframe".equals(tagName);
-            boolean selfClosing = !closing && !isRawTextTag && inside.endsWith("/");
-
-            if (!closing && svgDepth == 0 && isRawTextTag) {
-                ignoredRawTag = tagName;
-                i = gt + 1;
-                continue;
-            }
-            if ("svg".equals(tagName)) {
-                if (selfClosing) {
-                    if (svgDepth == 0) {
-                        roots.add(htmlOrSvg.substring(lt, gt + 1));
-                    }
-                } else if (!closing) {
-                    if (svgDepth == 0) {
-                        rootStart = lt;
-                    }
-                    svgDepth++;
-                } else if (svgDepth > 0) {
-                    svgDepth--;
-                    if (svgDepth == 0 && rootStart >= 0) {
-                        roots.add(htmlOrSvg.substring(rootStart, gt + 1));
-                        rootStart = -1;
-                    }
-                }
-            }
-            i = gt + 1;
+    private static int advanceSvgScan(String htmlOrSvg, int i, int len, SvgScanState state) {
+        if (!state.ignoredRawTag.isEmpty()) {
+            int closeIdx = findRawTextClose(htmlOrSvg, i, state.ignoredRawTag);
+            state.ignoredRawTag = "";
+            return closeIdx < 0 ? len : closeIdx;
         }
-        return List.copyOf(roots);
+        int lt = htmlOrSvg.indexOf('<', i);
+        if (lt < 0) {
+            return len;
+        }
+        int skipped = skipCommentOrCdata(htmlOrSvg, lt, len);
+        if (skipped >= 0) {
+            return skipped;
+        }
+        int gt = findTagCloseRespectingQuotes(htmlOrSvg, lt + 1);
+        if (gt < 0) {
+            return len;
+        }
+        handleHtmlTag(htmlOrSvg, lt, gt, state);
+        return gt + 1;
+    }
+
+    private static int skipCommentOrCdata(String s, int lt, int len) {
+        if (s.startsWith("<!--", lt)) {
+            return skipHtmlComment(s, lt, len);
+        }
+        if (s.startsWith("<![CDATA[", lt)) {
+            int endCdata = s.indexOf("]]>", lt + 9);
+            return endCdata < 0 ? len : endCdata + 3;
+        }
+        return -1;
+    }
+
+    private static int skipHtmlComment(String s, int lt, int len) {
+        if (s.startsWith("<!-->", lt)) {
+            return lt + 5;
+        }
+        if (s.startsWith("<!--->", lt)) {
+            return lt + 6;
+        }
+        int endStd = s.indexOf("-->", lt + 4);
+        int endBang = s.indexOf("--!>", lt + 4);
+        if (endStd < 0 && endBang < 0) {
+            return len;
+        }
+        return (endBang >= 0 && (endStd < 0 || endBang < endStd)) ? endBang + 4 : endStd + 3;
+    }
+
+    private static void handleHtmlTag(String s, int lt, int gt, SvgScanState state) {
+        String inside = s.substring(lt + 1, gt).trim();
+        boolean closing = inside.startsWith("/");
+        String body = closing ? inside.substring(1).trim() : inside;
+        String tagName = extractTagName(body).toLowerCase(Locale.ROOT);
+        boolean isRawTextTag = isHtmlRawTextTag(tagName);
+        if (!closing && state.svgDepth == 0 && isRawTextTag) {
+            state.ignoredRawTag = tagName;
+            return;
+        }
+        if ("svg".equals(tagName)) {
+            boolean selfClosing = !closing && !isRawTextTag && inside.endsWith("/");
+            updateSvgDepth(s, lt, gt, closing, selfClosing, state);
+        }
+    }
+
+    private static boolean isHtmlRawTextTag(String tagName) {
+        return "script".equals(tagName)
+                || "style".equals(tagName)
+                || "textarea".equals(tagName)
+                || "xmp".equals(tagName)
+                || "iframe".equals(tagName);
+    }
+
+    private static void updateSvgDepth(
+            String s, int lt, int gt, boolean closing, boolean selfClosing, SvgScanState state) {
+        if (selfClosing) {
+            if (state.svgDepth == 0) {
+                state.roots.add(s.substring(lt, gt + 1));
+            }
+        } else if (!closing) {
+            if (state.svgDepth == 0) {
+                state.rootStart = lt;
+            }
+            state.svgDepth++;
+        } else if (state.svgDepth > 0) {
+            state.svgDepth--;
+            if (state.svgDepth == 0 && state.rootStart >= 0) {
+                state.roots.add(s.substring(state.rootStart, gt + 1));
+                state.rootStart = -1;
+            }
+        }
     }
 
     private static int findRawTextClose(String s, int from, String tagName) {
@@ -299,190 +332,272 @@ public final class SvgGeometryAndDriftOracle {
         return tagContent.substring(0, idx);
     }
 
+    private static final class ShowcaseScene {
+        final List<String> finiteErrs = new ArrayList<>();
+        final Map<String, List<Segment>> routes = new LinkedHashMap<>();
+        final List<Box> labels = new ArrayList<>();
+        final List<Box> containers = new ArrayList<>();
+        final List<Box> legends = new ArrayList<>();
+        int foreignObjectDepth;
+        int pathSeq;
+    }
+
+    /** Validates an HTML or SVG document against all 9 showcase visual-geometry and safety gates. */
     public static ValidationReport validateShowcase(String htmlOrSvg) {
         List<String> svgs = extractTopLevelSvgs(htmlOrSvg);
-        List<GateResult> checks = new ArrayList<>(9);
-        boolean singleOk = svgs.size() == 1;
-        checks.add(new GateResult("single_svg", singleOk, List.of("found " + svgs.size() + " root <svg>")));
-        if (!singleOk) {
-            for (String rest : List.of(
-                    "finite_svg", "orthogonal_arrows", "label_route_clearance",
-                    "relationship_crossings", "relationship_corridors",
-                    "container_border_runs", "route_rhythm", "legend_clearance")) {
-                checks.add(new GateResult(rest, false, List.of("skipped: single_svg failed")));
-            }
-            return new ValidationReport(false, checks);
+        if (svgs.size() != 1) {
+            return singleSvgFailureReport(svgs.size());
         }
+        ShowcaseScene scene = new ShowcaseScene();
+        parseSvgScene(svgs.get(0), scene);
+        List<Segment> allSegs = flattenSegments(scene.routes);
+        List<GateResult> checks = List.of(
+                new GateResult("single_svg", true, List.of("found 1 root <svg>")),
+                new GateResult("finite_svg", scene.finiteErrs.isEmpty(), scene.finiteErrs),
+                checkOrthogonalArrows(allSegs),
+                checkLabelRouteClearance(scene.labels, allSegs),
+                checkRelationshipCrossings(scene.routes),
+                checkRelationshipCorridors(scene.routes),
+                checkContainerBorderRuns(scene.containers, allSegs),
+                checkRouteRhythm(scene.routes),
+                checkLegendClearance(scene.legends, allSegs)
+        );
+        boolean allOk = checks.stream().allMatch(GateResult::ok);
+        return new ValidationReport(allOk, checks);
+    }
 
+    private static ValidationReport singleSvgFailureReport(int count) {
+        List<GateResult> checks = new ArrayList<>(9);
+        checks.add(new GateResult("single_svg", false, List.of("found " + count + " root <svg>")));
+        for (String rest : List.of(
+                "finite_svg", "orthogonal_arrows", "label_route_clearance",
+                "relationship_crossings", "relationship_corridors",
+                "container_border_runs", "route_rhythm", "legend_clearance")) {
+            checks.add(new GateResult(rest, false, List.of("skipped: single_svg failed")));
+        }
+        return new ValidationReport(false, checks);
+    }
+
+    private static void parseSvgScene(String svgXml, ShowcaseScene scene) {
         XMLInputFactory factory = XMLInputFactory.newFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
         factory.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-
-        List<String> finiteErrs = new ArrayList<>();
-        Map<String, List<Segment>> routes = new LinkedHashMap<>();
-        List<Box> labels = new ArrayList<>();
-        List<Box> containers = new ArrayList<>();
-        List<Box> legends = new ArrayList<>();
-        int foreignObjectDepth = 0;
-        int pathSeq = 0;
-
         XMLStreamReader reader = null;
         try {
-            reader = factory.createXMLStreamReader(new StringReader(svgs.get(0)));
+            reader = factory.createXMLStreamReader(new StringReader(svgXml));
             while (reader.hasNext()) {
-                int ev = reader.next();
-                if (ev == XMLStreamConstants.START_ELEMENT) {
-                    String local = reader.getLocalName().toLowerCase(Locale.ROOT);
-                    if ("script".equals(local)) {
-                        finiteErrs.add("inline <script> inside <svg> forbidden");
-                    }
-                    Map<String, String> attrs = inspectAndReadAttributes(reader, local, foreignObjectDepth, finiteErrs);
-                    if ("foreignobject".equals(local)) {
-                        foreignObjectDepth++;
-                        continue;
-                    }
-                    if (foreignObjectDepth == 0) {
-                        String role = attrs.getOrDefault("data-role", "").trim().toLowerCase(Locale.ROOT);
-                        String relId = attrs.getOrDefault("data-rel-id", attrs.getOrDefault("id", "rel_" + pathSeq));
-                        if ("path".equals(local) && "relationship".equals(role)) {
-                            String routeKey = relId + "#" + pathSeq++;
-                            List<Segment> segs = parsePathSegments(attrs.getOrDefault("d", ""), relId, finiteErrs);
-                            routes.put(routeKey, segs);
-                        } else if ("rect".equals(local)) {
-                            OptionalDouble rx = parseFiniteDouble(attrs.getOrDefault("x", "0"));
-                            OptionalDouble ry = parseFiniteDouble(attrs.getOrDefault("y", "0"));
-                            OptionalDouble rw = parseFiniteDouble(attrs.getOrDefault("width", "0"));
-                            OptionalDouble rh = parseFiniteDouble(attrs.getOrDefault("height", "0"));
-                            if (rx.isPresent() && ry.isPresent() && rw.isPresent() && rh.isPresent()) {
-                                if (rw.getAsDouble() < 0.0 || rh.getAsDouble() < 0.0) {
-                                    finiteErrs.add("negative rect dimension on " + relId);
-                                    continue;
-                                }
-                                Box box = new Box(
-                                        attrs.getOrDefault("data-rel-id", ""),
-                                        rx.getAsDouble(),
-                                        ry.getAsDouble(),
-                                        rw.getAsDouble(),
-                                        rh.getAsDouble()
-                                );
-                                switch (role) {
-                                    case "edge-label" -> labels.add(box);
-                                    case "container" -> containers.add(box);
-                                    case "legend" -> legends.add(box);
-                                    default -> {}
-                                }
-                            }
-                        }
-                    }
-                } else if (ev == XMLStreamConstants.END_ELEMENT) {
-                    if ("foreignobject".equals(reader.getLocalName().toLowerCase(Locale.ROOT)) && foreignObjectDepth > 0) {
-                        foreignObjectDepth--;
-                    }
-                }
+                handleXmlEvent(reader, scene);
             }
         } catch (XMLStreamException ex) {
-            finiteErrs.add("StAX XML error: " + ex.getMessage());
+            scene.finiteErrs.add("StAX XML error: " + ex.getMessage());
         } finally {
             if (reader != null) {
-                try {
-                    reader.close();
-                } catch (XMLStreamException ignored) {
-                    // Best-effort close after StAX traversal.
-                }
+                closeQuietly(reader);
             }
         }
+    }
 
-        checks.add(new GateResult("finite_svg", finiteErrs.isEmpty(), finiteErrs));
+    private static void closeQuietly(XMLStreamReader reader) {
+        try {
+            reader.close();
+        } catch (XMLStreamException ignored) {
+            // Best-effort close after StAX traversal.
+        }
+    }
 
+    private static void handleXmlEvent(XMLStreamReader reader, ShowcaseScene scene) throws XMLStreamException {
+        int ev = reader.next();
+        if (ev == XMLStreamConstants.START_ELEMENT) {
+            handleStartElement(reader, scene);
+        } else if (ev == XMLStreamConstants.END_ELEMENT
+                && "foreignobject".equals(reader.getLocalName().toLowerCase(Locale.ROOT))
+                && scene.foreignObjectDepth > 0) {
+            scene.foreignObjectDepth--;
+        }
+    }
+
+    private static void handleStartElement(XMLStreamReader reader, ShowcaseScene scene) {
+        String local = reader.getLocalName().toLowerCase(Locale.ROOT);
+        if ("script".equals(local)) {
+            scene.finiteErrs.add("inline <script> inside <svg> forbidden");
+        }
+        Map<String, String> attrs = inspectAndReadAttributes(
+                reader, local, scene.foreignObjectDepth, scene.finiteErrs);
+        if ("foreignobject".equals(local)) {
+            scene.foreignObjectDepth++;
+            return;
+        }
+        if (scene.foreignObjectDepth == 0) {
+            recordSvgElement(local, attrs, scene);
+        }
+    }
+
+    private static void recordSvgElement(String local, Map<String, String> attrs, ShowcaseScene scene) {
+        String role = attrs.getOrDefault("data-role", "").trim().toLowerCase(Locale.ROOT);
+        String relId = attrs.getOrDefault("data-rel-id", attrs.getOrDefault("id", "rel_" + scene.pathSeq));
+        if ("path".equals(local) && "relationship".equals(role)) {
+            String routeKey = relId + "#" + scene.pathSeq++;
+            scene.routes.put(routeKey, parsePathSegments(attrs.getOrDefault("d", ""), relId, scene.finiteErrs));
+        } else if ("rect".equals(local)) {
+            recordRectElement(role, relId, attrs, scene);
+        }
+    }
+
+    private static void recordRectElement(
+            String role, String relId, Map<String, String> attrs, ShowcaseScene scene) {
+        OptionalDouble rx = parseFiniteDouble(attrs.getOrDefault("x", "0"));
+        OptionalDouble ry = parseFiniteDouble(attrs.getOrDefault("y", "0"));
+        OptionalDouble rw = parseFiniteDouble(attrs.getOrDefault("width", "0"));
+        OptionalDouble rh = parseFiniteDouble(attrs.getOrDefault("height", "0"));
+        if (rx.isEmpty() || ry.isEmpty() || rw.isEmpty() || rh.isEmpty()) {
+            return;
+        }
+        if (rw.getAsDouble() < 0.0 || rh.getAsDouble() < 0.0) {
+            scene.finiteErrs.add("negative rect dimension on " + relId);
+            return;
+        }
+        Box box = new Box(
+                attrs.getOrDefault("data-rel-id", ""),
+                rx.getAsDouble(), ry.getAsDouble(), rw.getAsDouble(), rh.getAsDouble());
+        switch (role) {
+            case "edge-label" -> scene.labels.add(box);
+            case "container" -> scene.containers.add(box);
+            case "legend" -> scene.legends.add(box);
+            default -> {}
+        }
+    }
+
+    private static List<Segment> flattenSegments(Map<String, List<Segment>> routes) {
         List<Segment> allSegs = new ArrayList<>();
         routes.values().forEach(allSegs::addAll);
+        return allSegs;
+    }
+
+    private static GateResult checkOrthogonalArrows(List<Segment> allSegs) {
         List<String> nonOrth = new ArrayList<>();
         for (Segment s : allSegs) {
             if (!s.isOrthogonal()) {
                 nonOrth.add(s.relId());
             }
         }
-        checks.add(new GateResult("orthogonal_arrows", nonOrth.isEmpty(), nonOrth));
+        return new GateResult("orthogonal_arrows", nonOrth.isEmpty(), nonOrth);
+    }
 
-        List<String> labelErrs = new ArrayList<>();
+    private static GateResult checkLabelRouteClearance(List<Box> labels, List<Segment> allSegs) {
+        List<String> errs = new ArrayList<>();
         for (Box lbl : labels) {
-            for (Segment s : allSegs) {
-                if (!lbl.ownerId().isEmpty() && lbl.ownerId().equals(s.relId())) {
-                    continue;
-                }
-                if (boxSegmentClearance(lbl, s) + EPS < 4.0) {
-                    labelErrs.add(lbl.ownerId() + "<->" + s.relId());
-                }
+            collectLabelConflicts(lbl, allSegs, errs);
+        }
+        return new GateResult("label_route_clearance", errs.isEmpty(), errs);
+    }
+
+    private static void collectLabelConflicts(Box lbl, List<Segment> allSegs, List<String> errs) {
+        for (Segment s : allSegs) {
+            boolean owns = !lbl.ownerId().isEmpty() && lbl.ownerId().equals(s.relId());
+            if (!owns && boxSegmentClearance(lbl, s) + EPS < 4.0) {
+                errs.add(lbl.ownerId() + "<->" + s.relId());
             }
         }
-        checks.add(new GateResult("label_route_clearance", labelErrs.isEmpty(), labelErrs));
+    }
 
-        List<String> crossErrs = new ArrayList<>();
-        List<String> corridorErrs = new ArrayList<>();
+    private static GateResult checkRelationshipCrossings(Map<String, List<Segment>> routes) {
+        List<String> errs = new ArrayList<>();
         List<String> keys = new ArrayList<>(routes.keySet());
         for (int i = 0; i < keys.size(); i++) {
             for (int j = i + 1; j < keys.size(); j++) {
-                for (Segment a : routes.getOrDefault(keys.get(i), List.of())) {
-                    for (Segment b : routes.getOrDefault(keys.get(j), List.of())) {
-                        if (properCrossing(a, b)) {
-                            crossErrs.add(a.relId() + "x" + b.relId());
-                        }
-                        if (collinearOverlap(a, b) >= 8.0 - EPS) {
-                            corridorErrs.add(a.relId() + "//" + b.relId());
-                        }
-                    }
+                collectPairCrossings(
+                        routes.getOrDefault(keys.get(i), List.of()),
+                        routes.getOrDefault(keys.get(j), List.of()),
+                        errs);
+            }
+        }
+        return new GateResult("relationship_crossings", errs.isEmpty(), errs);
+    }
+
+    private static void collectPairCrossings(List<Segment> ra, List<Segment> rb, List<String> errs) {
+        for (Segment a : ra) {
+            for (Segment b : rb) {
+                if (properCrossing(a, b)) {
+                    errs.add(a.relId() + "x" + b.relId());
                 }
             }
         }
-        checks.add(new GateResult("relationship_crossings", crossErrs.isEmpty(), crossErrs));
-        checks.add(new GateResult("relationship_corridors", corridorErrs.isEmpty(), corridorErrs));
+    }
 
-        List<String> borderErrs = new ArrayList<>();
+    private static GateResult checkRelationshipCorridors(Map<String, List<Segment>> routes) {
+        List<String> errs = new ArrayList<>();
+        List<String> keys = new ArrayList<>(routes.keySet());
+        for (int i = 0; i < keys.size(); i++) {
+            for (int j = i + 1; j < keys.size(); j++) {
+                collectPairCorridors(
+                        routes.getOrDefault(keys.get(i), List.of()),
+                        routes.getOrDefault(keys.get(j), List.of()),
+                        errs);
+            }
+        }
+        return new GateResult("relationship_corridors", errs.isEmpty(), errs);
+    }
+
+    private static void collectPairCorridors(List<Segment> ra, List<Segment> rb, List<String> errs) {
+        for (Segment a : ra) {
+            for (Segment b : rb) {
+                if (collinearOverlap(a, b) >= 8.0 - EPS) {
+                    errs.add(a.relId() + "//" + b.relId());
+                }
+            }
+        }
+    }
+
+    private static GateResult checkContainerBorderRuns(List<Box> containers, List<Segment> allSegs) {
+        List<String> errs = new ArrayList<>();
         for (Box c : containers) {
-            List<Segment> edges = List.of(
-                    new Segment("b", c.x(), c.y(), c.x2(), c.y()),
-                    new Segment("b", c.x(), c.y2(), c.x2(), c.y2()),
-                    new Segment("b", c.x(), c.y(), c.x(), c.y2()),
-                    new Segment("b", c.x2(), c.y(), c.x2(), c.y2())
-            );
-            for (Segment s : allSegs) {
-                for (Segment e : edges) {
-                    if (collinearOverlap(s, e) > EPS) {
-                        borderErrs.add(s.relId());
-                    }
-                }
+            collectBorderRuns(c, allSegs, errs);
+        }
+        return new GateResult("container_border_runs", errs.isEmpty(), errs);
+    }
+
+    private static void collectBorderRuns(Box c, List<Segment> allSegs, List<String> errs) {
+        List<Segment> edges = List.of(
+                new Segment("b", c.x(), c.y(), c.x2(), c.y()),
+                new Segment("b", c.x(), c.y2(), c.x2(), c.y2()),
+                new Segment("b", c.x(), c.y(), c.x(), c.y2()),
+                new Segment("b", c.x2(), c.y(), c.x2(), c.y2())
+        );
+        for (Segment s : allSegs) {
+            if (edges.stream().anyMatch(e -> collinearOverlap(s, e) > EPS)) {
+                errs.add(s.relId());
             }
         }
-        checks.add(new GateResult("container_border_runs", borderErrs.isEmpty(), borderErrs));
+    }
 
-        List<String> rhythmErrs = new ArrayList<>();
+    private static GateResult checkRouteRhythm(Map<String, List<Segment>> routes) {
+        List<String> errs = new ArrayList<>();
         for (Map.Entry<String, List<Segment>> entry : routes.entrySet()) {
             List<Segment> segs = entry.getValue();
             for (int idx = 0; idx < segs.size(); idx++) {
-                boolean interior = idx > 0 && idx < segs.size() - 1;
-                double floor = interior ? 16.0 : 8.0;
+                double floor = (idx > 0 && idx < segs.size() - 1) ? 16.0 : 8.0;
                 if (segs.get(idx).length() + EPS < floor) {
-                    rhythmErrs.add(entry.getKey() + "[" + idx + "]");
+                    errs.add(entry.getKey() + "[" + idx + "]");
                 }
             }
         }
-        checks.add(new GateResult("route_rhythm", rhythmErrs.isEmpty(), rhythmErrs));
+        return new GateResult("route_rhythm", errs.isEmpty(), errs);
+    }
 
-        List<String> legendErrs = new ArrayList<>();
+    private static GateResult checkLegendClearance(List<Box> legends, List<Segment> allSegs) {
+        List<String> errs = new ArrayList<>();
         for (Box leg : legends) {
             for (Segment s : allSegs) {
                 if (boxSegmentClearance(leg, s) + EPS < 12.0) {
-                    legendErrs.add(s.relId());
+                    errs.add(s.relId());
                 }
             }
         }
-        checks.add(new GateResult("legend_clearance", legendErrs.isEmpty(), legendErrs));
-
-        boolean allOk = checks.stream().allMatch(GateResult::ok);
-        return new ValidationReport(allOk, checks);
+        return new GateResult("legend_clearance", errs.isEmpty(), errs);
     }
 
+    /** Compares current architecture findings against an immutable baseline and computes unreachable modules. */
     public static DriftComparisonResult compareImmutableDrift(
             Set<String> immutableBaselineFingerprints,
             List<DriftFinding> runFindings,
@@ -571,72 +686,100 @@ public final class SvgGeometryAndDriftOracle {
 
     private static List<String> tokenizePath(String d) {
         List<String> toks = new ArrayList<>();
-        int len = d.length();
         int i = 0;
-        while (i < len) {
-            char c = d.charAt(i);
-            if (Character.isWhitespace(c) || c == ',') {
-                i++;
-                continue;
-            }
-            if ("MLHVQZmlhvqz".indexOf(c) >= 0) {
-                toks.add(String.valueOf(c));
-                i++;
-                continue;
-            }
-            if (d.startsWith("NaN", i)) {
-                toks.add("NaN");
-                i += 3;
-                continue;
-            }
-            if (d.startsWith("Infinity", i)) {
-                toks.add("Infinity");
-                i += 8;
-                continue;
-            }
-            if (d.startsWith("-Infinity", i)) {
-                toks.add("-Infinity");
-                i += 9;
-                continue;
-            }
-            int start = i;
-            if (c == '+' || c == '-') {
-                i++;
-            }
-            boolean hasDigits = false;
-            while (i < len && Character.isDigit(d.charAt(i))) {
-                hasDigits = true;
-                i++;
-            }
-            if (i < len && d.charAt(i) == '.') {
-                i++;
-                while (i < len && Character.isDigit(d.charAt(i))) {
-                    hasDigits = true;
-                    i++;
-                }
-            }
-            if (hasDigits) {
-                if (i < len && (d.charAt(i) == 'e' || d.charAt(i) == 'E')) {
-                    int expPos = i + 1;
-                    if (expPos < len && (d.charAt(expPos) == '+' || d.charAt(expPos) == '-')) {
-                        expPos++;
-                    }
-                    int expStart = expPos;
-                    while (expPos < len && Character.isDigit(d.charAt(expPos))) {
-                        expPos++;
-                    }
-                    if (expPos > expStart) {
-                        i = expPos;
-                    }
-                }
-                toks.add(d.substring(start, i));
-                continue;
-            }
-            // Emit unrecognized character so parsePathSegments fails closed.
-            toks.add(String.valueOf(c));
-            i = start + 1;
+        while (i < d.length()) {
+            i = readNextPathToken(d, i, toks);
         }
         return toks;
+    }
+
+    private static int readNextPathToken(String d, int i, List<String> toks) {
+        char c = d.charAt(i);
+        if (Character.isWhitespace(c) || c == ',') {
+            return i + 1;
+        }
+        if ("MLHVQZmlhvqz".indexOf(c) >= 0) {
+            toks.add(String.valueOf(c));
+            return i + 1;
+        }
+        int specialEnd = matchNonFiniteToken(d, i, toks);
+        if (specialEnd > i) {
+            return specialEnd;
+        }
+        int numEnd = scanNumberEnd(d, i);
+        if (numEnd > i) {
+            toks.add(d.substring(i, numEnd));
+            return numEnd;
+        }
+        // Emit unrecognized character so parsePathSegments fails closed.
+        toks.add(String.valueOf(c));
+        return i + 1;
+    }
+
+    private static int matchNonFiniteToken(String d, int i, List<String> toks) {
+        for (String lit : List.of("NaN", "Infinity", "-Infinity")) {
+            if (d.startsWith(lit, i)) {
+                toks.add(lit);
+                return i + lit.length();
+            }
+        }
+        return i;
+    }
+
+    private static int scanNumberEnd(String d, int start) {
+        int len = d.length();
+        int i = start;
+        char c = d.charAt(i);
+        if (c == '+' || c == '-') {
+            i++;
+        }
+        int intEnd = scanDigits(d, i);
+        int fracEnd = (intEnd < len && d.charAt(intEnd) == '.') ? scanDigits(d, intEnd + 1) : intEnd;
+        boolean hasDigits = intEnd > i || fracEnd > intEnd + 1;
+        if (!hasDigits) {
+            return start;
+        }
+        return scanExponentEnd(d, fracEnd);
+    }
+
+    private static int scanDigits(String d, int i) {
+        while (i < d.length() && Character.isDigit(d.charAt(i))) {
+            i++;
+        }
+        return i;
+    }
+
+    private static int scanExponentEnd(String d, int i) {
+        int len = d.length();
+        if (i >= len || (d.charAt(i) != 'e' && d.charAt(i) != 'E')) {
+            return i;
+        }
+        int expPos = i + 1;
+        if (expPos < len && (d.charAt(expPos) == '+' || d.charAt(expPos) == '-')) {
+            expPos++;
+        }
+        int expEnd = scanDigits(d, expPos);
+        return expEnd > expPos ? expEnd : i;
+    }
+
+    private static final class PathCursor {
+        final String relId;
+        final List<String> toks;
+        final List<Segment> segs = new ArrayList<>();
+        final List<String> finiteErrs;
+        int idx;
+        String cmd = "";
+        double cx;
+        double cy;
+        double mx;
+        double my;
+        boolean hasPt;
+
+        PathCursor(String relId, List<String> toks, List<String> finiteErrs) {
+            this.relId = relId;
+            this.toks = toks;
+            this.finiteErrs = finiteErrs;
+        }
     }
 
     private static List<Segment> parsePathSegments(String d, String relId, List<String> finiteErrs) {
@@ -645,74 +788,91 @@ public final class SvgGeometryAndDriftOracle {
             finiteErrs.add("empty path on " + relId);
             return List.of();
         }
-        List<Segment> segs = new ArrayList<>();
-        int idx = 0;
-        String cmd = "";
-        double cx = 0.0;
-        double cy = 0.0;
-        double mx = 0.0;
-        double my = 0.0;
-        boolean hasPt = false;
-        while (idx < toks.size()) {
-            String t = toks.get(idx);
-            if (t.length() == 1 && "MLHVQZmlhvqz".indexOf(t.charAt(0)) >= 0) {
-                cmd = t;
-                idx++;
-                if ("Z".equalsIgnoreCase(cmd)) {
-                    if (hasPt && (Math.abs(cx - mx) > EPS || Math.abs(cy - my) > EPS)) {
-                        segs.add(new Segment(relId, cx, cy, mx, my));
-                        cx = mx;
-                        cy = my;
-                    }
-                    continue;
-                }
-            }
-            if ("M".equals(cmd) || "L".equals(cmd)) {
-                if (idx + 1 >= toks.size()) {
-                    finiteErrs.add("truncated " + cmd + " on " + relId);
-                    return List.of();
-                }
-                OptionalDouble nx = parseFiniteDouble(toks.get(idx++));
-                OptionalDouble ny = parseFiniteDouble(toks.get(idx++));
-                if (nx.isEmpty() || ny.isEmpty()) {
-                    finiteErrs.add("non-finite coord on " + relId);
-                    return List.of();
-                }
-                if ("L".equals(cmd) && hasPt) {
-                    segs.add(new Segment(relId, cx, cy, nx.getAsDouble(), ny.getAsDouble()));
-                } else if ("M".equals(cmd)) {
-                    mx = nx.getAsDouble();
-                    my = ny.getAsDouble();
-                }
-                cx = nx.getAsDouble();
-                cy = ny.getAsDouble();
-                hasPt = true;
-                cmd = "L";
-            } else if ("H".equals(cmd) && idx < toks.size() && hasPt) {
-                OptionalDouble nx = parseFiniteDouble(toks.get(idx++));
-                if (nx.isEmpty()) {
-                    finiteErrs.add("non-finite H on " + relId);
-                    return List.of();
-                }
-                segs.add(new Segment(relId, cx, cy, nx.getAsDouble(), cy));
-                cx = nx.getAsDouble();
-            } else if ("V".equals(cmd) && idx < toks.size() && hasPt) {
-                OptionalDouble ny = parseFiniteDouble(toks.get(idx++));
-                if (ny.isEmpty()) {
-                    finiteErrs.add("non-finite V on " + relId);
-                    return List.of();
-                }
-                segs.add(new Segment(relId, cx, cy, cx, ny.getAsDouble()));
-                cy = ny.getAsDouble();
-            } else {
-                finiteErrs.add("unsupported path token " + t + " on " + relId);
+        PathCursor cur = new PathCursor(relId, toks, finiteErrs);
+        while (cur.idx < toks.size()) {
+            if (!stepPathToken(cur)) {
                 return List.of();
             }
         }
-        if (segs.isEmpty()) {
+        if (cur.segs.isEmpty()) {
             finiteErrs.add("empty path on " + relId);
         }
-        return segs;
+        return cur.segs;
+    }
+
+    private static boolean stepPathToken(PathCursor cur) {
+        String t = cur.toks.get(cur.idx);
+        if (t.length() == 1 && "MLHVQZmlhvqz".indexOf(t.charAt(0)) >= 0) {
+            cur.cmd = t;
+            cur.idx++;
+            if ("Z".equalsIgnoreCase(cur.cmd)) {
+                closeSubpath(cur);
+                return true;
+            }
+        }
+        return switch (cur.cmd) {
+            case "M", "L" -> consumeMoveOrLine(cur);
+            case "H" -> consumeAxisMove(cur, true);
+            case "V" -> consumeAxisMove(cur, false);
+            default -> {
+                cur.finiteErrs.add("unsupported path token " + t + " on " + cur.relId);
+                yield false;
+            }
+        };
+    }
+
+    private static void closeSubpath(PathCursor cur) {
+        if (cur.hasPt && (Math.abs(cur.cx - cur.mx) > EPS || Math.abs(cur.cy - cur.my) > EPS)) {
+            cur.segs.add(new Segment(cur.relId, cur.cx, cur.cy, cur.mx, cur.my));
+            cur.cx = cur.mx;
+            cur.cy = cur.my;
+        }
+    }
+
+    private static boolean consumeMoveOrLine(PathCursor cur) {
+        if (cur.idx + 1 >= cur.toks.size()) {
+            cur.finiteErrs.add("truncated " + cur.cmd + " on " + cur.relId);
+            return false;
+        }
+        OptionalDouble nx = parseFiniteDouble(cur.toks.get(cur.idx++));
+        OptionalDouble ny = parseFiniteDouble(cur.toks.get(cur.idx++));
+        if (nx.isEmpty() || ny.isEmpty()) {
+            cur.finiteErrs.add("non-finite coord on " + cur.relId);
+            return false;
+        }
+        applyMoveOrLine(cur, nx.getAsDouble(), ny.getAsDouble());
+        return true;
+    }
+
+    private static void applyMoveOrLine(PathCursor cur, double x, double y) {
+        if ("L".equals(cur.cmd) && cur.hasPt) {
+            cur.segs.add(new Segment(cur.relId, cur.cx, cur.cy, x, y));
+        } else if ("M".equals(cur.cmd)) {
+            cur.mx = x;
+            cur.my = y;
+        }
+        cur.cx = x;
+        cur.cy = y;
+        cur.hasPt = true;
+        cur.cmd = "L";
+    }
+
+    private static boolean consumeAxisMove(PathCursor cur, boolean horizontal) {
+        if (!cur.hasPt || cur.idx >= cur.toks.size()) {
+            cur.finiteErrs.add("unsupported path token " + cur.cmd + " on " + cur.relId);
+            return false;
+        }
+        OptionalDouble val = parseFiniteDouble(cur.toks.get(cur.idx++));
+        if (val.isEmpty()) {
+            cur.finiteErrs.add("non-finite " + cur.cmd + " on " + cur.relId);
+            return false;
+        }
+        double nx = horizontal ? val.getAsDouble() : cur.cx;
+        double ny = horizontal ? cur.cy : val.getAsDouble();
+        cur.segs.add(new Segment(cur.relId, cur.cx, cur.cy, nx, ny));
+        cur.cx = nx;
+        cur.cy = ny;
+        return true;
     }
 
     private static double boxSegmentClearance(Box b, Segment s) {

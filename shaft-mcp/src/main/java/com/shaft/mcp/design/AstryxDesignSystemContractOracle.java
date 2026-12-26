@@ -65,26 +65,7 @@ public final class AstryxDesignSystemContractOracle {
         }
         StringBuilder sb = new StringBuilder(trimmed.length() + 8);
         for (int i = 0; i < trimmed.length(); i++) {
-            char ch = trimmed.charAt(i);
-            if (Character.isUpperCase(ch)) {
-                boolean prevLowerOrDigit = i > 0
-                        && (Character.isLowerCase(trimmed.charAt(i - 1))
-                        || Character.isDigit(trimmed.charAt(i - 1)));
-                boolean nextLowerAfterUpper = i > 0
-                        && Character.isUpperCase(trimmed.charAt(i - 1))
-                        && i + 1 < trimmed.length()
-                        && Character.isLowerCase(trimmed.charAt(i + 1));
-                if ((prevLowerOrDigit || nextLowerAfterUpper)
-                        && sb.length() > 0
-                        && sb.charAt(sb.length() - 1) != '-') {
-                    sb.append('-');
-                }
-                sb.append(Character.toLowerCase(ch));
-            } else if (Character.isLetterOrDigit(ch)) {
-                sb.append(Character.toLowerCase(ch));
-            } else if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '-') {
-                sb.append('-');
-            }
+            appendKebabChar(trimmed, i, sb);
         }
         while (sb.length() > 0 && sb.charAt(sb.length() - 1) == '-') {
             sb.setLength(sb.length() - 1);
@@ -95,6 +76,32 @@ public final class AstryxDesignSystemContractOracle {
         return sb.toString();
     }
 
+    private static void appendKebabChar(String s, int i, StringBuilder sb) {
+        char ch = s.charAt(i);
+        if (Character.isUpperCase(ch)) {
+            if (shouldInsertHyphen(s, i, sb)) {
+                sb.append('-');
+            }
+            sb.append(Character.toLowerCase(ch));
+        } else if (Character.isLetterOrDigit(ch)) {
+            sb.append(Character.toLowerCase(ch));
+        } else if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '-') {
+            sb.append('-');
+        }
+    }
+
+    private static boolean shouldInsertHyphen(String s, int i, StringBuilder sb) {
+        if (i == 0 || sb.length() == 0 || sb.charAt(sb.length() - 1) == '-') {
+            return false;
+        }
+        char prev = s.charAt(i - 1);
+        boolean prevLowerOrDigit = Character.isLowerCase(prev) || Character.isDigit(prev);
+        boolean nextLowerAfterUpper = Character.isUpperCase(prev)
+                && i + 1 < s.length()
+                && Character.isLowerCase(s.charAt(i + 1));
+        return prevLowerOrDigit || nextLowerAfterUpper;
+    }
+
     /** Verifies a theme target selector against mechanical kebab and container-alias rules. */
     public static ThemeTargetVerdict verifyThemeTargetSelector(
             String prefix,
@@ -103,51 +110,58 @@ public final class AstryxDesignSystemContractOracle {
             String candidateTarget) {
         String cleanPrefix = toMechanicalKebab(prefix);
         String comp = Objects.requireNonNull(componentName, "componentName").trim();
-        String baseSlug;
-        String pluralSlug = PLURAL_CONTAINERS.get(comp);
-        String sharedSlug = SHARED_PRIMITIVES.get(comp);
-        if (pluralSlug != null) {
-            baseSlug = pluralSlug;
-        } else if (sharedSlug != null) {
-            baseSlug = sharedSlug;
-        } else {
-            baseSlug = toMechanicalKebab(comp);
-        }
-        String partSlug;
-        String partCompact;
-        if (partName == null || partName.isBlank()) {
-            partSlug = "";
-            partCompact = "";
-        } else {
+        boolean aliased = PLURAL_CONTAINERS.containsKey(comp) || SHARED_PRIMITIVES.containsKey(comp);
+        String baseSlug = resolveBaseSlug(comp);
+        String partSlug = "";
+        String partCompact = "";
+        if (partName != null && !partName.isBlank()) {
             partSlug = toMechanicalKebab(partName);
-            partCompact = NON_ALNUM_PATTERN.matcher(partName.trim()).replaceAll("").toLowerCase(Locale.ROOT);
+            partCompact = compactLower(partName.trim());
         }
         String expected = cleanPrefix + "-" + baseSlug + (partSlug.isEmpty() ? "" : "-" + partSlug);
-        String candidate = Objects.requireNonNull(candidateTarget, "candidateTarget").trim();
-        if (candidate.startsWith(".")) {
-            candidate = candidate.substring(1);
-        }
+        String candidate = stripLeadingDot(Objects.requireNonNull(candidateTarget, "candidateTarget").trim());
         if (candidate.equals(expected)) {
             return new ThemeTargetVerdict(true, expected, "OK");
         }
-        boolean aliased = pluralSlug != null || sharedSlug != null;
-        String compCompact = aliased
-                ? baseSlug
-                : NON_ALNUM_PATTERN.matcher(comp).replaceAll("").toLowerCase(Locale.ROOT);
+        boolean runTogether = isRunTogetherCompound(
+                cleanPrefix, comp, aliased, baseSlug, partSlug, partCompact, candidate);
+        String code = runTogether ? "SILENT_RUN_TOGETHER_COMPOUND_TARGET" : "THEME_TARGET_MISMATCH";
+        return new ThemeTargetVerdict(false, expected, code);
+    }
+
+    private static String resolveBaseSlug(String comp) {
+        String pluralSlug = PLURAL_CONTAINERS.get(comp);
+        if (pluralSlug != null) {
+            return pluralSlug;
+        }
+        String sharedSlug = SHARED_PRIMITIVES.get(comp);
+        return sharedSlug != null ? sharedSlug : toMechanicalKebab(comp);
+    }
+
+    private static String compactLower(String raw) {
+        return NON_ALNUM_PATTERN.matcher(raw).replaceAll("").toLowerCase(Locale.ROOT);
+    }
+
+    private static String stripLeadingDot(String candidate) {
+        return candidate.startsWith(".") ? candidate.substring(1) : candidate;
+    }
+
+    private static boolean isRunTogetherCompound(
+            String cleanPrefix,
+            String comp,
+            boolean aliased,
+            String baseSlug,
+            String partSlug,
+            String partCompact,
+            String candidate) {
+        String compCompact = aliased ? baseSlug : compactLower(comp);
         boolean compIsCompound = !aliased && baseSlug.contains("-");
         boolean partIsCompound = partSlug.contains("-");
-        String compOnlyRunTogether = cleanPrefix + "-" + compCompact
-                + (partSlug.isEmpty() ? "" : "-" + partSlug);
-        String partOnlyRunTogether = cleanPrefix + "-" + baseSlug
-                + (partCompact.isEmpty() ? "" : "-" + partCompact);
-        String bothRunTogether = cleanPrefix + "-" + compCompact
-                + (partCompact.isEmpty() ? "" : "-" + partCompact);
-        if ((compIsCompound && candidate.equals(compOnlyRunTogether))
-                || (partIsCompound && candidate.equals(partOnlyRunTogether))
-                || ((compIsCompound || partIsCompound) && candidate.equals(bothRunTogether))) {
-            return new ThemeTargetVerdict(false, expected, "SILENT_RUN_TOGETHER_COMPOUND_TARGET");
-        }
-        return new ThemeTargetVerdict(false, expected, "THEME_TARGET_MISMATCH");
+        String tailSlug = partSlug.isEmpty() ? "" : "-" + partSlug;
+        String tailCompact = partCompact.isEmpty() ? "" : "-" + partCompact;
+        return (compIsCompound && candidate.equals(cleanPrefix + "-" + compCompact + tailSlug))
+                || (partIsCompound && candidate.equals(cleanPrefix + "-" + baseSlug + tailCompact))
+                || ((compIsCompound || partIsCompound) && candidate.equals(cleanPrefix + "-" + compCompact + tailCompact));
     }
 
     private static double channelLuminance(int byteVal) {

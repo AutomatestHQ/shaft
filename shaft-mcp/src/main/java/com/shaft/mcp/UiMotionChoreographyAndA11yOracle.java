@@ -91,6 +91,7 @@ public final class UiMotionChoreographyAndA11yOracle {
     private UiMotionChoreographyAndA11yOracle() {
     }
 
+    /** Audits a scene's motion samples against layout-thrash, easing, WCAG 2.3.3, and budget rules. */
     public static MotionAuditReport auditScene(List<ElementMotionSample> samples) {
         Objects.requireNonNull(samples, "samples must not be null");
         Set<String> violations = new LinkedHashSet<>();
@@ -122,51 +123,63 @@ public final class UiMotionChoreographyAndA11yOracle {
         List<String> normProps = sample.properties().stream()
                 .map(p -> p.trim().toLowerCase(Locale.ROOT))
                 .toList();
+        checkLayoutThrash(normProps, violations);
+        checkLinearEasing(sample, normEasing, normProps, violations);
+        checkMotionMode(sample, normProps, violations);
+        if (sample.travelViewportRatio() > MAX_ONE_THIRD_VIEWPORT_RATIO + 1e-9) {
+            violations.add("ONE_THIRD_SCREEN_DISTANCE_EXCEEDED");
+        }
+        checkDirectionalEasing(sample, normEasing, violations);
+        if (sample.persistedIdentityTransform()) {
+            violations.add("PERSISTED_IDENTITY_TRANSFORM_CONTAINING_BLOCK");
+        }
+    }
 
+    private static void checkLayoutThrash(List<String> normProps, Set<String> violations) {
         for (String prop : normProps) {
             if (LAYOUT_THRASH_PROPERTIES.contains(prop)) {
                 violations.add("NON_COMPOSITED_LAYOUT_THRASH");
             }
         }
+    }
 
+    private static void checkLinearEasing(
+            ElementMotionSample sample, String normEasing, List<String> normProps, Set<String> violations) {
         boolean hasSpatialProp = normProps.stream().anyMatch(SPATIAL_PROPERTIES::contains);
-
-        if ("linear".equals(normEasing)
-                && sample.stateKind() != StateKind.SPINNER
-                && sample.stateKind() != StateKind.AMBIENT
-                && (hasSpatialProp || sample.travelViewportRatio() > 0.0)) {
+        boolean nonExemptState = sample.stateKind() != StateKind.SPINNER && sample.stateKind() != StateKind.AMBIENT;
+        boolean moves = hasSpatialProp || sample.travelViewportRatio() > 0.0;
+        if ("linear".equals(normEasing) && nonExemptState && moves) {
             violations.add("SPATIAL_LINEAR_EASING_FORBIDDEN");
         }
+    }
 
+    private static void checkMotionMode(
+            ElementMotionSample sample, List<String> normProps, Set<String> violations) {
         if (sample.reducedMotionActive()) {
-            if (sample.travelViewportRatio() > REDUCED_MOTION_MAX_TRAVEL_RATIO
+            boolean vestibular = sample.travelViewportRatio() > REDUCED_MOTION_MAX_TRAVEL_RATIO
                     || sample.overshootRatio() > 0.0
-                    || sample.stateKind() == StateKind.AMBIENT) {
+                    || sample.stateKind() == StateKind.AMBIENT;
+            if (vestibular) {
                 violations.add("REDUCED_MOTION_VESTIBULAR_VIOLATION");
             }
-        } else {
-            boolean opacityOnly = !normProps.isEmpty() && normProps.stream().allMatch("opacity"::equals);
-            if (opacityOnly && (sample.stateKind() == StateKind.ENTRANCE || sample.stateKind() == StateKind.EXIT)) {
-                violations.add("OPACITY_ONLY_MAJOR_STATE_CHANGE");
-            }
+            return;
         }
+        boolean opacityOnly = !normProps.isEmpty() && normProps.stream().allMatch("opacity"::equals);
+        boolean majorState = sample.stateKind() == StateKind.ENTRANCE || sample.stateKind() == StateKind.EXIT;
+        if (opacityOnly && majorState) {
+            violations.add("OPACITY_ONLY_MAJOR_STATE_CHANGE");
+        }
+    }
 
-        if (sample.travelViewportRatio() > MAX_ONE_THIRD_VIEWPORT_RATIO + 1e-9) {
-            violations.add("ONE_THIRD_SCREEN_DISTANCE_EXCEEDED");
-        }
-
-        if (sample.stateKind() == StateKind.ENTRANCE && normEasing.contains("ease-in") && !normEasing.contains("ease-in-out")) {
+    private static void checkDirectionalEasing(
+            ElementMotionSample sample, String normEasing, Set<String> violations) {
+        boolean enterMismatch = sample.stateKind() == StateKind.ENTRANCE
+                && normEasing.contains("ease-in") && !normEasing.contains("ease-in-out");
+        boolean exitMismatch = sample.stateKind() == StateKind.EXIT
+                && normEasing.contains("ease-out") && !normEasing.contains("ease-in-out");
+        boolean shakeMismatch = sample.stateKind() == StateKind.ERROR_SHAKE && sample.overshootRatio() > 0.0;
+        if (enterMismatch || exitMismatch || shakeMismatch) {
             violations.add("DIRECTIONAL_EASING_MISMATCH");
-        }
-        if (sample.stateKind() == StateKind.EXIT && normEasing.contains("ease-out") && !normEasing.contains("ease-in-out")) {
-            violations.add("DIRECTIONAL_EASING_MISMATCH");
-        }
-        if (sample.stateKind() == StateKind.ERROR_SHAKE && sample.overshootRatio() > 0.0) {
-            violations.add("DIRECTIONAL_EASING_MISMATCH");
-        }
-
-        if (sample.persistedIdentityTransform()) {
-            violations.add("PERSISTED_IDENTITY_TRANSFORM_CONTAINING_BLOCK");
         }
     }
 }
