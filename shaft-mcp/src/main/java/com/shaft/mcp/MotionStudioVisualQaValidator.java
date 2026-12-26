@@ -39,19 +39,41 @@ public final class MotionStudioVisualQaValidator {
     private MotionStudioVisualQaValidator() {
     }
 
+    /** Caliber Design System v2.0 brand scope governing {@code #005596} Krypton Sapphire usage. */
+    public enum BrandScope {
+        /** SHAFT Engine surfaces: {@code #005596} Krypton Sapphire is permitted. */
+        SHAFT,
+        /** Automatest corporate/docs surfaces: {@code #005596} Krypton Sapphire is permitted. */
+        AUTOMATEST,
+        /** Chaos* product surfaces: {@code #005596} Krypton Sapphire is forbidden. */
+        CHAOS
+    }
+
     public record ValidationResult(boolean passed, List<String> violations) {
         public ValidationResult {
             violations = List.copyOf(violations);
         }
     }
 
-    /** Validates Caliber v2.0 SVG zero-CLS root {@code viewBox}, dual-theme style, palette, and script safety. */
+    /** Validates Caliber v2.0 SVG invariants using the strict {@link BrandScope#CHAOS} palette rule. */
     public static ValidationResult validateCaliberSvg(String svgMarkup) {
+        return validateCaliberSvg(svgMarkup, BrandScope.CHAOS);
+    }
+
+    /**
+     * Validates Caliber v2.0 SVG zero-CLS root {@code viewBox}, dual-theme style, palette, and script safety.
+     * Under Caliber v2.0, {@code #005596} (Krypton Sapphire) is permitted for {@link BrandScope#SHAFT}
+     * and {@link BrandScope#AUTOMATEST}, and rejected for {@link BrandScope#CHAOS} (and {@code null}).
+     */
+    public static ValidationResult validateCaliberSvg(String svgMarkup, BrandScope brandScope) {
         List<String> issues = new ArrayList<>();
         String stripped = stripXmlComments(svgMarkup == null ? "" : svgMarkup);
-        String low = stripped.toLowerCase(Locale.ROOT);
-        if (low.contains(FORBIDDEN_LEGACY_BRAND_HEX) || LEGACY_RGB_BRAND.matcher(stripped).find()) {
-            issues.add("LEGACY_HEX_FORBIDDEN: #005596 is banned under Caliber v2.0");
+        BrandScope scope = brandScope == null ? BrandScope.CHAOS : brandScope;
+        if (scope == BrandScope.CHAOS) {
+            String low = stripped.toLowerCase(Locale.ROOT);
+            if (low.contains(FORBIDDEN_LEGACY_BRAND_HEX) || LEGACY_RGB_BRAND.matcher(stripped).find()) {
+                issues.add("LEGACY_HEX_FORBIDDEN: #005596 is banned on Chaos surfaces under Caliber v2.0");
+            }
         }
         checkViewBox(stripped, issues);
         if (!hasDualThemeStyle(stripped)) {

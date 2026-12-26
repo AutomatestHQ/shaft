@@ -37,7 +37,7 @@ final class AllureManagerThemePatches {
     private static final int TELEMETRY_LOOKAHEAD = 2560;
     private static final byte[] GTAG_HOST_MARKER = "googletagmanager.com/gtag/js".getBytes(StandardCharsets.US_ASCII);
     private static final Pattern ALLURE_GTAG_BLOCK = Pattern.compile(
-            "(?is)<script\\b[^>]*\\bsrc\\s*=\\s*[\"']https://www\\.googletagmanager\\.com/gtag/js\\?id=[A-Za-z0-9_-]+[\"'][^>]*>\\s*</script>"
+            "(?is)<script\\b[^>]*\\bsrc\\s*=\\s*[\"'](?:https?:)?//www\\.googletagmanager\\.com/gtag/js\\?id=[A-Za-z0-9_-]+(?:&[A-Za-z0-9_=&%;-]*)?[\"'][^>]*>\\s*</script>"
                     + "(?:\\s*<script\\b[^>]*>(?:(?!</script>)[\\s\\S]){0,2048}</script>)?");
     private static final Pattern GTAG_INLINE_CONFIG = Pattern.compile("(?is)\\bdataLayer\\b[\\s\\S]*\\bgtag\\s*\\(\\s*[\"']config[\"']");
     private static final Pattern GTAG_LOADER_END = Pattern.compile("(?is)</script>");
@@ -902,14 +902,17 @@ final class AllureManagerThemePatches {
             int sliceEnd = Math.min(len, hit + TELEMETRY_LOOKAHEAD);
             String slice = new String(window, sliceStart, sliceEnd - sliceStart, StandardCharsets.ISO_8859_1);
             Matcher matcher = ALLURE_GTAG_BLOCK.matcher(slice);
+            int nextFrom = hit + GTAG_HOST_MARKER.length;
             while (matcher.find()) {
                 long start = startOffset + sliceStart + matcher.start();
-                long end = startOffset + sliceStart + resolveTelemetryEnd(slice, matcher.start(), matcher.end());
+                int resolvedEnd = resolveTelemetryEnd(slice, matcher.start(), matcher.end());
+                long end = startOffset + sliceStart + resolvedEnd;
                 if (end > start) {
                     ranges.add(new ByteRange(start, end));
+                    nextFrom = Math.max(nextFrom, sliceStart + resolvedEnd);
                 }
             }
-            hit = indexOfAsciiIgnoreCase(window, len, hit + GTAG_HOST_MARKER.length, GTAG_HOST_MARKER);
+            hit = indexOfAsciiIgnoreCase(window, len, nextFrom, GTAG_HOST_MARKER);
         }
     }
 

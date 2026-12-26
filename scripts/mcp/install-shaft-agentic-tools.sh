@@ -19,7 +19,7 @@ download() {
   output="$2"
   mkdir -p "$(dirname "$output")"
   if command -v curl >/dev/null 2>&1; then
-    curl -fL --retry 3 --progress-bar -o "$output" "$url"
+    curl -fL --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 --retry-max-time 30 --progress-bar -o "$output" "$url"
   elif command -v wget >/dev/null 2>&1; then
     if wget --help 2>&1 | grep -q -- '--show-progress'; then
       wget --show-progress -O "$output" "$url"
@@ -185,7 +185,7 @@ is_shaft_engine_repo_checkout() {
 resolve_latest_release_tag() {
   repo="$1"
   if command -v curl >/dev/null 2>&1; then
-    effective="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${repo}/releases/latest")"
+    effective="$(curl --proto '=https' --proto-redir '=https' -fsSLI --connect-timeout 15 --max-time 30 --retry 3 --retry-delay 2 -o /dev/null -w '%{url_effective}' "https://github.com/${repo}/releases/latest")"
     tag="${effective##*/releases/tag/}"
     tag="${tag%%\?*}"
     [ -n "$tag" ] && [ "$tag" != "$effective" ] || fail "Unable to resolve latest release tag from $effective" 3

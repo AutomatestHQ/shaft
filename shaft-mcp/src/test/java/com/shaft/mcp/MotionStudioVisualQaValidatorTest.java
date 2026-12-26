@@ -47,6 +47,17 @@ class MotionStudioVisualQaValidatorTest {
         String mediaOutsideStyle = "<svg viewBox=\"0 0 10 10\"><text>@media (prefers-color-scheme: dark){}</text></svg>";
         assertEquals(List.of("SVG_DUAL_THEME_MISSING"), codes(MotionStudioVisualQaValidator.validateCaliberSvg(mediaOutsideStyle).violations()));
 
+        String shaftSapphire = "<svg viewBox=\"0 0 10 10\" fill=\"#005596\"><style>@media (prefers-color-scheme: dark){}</style></svg>";
+        assertTrue(MotionStudioVisualQaValidator.validateCaliberSvg(shaftSapphire, MotionStudioVisualQaValidator.BrandScope.SHAFT).passed());
+        assertTrue(MotionStudioVisualQaValidator.validateCaliberSvg(shaftSapphire, MotionStudioVisualQaValidator.BrandScope.AUTOMATEST).passed());
+        assertEquals(List.of("LEGACY_HEX_FORBIDDEN"),
+                codes(MotionStudioVisualQaValidator.validateCaliberSvg(shaftSapphire, MotionStudioVisualQaValidator.BrandScope.CHAOS).violations()));
+        assertEquals(List.of("LEGACY_HEX_FORBIDDEN"), codes(MotionStudioVisualQaValidator.validateCaliberSvg(shaftSapphire).violations()));
+        @SuppressWarnings("NullAway")
+        var nullScopeViolations = MotionStudioVisualQaValidator.validateCaliberSvg(shaftSapphire, null).violations();
+        assertEquals(List.of("LEGACY_HEX_FORBIDDEN"), codes(nullScopeViolations));
+        assertTrue(MotionStudioVisualQaValidator.validateCaliberSvg(rgb4, MotionStudioVisualQaValidator.BrandScope.SHAFT).passed());
+
         @SuppressWarnings("NullAway")
         boolean nullSvgPassed = MotionStudioVisualQaValidator.validateCaliberSvg(null).passed();
         assertFalse(nullSvgPassed);

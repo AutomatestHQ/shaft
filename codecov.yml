@@ -2,6 +2,9 @@ codecov:
   require_ci_to_pass: yes
   notify:
     # PR Gate Summary polls Codecov (#6990); waiting for CI would deadlock it.
+    # Static after_n_builds is intentionally omitted because PR Gate path-filters
+    # module legs (1..26 uploads); codecov_status_gate.py instead defers any
+    # Codecov verdict older than the latest completed coverage-producing job.
     wait_for_ci: false
 
 coverage:
