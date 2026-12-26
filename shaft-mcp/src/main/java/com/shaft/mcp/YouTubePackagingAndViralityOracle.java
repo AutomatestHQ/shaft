@@ -275,7 +275,7 @@ public final class YouTubePackagingAndViralityOracle {
     }
 
     /**
-     * Linear O(N) lexical duplication check blocking thumbnail copy that repeats > 1 title content word.
+     * Linear O(N) lexical duplication check blocking thumbnail copy that repeats &gt; 1 title content word.
      */
     public static List<String> detectTitleThumbnailDuplication(@Nullable String title, @Nullable String thumbnailText) {
         List<String> defects = new ArrayList<>();
@@ -326,7 +326,7 @@ public final class YouTubePackagingAndViralityOracle {
     }
 
     /**
-     * Evaluates the 8-gate virality contract and scans 101-point retention curves (<48h lag-safe).
+     * Evaluates the 8-gate virality contract and scans 101-point retention curves (&lt;48h lag-safe).
      */
     public static ViralityOracleReport validateViralityAndRetentionGate(
             int packagingPairCount,

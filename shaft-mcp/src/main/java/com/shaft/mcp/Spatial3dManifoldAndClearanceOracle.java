@@ -311,37 +311,54 @@ public final class Spatial3dManifoldAndClearanceOracle {
             pos++;
             Map<String, @Nullable Object> out = new HashMap<>();
             skipWs();
-            if (pos < s.length() && s.charAt(pos) == '}') {
-                pos++;
+            if (consumeIf('}')) {
                 return out;
             }
             while (true) {
-                skipWs();
-                if (pos >= s.length() || s.charAt(pos) != '"') {
-                    throw new IllegalArgumentException("Expected object key");
-                }
-                String key = parseString();
-                skipWs();
-                if (pos >= s.length() || s.charAt(pos) != ':') {
-                    throw new IllegalArgumentException("Expected colon");
-                }
-                pos++;
-                if (out.containsKey(key)) {
-                    throw new IllegalArgumentException("Duplicate JSON key");
-                }
-                out.put(key, parseValue(depth));
-                skipWs();
-                if (pos >= s.length()) {
-                    throw new IllegalArgumentException("Unterminated object");
-                }
-                char sep = s.charAt(pos++);
-                if (sep == '}') {
+                readObjectEntry(out, depth);
+                if (consumeObjectSeparator()) {
                     return out;
                 }
-                if (sep != ',') {
-                    throw new IllegalArgumentException("Expected comma");
-                }
             }
+        }
+
+        private boolean consumeIf(char expected) {
+            if (pos < s.length() && s.charAt(pos) == expected) {
+                pos++;
+                return true;
+            }
+            return false;
+        }
+
+        private void readObjectEntry(Map<String, @Nullable Object> out, int depth) {
+            skipWs();
+            if (pos >= s.length() || s.charAt(pos) != '"') {
+                throw new IllegalArgumentException("Expected object key");
+            }
+            String key = parseString();
+            skipWs();
+            if (!consumeIf(':')) {
+                throw new IllegalArgumentException("Expected colon");
+            }
+            if (out.containsKey(key)) {
+                throw new IllegalArgumentException("Duplicate JSON key");
+            }
+            out.put(key, parseValue(depth));
+        }
+
+        private boolean consumeObjectSeparator() {
+            skipWs();
+            if (pos >= s.length()) {
+                throw new IllegalArgumentException("Unterminated object");
+            }
+            char sep = s.charAt(pos++);
+            if (sep == '}') {
+                return true;
+            }
+            if (sep != ',') {
+                throw new IllegalArgumentException("Expected comma");
+            }
+            return false;
         }
 
         private List<@Nullable Object> parseArray(int depth) {
