@@ -15,7 +15,7 @@ public enum HTMLHelper {
             ">
               <title>SHAFT Overview</title>
               <style>
-            """ + ReportHtmlTheme.style() + """
+            """ + ReportHtmlTheme.caliberDuoFontFaceCss() + ReportHtmlTheme.style() + """
                 .donut {
                   width: 180px;
                   height: 180px;
@@ -143,7 +143,7 @@ public enum HTMLHelper {
             ">
               <title>Execution Summary Report</title>
               <style>
-            """ + ReportHtmlTheme.style() + """
+            """ + ReportHtmlTheme.caliberDuoFontFaceCss() + ReportHtmlTheme.style() + """
                 .header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; max-width: 1180px; margin: 0 auto; flex-wrap: wrap; }
                 .theme-toggle { background: rgba(255, 255, 255, .12); color: var(--shaft-on-dark); border: 1px solid rgba(255, 255, 255, .28); border-radius: 8px; font-size: 12px; font-weight: 600; min-height: 34px; padding: 6px 10px; cursor: pointer; }
                 .theme-toggle option { background: var(--shaft-surface); color: var(--shaft-text); }
@@ -160,7 +160,7 @@ public enum HTMLHelper {
                 .forensics-drawer { margin-top: 6px; border: 1px solid var(--shaft-border); border-radius: 6px; background: rgba(var(--shaft-primary-rgb), .03); }
                 .forensics-drawer summary { padding: 6px 10px; font-size: 12px; color: var(--shaft-primary); }
                 .forensics-body { padding: 8px 10px 10px; font-size: 12px; display: grid; gap: 8px; }
-                .code-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 6px; background: var(--shaft-deep); color: var(--shaft-on-dark); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+                .code-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 6px; background: var(--shaft-deep); color: var(--shaft-on-dark); font-family: var(--caliber-font-mono); font-size: 12px; overflow-wrap: anywhere; }
                 .step-list { margin: 0; padding-left: 18px; color: var(--shaft-text-muted); }
                 .healed-grid { display: grid; gap: 10px; }
                 .healed-card { padding: 12px; border: 1px solid rgba(183, 121, 31, .42); border-radius: 8px; background: rgba(183, 121, 31, .06); }

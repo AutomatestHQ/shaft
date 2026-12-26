@@ -4,6 +4,8 @@ import org.testng.Assert;
 import org.testng.annotations.Test;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -78,5 +80,25 @@ public class SupportHelpersBehaviorUnitTest {
         Assert.assertEquals(ReportHtmlTheme.statusClass("ERROR"), "failed");
         Assert.assertEquals(ReportHtmlTheme.statusClass("pending"), "neutral");
         Assert.assertEquals(ReportHtmlTheme.statusClass(null), "neutral");
+    }
+
+    @Test
+    public void reportHtmlThemeWoff2FontFaceFailsClosedOnMissingOrUnreadableResource() {
+        IllegalStateException missing = Assert.expectThrows(
+                IllegalStateException.class,
+                () -> ReportHtmlTheme.woff2FontFace("Caliber Display", 600, "/fonts/missing.woff2"));
+        Assert.assertTrue(missing.getMessage().contains("/fonts/missing.woff2"), missing.getMessage());
+
+        InputStream failingStream = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("simulated read failure");
+            }
+        };
+        IllegalStateException unreadable = Assert.expectThrows(
+                IllegalStateException.class,
+                () -> ReportHtmlTheme.woff2FontFace("Caliber Display", 600, failingStream, "/fonts/bad.woff2"));
+        Assert.assertTrue(unreadable.getMessage().contains("/fonts/bad.woff2"), unreadable.getMessage());
+        Assert.assertTrue(unreadable.getCause() instanceof IOException, String.valueOf(unreadable.getCause()));
     }
 }

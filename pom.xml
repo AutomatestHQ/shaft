@@ -735,6 +735,7 @@
                         <include>META-INF/**/*</include>
                         <include>junit-platform.properties</include>
                         <include>images/**/*</include>
+                        <include>fonts/**/*</include>
                         <include>resources/**/*</include>
                     </includes>
                 </configuration>
