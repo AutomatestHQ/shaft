@@ -229,6 +229,55 @@ staleness verifier for <a href="ShaftCodeExploreSlicer.html" title="class in com
 <div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Window bounds in z-order, front-most first.</div>
 </div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="CveSsvcAndMcpSurfaceAuditor.html" title="class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Pure-JDK 17 Maven/SBOM CVE risk, CISA KEV/SSVC v2 gate, pin-hold waiver
+evaluator, and MCP <code>manifest://tool-hash</code> surface auditor for <code>shaft-mcp</code>.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab3"><a href="CveSsvcAndMcpSurfaceAuditor.Exploitation.html" title="enum class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.Exploitation</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab3">
+<div class="block">Observed exploitation maturity state for SSVC v2 evaluation.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="CveSsvcAndMcpSurfaceAuditor.McpSurfaceAuditResult.html" title="class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.McpSurfaceAuditResult</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="block">Immutable result of auditing an MCP tool surface and its canonical manifest digest.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="CveSsvcAndMcpSurfaceAuditor.McpToolSpec.html" title="class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.McpToolSpec</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Descriptor of an exposed MCP tool checked for risk annotations and manifest drift.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab3"><a href="CveSsvcAndMcpSurfaceAuditor.MissionPrevalence.html" title="enum class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.MissionPrevalence</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab3">
+<div class="block">Asset mission prevalence tier for SSVC v2 evaluation.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="CveSsvcAndMcpSurfaceAuditor.PinHoldWaiver.html" title="class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.PinHoldWaiver</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Dated upstream pin-hold waiver record (for example <code>#7423</code> or <code>#7751</code>).</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="CveSsvcAndMcpSurfaceAuditor.PurlEntry.html" title="class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.PurlEntry</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="block">Maven coordinate tuple rendered as a <code>pkg:maven/...</code> PURL.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="CveSsvcAndMcpSurfaceAuditor.RiskScoreResult.html" title="class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.RiskScoreResult</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Composite CVE risk score, resulting severity tier, and KEV override flag.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab3"><a href="CveSsvcAndMcpSurfaceAuditor.Severity.html" title="enum class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.Severity</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab3">
+<div class="block">Normalized vulnerability severity tier derived from composite risk and KEV status.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab3"><a href="CveSsvcAndMcpSurfaceAuditor.SsvcDecision.html" title="enum class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.SsvcDecision</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab3">
+<div class="block">CISA SSVC v2 stakeholder action decision.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab3"><a href="CveSsvcAndMcpSurfaceAuditor.TechnicalImpact.html" title="enum class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.TechnicalImpact</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab3">
+<div class="block">Technical impact severity for SSVC v2 evaluation.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab3"><a href="CveSsvcAndMcpSurfaceAuditor.WaiverStatus.html" title="enum class in com.shaft.mcp">CveSsvcAndMcpSurfaceAuditor.WaiverStatus</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab3">
+<div class="block">Evaluation state of a dated pin-hold waiver.</div>
+</div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="DatabaseMcpService.html" title="class in com.shaft.mcp">DatabaseMcpService</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">First-class SHAFT JDBC database automation tools supporting PostgreSQL, MySQL, MSSQL, Oracle,
@@ -312,6 +361,32 @@ using bounded 8 KiB streaming SHA-256 and a capped LRU read table to avoid heap 
 <div class="col-first odd-row-color class-summary class-summary-tab4"><a href="FileReadTracker.Snapshot.html" title="class in com.shaft.mcp">FileReadTracker.Snapshot</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab4">
 <div class="block">Recorded snapshot of a file previously read by the agent.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="ForgeHeadlessRunAndSwarmWorktreeAuditor.html" title="class in com.shaft.mcp">ForgeHeadlessRunAndSwarmWorktreeAuditor</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Clean-room auditor remediating <code>forge-cli</code> (MIT, <code>75a519ed</code>) hazards
+for headless SHAFT CI/MCP runs, artifact drift checks, parallel <code>/swarm</code>
+BiDi port/profile isolation, and <code>SIGINT</code> (exit <code>130</code>) checkpoints.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="ForgeHeadlessRunAndSwarmWorktreeAuditor.ArtifactSnapshot.html" title="class in com.shaft.mcp">ForgeHeadlessRunAndSwarmWorktreeAuditor.ArtifactSnapshot</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">File-hash snapshot and paths recorded into the Git index for artifact-drift auditing.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="ForgeHeadlessRunAndSwarmWorktreeAuditor.AuditResult.html" title="class in com.shaft.mcp">ForgeHeadlessRunAndSwarmWorktreeAuditor.AuditResult</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="block">Immutable outcome produced by each auditor check.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="ForgeHeadlessRunAndSwarmWorktreeAuditor.HeadlessRunConfig.html" title="class in com.shaft.mcp">ForgeHeadlessRunAndSwarmWorktreeAuditor.HeadlessRunConfig</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Policy configuration for a headless SHAFT MCP or CI execution run.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab4"><a href="ForgeHeadlessRunAndSwarmWorktreeAuditor.SigintReceipt.html" title="class in com.shaft.mcp">ForgeHeadlessRunAndSwarmWorktreeAuditor.SigintReceipt</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab4">
+<div class="block">Receipt attesting <code>SIGINT</code> (exit <code>130</code>) checkpoint persistence and log hygiene.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="ForgeHeadlessRunAndSwarmWorktreeAuditor.SwarmWorkerSpec.html" title="class in com.shaft.mcp">ForgeHeadlessRunAndSwarmWorktreeAuditor.SwarmWorkerSpec</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Isolation specification for one worker in a parallel <code>/swarm</code> worktree batch.</div>
 </div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="GatewayMcpService.html" title="class in com.shaft.mcp">GatewayMcpService</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
