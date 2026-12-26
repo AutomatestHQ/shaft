@@ -54,6 +54,110 @@ class HarnessResidueTest(unittest.TestCase):
         step = before[before.rfind("- name:"):]
         self.assertIn("PR_HEAD_REF:", step)
 
+    def test_pr_body_guard_fetches_live_pr_metadata(self):
+        import os
+        import stat
+        import subprocess
+        import tempfile
+
+        workflow = (ROOT / ".github/workflows/pr-gate.yml").read_text(encoding="utf-8")
+        job_start = workflow.index("\n  pr-body-autoclose-guard:\n")
+        job_end = workflow.index("\n  dependency-review:\n", job_start)
+        job = workflow[job_start:job_end]
+        self.assertIn('PR_NUMBER: ${{ github.event.pull_request.number }}', job)
+        self.assertIn('gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body,title,labels', job)
+        self.assertIn("jq -e 'type == \"object\"'", job)
+        self.assertIn("export PR_BODY PR_TITLE PR_LABELS", job)
+        self.assertNotIn("github.event.pull_request.body", job)
+        self.assertNotIn("github.event.pull_request.title", job)
+        self.assertNotIn("github.event.pull_request.labels", job)
+
+        marker = "      - name: Validate PR body and commit messages have no negated closing-keyword references\n"
+        step = job[job.index(marker):]
+        run_block = step.split("        run: |\n", 1)[1].split("\n\n", 1)[0]
+        script = "\n".join(line[10:] for line in run_block.splitlines() if line.startswith("          "))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp) / "bin"
+            bin_dir.mkdir()
+            capture = Path(tmp) / "captured.json"
+            fake_gh = bin_dir / "gh"
+            fake_gh.write_text(
+                "#!/usr/bin/env bash\n"
+                'printf "%s" "$FAKE_GH_JSON"\n'
+                'exit "${FAKE_GH_RC:-0}"\n',
+                encoding="utf-8",
+            )
+            fake_gh.chmod(fake_gh.stat().st_mode | stat.S_IXUSR)
+            fake_py = bin_dir / "python3"
+            fake_py.write_text(
+                f"#!{_sys.executable}\n"
+                "import json, os, pathlib\n"
+                f"pathlib.Path({str(capture)!r}).write_text(json.dumps({{\n"
+                "    'body': os.environ.get('PR_BODY'),\n"
+                "    'title': os.environ.get('PR_TITLE'),\n"
+                "    'labels': os.environ.get('PR_LABELS'),\n"
+                "}), encoding='utf-8')\n",
+                encoding="utf-8",
+            )
+            fake_py.chmod(fake_py.stat().st_mode | stat.S_IXUSR)
+
+            base_env = {
+                **os.environ,
+                "PATH": f"{bin_dir}:{os.environ.get('PATH', '')}",
+                "PR_NUMBER": "8660",
+                "GITHUB_REPOSITORY": "AutomatestHQ/shaft",
+            }
+            payload = json.dumps({
+                "body": "Line1\nLine2 with \"quotes\" and $(id)",
+                "title": "fix: live",
+                "labels": [{"name": "bug"}, {"name": "enhancement"}],
+            })
+            ok = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", script],
+                env={**base_env, "FAKE_GH_JSON": payload},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            self.assertEqual(
+                json.loads(capture.read_text(encoding="utf-8")),
+                {
+                    "body": "Line1\nLine2 with \"quotes\" and $(id)",
+                    "title": "fix: live",
+                    "labels": "bug,enhancement",
+                },
+            )
+
+            null_res = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", script],
+                env={**base_env, "FAKE_GH_JSON": '{"body":null,"title":null,"labels":[]}'},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(null_res.returncode, 0, null_res.stderr)
+            self.assertEqual(
+                json.loads(capture.read_text(encoding="utf-8")),
+                {"body": "", "title": "", "labels": ""},
+            )
+
+            for bad_env in (
+                {"FAKE_GH_JSON": "", "FAKE_GH_RC": "0"},
+                {"FAKE_GH_JSON": "[]", "FAKE_GH_RC": "0"},
+                {"FAKE_GH_JSON": "not-json", "FAKE_GH_RC": "0"},
+                {"FAKE_GH_JSON": payload, "FAKE_GH_RC": "1"},
+            ):
+                bad = subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", script],
+                    env={**base_env, **bad_env},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(bad.returncode, 0, bad_env)
+
     def test_box_disk_guard_loads_never_touch_from_worktree_hygiene(self):
         text = (ROOT / "scripts/ci/box_disk_guard.py").read_text(encoding="utf-8")
         self.assertIn("from scripts.ci.worktree_hygiene import load_never_touch", text)
