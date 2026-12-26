@@ -54,7 +54,7 @@ public class RequestBuilder {
      *
      * @param session     the RestActions session that contains your serviceURI/cookies/headers
      * @param serviceName the path/name of the webservice that you want to hit {/servicePATH/serviceNAME}
-     * @param requestType the type of your API request {POST, GET, PATCH, DELETE, PUT}
+     * @param requestType the type of your API request {POST, GET, PATCH, DELETE, PUT, HEAD, OPTIONS}
      */
     RequestBuilder(RestActions session, String serviceName, RestActions.RequestType requestType) {
         initializeVariables(session, serviceName, requestType);
@@ -565,7 +565,7 @@ public class RequestBuilder {
     }
 
     private Response sendRequest(String request, RequestSpecification specs) {
-        if (!isSupportedRequestType()) {
+        if (requestType == null) {
             RestActions.failAction(request);
             return null;
         }
@@ -651,14 +651,6 @@ public class RequestBuilder {
         } else {
             RestActions.failAction(request + retryState.reportSuffix(), e);
         }
-    }
-
-    private boolean isSupportedRequestType() {
-        return requestType == RestActions.RequestType.POST ||
-                requestType == RestActions.RequestType.PATCH ||
-                requestType == RestActions.RequestType.PUT ||
-                requestType == RestActions.RequestType.GET ||
-                requestType == RestActions.RequestType.DELETE;
     }
 
     /**

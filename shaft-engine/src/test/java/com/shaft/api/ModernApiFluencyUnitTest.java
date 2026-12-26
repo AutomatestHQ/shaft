@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 class ModernApiFluencyUnitTest {
@@ -158,5 +159,22 @@ class ModernApiFluencyUnitTest {
         org.mockito.Mockito.when(validHeader.getStatusCode()).thenReturn(503);
         org.mockito.Mockito.when(validHeader.getHeader("Retry-After")).thenReturn("2");
         Assertions.assertEquals(Duration.ofMillis(10), policy.delayBeforeAttempt(1, validHeader));
+    }
+
+    @Test
+    void headAndOptionsRequestsAreSentAndRetried() {
+        List<String> receivedMethods = new CopyOnWriteArrayList<>();
+        server.createContext("/status", exchange -> {
+            receivedMethods.add(exchange.getRequestMethod());
+            exchange.sendResponseHeaders(receivedMethods.size() % 2 == 1 ? 503 : 204, -1);
+            exchange.close();
+        });
+        SHAFT.API api = new SHAFT.API(baseUrl);
+        RetryPolicy retryOnce = RetryPolicy.statusCodes(503).maxAttempts(2).fixedBackoff(Duration.ZERO);
+
+        api.head("/status").withRetry(retryOnce).perform();
+        api.options("/status").withRetry(retryOnce).perform();
+
+        Assertions.assertEquals(List.of("HEAD", "HEAD", "OPTIONS", "OPTIONS"), receivedMethods);
     }
 }

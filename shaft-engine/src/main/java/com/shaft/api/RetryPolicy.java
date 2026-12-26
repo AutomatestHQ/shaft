@@ -202,7 +202,9 @@ public final class RetryPolicy {
     private static boolean isIdempotent(RestActions.RequestType requestType) {
         return requestType == RestActions.RequestType.GET
                 || requestType == RestActions.RequestType.PUT
-                || requestType == RestActions.RequestType.DELETE;
+                || requestType == RestActions.RequestType.DELETE
+                || requestType == RestActions.RequestType.HEAD
+                || requestType == RestActions.RequestType.OPTIONS;
     }
 
     private static boolean isTransientNetworkFailure(Throwable throwable) {
