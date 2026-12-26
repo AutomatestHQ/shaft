@@ -442,13 +442,131 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
                 .anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_ASS_STRAY_CJK_THAI_SPACE)));
     }
 
+    @Test
+    public void coversAudioFormatsCentralDirectoryAndJsonEdgeCases() throws IOException {
+        byte[] consent = "{\"statement\":\"ok\"}".getBytes(StandardCharsets.UTF_8);
+        byte[] wav = "RIFF1234WAVE".getBytes(StandardCharsets.UTF_8);
+        byte[][] validAudios = {
+            "OggS1234".getBytes(StandardCharsets.UTF_8),
+            "OggS1234".getBytes(StandardCharsets.UTF_8),
+            "ADIF1234".getBytes(StandardCharsets.UTF_8),
+            new byte[] {(byte) 0xFF, (byte) 0xF1, 0x00, 0x00},
+            new byte[] {(byte) 0xFF, (byte) 0xFB, 0x00, 0x00},
+            new byte[] {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, 0x00},
+        };
+        String[] validNames = {
+            "consent_audio.ogg", "consent_audio.opus", "consent_audio.aac",
+            "consent_audio.aac", "consent_audio.mp3", "consent_audio.webm"
+        };
+        for (int i = 0; i < validNames.length; i++) {
+            byte[] z = buildZipBytes(new String[] {"consent.json", validNames[i]}, new byte[][] {consent, validAudios[i]});
+            Assert.assertTrue(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(z, true, 100L).consentComplete(), validNames[i]);
+        }
+        String[] badAudioNames = {"consent_audio.ogg", "consent_audio.flac", "consent_audio.m4a", "consent_audio.aac", "consent_audio.webm", "consent_audio.wav", "consent_audio.m4a", "consent_audio.txt"};
+        byte[][] badAudios = {
+            "NOPE".getBytes(StandardCharsets.UTF_8),
+            "NOPE".getBytes(StandardCharsets.UTF_8),
+            "1234NOPE".getBytes(StandardCharsets.UTF_8),
+            "NOPE".getBytes(StandardCharsets.UTF_8),
+            "NOPE".getBytes(StandardCharsets.UTF_8),
+            "RIFF".getBytes(StandardCharsets.UTF_8),
+            "1234".getBytes(StandardCharsets.UTF_8),
+            wav,
+        };
+        for (int i = 0; i < badAudioNames.length; i++) {
+            byte[] z = buildZipBytes(new String[] {"consent.json", badAudioNames[i]}, new byte[][] {consent, badAudios[i]});
+            Assert.assertFalse(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(z, true, 100L).consentComplete(), badAudioNames[i]);
+        }
+
+        // Empty EOCD, missing EOCD, corrupt CD, and Unix symlink bit
+        byte[] emptyEocd = new byte[22];
+        emptyEocd[0] = 'P';
+        emptyEocd[1] = 'K';
+        emptyEocd[2] = 0x05;
+        emptyEocd[3] = 0x06;
+        Assert.assertFalse(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(emptyEocd, true, 100L).valid());
+
+        byte[] baseZip = buildZipBytes(new String[] {"consent.json", "consent_audio.wav"}, new byte[][] {consent, wav});
+        byte[] noEocd = java.util.Arrays.copyOf(baseZip, baseZip.length - 10);
+        Assert.assertTrue(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(noEocd, true, 100L)
+                .violations().stream().anyMatch(s -> s.contains("missing EOCD")));
+
+        int cdPos = -1;
+        for (int i = 0; i + 4 <= baseZip.length; i++) {
+            if (baseZip[i] == 'P' && baseZip[i + 1] == 'K' && baseZip[i + 2] == 0x01 && baseZip[i + 3] == 0x02) {
+                cdPos = i;
+                break;
+            }
+        }
+        Assert.assertTrue(cdPos >= 0);
+        byte[] symlinkZip = baseZip.clone();
+        symlinkZip[cdPos + 5] = 3;
+        symlinkZip[cdPos + 40] = (byte) 0xFF;
+        symlinkZip[cdPos + 41] = (byte) 0xA1;
+        Assert.assertTrue(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(symlinkZip, true, 100L)
+                .violations().stream().anyMatch(s -> s.contains("symlink entry")));
+
+        byte[] corruptCd = baseZip.clone();
+        corruptCd[cdPos] = 0;
+        Assert.assertTrue(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(corruptCd, true, 100L)
+                .violations().stream().anyMatch(s -> s.contains("corrupt central directory")));
+
+        // JSON parser edge cases + license variants + control-char zip paths
+        String[] badJsonPayloads = {
+            "[]", "{} x", "{bad:1}", "{\"a\" 1}", "{\"a\":}", "{\"a\":1 \"b\":2}",
+            "{\"a\":\"\\x\"}", "{\"a\":\"\\u12\"}", "{\"a\":\"\\u12zz\"}",
+            "{\"a\":\"unterminated", "{\"a\":[\"unclosed", "{\"preview_only\":\"yes\",\"watermarked\":1}"
+        };
+        for (String payload : badJsonPayloads) {
+            byte[] z = buildZip(new String[][] {{"manifest.json", payload}, {"consent.json", "{\"statement\":\"ok\"}"}, {"consent_audio.wav", "RIFF1234WAVE"}});
+            Assert.assertFalse(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(z, true, 100L).valid(), payload);
+        }
+        String okComplexJson = "{\"a\":\"\\b\\f\\n\\r\\t\\\\\\/\\\"\",\"b\":[{\"k\":\"}\"}],\"license\":\"\",\"preview_only\":false}";
+        Assert.assertTrue(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(
+                buildZip(new String[][] {{"manifest.json", okComplexJson}, {"consent.json", "{\"statement\":\"ok\"}"}, {"consent_audio.wav", "RIFF1234WAVE"}}),
+                true, 100L).valid());
+        Assert.assertTrue(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(
+                buildZip(new String[][] {{"manifest.json", "{}"}, {"consent.json", "{\"statement\":\"ok\"}"}, {"consent_audio.wav", "RIFF1234WAVE"}}),
+                true, 100L).valid());
+        for (String lic : new String[] {"Llama 3", "CC_BY_NC", "AGPLv3"}) {
+            byte[] z = buildZip(new String[][] {{"manifest.json", "{\"license\":\"" + lic + "\"}"}, {"consent.json", "{\"statement\":\"ok\"}"}, {"consent_audio.wav", "RIFF1234WAVE"}});
+            Assert.assertFalse(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(z, true, 150_000L).valid(), lic);
+        }
+        byte[] ctrlPath = buildZip(new String[][] {{"a\u007fb", "x"}, {"consent.json", "{\"statement\":\"ok\"}"}, {"consent_audio.wav", "RIFF1234WAVE"}});
+        Assert.assertFalse(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(ctrlPath, true, 100L).valid());
+        byte[] dirConsent = buildZip(new String[][] {{"consent.json/", ""}, {"consent_audio.wav", "RIFF1234WAVE"}});
+        Assert.assertFalse(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(dirConsent, true, 100L).consentComplete());
+
+        // Extended script copy check & Ext-B karaoke surrogate space
+        DubbingSentenceRetentionAndPersonaOracle.DubBatchVerdict scriptVerdict =
+                DubbingSentenceRetentionAndPersonaOracle.auditDubBatchCompleteness(List.of(
+                        new DubbingSentenceRetentionAndPersonaOracle.DubLineRecord(1, "\u1780\u1000", "\u1780\u1000", "km", "en", true, 1000L, 500L, false),
+                        new DubbingSentenceRetentionAndPersonaOracle.DubLineRecord(2, "\uAC00\u3042", "\uAC00\u3042", "ko", "ja", true, 1000L, 500L, false)));
+        Assert.assertEquals(scriptVerdict.untranslatedLines(), 2);
+        DubbingSentenceRetentionAndPersonaOracle.KaraokeAssVerdict extB =
+                DubbingSentenceRetentionAndPersonaOracle.verifyKaraokeAssNoStrayCjkThaiSpaces(
+                        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,{\\kts10}{\\k}\uD840\uDC00 \uD840\uDC01");
+        Assert.assertFalse(extB.valid());
+        Assert.assertEquals(extB.straySpaceCount(), 1);
+    }
+
     private static byte[] buildZip(String[][] entries) throws IOException {
+        String[] names = new String[entries.length];
+        byte[][] payloads = new byte[entries.length][];
+        for (int i = 0; i < entries.length; i++) {
+            names[i] = entries[i][0];
+            payloads[i] = entries[i][1].getBytes(StandardCharsets.UTF_8);
+        }
+        return buildZipBytes(names, payloads);
+    }
+
+    private static byte[] buildZipBytes(String[] names, byte[][] payloads) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (ZipOutputStream zos = new ZipOutputStream(baos, StandardCharsets.UTF_8)) {
-            for (String[] pair : entries) {
-                ZipEntry e = new ZipEntry(pair[0]);
+            for (int i = 0; i < names.length; i++) {
+                ZipEntry e = new ZipEntry(names[i]);
                 zos.putNextEntry(e);
-                zos.write(pair[1].getBytes(StandardCharsets.UTF_8));
+                zos.write(payloads[i]);
                 zos.closeEntry();
             }
         }

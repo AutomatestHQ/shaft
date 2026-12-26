@@ -20,6 +20,9 @@ class McpJavaTargetScannerTest {
         assertEquals("", McpJavaTargetScanner.extractPackage("class A {}"));
         assertEquals("", McpJavaTargetScanner.extractPackage("packagefoo;"));
         assertEquals("", McpJavaTargetScanner.extractPackage("package a. ;"));
+        assertEquals("", McpJavaTargetScanner.extractPackage("package a.b"));
+        assertEquals("$a._1", McpJavaTargetScanner.extractPackage("package\u000B\f\r\n $a._1 ;"));
+        assertEquals("", McpJavaTargetScanner.extractPackage("package a"));
     }
 
     @Test
