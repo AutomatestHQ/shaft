@@ -36,23 +36,28 @@ public final class AttachmentTypeGuard {
         if (len == 0 || !isAsciiAlnum(s.charAt(0))) {
             return false;
         }
-        int i = 1;
-        while (i < len && isMimeTokenChar(s.charAt(i))) {
-            i++;
-        }
-        if (i >= len || s.charAt(i) != '/') {
+        int slash = readMimeTokenEnd(s, 1);
+        if (slash >= len || s.charAt(slash) != '/') {
             return false;
         }
-        int subStart = ++i;
-        while (i < len && isMimeTokenChar(s.charAt(i))) {
-            i++;
-        }
-        if (i == subStart) {
+        int subEnd = readMimeTokenEnd(s, slash + 1);
+        if (subEnd == slash + 1) {
             return false;
         }
-        if (i == len) {
-            return true;
+        return subEnd == len || hasValidMimeParams(s, subEnd);
+    }
+
+    private static int readMimeTokenEnd(String s, int start) {
+        int i = start;
+        while (i < s.length() && isMimeTokenChar(s.charAt(i))) {
+            i++;
         }
+        return i;
+    }
+
+    private static boolean hasValidMimeParams(String s, int start) {
+        int len = s.length();
+        int i = start;
         while (i < len && isAsciiWhitespace(s.charAt(i))) {
             i++;
         }
