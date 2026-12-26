@@ -70,11 +70,15 @@ public final class ReportHtmlTheme {
                 + woff2FontFace("Caliber Text", 400, "/fonts/CaliberText-Regular.woff2");
     }
 
-    private static String woff2FontFace(String family, int weight, String resourcePath) {
-        try (InputStream in = ReportHtmlTheme.class.getResourceAsStream(resourcePath)) {
-            if (in == null) {
-                throw new IllegalStateException("Bundled Caliber Duo font resource is missing: " + resourcePath);
-            }
+    static String woff2FontFace(String family, int weight, String resourcePath) {
+        return woff2FontFace(family, weight, ReportHtmlTheme.class.getResourceAsStream(resourcePath), resourcePath);
+    }
+
+    static String woff2FontFace(String family, int weight, InputStream resource, String resourcePath) {
+        if (resource == null) {
+            throw new IllegalStateException("Bundled Caliber Duo font resource is missing: " + resourcePath);
+        }
+        try (InputStream in = resource) {
             String b64 = Base64.getEncoder().encodeToString(in.readAllBytes());
             return "@font-face { font-family: '" + family + "'; "
                     + "src: url('data:font/woff2;base64," + b64 + "') format('woff2'); "
