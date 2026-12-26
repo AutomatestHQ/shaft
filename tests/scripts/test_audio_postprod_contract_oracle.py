@@ -46,7 +46,7 @@ class AudioPostprodContractOracleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ora.assert_bwe_unvoiced_hiss_invariance(-60.0, -60.0, max_boost_db=-0.1)
 
-    def test_cmx3600_edl_monotonic_and_duration_parity(self) -> None:
+    def test_cmx3600_edl_monotonic_multireel_and_broadcast_start(self) -> None:
         valid_edl = (
             "TITLE: DEMO\nFCM: NON-DROP FRAME\n\n"
             "001  AX       AA/V  C        00:00:00:00 00:00:02:00 00:00:00:00 00:00:02:00\n"
@@ -58,12 +58,41 @@ class AudioPostprodContractOracleTests(unittest.TestCase):
         self.assertEqual(res["events"], 2)
         self.assertEqual(res["total_record_frames"], 135)
 
-    def test_cmx3600_edl_rejects_empty_mismatch_non_monotonic_and_bad_tc(self) -> None:
+        multireel = (
+            "001  REELA  V  C  00:00:05:00 00:00:06:00 01:00:00:00 01:00:01:00\n"
+            "002  REELB  V  C  00:00:00:00 00:00:01:00 01:00:01:00 01:00:02:00\n"
+        )
+        mr_res = ora.validate_cmx3600_edl_timeline(multireel, fps=30)
+        self.assertTrue(mr_res["ok"])
+        self.assertEqual(mr_res["events"], 2)
+        self.assertEqual(mr_res["total_record_frames"], 108060)
+
+    def test_cmx3600_edl_rejects_malformed_drop_frame_dup_and_bad_fps(self) -> None:
         self.assertEqual(ora.validate_cmx3600_edl_timeline("")["error_code"], "EDL_EMPTY")
         self.assertEqual(
             ora.validate_cmx3600_edl_timeline("TITLE: ONLY HEADER\n")["error_code"],
             "EDL_EMPTY",
         )
+        malformed = (
+            "001  AX  V  C  00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00\n"
+            "002  AX  V  C  00:00:01:00 00:00:02:00 00:00:01:00 00:00:02:0O\n"
+        )
+        self.assertEqual(ora.validate_cmx3600_edl_timeline(malformed)["error_code"], "EDL_MALFORMED_EVENT")
+        dissolve = "001  AX  V  D  00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00\n"
+        self.assertEqual(ora.validate_cmx3600_edl_timeline(dissolve)["error_code"], "EDL_MALFORMED_EVENT")
+        drop_frame = (
+            "FCM: DROP FRAME\n"
+            "001  AX  V  C  00:00:00;00 00:00:01;00 00:00:00;00 00:00:01;00\n"
+        )
+        self.assertEqual(
+            ora.validate_cmx3600_edl_timeline(drop_frame)["error_code"],
+            "EDL_DROP_FRAME_UNSUPPORTED",
+        )
+        dup_num = (
+            "001  AX  V  C  00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00\n"
+            "001  AX  V  C  00:00:01:00 00:00:02:00 00:00:01:00 00:00:02:00\n"
+        )
+        self.assertEqual(ora.validate_cmx3600_edl_timeline(dup_num)["error_code"], "EDL_NON_MONOTONIC_EVENT")
         duration_mismatch = "001  AX  V  C  00:00:00:00 00:00:02:00 00:00:00:00 00:00:01:00\n"
         self.assertEqual(
             ora.validate_cmx3600_edl_timeline(duration_mismatch)["error_code"],
@@ -98,8 +127,9 @@ class AudioPostprodContractOracleTests(unittest.TestCase):
             ora.validate_cmx3600_edl_timeline(
                 "001  AX  V  C  00:60:00:00 00:61:00:00 00:00:00:00 00:01:00:00\n", fps=30
             )
-        with self.assertRaises(ValueError):
-            ora.validate_cmx3600_edl_timeline(duration_mismatch, fps=0)
+        for bad_fps in (0, -24, True, 29.97):
+            with self.assertRaises(ValueError):
+                ora.validate_cmx3600_edl_timeline(duration_mismatch, fps=bad_fps)  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

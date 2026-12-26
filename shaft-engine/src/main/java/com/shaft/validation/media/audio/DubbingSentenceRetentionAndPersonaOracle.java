@@ -7,11 +7,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -40,17 +42,17 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
     public static final String CODE_SPEECH_OVERRUN_CUTOFF = "SPEECH_OVERRUN_CUTOFF_5014";
     /** Violation code when a preview-only persona archive lacks a watermark. */
     public static final String CODE_PREVIEW_WATERMARK_REQUIRED = "PREVIEW_WATERMARK_REQUIRED_409";
-    /** Violation code when a persona archive exceeds entry, size, or compression ratio limits. */
+    /** Violation code when a persona archive exceeds entry, size, ratio, or integrity limits. */
     public static final String CODE_ZIP_LIMIT_EXCEEDED = "ZIP_LIMIT_EXCEEDED";
-    /** Violation code when a persona archive entry uses an unsafe or traversal path. */
+    /** Violation code when a persona archive entry uses an unsafe path, traversal, or symlink. */
     public static final String CODE_ZIP_PATH_TRAVERSAL = "ZIP_PATH_TRAVERSAL";
     /** Violation code when 3-part own-voice consent artifacts are incomplete. */
     public static final String CODE_CONSENT_INCOMPLETE = "CONSENT_INCOMPLETE";
-    /** Violation code when an archive declares a firewalled license for the target distribution. */
+    /** Violation code when an archive declares a firewalled or malformed license for the target. */
     public static final String CODE_LICENSE_BLOCKED = "LICENSE_BLOCKED";
-    /** Violation code when a karaoke ASS {@code \kf} tag is non-positive, invalid, or overflows. */
+    /** Violation code when a karaoke ASS {@code \kf}/{@code \k} tag is non-positive, invalid, or overflows. */
     public static final String CODE_ASS_NON_MONOTONIC_KF = "ASS_NON_MONOTONIC_KF";
-    /** Violation code when a stray space or tab separates adjacent CJK or Thai characters. */
+    /** Violation code when stray whitespace separates adjacent CJK or Thai characters. */
     public static final String CODE_ASS_STRAY_CJK_THAI_SPACE = "ASS_STRAY_CJK_THAI_SPACE_5007";
 
     /** Maximum allowed entries inside an {@code .ovsvoice} persona zip archive. */
@@ -65,6 +67,14 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
     private static final int READ_BUF_BYTES = 8192;
     private static final int MAX_ENTRY_PREVIEW_BYTES = 256 * 1024;
     private static final int ASS_DIALOGUE_TEXT_COMMA_INDEX = 9;
+    private static final int AUDIO_MAGIC_BYTES = 12;
+    private static final int POSIX_FILE_TYPE_MASK = 0170000;
+    private static final int POSIX_SYMLINK = 0120000;
+    private static final int ZIP_HOST_UNIX = 3;
+    private static final Set<String> AUDIO_EXTENSIONS =
+            Set.of(".wav", ".ogg", ".opus", ".flac", ".mp3", ".m4a", ".aac", ".webm");
+    private static final List<String> METADATA_KEYS_BOOL = List.of("preview_only", "watermarked");
+    private static final List<String> METADATA_KEYS_LICENSE = List.of("license", "spdx_license");
 
     private DubbingSentenceRetentionAndPersonaOracle() {
         throw new IllegalStateException("Utility class");
@@ -186,8 +196,8 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
      *
      * @param valid {@code true} when zero violations occurred
      * @param dialogueLinesChecked number of {@code Dialogue:} lines inspected
-     * @param kfTagCount total {@code \kf} tags parsed
-     * @param straySpaceCount total stray spaces or tabs found between adjacent CJK or Thai characters
+     * @param kfTagCount total {@code \kf}/{@code \k} tags parsed
+     * @param straySpaceCount total stray whitespace runs between adjacent CJK or Thai code points
      * @param violations immutable list of violation descriptions
      */
     public record KaraokeAssVerdict(
@@ -202,8 +212,24 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         }
     }
 
+    private enum JsonKind {
+        STRING,
+        BOOLEAN,
+        OTHER
+    }
+
+    private record JsonVal(JsonKind kind, @Nullable String stringVal, boolean boolVal) {
+    }
+
+    private record LicenseOutcome(String firstLicense, String blockedLicense) {
+    }
+
+    private record MetadataSummary(boolean consentComplete, String spdxLicense) {
+    }
+
     private static final class ZipScanState {
         final List<String> violations = new ArrayList<>();
+        final Set<String> seenEntries = new HashSet<>();
         final Map<String, String> textEntries = new LinkedHashMap<>();
         int entryCount;
         long totalUncompressed;
@@ -212,10 +238,33 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         boolean hasConsentAudio;
     }
 
+    private static final class JsonCursor {
+        final String s;
+        int i;
+
+        JsonCursor(String s) {
+            this.s = s;
+        }
+
+        void skipWs() {
+            while (i < s.length() && Character.isWhitespace(s.charAt(i))) {
+                i++;
+            }
+        }
+
+        boolean eof() {
+            return i >= s.length();
+        }
+
+        char peek() {
+            return s.charAt(i);
+        }
+    }
+
     /**
      * Linear O(N) multilingual sentence counter supporting Latin (. ! ?),
      * Arabic (U+061F, U+06D4), and CJK (U+3002, U+FF01, U+FF1F) sentence endings
-     * without splitting inside filenames (report.pdf), URLs (https://a.b/c),
+     * without splitting inside filenames (report.pdf), URLs (https://a.b/c?x=1),
      * semver versions (v4.0.3), or decimals (3.14), keeping trailing quotes/brackets attached.
      *
      * @param text input text, or {@code null}
@@ -245,26 +294,23 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
             if (i >= tokenEnd) {
                 tokenEnd = findTokenEnd(s, i);
                 inUrlToken = isUrlToken(s, i, tokenEnd);
-                urlCoreEnd = inUrlToken ? trimTrailingDots(s, tokenEnd) : tokenEnd;
+                urlCoreEnd = inUrlToken ? trimUrlTrailingPunctuation(s, i, tokenEnd) : tokenEnd;
             }
-            if (isAlwaysSentenceEnd(ch)) {
-                if (hasContent) {
-                    count++;
-                    hasContent = false;
-                }
+            boolean protectedUrlChar = inUrlToken && i < urlCoreEnd;
+            if (!protectedUrlChar && isAlwaysSentenceEnd(ch)) {
+                count = hasContent ? count + 1 : count;
+                hasContent = false;
                 i = skipTrailingPunctuation(s, i + 1, false);
                 continue;
             }
             if (ch == '.') {
-                if ((inUrlToken && i < urlCoreEnd) || isBetweenAlnum(s, i)) {
+                if (protectedUrlChar || isBetweenAlnum(s, i)) {
                     hasContent = true;
                     i++;
                     continue;
                 }
-                if (hasContent) {
-                    count++;
-                    hasContent = false;
-                }
+                count = hasContent ? count + 1 : count;
+                hasContent = false;
                 i = skipTrailingPunctuation(s, i + 1, true);
                 continue;
             }
@@ -287,13 +333,18 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         if (lines == null || lines.isEmpty()) {
             return new DubBatchVerdict(VERDICT_READY_CLEAN, 0, 0, 0, 0, 0, List.of());
         }
-        List<DubLineRecord> snapshot = List.copyOf(lines);
         List<LineDefect> defects = new ArrayList<>();
         int dropped = 0;
         int untranslated = 0;
         int unspoken = 0;
         int overrun = 0;
-        for (DubLineRecord line : snapshot) {
+        for (int idx = 0; idx < lines.size(); idx++) {
+            DubLineRecord line = lines.get(idx);
+            if (line == null) {
+                unspoken++;
+                defects.add(new LineDefect(idx, CODE_UNSPOKEN_LINE, "null line record"));
+                continue;
+            }
             if (checkDroppedSentence(line, defects)) {
                 dropped++;
             }
@@ -304,23 +355,18 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
                 unspoken++;
                 defects.add(new LineDefect(line.lineIndex(), CODE_UNSPOKEN_LINE, "audio not rendered for line"));
             }
-            if (line.truncatedToSlot() || (line.slotDurationMs() > 0L && line.speechDurationMs() > line.slotDurationMs())) {
+            if (checkOverrunOrInvalidDuration(line, defects)) {
                 overrun++;
-                defects.add(new LineDefect(
-                        line.lineIndex(),
-                        CODE_SPEECH_OVERRUN_CUTOFF,
-                        "speechMs=" + line.speechDurationMs() + " > slotMs=" + line.slotDurationMs()
-                                + ", truncated=" + line.truncatedToSlot()));
             }
         }
         String status = defects.isEmpty() ? VERDICT_READY_CLEAN : VERDICT_NEEDS_ATTENTION;
-        return new DubBatchVerdict(status, snapshot.size(), dropped, untranslated, unspoken, overrun, defects);
+        return new DubBatchVerdict(status, lines.size(), dropped, untranslated, unspoken, overrun, defects);
     }
 
     /**
      * Linear {@link ZipInputStream} validator for {@code .ovsvoice} persona archives enforcing
-     * zip-bomb limits, path traversal protection, 3-part own-voice consent,
-     * preview watermark rules, and triple-stack SPDX license gating.
+     * ZIP header/central-directory integrity, symlink &amp; traversal blocking, zip-bomb limits,
+     * 3-part own-voice consent, per-file preview watermark rules, and triple-stack SPDX license gating.
      *
      * @param zipBytes raw zip archive bytes, or {@code null}
      * @param commercialTarget whether the target distribution is commercial
@@ -335,7 +381,15 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
             return new PersonaZipVerdict(
                     false, VERDICT_NEEDS_ATTENTION, 0, 0L, 0.0d, false, "", List.of("empty persona archive"));
         }
+        if (!hasValidZipMagic(zipBytes)) {
+            return new PersonaZipVerdict(
+                    false, VERDICT_NEEDS_ATTENTION, 0, 0L, 0.0d, false, "", List.of("zip_io_error: invalid ZIP signature"));
+        }
         ZipScanState state = scanPersonaZip(zipBytes);
+        if (annualActiveUsers < 0L) {
+            state.violations.add(CODE_LICENSE_BLOCKED + ": negative annualActiveUsers=" + annualActiveUsers);
+        }
+        inspectCentralDirectory(zipBytes, state);
         double overallRatio = (double) state.totalUncompressed / (double) zipBytes.length;
         if (overallRatio > state.maxRatio) {
             state.maxRatio = overallRatio;
@@ -358,8 +412,8 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
     }
 
     /**
-     * Verifies karaoke ASS {@code \kf} centisecond tags are positive/monotonic on each
-     * Dialogue line and detects stray spaces injected between adjacent CJK or Thai characters (#5007).
+     * Verifies karaoke ASS {@code \kf}/{@code \k} centisecond tags are positive/monotonic on each
+     * Dialogue line and detects stray whitespace runs between adjacent CJK or Thai code points (#5007).
      *
      * @param assContent ASS subtitle document text, or {@code null}
      * @return aggregate {@link KaraokeAssVerdict}
@@ -386,7 +440,78 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         return new KaraokeAssVerdict(violations.isEmpty(), dialogueLines, kfTagCount, straySpaceCount, violations);
     }
 
-    private record MetadataSummary(boolean consentComplete, String spdxLicense) {
+    private static boolean hasValidZipMagic(byte[] bytes) {
+        return bytes.length >= 4
+                && bytes[0] == 'P'
+                && bytes[1] == 'K'
+                && ((bytes[2] == 0x03 && bytes[3] == 0x04) || (bytes[2] == 0x05 && bytes[3] == 0x06));
+    }
+
+    private static void inspectCentralDirectory(byte[] bytes, ZipScanState state) {
+        int eocd = findEocdOffset(bytes);
+        if (eocd < 0) {
+            state.violations.add("zip_io_error: missing EOCD record");
+            return;
+        }
+        int commentLen = readU16Le(bytes, eocd + 20);
+        if (eocd + 22 + commentLen != bytes.length) {
+            state.violations.add(CODE_ZIP_LIMIT_EXCEEDED + ": trailing bytes after EOCD");
+        }
+        long cdSize = readU32Le(bytes, eocd + 12);
+        long cdOffset = readU32Le(bytes, eocd + 16);
+        if (cdOffset < 0L || cdSize < 0L || cdOffset + cdSize > eocd) {
+            state.violations.add("zip_io_error: invalid central directory bounds");
+            return;
+        }
+        scanCentralDirectoryEntries(bytes, (int) cdOffset, (int) (cdOffset + cdSize), state);
+    }
+
+    private static void scanCentralDirectoryEntries(byte[] bytes, int start, int end, ZipScanState state) {
+        int pos = start;
+        while (pos + 46 <= end) {
+            if (readU32Le(bytes, pos) != 0x02014B50L) {
+                state.violations.add("zip_io_error: corrupt central directory header");
+                return;
+            }
+            int versionMadeBy = readU16Le(bytes, pos + 4);
+            int nameLen = readU16Le(bytes, pos + 28);
+            int extraLen = readU16Le(bytes, pos + 30);
+            int commentLen = readU16Le(bytes, pos + 32);
+            long externalAttrs = readU32Le(bytes, pos + 38);
+            int nextPos = pos + 46 + nameLen + extraLen + commentLen;
+            if (nextPos > end) {
+                state.violations.add("zip_io_error: truncated central directory entry");
+                return;
+            }
+            int hostOs = (versionMadeBy >>> 8) & 0xFF;
+            int unixMode = (int) (externalAttrs >>> 16);
+            if (hostOs == ZIP_HOST_UNIX && (unixMode & POSIX_FILE_TYPE_MASK) == POSIX_SYMLINK) {
+                String entryName = new String(bytes, pos + 46, nameLen, StandardCharsets.UTF_8);
+                state.violations.add(CODE_ZIP_PATH_TRAVERSAL + ": symlink entry " + entryName);
+            }
+            pos = nextPos;
+        }
+    }
+
+    private static int findEocdOffset(byte[] bytes) {
+        int minOffset = Math.max(0, bytes.length - 65_557);
+        for (int i = bytes.length - 22; i >= minOffset; i--) {
+            if (bytes[i] == 'P' && bytes[i + 1] == 'K' && bytes[i + 2] == 0x05 && bytes[i + 3] == 0x06) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int readU16Le(byte[] b, int offset) {
+        return (b[offset] & 0xFF) | ((b[offset + 1] & 0xFF) << 8);
+    }
+
+    private static long readU32Le(byte[] b, int offset) {
+        return (b[offset] & 0xFFL)
+                | ((b[offset + 1] & 0xFFL) << 8)
+                | ((b[offset + 2] & 0xFFL) << 16)
+                | ((b[offset + 3] & 0xFFL) << 24);
     }
 
     private static ZipScanState scanPersonaZip(byte[] zipBytes) {
@@ -418,31 +543,75 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
             state.violations.add(CODE_ZIP_PATH_TRAVERSAL + ": " + name);
         }
         String lower = name.toLowerCase(Locale.ROOT);
-        ByteArrayOutputStream captured = lower.endsWith(".json") ? new ByteArrayOutputStream() : null;
+        boolean duplicate = !state.seenEntries.add(lower);
+        if (duplicate) {
+            state.violations.add(CODE_ZIP_LIMIT_EXCEEDED + ": duplicate entry " + name);
+        }
+        boolean metaJson = !entry.isDirectory() && isMetadataJson(lower);
+        ByteArrayOutputStream captured = metaJson && !duplicate ? new ByteArrayOutputStream() : null;
+        ByteArrayOutputStream audioHead = !entry.isDirectory() && isConsentAudioName(baseName(lower))
+                ? new ByteArrayOutputStream()
+                : null;
+        long entryBytes = streamEntryBytes(zis, buf, state, name, captured, audioHead);
+        if (entryBytes < 0L) {
+            return false;
+        }
+        recordEntryRatio(entry, entryBytes, state);
+        registerConsentEntry(entry, lower, entryBytes, audioHead, state);
+        if (captured != null) {
+            state.textEntries.put(lower, captured.toString(StandardCharsets.UTF_8));
+        }
+        return true;
+    }
+
+    private static long streamEntryBytes(
+            ZipInputStream zis,
+            byte[] buf,
+            ZipScanState state,
+            String name,
+            @Nullable ByteArrayOutputStream captured,
+            @Nullable ByteArrayOutputStream audioHead) throws IOException {
         long entryBytes = 0L;
+        boolean metaOverflowed = false;
         int read;
         while ((read = zis.read(buf)) != -1) {
             entryBytes += read;
             state.totalUncompressed += read;
             if (state.totalUncompressed > MAX_PERSONA_UNCOMPRESSED_BYTES) {
                 state.violations.add(CODE_ZIP_LIMIT_EXCEEDED + ": uncompressed>" + MAX_PERSONA_UNCOMPRESSED_BYTES);
-                return false;
+                return -1L;
             }
-            if (captured != null && captured.size() < MAX_ENTRY_PREVIEW_BYTES) {
-                int keep = Math.min(read, MAX_ENTRY_PREVIEW_BYTES - captured.size());
-                captured.write(buf, 0, keep);
+            if (captured != null && !metaOverflowed) {
+                if (entryBytes > MAX_ENTRY_PREVIEW_BYTES) {
+                    metaOverflowed = true;
+                    state.violations.add(CODE_ZIP_LIMIT_EXCEEDED + ": metadata exceeds "
+                            + MAX_ENTRY_PREVIEW_BYTES + " bytes: " + name);
+                } else {
+                    captured.write(buf, 0, read);
+                }
+            }
+            if (audioHead != null && audioHead.size() < AUDIO_MAGIC_BYTES) {
+                audioHead.write(buf, 0, Math.min(read, AUDIO_MAGIC_BYTES - audioHead.size()));
             }
         }
-        recordEntryRatio(entry, entryBytes, state);
-        if (lower.endsWith("consent.json")) {
+        return entryBytes;
+    }
+
+    private static void registerConsentEntry(
+            ZipEntry entry,
+            String lower,
+            long entryBytes,
+            @Nullable ByteArrayOutputStream audioHead,
+            ZipScanState state) {
+        if (entry.isDirectory()) {
+            return;
+        }
+        String base = baseName(lower);
+        if ("consent.json".equals(base)) {
             state.hasConsentJson = true;
-        } else if (lower.contains("consent_audio") && !entry.isDirectory() && entryBytes > 0L) {
+        } else if (audioHead != null && entryBytes > 0L && hasValidAudioHeader(base, audioHead.toByteArray())) {
             state.hasConsentAudio = true;
         }
-        if (captured != null) {
-            state.textEntries.put(lower, captured.toString(StandardCharsets.UTF_8));
-        }
-        return true;
     }
 
     private static void recordEntryRatio(ZipEntry entry, long entryBytes, ZipScanState state) {
@@ -462,35 +631,34 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
     private static MetadataSummary evaluateMetadataAndLicenses(
             ZipScanState state, boolean commercialTarget, long annualActiveUsers) {
         boolean hasStatement = false;
-        boolean previewOnly = false;
-        boolean watermarkApplied = false;
+        boolean anyPreviewOnly = false;
+        boolean anyExplicitUnwatermarked = false;
         String spdxLicense = "";
         String blockedLicense = "";
         for (Map.Entry<String, String> e : state.textEntries.entrySet()) {
-            String key = e.getKey();
-            String body = e.getValue();
-            if (!isMetadataJson(key)) {
-                continue;
+            String base = baseName(e.getKey());
+            Map<String, JsonVal> fields = parseTopLevelJsonObject(e.getValue(), base, state.violations);
+            if ("consent.json".equals(base) && isNonBlankStringField(fields, "statement")) {
+                hasStatement = true;
             }
-            if (key.endsWith("consent.json")) {
-                String stmt = extractJsonStringValue(body, "statement");
-                if (stmt != null && !stmt.isBlank()) {
-                    hasStatement = true;
-                }
+            if (checkPreviewWatermarkForFile(base, fields, state.violations)) {
+                anyPreviewOnly = true;
             }
-            if (extractJsonBooleanValue(body, "preview_only")) {
-                previewOnly = true;
+            if (hasExplicitFalseBool(fields, "watermarked")) {
+                anyExplicitUnwatermarked = true;
             }
-            if (extractJsonBooleanValue(body, "watermarked")) {
-                watermarkApplied = true;
+            LicenseOutcome lic = inspectLicenseFields(fields, commercialTarget, annualActiveUsers, state.violations);
+            if (!lic.firstLicense().isEmpty() && spdxLicense.isEmpty()) {
+                spdxLicense = lic.firstLicense();
             }
-            String found = inspectLicenseFields(body, commercialTarget, annualActiveUsers, state.violations);
-            if (!found.isEmpty() && spdxLicense.isEmpty()) {
-                spdxLicense = found;
+            if (!lic.blockedLicense().isEmpty() && blockedLicense.isEmpty()) {
+                blockedLicense = lic.blockedLicense();
             }
-            if (commercialTarget && isBlockedCommercialLicense(found, annualActiveUsers) && blockedLicense.isEmpty()) {
-                blockedLicense = found;
-            }
+        }
+        if (anyPreviewOnly && anyExplicitUnwatermarked) {
+            addViolationOnce(
+                    state.violations,
+                    CODE_PREVIEW_WATERMARK_REQUIRED + ": preview_only persona missing watermark");
         }
         boolean consentComplete = state.hasConsentJson && hasStatement && state.hasConsentAudio;
         if (!consentComplete) {
@@ -499,67 +667,162 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
                     + ", statement=" + hasStatement
                     + ", consentAudio=" + state.hasConsentAudio);
         }
-        if (previewOnly && !watermarkApplied) {
-            state.violations.add(CODE_PREVIEW_WATERMARK_REQUIRED + ": preview_only persona missing watermark");
-        }
         return new MetadataSummary(consentComplete, blockedLicense.isEmpty() ? spdxLicense : blockedLicense);
     }
 
-    private static boolean isMetadataJson(String lowerPath) {
-        return lowerPath.endsWith("manifest.json")
-                || lowerPath.endsWith("persona.json")
-                || lowerPath.endsWith("consent.json");
+    private static boolean checkPreviewWatermarkForFile(
+            String base, Map<String, JsonVal> fields, List<String> violations) {
+        boolean previewOnly = false;
+        for (String key : METADATA_KEYS_BOOL) {
+            JsonVal val = fields.get(key);
+            if (val != null && val.kind() != JsonKind.BOOLEAN) {
+                violations.add("metadata_json_invalid: non-boolean " + key + " in " + base);
+                if ("preview_only".equals(key)) {
+                    previewOnly = true;
+                }
+            }
+        }
+        JsonVal pv = fields.get("preview_only");
+        if (pv != null && pv.kind() == JsonKind.BOOLEAN && pv.boolVal()) {
+            previewOnly = true;
+        }
+        JsonVal wm = fields.get("watermarked");
+        boolean fileWatermarked = wm != null && wm.kind() == JsonKind.BOOLEAN && wm.boolVal();
+        if (previewOnly && !fileWatermarked) {
+            addViolationOnce(violations, CODE_PREVIEW_WATERMARK_REQUIRED + ": preview_only persona missing watermark");
+        }
+        return previewOnly;
     }
 
-    private static String inspectLicenseFields(
-            String body, boolean commercialTarget, long annualActiveUsers, List<String> violations) {
+    private static boolean hasExplicitFalseBool(Map<String, JsonVal> fields, String key) {
+        JsonVal val = fields.get(key);
+        return val != null && val.kind() == JsonKind.BOOLEAN && !val.boolVal();
+    }
+
+    private static boolean isNonBlankStringField(Map<String, JsonVal> fields, String key) {
+        JsonVal val = fields.get(key);
+        if (val == null || val.kind() != JsonKind.STRING) {
+            return false;
+        }
+        String text = val.stringVal();
+        return text != null && !text.isBlank();
+    }
+
+    private static void addViolationOnce(List<String> violations, String message) {
+        if (!violations.contains(message)) {
+            violations.add(message);
+        }
+    }
+
+    private static LicenseOutcome inspectLicenseFields(
+            Map<String, JsonVal> fields, boolean commercialTarget, long annualActiveUsers, List<String> violations) {
         String first = "";
-        for (String key : new String[] {"license", "spdx_license"}) {
-            String lic = extractJsonStringValue(body, key);
-            if (lic == null || lic.isBlank()) {
+        String blocked = "";
+        for (String key : METADATA_KEYS_LICENSE) {
+            JsonVal val = fields.get(key);
+            if (val == null) {
                 continue;
             }
-            String trimmed = lic.strip();
+            String raw = val.stringVal();
+            if (val.kind() != JsonKind.STRING || raw == null) {
+                violations.add(CODE_LICENSE_BLOCKED + ": non-string " + key);
+                continue;
+            }
+            String trimmed = raw.strip();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
             if (first.isEmpty()) {
                 first = trimmed;
             }
-            if (commercialTarget) {
-                addLicenseViolationIfBlocked(trimmed, annualActiveUsers, violations);
+            if (commercialTarget && addLicenseViolationIfBlocked(trimmed, annualActiveUsers, violations)
+                    && blocked.isEmpty()) {
+                blocked = trimmed;
             }
         }
-        return first;
+        return new LicenseOutcome(first, blocked);
     }
 
-    private static boolean isBlockedCommercialLicense(String spdxLicense, long annualActiveUsers) {
-        if (spdxLicense.isEmpty()) {
-            return false;
-        }
-        String upper = spdxLicense.toUpperCase(Locale.ROOT);
-        return upper.startsWith("AGPL")
-                || upper.contains("AGPL-3.0")
-                || upper.contains("CC-BY-NC")
-                || ((upper.contains("HIGGS-AUDIO-2") || upper.contains("LLAMA-3"))
-                        && annualActiveUsers > HIGGS_AUDIO_2_MAU_CAP);
-    }
-
-    private static void addLicenseViolationIfBlocked(
+    private static boolean addLicenseViolationIfBlocked(
             String spdxLicense, long annualActiveUsers, List<String> violations) {
         String upper = spdxLicense.toUpperCase(Locale.ROOT);
-        if (upper.startsWith("AGPL") || upper.contains("AGPL-3.0")) {
+        if (containsToken(upper, "AGPL")) {
             violations.add(CODE_LICENSE_BLOCKED + ": AGPL firewalled for commercial target (" + spdxLicense + ")");
-        } else if (upper.contains("CC-BY-NC")) {
+            return true;
+        }
+        String normalized = upper.replace('_', '-').replace(' ', '-');
+        if (normalized.contains("CC-BY-NC")) {
             violations.add(CODE_LICENSE_BLOCKED + ": CC-BY-NC firewalled for commercial target (" + spdxLicense + ")");
-        } else if ((upper.contains("HIGGS-AUDIO-2") || upper.contains("LLAMA-3"))
+            return true;
+        }
+        if ((normalized.contains("HIGGS-AUDIO-2") || normalized.contains("LLAMA-3"))
                 && annualActiveUsers > HIGGS_AUDIO_2_MAU_CAP) {
             violations.add(CODE_LICENSE_BLOCKED + ": Higgs-Audio-2/Llama-3 MAU cap exceeded ("
                     + annualActiveUsers + " > " + HIGGS_AUDIO_2_MAU_CAP + ")");
+            return true;
         }
+        return false;
+    }
+
+    private static boolean containsToken(String upper, String token) {
+        int pos = 0;
+        while ((pos = upper.indexOf(token, pos)) >= 0) {
+            boolean leftOk = pos == 0 || !Character.isLetterOrDigit(upper.charAt(pos - 1));
+            int after = pos + token.length();
+            boolean rightOk = after == upper.length()
+                    || !Character.isLetterOrDigit(upper.charAt(after))
+                    || upper.charAt(after) == 'V';
+            if (leftOk && rightOk) {
+                return true;
+            }
+            pos = after;
+        }
+        return false;
+    }
+
+    private static String baseName(String lowerPath) {
+        int slash = lowerPath.lastIndexOf('/');
+        return slash >= 0 ? lowerPath.substring(slash + 1) : lowerPath;
+    }
+
+    private static boolean isMetadataJson(String lowerPath) {
+        String base = baseName(lowerPath);
+        return "manifest.json".equals(base) || "persona.json".equals(base) || "consent.json".equals(base);
+    }
+
+    private static boolean isConsentAudioName(String base) {
+        int dot = base.lastIndexOf('.');
+        if (dot <= 0) {
+            return false;
+        }
+        String stem = base.substring(0, dot);
+        String ext = base.substring(dot);
+        return AUDIO_EXTENSIONS.contains(ext)
+                && ("consent_audio".equals(stem) || stem.startsWith("consent_audio_"));
+    }
+
+    private static boolean hasValidAudioHeader(String base, byte[] head) {
+        if (head.length < 4) {
+            return false;
+        }
+        if (base.endsWith(".wav")) {
+            return head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F';
+        }
+        if (base.endsWith(".ogg") || base.endsWith(".opus")) {
+            return head[0] == 'O' && head[1] == 'g' && head[2] == 'g' && head[3] == 'S';
+        }
+        if (base.endsWith(".flac")) {
+            return head[0] == 'f' && head[1] == 'L' && head[2] == 'a' && head[3] == 'C';
+        }
+        return true;
     }
 
     private static boolean checkDroppedSentence(DubLineRecord line, List<LineDefect> defects) {
         int srcSentences = countSentencesTokenSafe(line.sourceText());
         int dstSentences = countSentencesTokenSafe(line.translatedText());
-        if (srcSentences >= 2 && dstSentences < srcSentences) {
+        boolean droppedMulti = srcSentences >= 2 && dstSentences < srcSentences;
+        boolean droppedSingle = srcSentences >= 1 && dstSentences == 0;
+        if (droppedMulti || droppedSingle) {
             defects.add(new LineDefect(
                     line.lineIndex(),
                     CODE_SENTENCE_DROPPED,
@@ -570,8 +833,8 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
     }
 
     private static boolean checkUntranslatedCopy(DubLineRecord line, List<LineDefect> defects) {
-        String srcLang = line.sourceLang().strip().toLowerCase(Locale.ROOT);
-        String dstLang = line.targetLang().strip().toLowerCase(Locale.ROOT);
+        String srcLang = primaryLangTag(line.sourceLang());
+        String dstLang = primaryLangTag(line.targetLang());
         boolean crossLanguage = !srcLang.isEmpty() && !dstLang.isEmpty() && !srcLang.equals(dstLang);
         if (!crossLanguage) {
             return false;
@@ -588,9 +851,33 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         return false;
     }
 
+    private static String primaryLangTag(String tag) {
+        String stripped = tag.strip().toLowerCase(Locale.ROOT);
+        int dash = stripped.indexOf('-');
+        int under = stripped.indexOf('_');
+        int sep = dash < 0 ? under : (under < 0 ? dash : Math.min(dash, under));
+        return sep >= 0 ? stripped.substring(0, sep) : stripped;
+    }
+
+    private static boolean checkOverrunOrInvalidDuration(DubLineRecord line, List<LineDefect> defects) {
+        boolean negative = line.slotDurationMs() < 0L || line.speechDurationMs() < 0L;
+        boolean overrun = line.truncatedToSlot()
+                || (line.slotDurationMs() > 0L && line.speechDurationMs() > line.slotDurationMs());
+        if (negative || overrun) {
+            defects.add(new LineDefect(
+                    line.lineIndex(),
+                    CODE_SPEECH_OVERRUN_CUTOFF,
+                    "speechMs=" + line.speechDurationMs() + ", slotMs=" + line.slotDurationMs()
+                            + ", truncated=" + line.truncatedToSlot()));
+            return true;
+        }
+        return false;
+    }
+
     private static int[] inspectDialogueLine(String textPayload, int lineNumber, List<String> violations) {
         int len = textPayload.length();
         int prevCumulative = 0;
+        boolean overflowed = false;
         int kfTags = 0;
         StringBuilder stripped = new StringBuilder(len);
         int i = 0;
@@ -601,7 +888,12 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
                 if (close > i) {
                     List<Integer> kfValues = parseKfCentiseconds(textPayload.substring(i + 1, close));
                     kfTags += kfValues.size();
-                    prevCumulative = validateKfValues(kfValues, prevCumulative, lineNumber, violations);
+                    int next = validateKfValues(kfValues, prevCumulative, overflowed, lineNumber, violations);
+                    if (next < 0) {
+                        overflowed = true;
+                    } else {
+                        prevCumulative = next;
+                    }
                     i = close + 1;
                     continue;
                 }
@@ -614,38 +906,66 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
     }
 
     private static int validateKfValues(
-            List<Integer> kfValues, int prevCumulative, int lineNumber, List<String> violations) {
+            List<Integer> kfValues, int prevCumulative, boolean alreadyOverflowed, int lineNumber, List<String> violations) {
         int cumulative = prevCumulative;
+        boolean overflowed = alreadyOverflowed;
         for (int val : kfValues) {
             if (val <= 0) {
                 violations.add(CODE_ASS_NON_MONOTONIC_KF + ": line " + lineNumber + " non-positive \\kf=" + val);
                 continue;
             }
-            int nextCum = cumulative + val;
-            if (nextCum <= cumulative) {
+            if (overflowed || val > Integer.MAX_VALUE - cumulative) {
+                overflowed = true;
                 violations.add(CODE_ASS_NON_MONOTONIC_KF
                         + ": line " + lineNumber + " overflow/non-monotonic \\kf=" + val);
+                continue;
             }
-            cumulative = nextCum;
+            cumulative += val;
         }
-        return cumulative;
+        return overflowed ? -1 : cumulative;
     }
 
     private static int checkStrayCjkThaiSpaces(String plain, int lineNumber, List<String> violations) {
         int stray = 0;
-        for (int k = 1; k + 1 < plain.length(); k++) {
-            char ch = plain.charAt(k);
-            if (ch == ' ' || ch == '\t') {
-                char left = plain.charAt(k - 1);
-                char right = plain.charAt(k + 1);
-                if (isCjkOrThai(left) && isCjkOrThai(right)) {
-                    stray++;
-                    violations.add(CODE_ASS_STRAY_CJK_THAI_SPACE
-                            + ": line " + lineNumber + " stray space between '" + left + "' and '" + right + "'");
+        int n = plain.length();
+        int i = 0;
+        while (i < n) {
+            int wsEnd = skipAssSpaceRun(plain, i);
+            if (wsEnd > i) {
+                if (i > 0 && wsEnd < n) {
+                    int leftCp = plain.codePointBefore(i);
+                    int rightCp = plain.codePointAt(wsEnd);
+                    if (isCjkOrThai(leftCp) && isCjkOrThai(rightCp)) {
+                        stray++;
+                        violations.add(CODE_ASS_STRAY_CJK_THAI_SPACE + ": line " + lineNumber
+                                + " stray whitespace between '" + new String(Character.toChars(leftCp))
+                                + "' and '" + new String(Character.toChars(rightCp)) + "'");
+                    }
                 }
+                i = wsEnd;
+                continue;
             }
+            i += Character.charCount(plain.codePointAt(i));
         }
         return stray;
+    }
+
+    private static int skipAssSpaceRun(String plain, int start) {
+        int i = start;
+        int n = plain.length();
+        while (i < n) {
+            char c = plain.charAt(i);
+            if (c == ' ' || c == '\t' || c == '\u00A0' || c == '\u3000') {
+                i++;
+                continue;
+            }
+            if (c == '\\' && i + 1 < n && plain.charAt(i + 1) == 'h') {
+                i += 2;
+                continue;
+            }
+            break;
+        }
+        return i;
     }
 
     private static int findTokenEnd(String s, int start) {
@@ -656,9 +976,11 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         return end;
     }
 
-    private static int trimTrailingDots(String s, int end) {
+    private static int trimUrlTrailingPunctuation(String s, int start, int end) {
         int k = end;
-        while (k > 0 && s.charAt(k - 1) == '.') {
+        while (k > start && (isClosingWrapper(s.charAt(k - 1))
+                || s.charAt(k - 1) == '.'
+                || isAlwaysSentenceEnd(s.charAt(k - 1)))) {
             k--;
         }
         return k;
@@ -719,169 +1041,242 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
     }
 
     private static boolean hasTranslatableScript(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (Character.isLetter(c) || isCjkOrThai(c) || isKhmerOrBurmese(c) || isArabic(c)) {
+        int i = 0;
+        while (i < s.length()) {
+            int cp = s.codePointAt(i);
+            if (Character.isLetter(cp) || isCjkOrThai(cp) || isKhmerOrBurmese(cp) || isArabic(cp)) {
                 return true;
             }
+            i += Character.charCount(cp);
         }
         return false;
     }
 
-    private static boolean isArabic(char c) {
-        return (c >= '\u0600' && c <= '\u06FF') || (c >= '\u0750' && c <= '\u077F');
+    private static boolean isArabic(int c) {
+        return (c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F);
     }
 
-    private static boolean isCjkOrThai(char c) {
-        return (c >= '\u4E00' && c <= '\u9FFF')
-                || (c >= '\u3040' && c <= '\u30FF')
-                || (c >= '\uAC00' && c <= '\uD7AF')
-                || (c >= '\u0E00' && c <= '\u0E7F');
+    private static boolean isCjkOrThai(int c) {
+        return (c >= 0x3400 && c <= 0x4DBF)
+                || (c >= 0x4E00 && c <= 0x9FFF)
+                || (c >= 0xF900 && c <= 0xFAFF)
+                || (c >= 0x20000 && c <= 0x2CEAF)
+                || (c >= 0x3040 && c <= 0x30FF)
+                || (c >= 0xAC00 && c <= 0xD7AF)
+                || (c >= 0x0E00 && c <= 0x0E7F);
     }
 
-    private static boolean isKhmerOrBurmese(char c) {
-        return (c >= '\u1780' && c <= '\u17FF') || (c >= '\u1000' && c <= '\u109F');
+    private static boolean isKhmerOrBurmese(int c) {
+        return (c >= 0x1780 && c <= 0x17FF) || (c >= 0x1000 && c <= 0x109F);
     }
 
     private static boolean isUnsafeZipPath(@Nullable String name) {
-        if (name == null || name.isEmpty() || name.indexOf('\0') >= 0) {
+        if (name == null || name.isEmpty() || name.indexOf(':') >= 0) {
             return true;
+        }
+        for (int i = 0; i < name.length(); i++) {
+            if (name.charAt(i) < 0x20) {
+                return true;
+            }
         }
         if (name.startsWith("/") || name.startsWith("\\")) {
             return true;
         }
-        if (name.length() >= 2 && Character.isLetter(name.charAt(0)) && name.charAt(1) == ':') {
-            return true;
-        }
         for (String part : name.replace('\\', '/').split("/", -1)) {
-            if ("..".equals(part)) {
+            if ("..".equals(part) || ".".equals(part)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static @Nullable String extractJsonStringValue(String json, String key) {
-        int i = findTopLevelJsonValueStart(json, key);
-        if (i < 0 || json.charAt(i) != '"') {
+    private static Map<String, JsonVal> parseTopLevelJsonObject(String json, String entryName, List<String> violations) {
+        Map<String, JsonVal> out = new LinkedHashMap<>();
+        JsonCursor cur = new JsonCursor(json);
+        cur.skipWs();
+        if (cur.eof() || cur.peek() != '{') {
+            violations.add("metadata_json_invalid: expected object in " + entryName);
+            return out;
+        }
+        cur.i++;
+        cur.skipWs();
+        if (!cur.eof() && cur.peek() == '}') {
+            return out;
+        }
+        while (!cur.eof()) {
+            String key = parseJsonString(cur);
+            if (key == null) {
+                violations.add("metadata_json_invalid: malformed key in " + entryName);
+                return out;
+            }
+            cur.skipWs();
+            if (cur.eof() || cur.peek() != ':') {
+                violations.add("metadata_json_invalid: missing colon in " + entryName);
+                return out;
+            }
+            cur.i++;
+            cur.skipWs();
+            JsonVal val = parseJsonValue(cur);
+            if (val == null) {
+                violations.add("metadata_json_invalid: malformed value in " + entryName);
+                return out;
+            }
+            if (out.putIfAbsent(key, val) != null) {
+                violations.add("metadata_json_duplicate_key: " + key + " in " + entryName);
+            }
+            cur.skipWs();
+            if (cur.eof() || cur.peek() == '}') {
+                return out;
+            }
+            if (cur.peek() != ',') {
+                violations.add("metadata_json_invalid: expected comma in " + entryName);
+                return out;
+            }
+            cur.i++;
+            cur.skipWs();
+        }
+        violations.add("metadata_json_invalid: unterminated object in " + entryName);
+        return out;
+    }
+
+    private static @Nullable JsonVal parseJsonValue(JsonCursor cur) {
+        if (cur.eof()) {
             return null;
         }
-        StringBuilder sb = new StringBuilder();
-        i++;
-        while (i < json.length()) {
-            char c = json.charAt(i);
-            if (c == '\\' && i + 1 < json.length()) {
-                sb.append(json.charAt(i + 1));
-                i += 2;
+        char c = cur.peek();
+        if (c == '"') {
+            String s = parseJsonString(cur);
+            return s == null ? null : new JsonVal(JsonKind.STRING, s, false);
+        }
+        if (cur.s.startsWith("true", cur.i) && isJsonDelimiterAfter(cur.s, cur.i + 4)) {
+            cur.i += 4;
+            return new JsonVal(JsonKind.BOOLEAN, null, true);
+        }
+        if (cur.s.startsWith("false", cur.i) && isJsonDelimiterAfter(cur.s, cur.i + 5)) {
+            cur.i += 5;
+            return new JsonVal(JsonKind.BOOLEAN, null, false);
+        }
+        if (c == '{' || c == '[') {
+            return skipJsonContainer(cur) ? new JsonVal(JsonKind.OTHER, null, false) : null;
+        }
+        while (!cur.eof() && !isJsonDelimiterAfter(cur.s, cur.i)) {
+            cur.i++;
+        }
+        return new JsonVal(JsonKind.OTHER, null, false);
+    }
+
+    private static boolean skipJsonContainer(JsonCursor cur) {
+        int depth = 0;
+        while (!cur.eof()) {
+            char c = cur.peek();
+            if (c == '"') {
+                if (parseJsonString(cur) == null) {
+                    return false;
+                }
                 continue;
             }
+            if (c == '{' || c == '[') {
+                depth++;
+            } else if (c == '}' || c == ']') {
+                depth--;
+                if (depth == 0) {
+                    cur.i++;
+                    return true;
+                }
+            }
+            cur.i++;
+        }
+        return false;
+    }
+
+    private static boolean isJsonDelimiterAfter(String s, int pos) {
+        if (pos >= s.length()) {
+            return true;
+        }
+        char c = s.charAt(pos);
+        return Character.isWhitespace(c) || c == ',' || c == '}' || c == ']';
+    }
+
+    private static @Nullable String parseJsonString(JsonCursor cur) {
+        if (cur.eof() || cur.peek() != '"') {
+            return null;
+        }
+        cur.i++;
+        StringBuilder sb = new StringBuilder();
+        while (!cur.eof()) {
+            char c = cur.s.charAt(cur.i++);
             if (c == '"') {
                 return sb.toString();
             }
-            sb.append(c);
-            i++;
+            if (c != '\\') {
+                sb.append(c);
+                continue;
+            }
+            if (!appendJsonEscape(cur, sb)) {
+                return null;
+            }
         }
         return null;
     }
 
-    private static boolean extractJsonBooleanValue(String json, String key) {
-        int i = findTopLevelJsonValueStart(json, key);
-        if (i < 0 || !json.startsWith("true", i)) {
+    private static boolean appendJsonEscape(JsonCursor cur, StringBuilder sb) {
+        if (cur.eof()) {
             return false;
         }
-        int end = i + 4;
-        if (end == json.length()) {
-            return true;
-        }
-        char after = json.charAt(end);
-        return Character.isWhitespace(after) || after == ',' || after == '}' || after == ']';
+        char esc = cur.s.charAt(cur.i++);
+        return switch (esc) {
+            case '"', '\\', '/' -> {
+                sb.append(esc);
+                yield true;
+            }
+            case 'b' -> {
+                sb.append('\b');
+                yield true;
+            }
+            case 'f' -> {
+                sb.append('\f');
+                yield true;
+            }
+            case 'n' -> {
+                sb.append('\n');
+                yield true;
+            }
+            case 'r' -> {
+                sb.append('\r');
+                yield true;
+            }
+            case 't' -> {
+                sb.append('\t');
+                yield true;
+            }
+            case 'u' -> appendUnicodeEscape(cur, sb);
+            default -> false;
+        };
     }
 
-    private static int findTopLevelJsonValueStart(String json, String targetKey) {
-        int depth = 0;
-        boolean expectKey = false;
-        int n = json.length();
-        int i = 0;
-        while (i < n) {
-            char c = json.charAt(i);
-            if (Character.isWhitespace(c)) {
-                i++;
-                continue;
-            }
-            if (c == '{') {
-                depth++;
-                expectKey = depth == 1;
-                i++;
-                continue;
-            }
-            if (c == '}') {
-                depth = Math.max(0, depth - 1);
-                expectKey = false;
-                i++;
-                continue;
-            }
-            if (c == '[') {
-                depth++;
-                expectKey = false;
-                i++;
-                continue;
-            }
-            if (c == ']') {
-                depth = Math.max(0, depth - 1);
-                i++;
-                continue;
-            }
-            if (c == ',' && depth == 1) {
-                expectKey = true;
-                i++;
-                continue;
-            }
-            if (c == '"') {
-                int endQuote = findJsonStringEnd(json, i);
-                if (endQuote < 0) {
-                    return -1;
-                }
-                if (depth == 1 && expectKey && json.substring(i + 1, endQuote).equals(targetKey)) {
-                    return skipColonAndWhitespace(json, endQuote + 1);
-                }
-                expectKey = false;
-                i = endQuote + 1;
-                continue;
-            }
-            i++;
+    private static boolean appendUnicodeEscape(JsonCursor cur, StringBuilder sb) {
+        if (cur.i + 4 > cur.s.length()) {
+            return false;
         }
-        return -1;
+        int codeUnit = parseHex4(cur.s, cur.i);
+        if (codeUnit < 0) {
+            return false;
+        }
+        cur.i += 4;
+        sb.append((char) codeUnit);
+        return true;
     }
 
-    private static int findJsonStringEnd(String json, int openQuote) {
-        int i = openQuote + 1;
-        while (i < json.length()) {
-            char c = json.charAt(i);
-            if (c == '\\') {
-                i += 2;
-                continue;
+    private static int parseHex4(String s, int offset) {
+        int val = 0;
+        for (int k = 0; k < 4; k++) {
+            int d = Character.digit(s.charAt(offset + k), 16);
+            if (d < 0) {
+                return -1;
             }
-            if (c == '"') {
-                return i;
-            }
-            i++;
+            val = (val << 4) | d;
         }
-        return -1;
-    }
-
-    private static int skipColonAndWhitespace(String json, int start) {
-        int i = start;
-        while (i < json.length() && Character.isWhitespace(json.charAt(i))) {
-            i++;
-        }
-        if (i >= json.length() || json.charAt(i) != ':') {
-            return -1;
-        }
-        i++;
-        while (i < json.length() && Character.isWhitespace(json.charAt(i))) {
-            i++;
-        }
-        return i < json.length() ? i : -1;
+        return val;
     }
 
     private static String extractAssDialogueText(String line) {
@@ -901,12 +1296,18 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
         List<Integer> out = new ArrayList<>();
         int len = tagBlock.length();
         int i = 0;
-        while (i < len) {
-            int pos = tagBlock.indexOf("\\kf", i);
-            if (pos < 0) {
-                break;
+        while (i + 1 < len) {
+            if (tagBlock.charAt(i) != '\\' || (tagBlock.charAt(i + 1) != 'k' && tagBlock.charAt(i + 1) != 'K')) {
+                i++;
+                continue;
             }
-            int j = pos + 3;
+            int j = i + 2;
+            if (j < len && isKaraokeVariantChar(tagBlock.charAt(j))) {
+                j++;
+            } else if (j < len && Character.isLetter(tagBlock.charAt(j))) {
+                i = j + 1;
+                continue;
+            }
             boolean negative = j < len && tagBlock.charAt(j) == '-';
             if (negative) {
                 j++;
@@ -928,5 +1329,9 @@ public final class DubbingSentenceRetentionAndPersonaOracle {
             i = j;
         }
         return List.copyOf(out);
+    }
+
+    private static boolean isKaraokeVariantChar(char c) {
+        return c == 'f' || c == 'F' || c == 'o' || c == 'O';
     }
 }

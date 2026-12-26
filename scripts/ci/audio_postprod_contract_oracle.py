@@ -6,8 +6,9 @@ import math
 import re
 from typing import Any, Sequence
 
+_EDL_EVENT_PREFIX_RE = re.compile(r"^\d{3,}\s+")
 _EDL_EVENT_RE = re.compile(
-    r"^(?P<num>\d{3})\s+\S+\s+\S+\s+C\s+"
+    r"^(?P<num>\d{3})\s+(?P<reel>\S+)\s+\S+\s+C\s+"
     r"(?P<src_in>\d{2}:\d{2}:\d{2}:\d{2})\s+(?P<src_out>\d{2}:\d{2}:\d{2}:\d{2})\s+"
     r"(?P<rec_in>\d{2}:\d{2}:\d{2}:\d{2})\s+(?P<rec_out>\d{2}:\d{2}:\d{2}:\d{2})$"
 )
@@ -62,9 +63,9 @@ def assert_bwe_unvoiced_hiss_invariance(
 
 
 def validate_cmx3600_edl_timeline(edl_text: str, *, fps: int = 30) -> dict[str, Any]:
-    """Validate CMX3600 cut-event duration parity and timecode monotonicity."""
-    if fps <= 0:
-        raise ValueError(f"fps must be positive, got {fps}")
+    """Validate CMX3600 non-drop-frame cut-event duration parity and monotonicity."""
+    if isinstance(fps, bool) or not isinstance(fps, int) or fps <= 0:
+        raise ValueError(f"fps must be a positive integer, got {fps!r}")
 
     def _to_frames(tc: str) -> int:
         hh, mm, ss, ff = (int(p) for p in tc.split(":"))
@@ -75,25 +76,41 @@ def validate_cmx3600_edl_timeline(edl_text: str, *, fps: int = 30) -> dict[str, 
         return ((hh * 3600 + mm * 60 + ss) * fps) + ff
 
     events = 0
-    prev_rec_out = 0
-    prev_src_out = 0
+    prev_num = 0
+    prev_rec_out: int | None = None
+    prev_src_out_by_reel: dict[str, int] = {}
     for raw_line in (edl_text or "").splitlines():
         line = raw_line.strip()
+        if not line:
+            continue
+        upper = line.upper()
+        if upper.startswith("FCM:") and "DROP" in upper and "NON-DROP" not in upper:
+            return {"ok": False, "error_code": "EDL_DROP_FRAME_UNSUPPORTED", "events": events}
         m = _EDL_EVENT_RE.match(line)
         if not m:
+            if _EDL_EVENT_PREFIX_RE.match(line):
+                return {"ok": False, "error_code": "EDL_MALFORMED_EVENT", "events": events}
             continue
         events += 1
+        num = int(m.group("num"))
+        if num <= prev_num:
+            return {"ok": False, "error_code": "EDL_NON_MONOTONIC_EVENT", "events": events}
+        reel = m.group("reel")
         src_in = _to_frames(m.group("src_in"))
         src_out = _to_frames(m.group("src_out"))
         rec_in = _to_frames(m.group("rec_in"))
         rec_out = _to_frames(m.group("rec_out"))
         if src_out <= src_in or (rec_out - rec_in) != (src_out - src_in):
             return {"ok": False, "error_code": "EDL_DURATION_MISMATCH", "events": events}
+        if prev_rec_out is None:
+            prev_rec_out = rec_in
+        prev_src_out = prev_src_out_by_reel.get(reel, 0)
         if rec_in != prev_rec_out or src_in < prev_src_out:
             return {"ok": False, "error_code": "EDL_NON_MONOTONIC_TIMECODE", "events": events}
+        prev_num = num
         prev_rec_out = rec_out
-        prev_src_out = src_out
+        prev_src_out_by_reel[reel] = src_out
 
-    if events == 0:
+    if events == 0 or prev_rec_out is None:
         return {"ok": False, "error_code": "EDL_EMPTY", "events": 0}
     return {"ok": True, "events": events, "total_record_frames": prev_rec_out}

@@ -22,6 +22,12 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         String cjk = "\u4ECA\u5929\u6D4B\u8BD5\u5B8C\u6210\u3002\u51C6\u5907\u53D1\u5E03\uFF01\u786E\u8BA4\u5417\uFF1F";
         Assert.assertEquals(DubbingSentenceRetentionAndPersonaOracle.countSentencesTokenSafe(cjk), 3);
 
+        Assert.assertEquals(
+                DubbingSentenceRetentionAndPersonaOracle.countSentencesTokenSafe("Open https://example.org/search?q=1&p=2 now. Done!"),
+                2);
+        Assert.assertEquals(
+                DubbingSentenceRetentionAndPersonaOracle.countSentencesTokenSafe("See https://example.com/a.b.\" Next!"),
+                2);
         Assert.assertEquals(DubbingSentenceRetentionAndPersonaOracle.countSentencesTokenSafe("www.example.com/a.b... trailing"), 2);
         Assert.assertEquals(DubbingSentenceRetentionAndPersonaOracle.countSentencesTokenSafe("No trailing punctuation"), 1);
         Assert.assertEquals(DubbingSentenceRetentionAndPersonaOracle.countSentencesTokenSafe("   "), 0);
@@ -41,16 +47,18 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
                 new DubbingSentenceRetentionAndPersonaOracle.DubLineRecord(
                         4, "Long spoken line", "Translated long line", "en", "es", true, 1500L, 1800L, false),
                 new DubbingSentenceRetentionAndPersonaOracle.DubLineRecord(
-                        5, "Truncated line", "Translated truncated", "en", "de", true, 1500L, 1400L, true));
+                        5, "Truncated line", "Translated truncated", "en", "de", true, 1500L, 1400L, true),
+                new DubbingSentenceRetentionAndPersonaOracle.DubLineRecord(
+                        6, "Single sentence.", "", "en", "fr", true, 1000L, -10L, false));
         DubbingSentenceRetentionAndPersonaOracle.DubBatchVerdict verdict =
                 DubbingSentenceRetentionAndPersonaOracle.auditDubBatchCompleteness(lines);
         Assert.assertEquals(verdict.status(), DubbingSentenceRetentionAndPersonaOracle.VERDICT_NEEDS_ATTENTION);
         Assert.assertFalse(verdict.isClean());
-        Assert.assertEquals(verdict.totalLines(), 5);
-        Assert.assertEquals(verdict.droppedSentenceLines(), 1);
+        Assert.assertEquals(verdict.totalLines(), 6);
+        Assert.assertEquals(verdict.droppedSentenceLines(), 2);
         Assert.assertEquals(verdict.untranslatedLines(), 1);
         Assert.assertEquals(verdict.unspokenLines(), 1);
-        Assert.assertEquals(verdict.overrunCutoffLines(), 2);
+        Assert.assertEquals(verdict.overrunCutoffLines(), 3);
     }
 
     @Test
@@ -61,17 +69,22 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
 
         List<DubbingSentenceRetentionAndPersonaOracle.DubLineRecord> lines = List.of(
                 new DubbingSentenceRetentionAndPersonaOracle.DubLineRecord(
-                        1, "Check v4.0.3 report.pdf now. Ready!", "\u0627\u0641\u062D\u0635 \u0627\u0644\u062A\u0642\u0631\u064A\u0631 \u0627\u0644\u0622\u0646. \u062C\u0627\u0647\u0632!", "en", "ar", true, 4000L, 3200L, false),
+                        1, "Check v4.0.3 report.pdf now. Ready!", "\u0627\u0641\u062D\u0635 \u0627\u0644\u062A\u0642\u0631\u064A\u0631 \u0627\u0644\u0622\u0646. \u062C\u0627\u0647\u0632!", "en-US", "ar-EG", true, 4000L, 3200L, false),
                 new DubbingSentenceRetentionAndPersonaOracle.DubLineRecord(
                         2, "12345", "12345", "en", "ar", true, 1000L, 900L, false),
                 new DubbingSentenceRetentionAndPersonaOracle.DubLineRecord(
-                        3, "Same lang", "Same lang", "en", "en", true, 1000L, 900L, false),
+                        3, "Same lang", "Same lang", "en-US", "en-GB", true, 1000L, 900L, false),
                 new DubbingSentenceRetentionAndPersonaOracle.DubLineRecord(
                         4, null, null, null, null, true, 0L, 500L, false));
         DubbingSentenceRetentionAndPersonaOracle.DubBatchVerdict verdict =
                 DubbingSentenceRetentionAndPersonaOracle.auditDubBatchCompleteness(lines);
         Assert.assertTrue(verdict.isClean());
         Assert.assertEquals(verdict.status(), DubbingSentenceRetentionAndPersonaOracle.VERDICT_READY_CLEAN);
+
+        DubbingSentenceRetentionAndPersonaOracle.DubBatchVerdict withNullElem =
+                DubbingSentenceRetentionAndPersonaOracle.auditDubBatchCompleteness(java.util.Arrays.asList((DubbingSentenceRetentionAndPersonaOracle.DubLineRecord) null));
+        Assert.assertFalse(withNullElem.isClean());
+        Assert.assertEquals(withNullElem.unspokenLines(), 1);
 
         DubbingSentenceRetentionAndPersonaOracle.LineDefect defect =
                 new DubbingSentenceRetentionAndPersonaOracle.LineDefect(1, "CODE", null);
@@ -105,7 +118,7 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
     }
 
     @Test
-    public void blocksPathTraversalDecoyConsentPreviewWithoutWatermarkAndForbiddenLicenses() throws IOException {
+    public void blocksTraversalDuplicatesJsonTricksCrossFileWatermarkAndForbiddenLicenses() throws IOException {
         Assert.assertFalse(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(null, true, 100L).valid());
         Assert.assertFalse(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(new byte[0], true, 100L).valid());
         Assert.assertFalse(DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(new byte[] {1, 2, 3}, true, 100L).valid());
@@ -113,94 +126,175 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         byte[] badPath = buildZip(new String[][] {
                 {"../evil.txt", "boom"},
                 {"/abs.txt", "boom"},
-                {"C:\\win.txt", "boom"},
+                {"./dot.txt", "boom"},
+                {"file.txt:ads", "boom"},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "data"}
+                {"consent_audio.wav", "RIFFDATA"}
         });
         DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict pathVerdict =
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(badPath, true, 100L);
         Assert.assertFalse(pathVerdict.valid());
-        Assert.assertTrue(pathVerdict.violations().stream()
-                .anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_ZIP_PATH_TRAVERSAL)));
+        long pathHits = pathVerdict.violations().stream()
+                .filter(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_ZIP_PATH_TRAVERSAL))
+                .count();
+        Assert.assertEquals(pathHits, 4L);
 
+        // Duplicate normalized ZIP entry collision
+        byte[] dupZip = buildZip(new String[][] {
+                {"manifest.json", "{\"license\":\"AGPL-3.0-only\",\"preview_only\":true,\"watermarked\":false}"},
+                {"Manifest.json", "{\"license\":\"MIT\",\"preview_only\":false}"},
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.wav", "RIFFDATA"}
+        });
+        DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict dupVerdict =
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(dupZip, true, 100L);
+        Assert.assertFalse(dupVerdict.valid());
+        Assert.assertTrue(dupVerdict.violations().stream()
+                .anyMatch(s -> s.contains("duplicate entry")));
+
+        // Decoy JSON with nested/escaped "statement" paired with valid RIFF consent audio
         byte[] decoyConsent = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":\"Apache-2.0\"}"},
                 {"consent.json", "{\"meta\":{\"statement\":\"nested\"},\"note\":\"\\\"statement\\\": \\\"fake\\\"\",\"preview_only\":false}"},
-                {"consent_audio.wav", ""}
+                {"consent_audio.wav", "RIFFDATA"}
         });
         DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict consentVerdict =
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(decoyConsent, true, 100L);
         Assert.assertFalse(consentVerdict.valid());
         Assert.assertFalse(consentVerdict.consentComplete());
         Assert.assertTrue(consentVerdict.violations().stream()
-                .anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_CONSENT_INCOMPLETE)));
+                .anyMatch(s -> s.contains("statement=false")));
 
-        byte[] previewNoWm = buildZip(new String[][] {
+        // Loose suffix/substring decoy filenames rejected
+        byte[] looseNames = buildZip(new String[][] {
+                {"fake_manifest.json", "{\"license\":\"MIT\"}"},
+                {"evil_not_consent.json", "{\"statement\":\"ok\"}"},
+                {"notes_consent_audio.txt", "x"}
+        });
+        Assert.assertFalse(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(looseNames, true, 100L).consentComplete());
+
+        // Duplicate JSON keys & Unicode escape obfuscation
+        byte[] dupKeysAndUnicode = buildZip(new String[][] {
+                {"manifest.json", "{\"license\":\"Apache-2.0\",\"\\u006cicense\":\"A\\u0047PL-3.0-only\"}"},
+                {"consent.json", "{\"statement\":\"\\u0020\"}"},
+                {"consent_audio.wav", "RIFFDATA"}
+        });
+        DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict uniVerdict =
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(dupKeysAndUnicode, true, 100L);
+        Assert.assertFalse(uniVerdict.valid());
+        Assert.assertFalse(uniVerdict.consentComplete());
+        Assert.assertTrue(uniVerdict.violations().stream()
+                .anyMatch(s -> s.contains("metadata_json_duplicate_key")));
+
+        byte[] unicodeLicense = buildZip(new String[][] {
+                {"manifest.json", "{\"license\":\"A\\u0047PL-3.0-only\"}"},
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.wav", "RIFFDATA"}
+        });
+        Assert.assertTrue(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(unicodeLicense, true, 100L)
+                        .violations().stream().anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_LICENSE_BLOCKED)));
+
+        // Cross-file watermark spoofing blocked
+        byte[] crossFileWm = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":\"Apache-2.0\",\"preview_only\":true,\"watermarked\":false}"},
-                {"consent.json", "{\"statement\":\"ok\",\"preview_only\":true,\"watermarked\":false}"},
-                {"consent_audio.wav", "data"}
+                {"consent.json", "{\"statement\":\"ok\",\"watermarked\":true}"},
+                {"consent_audio.wav", "RIFFDATA"}
         });
         DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict wmVerdict =
-                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(previewNoWm, true, 100L);
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(crossFileWm, true, 100L);
         Assert.assertFalse(wmVerdict.valid());
         Assert.assertTrue(wmVerdict.violations().stream()
                 .anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_PREVIEW_WATERMARK_REQUIRED)));
 
-        byte[] agplHidden = buildZip(new String[][] {
-                {"manifest.json", "{\"license\":\"Apache-2.0\"}"},
-                {"consent.json", "{\"statement\":\"ok\",\"spdx_license\":\"AGPL-3.0-only\"}"},
-                {"consent_audio.wav", "data"}
+        // Dual license fields report offending license; non-string license & space/word variants blocked
+        byte[] dualLic = buildZip(new String[][] {
+                {"manifest.json", "{\"license\":\"Apache-2.0\",\"spdx_license\":\"MIT OR AGPL\"}"},
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.wav", "RIFFDATA"}
         });
-        DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict agplVerdict =
-                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(agplHidden, true, 100L);
-        Assert.assertFalse(agplVerdict.valid());
-        Assert.assertEquals(agplVerdict.spdxLicense(), "AGPL-3.0-only");
-        Assert.assertTrue(agplVerdict.violations().stream()
-                .anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_LICENSE_BLOCKED)));
+        DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict dualVerdict =
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(dualLic, true, 100L);
+        Assert.assertFalse(dualVerdict.valid());
+        Assert.assertEquals(dualVerdict.spdxLicense(), "MIT OR AGPL");
+
+        byte[] nonStringLic = buildZip(new String[][] {
+                {"manifest.json", "{\"license\":[\"AGPL-3.0-only\"]}"},
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.wav", "RIFFDATA"}
+        });
+        Assert.assertTrue(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(nonStringLic, true, 100L)
+                        .violations().stream().anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_LICENSE_BLOCKED)));
 
         byte[] ccByNc = buildZip(new String[][] {
                 {"manifest.json", "{\"license\":\"CC-BY-NC-4.0\"}"},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "data"}
+                {"consent_audio.wav", "RIFFDATA"}
         });
         Assert.assertFalse(
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(ccByNc, true, 100L).valid());
         Assert.assertTrue(
                 DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(ccByNc, false, 100L).valid());
 
-        byte[] higgsOverCap = buildZip(new String[][] {
-                {"manifest.json", "{\"license\":\"Higgs-Audio-2\"}"},
+        byte[] higgsSpace = buildZip(new String[][] {
+                {"manifest.json", "{\"license\":\"Higgs Audio 2\"}"},
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "data"}
+                {"consent_audio.wav", "RIFFDATA"}
         });
         Assert.assertFalse(
-                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(higgsOverCap, true, 150_000L).valid());
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(higgsSpace, true, 150_000L).valid());
         Assert.assertTrue(
-                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(higgsOverCap, true, 50_000L).valid());
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(higgsSpace, true, 50_000L).valid());
+        Assert.assertFalse(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(higgsSpace, true, -1L).valid());
     }
 
     @Test
-    public void blocksZipEntryCountAndCompressionRatioBombs() throws IOException {
+    public void blocksZipBombsTrailingPolyglotAndOversizedMetadataJson() throws IOException {
         String[][] tooMany = new String[DubbingSentenceRetentionAndPersonaOracle.MAX_PERSONA_ZIP_ENTRIES + 2][2];
         for (int i = 0; i < tooMany.length; i++) {
             tooMany[i][0] = "f" + i + ".txt";
             tooMany[i][1] = "x";
         }
-        DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict countVerdict =
-                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(buildZip(tooMany), true, 100L);
-        Assert.assertFalse(countVerdict.valid());
-        Assert.assertTrue(countVerdict.violations().stream()
-                .anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_ZIP_LIMIT_EXCEEDED)));
+        Assert.assertTrue(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(buildZip(tooMany), true, 100L)
+                        .violations().stream().anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_ZIP_LIMIT_EXCEEDED)));
 
         byte[] bomb = buildZip(new String[][] {
                 {"consent.json", "{\"statement\":\"ok\"}"},
-                {"consent_audio.wav", "A".repeat(40_000)}
+                {"consent_audio.wav", "RIFF" + "A".repeat(40_000)}
         });
-        DubbingSentenceRetentionAndPersonaOracle.PersonaZipVerdict ratioVerdict =
-                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(bomb, true, 100L);
-        Assert.assertFalse(ratioVerdict.valid());
-        Assert.assertTrue(ratioVerdict.violations().stream()
-                .anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_ZIP_LIMIT_EXCEEDED)));
+        Assert.assertTrue(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(bomb, true, 100L)
+                        .violations().stream().anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_ZIP_LIMIT_EXCEEDED)));
+
+        byte[] valid = buildZip(new String[][] {
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.wav", "RIFFDATA"}
+        });
+        byte[] polyglot = new byte[valid.length + 4];
+        System.arraycopy(valid, 0, polyglot, 0, valid.length);
+        System.arraycopy(new byte[] {'J', 'U', 'N', 'K'}, 0, polyglot, valid.length, 4);
+        Assert.assertTrue(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(polyglot, true, 100L)
+                        .violations().stream().anyMatch(s -> s.contains("trailing bytes")));
+
+        StringBuilder pad = new StringBuilder(270_000);
+        pad.append("{\"pad\":\"");
+        for (int i = 0; i < 265_000; i++) {
+            pad.append((char) ('a' + (i % 26)));
+        }
+        pad.append("\",\"license\":\"AGPL-3.0-only\"}");
+        byte[] bigMeta = buildZip(new String[][] {
+                {"manifest.json", pad.toString()},
+                {"consent.json", "{\"statement\":\"ok\"}"},
+                {"consent_audio.wav", "RIFFDATA"}
+        });
+        Assert.assertTrue(
+                DubbingSentenceRetentionAndPersonaOracle.verifyOvsvoicePersonaZip(bigMeta, true, 100L)
+                        .violations().stream().anyMatch(s -> s.contains("metadata exceeds")));
     }
 
     @Test
@@ -209,21 +303,22 @@ public class DubbingSentenceRetentionAndPersonaOracleTest {
         Assert.assertTrue(DubbingSentenceRetentionAndPersonaOracle.verifyKaraokeAssNoStrayCjkThaiSpaces("  ").valid());
 
         String cleanAss = "Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,ignored\n"
-                + "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\\kf40}\u4F60{\\kf50}\u597D Hello world";
+                + "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\\kf40}\u4F60{\\KF50}\u597D Hello world";
         DubbingSentenceRetentionAndPersonaOracle.KaraokeAssVerdict ok =
                 DubbingSentenceRetentionAndPersonaOracle.verifyKaraokeAssNoStrayCjkThaiSpaces(cleanAss);
         Assert.assertTrue(ok.valid());
         Assert.assertEquals(ok.dialogueLinesChecked(), 1);
         Assert.assertEquals(ok.kfTagCount(), 2);
 
-        String dirtyAss = "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\\kf0}\u4F60 {\\kf-5}\u597D\t"
-                + "{\\kfx}{\\kf999999999999}{\\kf2147483647}{\\kf1}\u0E01 \u0E02 {unclosed\n"
+        String dirtyAss = "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\\KF0}\u4F60  {\\kf-5}\u597D \\h "
+                + "{\\kfx}{\\kf999999999999}{\\kf2147483647}{\\kf1}{\\K2}\u0E01\t\u0E02 {unclosed\n"
+                + "Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,{\\k0}\u3400\u3000\u3401\n"
                 + "Dialogue: short";
         DubbingSentenceRetentionAndPersonaOracle.KaraokeAssVerdict bad =
                 DubbingSentenceRetentionAndPersonaOracle.verifyKaraokeAssNoStrayCjkThaiSpaces(dirtyAss);
         Assert.assertFalse(bad.valid());
-        Assert.assertEquals(bad.dialogueLinesChecked(), 2);
-        Assert.assertEquals(bad.straySpaceCount(), 3);
+        Assert.assertEquals(bad.dialogueLinesChecked(), 3);
+        Assert.assertEquals(bad.straySpaceCount(), 4);
         Assert.assertTrue(bad.violations().stream()
                 .anyMatch(s -> s.contains(DubbingSentenceRetentionAndPersonaOracle.CODE_ASS_NON_MONOTONIC_KF)));
         Assert.assertTrue(bad.violations().stream()
