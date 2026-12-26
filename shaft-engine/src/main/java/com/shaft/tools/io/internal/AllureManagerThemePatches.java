@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Package-private helper holding Allure report HTML/CSS/JS theme patches and streaming
@@ -30,6 +32,19 @@ final class AllureManagerThemePatches {
     static final String ALLURE_OVERVIEW_PANEL_ID = "shaft-overview-panel-style";
     static final String ALLURE_HEADER_BUTTONS_ID = "shaft-header-buttons";
     static final String ALLURE_APP_ROOT_TAG = "<div id=\"app\"";
+    private static final int TELEMETRY_CARRY_SIZE = 4096;
+    private static final int TELEMETRY_LOOKBEHIND = 256;
+    private static final int TELEMETRY_LOOKAHEAD = 2560;
+    private static final byte[] GTAG_HOST_MARKER = "googletagmanager.com/gtag/js".getBytes(StandardCharsets.US_ASCII);
+    private static final Pattern ALLURE_GTAG_BLOCK = Pattern.compile(
+            "(?is)<script\\b[^>]*\\bsrc\\s*=\\s*[\"']https://www\\.googletagmanager\\.com/gtag/js\\?id=[A-Za-z0-9_-]+[\"'][^>]*>\\s*</script>"
+                    + "(?:\\s*<script\\b[^>]*>(?:(?!</script>)[\\s\\S]){0,2048}</script>)?");
+    private static final Pattern GTAG_INLINE_CONFIG = Pattern.compile("(?is)\\bdataLayer\\b[\\s\\S]*\\bgtag\\s*\\(\\s*[\"']config[\"']");
+    private static final Pattern GTAG_LOADER_END = Pattern.compile("(?is)</script>");
+    private static final byte[] EMPTY_BYTES = new byte[0];
+
+    record ByteRange(long start, long end) {
+    }
 
     private AllureManagerThemePatches() {
     }
@@ -762,10 +777,11 @@ final class AllureManagerThemePatches {
 
     record RawScanResult(boolean previewFixPresent, boolean previewScriptPresent, boolean themeColorsPresent,
                          boolean overviewPanelPresent, boolean headerButtonsPresent,
-                         long headEndOffset, long bodyEndOffset, long appRootOffset) {
+                         long headEndOffset, long bodyEndOffset, long appRootOffset,
+                         List<ByteRange> telemetryRanges) {
     }
 
-    private record IndexInsertion(long offset, byte[] bytes) {
+    private record IndexEdit(long start, long end, byte[] bytes) {
     }
 
     private static final class ScanState {
@@ -821,7 +837,7 @@ final class AllureManagerThemePatches {
             String headPatch = missingHeadPatch(scan);
             String bodyPatch = missingBodyPatch(scan);
             String appRootPatch = scan.headerButtonsPresent() ? "" : allureHeaderButtonsPatch();
-            if (!headPatch.isEmpty() || !bodyPatch.isEmpty() || !appRootPatch.isEmpty()) {
+            if (!headPatch.isEmpty() || !bodyPatch.isEmpty() || !appRootPatch.isEmpty() || !scan.telemetryRanges().isEmpty()) {
                 writePatchedIndex(indexPath, scan, headPatch, bodyPatch, appRootPatch);
             }
         } catch (IOException e) {
@@ -851,7 +867,8 @@ final class AllureManagerThemePatches {
 
     static RawScanResult scanIndexMarkers(InputStream in) throws IOException {
         ScanState state = new ScanState();
-        int carryLength = state.maxMarkerLength() - 1;
+        List<ByteRange> telemetryRanges = new ArrayList<>();
+        int carryLength = Math.max(state.maxMarkerLength() - 1, TELEMETRY_CARRY_SIZE);
         byte[] window = new byte[carryLength + INDEX_PATCH_BUFFER_SIZE];
         int carried = 0;
         long windowStartOffset = 0;
@@ -866,6 +883,7 @@ final class AllureManagerThemePatches {
             }
             int windowLength = carried + read;
             scanChunkMarkers(state, window, windowLength, carried, windowStartOffset);
+            collectTelemetryRanges(telemetryRanges, window, windowLength, windowStartOffset);
             int newCarry = Math.min(carryLength, windowLength);
             System.arraycopy(window, windowLength - newCarry, window, 0, newCarry);
             windowStartOffset += windowLength - newCarry;
@@ -873,7 +891,84 @@ final class AllureManagerThemePatches {
         }
         return new RawScanResult(state.previewFixPresent, state.previewScriptPresent, state.themeColorsPresent,
                 state.overviewPanelPresent, state.headerButtonsPresent,
-                state.headEndOffset, state.bodyEndOffset, state.appRootOffset);
+                state.headEndOffset, state.bodyEndOffset, state.appRootOffset,
+                mergeRanges(telemetryRanges));
+    }
+
+    private static void collectTelemetryRanges(List<ByteRange> ranges, byte[] window, int len, long startOffset) {
+        int hit = indexOfAsciiIgnoreCase(window, len, 0, GTAG_HOST_MARKER);
+        while (hit >= 0) {
+            int sliceStart = Math.max(0, hit - TELEMETRY_LOOKBEHIND);
+            int sliceEnd = Math.min(len, hit + TELEMETRY_LOOKAHEAD);
+            String slice = new String(window, sliceStart, sliceEnd - sliceStart, StandardCharsets.ISO_8859_1);
+            Matcher matcher = ALLURE_GTAG_BLOCK.matcher(slice);
+            while (matcher.find()) {
+                long start = startOffset + sliceStart + matcher.start();
+                long end = startOffset + sliceStart + resolveTelemetryEnd(slice, matcher.start(), matcher.end());
+                if (end > start) {
+                    ranges.add(new ByteRange(start, end));
+                }
+            }
+            hit = indexOfAsciiIgnoreCase(window, len, hit + GTAG_HOST_MARKER.length, GTAG_HOST_MARKER);
+        }
+    }
+
+    private static int indexOfAsciiIgnoreCase(byte[] window, int len, int fromIndex, byte[] needle) {
+        int maxStart = len - needle.length;
+        for (int i = fromIndex; i <= maxStart; i++) {
+            if (matchesAsciiIgnoreCase(window, i, needle)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean matchesAsciiIgnoreCase(byte[] window, int offset, byte[] needle) {
+        for (int j = 0; j < needle.length; j++) {
+            int a = window[offset + j] & 0xFF;
+            int b = needle[j] & 0xFF;
+            if (a != b && toAsciiLower(a) != toAsciiLower(b)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int toAsciiLower(int ch) {
+        return (ch >= 'A' && ch <= 'Z') ? ch + ('a' - 'A') : ch;
+    }
+
+    private static int resolveTelemetryEnd(String text, int start, int end) {
+        String matched = text.substring(start, end);
+        Matcher loaderEnd = GTAG_LOADER_END.matcher(matched);
+        int firstEnd = loaderEnd.find() ? loaderEnd.end() : end;
+        String tail = matched.substring(firstEnd);
+        if (tail.isBlank() || GTAG_INLINE_CONFIG.matcher(tail).find()) {
+            return end;
+        }
+        return start + firstEnd;
+    }
+
+    private static List<ByteRange> mergeRanges(List<ByteRange> raw) {
+        if (raw.size() <= 1) {
+            return List.copyOf(raw);
+        }
+        raw.sort(Comparator.comparingLong(ByteRange::start).thenComparingLong(ByteRange::end));
+        List<ByteRange> merged = new ArrayList<>(raw.size());
+        ByteRange current = raw.getFirst();
+        for (int i = 1; i < raw.size(); i++) {
+            ByteRange next = raw.get(i);
+            if (next.start() <= current.end()) {
+                if (next.end() > current.end()) {
+                    current = new ByteRange(current.start(), next.end());
+                }
+            } else {
+                merged.add(current);
+                current = next;
+            }
+        }
+        merged.add(current);
+        return List.copyOf(merged);
     }
 
     private static void scanChunkMarkers(ScanState s, byte[] window, int len, int carried, long startOffset) {
@@ -932,15 +1027,23 @@ final class AllureManagerThemePatches {
 
     private static void writePatchedIndex(Path indexPath, RawScanResult scan, String headPatch, String bodyPatch,
                                           String appRootPatch) throws IOException {
-        List<IndexInsertion> insertions = buildIndexInsertions(scan, headPatch, bodyPatch, appRootPatch);
+        List<IndexEdit> edits = buildIndexEdits(scan, headPatch, bodyPatch, appRootPatch);
         Path tempPath = indexPath.resolveSibling(indexPath.getFileName() + ".shaft-patch.tmp");
         try {
             try (InputStream in = new BufferedInputStream(Files.newInputStream(indexPath), INDEX_PATCH_BUFFER_SIZE);
                  OutputStream out = new BufferedOutputStream(Files.newOutputStream(tempPath), INDEX_PATCH_BUFFER_SIZE)) {
                 long position = 0;
-                for (IndexInsertion insertion : insertions) {
-                    position = copyIndexBytes(in, out, position, insertion.offset());
-                    out.write(insertion.bytes());
+                for (IndexEdit edit : edits) {
+                    if (edit.start() < position) {
+                        continue;
+                    }
+                    position = copyIndexBytes(in, out, position, edit.start());
+                    if (edit.end() > position) {
+                        position = skipIndexBytes(in, position, edit.end());
+                    }
+                    if (edit.bytes().length > 0) {
+                        out.write(edit.bytes());
+                    }
                 }
                 copyIndexBytes(in, out, position, Long.MAX_VALUE);
             }
@@ -951,6 +1054,20 @@ final class AllureManagerThemePatches {
         replaceIndexAtomically(tempPath, indexPath);
     }
 
+    private static long skipIndexBytes(InputStream in, long position, long targetOffset) throws IOException {
+        byte[] discard = new byte[Math.min(INDEX_PATCH_BUFFER_SIZE, 8192)];
+        long currentPosition = position;
+        while (currentPosition < targetOffset) {
+            int toRead = (int) Math.min(discard.length, targetOffset - currentPosition);
+            int read = in.read(discard, 0, toRead);
+            if (read < 0) {
+                break;
+            }
+            currentPosition += read;
+        }
+        return currentPosition;
+    }
+
     private static void replaceIndexAtomically(Path tempPath, Path indexPath) throws IOException {
         try {
             Files.move(tempPath, indexPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -959,23 +1076,26 @@ final class AllureManagerThemePatches {
         }
     }
 
-    private static List<IndexInsertion> buildIndexInsertions(RawScanResult scan, String headPatch, String bodyPatch,
-                                                             String appRootPatch) {
+    private static List<IndexEdit> buildIndexEdits(RawScanResult scan, String headPatch, String bodyPatch,
+                                                   String appRootPatch) {
         long bodyInsertionOffset = scan.bodyEndOffset() >= 0 ? scan.bodyEndOffset() : Long.MAX_VALUE;
-        List<IndexInsertion> insertions = new ArrayList<>(3);
+        List<IndexEdit> edits = new ArrayList<>(3 + scan.telemetryRanges().size());
+        for (ByteRange range : scan.telemetryRanges()) {
+            edits.add(new IndexEdit(range.start(), range.end(), EMPTY_BYTES));
+        }
         if (!headPatch.isEmpty()) {
             long offset = scan.headEndOffset() >= 0 ? scan.headEndOffset() : 0L;
-            insertions.add(new IndexInsertion(offset, headPatch.getBytes(StandardCharsets.UTF_8)));
+            edits.add(new IndexEdit(offset, offset, headPatch.getBytes(StandardCharsets.UTF_8)));
         }
         if (!appRootPatch.isEmpty()) {
             long offset = scan.appRootOffset() >= 0 ? scan.appRootOffset() : bodyInsertionOffset;
-            insertions.add(new IndexInsertion(offset, appRootPatch.getBytes(StandardCharsets.UTF_8)));
+            edits.add(new IndexEdit(offset, offset, appRootPatch.getBytes(StandardCharsets.UTF_8)));
         }
         if (!bodyPatch.isEmpty()) {
-            insertions.add(new IndexInsertion(bodyInsertionOffset, bodyPatch.getBytes(StandardCharsets.UTF_8)));
+            edits.add(new IndexEdit(bodyInsertionOffset, bodyInsertionOffset, bodyPatch.getBytes(StandardCharsets.UTF_8)));
         }
-        insertions.sort(Comparator.comparingLong(IndexInsertion::offset));
-        return insertions;
+        edits.sort(Comparator.comparingLong(IndexEdit::start).thenComparingLong(IndexEdit::end));
+        return edits;
     }
 
     private static long copyIndexBytes(InputStream in, OutputStream out, long position, long targetOffset) throws IOException {

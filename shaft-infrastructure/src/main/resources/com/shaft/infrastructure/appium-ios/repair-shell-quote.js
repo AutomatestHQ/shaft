@@ -24,6 +24,7 @@ const TARGETS = [
   { name: "shell-quote", min: [1, 11, 0], label: ">=1.11.0" },
   { name: "ws", min: [8, 23, 0], label: ">=8.23.0" },
   { name: "semver", min: [7, 8, 6], label: ">=7.8.6" },
+  { name: "axios", min: [1, 22, 0], label: ">=1.22.0" },
 ];
 
 function readVersion(pkgDir) {

@@ -33,12 +33,13 @@ class BundledAppiumSecurityOverridesTest {
         String lock = read(root + "package-lock.json").replace("\r\n", "\n");
 
         JsonNode overrides = JSON.readTree(manifest).path("overrides");
-        assertTrue(compareVersions(overrides.path("axios").asText("0.0.0"), "1.20.0") >= 0,
+        assertTrue(compareVersions(overrides.path("axios").asText("0.0.0"), "1.22.0") >= 0,
                 bundle + " package.json overrides axios");
         JsonNode packages = JSON.readTree(lock).path("packages");
-        assertEquals(List.of(), copiesBelowFloor(packages, "axios", "1.20.0"),
-                bundle + " lockfile resolves axios below 1.20.0");
+        assertEquals(List.of(), copiesBelowFloor(packages, "axios", "1.22.0"),
+                bundle + " lockfile resolves axios below 1.22.0");
         assertTrue(!lock.contains("axios-1.18.1.tgz"), bundle + " lockfile has no vulnerable axios 1.18.1");
+        assertTrue(!lock.contains("axios-1.20.0.tgz"), bundle + " lockfile has no vulnerable axios 1.20.0");
     }
 
     /**
