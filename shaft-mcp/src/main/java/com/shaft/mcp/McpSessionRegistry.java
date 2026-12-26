@@ -31,6 +31,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -56,22 +58,36 @@ final class McpSessionRegistry {
     /** Guards atomic SESSIONS + DEFAULT_SELECTED_SESSION_ID transitions (no I/O or close() while held). */
     private static final Object LIFECYCLE_LOCK = new Object();
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(McpSessionRegistry.class);
+    private static final ScheduledExecutorService REAPER;
+
     static {
         SESSIONS.putIfAbsent(DEFAULT_SESSION_ID, new McpSessionContext(DEFAULT_SESSION_ID, false, DEFAULT_IDLE_TTL));
-        startReaper();
+        REAPER = startReaper();
+        try {
+            Runtime.getRuntime().addShutdownHook(
+                    new Thread(McpSessionRegistry::shutdownReaper, "shaft-mcp-reaper-shutdown"));
+        } catch (IllegalStateException ignored) {
+            // Class initialized during JVM shutdown; daemon reaper exits automatically.
+        }
     }
 
     private McpSessionRegistry() {
     }
 
     @SuppressWarnings("FutureReturnValueIgnored")
-    private static void startReaper() {
+    private static ScheduledExecutorService startReaper() {
         ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "shaft-mcp-session-reaper");
             thread.setDaemon(true);
             return thread;
         });
         executor.scheduleAtFixedRate(McpSessionRegistry::pruneExpired, 60, 60, TimeUnit.SECONDS);
+        return executor;
+    }
+
+    static void shutdownReaper() {
+        REAPER.shutdownNow();
     }
 
     /** Returns the session bound to the current execution scope, selected session, or {@value #DEFAULT_SESSION_ID}. */
@@ -239,9 +255,17 @@ final class McpSessionRegistry {
         }
         for (McpSessionContext ctx : evicted) {
             boolean liveAttach = ctx.shouldDetachOnClose();
-            ctx.close();
+            try {
+                ctx.close();
+            } catch (RuntimeException ex) {
+                LOGGER.warn("Failed closing expired MCP session '{}'.", ctx.sessionId, ex);
+            }
             if (!liveAttach && isValidSessionId(ctx.sessionId)) {
-                deleteDriverDescriptor(ctx.sessionId);
+                try {
+                    deleteDriverDescriptor(ctx.sessionId);
+                } catch (RuntimeException ex) {
+                    LOGGER.warn("Failed deleting driver descriptor for expired MCP session '{}'.", ctx.sessionId, ex);
+                }
             }
         }
         return evicted.size();

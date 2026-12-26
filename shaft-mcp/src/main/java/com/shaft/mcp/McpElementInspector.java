@@ -103,16 +103,15 @@ final class McpElementInspector {
         String ref = "@e" + index;
         String displayName = firstNonBlank(contentDesc, iosLabel, text, iosName);
         boolean hittable = !isIos || !"false".equalsIgnoreCase(el.attr("hittable"));
-        String strategy = (!contentDesc.isBlank() || !iosName.isBlank())
-                ? locatorStrategy.ACCESSIBILITY_ID.name()
-                : locatorStrategy.XPATH.name();
-        String val = resolveNativeValue(el.tagName(), contentDesc, iosName, text);
+        String strategy = resolveNativeStrategy(contentDesc, iosName, resourceId);
+        String val = resolveNativeValue(el.tagName(), contentDesc, iosName, resourceId, text);
         String shaftLocator = buildNativeShaftLocator(contentDesc, iosName, resourceId, val);
+        String xpath = locatorStrategy.XPATH.name().equals(strategy) ? val : "";
 
         nodes.add(new InspectedNode(ref, el.tagName(), displayName, el.tagName(), "NATIVE_APP",
                 shaftLocator, "", hittable, hittable ? List.of() : List.of("ios_hittable_false")));
         refEntries.put(ref, new McpSessionContext.ElementRefEntry(
-                ref, el.tagName(), displayName, "", val, strategy, val));
+                ref, el.tagName(), displayName, "", xpath, strategy, val));
         return true;
     }
 
@@ -125,14 +124,40 @@ final class McpElementInspector {
         return "";
     }
 
-    private static String resolveNativeValue(String tagName, String contentDesc, String iosName, String text) {
+    private static String resolveNativeStrategy(String contentDesc, String iosName, String resourceId) {
+        if (!contentDesc.isBlank() || !iosName.isBlank()) {
+            return locatorStrategy.ACCESSIBILITY_ID.name();
+        }
+        return !resourceId.isBlank() ? locatorStrategy.ID.name() : locatorStrategy.XPATH.name();
+    }
+
+    private static String resolveNativeValue(
+            String tagName, String contentDesc, String iosName, String resourceId, String text) {
         if (!contentDesc.isBlank()) {
             return contentDesc;
         }
         if (!iosName.isBlank()) {
             return iosName;
         }
-        return "//" + tagName + (text.isBlank() ? "" : "[@text='" + text + "']");
+        if (!resourceId.isBlank()) {
+            return resourceId;
+        }
+        return "//" + tagName + (text.isBlank() ? "" : "[@text=" + xpathLiteral(text) + "]");
+    }
+
+    private static String xpathLiteral(String value) {
+        if (!value.contains("'")) {
+            return "'" + value + "'";
+        }
+        String[] parts = value.split("'", -1);
+        StringBuilder sb = new StringBuilder("concat(");
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) {
+                sb.append(", \"'\", ");
+            }
+            sb.append('\'').append(parts[i]).append('\'');
+        }
+        return sb.append(')').toString();
     }
 
     private static String buildNativeShaftLocator(String contentDesc, String iosName, String resourceId, String val) {
@@ -157,7 +182,7 @@ final class McpElementInspector {
             g.setStroke(new BasicStroke(2f));
             g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
             for (MarkBox box : boxes) {
-                g.setColor(new Color(0, 110, 192, 230));
+                g.setColor(new Color(0, 85, 150, 230));
                 g.drawRect(box.x(), box.y(), Math.max(10, box.width()), Math.max(10, box.height()));
                 int labelW = Math.max(28, box.ref().length() * 8 + 8);
                 int labelY = Math.max(0, box.y() - 16);

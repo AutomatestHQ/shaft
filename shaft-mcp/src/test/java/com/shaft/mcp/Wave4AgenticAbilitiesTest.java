@@ -111,6 +111,92 @@ class Wave4AgenticAbilitiesTest {
     }
 
     @Test
+    void nativeElementInspectorAlignsDisplayedAndStoredLocators() {
+        // full-source-justified: minimal native XML fixtures testing ACCESSIBILITY_ID, ID, XPATH, and quote escaping
+        String androidXml = """
+                <hierarchy>
+                  <android.widget.Button content-desc="Submit Order" text="Submit"/>
+                  <android.widget.EditText resource-id="com.example:id/email" text="Email"/>
+                  <android.widget.TextView text="Welcome"/>
+                  <android.widget.TextView text="Don't save"/>
+                </hierarchy>
+                """;
+        McpElementInspector.InspectionBundle androidBundle =
+                McpElementInspector.inspectNativeXml(androidXml, "ANDROID");
+        assertEquals(4, androidBundle.nodes().size());
+
+        assertEquals("AppiumBy.accessibilityId(\"Submit Order\")",
+                androidBundle.nodes().get(0).recommendedLocator());
+        var ref1 = java.util.Objects.requireNonNull(androidBundle.refEntries().get("@e1"));
+        assertEquals(locatorStrategy.ACCESSIBILITY_ID.name(), ref1.strategy());
+        assertEquals("Submit Order", ref1.value());
+        assertEquals("", ref1.xpath());
+
+        assertEquals("AppiumBy.id(\"com.example:id/email\")",
+                androidBundle.nodes().get(1).recommendedLocator());
+        var ref2 = java.util.Objects.requireNonNull(androidBundle.refEntries().get("@e2"));
+        assertEquals(locatorStrategy.ID.name(), ref2.strategy());
+        assertEquals("com.example:id/email", ref2.value());
+        assertEquals("", ref2.xpath());
+
+        assertEquals("By.xpath(\"//android.widget.TextView[@text='Welcome']\")",
+                androidBundle.nodes().get(2).recommendedLocator());
+        var ref3 = java.util.Objects.requireNonNull(androidBundle.refEntries().get("@e3"));
+        assertEquals(locatorStrategy.XPATH.name(), ref3.strategy());
+        assertEquals("//android.widget.TextView[@text='Welcome']", ref3.value());
+        assertEquals("//android.widget.TextView[@text='Welcome']", ref3.xpath());
+
+        var ref4 = java.util.Objects.requireNonNull(androidBundle.refEntries().get("@e4"));
+        assertEquals(locatorStrategy.XPATH.name(), ref4.strategy());
+        assertEquals("//android.widget.TextView[@text=concat('Don', \"'\", 't save')]", ref4.value());
+        assertEquals(ref4.value(), ref4.xpath());
+
+        String iosXml = "<XCUIElementTypeButton name=\"ios-login\" label=\"Login\"/>";
+        McpElementInspector.InspectionBundle iosBundle = McpElementInspector.inspectNativeXml(iosXml, "IOS");
+        assertEquals(1, iosBundle.nodes().size());
+        assertEquals("AppiumBy.accessibilityId(\"ios-login\")", iosBundle.nodes().get(0).recommendedLocator());
+        var iosRef = java.util.Objects.requireNonNull(iosBundle.refEntries().get("@e1"));
+        assertEquals(locatorStrategy.ACCESSIBILITY_ID.name(), iosRef.strategy());
+        assertEquals("ios-login", iosRef.value());
+        assertEquals("", iosRef.xpath());
+
+        try {
+            McpSessionRegistry.runInScope("native-ref-align", false, () -> {
+                McpSessionRegistry.currentSession().replaceElementRefs(
+                        androidBundle.refEntries(), androidBundle.snapshotHash(), androidBundle.compactSummary());
+                var r1 = McpElementRefResolver.resolve(null, "@e1");
+                assertEquals(locatorStrategy.ACCESSIBILITY_ID, r1.strategy());
+                assertEquals("Submit Order", r1.value());
+                assertEquals(io.appium.java_client.AppiumBy.accessibilityId("Submit Order"), r1.by());
+
+                var r2 = McpElementRefResolver.resolve(null, "@e2");
+                assertEquals(locatorStrategy.ID, r2.strategy());
+                assertEquals("com.example:id/email", r2.value());
+                assertEquals(org.openqa.selenium.By.id("com.example:id/email"), r2.by());
+
+                var r3 = McpElementRefResolver.resolve(null, "@e3");
+                assertEquals(locatorStrategy.XPATH, r3.strategy());
+                assertEquals("//android.widget.TextView[@text='Welcome']", r3.value());
+                assertEquals(org.openqa.selenium.By.xpath("//android.widget.TextView[@text='Welcome']"), r3.by());
+
+                var r4 = McpElementRefResolver.resolve(null, "@e4");
+                assertEquals(locatorStrategy.XPATH, r4.strategy());
+                assertEquals(ref4.value(), r4.value());
+
+                McpSessionRegistry.currentSession().replaceElementRefs(
+                        iosBundle.refEntries(), iosBundle.snapshotHash(), iosBundle.compactSummary());
+                var ri = McpElementRefResolver.resolve(null, "@e1");
+                assertEquals(locatorStrategy.ACCESSIBILITY_ID, ri.strategy());
+                assertEquals("ios-login", ri.value());
+                assertEquals(io.appium.java_client.AppiumBy.accessibilityId("ios-login"), ri.by());
+                return null;
+            });
+        } finally {
+            McpSessionRegistry.closeSession("native-ref-align");
+        }
+    }
+
+    @Test
     void exploreHybridCaptureAndFullstackCodegenProduceGuardedArtifacts(@TempDir Path tempDir) throws Exception {
         McpWorkspacePolicy policy = McpWorkspacePolicy.of(tempDir);
         PlannerService planner = new PlannerService(policy,

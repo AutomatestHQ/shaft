@@ -14,8 +14,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.management.ManagementFactory;
-import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -52,16 +50,16 @@ public class AllureManagerCoverageUnitTest {
                 .singleFile(true)
                 .open(false)
                 .groupBy("parentSuite,suite,subSuite");
-        setField("allureResultsFolderPath", allureResultsDirectory + File.separator);
+        AllureManager.allureResultsFolder(allureResultsDirectory + File.separator);
     }
 
     @AfterMethod(alwaysRun = true)
     public void tearDown() throws Exception {
-        invoke("stopRealtimeMonitoring");
+        AllureManager.stopRealtimeMonitoring();
         resetAllureManagerState();
         resetCheckpointCounterState();
-        setField("cachedAllureCommandPrefix", "");
-        setField("allureResultsFolderPath", SHAFT.Properties.paths.allureResults());
+        AllureManager.allureCommandPrefix("");
+        AllureManager.allureResultsFolder(SHAFT.Properties.paths.allureResults());
         Properties.clearForCurrentThread();
         deleteRecursively(testDirectory);
         Files.deleteIfExists(Path.of("allurerc.yaml"));
@@ -74,15 +72,15 @@ public class AllureManagerCoverageUnitTest {
 
     @Test
     public void getResultsPathShouldStripOnlyTrailingSeparators() throws Exception {
-        setField("allureResultsFolderPath", allureResultsDirectory + File.separator);
-        Assert.assertEquals(invoke("getResultsPath"), allureResultsDirectory.toString());
+        AllureManager.allureResultsFolder(allureResultsDirectory + File.separator);
+        Assert.assertEquals(AllureManager.getResultsPath(), allureResultsDirectory.toString());
 
         Path pathWithoutTrailingSeparator = testDirectory.resolve("directory-name-without-separator");
-        setField("allureResultsFolderPath", pathWithoutTrailingSeparator.toString());
-        Assert.assertEquals(invoke("getResultsPath"), pathWithoutTrailingSeparator.toString());
+        AllureManager.allureResultsFolder(pathWithoutTrailingSeparator.toString());
+        Assert.assertEquals(AllureManager.getResultsPath(), pathWithoutTrailingSeparator.toString());
 
-        setField("allureResultsFolderPath", "");
-        Assert.assertEquals(invoke("getResultsPath"), "");
+        AllureManager.allureResultsFolder("");
+        Assert.assertEquals(AllureManager.getResultsPath(), "");
     }
 
     @Test
@@ -92,7 +90,7 @@ public class AllureManagerCoverageUnitTest {
         Files.writeString(nestedDirectory.resolve("stale.json"), "{}", StandardCharsets.UTF_8);
         Files.writeString(allureResultsDirectory.resolve("stale.txt"), "stale", StandardCharsets.UTF_8);
 
-        invoke("cleanAllureResultsDirectory");
+        AllureManager.cleanAllureResultsDirectory();
 
         Assert.assertTrue(Files.isDirectory(allureResultsDirectory));
         Assert.assertEquals(countChildren(allureResultsDirectory), 0L);
@@ -100,7 +98,7 @@ public class AllureManagerCoverageUnitTest {
         deleteRecursively(allureResultsDirectory);
         Assert.assertFalse(Files.exists(allureResultsDirectory));
 
-        invoke("cleanAllureResultsDirectory");
+        AllureManager.cleanAllureResultsDirectory();
 
         Assert.assertTrue(Files.isDirectory(allureResultsDirectory));
         Assert.assertEquals(countChildren(allureResultsDirectory), 0L);
@@ -111,8 +109,8 @@ public class AllureManagerCoverageUnitTest {
         Path missingDirectory = testDirectory.resolve("missing-results");
         deleteRecursively(missingDirectory);
 
-        invoke("cleanAllureResultsDirectoryContents", new Class[]{String.class}, missingDirectory.toString());
-        invoke("ensureAllureResultsDirectoryExists", new Class[]{String.class}, "");
+        AllureManager.cleanAllureResultsDirectoryContents(missingDirectory.toString());
+        AllureManager.ensureAllureResultsDirectoryExists("");
 
         Assert.assertFalse(Files.exists(missingDirectory));
     }
@@ -138,10 +136,10 @@ public class AllureManagerCoverageUnitTest {
     @Test
     public void getCommandToCreateAllureReportShouldBuildManagedAllure3Command() throws Exception {
         Path outputDirectory = testDirectory.resolve("generated-report");
-        setField("allureOutPutDirectory", outputDirectory.toString());
-        setField("cachedAllureCommandPrefix", "npx --yes allure@3.5.0");
+        AllureManager.allureOutputDirectory(outputDirectory.toString());
+        AllureManager.allureCommandPrefix("npx --yes allure@3.5.0");
 
-        String allure3Command = (String) invoke("getCommandToCreateAllureReport");
+        String allure3Command = AllureManager.getCommandToCreateAllureReport();
 
         Assert.assertTrue(allure3Command.startsWith("npx --yes allure@3.5.0 generate --config "), allure3Command);
         Assert.assertTrue(allure3Command.contains(quote(Path.of("allurerc.yaml").toAbsolutePath().toString())), allure3Command);
@@ -155,9 +153,9 @@ public class AllureManagerCoverageUnitTest {
     public void writeGenerateReportShellFilesShouldUseConfiguredAllureVersionAndTrimResultsPath() throws Exception {
         SHAFT.Properties.allure.set().forceConfiguredCliVersion(true);
         // Pin managed npx prefix so script generation does not pick up a machine-local Maven CLI cache (#5801).
-        setField("cachedAllureCommandPrefix", "npx --yes allure@" + SHAFT.Properties.internal.allure3Version());
+        AllureManager.allureCommandPrefix("npx --yes allure@" + SHAFT.Properties.internal.allure3Version());
 
-        invoke("writeGenerateReportShellFilesToProjectDirectory");
+        AllureManager.writeGenerateReportShellFilesToProjectDirectory();
 
         Path script = System.getProperty("os.name").toLowerCase().contains("win")
                 ? Path.of("generate_allure_report.bat")
@@ -182,13 +180,13 @@ public class AllureManagerCoverageUnitTest {
                 .singleFile(false);
         Path outputDirectory = testDirectory.resolve("report-output");
 
-        invoke("writeAllureConfig", new Class[]{String.class, String.class}, "Report \"Name\"", outputDirectory.toString());
+        AllureManager.writeAllureConfig("Report \"Name\"", outputDirectory.toString());
 
         String config = Files.readString(Path.of("allurerc.yaml"), StandardCharsets.UTF_8);
         Assert.assertTrue(config.contains("name: \"Report \\\"Name\\\"\""), config);
         Assert.assertTrue(config.contains("output: \"" + AllureManager.portableConfigPath(outputDirectory)
                 .replace("\"", "\\\"") + "\""), config);
-        Path executionRoot = (Path) invoke("getExecutionRootPath");
+        Path executionRoot = AllureManager.getExecutionRootPath();
         if (outputDirectory.toAbsolutePath().normalize().startsWith(executionRoot)) {
             Assert.assertFalse(config.contains(executionRoot.toString().replace("\\", "/")),
                     "allurerc.yaml must not carry this machine's absolute path (#6822): " + config);
@@ -210,15 +208,15 @@ public class AllureManagerCoverageUnitTest {
         Path outputDirectory = testDirectory.resolve("report-output");
 
         SHAFT.Properties.allure.set().theme("  ");
-        invoke("writeAllureConfig", new Class[]{String.class, String.class}, "Blank Theme Report", outputDirectory.toString());
+        AllureManager.writeAllureConfig("Blank Theme Report", outputDirectory.toString());
         String blankThemeConfig = Files.readString(Path.of("allurerc.yaml"), StandardCharsets.UTF_8);
 
         SHAFT.Properties.allure.set().theme("neon");
-        invoke("writeAllureConfig", new Class[]{String.class, String.class}, "Invalid Theme Report", outputDirectory.toString());
+        AllureManager.writeAllureConfig("Invalid Theme Report", outputDirectory.toString());
         String invalidThemeConfig = Files.readString(Path.of("allurerc.yaml"), StandardCharsets.UTF_8);
 
         SHAFT.Properties.allure.set().theme("dark");
-        invoke("writeAllureConfig", new Class[]{String.class, String.class}, "Dark Theme Report", outputDirectory.toString());
+        AllureManager.writeAllureConfig("Dark Theme Report", outputDirectory.toString());
         String darkThemeConfig = Files.readString(Path.of("allurerc.yaml"), StandardCharsets.UTF_8);
 
         Assert.assertTrue(blankThemeConfig.contains("theme: \"auto\""), blankThemeConfig);
@@ -235,8 +233,8 @@ public class AllureManagerCoverageUnitTest {
 
         CheckpointCounter.increment(CheckpointType.ASSERTION, "overview-panel-injection-marker", CheckpointStatus.PASS);
 
-        invoke("patchGeneratedAllureReportIndex", new Class[]{Path.class}, reportDirectory);
-        invoke("patchGeneratedAllureReportIndex", new Class[]{Path.class}, reportDirectory);
+        AllureManager.patchGeneratedAllureReportIndex(reportDirectory);
+        AllureManager.patchGeneratedAllureReportIndex(reportDirectory);
 
         String html = Files.readString(index, StandardCharsets.UTF_8);
         Assert.assertEquals(html.split("id=\"shaft-allure-attachment-preview-fix\"", -1).length - 1, 1, html);
@@ -280,8 +278,8 @@ public class AllureManagerCoverageUnitTest {
                 "<html><head></head><body><div id=\"app\"></div></body></html>",
                 StandardCharsets.UTF_8);
 
-        invoke("patchGeneratedAllureReportIndex", new Class[]{Path.class}, reportDirectory);
-        invoke("patchGeneratedAllureReportIndex", new Class[]{Path.class}, reportDirectory);
+        AllureManager.patchGeneratedAllureReportIndex(reportDirectory);
+        AllureManager.patchGeneratedAllureReportIndex(reportDirectory);
 
         String html = Files.readString(index, StandardCharsets.UTF_8);
 
@@ -312,11 +310,11 @@ public class AllureManagerCoverageUnitTest {
         Path index = reportDirectory.resolve("index.html");
         Files.writeString(index, "<html><head></head><body></body></html>", StandardCharsets.UTF_8);
 
-        invoke("patchGeneratedAllureReportIndex", new Class[]{Path.class}, reportDirectory);
+        AllureManager.patchGeneratedAllureReportIndex(reportDirectory);
         Files.setLastModifiedTime(index, FileTime.fromMillis(0));
         byte[] contentBeforeSecondPatch = Files.readAllBytes(index);
 
-        invoke("patchGeneratedAllureReportIndex", new Class[]{Path.class}, reportDirectory);
+        AllureManager.patchGeneratedAllureReportIndex(reportDirectory);
 
         Assert.assertEquals(Files.getLastModifiedTime(index), FileTime.fromMillis(0));
         Assert.assertEquals(Files.readAllBytes(index), contentBeforeSecondPatch);
@@ -362,7 +360,7 @@ public class AllureManagerCoverageUnitTest {
             }
         };
 
-        var scan = (AllureManager.IndexMarkerScan) invoke("scanIndexMarkers", new Class[]{InputStream.class}, trickleStream);
+        var scan = AllureManager.scanIndexMarkers(trickleStream);
 
         Assert.assertTrue(scan.previewFixPresent());
         Assert.assertFalse(scan.previewScriptPresent());
@@ -381,7 +379,7 @@ public class AllureManagerCoverageUnitTest {
         Path index = reportDirectory.resolve("index.html");
         Files.writeString(index, "<main>x</main>", StandardCharsets.UTF_8);
 
-        invoke("patchGeneratedAllureReportIndex", new Class[]{Path.class}, reportDirectory);
+        AllureManager.patchGeneratedAllureReportIndex(reportDirectory);
 
         String html = Files.readString(index, StandardCharsets.UTF_8);
         Assert.assertTrue(html.startsWith("<style id=\"shaft-allure-attachment-preview-fix\">"), html);
@@ -415,7 +413,7 @@ public class AllureManagerCoverageUnitTest {
         Path index = reportDirectory.resolve("index.html");
         Files.writeString(index, "<main>x</main>", StandardCharsets.UTF_8);
 
-        invoke("patchGeneratedAllureReportIndex", new Class[]{Path.class}, reportDirectory);
+        AllureManager.patchGeneratedAllureReportIndex(reportDirectory);
 
         String html = Files.readString(index, StandardCharsets.UTF_8);
         Assert.assertTrue(html.startsWith("<style id=\"shaft-allure-attachment-preview-fix\">"), html);
@@ -442,7 +440,7 @@ public class AllureManagerCoverageUnitTest {
 
         AllureManager.IndexMarkerScan originalScan;
         try (InputStream in = new ByteArrayInputStream(largeContent)) {
-            originalScan = (AllureManager.IndexMarkerScan) invoke("scanIndexMarkers", new Class[]{InputStream.class}, in);
+            originalScan = AllureManager.scanIndexMarkers(in);
         }
         long originalBodyEndOffset = originalScan.bodyEndOffset();
 
@@ -453,7 +451,7 @@ public class AllureManagerCoverageUnitTest {
         }
 
         long before = sunThreadMxBean.getCurrentThreadAllocatedBytes();
-        invoke("patchGeneratedAllureReportIndex", new Class[]{Path.class}, reportDirectory);
+        AllureManager.patchGeneratedAllureReportIndex(reportDirectory);
         long allocated = sunThreadMxBean.getCurrentThreadAllocatedBytes() - before;
 
         long patchedLength = Files.size(index);
@@ -463,7 +461,7 @@ public class AllureManagerCoverageUnitTest {
         // The last </body> shifts by every inserted byte: the head patches land before </head>,
         // and the theme style is inserted immediately before </body> itself.
         try (InputStream in = Files.newInputStream(index)) {
-            var scan = (AllureManager.IndexMarkerScan) invoke("scanIndexMarkers", new Class[]{InputStream.class}, in);
+            var scan = AllureManager.scanIndexMarkers(in);
             Assert.assertTrue(scan.previewFixPresent());
             Assert.assertTrue(scan.previewScriptPresent());
             Assert.assertTrue(scan.themeColorsPresent());
@@ -484,7 +482,7 @@ public class AllureManagerCoverageUnitTest {
         Path ignoredFile = allureResultsDirectory.resolve("ignored.json");
         Files.writeString(ignoredFile, "{\"steps\":[{\"name\":\"ignored\"}]}", StandardCharsets.UTF_8);
 
-        invoke("patchMissingStatusDetailsInResults", new Class[]{String.class}, allureResultsDirectory.toString());
+        AllureManager.patchMissingStatusDetailsInResults(allureResultsDirectory.toString());
 
         String patchedResult = Files.readString(resultFile, StandardCharsets.UTF_8);
         String patchedContainer = Files.readString(containerFile, StandardCharsets.UTF_8);
@@ -506,7 +504,7 @@ public class AllureManagerCoverageUnitTest {
                 {"name":"testMethod","fullName":"example.tests.SampleTest.testMethod","labels":[{"name":"package","value":"example.tests.SampleTest"},{"name":"testClass","value":"example.tests.SampleTest"}]}
                 """, StandardCharsets.UTF_8);
 
-        invoke("patchMissingStatusDetailsInResults", new Class[]{String.class}, allureResultsDirectory.toString());
+        AllureManager.patchMissingStatusDetailsInResults(allureResultsDirectory.toString());
 
         String patchedResult = Files.readString(resultFile, StandardCharsets.UTF_8);
         Assert.assertTrue(patchedResult.contains("\"name\":\"package\",\"value\":\"example.tests\""), patchedResult);
@@ -518,31 +516,31 @@ public class AllureManagerCoverageUnitTest {
         Path reportDirectory = Path.of("allure-report");
         deleteRecursively(reportDirectory);
 
-        Assert.assertNull(invoke("renameAllureReport"));
+        Assert.assertNull(AllureManager.renameAllureReport());
 
         Files.createDirectories(reportDirectory);
         Files.writeString(reportDirectory.resolve("index.html"), "<html></html>", StandardCharsets.UTF_8);
         SHAFT.Properties.allure.set().accumulateReports(false);
 
-        Assert.assertEquals(invoke("renameAllureReport"), "AllureReport.html");
+        Assert.assertEquals(AllureManager.renameAllureReport(), "AllureReport.html");
         Assert.assertFalse(Files.exists(reportDirectory.resolve("index.html")));
         Assert.assertTrue(Files.exists(reportDirectory.resolve("AllureReport.html")));
     }
 
     @Test
     public void executeAllureGenerateCommandShouldHandleFailingAndMissingCommandsWithoutThrowing() throws Exception {
-        invoke("executeAllureGenerateCommand", new Class[]{String.class}, "printf 'allure stdout'; printf 'allure stderr' >&2; exit 7");
-        invoke("executeAllureGenerateCommand", new Class[]{String.class}, "definitely_missing_allure_command_for_coverage");
+        AllureManager.executeAllureGenerateCommand("printf 'allure stdout'; printf 'allure stderr' >&2; exit 7");
+        AllureManager.executeAllureGenerateCommand("definitely_missing_allure_command_for_coverage");
     }
 
     @Test
     public void getCompletedProcessOutputShouldHandleSuccessExecutionFailureAndInterruption() throws Exception {
         CompletableFuture<String> completed = CompletableFuture.completedFuture("output");
-        Assert.assertEquals(invoke("getCompletedProcessOutput", new Class[]{java.util.concurrent.Future.class, String.class}, completed, "stdout"), "output");
+        Assert.assertEquals(AllureManager.getCompletedProcessOutput(completed, "stdout"), "output");
 
         CompletableFuture<String> failed = new CompletableFuture<>();
         failed.completeExceptionally(new ExecutionException("boom", new RuntimeException("root")));
-        Assert.assertEquals(invoke("getCompletedProcessOutput", new Class[]{java.util.concurrent.Future.class, String.class}, failed, "stderr"), "");
+        Assert.assertEquals(AllureManager.getCompletedProcessOutput(failed, "stderr"), "");
 
         CompletableFuture<String> interrupted = new CompletableFuture<>() {
             @Override
@@ -550,7 +548,7 @@ public class AllureManagerCoverageUnitTest {
                 throw new InterruptedException("interrupted");
             }
         };
-        Assert.assertEquals(invoke("getCompletedProcessOutput", new Class[]{java.util.concurrent.Future.class, String.class}, interrupted, "stdout"), "");
+        Assert.assertEquals(AllureManager.getCompletedProcessOutput(interrupted, "stdout"), "");
         Assert.assertTrue(Thread.currentThread().isInterrupted());
         Thread.interrupted();
     }
@@ -561,7 +559,7 @@ public class AllureManagerCoverageUnitTest {
         AllureManager.generateAllureReportArchive();
         Assert.assertEquals(countMatchingFiles("generatedReport_", ".zip"), 0L);
 
-        setField("cachedAllureCommandPrefix", "");
+        AllureManager.allureCommandPrefix("");
         SHAFT.Properties.allure.set().generateArchive(true);
         AllureManager.generateAllureReportArchive();
 
@@ -569,38 +567,11 @@ public class AllureManagerCoverageUnitTest {
         deleteGeneratedArchives();
     }
 
-    private static Object invoke(String methodName, Object... args) throws Exception {
-        Class<?>[] parameterTypes = new Class<?>[args.length];
-        for (int i = 0; i < args.length; i++) {
-            parameterTypes[i] = args[i].getClass();
-        }
-        return invoke(methodName, parameterTypes, args);
-    }
-
-    private static Object invoke(String methodName, Class<?>[] parameterTypes, Object... args) throws Exception {
-        Method method = AllureManager.class.getDeclaredMethod(methodName, parameterTypes);
-        method.setAccessible(true);
-        try {
-            return method.invoke(null, args);
-        } catch (InvocationTargetException e) {
-            if (e.getCause() instanceof Exception exception) {
-                throw exception;
-            }
-            throw e;
-        }
-    }
-
-    private static void setField(String fieldName, Object value) throws Exception {
-        Field field = AllureManager.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        field.set(null, value);
-    }
-
-    private static void resetAllureManagerState() throws Exception {
-        setField("cachedAllureCommandPrefix", null);
-        setField("allureResultsFolderPath", "");
-        setField("allureOutPutDirectory", "");
-        setField("realtimeMonitoringProcess", null);
+    private static void resetAllureManagerState() {
+        AllureManager.allureCommandPrefix(null);
+        AllureManager.allureResultsFolder("");
+        AllureManager.allureOutputDirectory("");
+        AllureManager.stopRealtimeMonitoring();
     }
 
     /**
@@ -665,7 +636,7 @@ public class AllureManagerCoverageUnitTest {
 
     @Test(description = "#6822: allurerc.yaml paths under the execution root are written relative to it")
     public void portableConfigPathRelativizesInsideTheExecutionRootOnly() throws Exception {
-        Path root = (Path) invoke("getExecutionRootPath");
+        Path root = AllureManager.getExecutionRootPath();
         Assert.assertEquals(AllureManager.portableConfigPath(root.resolve("target").resolve("allure-report")),
                 "target/allure-report");
         Path outside = root.getRoot().resolve("elsewhere").resolve("report");
