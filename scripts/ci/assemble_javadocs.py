@@ -77,6 +77,20 @@ def assemble_javadocs(root: Path = ROOT, destination: Path | None = None) -> Pat
             dirs_exist_ok=True,
         )
 
+    fonts_src = root / "shaft-engine" / "src" / "main" / "resources" / "fonts"
+    font_face_css = ""
+    if fonts_src.is_dir():
+        shutil.copytree(
+            fonts_src,
+            destination / "shaft-engine" / "resources" / "fonts",
+            dirs_exist_ok=True,
+        )
+        font_face_css = (
+            "@font-face{font-family:'Caliber Display';src:url('shaft-engine/resources/fonts/CaliberDisplay-SemiBold.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap;}"
+            "@font-face{font-family:'Caliber Text';src:url('shaft-engine/resources/fonts/CaliberText-Medium.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap;}"
+            "@font-face{font-family:'Caliber Text';src:url('shaft-engine/resources/fonts/CaliberText-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap;}"
+        )
+
     version = html.escape(project_version(root))
     favicon_uri = (
         "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
@@ -103,7 +117,8 @@ def assemble_javadocs(root: Path = ROOT, destination: Path | None = None) -> Pat
         f'<link rel="icon" type="image/svg+xml" href="{favicon_uri}">'
         f"<title>SHAFT {version} JavaDocs</title>"
         "<style>"
-        "body{margin:0;font-family:'Caliber Text','Lato','Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#FFFFFF;color:#0F172A;}"
+        f"{font_face_css}"
+        "body{margin:0;font-family:'Caliber Text','Lato','Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-synthesis:none;background:#FFFFFF;color:#0F172A;}"
         "h1,h2,h3{font-family:'Caliber Display','Roboto Slab',-apple-system,BlinkMacSystemFont,sans-serif;}"
         "header{background:#00335C;color:#FFFFFF;padding:20px 24px;display:flex;align-items:center;gap:14px;}"
         "main{max-width:960px;margin:24px auto;padding:0 24px;}"

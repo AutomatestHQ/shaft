@@ -50,7 +50,7 @@ MAX_LEDGER_BYTES = 16 * 1024 * 1024  # 16 MiB
 DEFAULT_MIN_TEXT_RATIO = 0.6
 
 # Caliber v2.0 SHAFT pure two-tone brand accents (#00335C, #005596) + neutral canvas/ink/keyline tokens
-# matching CaliberBrandAssetsContractTest.java. Strictly forbids Garnet (#C4162A) & Titanium (#526378).
+# (stricter allowlist companion to CaliberBrandAssetsContractTest.java). Strictly forbids Garnet (#C4162A) & Titanium (#526378).
 SHAFT_2TONE_ALLOWED = frozenset({"#00335C", "#005596", "#FFFFFF", "#0F172A", "#CBD5E1", "#181D27", "#334155", "#F8FAFC"})
 VALID_BRAND_PROFILES = frozenset({"shaft-2tone", "chaos-strict"})
 GARNET_HEX = "#C4162A"
@@ -515,7 +515,8 @@ def _check_brand_profile(root: ET.Element, brand_profile: str | None, report: Ga
 
 
 _IDENTITY_CTM = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
-_TRANSFORM_OP_RE = re.compile(r"(translate|scale|matrix)\s*\(([^()]*)\)", re.IGNORECASE)
+_TRANSFORM_TOKEN_RE = re.compile(r"([A-Za-z]+)\s*\(([^()]*)\)")
+_WS_COMMA_RE = re.compile(r"^[\s,]*$")
 
 
 def _mul_ctm(
@@ -534,34 +535,75 @@ def _mul_ctm(
     )
 
 
-def _parse_transform(raw: str | None) -> tuple[float, float, float, float, float, float]:
-    if not raw:
-        return _IDENTITY_CTM
+def _transform_op_matrix(
+    op: str, nums: Sequence[float],
+) -> tuple[tuple[float, float, float, float, float, float], str | None]:
+    n = len(nums)
+    if op == "translate" and n in (1, 2):
+        return (1.0, 0.0, 0.0, 1.0, nums[0], nums[1] if n == 2 else 0.0), None
+    if op == "scale" and n in (1, 2):
+        sx = nums[0]
+        return (sx, 0.0, 0.0, nums[1] if n == 2 else sx, 0.0, 0.0), None
+    if op == "rotate" and n in (1, 3):
+        rad = math.radians(nums[0])
+        cos_v, sin_v = math.cos(rad), math.sin(rad)
+        rot = (cos_v, sin_v, -sin_v, cos_v, 0.0, 0.0)
+        if n == 3:
+            cx, cy = nums[1], nums[2]
+            return _mul_ctm(_mul_ctm((1.0, 0.0, 0.0, 1.0, cx, cy), rot), (1.0, 0.0, 0.0, 1.0, -cx, -cy)), None
+        return rot, None
+    if op in ("skewx", "skewy") and n == 1:
+        rad = math.radians(nums[0])
+        if abs(math.cos(rad)) <= 1e-12:
+            return _IDENTITY_CTM, f"Singular {op} angle: {nums[0]}"
+        t = math.tan(rad)
+        return ((1.0, 0.0, t, 1.0, 0.0, 0.0) if op == "skewx" else (1.0, t, 0.0, 1.0, 0.0, 0.0)), None
+    if op == "matrix" and n == 6:
+        return (nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]), None
+    return _IDENTITY_CTM, f"Unsupported or invalid transform {op}() with {n} arg(s)"
+
+
+def _parse_transform(
+    raw: str | None,
+) -> tuple[tuple[float, float, float, float, float, float], str | None]:
+    if not raw or _WS_COMMA_RE.match(raw):
+        return _IDENTITY_CTM, None
     ctm = _IDENTITY_CTM
-    for match in _TRANSFORM_OP_RE.finditer(raw):
+    pos = 0
+    for match in _TRANSFORM_TOKEN_RE.finditer(raw):
+        if not _WS_COMMA_RE.match(raw[pos:match.start()]):
+            return _IDENTITY_CTM, f"Malformed transform syntax: {raw!r}"
+        pos = match.end()
         op = match.group(1).lower()
-        nums = [float(n) for n in NUM_RE.findall(match.group(2))]
-        if op == "translate" and len(nums) >= 1:
-            ctm = _mul_ctm(ctm, (1.0, 0.0, 0.0, 1.0, nums[0], nums[1] if len(nums) >= 2 else 0.0))
-        elif op == "scale" and len(nums) >= 1:
-            sx = nums[0]
-            ctm = _mul_ctm(ctm, (sx, 0.0, 0.0, nums[1] if len(nums) >= 2 else sx, 0.0, 0.0))
-        elif op == "matrix" and len(nums) == 6:
-            ctm = _mul_ctm(ctm, (nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]))
-    return ctm
+        args_raw = match.group(2)
+        if not _WS_COMMA_RE.match(NUM_RE.sub("", args_raw)):
+            return _IDENTITY_CTM, f"Malformed transform arguments in {op}(): {args_raw!r}"
+        nums = [float(n) for n in NUM_RE.findall(args_raw)]
+        if not all(math.isfinite(n) for n in nums):
+            return _IDENTITY_CTM, f"Non-finite transform argument in {op}(): {args_raw!r}"
+        op_ctm, op_err = _transform_op_matrix(op, nums)
+        if op_err is not None:
+            return _IDENTITY_CTM, op_err
+        ctm = _mul_ctm(ctm, op_ctm)
+        if not all(math.isfinite(v) for v in ctm):
+            return _IDENTITY_CTM, f"Transform overflowed to non-finite matrix: {raw!r}"
+    if not _WS_COMMA_RE.match(raw[pos:]):
+        return _IDENTITY_CTM, f"Malformed trailing transform syntax: {raw!r}"
+    return ctm, None
 
 
 def _apply_ctm(
     box: tuple[float, float, float, float],
     ctm: tuple[float, float, float, float, float, float],
-) -> tuple[float, float, float, float]:
+) -> tuple[float, float, float, float] | None:
     if ctm == _IDENTITY_CTM:
         return box
     a, b, c, d, e, f = ctm
     x0, y0, x1, y1 = box
     pts = [(a * x + c * y + e, b * x + d * y + f) for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    return (min(xs), min(ys), max(xs), max(ys))
+    out = (min(xs), min(ys), max(xs), max(ys))
+    return out if all(math.isfinite(v) for v in out) else None
 
 
 def _check_shape_element(
@@ -573,7 +615,11 @@ def _check_shape_element(
     box = _BBOX_PARSERS[tname](el, vx1 - vx0, vy1 - vy0)
     if box is None:
         return
-    box = _apply_ctm(box, ctm)
+    transformed = _apply_ctm(box, ctm)
+    if transformed is None:
+        report.findings.append(GateFinding("SVG_INVALID_TRANSFORM", "ERROR", f"<{tname}> bbox overflowed under transform"))
+        return
+    box = transformed
     bx0, by0, bx1, by1 = box
     if bx0 < vx0 - 1.0 or by0 < vy0 - 1.0 or bx1 > vx1 + 1.0 or by1 > vy1 + 1.0:
         report.findings.append(
@@ -623,7 +669,11 @@ def _check_text_element(
     tbox = _text_bbox(el, vw, vh)
     if tbox is None:
         return
-    tbox = _apply_ctm(tbox, ctm)
+    transformed = _apply_ctm(tbox, ctm)
+    if transformed is None:
+        report.findings.append(GateFinding("SVG_INVALID_TRANSFORM", "ERROR", "Text bbox overflowed under transform"))
+        return
+    tbox = transformed
     txt_val = "".join(el.itertext()).strip()
     tx0, ty0, tx1, ty1 = tbox
     if tx0 < vx0 - 1.0 or ty0 < vy0 - 1.0 or tx1 > vx1 + 1.0 or ty1 > vy1 + 1.0:
@@ -631,7 +681,10 @@ def _check_text_element(
             GateFinding("SVG_TEXT_CLIP", "ERROR", f"Text {txt_val!r} bbox ({tx0:.1f},{ty0:.1f},{tx1:.1f},{ty1:.1f}) clips viewBox")
         )
     seen_texts.append((txt_val, tbox))
+    scale_y = math.hypot(ctm[2], ctm[3])
     fs = _parse_float(_style_value(el, "font-size")) or 12.0
+    if math.isfinite(scale_y) and scale_y > 0.0:
+        fs *= scale_y
     for scale_w in icon_scales:
         scaled_px = fs * (scale_w / vw)
         if scaled_px < min_text_ratio:
@@ -680,21 +733,28 @@ def validate_svg_text(
     _check_security(root, report)
     _check_brand_profile(root, brand_profile, report)
     seen_texts: list[tuple[str, tuple[float, float, float, float]]] = []
-
-    def _walk(el: ET.Element, parent_ctm: tuple[float, float, float, float, float, float]) -> None:
-        ctm = _mul_ctm(parent_ctm, _parse_transform(el.get("transform")))
+    stack: list[tuple[ET.Element, tuple[float, float, float, float, float, float]]] = [(root, _IDENTITY_CTM)]
+    while stack:
+        el, parent_ctm = stack.pop()
+        local_ctm, err = _parse_transform(el.get("transform"))
+        if err is not None:
+            report.findings.append(GateFinding("SVG_INVALID_TRANSFORM", "ERROR", err))
+            ctm = parent_ctm
+        else:
+            ctm = _mul_ctm(parent_ctm, local_ctm)
+            if not all(math.isfinite(v) for v in ctm):
+                report.findings.append(GateFinding("SVG_INVALID_TRANSFORM", "ERROR", "Accumulated transform overflowed to non-finite matrix"))
+                ctm = parent_ctm
         tname = _local_tag(el)
-        if tname in _SHAPE_TAGS:
+        if err is None and tname in _SHAPE_TAGS:
             _check_shape_element(el, tname, viewbox, seen_texts, report, ctm=ctm)
-        elif tname == "text":
+        elif err is None and tname == "text":
             _check_text_element(
                 el, viewbox, min_text_ratio=min_text_ratio, bg_hex=bg_hex,
                 icon_scales=icon_scales, check_contrast=check_contrast, seen_texts=seen_texts, report=report, ctm=ctm,
             )
-        for child in el:
-            _walk(child, ctm)
-
-    _walk(root, _IDENTITY_CTM)
+        for child in reversed(list(el)):
+            stack.append((child, ctm))
     return report
 
 

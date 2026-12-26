@@ -145,6 +145,45 @@ class SvgVisualLegibilityGateTest(unittest.TestCase):
         )
         self.assertIn("SVG_EDGE_CLIP", [f.code for f in validate_svg_text(scaled_clip).findings])
 
+        deep = "<g>" * 1500 + "</g>" * 1500
+        deep_svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{deep}</svg>'
+        self.assertTrue(validate_svg_text(deep_svg).ok)
+
+        nan_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+            '<g transform="matrix(1e309,0,0,1,0,0)"><rect x="10" y="0" width="10" height="10" fill="#00335C"/></g>'
+            "</svg>"
+        )
+        self.assertIn("SVG_INVALID_TRANSFORM", [f.code for f in validate_svg_text(nan_svg).findings])
+
+        bad_args = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+            '<g transform="translate(10,20,999)"><rect x="0" y="0" width="10" height="10" fill="#00335C"/></g>'
+            "</svg>"
+        )
+        self.assertIn("SVG_INVALID_TRANSFORM", [f.code for f in validate_svg_text(bad_args).findings])
+
+        rot_clip = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+            '<g transform="rotate(45 50 50)"><rect x="10" y="10" width="80" height="80" fill="#00335C"/></g>'
+            "</svg>"
+        )
+        self.assertIn("SVG_EDGE_CLIP", [f.code for f in validate_svg_text(rot_clip).findings])
+
+        skew_clip = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+            '<g transform="skewX(60)"><rect x="10" y="10" width="80" height="80" fill="#00335C"/></g>'
+            "</svg>"
+        )
+        self.assertIn("SVG_EDGE_CLIP", [f.code for f in validate_svg_text(skew_clip).findings])
+
+        tiny_scaled_text = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+            '<g transform="scale(0.01)"><text x="100" y="100" font-size="12" fill="#00335C">HI</text></g>'
+            "</svg>"
+        )
+        self.assertIn("SVG_TEXT_TOO_SMALL", [f.code for f in validate_svg_text(tiny_scaled_text).findings])
+
     def test_text_under_shape_and_full_canvas_occlusion_detected(self) -> None:
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">'

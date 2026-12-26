@@ -6,6 +6,8 @@ import com.shaft.tools.internal.support.ReportHtmlTheme;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -273,9 +275,12 @@ class CaliberBrandAssetsContractTest {
         }
 
         String css = Files.readString(fontsDir.resolve("caliber-duo.css"), StandardCharsets.UTF_8);
+        String cssNoComments = css.replaceAll("(?s)/\\*.*?\\*/", "");
         String cssLower = css.toLowerCase(Locale.ROOT);
-        Assertions.assertFalse(cssLower.contains("src: url('./caliberdisplay-bold.woff2')"),
-                "caliber-duo.css must omit @font-face rule for corrupt CaliberDisplay-Bold.woff2");
+        Assertions.assertFalse(
+                Pattern.compile("url\\([^)]*caliberdisplay-bold\\.woff2", Pattern.CASE_INSENSITIVE)
+                        .matcher(cssNoComments).find(),
+                "caliber-duo.css must omit active @font-face rule for corrupt CaliberDisplay-Bold.woff2");
         Assertions.assertTrue(cssLower.contains("caliberdisplay-semibold.woff2"), "caliber-duo.css missing SemiBold");
         Assertions.assertTrue(cssLower.contains("calibertext-medium.woff2"), "caliber-duo.css missing Medium");
         Assertions.assertTrue(cssLower.contains("calibertext-regular.woff2"), "caliber-duo.css missing Regular");
@@ -284,12 +289,29 @@ class CaliberBrandAssetsContractTest {
                 "caliber-duo.css must perform 0 external fetches");
         assertNoForbiddenHexes(cssLower, "caliber-duo.css");
 
-        String manifest = Files.readString(fontsDir.resolve("caliber-duo-font-manifest.json"), StandardCharsets.UTF_8);
-        Assertions.assertTrue(manifest.contains("\"pendingUpstream\""), "manifest must record pendingUpstream");
-        Assertions.assertTrue(manifest.contains("1L1TP2_GBbolctWyJ8m7n-CFrv9ADqkaK"),
-                "manifest must record corrupt Drive file ID for CaliberDisplay-Bold.woff2");
-        Assertions.assertTrue(manifest.contains("\"missingTtfMasters\""), "manifest must record missingTtfMasters");
-        Assertions.assertTrue(manifest.contains("\"SHAFT Engine\""), "manifest must use Space-Separated Title Case");
+        JsonNode manifest = JsonMapper.builder().build()
+                .readTree(Files.readString(fontsDir.resolve("caliber-duo-font-manifest.json"), StandardCharsets.UTF_8));
+        Assertions.assertEquals("SHAFT Engine", manifest.path("namingAndCasingRule").path("canonicalNames").path("shaft").asString());
+        int verifiedCount = 0;
+        for (JsonNode font : manifest.path("fonts")) {
+            JsonNode woff2 = font.path("woff2");
+            String fileName = woff2.path("file").asString();
+            if (VERIFIED_CALIBER_DUO_WOFF2_SHA256.containsKey(fileName)) {
+                Assertions.assertEquals(VERIFIED_CALIBER_DUO_WOFF2_BYTES.get(fileName).intValue(),
+                        woff2.path("bytes").asInt(), fileName + " manifest bytes mismatch");
+                Assertions.assertEquals(VERIFIED_CALIBER_DUO_WOFF2_SHA256.get(fileName),
+                        woff2.path("sha256").asString(), fileName + " manifest sha256 mismatch");
+                verifiedCount++;
+            }
+        }
+        Assertions.assertEquals(3, verifiedCount, "manifest must list all 3 verified Caliber Duo WOFF2 files");
+        JsonNode pending = manifest.path("pendingUpstream");
+        Assertions.assertTrue(pending.isObject(), "manifest must record pendingUpstream object");
+        Assertions.assertEquals("CaliberDisplay-Bold.woff2", pending.path("corruptWoff2").get(0).path("file").asString());
+        Assertions.assertEquals("1L1TP2_GBbolctWyJ8m7n-CFrv9ADqkaK",
+                pending.path("corruptWoff2").get(0).path("driveFileId").asString());
+        Assertions.assertTrue(pending.path("missingTtfMasters").isArray() && pending.path("missingTtfMasters").size() >= 3,
+                "manifest must record missingTtfMasters");
     }
 
     @Test
@@ -372,8 +394,17 @@ class CaliberBrandAssetsContractTest {
                 label + " must embed inline Caliber SHAFT SVG mark");
         Assertions.assertTrue(lower.contains("data:font/woff2;base64,"),
                 label + " must inline verified Caliber Duo WOFF2 @font-face rules offline");
-        Assertions.assertFalse(lower.contains("font-weight: 700; font-style: normal; font-display: swap;"),
-                label + " must omit Bold 700 @font-face until clean CaliberDisplay-Bold.woff2 lands");
+        Matcher fontFaceMatcher = Pattern.compile("@font-face\\s*\\{[^}]*\\}", Pattern.CASE_INSENSITIVE).matcher(html);
+        int fontFaceCount = 0;
+        while (fontFaceMatcher.find()) {
+            fontFaceCount++;
+            String block = fontFaceMatcher.group().toLowerCase(Locale.ROOT);
+            Assertions.assertFalse(block.contains("caliber display") && Pattern.compile("font-weight\\s*:\\s*700\\b").matcher(block).find(),
+                    label + " must omit Caliber Display Bold 700 @font-face until clean WOFF2 lands");
+            Assertions.assertFalse(block.contains("caliberdisplay-bold"),
+                    label + " must not reference corrupt CaliberDisplay-Bold.woff2");
+        }
+        Assertions.assertEquals(3, fontFaceCount, label + " must inline exactly 3 verified Caliber Duo @font-face rules");
         assertNoForbiddenHexes(lower, label);
         Assertions.assertFalse(EXTERNAL_RESOURCE_TAG.matcher(html).find(),
                 label + " must perform 0 external http(s) image/script/stylesheet fetches");

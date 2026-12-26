@@ -9,7 +9,9 @@ import java.util.Locale;
  * Shared CSS tokens for SHAFT-generated offline HTML reports.
  */
 public final class ReportHtmlTheme {
-    private static final String CALIBER_DUO_FONT_CSS = loadCaliberDuoFontFaceCss();
+    private static final class FontCssHolder {
+        private static final String CSS = loadCaliberDuoFontFaceCss();
+    }
 
     private static final String CALIBER_MARK_SVG = """
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" data-geometry="caliber-v1" data-product="shaft" role="img" aria-label="SHAFT Engine">\
@@ -59,7 +61,7 @@ public final class ReportHtmlTheme {
      * @return self-contained {@code @font-face} CSS with zero external network references
      */
     public static String caliberDuoFontFaceCss() {
-        return CALIBER_DUO_FONT_CSS;
+        return FontCssHolder.CSS;
     }
 
     private static String loadCaliberDuoFontFaceCss() {
@@ -170,6 +172,7 @@ public final class ReportHtmlTheme {
                   background: var(--shaft-bg);
                   color: var(--shaft-text);
                   font-family: var(--caliber-font-text);
+                  font-synthesis: none;
                   font-size: 14px;
                   line-height: 1.5;
                 }
