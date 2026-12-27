@@ -173,6 +173,8 @@ final class WindowsWgcSession implements AutoCloseable {
 
     private volatile String diagnostic;
     private boolean ownsRoInit;
+    private @Nullable Thread roInitThread;
+    private boolean lastPollFailed;
     private boolean initialized;
     private boolean closed;
     private boolean hasStagingFrame;
@@ -280,7 +282,7 @@ final class WindowsWgcSession implements AutoCloseable {
         return diagnostic;
     }
 
-    boolean initialize() {
+    synchronized boolean initialize() {
         if (initialized) {
             return true;
         }
@@ -318,6 +320,7 @@ final class WindowsWgcSession implements AutoCloseable {
             return false;
         }
         ownsRoInit = (hr == 0 || hr == 1);
+        roInitThread = ownsRoInit ? Thread.currentThread() : null;
         return true;
     }
 
@@ -392,18 +395,20 @@ final class WindowsWgcSession implements AutoCloseable {
             out.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
             int hr = wgcOps.getActivationFactory(
                     WindowsNativeFrameSource.WGC_ITEM_CLASS, requireSeg(iidCaptureItemInterop), out);
-            if (hr < 0) {
+            interop = out.get(ValueLayout.ADDRESS, 0L);
+            if (hr < 0 || interop.equals(MemorySegment.NULL)) {
                 diagnostic = "item-factory-failed:" + WindowsNativeFrameSource.formatHresult(hr);
                 return false;
             }
-            interop = out.get(ValueLayout.ADDRESS, 0L);
             out.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
             hr = wgcOps.createForMonitor(interop, hMon, requireSeg(iidCaptureItem), out);
-            if (hr < 0 || out.get(ValueLayout.ADDRESS, 0L).equals(MemorySegment.NULL)) {
+            MemorySegment item = out.get(ValueLayout.ADDRESS, 0L);
+            if (hr < 0 || item.equals(MemorySegment.NULL)) {
+                safeRelease(wgcOps, item);
                 diagnostic = "create-for-monitor-failed:" + WindowsNativeFrameSource.formatHresult(hr);
                 return false;
             }
-            captureItem = out.get(ValueLayout.ADDRESS, 0L);
+            captureItem = item;
             return readInitialItemSize(wgcOps);
         } finally {
             safeRelease(wgcOps, interop);
@@ -435,19 +440,21 @@ final class WindowsWgcSession implements AutoCloseable {
             out.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
             int hr = wgcOps.getActivationFactory(
                     WindowsNativeFrameSource.WGC_FRAME_POOL_CLASS, requireSeg(iidFramePoolStatics2), out);
-            if (hr < 0) {
+            statics2 = out.get(ValueLayout.ADDRESS, 0L);
+            if (hr < 0 || statics2.equals(MemorySegment.NULL)) {
                 diagnostic = "pool-factory-failed:" + WindowsNativeFrameSource.formatHresult(hr);
                 return false;
             }
-            statics2 = out.get(ValueLayout.ADDRESS, 0L);
             out.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
             hr = wgcOps.createFreeThreadedPool(statics2, d3dWinrtDev, DXGI_FORMAT_B8G8R8A8_UNORM,
                     FRAME_POOL_BUFFERS, poolWidth, poolHeight, out);
-            if (hr < 0 || out.get(ValueLayout.ADDRESS, 0L).equals(MemorySegment.NULL)) {
+            MemorySegment pool = out.get(ValueLayout.ADDRESS, 0L);
+            if (hr < 0 || pool.equals(MemorySegment.NULL)) {
+                closeAndRelease(wgcOps, pool);
                 diagnostic = "create-pool-failed:" + WindowsNativeFrameSource.formatHresult(hr);
                 return false;
             }
-            framePool = out.get(ValueLayout.ADDRESS, 0L);
+            framePool = pool;
             return startCaptureSession(wgcOps, out);
         } finally {
             safeRelease(wgcOps, statics2);
@@ -470,7 +477,7 @@ final class WindowsWgcSession implements AutoCloseable {
         return true;
     }
 
-    @Nullable BufferedImage captureFrame() {
+    synchronized @Nullable BufferedImage captureFrame() {
         if (!initialized || closed || ops == null) {
             return null;
         }
@@ -506,7 +513,7 @@ final class WindowsWgcSession implements AutoCloseable {
             }
             newest = next;
         }
-        if (!newest.equals(MemorySegment.NULL) || hasStagingFrame) {
+        if (!newest.equals(MemorySegment.NULL) || lastPollFailed || hasStagingFrame) {
             return newest;
         }
         return waitForInitialFrame(wgcOps);
@@ -518,6 +525,9 @@ final class WindowsWgcSession implements AutoCloseable {
             MemorySegment frame = pollNextFrame(wgcOps);
             if (!frame.equals(MemorySegment.NULL)) {
                 return frame;
+            }
+            if (lastPollFailed) {
+                return MemorySegment.NULL;
             }
             try {
                 Thread.sleep(1L);
@@ -532,10 +542,12 @@ final class WindowsWgcSession implements AutoCloseable {
     }
 
     private MemorySegment pollNextFrame(WgcOps wgcOps) throws Throwable {
+        lastPollFailed = false;
         MemorySegment out = requireSeg(ptrOut);
         out.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
         int hr = wgcOps.tryGetNextFrame(framePool, out);
         if (hr < 0) {
+            lastPollFailed = true;
             diagnostic = "try-get-frame-failed:" + WindowsNativeFrameSource.formatHresult(hr);
             return MemorySegment.NULL;
         }
@@ -584,6 +596,10 @@ final class WindowsWgcSession implements AutoCloseable {
             diagnostic = "invalid-texture-size:" + texW + "x" + texH;
             return false;
         }
+        if (texFmt != DXGI_FORMAT_B8G8R8A8_UNORM) {
+            diagnostic = "unsupported-format:" + texFmt;
+            return false;
+        }
         recreatePoolIfResized(wgcOps, frame, texW, texH);
         if (!ensureStagingTexture(wgcOps, texW, texH, texFmt)) {
             return false;
@@ -622,6 +638,7 @@ final class WindowsWgcSession implements AutoCloseable {
         }
         safeRelease(wgcOps, stagingTex);
         stagingTex = MemorySegment.NULL;
+        hasStagingFrame = false;
         MemorySegment desc = requireSeg(stagingDescBuf);
         buildStagingTextureDesc(desc, width, height, format);
         MemorySegment out = requireSeg(ptrOut);
@@ -780,11 +797,15 @@ final class WindowsWgcSession implements AutoCloseable {
             safeRelease(wgcOps, d3dDevice);
             d3dDevice = MemorySegment.NULL;
             if (ownsRoInit) {
+                boolean sameThread = Thread.currentThread() == roInitThread;
                 ownsRoInit = false;
-                try {
-                    wgcOps.roUninitialize();
-                } catch (Throwable ignored) {
-                    // Best-effort RoUninitialize.
+                roInitThread = null;
+                if (sameThread) {
+                    try {
+                        wgcOps.roUninitialize();
+                    } catch (Throwable ignored) {
+                        // Best-effort RoUninitialize.
+                    }
                 }
             }
         }
@@ -875,6 +896,9 @@ final class WindowsWgcSession implements AutoCloseable {
         }
 
         private MethodHandle vtableMethod(MemorySegment comPtr, int slot, FunctionDescriptor desc) {
+            if (comPtr.equals(MemorySegment.NULL)) {
+                throw new IllegalStateException("COM pointer is NULL for vtable slot " + slot);
+            }
             long ptrSize = ValueLayout.ADDRESS.byteSize();
             MemorySegment vtable = comPtr.reinterpret(ptrSize).get(ValueLayout.ADDRESS, 0L);
             if (vtable.equals(MemorySegment.NULL)) {

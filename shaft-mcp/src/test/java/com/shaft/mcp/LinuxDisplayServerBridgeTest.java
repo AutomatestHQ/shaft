@@ -140,6 +140,10 @@ class LinuxDisplayServerBridgeTest {
             Path tokenViaSymDir = symDir.resolve("restore-token");
             assertThrows(IOException.class, () -> LinuxDisplayServerBridge.saveRestoreToken(tokenViaSymDir, "valid-token_3"));
             assertNull(LinuxDisplayServerBridge.loadRestoreToken(tokenViaSymDir));
+            Path unnormalizedViaSymDir = symDir.resolve("sub").resolve("..").resolve("restore-token");
+            assertThrows(IOException.class,
+                    () -> LinuxDisplayServerBridge.saveRestoreToken(unnormalizedViaSymDir, "valid-token_4"));
+            assertNull(LinuxDisplayServerBridge.loadRestoreToken(unnormalizedViaSymDir));
         } catch (UnsupportedOperationException | IOException ignored) {
             // Non-POSIX host without symlink support.
         }

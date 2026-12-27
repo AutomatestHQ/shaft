@@ -147,10 +147,12 @@ class WindowsWgcSessionTest {
         assertEquals("qi-d3d-winrt-failed:0x80004005", runInitFailure(ops -> ops.qiWinrtDevHr = E_FAIL));
         assertEquals("monitor-from-point-null", runInitFailure(ops -> ops.nullMonitor = true));
         assertEquals("item-factory-failed:0x80004005", runInitFailure(ops -> ops.itemFactoryHr = E_FAIL));
+        assertEquals("item-factory-failed:0x00000000", runInitFailure(ops -> ops.nullItemFactory = true));
         assertEquals("create-for-monitor-failed:0x80004005", runInitFailure(ops -> ops.createForMonitorHr = E_FAIL));
         assertEquals("item-size-failed:0x80004005", runInitFailure(ops -> ops.itemSizeHr = E_FAIL));
         assertEquals("invalid-monitor-size:0x2", runInitFailure(ops -> ops.itemWidth = 0));
         assertEquals("pool-factory-failed:0x80004005", runInitFailure(ops -> ops.poolFactoryHr = E_FAIL));
+        assertEquals("pool-factory-failed:0x00000000", runInitFailure(ops -> ops.nullPoolFactory = true));
         assertEquals("create-pool-failed:0x80004005", runInitFailure(ops -> ops.createPoolHr = E_FAIL));
         assertEquals("create-session-failed:0x80004005", runInitFailure(ops -> ops.createSessionHr = E_FAIL));
         assertEquals("start-capture-failed:0x80004005", runInitFailure(ops -> ops.startCaptureHr = E_FAIL));
@@ -219,6 +221,78 @@ class WindowsWgcSessionTest {
                 assertTrue(session.initialize());
                 assertNull(session.captureFrame());
                 assertEquals("invalid-texture-size:0x2", session.diagnostic());
+            }
+        }
+    }
+
+    @Test
+    void handlesCrossThreadClosePollErrorsFormatChecksInterruptAndResizeEdges() throws Exception {
+        try (Arena arena = Arena.ofShared()) {
+            // Cross-thread close skips roUninitialize to preserve per-thread WinRT apartment balance.
+            FakeWgcOps crossOps = new FakeWgcOps(arena, 2, 2, 8);
+            WindowsWgcSession crossSession = new WindowsWgcSession(arena, crossOps, 5L);
+            assertTrue(crossSession.initialize());
+            Thread closer = new Thread(crossSession::close);
+            closer.start();
+            closer.join(5_000L);
+            assertEquals(0, crossOps.roUninitCount);
+
+            // tryGetNextFrame hr < 0 aborts immediately without masking as initial-frame-timeout.
+            FakeWgcOps pollFail = new FakeWgcOps(arena, 2, 2, 8);
+            pollFail.tryGetFrameHr = E_FAIL;
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, pollFail, 500L)) {
+                assertTrue(session.initialize());
+                assertNull(session.captureFrame());
+                assertEquals("try-get-frame-failed:0x80004005", session.diagnostic());
+            }
+
+            // Unsupported DXGI texture format is rejected before BGRA copy.
+            FakeWgcOps badFmt = new FakeWgcOps(arena, 2, 2, 8);
+            badFmt.nextFormat = 10;
+            badFmt.enqueueFrame(bgraFrame(arena, 2, 2, 8, 1, 2, 3, 4));
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, badFmt, 5L)) {
+                assertTrue(session.initialize());
+                assertNull(session.captureFrame());
+                assertEquals("unsupported-format:10", session.diagnostic());
+            }
+
+            // Unexpected throw during captureFrame sets capture-error diagnostic.
+            FakeWgcOps throwOps = new FakeWgcOps(arena, 2, 2, 8);
+            throwOps.throwOnTryGetFrame = true;
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, throwOps, 5L)) {
+                assertTrue(session.initialize());
+                assertNull(session.captureFrame());
+                assertEquals("capture-error:IllegalStateException", session.diagnostic());
+            }
+
+            // Interrupted initial wait records initial-frame-interrupted and restores interrupt flag.
+            FakeWgcOps intOps = new FakeWgcOps(arena, 2, 2, 8);
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, intOps, 50L)) {
+                assertTrue(session.initialize());
+                Thread.currentThread().interrupt();
+                try {
+                    assertNull(session.captureFrame());
+                    assertEquals("initial-frame-interrupted", session.diagnostic());
+                    assertTrue(Thread.interrupted());
+                } finally {
+                    Thread.interrupted();
+                }
+            }
+
+            // Resize edges: failed contentSize falls back to tex dims; failed recreatePool still stages frame.
+            FakeWgcOps resizeEdge = new FakeWgcOps(arena, 2, 2, 8);
+            resizeEdge.contentSizeHr = E_FAIL;
+            resizeEdge.recreatePoolHr = E_FAIL;
+            resizeEdge.nextWidth = 3;
+            resizeEdge.nextHeight = 2;
+            resizeEdge.nextRowPitch = 12;
+            resizeEdge.enqueueFrame(bgraFrame(arena, 3, 2, 12, 0x00112233, 0, 0, 0, 0, 0));
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, resizeEdge, 5L)) {
+                assertTrue(session.initialize());
+                BufferedImage img = session.captureFrame();
+                assertNotNull(img);
+                assertEquals(3, img.getWidth());
+                assertEquals(1, resizeEdge.recreatePoolCount);
             }
         }
     }
@@ -384,6 +458,7 @@ class WindowsWgcSessionTest {
             MemorySegment nullVtable = arena.allocate(ValueLayout.ADDRESS);
             nullVtable.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
             assertThrows(IllegalStateException.class, () -> ops.startCapture(nullVtable));
+            assertThrows(IllegalStateException.class, () -> ops.startCapture(MemorySegment.NULL));
         }
     }
 
@@ -408,6 +483,9 @@ class WindowsWgcSessionTest {
             BufferedImage ok = WindowsWgcSession.copyMappedBgraPixels(packed, 2, 1, 8);
             assertEquals(0xFF112233, ok.getRGB(0, 0));
             assertEquals(0xFF445566, ok.getRGB(1, 0));
+            BufferedImage reinterpreted = WindowsWgcSession.copyMappedBgraPixels(
+                    MemorySegment.ofAddress(packed.address()), 2, 1, 8);
+            assertEquals(0xFF112233, reinterpreted.getRGB(0, 0));
 
             assertThrows(IllegalStateException.class,
                     () -> WindowsWgcSession.copyMappedBgraPixels(MemorySegment.NULL, 2, 1, 8));
@@ -616,14 +694,20 @@ class WindowsWgcSessionTest {
         int qiWinrtDevHr;
         boolean nullMonitor;
         int itemFactoryHr;
+        boolean nullItemFactory;
         int createForMonitorHr;
         int itemSizeHr;
         int itemWidth;
         int itemHeight;
         int poolFactoryHr;
+        boolean nullPoolFactory;
         int createPoolHr;
         int createSessionHr;
         int startCaptureHr;
+        int tryGetFrameHr;
+        boolean throwOnTryGetFrame;
+        int contentSizeHr;
+        int recreatePoolHr;
         int getSurfaceHr;
         int qiAccessHr;
         int getDxgiTexHr;
@@ -633,6 +717,7 @@ class WindowsWgcSessionTest {
 
         int nextWidth;
         int nextHeight;
+        int nextFormat = WindowsWgcSession.DXGI_FORMAT_B8G8R8A8_UNORM;
         int nextContentWidth;
         int nextContentHeight;
         int nextRowPitch;
@@ -736,12 +821,12 @@ class WindowsWgcSessionTest {
         @Override
         public int getActivationFactory(String runtimeClass, MemorySegment iid, MemorySegment ppFactory) {
             if (WindowsNativeFrameSource.WGC_ITEM_CLASS.equals(runtimeClass)) {
-                if (itemFactoryHr >= 0) {
+                if (itemFactoryHr >= 0 && !nullItemFactory) {
                     ppFactory.set(ValueLayout.ADDRESS, 0L, interopPtr);
                 }
                 return itemFactoryHr;
             }
-            if (poolFactoryHr >= 0) {
+            if (poolFactoryHr >= 0 && !nullPoolFactory) {
                 ppFactory.set(ValueLayout.ADDRESS, 0L, statics2Ptr);
             }
             return poolFactoryHr;
@@ -818,7 +903,7 @@ class WindowsWgcSessionTest {
                 MemorySegment pool, MemorySegment d3dWinrtDevice,
                 int pixelFormat, int numBuffers, int width, int height) {
             recreatePoolCount++;
-            return 0;
+            return recreatePoolHr;
         }
 
         @Override
@@ -836,6 +921,12 @@ class WindowsWgcSessionTest {
 
         @Override
         public int tryGetNextFrame(MemorySegment pool, MemorySegment ppFrame) {
+            if (throwOnTryGetFrame) {
+                throw new IllegalStateException("tryGetNextFrame boom");
+            }
+            if (tryGetFrameHr < 0) {
+                return tryGetFrameHr;
+            }
             MemorySegment next = frameQueue.pollFirst();
             if (next != null) {
                 activeMappedData = queuedPixels.removeFirst();
@@ -858,7 +949,7 @@ class WindowsWgcSessionTest {
         public int getFrameContentSize(MemorySegment frame, MemorySegment sizeOut) {
             sizeOut.set(ValueLayout.JAVA_INT, 0L, nextContentWidth);
             sizeOut.set(ValueLayout.JAVA_INT, 4L, nextContentHeight);
-            return 0;
+            return contentSizeHr;
         }
 
         @Override
@@ -874,7 +965,7 @@ class WindowsWgcSessionTest {
             descOut.fill((byte) 0);
             descOut.set(ValueLayout.JAVA_INT, 0L, nextWidth);
             descOut.set(ValueLayout.JAVA_INT, 4L, nextHeight);
-            descOut.set(ValueLayout.JAVA_INT, 16L, WindowsWgcSession.DXGI_FORMAT_B8G8R8A8_UNORM);
+            descOut.set(ValueLayout.JAVA_INT, 16L, nextFormat);
         }
 
         @Override

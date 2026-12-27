@@ -452,8 +452,11 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
     public synchronized void close() {
         if (!closed) {
             closed = true;
-            closeWgcSession();
-            closeGdiSession();
+            try {
+                closeWgcSession();
+            } finally {
+                closeGdiSession();
+            }
         }
     }
 

@@ -275,18 +275,19 @@ public final class LinuxDisplayServerBridge {
         if (!VALID_RESTORE_TOKEN.matcher(trimmed).matches()) {
             throw new IllegalArgumentException("restore_token contains unsupported characters.");
         }
-        if (Files.isSymbolicLink(tokenFile)) {
+        Path normalized = tokenFile.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(tokenFile) || Files.isSymbolicLink(normalized)) {
             throw new IOException("Refusing to write restore_token through symlink: " + tokenFile);
         }
-        Path targetDir = prepareRestoreTokenDirectory(tokenFile);
+        Path targetDir = prepareRestoreTokenDirectory(normalized);
         Path temp = createOwnerOnlyTempFile(targetDir);
         try {
             Files.writeString(temp, trimmed, StandardCharsets.UTF_8,
                     StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
-            if (Files.isSymbolicLink(tokenFile)) {
+            if (Files.isSymbolicLink(tokenFile) || Files.isSymbolicLink(normalized)) {
                 throw new IOException("Refusing to replace symlink restore_token target: " + tokenFile);
             }
-            moveAtomically(temp, tokenFile);
+            moveAtomically(temp, normalized);
         } finally {
             try {
                 Files.deleteIfExists(temp);
@@ -296,8 +297,8 @@ public final class LinuxDisplayServerBridge {
         }
     }
 
-    private static Path prepareRestoreTokenDirectory(Path tokenFile) throws IOException {
-        Path parent = tokenFile.toAbsolutePath().getParent();
+    private static Path prepareRestoreTokenDirectory(Path normalizedTokenFile) throws IOException {
+        Path parent = normalizedTokenFile.getParent();
         Path targetDir = parent != null ? parent : Path.of(".");
         if (Files.isSymbolicLink(targetDir)) {
             throw new IOException("Refusing to write restore_token inside symlink directory: " + targetDir);
@@ -346,15 +347,17 @@ public final class LinuxDisplayServerBridge {
     }
 
     static @Nullable String loadRestoreToken(Path tokenFile) {
-        if (Files.isSymbolicLink(tokenFile) || !Files.isRegularFile(tokenFile, LinkOption.NOFOLLOW_LINKS)) {
-            return null;
-        }
-        Path parent = tokenFile.toAbsolutePath().getParent();
+        Path normalized = tokenFile.toAbsolutePath().normalize();
+        Path parent = normalized.getParent();
         if (parent != null && Files.isSymbolicLink(parent)) {
             return null;
         }
+        if (Files.isSymbolicLink(tokenFile) || Files.isSymbolicLink(normalized)
+                || !Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
         try {
-            String value = Files.readString(tokenFile, StandardCharsets.UTF_8).trim();
+            String value = Files.readString(normalized, StandardCharsets.UTF_8).trim();
             return VALID_RESTORE_TOKEN.matcher(value).matches() ? value : null;
         } catch (IOException ignored) {
             return null;
