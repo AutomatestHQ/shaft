@@ -17,6 +17,7 @@ import javax.sql.rowset.RowSetProvider;
 import javax.sql.rowset.RowSetFactory;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.UnknownHostException;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -250,6 +251,15 @@ public class DatabaseActionsMockedTests {
             driverManagerMock.when(() -> DriverManager.getConnection(anyString())).thenThrow(connectionFailure);
             assertFailureIsMasked(connectionString, masked);
         }
+    }
+
+    @Test
+    public void testFailureMasksPasswordInNestedDriverError() {
+        var connectionFailure = new SQLException("The connection attempt failed.",
+                new UnknownHostException("user:secretPass@host"));
+        driverManagerMock.when(() -> DriverManager.getConnection(anyString())).thenThrow(connectionFailure);
+
+        assertFailureIsMasked("jdbc:postgresql://user:secretPass@host/db", "jdbc:postgresql://user:*****@host/db");
     }
 
     private void assertFailureIsMasked(String connectionString, String masked) {
