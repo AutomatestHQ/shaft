@@ -212,7 +212,8 @@ public class AllureManager {
     }
 
     private static String logoMimeType(Path logoPath) {
-        String name = logoPath.getFileName().toString().toLowerCase(Locale.ROOT);
+        Path fileName = logoPath.getFileName();
+        String name = fileName == null ? "" : fileName.toString().toLowerCase(Locale.ROOT);
         if (name.endsWith(".svg")) {
             return "image/svg+xml";
         }
@@ -267,10 +268,16 @@ public class AllureManager {
         try (var entries = Files.list(reportDirectory)) {
             List<Path> accumulated = entries
                     .filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().endsWith("_AllureReport.html"))
+                    .filter(path -> {
+                        Path fileName = path.getFileName();
+                        return fileName != null && fileName.toString().endsWith("_AllureReport.html");
+                    })
                     .sorted(Comparator
                             .comparingLong((Path path) -> path.toFile().lastModified())
-                            .thenComparing(path -> path.getFileName().toString())
+                            .thenComparing(path -> {
+                                Path fileName = path.getFileName();
+                                return fileName == null ? "" : fileName.toString();
+                            })
                             .reversed())
                     .toList();
             for (int index = keepLatest; index < accumulated.size(); index++) {
@@ -769,7 +776,10 @@ public class AllureManager {
                 return null;
             }
             Path realtimeLogPath = allureRealtimeLogPath();
-            Files.createDirectories(realtimeLogPath.getParent());
+            Path parent = realtimeLogPath.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
             processBuilder.directory(executionRoot.toFile());
             processBuilder.redirectErrorStream(true);
             processBuilder.redirectOutput(ProcessBuilder.Redirect.appendTo(realtimeLogPath.toFile()));

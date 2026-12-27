@@ -350,6 +350,19 @@ class MobileRecordingAcceptanceWorkflowContractTest(unittest.TestCase):
             "fi"
         )
         self.assertEqual(expected_fetch, fetch.strip())
+        visual_ocr_steps = workflow["jobs"]["iOS_Visual_Ocr_BrowserStack"]["steps"]
+        visual_ocr_names = [step.get("name") for step in visual_ocr_steps]
+        visual_ocr_matches = [
+            step
+            for step in visual_ocr_steps
+            if step.get("name") == "Fetch provider-compatible iOS sample app"
+        ]
+        self.assertEqual(1, len(visual_ocr_matches))
+        self.assertEqual(expected_fetch, visual_ocr_matches[0]["run"].strip())
+        self.assertLess(
+            visual_ocr_names.index("Fetch provider-compatible iOS sample app"),
+            visual_ocr_names.index("Run iOS screenshot and OCR interaction acceptance"),
+        )
 
         execution_steps = [
             (

@@ -77,6 +77,16 @@ public final class ForgeHeadlessRunAndSwarmWorktreeAuditor {
             fileHashes = copySnapshotMap(fileHashes);
             archivedToGitIndex = copySnapshotSet(archivedToGitIndex);
         }
+
+        @Override
+        public Map<String, String> fileHashes() {
+            return Map.copyOf(fileHashes);
+        }
+
+        @Override
+        public Set<String> archivedToGitIndex() {
+            return Set.copyOf(archivedToGitIndex);
+        }
     }
 
     /** Isolation specification for one worker in a parallel {@code /swarm} worktree batch. */

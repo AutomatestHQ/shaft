@@ -22,7 +22,11 @@ public final class KidGameSolvabilityAndDeterminismOracle {
 
     /** Integer voxel grid coordinate. */
     public record VoxelPos(int x, int y, int z) {
-        /** Returns the L1 Manhattan distance to {@code o}. */
+        /**
+         * Returns the 3D L1 Manhattan distance to {@code o}. Note: {@code aStarLeg} uses horizontal
+         * L1 distance ({@code |dx| + |dz|}) because vertical walk/jump steps cost {@code 1}
+         * regardless of {@code |dy|}.
+         */
         public int manhattanTo(VoxelPos o) { return Math.abs(x - o.x) + Math.abs(y - o.y) + Math.abs(z - o.z); }
     }
 
@@ -59,7 +63,17 @@ public final class KidGameSolvabilityAndDeterminismOracle {
     }
 
     /** Result of a multi-waypoint voxel A* solvability proof. */
-    public record SolvabilityReport(boolean solvable, int visitedStates, List<VoxelPos> path, String reason) {}
+    public record SolvabilityReport(boolean solvable, int visitedStates, List<VoxelPos> path, String reason) {
+        /** Defensively copies {@code path} into an unmodifiable list. */
+        public SolvabilityReport {
+            path = path == null ? List.of() : List.copyOf(path);
+        }
+
+        @Override
+        public List<VoxelPos> path() {
+            return List.copyOf(path);
+        }
+    }
     private record Node(VoxelPos pos, int g, int f) {}
 
     private static final int[][] CARDINAL_DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
@@ -114,7 +128,7 @@ public final class KidGameSolvabilityAndDeterminismOracle {
         Map<VoxelPos, Integer> bestG = new HashMap<>();
         Map<VoxelPos, VoxelPos> cameFrom = new HashMap<>();
         Set<VoxelPos> closed = new HashSet<>();
-        open.add(new Node(start, 0, start.manhattanTo(goal)));
+        open.add(new Node(start, 0, aStarHeuristic(start, goal)));
         bestG.put(start, 0);
         int visited = 0;
         while (!open.isEmpty()) {
@@ -191,8 +205,13 @@ public final class KidGameSolvabilityAndDeterminismOracle {
         int tg = curr.g() + cost;
         if (tg < bestG.getOrDefault(next, Integer.MAX_VALUE)) {
             bestG.put(next, tg); cameFrom.put(next, curr.pos());
-            open.add(new Node(next, tg, tg + next.manhattanTo(goal)));
+            open.add(new Node(next, tg, tg + aStarHeuristic(next, goal)));
         }
+    }
+
+    /** Admissible horizontal L1 heuristic: every walk/jump edge costs at least {@code |dx| + |dz|}. */
+    private static int aStarHeuristic(VoxelPos a, VoxelPos b) {
+        return Math.abs(a.x() - b.x()) + Math.abs(a.z() - b.z());
     }
 
     /** Immutable snapshot of deterministic fixed-step simulation state. */
@@ -200,7 +219,17 @@ public final class KidGameSolvabilityAndDeterminismOracle {
     /** Per-tick player input command fed into fixed-step replay. */
     public record InputFrame(double moveX, boolean jump) {}
     /** Per-step SHA-256 digest trace and terminal state produced by a replay run. */
-    public record ReplayResult(List<String> stepHashes, String finalHash, SimState finalState) {}
+    public record ReplayResult(List<String> stepHashes, String finalHash, SimState finalState) {
+        /** Defensively copies {@code stepHashes} into an unmodifiable list. */
+        public ReplayResult {
+            stepHashes = stepHashes == null ? List.of() : List.copyOf(stepHashes);
+        }
+
+        @Override
+        public List<String> stepHashes() {
+            return List.copyOf(stepHashes);
+        }
+    }
 
     /** Clamps raw frame delta into {@code [0.0, MAX_FRAME_DELTA_SECONDS]}, returning {@code 0.0} for non-finite values. */
     public static double clampFrameDeltaSeconds(double rawDelta) {
@@ -247,7 +276,17 @@ public final class KidGameSolvabilityAndDeterminismOracle {
     }
 
     /** Summary of WCAG 2.3.1 flash-rate and pre-reader touch-target accessibility checks. */
-    public record AccessibilityReport(boolean passed, double maxFlashesPerSecond, int minTargetPx, int minGapPx, List<String> violations) {}
+    public record AccessibilityReport(boolean passed, double maxFlashesPerSecond, int minTargetPx, int minGapPx, List<String> violations) {
+        /** Defensively copies {@code violations} into an unmodifiable list. */
+        public AccessibilityReport {
+            violations = violations == null ? List.of() : List.copyOf(violations);
+        }
+
+        @Override
+        public List<String> violations() {
+            return List.copyOf(violations);
+        }
+    }
 
     /** Evaluates luminance flash frequency and touch target sizes/spacing against kid-UX safety limits. */
     public static AccessibilityReport evaluateKidUxSafety(double[] lum, double sampleRateHz, int[] targetsPx, int[] gapsPx) {

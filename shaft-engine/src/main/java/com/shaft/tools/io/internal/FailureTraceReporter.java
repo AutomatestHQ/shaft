@@ -645,9 +645,10 @@ public final class FailureTraceReporter {
     static List<String> renderTraceZip(Path target, String json, String html, String networkJson,
                                         Map<String, byte[]> screenshots, Path nativeTrace, long maxBytes,
                                         String omissionMarker) {
-        TraceArchiveWriter.Entry nativeEntry = nativeTrace == null
+        Path nativeFileName = nativeTrace == null ? null : nativeTrace.getFileName();
+        TraceArchiveWriter.Entry nativeEntry = nativeFileName == null
                 ? null
-                : TraceArchiveWriter.Entry.optionalFile(nativeTrace.getFileName().toString(), nativeTrace);
+                : TraceArchiveWriter.Entry.optionalFile(nativeFileName.toString(), nativeTrace);
         return renderTraceZip(target, json, html, networkJson, screenshots, nativeEntry, null,
                 maxBytes, maxBytes, omissionMarker, aggregateOmissionMarker());
     }

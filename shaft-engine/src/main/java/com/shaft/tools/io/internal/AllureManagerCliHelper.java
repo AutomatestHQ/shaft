@@ -19,8 +19,6 @@ import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -30,7 +28,6 @@ import java.util.zip.ZipFile;
  */
 final class AllureManagerCliHelper {
     private static final String ALLURE_CLI_MAVEN_ARTIFACT_ID = "allure-cli";
-    private static final Pattern SEMVER_IN_TEXT_PATTERN = Pattern.compile("([0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.]+)?)");
 
     static String nodeJsCacheDir() {
         return mavenRepositoryRoot() + "nodejs" + File.separator;
@@ -42,12 +39,12 @@ final class AllureManagerCliHelper {
     static String resolveAllureCommandPrefixUncached() {
         String allure3Version = Properties.internal.allure3Version();
         String nodeLtsVersion = Properties.internal.nodeLtsVersion();
-        if (!allure3Version.matches("[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.]+)?")) {
+        if (!isValidSemVer(allure3Version, true)) {
             ReportManager.logDiscrete("Invalid allure3Version value '" + allure3Version
                     + "' — must be a SemVer string (e.g. 3.4.0). Report generation skipped.");
             return "";
         }
-        if (!nodeLtsVersion.matches("[0-9]+\\.[0-9]+\\.[0-9]+")) {
+        if (!isValidSemVer(nodeLtsVersion, false)) {
             ReportManager.logDiscrete("Invalid nodeLtsVersion value '" + nodeLtsVersion
                     + "' — must be a SemVer string (e.g. 20.19.1). Portable Node.js download skipped.");
         }
@@ -147,7 +144,59 @@ final class AllureManagerCliHelper {
     }
 
     private static boolean isValidPinnedAllureVersion(String version) {
-        return version != null && version.matches("[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.]+)?");
+        return isValidSemVer(version, true);
+    }
+
+    private static boolean isValidSemVer(String value, boolean allowPrerelease) {
+        if (value == null || value.isEmpty()) {
+            return false;
+        }
+        return parseSemVerEnd(value, 0, allowPrerelease) == value.length();
+    }
+
+    private static int parseSemVerEnd(String s, int start, boolean allowPrerelease) {
+        int i = consumeDotDigits(s, start, false);
+        int j = i < 0 ? -1 : consumeDotDigits(s, i, true);
+        int k = j < 0 ? -1 : consumeDotDigits(s, j, true);
+        if (k < 0) {
+            return -1;
+        }
+        return allowPrerelease ? consumePrerelease(s, k) : k;
+    }
+
+    private static int consumeDotDigits(String s, int start, boolean expectDot) {
+        int pos = start;
+        if (expectDot) {
+            if (pos >= s.length() || s.charAt(pos) != '.') {
+                return -1;
+            }
+            pos++;
+        }
+        int end = consumeDigits(s, pos);
+        return end == pos ? -1 : end;
+    }
+
+    private static int consumePrerelease(String s, int k) {
+        if (k >= s.length() || s.charAt(k) != '-') {
+            return k;
+        }
+        int p = k + 1;
+        while (p < s.length() && isPrereleaseChar(s.charAt(p))) {
+            p++;
+        }
+        return p > k + 1 ? p : k;
+    }
+
+    private static int consumeDigits(String s, int i) {
+        while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
+            i++;
+        }
+        return i;
+    }
+
+    private static boolean isPrereleaseChar(char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                || (c >= '0' && c <= '9') || c == '.';
     }
 
     private static boolean isAllureCliProvisionSkipped() {
@@ -334,8 +383,17 @@ final class AllureManagerCliHelper {
         if (text == null || text.isBlank()) {
             return null;
         }
-        Matcher matcher = SEMVER_IN_TEXT_PATTERN.matcher(text);
-        return matcher.find() ? matcher.group(1) : null;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= '0' && c <= '9') {
+                int end = parseSemVerEnd(text, i, true);
+                if (end > i) {
+                    return text.substring(i, end);
+                }
+                i = consumeDigits(text, i) - 1;
+            }
+        }
+        return null;
     }
 
     static boolean isExecutableOnPath(String name) {
