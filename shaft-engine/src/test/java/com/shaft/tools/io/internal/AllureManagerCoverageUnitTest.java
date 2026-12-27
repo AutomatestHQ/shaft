@@ -711,4 +711,103 @@ public class AllureManagerCoverageUnitTest {
             Files.deleteIfExists(configPath);
         }
     }
+
+    @Test(description = "#8703: AllureManagerCliHelper respects maven.repo.local and fails closed on unverified Node checksums")
+    public void allureCliHelperCacheRootAndFailClosedNodeChecksum() throws Exception {
+        String prevCacheRoot = System.getProperty("allure.cli.cacheRoot");
+        String prevLocalRepo = System.getProperty("maven.repo.local");
+        String prevAllowUnverified = System.getProperty("allure.nodejs.allowUnverifiedChecksum");
+        Path tempDir = Files.createTempDirectory(TEST_ROOT, "checksum-");
+        try {
+            System.clearProperty("allure.cli.cacheRoot");
+            Path repoDir = tempDir.resolve("m2repo");
+            System.setProperty("maven.repo.local", repoDir.toString());
+            Assert.assertTrue(AllureManagerCliHelper.allureCliCacheRoot().startsWith(repoDir + File.separator));
+            Assert.assertTrue(AllureManagerCliHelper.nodeJsCacheDir().startsWith(repoDir + File.separator));
+            System.setProperty("maven.repo.local", repoDir + File.separator);
+            Assert.assertTrue(AllureManagerCliHelper.allureCliCacheRoot().startsWith(repoDir + File.separator));
+            System.setProperty("maven.repo.local", "   ");
+            Assert.assertTrue(AllureManagerCliHelper.allureCliCacheRoot().contains(".m2" + File.separator + "repository"));
+
+            // Point cache at isolated temp maven repo so ~/.m2 is never modified.
+            System.setProperty("maven.repo.local", repoDir.toString());
+            Path shaSums = Path.of(AllureManagerCliHelper.nodeJsCacheDir(), "SHASUMS256.txt");
+            Path archive = tempDir.resolve("node-test.tar.xz");
+            Files.writeString(archive, "node-payload", StandardCharsets.UTF_8);
+            var digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest("node-payload".getBytes(StandardCharsets.UTF_8));
+            String expectedHex = java.util.HexFormat.of().formatHex(digest);
+            String url = "https://example.invalid/node-test.tar.xz";
+            var mockFiles = org.mockito.Mockito.mock(
+                    com.shaft.tools.internal.support.InternalCliBridge.FileOperations.class);
+
+            // Download failure: fails closed by default, allows when explicitly opted in.
+            org.mockito.Mockito.when(mockFiles.downloadFile(org.mockito.Mockito.anyString(), org.mockito.Mockito.anyString()))
+                    .thenReturn(null);
+            System.clearProperty("allure.nodejs.allowUnverifiedChecksum");
+            Assert.assertFalse(AllureManagerCliHelper.verifyNodeJsChecksum(archive.toString(), url, "node-test.tar.xz", mockFiles));
+            System.setProperty("allure.nodejs.allowUnverifiedChecksum", "true");
+            Assert.assertTrue(AllureManagerCliHelper.verifyNodeJsChecksum(archive.toString(), url, "node-test.tar.xz", mockFiles));
+
+            // Missing entry in SHASUMS256.txt: fails closed by default, allows when explicitly opted in.
+            Files.createDirectories(shaSums.getParent());
+            Files.writeString(shaSums, "0000  other.tar.xz\n", StandardCharsets.UTF_8);
+            org.mockito.Mockito.when(mockFiles.downloadFile(org.mockito.Mockito.anyString(), org.mockito.Mockito.anyString()))
+                    .thenReturn(shaSums.toUri().toURL());
+            System.clearProperty("allure.nodejs.allowUnverifiedChecksum");
+            Assert.assertFalse(AllureManagerCliHelper.verifyNodeJsChecksum(archive.toString(), url, "node-test.tar.xz", mockFiles));
+            System.setProperty("allure.nodejs.allowUnverifiedChecksum", "true");
+            Assert.assertTrue(AllureManagerCliHelper.verifyNodeJsChecksum(archive.toString(), url, "node-test.tar.xz", mockFiles));
+
+            // Matching and mismatching SHA-256 entries.
+            Files.writeString(shaSums, expectedHex + "  node-test.tar.xz\n", StandardCharsets.UTF_8);
+            System.clearProperty("allure.nodejs.allowUnverifiedChecksum");
+            Assert.assertTrue(AllureManagerCliHelper.verifyNodeJsChecksum(archive.toString(), url, "node-test.tar.xz", mockFiles));
+            Files.writeString(shaSums, "deadbeef  node-test.tar.xz\n", StandardCharsets.UTF_8);
+            Assert.assertFalse(AllureManagerCliHelper.verifyNodeJsChecksum(archive.toString(), url, "node-test.tar.xz", mockFiles));
+
+            // Unreadable archive exception: always fails closed, even when allowUnverifiedChecksum=true.
+            Files.writeString(shaSums, expectedHex + "  node-test.tar.xz\n", StandardCharsets.UTF_8);
+            Path missingArchive = tempDir.resolve("missing.tar.xz");
+            Assert.assertFalse(AllureManagerCliHelper.verifyNodeJsChecksum(missingArchive.toString(), url, "node-test.tar.xz", mockFiles));
+            System.setProperty("allure.nodejs.allowUnverifiedChecksum", "true");
+            Assert.assertFalse(AllureManagerCliHelper.verifyNodeJsChecksum(missingArchive.toString(), url, "node-test.tar.xz", mockFiles));
+        } finally {
+            restoreSysProp("allure.cli.cacheRoot", prevCacheRoot);
+            restoreSysProp("maven.repo.local", prevLocalRepo);
+            restoreSysProp("allure.nodejs.allowUnverifiedChecksum", prevAllowUnverified);
+            deleteRecursively(tempDir);
+        }
+    }
+
+    @Test(description = "#8703: AllureManagerCliHelper derives Maven zip and Node binary paths from maven.repo.local")
+    public void allureCliHelperPathsRespectMavenRepoLocal() throws Exception {
+        String prevLocalRepo = System.getProperty("maven.repo.local");
+        String prevMavenZip = System.getProperty("allure.cli.mavenZip");
+        Path tempDir = Files.createTempDirectory(TEST_ROOT, "cli-paths-");
+        try {
+            Path repoDir = tempDir.resolve("m2repo");
+            System.setProperty("maven.repo.local", repoDir.toString());
+            System.clearProperty("allure.cli.mavenZip");
+            String zipPath = AllureManagerCliHelper.getAllureCliMavenZipPath("3.5.0");
+            Assert.assertTrue(zipPath.startsWith(repoDir + File.separator), zipPath);
+            Assert.assertTrue(zipPath.endsWith("allure-cli-3.5.0.zip"), zipPath);
+            String nodeCache = AllureManagerCliHelper.nodeJsCacheDir();
+            Assert.assertTrue(AllureManagerCliHelper.getNpmCliJsPath().startsWith(nodeCache));
+            Assert.assertTrue(AllureManagerCliHelper.getNodeBinPath().startsWith(nodeCache));
+            Assert.assertTrue(AllureManagerCliHelper.getNpxBinPath().startsWith(nodeCache));
+        } finally {
+            restoreSysProp("maven.repo.local", prevLocalRepo);
+            restoreSysProp("allure.cli.mavenZip", prevMavenZip);
+            deleteRecursively(tempDir);
+        }
+    }
+
+    private static void restoreSysProp(String key, @org.jspecify.annotations.Nullable String value) {
+        if (value == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, value);
+        }
+    }
 }

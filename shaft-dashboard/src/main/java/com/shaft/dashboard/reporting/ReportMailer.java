@@ -380,9 +380,18 @@ public final class ReportMailer {
         appendBodyPart(msg, htmlOrTextBody, isHtml);
         msg.append("\r\n");
 
+        String safeFileName = stripCrlf(attachment.fileName()).replace("\"", "").replace("\\", "");
+        StringBuilder cleanedName = new StringBuilder(safeFileName.length());
+        for (int i = 0; i < safeFileName.length(); i++) {
+            char ch = safeFileName.charAt(i);
+            if (ch > 0x1F && ch != 0x7F) {
+                cleanedName.append(ch);
+            }
+        }
+        safeFileName = cleanedName.toString();
         msg.append("--").append(boundary).append("\r\n");
-        msg.append("Content-Type: application/zip; name=\"").append(attachment.fileName()).append("\"\r\n");
-        msg.append("Content-Disposition: attachment; filename=\"").append(attachment.fileName()).append("\"\r\n");
+        msg.append("Content-Type: application/zip; name=\"").append(safeFileName).append("\"\r\n");
+        msg.append("Content-Disposition: attachment; filename=\"").append(safeFileName).append("\"\r\n");
         msg.append("Content-Transfer-Encoding: base64\r\n\r\n");
         msg.append(attachment.base64Content()).append("\r\n");
         msg.append("--").append(boundary).append("--\r\n");

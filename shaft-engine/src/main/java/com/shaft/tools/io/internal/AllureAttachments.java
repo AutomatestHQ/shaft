@@ -42,6 +42,10 @@ public final class AllureAttachments {
     }
 
     private static void write(String name, String type, InputStream content, String fileExtension) {
+        var lifecycle = Allure.getLifecycle();
+        if (lifecycle.getCurrentExecutableKey().isEmpty() && lifecycle.getCurrentRootKey().isEmpty()) {
+            return;
+        }
         try {
             Allure.getLifecycle().addAttachment(name, type, content, options(fileExtension));
         } catch (AllureResultsWriteException exception) {

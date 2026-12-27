@@ -216,7 +216,7 @@ public final class ExecutionLifecycleHelper {
      * @param method reflected test method
      * @return issue values, or empty string
      */
-    public static String getIssueAnnotationValue(Method method) {
+    public static String getIssueAnnotationValue(@org.jspecify.annotations.Nullable Method method) {
         if (method == null) {
             return "";
         }
@@ -240,7 +240,7 @@ public final class ExecutionLifecycleHelper {
      * @param method reflected test method
      * @return TMS values, or empty string
      */
-    public static String getTmsLinkAnnotationValue(Method method) {
+    public static String getTmsLinkAnnotationValue(@org.jspecify.annotations.Nullable Method method) {
         if (method == null) {
             return "";
         }

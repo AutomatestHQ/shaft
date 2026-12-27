@@ -101,6 +101,103 @@ class RestActionsSupportCoverageTest {
     }
 
     @Test
+    void compareJsonEnforcesNumericEquivalenceMultiplicityNullSafetyAndNoNestedFalsePositives() throws Exception {
+        assertTrue(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("[{\"v\":1.0},100]"),
+                MAPPER.readTree("[{\"v\":1},1e2]"),
+                "CONTAINS", "", MAPPER::createArrayNode, List::of));
+        assertTrue(RestActionsSupport.compareJSONContains(
+                null, (ArrayNode) MAPPER.readTree("[1]"), null, null, "$.nums", () -> List.of(1.0d)));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("[{\"id\":1}]"),
+                MAPPER.readTree("[{\"id\":1},{\"id\":1}]"),
+                "CONTAINS", "", MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("{\"wrapper\":{\"a\":1}}"),
+                MAPPER.readTree("{\"a\":1}"),
+                "CONTAINS", "", MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJSONContains(
+                null, (ArrayNode) MAPPER.readTree("[1]"), null, null, "$.missing", () -> null));
+        assertTrue(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("[{\"a\":1,\"b\":2}]"),
+                MAPPER.readTree("[{\"b\":2,\"a\":1}]"),
+                "EQUALS", null, MAPPER::createArrayNode, List::of));
+        assertTrue(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("42"), MAPPER.readTree("42.0"),
+                "CONTAINS", null, MAPPER::createArrayNode, List::of));
+        assertEquals("42", new String(RestActionsSupport.parseJsonBody("42").readAllBytes(), StandardCharsets.UTF_8));
+        assertEquals("\"ok\"", new String(
+                RestActionsSupport.parseJsonBody(new ByteArrayInputStream("\"ok\"".getBytes(StandardCharsets.UTF_8))).readAllBytes(),
+                StandardCharsets.UTF_8));
+
+        // Cover RestAssured empty/non-empty body, JSONObject scalar wrapping, and deep equality mismatch branches.
+        io.restassured.response.ResponseBody<?> emptyBody = org.mockito.Mockito.mock(io.restassured.response.ResponseBody.class);
+        org.mockito.Mockito.when(emptyBody.asString()).thenReturn("");
+        assertEquals("", new String(RestActionsSupport.parseJsonBody(emptyBody).readAllBytes(), StandardCharsets.UTF_8));
+        org.mockito.Mockito.when(emptyBody.asString()).thenReturn("{\"ok\":true}");
+        assertTrue(new String(RestActionsSupport.parseJsonBody(emptyBody).readAllBytes(), StandardCharsets.UTF_8)
+                .contains("\"ok\""));
+        assertTrue(new String(RestActionsSupport.parseJsonBody(new ScalarJsonObjectStub()).readAllBytes(),
+                StandardCharsets.UTF_8).contains("\"value\""));
+
+        assertTrue(RestActionsSupport.jsonNodesEqual(null, null));
+        assertFalse(RestActionsSupport.jsonNodesEqual(null, MAPPER.readTree("1")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("1"), null));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("{\"a\":1,\"b\":2}")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("{\"a\":2}")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("{\"b\":1}")));
+        assertTrue(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2.0]"), MAPPER.readTree("[1.0,2]")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2]"), MAPPER.readTree("[1]")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2]"), MAPPER.readTree("[1,3]")));
+        assertFalse(RestActionsSupport.compareJSONEquals(null, null, null, null));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("[1]"), "EQUALS", "",
+                MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("[1]"), MAPPER.readTree("{\"a\":1}"), "CONTAINS", "",
+                MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("{\"a\":2}"), "CONTAINS", "",
+                MAPPER::createArrayNode, List::of));
+        assertEquals(null, RestActionsSupport.actualJsonArrayFromList(null));
+    }
+
+    @Test
+    void coversRemainingEqualityDispatchAndDuplicateArrayBranches() throws Exception {
+        ObjectNode objA = (ObjectNode) MAPPER.readTree("{\"a\":1,\"b\":2}");
+        ObjectNode objB = (ObjectNode) MAPPER.readTree("{\"a\":1,\"b\":3}");
+        ArrayNode arrA = (ArrayNode) MAPPER.readTree("[1,1]");
+        ArrayNode arrB = (ArrayNode) MAPPER.readTree("[1,2]");
+
+        assertTrue(RestActionsSupport.compareJsonRoots(objA, objA, "EQUALS", "", MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJsonRoots(objA, objB, "EQUALS", "", MAPPER::createArrayNode, List::of));
+        assertTrue(RestActionsSupport.compareJSONEquals(objA, null, objA, null));
+        assertTrue(RestActionsSupport.compareJSONEquals(null, arrA, null, arrA));
+        assertFalse(RestActionsSupport.compareJSONEquals(objA, null, null, arrA));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                arrA, arrA, "EQUALS", "$.items", () -> null, List::of));
+        assertTrue(RestActionsSupport.compareJsonRoots(arrA, arrA, "CONTAINS", "", MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJsonRoots(arrA, arrB, "CONTAINS", "", MAPPER::createArrayNode, List::of));
+        assertTrue(RestActionsSupport.compareJSONContains(
+                null, (ArrayNode) MAPPER.readTree("[1]"), objA, null, "$.items", () -> List.of(1)));
+
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("1"), MAPPER.readTree("2.0")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("1"), MAPPER.readTree("\"1\"")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(objA, arrA));
+        assertFalse(RestActionsSupport.jsonNodesEqual(arrA, MAPPER.readTree("\"x\"")));
+        assertTrue(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("\"a\""), MAPPER.readTree("\"a\"")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("\"a\""), MAPPER.readTree("\"b\"")));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("42"), MAPPER.readTree("43"), "EQUALS", "", MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("42"), MAPPER.readTree("43"), "CONTAINS", "", MAPPER::createArrayNode, List::of));
+        assertTrue(RestActionsSupport.compareJsonRoots(
+                objA, MAPPER.readTree("[1]"), "CONTAINS", "$.items", MAPPER::createArrayNode, () -> List.of(1)));
+        assertTrue(RestActionsSupport.compareJSONContains(null, arrA, null, arrA, null, List::of));
+        assertFalse(RestActionsSupport.compareJSONContains(null, null, objA, null, "", List::of));
+    }
+
+    @Test
     void prepareMultipartAndCookieConversionsCoverAllBranches() throws Exception {
         Path file = temp.resolve("sample.txt");
         Files.writeString(file, "hello");
@@ -138,5 +235,12 @@ class RestActionsSupportCoverageTest {
         assertEquals("sel", RestActionsSupport.toRestAssuredCookie(selCookie).getName());
         assertTrue(RestActionsSupport.matchesBrowserCookieFilter(selCookie, "example.test", "/root"));
         assertFalse(RestActionsSupport.matchesBrowserCookieFilter(selCookie, "other.test", "/root"));
+    }
+
+    private static final class ScalarJsonObjectStub {
+        @Override
+        public String toString() {
+            return "7";
+        }
     }
 }

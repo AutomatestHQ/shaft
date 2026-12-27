@@ -10,6 +10,7 @@ import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
 import java.util.List;
 
 import static com.shaft.tools.internal.tms.XrayIntegrationHelper.createIssue;
@@ -45,21 +46,40 @@ public class JiraHelper {
      */
     public static void prepareTestResultAttributes(IInvokedMethod method, ITestResult testResult) {
         if (method.isTestMethod()) {
+            Method javaMethod = javaMethod(method);
+            if (javaMethod == null) {
+                return;
+            }
             if (annotationPresent(method, Feature.class))
-                testResult.setAttribute("requirement", method.getTestMethod().getConstructorOrMethod().getMethod().getAnnotation(Feature.class).value());
+                testResult.setAttribute("requirement", javaMethod.getAnnotation(Feature.class).value());
             if (annotationPresent(method, Epic.class))
-                testResult.setAttribute("requirement", method.getTestMethod().getConstructorOrMethod().getMethod().getAnnotation(Epic.class).value());
+                testResult.setAttribute("requirement", javaMethod.getAnnotation(Epic.class).value());
             if (annotationPresent(method, Story.class))
-                testResult.setAttribute("requirement", method.getTestMethod().getConstructorOrMethod().getMethod().getAnnotation(Story.class).value());
+                testResult.setAttribute("requirement", javaMethod.getAnnotation(Story.class).value());
             if (annotationPresent(method, TmsLink.class))
-                testResult.setAttribute("test", method.getTestMethod().getConstructorOrMethod().getMethod().getAnnotation(TmsLink.class).value());
+                testResult.setAttribute("test", javaMethod.getAnnotation(TmsLink.class).value());
             //TO-DO: testResult.setAttribute("labels", method.getTestMethod().getConstructorOrMethod().getMethod().getAnnotation().labels());
         }
     }
 
     @SuppressWarnings("unchecked")
     private static boolean annotationPresent(IInvokedMethod method, Class<?> clazz) {
-        return method.getTestMethod().getConstructorOrMethod().getMethod().isAnnotationPresent((Class<? extends Annotation>) clazz);
+        Method javaMethod = javaMethod(method);
+        return javaMethod != null && javaMethod.isAnnotationPresent((Class<? extends Annotation>) clazz);
+    }
+
+    private static @org.jspecify.annotations.Nullable Method javaMethod(IInvokedMethod method) {
+        if (method.getTestMethod() == null || method.getTestMethod().getConstructorOrMethod() == null) {
+            return null;
+        }
+        return method.getTestMethod().getConstructorOrMethod().getMethod();
+    }
+
+    private static @org.jspecify.annotations.Nullable Method javaMethod(@org.jspecify.annotations.Nullable ITestNGMethod method) {
+        if (method == null || method.getConstructorOrMethod() == null) {
+            return null;
+        }
+        return method.getConstructorOrMethod().getMethod();
     }
 
     /**
@@ -71,9 +91,10 @@ public class JiraHelper {
                 && Properties.jira.reportBugs()) {
             String bugID = createIssue(attachments, ReportManagerHelper.getTestMethodName(),
                     FailureTraceReporter.redactInvocationText(logText));
+            Method javaMethod = javaMethod(iTestNGMethod);
             if (bugID != null
-                    && iTestNGMethod.isTest() && iTestNGMethod.getConstructorOrMethod().getMethod().isAnnotationPresent(TmsLink.class))
-                link2Tickets(bugID, iTestNGMethod.getConstructorOrMethod().getMethod().getAnnotation(TmsLink.class).value());
+                    && iTestNGMethod != null && iTestNGMethod.isTest() && javaMethod != null && javaMethod.isAnnotationPresent(TmsLink.class))
+                link2Tickets(bugID, javaMethod.getAnnotation(TmsLink.class).value());
         }
     }
 

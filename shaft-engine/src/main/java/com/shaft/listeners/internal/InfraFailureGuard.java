@@ -2,6 +2,7 @@ package com.shaft.listeners.internal;
 
 import com.shaft.tools.io.internal.ReportManagerHelper;
 import org.apache.logging.log4j.Level;
+import org.jspecify.annotations.Nullable;
 import org.openqa.selenium.SessionNotCreatedException;
 
 import java.net.ConnectException;
@@ -31,7 +32,7 @@ public final class InfraFailureGuard {
      * @param throwable the failure
      * @return {@code true} for driver-session, DNS, connection, device-offline and preflight failures
      */
-    public static boolean isInfra(Throwable throwable) {
+    public static boolean isInfra(@Nullable Throwable throwable) {
         int hops = 0;
         for (Throwable t = throwable; t != null && hops < 20; t = t.getCause(), hops++) {
             String message = String.valueOf(t.getMessage()).toLowerCase(Locale.ROOT);
@@ -70,7 +71,7 @@ public final class InfraFailureGuard {
      *
      * @param throwable its failure
      */
-    public static void onConfigurationFailure(Throwable throwable) {
+    public static void onConfigurationFailure(@Nullable Throwable throwable) {
         if (isInfra(throwable)) {
             int streak = STREAK.incrementAndGet();
             ReportManagerHelper.logDiscrete("Infrastructure setup failure " + streak + " in a row: "

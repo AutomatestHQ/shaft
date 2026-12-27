@@ -94,9 +94,17 @@ public final class CronExpression {
     /** Computes up to {@code count} upcoming firing timestamps strictly after {@code from}. */
     public List<ZonedDateTime> nextN(ZonedDateTime from, int count) {
         List<ZonedDateTime> res = new ArrayList<>(Math.max(0, count));
+        java.util.Set<java.time.LocalDateTime> seenLocalSlots = new java.util.HashSet<>();
+        java.time.LocalDateTime seed = from.withSecond(0).withNano(0).toLocalDateTime();
+        seenLocalSlots.add(seed);
+        java.time.LocalDate currentDate = seed.toLocalDate();
         ZonedDateTime cursor = from.withSecond(0).withNano(0).plusMinutes(1);
-        ZonedDateTime limit = cursor.plusDays(366);
+        ZonedDateTime limit = cursor.plusYears(8).plusDays(2);
         while (res.size() < count && cursor.isBefore(limit)) {
+            if (!cursor.toLocalDate().equals(currentDate)) {
+                seenLocalSlots.clear();
+                currentDate = cursor.toLocalDate();
+            }
             if (!months[cursor.getMonthValue()]) {
                 cursor = cursor.plusMonths(1).withDayOfMonth(1).withHour(0).withMinute(0);
                 continue;
@@ -109,7 +117,7 @@ public final class CronExpression {
                 cursor = cursor.plusHours(1).withMinute(0);
                 continue;
             }
-            if (minutes[cursor.getMinute()]) {
+            if (minutes[cursor.getMinute()] && seenLocalSlots.add(cursor.toLocalDateTime())) {
                 res.add(cursor);
             }
             cursor = cursor.plusMinutes(1);
@@ -158,13 +166,28 @@ public final class CronExpression {
     private static String formatDowList(String dowF) {
         StringBuilder days = new StringBuilder();
         for (String tok : dowF.split(",", -1)) {
-            Integer idx = resolveDowIndex(tok.trim().toUpperCase(Locale.ROOT));
-            if (idx != null) {
-                if (days.length() > 0) {
-                    days.append(", ");
+            String item = tok.trim().toUpperCase(Locale.ROOT);
+            int dash = item.indexOf('-');
+            if (dash > 0) {
+                Integer s = resolveDowIndex(item.substring(0, dash).trim());
+                Integer e = resolveDowIndex(item.substring(dash + 1).trim());
+                if (s != null && e != null) {
+                    if (days.length() > 0) {
+                        days.append(", ");
+                    }
+                    days.append(DAY_LABELS[s]).append("-").append(DAY_LABELS[e]);
+                    continue;
                 }
-                days.append(DAY_LABELS[idx]);
+                return "";
             }
+            Integer idx = resolveDowIndex(item);
+            if (idx == null) {
+                return "";
+            }
+            if (days.length() > 0) {
+                days.append(", ");
+            }
+            days.append(DAY_LABELS[idx]);
         }
         return days.toString();
     }
@@ -202,8 +225,8 @@ public final class CronExpression {
             expr = segment.substring(0, slash).trim();
         }
         int[] range = parseRange(expr, slash >= 0, min, max, aliases);
-        for (int v = range[0]; v <= range[1]; v += step) {
-            bits[v] = true;
+        for (long v = range[0]; v <= range[1]; v += step) {
+            bits[(int) v] = true;
         }
     }
 

@@ -22,6 +22,7 @@ import org.testng.*;
 import org.testng.internal.ConfigurationMethod;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
+import org.jspecify.annotations.Nullable;
 import org.testng.xml.XmlTest;
 
 import java.lang.reflect.Method;
@@ -63,7 +64,7 @@ public class TestNGListenerHelper {
      *
      * @param activeXmlTest current {@link XmlTest}
      */
-    public static void setXmlTest(XmlTest activeXmlTest) {
+    public static void setXmlTest(@Nullable XmlTest activeXmlTest) {
         xmlTest = activeXmlTest;
         TestFrameworkBridge.setTestNgXmlParameters(activeXmlTest == null ? null : activeXmlTest.getAllParameters());
     }
@@ -417,6 +418,9 @@ public class TestNGListenerHelper {
     public static void skipTestsWithLinkedIssues(ITestResult iTestResult) {
         if (Properties.flags.skipTestsWithLinkedIssues()) {
             var method = iTestResult.getMethod().getConstructorOrMethod().getMethod();
+            if (method == null) {
+                return;
+            }
             Issue issue = method.getAnnotation(Issue.class);
             if (issue != null) {
                 SkipException ex = new SkipException("Skipping Test as it's expected to fail due to open issue: [" + issue.value() + "]");
@@ -454,7 +458,7 @@ public class TestNGListenerHelper {
         return ExecutionLifecycleHelper.getTmsLinkAnnotationValue(getJavaMethod(iTestResult));
     }
 
-    private static Method getJavaMethod(ITestResult iTestResult) {
+    private static @Nullable Method getJavaMethod(ITestResult iTestResult) {
         if (iTestResult == null || iTestResult.getMethod() == null || iTestResult.getMethod().getConstructorOrMethod() == null) {
             return null;
         }
@@ -487,7 +491,7 @@ public class TestNGListenerHelper {
                 }
                 ReportManagerHelper.logTestInformation(className, methodName, methodDescription);
             } else if (iTestNGMethod instanceof ConfigurationMethod configurationMethod) {
-                className = configurationMethod.getTestClass().getName();
+                className = configurationMethod.getTestClass() == null ? "" : configurationMethod.getTestClass().getName();
                 methodName = configurationMethod.getMethodName();
                 var configurationMethodType = configurationMethod.getMethodName();
 

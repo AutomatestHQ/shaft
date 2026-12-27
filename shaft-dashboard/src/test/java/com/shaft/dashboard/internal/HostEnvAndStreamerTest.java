@@ -246,5 +246,29 @@ class HostEnvAndStreamerTest {
         crStreamer.emitTaskLine(crTask, "Step 1%", true);
         crStreamer.emitTaskLine(crTask, "Step 100%", true);
         assertEquals(List.of("Download 100%", "Step 100%"), crTask.snapshotLines());
+
+        // Cover stopAllRunningTasks worker join (both interrupted and normal) without leaking interrupt state.
+        CountDownLatch cleanupStarted = new CountDownLatch(1);
+        CountDownLatch cleanupRelease = new CountDownLatch(1);
+        DashboardProcessStreamer.TaskInfo cleaning = streamer.startJavaTaskWithInfo("CleanTask", "setup", (info, log) -> {
+            cleanupStarted.countDown();
+            cleanupRelease.await(5, TimeUnit.SECONDS);
+            return 0;
+        }, null);
+        assertTrue(cleanupStarted.await(5, TimeUnit.SECONDS));
+        cleaning.cleanupInProgress = true;
+        Thread worker = cleaning.workerThread;
+        Thread.currentThread().interrupt();
+        try {
+            streamer.stopAllRunningTasks();
+            assertTrue(Thread.interrupted(), "stopAllRunningTasks must restore interrupt flag");
+            assertNotNull(worker);
+            assertFalse(worker.isAlive(), "stopAllRunningTasks must join worker even when entered interrupted");
+        } finally {
+            Thread.interrupted();
+            cleanupRelease.countDown();
+            cleaning.cleanupInProgress = false;
+            streamer.stopAllRunningTasks();
+        }
     }
 }

@@ -307,8 +307,47 @@ public class JunitListener implements LauncherSessionListener {
         isLastFinishedTestOK = false;
         com.shaft.tools.io.internal.TestFrameworkBridge.setJunitLastTestOk(false);
         ExecutionLifecycleHelper.logFinishedTestInformation(info, "Failed", throwable);
-        appendToExecutionSummaryReport(info, throwable == null ? "" : throwable.getMessage(), ExecutionSummaryReport.StatusIcon.FAILED, ExecutionSummaryReport.Status.FAILED);
+        appendToExecutionSummaryReport(info, formatFailureSummary(throwable), ExecutionSummaryReport.StatusIcon.FAILED, ExecutionSummaryReport.Status.FAILED);
         IssueReporter.updateIssuesLog(info, false);
+    }
+
+    static String formatFailureSummary(@org.jspecify.annotations.Nullable Throwable throwable) {
+        if (throwable == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        String topMsg = throwable.getMessage();
+        sb.append(topMsg == null || topMsg.isBlank() ? throwable.getClass().getName() : topMsg);
+        appendCauseChain(sb, throwable);
+        appendSuppressed(sb, throwable);
+        return sb.toString();
+    }
+
+    private static void appendCauseChain(StringBuilder sb, Throwable throwable) {
+        Set<Throwable> visited = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        visited.add(throwable);
+        Throwable cause = throwable.getCause();
+        int depth = 0;
+        while (cause != null && visited.add(cause) && depth < 5) {
+            String causeMsg = cause.getMessage();
+            sb.append(" | Caused by: ").append(cause.getClass().getSimpleName());
+            if (causeMsg != null && !causeMsg.isBlank()) {
+                sb.append(": ").append(causeMsg);
+            }
+            appendSuppressed(sb, cause);
+            cause = cause.getCause();
+            depth++;
+        }
+    }
+
+    private static void appendSuppressed(StringBuilder sb, Throwable throwable) {
+        for (Throwable sup : throwable.getSuppressed()) {
+            sb.append(" [Suppressed: ").append(sup.getClass().getSimpleName());
+            if (sup.getMessage() != null && !sup.getMessage().isBlank()) {
+                sb.append(": ").append(sup.getMessage());
+            }
+            sb.append(']');
+        }
     }
 
     private void onTestSkipped(TestIdentifier testIdentifier, String reason, TestExecutionInfo info) {

@@ -460,15 +460,40 @@ public final class DashboardProcessStreamer {
     /** Stops all currently running background tasks. */
     public void stopAllRunningTasks() {
         List<String> runningIds = new ArrayList<>();
+        List<Thread> workersToJoin = new ArrayList<>();
         synchronized (tasks) {
             for (TaskInfo t : tasks.values()) {
-                if ("running".equals(t.status)) {
+                if ("running".equals(t.status) || t.cleanupInProgress) {
                     runningIds.add(t.id);
+                    if (t.workerThread != null && t.workerThread != Thread.currentThread()) {
+                        workersToJoin.add(t.workerThread);
+                    }
                 }
             }
         }
         for (String id : runningIds) {
             stopTask(id);
+        }
+        boolean interrupted = false;
+        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        try {
+            for (Thread worker : workersToJoin) {
+                while (worker.isAlive()) {
+                    long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+                    if (remainingMs <= 0L) {
+                        break;
+                    }
+                    try {
+                        worker.join(remainingMs);
+                    } catch (InterruptedException e) {
+                        interrupted = true;
+                    }
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

@@ -27,6 +27,7 @@ import io.github.bonigarcia.wdm.WebDriverManager;
 import io.github.bonigarcia.wdm.config.WebDriverManagerException;
 import io.qameta.allure.Step;
 import lombok.*;
+import org.jspecify.annotations.Nullable;
 import org.apache.logging.log4j.Level;
 import org.openqa.selenium.*;
 import org.openqa.selenium.bidi.HasBiDi;
@@ -1167,6 +1168,14 @@ public class DriverFactoryHelper {
         DriverFactoryHelperSupport.attachWebDriverLogs(driverToCollectLogsFrom);
     }
 
+    private static @Nullable String xmlTestParameter(String name) {
+        var result = Reporter.getCurrentTestResult();
+        if (result == null || result.getTestContext() == null || result.getTestContext().getCurrentXmlTest() == null) {
+            return null;
+        }
+        return result.getTestContext().getCurrentXmlTest().getParameter(name);
+    }
+
     /**
      * Initializes a driver using the currently configured target browser/mobile settings.
      */
@@ -1174,11 +1183,9 @@ public class DriverFactoryHelper {
         var mobile_browserName = Properties.mobile.browserName();
         String targetBrowserName = Properties.web.targetBrowserName();
         // it's null in case of native cucumber execution
-        if (Reporter.getCurrentTestResult() != null) {
-            var overridingBrowserName = Reporter.getCurrentTestResult().getTestContext().getCurrentXmlTest().getParameter("targetBrowserName");
-            if (overridingBrowserName != null && !overridingBrowserName.isBlank()) {
-                targetBrowserName = overridingBrowserName;
-            }
+        String overridingBrowserName = xmlTestParameter("targetBrowserName");
+        if (overridingBrowserName != null && !overridingBrowserName.isBlank()) {
+            targetBrowserName = overridingBrowserName;
         }
         DriverFactoryHelper.targetBrowserName = targetBrowserName;
         initializeDriver(getDriverTypeFromName((mobile_browserName.isBlank()) ? targetBrowserName : mobile_browserName), null);
@@ -1202,11 +1209,9 @@ public class DriverFactoryHelper {
         var mobile_browserName = Properties.mobile.browserName();
         String targetBrowserName = Properties.web.targetBrowserName();
 
-        if (Reporter.getCurrentTestResult() != null) {
-            var overridingBrowserName = Reporter.getCurrentTestResult().getTestContext().getCurrentXmlTest().getParameter("targetBrowserName");
-            if (overridingBrowserName != null && !overridingBrowserName.isBlank()) {
-                targetBrowserName = overridingBrowserName;
-            }
+        String overridingBrowserName = xmlTestParameter("targetBrowserName");
+        if (overridingBrowserName != null && !overridingBrowserName.isBlank()) {
+            targetBrowserName = overridingBrowserName;
         }
         DriverFactoryHelper.targetBrowserName = (mobile_browserName == null || mobile_browserName.isBlank()) ? targetBrowserName : mobile_browserName;
         initializeDriver((getDriverTypeFromName(DriverFactoryHelper.targetBrowserName)), customDriverOptions);

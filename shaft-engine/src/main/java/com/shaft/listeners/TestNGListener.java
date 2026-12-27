@@ -743,7 +743,8 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
             failedTests.add(testResult.getMethod());
             ExecutionSummaryReport.casesDetailsIncrement(TestNGListenerHelper.getTmsLinkAnnotationValue(testResult), testResult.getMethod().getQualifiedName().replace("." + testResult.getMethod().getMethodName(), ""),
                     testResult.getMethod().getMethodName(), testResult.getMethod().getDescription(),
-                    FailureTraceReporter.redactInvocationText(testResult.getThrowable(), testResult.getThrowable().getMessage()),
+                    FailureTraceReporter.redactInvocationText(testResult.getThrowable(),
+                            testResult.getThrowable() == null ? null : testResult.getThrowable().getMessage()),
                     ExecutionSummaryReport.StatusIcon.FAILED.getValue() + ExecutionSummaryReport.Status.FAILED.name(), TestNGListenerHelper.getIssueAnnotationValue(testResult));
             if (this.isReportPortalEnabledForListener) {
                 ITestResult reportPortalResult = reportPortalSafeResult(testResult);

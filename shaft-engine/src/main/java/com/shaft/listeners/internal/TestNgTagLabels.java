@@ -6,6 +6,7 @@ import io.qameta.allure.model.TestResult;
 import io.qameta.allure.util.AnnotationUtils;
 import org.testng.IClass;
 import org.testng.ITestNGMethod;
+import org.jspecify.annotations.Nullable;
 import org.testng.ITestResult;
 
 import java.lang.reflect.Method;
@@ -92,7 +93,7 @@ public final class TestNgTagLabels {
         labels.add(new Label().setName(TAG_LABEL_NAME).setValue(trimmed));
     }
 
-    private static Method javaMethod(ITestNGMethod method) {
+    private static @Nullable Method javaMethod(ITestNGMethod method) {
         if (method == null || method.getConstructorOrMethod() == null) {
             return null;
         }

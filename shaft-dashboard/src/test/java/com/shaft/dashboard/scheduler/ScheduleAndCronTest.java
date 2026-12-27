@@ -77,6 +77,21 @@ class ScheduleAndCronTest {
         assertThrows(IllegalArgumentException.class, () -> CronExpression.parse("10-5 * * * *"));
         assertThrows(IllegalArgumentException.class, () -> CronExpression.parse("1,,2 * * * *"));
         assertThrows(IllegalArgumentException.class, () -> CronExpression.parse("abc * * * *"));
+
+        CronExpression hugeStep = CronExpression.parse("1/2147483647 * * * *");
+        assertTrue(hugeStep.matches(ZonedDateTime.of(2026, 12, 26, 0, 1, 0, 0, ZoneId.of("UTC"))));
+        List<ZonedDateTime> leapNext = CronExpression.parse("0 0 29 2 *")
+                .nextN(ZonedDateTime.of(2026, 12, 26, 16, 25, 0, 0, ZoneId.of("UTC")), 1);
+        assertEquals(1, leapNext.size());
+        assertEquals(2028, leapNext.getFirst().getYear());
+        assertEquals("Every Mon-Fri at 09:00", CronExpression.describe("0 9 * * 1-5"));
+        assertTrue(CronExpression.describe("0 9 * * MON,WED-FRI").contains("Mon, Wed-Fri"));
+        assertTrue(CronExpression.describe("0 9 * * 1-5,7").contains("Mon-Fri, Sun"));
+        List<ZonedDateTime> dstFallBack = CronExpression.parse("30 1 * * *")
+                .nextN(ZonedDateTime.of(2026, 11, 1, 0, 0, 0, 0, ZoneId.of("America/New_York")), 2);
+        assertEquals(2, dstFallBack.size());
+        assertEquals(1, dstFallBack.get(0).getDayOfMonth());
+        assertEquals(2, dstFallBack.get(1).getDayOfMonth());
     }
 
     @Test
@@ -303,5 +318,43 @@ class ScheduleAndCronTest {
         Map<String, Object> osExportPrep = autoPrepSched.exportOsSchedule("prep-pipe");
         assertTrue(String.valueOf(osExportPrep.get("macLaunchdPlist")).contains("<key>PATH</key>"));
         assertTrue(String.valueOf(osExportPrep.get("cronExpression")).contains("0"));
+
+        // Cover explicit/omitted autoAllure defaults in ScheduleEngine.launchPipeline and onTaskFinished.
+        List<Map<String, Object>> recorded = new ArrayList<>();
+        ScheduleEngine engine = new ScheduleEngine(
+                batchRepo, new TestRunner(batchRepo, batchStreamer), batchStreamer, new ResultInspector(batchRepo));
+        Map<String, Object> smokePipe = Map.of(
+                "id", "smoke-default", "name", "Smoke", "runConfig", Map.of("runType", "immediate", "testScope", "all"));
+        try {
+            Map<String, Object> smokeLaunched = engine.launchPipeline("smoke-default", smokePipe, "manual");
+            String smokeTaskId = String.valueOf(smokeLaunched.get("taskId"));
+            engine.handleLogEvent(
+                    new DashboardProcessStreamer.LogEntry(1L, "", "end", smokeTaskId, "Smoke", "test-run", "succeeded"),
+                    Map.of("smoke-default", smokePipe),
+                    (pid, entry) -> recorded.add(entry),
+                    () -> { });
+            assertEquals(1, recorded.size());
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> stages = (List<Map<String, Object>>) recorded.getFirst().get("stages");
+            assertEquals("skipped", stages.get(3).get("status"));
+        } finally {
+            batchStreamer.stopAllRunningTasks();
+        }
+        Map<String, Object> brandFallback = Map.of(
+                "id", "brand-fb", "name", "BrandFB", "autoBrandAllure", true,
+                "runConfig", Map.of("runType", "immediate", "testScope", "all"));
+        try {
+            Map<String, Object> brandLaunched = engine.launchPipeline("brand-fb", brandFallback, "manual");
+            String brandTaskId = String.valueOf(brandLaunched.get("taskId"));
+            engine.handleLogEvent(
+                    new DashboardProcessStreamer.LogEntry(2L, "", "end", brandTaskId, "BrandFB", "test-run", "stopped"),
+                    Map.of("brand-fb", brandFallback),
+                    (pid, entry) -> recorded.add(entry),
+                    () -> { });
+            assertEquals(2, recorded.size());
+            assertEquals("stopped", recorded.get(1).get("status"));
+        } finally {
+            batchStreamer.stopAllRunningTasks();
+        }
     }
 }

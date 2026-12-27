@@ -185,6 +185,80 @@ public class JiraHelperCoverageUnitTest {
     }
 
     @Test
+    public void prepareTestResultAttributesAndReportBugsHandleMissingReflectionMetadata() {
+        IInvokedMethod nullTestMethod = Mockito.mock(IInvokedMethod.class);
+        ITestResult result = Mockito.mock(ITestResult.class);
+        Mockito.when(nullTestMethod.isTestMethod()).thenReturn(true);
+        Mockito.when(nullTestMethod.getTestMethod()).thenReturn(null);
+        JiraHelper.prepareTestResultAttributes(nullTestMethod, result);
+
+        IInvokedMethod nullCtor = Mockito.mock(IInvokedMethod.class);
+        ITestNGMethod noCtorMethod = Mockito.mock(ITestNGMethod.class);
+        Mockito.when(nullCtor.isTestMethod()).thenReturn(true);
+        Mockito.when(nullCtor.getTestMethod()).thenReturn(noCtorMethod);
+        Mockito.when(noCtorMethod.getConstructorOrMethod()).thenReturn(null);
+        JiraHelper.prepareTestResultAttributes(nullCtor, result);
+
+        ITestNGMethod nullJavaMethod = Mockito.mock(ITestNGMethod.class);
+        ConstructorOrMethod emptyCtor = Mockito.mock(ConstructorOrMethod.class);
+        Mockito.when(nullJavaMethod.isTest()).thenReturn(true);
+        Mockito.when(nullJavaMethod.getConstructorOrMethod()).thenReturn(emptyCtor);
+        Mockito.when(emptyCtor.getMethod()).thenReturn(null);
+        Mockito.when(result.isSuccess()).thenReturn(false);
+        SHAFT.Properties.jira.set().jiraInteraction(true).reportBugs(true);
+        try (MockedStatic<XrayIntegrationHelper> xray = Mockito.mockStatic(XrayIntegrationHelper.class)) {
+            xray.when(() -> XrayIntegrationHelper.createIssue(Mockito.anyList(), Mockito.anyString(), Mockito.anyString()))
+                    .thenReturn("BUG-3");
+            JiraHelper.reportBugsToJIRA(List.of(), "log", result, nullJavaMethod);
+            xray.verify(() -> XrayIntegrationHelper.link2Tickets(Mockito.anyString(), Mockito.anyString()),
+                    Mockito.never());
+        }
+    }
+
+    @Test
+    public void reportBugsAndAttributesHandleNullMethodNonTestAndNullBugId() throws Exception {
+        Method plain = UnannotatedFixture.class.getDeclaredMethod("plainCase");
+        IInvokedMethod invokedPlain = Mockito.mock(IInvokedMethod.class);
+        ITestNGMethod plainTestNg = Mockito.mock(ITestNGMethod.class);
+        ConstructorOrMethod plainCtor = Mockito.mock(ConstructorOrMethod.class);
+        ITestResult result = Mockito.mock(ITestResult.class);
+        Mockito.when(invokedPlain.isTestMethod()).thenReturn(true);
+        Mockito.when(invokedPlain.getTestMethod()).thenReturn(plainTestNg);
+        Mockito.when(plainTestNg.getConstructorOrMethod()).thenReturn(plainCtor);
+        Mockito.when(plainCtor.getMethod()).thenReturn(plain);
+        JiraHelper.prepareTestResultAttributes(invokedPlain, result);
+        Mockito.verify(result, Mockito.never()).setAttribute(Mockito.anyString(), Mockito.any());
+
+        ITestNGMethod noCtorMethod = Mockito.mock(ITestNGMethod.class);
+        Mockito.when(noCtorMethod.isTest()).thenReturn(true);
+        Mockito.when(noCtorMethod.getConstructorOrMethod()).thenReturn(null);
+        ITestNGMethod nonTestMethod = Mockito.mock(ITestNGMethod.class);
+        Mockito.when(nonTestMethod.isTest()).thenReturn(false);
+        Mockito.when(result.isSuccess()).thenReturn(false);
+        Mockito.when(plainTestNg.isTest()).thenReturn(true);
+        SHAFT.Properties.jira.set().jiraInteraction(true).reportBugs(true);
+        try (MockedStatic<XrayIntegrationHelper> xray = Mockito.mockStatic(XrayIntegrationHelper.class)) {
+            xray.when(() -> XrayIntegrationHelper.createIssue(Mockito.anyList(), Mockito.anyString(), Mockito.anyString()))
+                    .thenReturn("BUG-4", "BUG-5", "BUG-6", "BUG-7", null);
+            JiraHelper.reportBugsToJIRA(List.of(), "log", result, null);
+            JiraHelper.reportBugsToJIRA(List.of(), "log", result, noCtorMethod);
+            JiraHelper.reportBugsToJIRA(List.of(), "log", result, nonTestMethod);
+            JiraHelper.reportBugsToJIRA(List.of(), "log", result, plainTestNg);
+            JiraHelper.reportBugsToJIRA(List.of(), "log", result, plainTestNg);
+            xray.verify(() -> XrayIntegrationHelper.link2Tickets(Mockito.anyString(), Mockito.anyString()),
+                    Mockito.never());
+        }
+    }
+
+    static class UnannotatedFixture {
+        void plainCase() {
+            if (getClass().getSimpleName().isBlank()) {
+                throw new IllegalStateException("UnannotatedFixture must keep a non-blank simple name");
+            }
+        }
+    }
+
+    @Test
     public void reportBugsNeutralInfoShouldSkipWhenNoThrowable() {
         TestExecutionInfo info = new TestExecutionInfo("id", getClass().getName(), "method", "title", "title",
                 null, null, false);
