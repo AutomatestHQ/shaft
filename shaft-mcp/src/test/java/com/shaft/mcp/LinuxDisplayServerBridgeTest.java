@@ -6,27 +6,36 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class LinuxDisplayServerBridgeTest {
 
@@ -1217,6 +1226,515 @@ class LinuxDisplayServerBridgeTest {
             McpSessionRegistry.closeSession("diag-wl");
             McpSessionRegistry.closeSession("diag-other");
             McpSessionRegistry.closeSession("diag-mac");
+        }
+    }
+
+    @Test
+    void linuxNoFollowFlagsResolvePerArchitectureAndRejectUnsupportedHosts() {
+        var x86 = new LinuxNoFollowTokenStore.LinuxFlags(0x10000, 0x20000);
+        var arm = new LinuxNoFollowTokenStore.LinuxFlags(0x4000, 0x10000);
+
+        assertEquals(x86, LinuxNoFollowTokenStore.flagsFor("Linux", "x86_64"));
+        assertEquals(x86, LinuxNoFollowTokenStore.flagsFor("linux", "AMD64"));
+        assertEquals(x86, LinuxNoFollowTokenStore.flagsFor("Linux", " riscv64 "));
+        assertEquals(x86, LinuxNoFollowTokenStore.flagsFor("Linux", "s390x"));
+        assertEquals(arm, LinuxNoFollowTokenStore.flagsFor("Linux", "aarch64"));
+        assertEquals(arm, LinuxNoFollowTokenStore.flagsFor("Linux", "ARM64"));
+
+        assertNull(LinuxNoFollowTokenStore.flagsFor("Linux", "mips64"));
+        assertNull(LinuxNoFollowTokenStore.flagsFor("Mac OS X", "aarch64"));
+        assertNull(LinuxNoFollowTokenStore.flagsFor("Windows 11", "amd64"));
+        assertNull(LinuxNoFollowTokenStore.flagsFor(null, "amd64"));
+        assertNull(LinuxNoFollowTokenStore.flagsFor("Linux", null));
+    }
+
+    @Test
+    void linuxNoFollowLiveRoundTripPermsSymlinksOversizedAndZeroLeakedFds(@TempDir Path tempDir)
+            throws Exception {
+        LinuxNoFollowTokenStore store = LinuxNoFollowTokenStore.defaultInstance();
+        assumeTrue(store != null, "Live FFM openat/O_NOFOLLOW store only runs on supported Linux");
+        assertNotNull(store);
+
+        Path procFd = Path.of("/proc/self/fd");
+        long fdBefore = countOpenFds(procFd);
+
+        Path nestedDir = tempDir.resolve("nested/owner-only");
+        Path tokenPath = nestedDir.resolve("restore-token");
+        store.saveToken(tokenPath, "tok-live-1");
+        assertEquals("tok-live-1", store.loadToken(tokenPath, 2048));
+        assertEquals(PosixFilePermissions.fromString("rwx------"),
+                Files.getPosixFilePermissions(nestedDir));
+        assertEquals(PosixFilePermissions.fromString("rw-------"),
+                Files.getPosixFilePermissions(tokenPath));
+
+        store.saveToken(tokenPath, "tok-live-2");
+        assertEquals("tok-live-2", store.loadToken(tokenPath, 2048));
+        assertNull(store.loadToken(tokenPath, 5));
+        assertNull(store.loadToken(nestedDir, 2048));
+        assertNull(store.loadToken(tempDir.resolve("no-such-dir/tok"), 2048));
+
+        Path target = tempDir.resolve("real-target");
+        Files.writeString(target, "keep-me", StandardCharsets.UTF_8);
+        Path leafLink = tempDir.resolve("leaf-link");
+        Files.createSymbolicLink(leafLink, target);
+        assertThrows(IOException.class, () -> store.saveToken(leafLink, "tok-blocked"));
+        assertNull(store.loadToken(leafLink, 2048));
+        assertEquals("keep-me", Files.readString(target, StandardCharsets.UTF_8));
+
+        Path danglingLink = tempDir.resolve("dangling-link");
+        Files.createSymbolicLink(danglingLink, tempDir.resolve("does-not-exist"));
+        assertThrows(IOException.class, () -> store.saveToken(danglingLink, "tok-blocked"));
+        assertNull(store.loadToken(danglingLink, 2048));
+
+        Path realParent = tempDir.resolve("real-parent");
+        Files.createDirectories(realParent);
+        Path realParentToken = realParent.resolve("restore-token");
+        Files.writeString(realParentToken, "valid-parent-token", StandardCharsets.UTF_8);
+        Path symParent = tempDir.resolve("sym-parent");
+        Files.createSymbolicLink(symParent, realParent);
+        assertThrows(IOException.class,
+                () -> store.saveToken(symParent.resolve("restore-token"), "tok-blocked"));
+        assertNull(store.loadToken(symParent.resolve("restore-token"), 2048));
+        assertThrows(IOException.class,
+                () -> store.saveToken(symParent.resolve("sub/../restore-token"), "tok-blocked"));
+        assertThrows(IOException.class,
+                () -> store.saveToken(symParent.resolve("new-child/restore-token"), "tok-blocked"));
+        assertFalse(Files.exists(realParent.resolve("new-child")));
+
+        assertThrows(IOException.class, () -> store.saveToken(Path.of("/"), "tok-root"));
+        assertNull(store.loadToken(Path.of("/"), 2048));
+        assertThrows(IllegalArgumentException.class, () -> store.loadToken(tokenPath, -1));
+        assertThrows(IllegalArgumentException.class, () -> store.loadToken(tokenPath, Integer.MAX_VALUE));
+
+        for (int i = 0; i < 24; i++) {
+            String tok = "tok-loop-" + i;
+            store.saveToken(tokenPath, tok);
+            assertEquals(tok, store.loadToken(tokenPath, 2048));
+        }
+        long fdAfter = countOpenFds(procFd);
+        if (fdBefore >= 0 && fdAfter >= 0) {
+            assertTrue(fdAfter <= fdBefore + 4,
+                    "Expected no file descriptor leak across 24 save/load cycles (before="
+                            + fdBefore + ", after=" + fdAfter + ")");
+        }
+    }
+
+    @Test
+    void fakePosixOpsCoversRetriesRacesSymlinkToctouAndAllErrorPaths(@TempDir Path tempDir)
+            throws Exception {
+        LinuxNoFollowTokenStore.LinuxFlags flags = new LinuxNoFollowTokenStore.LinuxFlags(0x10000, 0x20000);
+        Path target = tempDir.resolve("a/b/restore-token");
+
+        // 1. Happy save with EINTR + partial writes and mkdirat EEXIST race.
+        FakePosixOps saveOps = new FakePosixOps();
+        saveOps.missingDirs.add("a");
+        saveOps.missingDirs.add("b");
+        saveOps.mkdirErrnoByName.put("a", LinuxNoFollowTokenStore.EEXIST);
+        saveOps.writePlan.add(-1L); // EINTR
+        saveOps.writePlan.add(2L);
+        saveOps.writePlan.add(3L);
+        new LinuxNoFollowTokenStore(saveOps, flags).saveToken(target, "hello-world");
+        assertEquals("hello-world", saveOps.writtenUtf8());
+        assertEquals(1, saveOps.renameCount);
+        assertEquals(0, saveOps.unlinkCount);
+        assertTrue(saveOps.dirFchmodModes.contains(LinuxNoFollowTokenStore.MODE_DIR));
+        assertEquals(1, saveOps.dirFchmodModes.size(), "EEXIST race must not fchmod pre-existing dir");
+        assertEquals(List.of(LinuxNoFollowTokenStore.MODE_FILE), saveOps.fileFchmodModes);
+        assertTrue(saveOps.openFds.isEmpty());
+
+        // 2. Happy load with EINTR + partial reads.
+        FakePosixOps loadOps = new FakePosixOps();
+        loadOps.readBytes = "  tok-123  ".getBytes(StandardCharsets.UTF_8);
+        loadOps.readPlan.add(-1L); // EINTR
+        loadOps.readPlan.add(4L);
+        loadOps.readPlan.add(3L);
+        assertEquals("tok-123", new LinuxNoFollowTokenStore(loadOps, flags).loadToken(target, 32));
+        assertTrue(loadOps.openFds.isEmpty());
+
+        // 3. Root open failure (save throws, load returns null).
+        FakePosixOps rootFail = new FakePosixOps();
+        rootFail.openRootErrno = 13;
+        assertThrows(IOException.class, () -> new LinuxNoFollowTokenStore(rootFail, flags).saveToken(target, "tok"));
+        assertNull(new LinuxNoFollowTokenStore(rootFail, flags).loadToken(target, 32));
+        assertTrue(rootFail.openFds.isEmpty());
+
+        // 4. Ancestor open errors: ELOOP, EACCES, mkdirat EACCES, re-open ELOOP, re-open EIO, dir fchmod fail.
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.openDirErrnoByName.put("a", LinuxNoFollowTokenStore.ELOOP), "symlink directory");
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.openDirErrnoByName.put("a", 13), "errno 13");
+        assertSaveFailsAndClosesAll(flags, target, ops -> {
+            ops.missingDirs.add("a");
+            ops.mkdirErrnoByName.put("a", 13);
+        }, "Failed to create");
+        assertSaveFailsAndClosesAll(flags, target, ops -> {
+            ops.missingDirs.add("a");
+            ops.reopenDirErrnoByName.put("a", LinuxNoFollowTokenStore.ELOOP);
+        }, "symlink directory");
+        assertSaveFailsAndClosesAll(flags, target, ops -> {
+            ops.missingDirs.add("a");
+            ops.reopenDirErrnoByName.put("a", 5);
+        }, "errno 5");
+        assertSaveFailsAndClosesAll(flags, target, ops -> {
+            ops.missingDirs.add("a");
+            ops.failDirFchmod = true;
+        }, "0700");
+
+        // 5. Leaf symlink before temp creation, statx fail-closed (ENOSYS/EPERM), ENOENT, existing regular file.
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.leafStatxModes.add(LinuxNoFollowTokenStore.S_IFLNK | 0777), "through symlink");
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.leafStatxErrnos.add(LinuxNoFollowTokenStore.ENOSYS), "inspect restore_token target");
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.leafStatxErrnos.add(LinuxNoFollowTokenStore.EPERM), "inspect restore_token target");
+
+        FakePosixOps enoentLeaf = new FakePosixOps();
+        enoentLeaf.leafStatxErrnos.add(LinuxNoFollowTokenStore.ENOENT);
+        enoentLeaf.leafStatxErrnos.add(LinuxNoFollowTokenStore.ENOENT);
+        new LinuxNoFollowTokenStore(enoentLeaf, flags).saveToken(target, "tok-new");
+        assertEquals(1, enoentLeaf.renameCount);
+        assertTrue(enoentLeaf.openFds.isEmpty());
+
+        FakePosixOps existingRegular = new FakePosixOps();
+        existingRegular.leafStatxModes.add(LinuxNoFollowTokenStore.S_IFREG | 0600);
+        existingRegular.leafStatxModes.add(LinuxNoFollowTokenStore.S_IFREG | 0600);
+        new LinuxNoFollowTokenStore(existingRegular, flags).saveToken(target, "tok-overwrite");
+        assertEquals(1, existingRegular.renameCount);
+        assertTrue(existingRegular.openFds.isEmpty());
+
+        // 6. Temp open fail, fchmod fail, write error, write 0 bytes, close fail, second-check symlink TOCTOU, rename fail.
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.tempOpenErrno = 13, "temp file");
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.failFileFchmod = true, "0600", true);
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.writeErrorErrno = 5, "errno 5", true);
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.writePlan.add(0L), "Short write", true);
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.failTempClose = true, "Failed to close", true);
+        assertSaveFailsAndClosesAll(flags, target, ops -> {
+            ops.leafStatxModes.add(LinuxNoFollowTokenStore.S_IFREG | 0600);
+            ops.leafStatxModes.add(LinuxNoFollowTokenStore.S_IFLNK | 0777);
+        }, "through symlink", true);
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.leafStatxErrnos.add(5), "inspect restore_token target");
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.renameErrno = 13, "atomically", true);
+
+        // 7. Load error paths: missing dir, missing leaf, FIFO/non-regular, ENOSYS regular & missing, EPERM, read EIO, oversized.
+        FakePosixOps missingDirLoad = new FakePosixOps();
+        missingDirLoad.openDirErrnoByName.put("a", LinuxNoFollowTokenStore.ENOENT);
+        assertNull(new LinuxNoFollowTokenStore(missingDirLoad, flags).loadToken(target, 32));
+        assertTrue(missingDirLoad.openFds.isEmpty());
+
+        FakePosixOps missingLeafLoad = new FakePosixOps();
+        missingLeafLoad.leafOpenErrno = LinuxNoFollowTokenStore.ENOENT;
+        assertNull(new LinuxNoFollowTokenStore(missingLeafLoad, flags).loadToken(target, 32));
+        assertTrue(missingLeafLoad.openFds.isEmpty());
+
+        FakePosixOps fifoLoad = new FakePosixOps();
+        fifoLoad.fdStatxMode = 0x1180; // S_IFIFO | 0600
+        assertNull(new LinuxNoFollowTokenStore(fifoLoad, flags).loadToken(target, 32));
+        assertTrue(fifoLoad.openFds.isEmpty());
+
+        FakePosixOps enosysLoad = new FakePosixOps();
+        enosysLoad.fdStatxErrno = LinuxNoFollowTokenStore.ENOSYS;
+        enosysLoad.readBytes = "ok".getBytes(StandardCharsets.UTF_8);
+        assertNull(new LinuxNoFollowTokenStore(enosysLoad, flags).loadToken(target, 32));
+        assertTrue(enosysLoad.openFds.isEmpty());
+
+        FakePosixOps epermStatxLoad = new FakePosixOps();
+        epermStatxLoad.fdStatxErrno = LinuxNoFollowTokenStore.EPERM;
+        epermStatxLoad.readBytes = "ok".getBytes(StandardCharsets.UTF_8);
+        assertNull(new LinuxNoFollowTokenStore(epermStatxLoad, flags).loadToken(target, 32));
+        assertTrue(epermStatxLoad.openFds.isEmpty());
+
+        FakePosixOps statxIoErrLoad = new FakePosixOps();
+        statxIoErrLoad.fdStatxErrno = 5; // EIO -> fail closed
+        statxIoErrLoad.readBytes = "ok".getBytes(StandardCharsets.UTF_8);
+        assertNull(new LinuxNoFollowTokenStore(statxIoErrLoad, flags).loadToken(target, 32));
+        assertTrue(statxIoErrLoad.openFds.isEmpty());
+
+        FakePosixOps readErrLoad = new FakePosixOps();
+        readErrLoad.readErrorErrno = 5;
+        assertNull(new LinuxNoFollowTokenStore(readErrLoad, flags).loadToken(target, 32));
+        assertTrue(readErrLoad.openFds.isEmpty());
+
+        FakePosixOps oversizedLoad = new FakePosixOps();
+        oversizedLoad.readBytes = "123456".getBytes(StandardCharsets.UTF_8);
+        assertNull(new LinuxNoFollowTokenStore(oversizedLoad, flags).loadToken(target, 5));
+        assertTrue(oversizedLoad.openFds.isEmpty());
+    }
+
+    private static void assertSaveFailsAndClosesAll(
+            LinuxNoFollowTokenStore.LinuxFlags flags,
+            Path target,
+            java.util.function.Consumer<FakePosixOps> setup,
+            String expectedMessage) {
+        assertSaveFailsAndClosesAll(flags, target, setup, expectedMessage, false);
+    }
+
+    private static void assertSaveFailsAndClosesAll(
+            LinuxNoFollowTokenStore.LinuxFlags flags,
+            Path target,
+            java.util.function.Consumer<FakePosixOps> setup,
+            String expectedMessage,
+            boolean expectUnlink) {
+        FakePosixOps ops = new FakePosixOps();
+        setup.accept(ops);
+        IOException ex = assertThrows(IOException.class,
+                () -> new LinuxNoFollowTokenStore(ops, flags).saveToken(target, "secret-token"));
+        String msg = ex.getMessage() != null ? ex.getMessage() : "";
+        assertTrue(msg.contains(expectedMessage),
+                "Expected '" + expectedMessage + "' in '" + msg + "'");
+        assertTrue(ops.openFds.isEmpty(), "Expected zero leaked FDs");
+        if (expectUnlink) {
+            assertEquals(1, ops.unlinkCount, "Expected temp file unlink on failure");
+            assertEquals(0, ops.renameCount, "Expected no rename on failure");
+        }
+    }
+
+    private static long countOpenFds(Path procFd) {
+        if (!Files.isDirectory(procFd)) {
+            return -1L;
+        }
+        try (Stream<Path> entries = Files.list(procFd)) {
+            return entries.count();
+        } catch (IOException ignored) {
+            return -1L;
+        }
+    }
+
+    private static final class FakePosixOps implements LinuxNoFollowTokenStore.PosixOps {
+        private final AtomicInteger nextFd = new AtomicInteger(10);
+        final Set<Integer> openFds = new HashSet<>();
+        final Set<String> missingDirs = new HashSet<>();
+        final Map<String, Integer> openDirErrnoByName = new HashMap<>();
+        final Map<String, Integer> mkdirErrnoByName = new HashMap<>();
+        final Map<String, Integer> reopenDirErrnoByName = new HashMap<>();
+        final Deque<Integer> leafStatxModes = new ArrayDeque<>();
+        final Deque<Integer> leafStatxErrnos = new ArrayDeque<>();
+        final Deque<Long> writePlan = new ArrayDeque<>();
+        final Deque<Long> readPlan = new ArrayDeque<>();
+        final List<Integer> dirFchmodModes = new ArrayList<>();
+        final List<Integer> fileFchmodModes = new ArrayList<>();
+        private final Set<Integer> dirFds = new HashSet<>();
+        private final java.io.ByteArrayOutputStream written = new java.io.ByteArrayOutputStream();
+        byte[] readBytes = new byte[0];
+        private int readOffset;
+        int openRootErrno;
+        int tempOpenErrno;
+        int leafOpenErrno;
+        int fdStatxMode = LinuxNoFollowTokenStore.S_IFREG | 0600;
+        int fdStatxErrno;
+        int writeErrorErrno;
+        int readErrorErrno;
+        int renameErrno;
+        int renameCount;
+        int unlinkCount;
+        boolean failDirFchmod;
+        boolean failFileFchmod;
+        boolean failTempClose;
+        private int tempFd = -1;
+
+        String writtenUtf8() {
+            return written.toString(StandardCharsets.UTF_8);
+        }
+
+        private int allocFd(boolean isDir) {
+            int fd = nextFd.getAndIncrement();
+            openFds.add(fd);
+            if (isDir) {
+                dirFds.add(fd);
+            }
+            return fd;
+        }
+
+        @Override
+        public int openat(int dirFd, String name, int flags, int mode, int[] errnoOut) {
+            errnoOut[0] = 0;
+            if (dirFd == LinuxNoFollowTokenStore.AT_FDCWD && "/".equals(name)) {
+                if (openRootErrno != 0) {
+                    errnoOut[0] = openRootErrno;
+                    return -1;
+                }
+                return allocFd(true);
+            }
+            if ((flags & LinuxNoFollowTokenStore.O_CREAT) != 0) {
+                if (tempOpenErrno != 0 || mode != LinuxNoFollowTokenStore.MODE_FILE) {
+                    errnoOut[0] = tempOpenErrno != 0 ? tempOpenErrno : 22;
+                    return -1;
+                }
+                tempFd = allocFd(false);
+                return tempFd;
+            }
+            if ((flags & LinuxNoFollowTokenStore.O_WRONLY) == 0
+                    && (flags & LinuxNoFollowTokenStore.O_NONBLOCK) != 0) {
+                if (leafOpenErrno != 0) {
+                    errnoOut[0] = leafOpenErrno;
+                    return -1;
+                }
+                return allocFd(false);
+            }
+            return openDirComponent(name, errnoOut);
+        }
+
+        private int openDirComponent(String name, int[] errnoOut) {
+            Integer configured = openDirErrnoByName.get(name);
+            if (configured != null) {
+                errnoOut[0] = configured;
+                return -1;
+            }
+            if (missingDirs.contains(name)) {
+                errnoOut[0] = LinuxNoFollowTokenStore.ENOENT;
+                return -1;
+            }
+            Integer reopenErr = reopenDirErrnoByName.get(name);
+            if (reopenErr != null) {
+                errnoOut[0] = reopenErr;
+                return -1;
+            }
+            return allocFd(true);
+        }
+
+        @Override
+        public int mkdirat(int dirFd, String name, int mode, int[] errnoOut) {
+            errnoOut[0] = 0;
+            if (dirFd < 0 || mode != LinuxNoFollowTokenStore.MODE_DIR) {
+                errnoOut[0] = 22;
+                return -1;
+            }
+            missingDirs.remove(name);
+            Integer err = mkdirErrnoByName.get(name);
+            if (err != null) {
+                errnoOut[0] = err;
+                return -1;
+            }
+            return 0;
+        }
+
+        @Override
+        public int fchmod(int fd, int mode, int[] errnoOut) {
+            errnoOut[0] = 0;
+            if (dirFds.contains(fd)) {
+                if (failDirFchmod) {
+                    errnoOut[0] = 1;
+                    return -1;
+                }
+                dirFchmodModes.add(mode);
+                return 0;
+            }
+            if (failFileFchmod) {
+                errnoOut[0] = 1;
+                return -1;
+            }
+            fileFchmodModes.add(mode);
+            return 0;
+        }
+
+        @Override
+        public long read(int fd, MemorySegment buf, long count, int[] errnoOut) {
+            errnoOut[0] = 0;
+            if (fd < 0) {
+                errnoOut[0] = 9;
+                return -1L;
+            }
+            if (readErrorErrno != 0) {
+                errnoOut[0] = readErrorErrno;
+                return -1L;
+            }
+            if (!readPlan.isEmpty()) {
+                long planned = readPlan.removeFirst();
+                if (planned < 0) {
+                    errnoOut[0] = LinuxNoFollowTokenStore.EINTR;
+                    return -1L;
+                }
+                return copyReadBytes(buf, Math.min(count, planned));
+            }
+            return copyReadBytes(buf, count);
+        }
+
+        private long copyReadBytes(MemorySegment buf, long maxCount) {
+            int avail = readBytes.length - readOffset;
+            if (avail <= 0) {
+                return 0L;
+            }
+            int take = (int) Math.min(avail, maxCount);
+            MemorySegment.copy(readBytes, readOffset, buf, ValueLayout.JAVA_BYTE, 0L, take);
+            readOffset += take;
+            return take;
+        }
+
+        @Override
+        public long write(int fd, MemorySegment buf, long count, int[] errnoOut) {
+            errnoOut[0] = 0;
+            if (fd < 0) {
+                errnoOut[0] = 9;
+                return -1L;
+            }
+            if (writeErrorErrno != 0) {
+                errnoOut[0] = writeErrorErrno;
+                return -1L;
+            }
+            long take = count;
+            if (!writePlan.isEmpty()) {
+                long planned = writePlan.removeFirst();
+                if (planned < 0) {
+                    errnoOut[0] = LinuxNoFollowTokenStore.EINTR;
+                    return -1L;
+                }
+                take = Math.min(count, planned);
+            }
+            if (take > 0) {
+                written.writeBytes(buf.asSlice(0L, take).toArray(ValueLayout.JAVA_BYTE));
+            }
+            return take;
+        }
+
+        @Override
+        public int renameat(int oldDirFd, String oldName, int newDirFd, String newName, int[] errnoOut) {
+            errnoOut[0] = 0;
+            if (oldDirFd < 0 || newDirFd < 0 || oldName.isEmpty() || newName.isEmpty()) {
+                errnoOut[0] = 22;
+                return -1;
+            }
+            if (renameErrno != 0) {
+                errnoOut[0] = renameErrno;
+                return -1;
+            }
+            renameCount++;
+            return 0;
+        }
+
+        @Override
+        public int unlinkat(int dirFd, String name, int flags, int[] errnoOut) {
+            errnoOut[0] = 0;
+            if (dirFd < 0 || name.isEmpty() || flags != 0) {
+                errnoOut[0] = 22;
+                return -1;
+            }
+            unlinkCount++;
+            return 0;
+        }
+
+        @Override
+        public int statxMode(int dirFd, String name, int flags, int[] errnoOut) {
+            errnoOut[0] = 0;
+            if (flags == LinuxNoFollowTokenStore.AT_EMPTY_PATH && name.isEmpty() && dirFd >= 0) {
+                if (fdStatxErrno != 0) {
+                    errnoOut[0] = fdStatxErrno;
+                    return -1;
+                }
+                return fdStatxMode;
+            }
+            if (!leafStatxErrnos.isEmpty()) {
+                errnoOut[0] = leafStatxErrnos.removeFirst();
+                return -1;
+            }
+            if (!leafStatxModes.isEmpty()) {
+                return leafStatxModes.removeFirst();
+            }
+            errnoOut[0] = LinuxNoFollowTokenStore.ENOENT;
+            return -1;
+        }
+
+        @Override
+        public int close(int fd) {
+            openFds.remove(fd);
+            dirFds.remove(fd);
+            if (failTempClose && fd == tempFd) {
+                return -1;
+            }
+            return 0;
         }
     }
 }

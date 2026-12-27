@@ -143,7 +143,8 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
 
     /**
      * Probes whether the Windows Graphics Capture ({@code Direct3D11CaptureFramePool} /
-     * {@code combase.dll} + {@code d3d11.dll}) runtime symbols are present on this Windows host.
+     * {@code combase.dll} + {@code d3d11.dll} + {@code user32.dll}) runtime symbols are present on
+     * this Windows host.
      *
      * @return {@code true} when WGC FFM entrypoints resolve on Windows
      */
@@ -152,13 +153,23 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
             return false;
         }
         try (Arena arena = Arena.ofConfined()) {
-            return hasAllSymbols(SymbolLookup.libraryLookup("d3d11", arena),
-                            "D3D11CreateDevice", "CreateDirect3D11DeviceFromDXGIDevice")
-                    && hasAllSymbols(SymbolLookup.libraryLookup("combase", arena),
-                            "RoGetActivationFactory", "WindowsCreateString", "WindowsDeleteString");
+            return hasWgcRuntimeSymbols(
+                    SymbolLookup.libraryLookup("d3d11", arena),
+                    SymbolLookup.libraryLookup("combase", arena),
+                    SymbolLookup.libraryLookup("user32", arena));
         } catch (Throwable ex) {
             return false;
         }
+    }
+
+    static boolean hasWgcRuntimeSymbols(SymbolLookup d3d11, SymbolLookup combase, SymbolLookup user32) {
+        return hasAllSymbols(d3d11,
+                        "D3D11CreateDevice", "CreateDirect3D11DeviceFromDXGIDevice")
+                && hasAllSymbols(combase,
+                        "RoInitialize", "RoUninitialize", "RoGetActivationFactory",
+                        "WindowsCreateString", "WindowsDeleteString")
+                && hasAllSymbols(user32,
+                        "GetSystemMetrics", "MonitorFromPoint");
     }
 
     /**
