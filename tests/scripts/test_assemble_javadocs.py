@@ -27,12 +27,26 @@ class AssembleJavadocsTest(unittest.TestCase):
             generator = root / "shaft-engine" / "src" / "main" / "javadoc" / "resources"
             generator.mkdir(parents=True)
             (generator / "index.html").write_text("generator", encoding="utf-8")
+            fonts = root / "shaft-engine" / "src" / "main" / "resources" / "fonts"
+            fonts.mkdir(parents=True)
+            for name in (
+                "CaliberDisplay-Bold.woff2",
+                "CaliberDisplay-SemiBold.woff2",
+                "CaliberText-Medium.woff2",
+                "CaliberText-Regular.woff2",
+            ):
+                (fonts / name).write_bytes(b"wOF2")
 
             destination = assemble_javadocs(root)
 
             index = (destination / "index.html").read_text(encoding="utf-8")
             self.assertIn("SHAFT 1.2.3 JavaDocs", index)
             self.assertIn('data-geometry="caliber-v1"', index)
+            self.assertIn("CaliberDisplay-Bold.woff2", index)
+            self.assertIn("font-weight:700", index)
+            self.assertIn("CaliberDisplay-SemiBold.woff2", index)
+            self.assertIn("CaliberText-Medium.woff2", index)
+            self.assertIn("CaliberText-Regular.woff2", index)
             self.assertIn("#00335C", index)
             self.assertIn("#005596", index)
             self.assertIn("data:image/svg+xml", index)
