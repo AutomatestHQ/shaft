@@ -36,13 +36,13 @@ import java.util.regex.Pattern;
  */
 public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.FrameSource, AutoCloseable {
     private static final Logger LOG = Logger.getLogger(WaylandPipeWireFrameSource.class.getName());
-    private static final Pattern VALID_TOKEN = Pattern.compile("^[A-Za-z0-9._+/=-]{1,1024}$");
+    private static final Pattern VALID_TOKEN = Pattern.compile("^[A-Za-z0-9._:+/=-]{1,1024}$");
     private static final Pattern SESSION_HANDLE_PATTERN =
             Pattern.compile("(/org/freedesktop/portal/desktop/session/[A-Za-z0-9_/-]+)");
     private static final Pattern STREAM_NODE_ID_PATTERN =
             Pattern.compile("streams['\"]?\\s*[:=,]?\\s*<?\\[\\s*\\((?:uint32\\s+)?(\\d+)");
     private static final Pattern RESTORE_TOKEN_EXTRACT =
-            Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*[<'\"]*([A-Za-z0-9._+/=-]{1,1024})");
+            Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*[<'\"]*([A-Za-z0-9._:+/=-]{1,1024})(?![A-Za-z0-9._:+/=-])");
     private static final long MAX_PNG_BYTES = 32L * 1024L * 1024L;
     private static final long MAX_TOKEN_BYTES = 4_096L;
     private static final long DEFAULT_DISCOVERY_BACKOFF_NANOS = TimeUnit.SECONDS.toNanos(10);

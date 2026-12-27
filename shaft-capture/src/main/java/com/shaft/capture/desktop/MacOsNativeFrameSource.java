@@ -394,10 +394,23 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         if (cfArray.equals(MemorySegment.NULL)) {
             return MemorySegment.NULL;
         }
+        MemorySegment img = MemorySegment.NULL;
         try {
-            return (MemorySegment) h.createImageFromArray().invokeExact(bounds, cfArray, K_CG_WINDOW_IMAGE_DEFAULT);
+            img = (MemorySegment) h.createImageFromArray().invokeExact(bounds, cfArray, K_CG_WINDOW_IMAGE_DEFAULT);
+            return img;
         } finally {
-            h.cfRelease().invokeExact(cfArray);
+            try {
+                h.cfRelease().invokeExact(cfArray);
+            } catch (Throwable releaseEx) {
+                if (!img.equals(MemorySegment.NULL)) {
+                    try {
+                        h.cgRelease().invokeExact(img);
+                    } catch (Throwable ignored) {
+                        // Preserve original release exception after best-effort image cleanup.
+                    }
+                }
+                throw releaseEx;
+            }
         }
     }
 

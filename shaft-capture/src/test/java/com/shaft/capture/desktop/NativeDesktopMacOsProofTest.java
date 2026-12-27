@@ -193,8 +193,8 @@ class NativeDesktopMacOsProofTest {
         int hits = 0;
         int x0 = Math.max(0, bounds.x - origin.x);
         int y0 = Math.max(0, bounds.y - origin.y);
-        int x1 = Math.min(image.getWidth(), x0 + bounds.width);
-        int y1 = Math.min(image.getHeight(), y0 + bounds.height);
+        int x1 = Math.min(image.getWidth(), bounds.x - origin.x + bounds.width);
+        int y1 = Math.min(image.getHeight(), bounds.y - origin.y + bounds.height);
         int expected = rgb | 0xFF000000;
         for (int y = y0; y < y1; y++) {
             for (int x = x0; x < x1; x++) {

@@ -152,7 +152,8 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
         Long result = withWindowList(macOs, apiLoader, 0L, (api, arr, count, keys, buf) -> {
             long bestId = 0L;
             long bestArea = -1L;
-            for (long i = 0; i < count; i++) {
+            long limit = Math.min(count, MAX_WINDOW_LIST_COUNT);
+            for (long i = 0; i < limit; i++) {
                 MemorySegment dict = (MemorySegment) api.arrayAt().invokeExact(arr, i);
                 if (readLong(api, dict, keys[1], buf) != ownerPid) {
                     continue;
@@ -179,7 +180,8 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
 
     static @Nullable Rectangle queryWindowBounds(boolean macOs, Function<Arena, CfApi> apiLoader, long windowId) {
         return withWindowList(macOs, apiLoader, null, (api, arr, count, keys, buf) -> {
-            for (long i = 0; i < count; i++) {
+            long limit = Math.min(count, MAX_WINDOW_LIST_COUNT);
+            for (long i = 0; i < limit; i++) {
                 MemorySegment dict = (MemorySegment) api.arrayAt().invokeExact(arr, i);
                 if (readLong(api, dict, keys[0], buf) == windowId) {
                     return readBounds(api, dict, keys, buf);

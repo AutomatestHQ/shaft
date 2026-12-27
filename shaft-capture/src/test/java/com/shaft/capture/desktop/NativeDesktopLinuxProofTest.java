@@ -243,7 +243,14 @@ class NativeDesktopLinuxProofTest {
     }
 
     private static long parseEnvLong(@Nullable String raw) {
-        return (raw != null && raw.matches("\\d+")) ? Long.parseLong(raw) : 0L;
+        if (raw == null || !raw.matches("\\d+")) {
+            return 0L;
+        }
+        try {
+            return Long.parseLong(raw);
+        } catch (NumberFormatException ignored) {
+            return 0L;
+        }
     }
 
     private static void runWaylandPipeWireHudProof(

@@ -442,6 +442,10 @@ class NativeDesktopBackendsUnitTest {
         assertNull(WaylandPipeWireFrameSource.parseStartNodeId(null));
         assertEquals("tok_live_99", WaylandPipeWireFrameSource.parseRestoreToken(
                 "{'restore_token': <'tok_live_99'>}"));
+        assertEquals("ns:tok+abc/def==", WaylandPipeWireFrameSource.parseRestoreToken(
+                "{'restore_token': <'ns:tok+abc/def=='>}"));
+        assertNull(WaylandPipeWireFrameSource.parseRestoreToken(
+                "{'restore_token': <'" + "a".repeat(1025) + "'>}"));
         assertNull(WaylandPipeWireFrameSource.parseRestoreToken("no-token"));
         assertNull(WaylandPipeWireFrameSource.parseRestoreToken(null));
         assertEquals(true, WaylandPipeWireFrameSource.buildSelectSourcesMap("h1", "tok1").containsKey("restore_token"));

@@ -219,11 +219,18 @@ class DesktopLiveWiringTest {
             }
         };
         assertTrue(WaylandRemoteDesktopInput.tryInject(recorder, temp, Map.of(), "click", Map.of("x", 4, "y", 5)));
+        assertTrue(WaylandRemoteDesktopInput.tryInject(
+                recorder, temp, Map.of(), "click", Map.of("streamId", 42, "x", 10, "y", 20)));
         assertTrue(WaylandRemoteDesktopInput.tryInject(recorder, temp, Map.of(), "hotkey", Map.of("keys", "CTRL+A")));
+        assertEquals("42", WaylandRemoteDesktopInput.parsePositiveStreamId(42));
+        assertEquals(null, WaylandRemoteDesktopInput.parsePositiveStreamId(0));
+        assertEquals(null, WaylandRemoteDesktopInput.parsePositiveStreamId("abc"));
+        assertEquals(null, WaylandRemoteDesktopInput.parsePositiveStreamId("99999999999999999999"));
         for (String method : List.of(
                 "org.freedesktop.portal.RemoteDesktop.SelectDevices",
                 "org.freedesktop.portal.RemoteDesktop.Start",
                 "org.freedesktop.portal.RemoteDesktop.NotifyPointerMotion",
+                "org.freedesktop.portal.RemoteDesktop.NotifyPointerMotionAbsolute",
                 "org.freedesktop.portal.RemoteDesktop.NotifyPointerButton",
                 "org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym")) {
             List<String> matched = calls.stream().filter(c -> c.contains(method)).findFirst().orElseThrow();

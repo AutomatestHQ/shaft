@@ -45,7 +45,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            xvfb xserver-xephyr x11-utils weston sway xwayland pipewire wireplumber gstreamer1.0-pipewire \
+            xvfb xserver-xephyr x11-utils weston sway xwayland libgl1-mesa-dri libegl1 libgles2 \
+            pipewire wireplumber gstreamer1.0-pipewire \
             gstreamer1.0-tools gstreamer1.0-plugins-good xdg-desktop-portal xdg-desktop-portal-wlr \
             dbus-x11 libei-dev libxtst6 x11-xserver-utils libx11-dev libxext-dev
       - name: Run Linux native desktop proof
@@ -111,13 +112,16 @@ jobs:
             export XDG_SESSION_TYPE=wayland
             export WLR_BACKENDS=headless
             export WLR_LIBINPUT_NO_DEVICES=1
-            export WLR_RENDERER=pixman
+            export WLR_RENDERER=gles2
+            export LIBGL_ALWAYS_SOFTWARE=1
+            export GALLIUM_DRIVER=llvmpipe
+            export WLR_NO_HARDWARE_CURSORS=1
             PIDS=()
             cleanup() {
-              for p in "${PIDS[@]}"; do
+              for p in "${PIDS[@]+"${PIDS[@]}"}"; do
                 kill "$p" 2>/dev/null || true
               done
-              for p in "${PIDS[@]}"; do
+              for p in "${PIDS[@]+"${PIDS[@]}"}"; do
                 wait "$p" 2>/dev/null || true
               done
             }
@@ -157,7 +161,7 @@ jobs:
               fi
               sleep 0.2
             done
-            dbus-update-activation-environment WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_HOME XDG_RUNTIME_DIR >/dev/null 2>&1 || true
+            dbus-update-activation-environment WAYLAND_DISPLAY SWAYSOCK DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_HOME XDG_RUNTIME_DIR >/dev/null 2>&1 || true
             if [ -x /usr/libexec/xdg-desktop-portal-wlr ]; then
               /usr/libexec/xdg-desktop-portal-wlr -r -l DEBUG -c "${XDG_CONFIG_HOME}/xdg-desktop-portal-wlr/config" > target/native-desktop-proof/wayland/portal-wlr.log 2>&1 &
               PIDS+=($!)
@@ -187,6 +191,7 @@ jobs:
               cat target/native-desktop-proof/wayland-proof.log || true
               cat target/native-desktop-proof/wayland/sway.log || true
               cat target/native-desktop-proof/wayland/pipewire.log || true
+              cat target/native-desktop-proof/wayland/wireplumber.log || true
               cat target/native-desktop-proof/wayland/portal-wlr.log || true
               cat target/native-desktop-proof/wayland/portal.log || true
               exit 1

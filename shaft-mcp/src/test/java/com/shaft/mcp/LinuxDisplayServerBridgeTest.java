@@ -331,7 +331,7 @@ class LinuxDisplayServerBridgeTest {
     }
 
     @Test
-    void captureFromDiscoveryAndPipeWireCaptureResultHandleAllBranches(@TempDir Path tempDir) {
+    void captureFromDiscoveryAndPipeWireCaptureResultHandleAllBranches() {
         var nullNode = new WaylandPipeWireFrameSource.ScreenCastDiscovery("/s/1", null, "t0", false);
         assertEquals(0, LinuxDisplayServerBridge.captureFromDiscovery(nullNode, id -> new byte[]{1}).png().length);
 
