@@ -64,8 +64,8 @@ final class McpDemoOverlayHelper {
                     cursor.style.marginLeft = '-9px';
                     cursor.style.marginTop = '-9px';
                     cursor.style.borderRadius = '50%';
-                    cursor.style.border = '2px solid #0ea5e9';
-                    cursor.style.background = 'rgba(14, 165, 233, 0.25)';
+                    cursor.style.border = '2px solid #005596';
+                    cursor.style.background = 'rgba(0, 85, 150, 0.25)';
                     cursor.style.pointerEvents = 'none';
                     cursor.style.zIndex = '2147483647';
                     cursor.style.transition = 'left 60ms linear, top 60ms linear';

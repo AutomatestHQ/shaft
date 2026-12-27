@@ -467,14 +467,12 @@ public final class DashboardProcessStreamer {
         synchronized (tasks) {
             for (TaskInfo t : tasks.values()) {
                 Thread worker = t.workerThread;
-                boolean workerAlive = worker != null
-                        && worker != Thread.currentThread()
-                        && worker.isAlive();
-                if ("running".equals(t.status) || t.cleanupInProgress) {
+                boolean alive = worker != null && worker.isAlive();
+                if ("running".equals(t.status) || t.cleanupInProgress || alive) {
                     runningIds.add(t.id);
-                }
-                if (workerAlive && worker != null) {
-                    workersToJoin.add(worker);
+                    if (worker != null && worker != Thread.currentThread()) {
+                        workersToJoin.add(worker);
+                    }
                 }
             }
         }
@@ -482,7 +480,7 @@ public final class DashboardProcessStreamer {
             stopTask(id);
         }
         boolean interrupted = false;
-        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         try {
             for (Thread worker : workersToJoin) {
                 while (worker.isAlive()) {
@@ -751,6 +749,7 @@ public final class DashboardProcessStreamer {
             if (!proc.waitFor(2, TimeUnit.SECONDS)) {
                 proc.descendants().forEach(ProcessHandle::destroyForcibly);
                 proc.destroyForcibly();
+                proc.waitFor(1, TimeUnit.SECONDS);
             }
         } catch (InterruptedException ignored) {
             proc.descendants().forEach(ProcessHandle::destroyForcibly);

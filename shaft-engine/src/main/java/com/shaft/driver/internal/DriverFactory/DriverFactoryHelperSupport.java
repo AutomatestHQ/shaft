@@ -19,6 +19,7 @@ import com.shaft.tools.internal.support.JavaHelper;
 import com.shaft.tools.io.ReportManager;
 import com.shaft.tools.io.internal.FailureTraceReporter;
 import com.shaft.tools.io.internal.ReportManagerHelper;
+import io.appium.java_client.AppiumClientConfig;
 import io.appium.java_client.AppiumDriver;
 import io.appium.java_client.Setting;
 import io.appium.java_client.remote.AutomationName;
@@ -185,6 +186,16 @@ final class DriverFactoryHelperSupport {
                 .baseUrl(targetExecutionUrl)
                 .connectionTimeout(timeout)
                 .readTimeout(timeout);
+    }
+
+    static AppiumClientConfig createAppiumClientConfig(URL targetExecutionUrl) {
+        var attemptTimeoutSeconds = Math.max(1, Properties.timeouts.remoteServerConnectionAttemptTimeout());
+        var readTimeout = Duration.ofSeconds(attemptTimeoutSeconds);
+        var connectionTimeout = Duration.ofSeconds(Math.min(attemptTimeoutSeconds, 30));
+        return AppiumClientConfig.defaultConfig()
+                .baseUrl(targetExecutionUrl)
+                .connectionTimeout(connectionTimeout)
+                .readTimeout(readTimeout);
     }
 
     static void quitLeakedRemoteDriverBestEffort(

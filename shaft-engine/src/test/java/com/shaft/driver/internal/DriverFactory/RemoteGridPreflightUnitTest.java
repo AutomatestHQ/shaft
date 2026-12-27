@@ -161,6 +161,31 @@ public class RemoteGridPreflightUnitTest {
                 ]}]}}""";
     }
 
+    @Test
+    public void classifyRemoteSessionFailureShouldDistinguishEofFromTimeout() {
+        var eof = new java.io.EOFException("EOF reached while reading");
+        var headerIo = new IOException("HTTP/1.1 header parser received no bytes", eof);
+        var sessionFailure = new SessionNotCreatedException(
+                "Could not start a new session. Capabilities {appium:wdaLaunchTimeout: 120000}",
+                headerIo);
+        SHAFT.Validations.assertThat()
+                .object(RemoteGridPreflight.classifyRemoteSessionFailure(sessionFailure))
+                .isEqualTo("remote connection closed unexpectedly (EOF)")
+                .perform();
+
+        var noBytesOnly = new IOException("HTTP/1.1 header parser received no bytes");
+        SHAFT.Validations.assertThat()
+                .object(RemoteGridPreflight.classifyRemoteSessionFailure(noBytesOnly))
+                .isEqualTo("remote connection closed unexpectedly (EOF)")
+                .perform();
+
+        var reset = new IOException("Connection reset by peer");
+        SHAFT.Validations.assertThat()
+                .object(RemoteGridPreflight.classifyRemoteSessionFailure(reset))
+                .isEqualTo("remote connection closed unexpectedly (EOF)")
+                .perform();
+    }
+
     private static String graphqlQueue(int queueDepth) {
         return "{\"data\":{\"grid\":{\"sessionQueueSize\":" + queueDepth + "}}}";
     }

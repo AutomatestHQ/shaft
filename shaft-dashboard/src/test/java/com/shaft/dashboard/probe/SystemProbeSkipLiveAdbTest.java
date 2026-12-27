@@ -3,6 +3,8 @@ package com.shaft.dashboard.probe;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,14 +77,50 @@ class SystemProbeSkipLiveAdbTest {
         String existingPath = env.getOrDefault(pathKey, "");
         env.put(pathKey, platformTools + (windows ? ";" : ":") + existingPath);
         pb.redirectErrorStream(true);
-        Process child = pb.start();
-        String childOut = new String(child.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertTrue(child.waitFor(60, TimeUnit.SECONDS), "child probe timed out: " + childOut);
-        assertEquals(0, child.exitValue(), childOut);
-        assertTrue(Files.isRegularFile(output), "child probe must write runtime output: " + childOut);
+        ChildResult result = runWithTimeout(pb, 60);
+        assertTrue(result.finished(), "child probe timed out: " + result.output());
+        assertEquals(0, result.exitCode(), result.output());
+        assertTrue(Files.isRegularFile(output), "child probe must write runtime output: " + result.output());
         assertEquals("[]", Files.readString(output, StandardCharsets.UTF_8).trim());
         assertFalse(Files.exists(marker),
-                "skipLiveAdb must not invoke adb; child output: " + childOut);
+                "skipLiveAdb must not invoke adb; child output: " + result.output());
+    }
+
+    private record ChildResult(boolean finished, int exitCode, String output) {}
+
+    private static ChildResult runWithTimeout(ProcessBuilder pb, long timeoutSeconds) throws Exception {
+        Process child = pb.start();
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        Thread drainer = new Thread(() -> {
+            byte[] buf = new byte[4096];
+            try (InputStream in = child.getInputStream()) {
+                int read;
+                while ((read = in.read(buf)) >= 0) {
+                    synchronized (captured) {
+                        captured.write(buf, 0, read);
+                    }
+                }
+            } catch (Exception ignored) {
+                // Process closed or interrupted during timeout teardown.
+            }
+        }, "d11-child-stdout-drainer");
+        drainer.setDaemon(true);
+        drainer.start();
+        boolean finished = false;
+        try {
+            finished = child.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+        } finally {
+            if (!finished) {
+                child.destroyForcibly();
+                child.waitFor(5, TimeUnit.SECONDS);
+            }
+        }
+        drainer.join(5000);
+        String output;
+        synchronized (captured) {
+            output = captured.toString(StandardCharsets.UTF_8);
+        }
+        return new ChildResult(finished, finished ? child.exitValue() : -1, output);
     }
 
     public static void main(String[] args) throws Exception {

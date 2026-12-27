@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import os
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -64,7 +65,7 @@ class FlakyReportTest(unittest.TestCase):
             calls = Path(tmp, "calls.log")
             fake_mvn = bin_dir / "mvn"
             fake_mvn.write_text(
-                f"#!/usr/bin/env bash\necho \"$*\" >> {calls}\n"
+                f"#!/usr/bin/env bash\necho \"$*\" >> {shlex.quote(str(calls))}\n"
                 "if [[ \"$1\" == \"-o\" ]]; then echo 'missing offline artifact foo:bar:1.0' >&2; exit 1; fi\n"
                 "exit 0\n",
                 encoding="utf-8",

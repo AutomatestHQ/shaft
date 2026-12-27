@@ -337,11 +337,17 @@ class MobileRecordingAcceptanceWorkflowContractTest(unittest.TestCase):
         digest = "76a8bb0250f6d8c0a6bb0b71fcddf60515de92f5920d5624f790da1ecdbc87d9"
         expected_fetch = (
             f'app_path="{app_path}"\n'
-            "curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --connect-timeout 30 --max-time 120 --retry 6 --retry-delay 10 --retry-max-time 180 \\\n"
-            '  --output "$app_path" \\\n'
-            f'  "{source}"\n'
-            f'echo "{digest}  $app_path" \\\n'
-            "  | sha256sum --check --strict"
+            f'expected_sha256="{digest}"\n'
+            'if [ -f "$app_path" ] && echo "$expected_sha256  $app_path" | sha256sum --check --strict --status; then\n'
+            '  echo "Using cached BStackSampleApp.ipa (SHA-256 verified)"\n'
+            "else\n"
+            '  mkdir -p "$(dirname "$app_path")"\n'
+            "  curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --connect-timeout 30 --max-time 120 --retry 6 --retry-delay 10 --retry-max-time 180 \\\n"
+            '    --output "$app_path" \\\n'
+            f'    "{source}"\n'
+            '  echo "$expected_sha256  $app_path" \\\n'
+            "    | sha256sum --check --strict\n"
+            "fi"
         )
         self.assertEqual(expected_fetch, fetch.strip())
 
@@ -580,11 +586,17 @@ class MobileEvidenceAcceptanceWorkflowContractTest(unittest.TestCase):
         digest = "76a8bb0250f6d8c0a6bb0b71fcddf60515de92f5920d5624f790da1ecdbc87d9"
         self.assertEqual(
             f'app_path="{app_path}"\n'
-            "curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --connect-timeout 30 --max-time 120 --retry 6 --retry-delay 10 --retry-max-time 180 \\\n"
-            '  --output "$app_path" \\\n'
-            f'  "{source}"\n'
-            f'echo "{digest}  $app_path" \\\n'
-            "  | sha256sum --check --strict",
+            f'expected_sha256="{digest}"\n'
+            'if [ -f "$app_path" ] && echo "$expected_sha256  $app_path" | sha256sum --check --strict --status; then\n'
+            '  echo "Using cached BStackSampleApp.ipa (SHA-256 verified)"\n'
+            "else\n"
+            '  mkdir -p "$(dirname "$app_path")"\n'
+            "  curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --connect-timeout 30 --max-time 120 --retry 6 --retry-delay 10 --retry-max-time 180 \\\n"
+            '    --output "$app_path" \\\n'
+            f'    "{source}"\n'
+            '  echo "$expected_sha256  $app_path" \\\n'
+            "    | sha256sum --check --strict\n"
+            "fi",
             fetch,
         )
 
