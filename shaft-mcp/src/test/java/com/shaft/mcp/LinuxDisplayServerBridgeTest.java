@@ -1304,6 +1304,7 @@ class LinuxDisplayServerBridgeTest {
         assertThrows(IOException.class, () -> store.saveToken(Path.of("/"), "tok-root"));
         assertNull(store.loadToken(Path.of("/"), 2048));
         assertThrows(IllegalArgumentException.class, () -> store.loadToken(tokenPath, -1));
+        assertThrows(IllegalArgumentException.class, () -> store.loadToken(tokenPath, Integer.MAX_VALUE));
 
         for (int i = 0; i < 24; i++) {
             String tok = "tok-loop-" + i;
@@ -1400,6 +1401,13 @@ class LinuxDisplayServerBridgeTest {
             // Host without symlink support.
         }
 
+        FakePosixOps enosysMissing = new FakePosixOps();
+        enosysMissing.leafStatxErrnos.add(LinuxNoFollowTokenStore.EPERM);
+        enosysMissing.leafStatxErrnos.add(LinuxNoFollowTokenStore.EPERM);
+        new LinuxNoFollowTokenStore(enosysMissing, flags).saveToken(tempDir.resolve("missing-eperm"), "tok-eperm");
+        assertEquals(1, enosysMissing.renameCount);
+        assertTrue(enosysMissing.openFds.isEmpty());
+
         FakePosixOps enoentLeaf = new FakePosixOps();
         enoentLeaf.leafStatxErrnos.add(LinuxNoFollowTokenStore.ENOENT);
         enoentLeaf.leafStatxErrnos.add(LinuxNoFollowTokenStore.ENOENT);
@@ -1495,8 +1503,9 @@ class LinuxDisplayServerBridgeTest {
         setup.accept(ops);
         IOException ex = assertThrows(IOException.class,
                 () -> new LinuxNoFollowTokenStore(ops, flags).saveToken(target, "secret-token"));
-        assertTrue(ex.getMessage().contains(expectedMessage),
-                "Expected '" + expectedMessage + "' in '" + ex.getMessage() + "'");
+        String msg = ex.getMessage() != null ? ex.getMessage() : "";
+        assertTrue(msg.contains(expectedMessage),
+                "Expected '" + expectedMessage + "' in '" + msg + "'");
         assertTrue(ops.openFds.isEmpty(), "Expected zero leaked FDs");
         if (expectUnlink) {
             assertEquals(1, ops.unlinkCount, "Expected temp file unlink on failure");

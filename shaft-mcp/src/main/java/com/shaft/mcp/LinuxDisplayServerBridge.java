@@ -406,6 +406,9 @@ public final class LinuxDisplayServerBridge {
             return null;
         }
         try {
+            if (Files.size(normalized) > MAX_RESTORE_TOKEN_BYTES) {
+                return null;
+            }
             String value = Files.readString(normalized, StandardCharsets.UTF_8).trim();
             return VALID_RESTORE_TOKEN.matcher(value).matches() ? value : null;
         } catch (IOException ignored) {

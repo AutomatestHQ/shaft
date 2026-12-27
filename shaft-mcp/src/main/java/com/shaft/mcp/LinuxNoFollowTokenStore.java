@@ -16,7 +16,9 @@ import java.lang.invoke.VarHandle;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,6 +46,7 @@ final class LinuxNoFollowTokenStore {
     static final int EPERM = 1;
     static final int ENOENT = 2;
     static final int EINTR = 4;
+    static final int EIO = 5;
     static final int EEXIST = 17;
     static final int ENOSYS = 38;
     static final int ELOOP = 40;
@@ -161,8 +164,8 @@ final class LinuxNoFollowTokenStore {
      * @return trimmed UTF-8 contents, or {@code null} if missing, unsafe, oversized, or unreadable
      */
     @Nullable String loadToken(Path normalized, int maxBytes) {
-        if (maxBytes < 0) {
-            throw new IllegalArgumentException("maxBytes must not be negative.");
+        if (maxBytes < 0 || maxBytes == Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("maxBytes must be in [0, Integer.MAX_VALUE - 1].");
         }
         Path abs = normalized.toAbsolutePath().normalize();
         Path parent = abs.getParent();
@@ -324,13 +327,23 @@ final class LinuxNoFollowTokenStore {
             return;
         }
         if (errno[0] == ENOSYS || errno[0] == EPERM) {
-            if (Files.isSymbolicLink(normalized)) {
-                throw new IOException("Refusing to write restore_token through symlink: " + normalized);
-            }
+            checkSymlinkViaAttributes(normalized);
             return;
         }
         throw new IOException("Failed to inspect restore_token target (errno "
                 + errno[0] + "): " + normalized);
+    }
+
+    private static void checkSymlinkViaAttributes(Path normalized) throws IOException {
+        try {
+            BasicFileAttributes attrs = Files.readAttributes(
+                    normalized, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (attrs.isSymbolicLink()) {
+                throw new IOException("Refusing to write restore_token through symlink: " + normalized);
+            }
+        } catch (NoSuchFileException ignored) {
+            // Target file does not exist yet.
+        }
     }
 
     private boolean isRegularFile(int fd, Path normalized, int[] errno) {
@@ -372,7 +385,7 @@ final class LinuxNoFollowTokenStore {
             MemorySegment buf = arena.allocate(limit);
             int total = 0;
             while (total < limit) {
-                long remaining = limit - total;
+                long remaining = (long) limit - total;
                 long count = ops.read(fd, buf.asSlice(total, remaining), remaining, errno);
                 if (count < 0) {
                     if (errno[0] == EINTR) {
@@ -609,6 +622,10 @@ final class LinuxNoFollowTokenStore {
                 int rc = (int) statx.invokeExact(callState, dirFd, nameSeg, flags, STATX_TYPE, statxBuf);
                 if (rc < 0) {
                     errnoOut[0] = captureErrno(callState);
+                    return -1;
+                }
+                if ((statxBuf.get(ValueLayout.JAVA_INT, 0L) & STATX_TYPE) == 0) {
+                    errnoOut[0] = EIO;
                     return -1;
                 }
                 return Short.toUnsignedInt(statxBuf.get(ValueLayout.JAVA_SHORT, STATX_MODE_OFFSET));

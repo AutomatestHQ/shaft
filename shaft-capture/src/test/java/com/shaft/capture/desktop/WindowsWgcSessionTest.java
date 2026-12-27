@@ -1,5 +1,6 @@
 package com.shaft.capture.desktop;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
@@ -17,8 +18,11 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -243,11 +247,11 @@ class WindowsWgcSessionTest {
                 closer.join(5_000L);
                 assertEquals(1, crossOps.roInitCount);
                 assertEquals(1, crossOps.roUninitCount);
-                assertNotNull(crossOps.roInitThread);
-                assertSame(crossOps.roInitThread, crossOps.roUninitThread);
-                assertEquals("shaft-wgc-com", crossOps.roInitThread.getName());
-                assertNotEquals(callerThread, crossOps.roInitThread);
-                assertNotEquals(closer, crossOps.roInitThread);
+                Thread initThread = Objects.requireNonNull(crossOps.roInitThread);
+                assertSame(initThread, crossOps.roUninitThread);
+                assertEquals("shaft-wgc-com", initThread.getName());
+                assertNotEquals(callerThread, initThread);
+                assertNotEquals(closer, initThread);
             }
 
             // Close with caller interrupt flag set still completes COM teardown and preserves interrupt flag.
@@ -263,6 +267,77 @@ class WindowsWgcSessionTest {
             }
             assertEquals(1, intCloseOps.roUninitCount);
             assertSame(intCloseOps.roInitThread, intCloseOps.roUninitThread);
+
+            // Interrupted initialize fails fast without running COM work and preserves interrupt flag.
+            FakeWgcOps intInitOps = new FakeWgcOps(arena, 2, 2, 8);
+            try (WindowsWgcSession intInitSession = new WindowsWgcSession(arena, intInitOps, 5L)) {
+                Thread.currentThread().interrupt();
+                try {
+                    assertFalse(intInitSession.initialize());
+                    assertEquals("init-interrupted", intInitSession.diagnostic());
+                    assertTrue(Thread.interrupted());
+                } finally {
+                    Thread.interrupted();
+                }
+                assertEquals(0, intInitOps.roInitCount);
+            }
+        }
+    }
+
+    @Test
+    void handlesInitInterruptedMidFlightAndCloseTimeoutWithoutPrematureArenaClose() throws Exception {
+        // 1. Mid-flight interrupted initialize: late COM thread sees closed=true and cleans up without marking ok.
+        try (Arena arena = Arena.ofShared()) {
+            CountDownLatch entered = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            FakeWgcOps slowInit = new FakeWgcOps(arena, 2, 2, 8);
+            slowInit.onStartCapture = () -> {
+                entered.countDown();
+                try {
+                    assertTrue(release.await(5L, TimeUnit.SECONDS));
+                } catch (InterruptedException ignored) {
+                    // Continue to test late completion when closed is already true.
+                }
+            };
+            WindowsWgcSession session = new WindowsWgcSession(arena, slowInit, 5L);
+            Thread initCaller = new Thread(() -> assertFalse(session.initialize()), "wgc-init-caller");
+            initCaller.start();
+            assertTrue(entered.await(5L, TimeUnit.SECONDS));
+            initCaller.interrupt();
+            release.countDown();
+            initCaller.join(5_000L);
+            assertEquals("init-interrupted", session.diagnostic());
+            assertNull(session.captureFrame());
+            assertEquals(1, slowInit.roUninitCount);
+        }
+
+        // 2. Close teardown timeout: returns false from awaitTeardown and skips premature Arena.close().
+        Arena owned = createOwnedSharedArena();
+        CountDownLatch inRelease = new CountDownLatch(1);
+        CountDownLatch allowExit = new CountDownLatch(1);
+        try {
+            FakeWgcOps hangingTeardown = new FakeWgcOps(owned, 2, 2, 8);
+            hangingTeardown.onRoUninit = () -> {
+                inRelease.countDown();
+                while (allowExit.getCount() > 0) {
+                    try {
+                        allowExit.await(100L, TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException ignored) {
+                        // Simulate non-interruptible native COM teardown stuck past deadline.
+                    }
+                }
+            };
+            WindowsWgcSession session = new WindowsWgcSession(
+                    owned, true, hangingTeardown, 5L, "pending", TimeUnit.MILLISECONDS.toNanos(30L));
+            assertTrue(session.initialize());
+            session.close();
+            assertTrue(inRelease.await(5L, TimeUnit.SECONDS));
+            assertTrue(owned.scope().isAlive(), "Owned arena must stay alive when teardown timed out");
+        } finally {
+            allowExit.countDown();
+            if (owned.scope().isAlive()) {
+                owned.close();
+            }
         }
     }
 
@@ -932,8 +1007,10 @@ class WindowsWgcSessionTest {
         int releasedFrames;
         int roInitCount;
         int roUninitCount;
-        Thread roInitThread;
-        Thread roUninitThread;
+        @Nullable Thread roInitThread;
+        @Nullable Thread roUninitThread;
+        @Nullable Runnable onStartCapture;
+        @Nullable Runnable onRoUninit;
 
         private final Arena arena;
         private MemorySegment activeMappedData = MemorySegment.NULL;
@@ -997,6 +1074,9 @@ class WindowsWgcSessionTest {
         public void roUninitialize() {
             roUninitCount++;
             roUninitThread = Thread.currentThread();
+            if (onRoUninit != null) {
+                onRoUninit.run();
+            }
         }
 
         @Override
@@ -1124,6 +1204,9 @@ class WindowsWgcSessionTest {
 
         @Override
         public int startCapture(MemorySegment session) {
+            if (onStartCapture != null) {
+                onStartCapture.run();
+            }
             return startCaptureHr;
         }
 

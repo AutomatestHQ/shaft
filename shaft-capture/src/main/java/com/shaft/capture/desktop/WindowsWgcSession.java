@@ -183,11 +183,12 @@ final class WindowsWgcSession implements AutoCloseable {
 
     private volatile String diagnostic;
     private @Nullable ExecutorService comExecutor;
+    private final long comCloseTimeoutNanos;
     private boolean ownsRoInit;
     private @Nullable Thread roInitThread;
     private boolean lastPollFailed;
     private boolean initialized;
-    private boolean closed;
+    private volatile boolean closed;
     private volatile boolean hasStagingFrame;
     private int poolWidth;
     private int poolHeight;
@@ -215,10 +216,21 @@ final class WindowsWgcSession implements AutoCloseable {
             @Nullable WgcOps ops,
             long initialFrameTimeoutMs,
             String initialDiagnostic) {
+        this(arena, ownsArena, ops, initialFrameTimeoutMs, initialDiagnostic, COM_CLOSE_TIMEOUT_NANOS);
+    }
+
+    WindowsWgcSession(
+            @Nullable Arena arena,
+            boolean ownsArena,
+            @Nullable WgcOps ops,
+            long initialFrameTimeoutMs,
+            String initialDiagnostic,
+            long comCloseTimeoutNanos) {
         this.arena = arena;
         this.ownsArena = ownsArena;
         this.ops = ops;
         this.initialFrameTimeoutMs = Math.max(0L, initialFrameTimeoutMs);
+        this.comCloseTimeoutNanos = Math.max(1L, comCloseTimeoutNanos);
         this.diagnostic = initialDiagnostic;
         if (arena == null) {
             this.iidDxgiDevice = null;
@@ -319,6 +331,10 @@ final class WindowsWgcSession implements AutoCloseable {
                 releaseResourcesOnComThread(wgcOps);
                 return false;
             }
+            if (closed) {
+                releaseResourcesOnComThread(wgcOps);
+                return false;
+            }
             initialized = true;
             diagnostic = "ok";
             return true;
@@ -341,6 +357,10 @@ final class WindowsWgcSession implements AutoCloseable {
             Callable<T> task, Supplier<String> interruptDiagnostic, String errorPrefix) {
         ExecutorService executor = this.comExecutor;
         if (executor == null) {
+            return null;
+        }
+        if (Thread.currentThread().isInterrupted()) {
+            diagnostic = interruptDiagnostic.get();
             return null;
         }
         Future<T> future = executor.submit(task);
@@ -664,6 +684,7 @@ final class WindowsWgcSession implements AutoCloseable {
 
     private boolean stageTexture(WgcOps wgcOps, MemorySegment frame, MemorySegment frameTex) throws Throwable {
         MemorySegment desc = requireSeg(frameDescBuf);
+        desc.fill((byte) 0);
         wgcOps.getTexture2DDesc(frameTex, desc);
         int texW = desc.get(ValueLayout.JAVA_INT, DESC_WIDTH_OFFSET);
         int texH = desc.get(ValueLayout.JAVA_INT, DESC_HEIGHT_OFFSET);
@@ -885,7 +906,7 @@ final class WindowsWgcSession implements AutoCloseable {
     }
 
     private boolean shutdownComExecutor(ExecutorService executor, @Nullable WgcOps wgcOps) {
-        long deadline = System.nanoTime() + COM_CLOSE_TIMEOUT_NANOS;
+        long deadline = System.nanoTime() + comCloseTimeoutNanos;
         boolean teardownDone = wgcOps == null
                 || awaitTeardown(executor.submit(() -> releaseResourcesOnComThread(wgcOps)), deadline);
         executor.shutdownNow();
@@ -900,7 +921,7 @@ final class WindowsWgcSession implements AutoCloseable {
                 long remaining = deadline - System.nanoTime();
                 if (remaining <= 0L) {
                     teardown.cancel(true);
-                    return teardown.isDone();
+                    return false;
                 }
                 try {
                     teardown.get(remaining, TimeUnit.NANOSECONDS);
