@@ -1103,6 +1103,15 @@ final class ActionsSupport {
                                                  boolean lastResortNarrowingAllowed,
                                                  String settledSuffix) {
         int matchCountBeforeNarrowing = foundElements.get().size();
+        Optional<WebElement> nestedDuplicateTarget =
+                NestedDuplicateElementResolver.resolve(driver, foundElements.get());
+        if (nestedDuplicateTarget.isPresent()) {
+            ReportManager.logDiscrete("Locator " + JavaHelper.formatLocatorToString(locator)
+                    + " matched " + matchCountBeforeNarrowing + " elements" + settledSuffix
+                    + "; collapsed proven nested duplicate mobile accessibility wrappers to the single accessible target.");
+            foundElements.set(List.of(nestedDuplicateTarget.get()));
+            return;
+        }
         Optional<WebElement> uniqueActionable = lastResortNarrowingAllowed
                 ? uniqueDisplayedAndEnabledElement(foundElements.get())
                 : Optional.empty();

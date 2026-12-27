@@ -403,6 +403,7 @@ public class ElementActionsHelper {
         try {
             ElementInformation elementInformation = new ElementInformation();
             List<WebElement> targetElements = narrowAmbiguousMatch(
+                    driver,
                     elementLocator,
                     findLocatedElements(driver, elementLocator),
                     enforceElementUniqueness,
@@ -473,16 +474,24 @@ public class ElementActionsHelper {
                 && !(elementLocator instanceof RelativeLocator.RelativeBy);
     }
 
-    private List<WebElement> narrowAmbiguousMatch(By elementLocator, List<WebElement> targetElements,
-                                                  boolean enforceElementUniqueness,
-                                                  AtomicBoolean lastResortNarrowingAllowed) {
+    List<WebElement> narrowAmbiguousMatch(WebDriver driver, By elementLocator, List<WebElement> targetElements,
+                                          boolean enforceElementUniqueness,
+                                          AtomicBoolean lastResortNarrowingAllowed) {
         if (!ambiguousMatchNeedsNarrowing(elementLocator, targetElements, enforceElementUniqueness)) {
             return targetElements;
+        }
+        int matchCountBeforeNarrowing = targetElements.size();
+        Optional<WebElement> nestedDuplicateTarget =
+                NestedDuplicateElementResolver.resolve(driver, targetElements);
+        if (nestedDuplicateTarget.isPresent()) {
+            ReportManager.logDiscrete("Locator " + JavaHelper.formatLocatorToString(elementLocator)
+                    + " matched " + matchCountBeforeNarrowing
+                    + " elements; collapsed proven nested duplicate mobile accessibility wrappers to the single accessible target.");
+            return List.of(nestedDuplicateTarget.get());
         }
         if (!lastResortNarrowingAllowed.get()) {
             throw new MultipleElementsFoundException();
         }
-        int matchCountBeforeNarrowing = targetElements.size();
         Optional<WebElement> uniqueActionable =
                 uniqueDisplayedAndEnabledElement(targetElements);
         if (uniqueActionable.isEmpty()) {

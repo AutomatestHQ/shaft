@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import importlib.util
 import json
 import re
 import sys
@@ -328,7 +329,43 @@ def prepare_release(
     if _update_compatibility_evidence(compatibility, release_version, release_date):
         changed.append(compatibility)
 
+    changed.extend(_refresh_property_catalog_and_skill_caches(root))
+
     return current_version, release_version, sorted(set(changed))
+
+
+def _load_sibling_script(module_name: str, filename: str):
+    script_path = Path(__file__).resolve().with_name(filename)
+    spec = importlib.util.spec_from_file_location(module_name, script_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load sibling CI script {script_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _refresh_property_catalog_and_skill_caches(root: Path) -> list[Path]:
+    """Regenerate property-catalog.json and 3-tier skill caches when present under ``root``."""
+    updated: list[Path] = []
+    properties_dir = root / "shaft-engine/src/main/java/com/shaft/properties/internal"
+    catalog_path = root / "shaft-engine/src/main/resources/META-INF/shaft-engine/property-catalog.json"
+    if properties_dir.is_dir() and catalog_path.is_file():
+        prop_gen = _load_sibling_script("_prepare_release_property_catalog", "generate_property_catalog.py")
+        rendered = prop_gen._canonical(prop_gen.collect_catalog(properties_dir))
+        if catalog_path.read_text(encoding="utf-8") != rendered:
+            catalog_path.write_text(rendered, encoding="utf-8", newline="\n")
+            updated.append(catalog_path)
+
+    tool_index = root / "shaft-mcp/src/main/resources/META-INF/shaft-mcp/tool-index.json"
+    command_index = root / "shaft-cli/src/main/resources/META-INF/shaft-cli/command-index.json"
+    if tool_index.is_file() and command_index.is_file():
+        cache_gen = _load_sibling_script("_prepare_release_skill_caches", "generate_shaft_skill_tool_caches.py")
+        for path, expected in cache_gen.expected_outputs(root).items():
+            if not path.is_file() or path.read_text(encoding="utf-8") != expected:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(expected, encoding="utf-8", newline="\n")
+                updated.append(path)
+    return updated
 
 
 def _write_github_output(path: Path, old_version: str, release_version: str) -> None:

@@ -371,7 +371,23 @@ public class AttachmentReporter {
             }
         }
         AttachmentFormat attachmentFormat = attachmentFormats.getOrDefault(attachmentCase, attachmentFormats.get("default"));
+        if (ReportScreenshotCompressor.isCompressibleCase(attachmentCase)) {
+            attachmentFormat = sniffImageHeaderFormat(attachmentContentPath, attachmentFormat);
+        }
         attachFileBased(attachmentDescription, attachmentFormat, attachmentContentPath);
+    }
+
+    private static AttachmentFormat sniffImageHeaderFormat(Path contentPath, AttachmentFormat fallback) {
+        try (InputStream in = java.nio.file.Files.newInputStream(contentPath)) {
+            byte[] header = in.readNBytes(12);
+            String sniffedMime = ReportScreenshotCompressor.sniffImageContentType(header);
+            if (sniffedMime != null) {
+                return new AttachmentFormat(sniffedMime, ReportScreenshotCompressor.extForMime(sniffedMime));
+            }
+        } catch (Exception e) {
+            ReportManagerHelper.logDiscrete(e);
+        }
+        return fallback;
     }
 
     private static ByteArrayOutputStream fitHtmlForAllure(ByteArrayOutputStream content) {

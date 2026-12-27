@@ -27,6 +27,7 @@ import org.apache.logging.log4j.Level;
 import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.HasAuthentication;
 import org.openqa.selenium.Platform;
+import org.openqa.selenium.Proxy;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.bidi.BiDiProvider;
 import org.openqa.selenium.devtools.HasDevTools;
@@ -34,19 +35,34 @@ import org.openqa.selenium.remote.Augmenter;
 import org.openqa.selenium.remote.RemoteWebDriver;
 import org.openqa.selenium.remote.http.ClientConfig;
 
+import java.lang.reflect.Array;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Package-private augmentation, capability detection, failure classification, URL/timeout helpers,
  * session cleanup, and log-collection helpers extracted from {@link DriverFactoryHelper}.
  */
 final class DriverFactoryHelperSupport {
+    private static final String REDACTED_SECRET = "***";
+    private static final int MAX_CAPABILITY_REDACTION_DEPTH = 32;
+    private static final Pattern SENSITIVE_CAPABILITY_KEY = Pattern.compile(
+            "(?i)(?:access[._-]?key|password|passwd|secret|token|api[._-]?key|authorization|cookie|credential|private[._-]?key|auth(?!or(?:$|[^a-z])))");
+    private static final Pattern EMBEDDED_URI_CREDENTIALS = Pattern.compile(
+            "(?i)([a-z][a-z0-9+.-]*://)([^@/?#\\s]+@)");
 
     private DriverFactoryHelperSupport() {
     }
@@ -175,9 +191,122 @@ final class DriverFactoryHelperSupport {
                 return url.replace(userInfo + "@", "***:***@");
             }
         } catch (IllegalArgumentException ignored) {
-            // Fall through and return raw URL.
+            // Fall through to embedded URI credential redaction.
         }
-        return url;
+        return redactEmbeddedUriCredentials(url);
+    }
+
+    static String redactCapabilitiesForLog(@javax.annotation.Nullable Capabilities capabilities) {
+        if (capabilities == null) {
+            return "null";
+        }
+        Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        visited.add(capabilities);
+        Map<String, Object> sanitized = sanitizeCapabilityMap(capabilities.asMap(), visited, 0);
+        return "Capabilities " + sanitized;
+    }
+
+    private static Map<String, Object> sanitizeCapabilityMap(Map<?, ?> source, Set<Object> visited, int depth) {
+        if (depth >= MAX_CAPABILITY_REDACTION_DEPTH) {
+            return Map.of("...", "<max-depth>");
+        }
+        Map<String, Object> sanitized = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : source.entrySet()) {
+            String key = String.valueOf(entry.getKey());
+            Object value = entry.getValue();
+            if (isSensitiveCapabilityKey(key)) {
+                sanitized.put(key, value == null ? null : REDACTED_SECRET);
+            } else {
+                sanitized.put(key, sanitizeCapabilityValue(value, visited, depth + 1));
+            }
+        }
+        return sanitized;
+    }
+
+    private static Object sanitizeCapabilityValue(@javax.annotation.Nullable Object value, Set<Object> visited, int depth) {
+        if (value == null || isPassthroughScalar(value)) {
+            return value;
+        }
+        if (isTextOrUriScalar(value)) {
+            return redactEmbeddedUriCredentials(value.toString());
+        }
+        if (depth >= MAX_CAPABILITY_REDACTION_DEPTH) {
+            return "<max-depth>";
+        }
+        if (!visited.add(value)) {
+            return "<circular>";
+        }
+        try {
+            return sanitizeCompositeValue(value, visited, depth + 1);
+        } finally {
+            visited.remove(value);
+        }
+    }
+
+    private static boolean isPassthroughScalar(Object value) {
+        return value instanceof Boolean
+                || value instanceof Number
+                || value instanceof Character
+                || value instanceof Enum<?>;
+    }
+
+    private static boolean isTextOrUriScalar(Object value) {
+        return value instanceof CharSequence || value instanceof URI || value instanceof URL;
+    }
+
+    private static Object sanitizeCompositeValue(Object value, Set<Object> visited, int nextDepth) {
+        if (value instanceof Capabilities nestedCapabilities) {
+            return sanitizeCapabilityMap(nestedCapabilities.asMap(), visited, nextDepth);
+        }
+        if (value instanceof Proxy proxy) {
+            return sanitizeProxy(proxy, visited, nextDepth);
+        }
+        if (value instanceof Map<?, ?> nestedMap) {
+            return sanitizeCapabilityMap(nestedMap, visited, nextDepth);
+        }
+        if (value instanceof Collection<?> collection) {
+            return sanitizeCollection(collection, visited, nextDepth);
+        }
+        if (value.getClass().isArray()) {
+            return sanitizeArray(value, visited, nextDepth);
+        }
+        return redactEmbeddedUriCredentials(String.valueOf(value));
+    }
+
+    private static Object sanitizeProxy(Proxy proxy, Set<Object> visited, int nextDepth) {
+        try {
+            return sanitizeCapabilityMap(proxy.toJson(), visited, nextDepth);
+        } catch (RuntimeException ignored) {
+            return redactEmbeddedUriCredentials(proxy.toString());
+        }
+    }
+
+    private static List<Object> sanitizeCollection(Collection<?> collection, Set<Object> visited, int nextDepth) {
+        List<Object> sanitizedList = new ArrayList<>(collection.size());
+        for (Object item : collection) {
+            sanitizedList.add(sanitizeCapabilityValue(item, visited, nextDepth));
+        }
+        return sanitizedList;
+    }
+
+    private static List<Object> sanitizeArray(Object array, Set<Object> visited, int nextDepth) {
+        int length = Array.getLength(array);
+        List<Object> sanitizedArray = new ArrayList<>(length);
+        for (int i = 0; i < length; i++) {
+            sanitizedArray.add(sanitizeCapabilityValue(Array.get(array, i), visited, nextDepth));
+        }
+        return sanitizedArray;
+    }
+
+    private static boolean isSensitiveCapabilityKey(@javax.annotation.Nullable String key) {
+        return key != null && SENSITIVE_CAPABILITY_KEY.matcher(key).find();
+    }
+
+    private static String redactEmbeddedUriCredentials(String value) {
+        if (value.indexOf("://") < 0 || value.indexOf('@') < 0) {
+            return value;
+        }
+        return EMBEDDED_URI_CREDENTIALS.matcher(value).replaceAll("$1***:***@");
     }
 
     static ClientConfig createRemoteWebDriverClientConfig(URL targetExecutionUrl) {
@@ -287,7 +416,8 @@ final class DriverFactoryHelperSupport {
             augmenter = augmenter.addDriverAugmentation(new BiDiProvider());
         }
         var augmentedDriver = augmenter.augment(driver);
-        ReportManagerHelper.logDiscrete("Remote session capabilities after augmentation: `" + driver.getCapabilities()
+        ReportManagerHelper.logDiscrete("Remote session capabilities after augmentation: `"
+                + redactCapabilitiesForLog(driver.getCapabilities())
                 + "`. HasAuthentication=" + (augmentedDriver instanceof HasAuthentication)
                 + ", HasDevTools=" + (augmentedDriver instanceof HasDevTools) + ".", Level.DEBUG);
         return augmentedDriver;

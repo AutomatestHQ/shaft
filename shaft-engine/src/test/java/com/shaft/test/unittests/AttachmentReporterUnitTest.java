@@ -397,4 +397,71 @@ public class AttachmentReporterUnitTest {
         SHAFT.Validations.assertThat().object(invokeGetAttachmentCase("unknown_type", "file.bin"))
                 .isEqualTo("default").perform();
     }
+
+    // ─── Path-based 12-byte header MIME sniffing tests (#8730) ───────────────────
+
+    @Test(description = "Path attachment sniffs 12-byte JPEG header when compression is disabled")
+    public void fileBackedScreenshotWithJpegMagicBytesShouldSniffMimeAndExtensionWhenCompressionDisabled() throws Exception {
+        boolean prior = SHAFT.Properties.visuals.screenshotParamsCompressBeforeAttach();
+        Path tempFile = Files.createTempFile("shaft-sniff-jpeg-", ".png");
+        try {
+            SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(false);
+            byte[] jpegHeaderPayload = new byte[64];
+            jpegHeaderPayload[0] = (byte) 0xFF;
+            jpegHeaderPayload[1] = (byte) 0xD8;
+            jpegHeaderPayload[2] = (byte) 0xFF;
+            jpegHeaderPayload[3] = (byte) 0xE0;
+            Files.write(tempFile, jpegHeaderPayload);
+
+            AttachmentSnapshot snapshot = captureFileBackedAttachment("screenshot", "mismatched.png", tempFile);
+            SHAFT.Validations.assertThat().object(snapshot.type()).isEqualTo("image/jpeg").perform();
+            SHAFT.Validations.assertThat().object(snapshot.source().endsWith(".jpg")).isEqualTo(true).perform();
+        } finally {
+            SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(prior);
+            Files.deleteIfExists(tempFile);
+        }
+    }
+
+    @Test(description = "Path attachment sniffs 12-byte WebP header when compression is bypassed for small files")
+    public void fileBackedSmallScreenshotWithWebpMagicBytesShouldSniffMimeAndExtension() throws Exception {
+        boolean prior = SHAFT.Properties.visuals.screenshotParamsCompressBeforeAttach();
+        Path tempFile = Files.createTempFile("shaft-sniff-webp-", ".png");
+        try {
+            SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(true);
+            byte[] webpHeaderPayload = new byte[]{
+                    'R', 'I', 'F', 'F', 0x24, 0x00, 0x00, 0x00, 'W', 'E', 'B', 'P', 'V', 'P', '8', ' '
+            };
+            Files.write(tempFile, webpHeaderPayload);
+
+            AttachmentSnapshot snapshot = captureFileBackedAttachment("screenshot", "small-mismatched.png", tempFile);
+            SHAFT.Validations.assertThat().object(snapshot.type()).isEqualTo("image/webp").perform();
+            SHAFT.Validations.assertThat().object(snapshot.source().endsWith(".webp")).isEqualTo(true).perform();
+        } finally {
+            SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(prior);
+            Files.deleteIfExists(tempFile);
+        }
+    }
+
+    @Test(description = "Path attachment preserves declared format for unrecognized bytes or non-image files")
+    public void fileBackedAttachmentShouldKeepDeclaredFormatWhenUnrecognizedOrNonImage() throws Exception {
+        boolean prior = SHAFT.Properties.visuals.screenshotParamsCompressBeforeAttach();
+        Path unknownPng = Files.createTempFile("shaft-sniff-unknown-", ".png");
+        Path jsonWithJpegBytes = Files.createTempFile("shaft-sniff-nonimage-", ".json");
+        try {
+            SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(false);
+            Files.write(unknownPng, "not-an-image".getBytes(StandardCharsets.UTF_8));
+            AttachmentSnapshot pngFallback = captureFileBackedAttachment("screenshot", "unknown.png", unknownPng);
+            SHAFT.Validations.assertThat().object(pngFallback.type()).isEqualTo("image/png").perform();
+            SHAFT.Validations.assertThat().object(pngFallback.source().endsWith(".png")).isEqualTo(true).perform();
+
+            Files.write(jsonWithJpegBytes, new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0});
+            AttachmentSnapshot jsonSnapshot = captureFileBackedAttachment("json", "payload.json", jsonWithJpegBytes);
+            SHAFT.Validations.assertThat().object(jsonSnapshot.type()).isEqualTo("application/json").perform();
+            SHAFT.Validations.assertThat().object(jsonSnapshot.source().endsWith(".json")).isEqualTo(true).perform();
+        } finally {
+            SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(prior);
+            Files.deleteIfExists(unknownPng);
+            Files.deleteIfExists(jsonWithJpegBytes);
+        }
+    }
 }
