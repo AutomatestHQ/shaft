@@ -68,14 +68,14 @@ public class JiraHelper {
         return javaMethod != null && javaMethod.isAnnotationPresent((Class<? extends Annotation>) clazz);
     }
 
-    private static Method javaMethod(IInvokedMethod method) {
+    private static @org.jspecify.annotations.Nullable Method javaMethod(IInvokedMethod method) {
         if (method.getTestMethod() == null || method.getTestMethod().getConstructorOrMethod() == null) {
             return null;
         }
         return method.getTestMethod().getConstructorOrMethod().getMethod();
     }
 
-    private static Method javaMethod(ITestNGMethod method) {
+    private static @org.jspecify.annotations.Nullable Method javaMethod(@org.jspecify.annotations.Nullable ITestNGMethod method) {
         if (method == null || method.getConstructorOrMethod() == null) {
             return null;
         }
@@ -93,7 +93,7 @@ public class JiraHelper {
                     FailureTraceReporter.redactInvocationText(logText));
             Method javaMethod = javaMethod(iTestNGMethod);
             if (bugID != null
-                    && iTestNGMethod.isTest() && javaMethod != null && javaMethod.isAnnotationPresent(TmsLink.class))
+                    && iTestNGMethod != null && iTestNGMethod.isTest() && javaMethod != null && javaMethod.isAnnotationPresent(TmsLink.class))
                 link2Tickets(bugID, javaMethod.getAnnotation(TmsLink.class).value());
         }
     }

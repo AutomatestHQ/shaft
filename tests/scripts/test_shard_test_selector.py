@@ -137,7 +137,7 @@ class ShardSelectorTest(unittest.TestCase):
         self.assertIn("--total 5", steps["Run shaft-engine unit tests"]["run"])
         self.assertIn("failed or total == 0", steps["Verify shaft-engine unit test results"]["run"])
         upload = steps["Upload module coverage to Codecov"]
-        self.assertEqual("always()", upload["if"])
+        self.assertEqual("success()", upload["if"])  # #8704 (CI-2): skip partial coverage upload on failed legs
         self.assertIn("matrix.leg || matrix.module", upload["with"]["source-id"])
 
     def test_an_added_unit_test_left_off_the_shard_selector_fails_the_pre_push_check(self) -> None:

@@ -185,6 +185,37 @@ public class JiraHelperCoverageUnitTest {
     }
 
     @Test
+    public void prepareTestResultAttributesAndReportBugsHandleMissingReflectionMetadata() {
+        IInvokedMethod nullTestMethod = Mockito.mock(IInvokedMethod.class);
+        ITestResult result = Mockito.mock(ITestResult.class);
+        Mockito.when(nullTestMethod.isTestMethod()).thenReturn(true);
+        Mockito.when(nullTestMethod.getTestMethod()).thenReturn(null);
+        JiraHelper.prepareTestResultAttributes(nullTestMethod, result);
+
+        IInvokedMethod nullCtor = Mockito.mock(IInvokedMethod.class);
+        ITestNGMethod noCtorMethod = Mockito.mock(ITestNGMethod.class);
+        Mockito.when(nullCtor.isTestMethod()).thenReturn(true);
+        Mockito.when(nullCtor.getTestMethod()).thenReturn(noCtorMethod);
+        Mockito.when(noCtorMethod.getConstructorOrMethod()).thenReturn(null);
+        JiraHelper.prepareTestResultAttributes(nullCtor, result);
+
+        ITestNGMethod nullJavaMethod = Mockito.mock(ITestNGMethod.class);
+        ConstructorOrMethod emptyCtor = Mockito.mock(ConstructorOrMethod.class);
+        Mockito.when(nullJavaMethod.isTest()).thenReturn(true);
+        Mockito.when(nullJavaMethod.getConstructorOrMethod()).thenReturn(emptyCtor);
+        Mockito.when(emptyCtor.getMethod()).thenReturn(null);
+        Mockito.when(result.isSuccess()).thenReturn(false);
+        SHAFT.Properties.jira.set().jiraInteraction(true).reportBugs(true);
+        try (MockedStatic<XrayIntegrationHelper> xray = Mockito.mockStatic(XrayIntegrationHelper.class)) {
+            xray.when(() -> XrayIntegrationHelper.createIssue(Mockito.anyList(), Mockito.anyString(), Mockito.anyString()))
+                    .thenReturn("BUG-3");
+            JiraHelper.reportBugsToJIRA(List.of(), "log", result, nullJavaMethod);
+            xray.verify(() -> XrayIntegrationHelper.link2Tickets(Mockito.anyString(), Mockito.anyString()),
+                    Mockito.never());
+        }
+    }
+
+    @Test
     public void reportBugsNeutralInfoShouldSkipWhenNoThrowable() {
         TestExecutionInfo info = new TestExecutionInfo("id", getClass().getName(), "method", "title", "title",
                 null, null, false);

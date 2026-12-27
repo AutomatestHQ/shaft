@@ -30,10 +30,11 @@ import java.util.zip.ZipFile;
  */
 final class AllureManagerCliHelper {
     private static final String ALLURE_CLI_MAVEN_ARTIFACT_ID = "allure-cli";
-    private static final String NODEJS_CACHE_DIR = System.getProperty("user.home")
-            + File.separator + ".m2" + File.separator + "repository"
-            + File.separator + "nodejs" + File.separator;
     private static final Pattern SEMVER_IN_TEXT_PATTERN = Pattern.compile("([0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.]+)?)");
+
+    static String nodeJsCacheDir() {
+        return mavenRepositoryRoot() + "nodejs" + File.separator;
+    }
 
     private AllureManagerCliHelper() {
     }
@@ -298,7 +299,7 @@ final class AllureManagerCliHelper {
     }
 
     static String getNpmCliJsPath() {
-        String base = NODEJS_CACHE_DIR + getNodeJsFolderName() + File.separator;
+        String base = nodeJsCacheDir() + getNodeJsFolderName() + File.separator;
         if (SystemUtils.IS_OS_WINDOWS) {
             return base + "node_modules" + File.separator + "npm" + File.separator + "bin" + File.separator + "npm-cli.js";
         }
@@ -369,9 +370,10 @@ final class AllureManagerCliHelper {
         }
         String downloadUrl = getNodeJsDownloadUrl();
         String archiveName = downloadUrl.substring(downloadUrl.lastIndexOf('/') + 1);
-        String archivePath = NODEJS_CACHE_DIR + archiveName;
-        if (!new File(NODEJS_CACHE_DIR).mkdirs() && !new File(NODEJS_CACHE_DIR).exists()) {
-            ReportManager.logDiscrete("Could not create Node.js cache directory: " + NODEJS_CACHE_DIR);
+        String cacheDir = nodeJsCacheDir();
+        String archivePath = cacheDir + archiveName;
+        if (!new File(cacheDir).mkdirs() && !new File(cacheDir).exists()) {
+            ReportManager.logDiscrete("Could not create Node.js cache directory: " + cacheDir);
             return null;
         }
         URL downloaded = InternalCliBridge.files().downloadFile(downloadUrl, archivePath);
@@ -396,10 +398,11 @@ final class AllureManagerCliHelper {
     }
 
     private static String extractAndVerifyNodeJs(URL downloaded, String archivePath, String archiveName, String npxPath) {
+        String cacheDir = nodeJsCacheDir();
         if (archiveName.endsWith(".zip")) {
-            InternalCliBridge.files().unpackArchive(downloaded, NODEJS_CACHE_DIR);
+            InternalCliBridge.files().unpackArchive(downloaded, cacheDir);
         } else {
-            InternalCliBridge.terminal().performTerminalCommand("tar -xzf \"" + archivePath + "\" -C \"" + NODEJS_CACHE_DIR + "\"");
+            InternalCliBridge.terminal().performTerminalCommand("tar -xzf \"" + archivePath + "\" -C \"" + cacheDir + "\"");
         }
         if (!new File(npxPath).exists()) {
             ReportManager.logDiscrete("Node.js extraction appeared to succeed but npx was not found at: " + npxPath);
@@ -413,11 +416,16 @@ final class AllureManagerCliHelper {
     }
 
     static boolean verifyNodeJsChecksum(String archivePath, String downloadUrl, String archiveName) {
+        return verifyNodeJsChecksum(archivePath, downloadUrl, archiveName, InternalCliBridge.files());
+    }
+
+    static boolean verifyNodeJsChecksum(String archivePath, String downloadUrl, String archiveName,
+                                        InternalCliBridge.FileOperations fileOps) {
         boolean allowUnverified = Boolean.parseBoolean(
                 System.getProperty("allure.nodejs.allowUnverifiedChecksum", "false"));
         String checksumUrl = downloadUrl.substring(0, downloadUrl.lastIndexOf('/') + 1) + "SHASUMS256.txt";
-        String checksumFilePath = NODEJS_CACHE_DIR + "SHASUMS256.txt";
-        if (InternalCliBridge.files().downloadFile(checksumUrl, checksumFilePath) == null) {
+        String checksumFilePath = nodeJsCacheDir() + "SHASUMS256.txt";
+        if (fileOps.downloadFile(checksumUrl, checksumFilePath) == null) {
             ReportManager.logDiscrete("Could not download Node.js SHASUMS256.txt from " + checksumUrl
                     + (allowUnverified ? ". Skipping integrity check (allowUnverifiedChecksum=true)."
                             : ". Failing closed on unverified archive."));
@@ -441,8 +449,8 @@ final class AllureManagerCliHelper {
             return true;
         } catch (Exception e) {
             ReportManager.logDiscrete("Could not verify Node.js archive integrity: " + e.getMessage()
-                    + (allowUnverified ? ". Skipping check (allowUnverifiedChecksum=true)." : ". Failing closed."));
-            return allowUnverified;
+                    + ". Failing closed.");
+            return false;
         }
     }
 
@@ -488,12 +496,12 @@ final class AllureManagerCliHelper {
     }
 
     static String getNodeBinPath() {
-        String base = NODEJS_CACHE_DIR + getNodeJsFolderName() + File.separator;
+        String base = nodeJsCacheDir() + getNodeJsFolderName() + File.separator;
         return SystemUtils.IS_OS_WINDOWS ? base + "node.exe" : base + "bin" + File.separator + "node";
     }
 
     static String getNpxBinPath() {
-        String base = NODEJS_CACHE_DIR + getNodeJsFolderName() + File.separator;
+        String base = nodeJsCacheDir() + getNodeJsFolderName() + File.separator;
         return SystemUtils.IS_OS_WINDOWS ? base + "npx.cmd" : base + "bin" + File.separator + "npx";
     }
 

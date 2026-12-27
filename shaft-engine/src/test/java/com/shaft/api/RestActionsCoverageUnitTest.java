@@ -868,7 +868,20 @@ public class RestActionsCoverageUnitTest {
         Assert.assertEquals(RestActions.getResponseXMLValue(xml, "root.item"), "one");
     }
 
-
-
-
+    @Test
+    public void compareJsonHandlesNullJsonPathAndInvalidJsonFile() throws Exception {
+        Path badJson = Files.createTempFile("shaft-bad-json", ".json");
+        try {
+            Files.writeString(badJson, "{not-valid-json");
+            Response response = Mockito.mock(Response.class);
+            Mockito.when(response.asString()).thenReturn("{\"a\":1}");
+            Mockito.when(response.asPrettyString()).thenReturn("{\"a\":1}");
+            Assert.assertThrows(RuntimeException.class, () -> RestActions.compareJSON(
+                    response, badJson.toString(), RestActions.ComparisonType.EQUALS, null));
+            Assert.assertThrows(RuntimeException.class, () -> RestActions.compareJSON(
+                    response, badJson.toString(), RestActions.ComparisonType.EQUALS, ""));
+        } finally {
+            Files.deleteIfExists(badJson);
+        }
+    }
 }

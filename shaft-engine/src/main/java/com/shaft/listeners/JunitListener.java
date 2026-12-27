@@ -311,7 +311,7 @@ public class JunitListener implements LauncherSessionListener {
         IssueReporter.updateIssuesLog(info, false);
     }
 
-    private static String formatFailureSummary(Throwable throwable) {
+    static String formatFailureSummary(@org.jspecify.annotations.Nullable Throwable throwable) {
         if (throwable == null) {
             return "";
         }
@@ -324,18 +324,17 @@ public class JunitListener implements LauncherSessionListener {
     }
 
     private static void appendCauseChain(StringBuilder sb, Throwable throwable) {
+        Set<Throwable> visited = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        visited.add(throwable);
         Throwable cause = throwable.getCause();
         int depth = 0;
-        while (cause != null && !throwable.equals(cause) && depth < 5) {
+        while (cause != null && visited.add(cause) && depth < 5) {
             String causeMsg = cause.getMessage();
             sb.append(" | Caused by: ").append(cause.getClass().getSimpleName());
             if (causeMsg != null && !causeMsg.isBlank()) {
                 sb.append(": ").append(causeMsg);
             }
             appendSuppressed(sb, cause);
-            if (cause.equals(cause.getCause())) {
-                break;
-            }
             cause = cause.getCause();
             depth++;
         }

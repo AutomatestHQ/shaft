@@ -129,6 +129,37 @@ class RestActionsSupportCoverageTest {
         assertEquals("\"ok\"", new String(
                 RestActionsSupport.parseJsonBody(new ByteArrayInputStream("\"ok\"".getBytes(StandardCharsets.UTF_8))).readAllBytes(),
                 StandardCharsets.UTF_8));
+
+        // Cover RestAssured empty/non-empty body, JSONObject scalar wrapping, and deep equality mismatch branches.
+        io.restassured.response.ResponseBody<?> emptyBody = org.mockito.Mockito.mock(io.restassured.response.ResponseBody.class);
+        org.mockito.Mockito.when(emptyBody.asString()).thenReturn("");
+        assertEquals("", new String(RestActionsSupport.parseJsonBody(emptyBody).readAllBytes(), StandardCharsets.UTF_8));
+        org.mockito.Mockito.when(emptyBody.asString()).thenReturn("{\"ok\":true}");
+        assertTrue(new String(RestActionsSupport.parseJsonBody(emptyBody).readAllBytes(), StandardCharsets.UTF_8)
+                .contains("\"ok\""));
+        assertTrue(new String(RestActionsSupport.parseJsonBody(new ScalarJsonObjectStub()).readAllBytes(),
+                StandardCharsets.UTF_8).contains("\"value\""));
+
+        assertTrue(RestActionsSupport.jsonNodesEqual(null, null));
+        assertFalse(RestActionsSupport.jsonNodesEqual(null, MAPPER.readTree("1")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("1"), null));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("{\"a\":1,\"b\":2}")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("{\"a\":2}")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("{\"b\":1}")));
+        assertTrue(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2.0]"), MAPPER.readTree("[1.0,2]")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2]"), MAPPER.readTree("[1]")));
+        assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2]"), MAPPER.readTree("[1,3]")));
+        assertFalse(RestActionsSupport.compareJSONEquals(null, null, null, null));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("[1]"), "EQUALS", "",
+                MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("[1]"), MAPPER.readTree("{\"a\":1}"), "CONTAINS", "",
+                MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("{\"a\":2}"), "CONTAINS", "",
+                MAPPER::createArrayNode, List::of));
+        assertEquals(null, RestActionsSupport.actualJsonArrayFromList(null));
     }
 
     @Test
@@ -169,5 +200,12 @@ class RestActionsSupportCoverageTest {
         assertEquals("sel", RestActionsSupport.toRestAssuredCookie(selCookie).getName());
         assertTrue(RestActionsSupport.matchesBrowserCookieFilter(selCookie, "example.test", "/root"));
         assertFalse(RestActionsSupport.matchesBrowserCookieFilter(selCookie, "other.test", "/root"));
+    }
+
+    private static final class ScalarJsonObjectStub {
+        @Override
+        public String toString() {
+            return "7";
+        }
     }
 }

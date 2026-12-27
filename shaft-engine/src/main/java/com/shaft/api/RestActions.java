@@ -753,10 +753,8 @@ public class RestActions {
                     () -> getResponseJSONValueAsList(response, safeJsonPath));
         } catch (IOException | JacksonException rootCauseException) {
             failAction("Couldn't find or parse the desired file. \"" + referenceJsonFilePath + "\".", rootCauseException);
-            return false;
         } catch (JSONException rootCauseException) {
             failAction("Couldn't compare JSON content. \"" + referenceJsonFilePath + "\".", rootCauseException);
-            return false;
         }
         passAction(referenceJsonFilePath, expectedJSONAttachment);
         return comparisonResult;

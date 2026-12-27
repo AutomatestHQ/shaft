@@ -250,14 +250,17 @@ public final class DashboardServer {
         }
     }
 
-    private static boolean isLoopbackHttpUrl(String target) {
+    static boolean isLoopbackHttpUrl(String target) {
         try {
             URI uri = URI.create(target);
+            if (uri.getRawUserInfo() != null) {
+                return false;
+            }
             String scheme = uri.getScheme();
             String host = uri.getHost();
             return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
                     && ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host)
-                            || "[::1]".equals(host) || "::1".equals(host));
+                            || "[::1]".equals(host));
         } catch (IllegalArgumentException e) {
             return false;
         }

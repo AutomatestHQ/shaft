@@ -111,15 +111,17 @@ final class ScheduleEngine {
         boolean autoPrepare = DashboardJson.bool(rawPipeline, "autoPrepareDevice", false);
         int autoPruneKeep = DashboardJson.intVal(rawPipeline.get("autoPruneKeep"), 0);
         boolean batchMode = Boolean.TRUE.equals(runCfg.get("batchMode"));
+        Map<String, Object> effectiveRunCfg = new LinkedHashMap<>(runCfg);
+        effectiveRunCfg.put("autoAllure", autoAllure);
 
-        maybeAutoPrepareDevice(id, name, autoPrepare, runCfg);
+        maybeAutoPrepareDevice(id, name, autoPrepare, effectiveRunCfg);
 
         long startedMs = System.currentTimeMillis();
         String startedIso = Instant.ofEpochMilli(startedMs).toString();
         Map<String, Object> res;
         String taskId;
         synchronized (runTrackingLock) {
-            res = batchMode ? testRunner.startBatchRun(runCfg) : testRunner.startRun(runCfg);
+            res = batchMode ? testRunner.startBatchRun(effectiveRunCfg) : testRunner.startRun(effectiveRunCfg);
             taskId = DashboardJson.str(res, "taskId", "");
             if (!taskId.isEmpty()) {
                 activeRunsByTaskId.put(taskId, new ActivePipelineRun(

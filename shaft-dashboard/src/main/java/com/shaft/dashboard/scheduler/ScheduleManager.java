@@ -152,10 +152,24 @@ public final class ScheduleManager {
         }
         if (exec != null) {
             exec.shutdownNow();
+            boolean interrupted = false;
+            long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
             try {
-                exec.awaitTermination(2, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+                while (!exec.isTerminated()) {
+                    long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+                    if (remainingMs <= 0L) {
+                        break;
+                    }
+                    try {
+                        exec.awaitTermination(remainingMs, TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException e) {
+                        interrupted = true;
+                    }
+                }
+            } finally {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
             }
         }
     }

@@ -91,6 +91,18 @@ class DashboardServerStopQuiescenceTest {
         assertFalse(Files.exists(dashboardDir));
     }
 
+    @Test
+    void isLoopbackHttpUrlAcceptsIpv4LocalhostIpv6AndRejectsOthers() {
+        assertTrue(DashboardServer.isLoopbackHttpUrl("http://127.0.0.1:8080/"));
+        assertTrue(DashboardServer.isLoopbackHttpUrl("https://localhost:8443/"));
+        assertTrue(DashboardServer.isLoopbackHttpUrl("http://[::1]:8080/"));
+        assertFalse(DashboardServer.isLoopbackHttpUrl("http://example.com:8080/"));
+        assertFalse(DashboardServer.isLoopbackHttpUrl("http://evil.com:80@127.0.0.1:8080/"));
+        assertFalse(DashboardServer.isLoopbackHttpUrl("http://user:pass@localhost:8080/"));
+        assertFalse(DashboardServer.isLoopbackHttpUrl("ftp://127.0.0.1:21/"));
+        assertFalse(DashboardServer.isLoopbackHttpUrl("http://[::1"));
+    }
+
     private static boolean waitForOwnedStreamer(Set<Long> preexisting, long timeoutMs) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
         while (System.nanoTime() < deadline) {

@@ -130,7 +130,9 @@ public class AllureManager {
         ensurePropertiesLoaded();
         String currentPrefix = cachedAllureCommandPrefix;
         if (currentPrefix == null || currentPrefix.isBlank()) {
-            tryProvisionAllureCli(Properties.internal.allure3Version());
+            if (tryProvisionAllureCli(Properties.internal.allure3Version())) {
+                cachedAllureCommandPrefix = null;
+            }
         }
         String previousResultsFolderPath = allureResultsFolderPath;
         String previousOutputDirectory = allureOutPutDirectory;

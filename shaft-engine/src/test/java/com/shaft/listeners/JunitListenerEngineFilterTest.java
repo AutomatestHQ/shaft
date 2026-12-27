@@ -233,6 +233,36 @@ public class JunitListenerEngineFilterTest {
     }
 
     @Test
+    public void shaftListenerRecordsCauseChainAndSuppressedInFailureSummary() {
+        TestExecutionListener delegate = Mockito.mock(TestExecutionListener.class);
+        TestExecutionListener shaft = newShaftListener(delegate);
+        TestIdentifier jupiterTest = reportingIdentifier(JUPITER_METHOD);
+        RuntimeException root = new RuntimeException("   ");
+        root.addSuppressed(new IllegalStateException("sup-cause"));
+        root.addSuppressed(new IllegalStateException(""));
+        IllegalArgumentException top = new IllegalArgumentException("top failure", root);
+        top.addSuppressed(new IllegalStateException("sup-top"));
+        try (OutcomeSnapshot ignored = OutcomeSnapshot.capture();
+             MockedStatic<ExecutionLifecycleHelper> lifecycle = Mockito.mockStatic(ExecutionLifecycleHelper.class);
+             MockedStatic<ReportManagerHelper> reports = Mockito.mockStatic(ReportManagerHelper.class)) {
+            setActive(shaft, true);
+            shaft.executionFinished(jupiterTest, TestExecutionResult.failed(top));
+            reports.verify(() -> ReportManagerHelper.setDiscreteLogging(Mockito.anyBoolean()));
+            lifecycle.verify(() -> ExecutionLifecycleHelper.attachTestArtifacts(Mockito.any(TestExecutionInfo.class)));
+            Assert.assertFalse(JunitListener.getIsLastFinishedTestOK());
+
+            RuntimeException blankTop = new RuntimeException("");
+            shaft.executionFinished(jupiterTest, TestExecutionResult.failed(blankTop));
+            Assert.assertEquals(JunitListener.formatFailureSummary(null), "");
+            String summary = JunitListener.formatFailureSummary(top);
+            Assert.assertTrue(summary.contains("top failure"), summary);
+            Assert.assertTrue(summary.contains("Caused by: RuntimeException"), summary);
+            Assert.assertTrue(summary.contains("Suppressed: IllegalStateException: sup-cause"), summary);
+            Assert.assertTrue(summary.contains("Suppressed: IllegalStateException]"), summary);
+        }
+    }
+
+    @Test
     public void shaftListenerRecordsVerificationFailureForSuccessfulTest() {
         TestExecutionListener delegate = Mockito.mock(TestExecutionListener.class);
         TestExecutionListener shaft = newShaftListener(delegate);

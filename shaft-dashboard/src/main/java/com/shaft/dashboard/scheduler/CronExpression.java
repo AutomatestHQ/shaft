@@ -95,9 +95,16 @@ public final class CronExpression {
     public List<ZonedDateTime> nextN(ZonedDateTime from, int count) {
         List<ZonedDateTime> res = new ArrayList<>(Math.max(0, count));
         java.util.Set<java.time.LocalDateTime> seenLocalSlots = new java.util.HashSet<>();
+        java.time.LocalDateTime seed = from.withSecond(0).withNano(0).toLocalDateTime();
+        seenLocalSlots.add(seed);
+        java.time.LocalDate currentDate = seed.toLocalDate();
         ZonedDateTime cursor = from.withSecond(0).withNano(0).plusMinutes(1);
         ZonedDateTime limit = cursor.plusYears(8).plusDays(2);
         while (res.size() < count && cursor.isBefore(limit)) {
+            if (!cursor.toLocalDate().equals(currentDate)) {
+                seenLocalSlots.clear();
+                currentDate = cursor.toLocalDate();
+            }
             if (!months[cursor.getMonthValue()]) {
                 cursor = cursor.plusMonths(1).withDayOfMonth(1).withHour(0).withMinute(0);
                 continue;
@@ -169,16 +176,18 @@ public final class CronExpression {
                         days.append(", ");
                     }
                     days.append(DAY_LABELS[s]).append("-").append(DAY_LABELS[e]);
+                    continue;
                 }
-                continue;
+                return "";
             }
             Integer idx = resolveDowIndex(item);
-            if (idx != null) {
-                if (days.length() > 0) {
-                    days.append(", ");
-                }
-                days.append(DAY_LABELS[idx]);
+            if (idx == null) {
+                return "";
             }
+            if (days.length() > 0) {
+                days.append(", ");
+            }
+            days.append(DAY_LABELS[idx]);
         }
         return days.toString();
     }
