@@ -48,7 +48,7 @@ jobs:
             --release-date "${RELEASE_DATE}" \
             --github-output "${GITHUB_OUTPUT}"
 
-          if git diff --quiet; then
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
             echo "changes=false" >> "${GITHUB_OUTPUT}"
             echo "Release metadata is already up to date."
             exit 0
@@ -57,7 +57,7 @@ jobs:
           echo "changes=true" >> "${GITHUB_OUTPUT}"
           {
             echo "files<<EOF"
-            git diff --name-only | sed 's/^/- `/;s/$/`/'
+            { git diff --name-only; git ls-files --others --exclude-standard; } | sort -u | sed 's/^/- `/;s/$/`/'
             echo "EOF"
           } >> "${GITHUB_OUTPUT}"
 
@@ -68,6 +68,10 @@ jobs:
       - name: Validate Release Metadata
         if: steps.prepare.outputs.changes == 'true'
         uses: ./.github/actions/release-contract-validators
+
+      - name: Validate Catalog and Release-Note Contracts
+        if: steps.prepare.outputs.changes == 'true'
+        run: python3 -m unittest tests.scripts.test_shaft_skill_tool_caches_ci tests.scripts.test_validate_release_notes
 
       - name: Push Release Branch and Open Pull Request
         if: steps.prepare.outputs.changes == 'true'
@@ -110,6 +114,10 @@ jobs:
           - \`python3 scripts/ci/validate_maven_publication.py\`
           - \`python3 scripts/ci/validate_shaft_mcp_configuration.py\`
           - \`python3 scripts/ci/validate_shaft_pilot_release.py\`
+          - \`python3 -m unittest tests.scripts.test_shaft_skill_tool_caches_ci tests.scripts.test_validate_release_notes\`
+
+          ## Riskiest assumption
+          N/A — automated release version bump validated by release metadata, publication, and PR Gate checks.
 
           Merging this PR to \`main\` triggers Maven Central delivery.
           EOF
@@ -117,7 +125,7 @@ jobs:
           title="Prepare SHAFT Engine release ${RELEASE_VERSION}"
           existing=$(GH_TOKEN="${BOT_TOKEN}" gh pr list --repo "${GITHUB_REPOSITORY}" --head "${branch}" --state open --json number --jq '.[0].number // empty')
           if [ -n "${existing}" ]; then
-            GH_TOKEN="${BOT_TOKEN}" gh pr edit "${existing}" --repo "${GITHUB_REPOSITORY}" --title "${title}" --body "${body}"
+            GH_TOKEN="${BOT_TOKEN}" gh pr edit "${existing}" --repo "${GITHUB_REPOSITORY}" --title "${title}" --body "${body}" --add-label automated --add-label release --add-label skip-release-notes
           else
-            GH_TOKEN="${BOT_TOKEN}" gh pr create --repo "${GITHUB_REPOSITORY}" --base "${DEFAULT_BRANCH}" --head "${branch}" --title "${title}" --body "${body}" --label automated --label release
+            GH_TOKEN="${BOT_TOKEN}" gh pr create --repo "${GITHUB_REPOSITORY}" --base "${DEFAULT_BRANCH}" --head "${branch}" --title "${title}" --body "${body}" --label automated --label release --label skip-release-notes
           fi

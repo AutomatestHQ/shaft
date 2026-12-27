@@ -1597,6 +1597,19 @@
       "type": "boolean"
     },
     {
+      "category": "flags",
+      "defaultValue": "true",
+      "description": "Safely collapse proven nested mobile accessibility duplicates (such as iOS 26/27 Liquid Glass UIAlertController wrappers emitting an accessible=\"true\" element nested with accessible=\"false\" wrappers sharing identical semantic identity) before throwing MultipleElementsFoundException (#8729). Default: true. Possible values: true, false.",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "deduplicateNestedMobileElements",
+      "ownerInterface": "Flags",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
       "category": "timeouts",
       "defaultValue": "10",
       "description": "Default timeout in seconds for element identification. Default: 10. Unit: seconds.",
@@ -5666,6 +5679,6 @@
       "type": "String"
     }
   ],
-  "propertyCount": 493,
+  "propertyCount": 494,
   "schemaVersion": "1.0"
 }

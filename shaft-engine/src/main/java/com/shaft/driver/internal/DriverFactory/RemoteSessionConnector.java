@@ -166,7 +166,8 @@ final class RemoteSessionConnector {
                 "Target Execution URI used for remote connection: `"
                         + DriverFactoryHelperSupport.redactUriCredentials(targetExecutionUrl) + "`.",
                 Level.DEBUG);
-        ReportManagerHelper.logDiscrete("Capabilities after processing: `" + capabilities + "`.", Level.DEBUG);
+        ReportManagerHelper.logDiscrete("Capabilities after processing: `"
+                + DriverFactoryHelperSupport.redactCapabilitiesForLog(capabilities) + "`.", Level.DEBUG);
         try {
             URL targetExecutionUrlObject = URI.create(targetExecutionUrl).toURL();
             return instantiateRemoteDriver(targetExecutionUrlObject, capabilities);

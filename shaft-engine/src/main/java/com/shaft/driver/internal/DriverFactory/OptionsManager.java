@@ -134,7 +134,7 @@ public class OptionsManager {
         }
         setSeleniumManagerOptions(ffOptions);
         applyRemoteVideoCapabilities(ffOptions);
-        ReportManager.logDiscrete(ffOptions.toString());
+        ReportManager.logDiscrete(DriverFactoryHelperSupport.redactCapabilitiesForLog(ffOptions));
     }
 
     private void configureIeOptions(MutableCapabilities customDriverOptions, String proxyServerSettings) {
@@ -156,19 +156,19 @@ public class OptionsManager {
         if (customDriverOptions != null) {
             ieOptions = ieOptions.merge(customDriverOptions);
         }
-        ReportManager.logDiscrete(ieOptions.toString());
+        ReportManager.logDiscrete(DriverFactoryHelperSupport.redactCapabilitiesForLog(ieOptions));
     }
 
     private void configureChromiumDriverOptions(DriverFactory.DriverType driverType, MutableCapabilities customDriverOptions) {
         if (driverType.equals(DriverFactory.DriverType.EDGE)) {
             edOptions = (EdgeOptions) setupChromiumOptions(new EdgeOptions(), customDriverOptions);
             applyRemoteVideoCapabilities(edOptions);
-            ReportManager.logDiscrete(edOptions.toString());
+            ReportManager.logDiscrete(DriverFactoryHelperSupport.redactCapabilitiesForLog(edOptions));
         } else {
             chOptions = (ChromeOptions) setupChromiumOptions(new ChromeOptions(), customDriverOptions);
             setSeleniumManagerOptions(chOptions);
             applyRemoteVideoCapabilities(chOptions);
-            ReportManager.logDiscrete(chOptions.toString());
+            ReportManager.logDiscrete(DriverFactoryHelperSupport.redactCapabilitiesForLog(chOptions));
         }
     }
 
@@ -192,7 +192,7 @@ public class OptionsManager {
             sfOptions = sfOptions.merge(customDriverOptions);
         }
         applyRemoteVideoCapabilities(sfOptions);
-        ReportManager.logDiscrete(sfOptions.toString());
+        ReportManager.logDiscrete(DriverFactoryHelperSupport.redactCapabilitiesForLog(sfOptions));
     }
 
     private void configureAppiumFlutterOptions(MutableCapabilities customDriverOptions) {
@@ -314,7 +314,7 @@ public class OptionsManager {
             applyIosSessionDefaults(resolvedPlatform);
             applyMobileLiveAttachIfActive(targetPlatform);
         }
-        ReportManager.log(appiumCapabilities.toString());
+        ReportManager.log(DriverFactoryHelperSupport.redactCapabilitiesForLog(appiumCapabilities));
     }
 
     private MobilePlatformResolver.MobilePlatform resolveEffectiveMobilePlatform() {
@@ -1005,13 +1005,13 @@ public class OptionsManager {
         if ("appium:processArguments".equals(appiumCapabilityName)) {
             if (!trimmed.startsWith("{")) {
                 throw new IllegalArgumentException(
-                        "mobile_processArguments must be a JSON object (e.g. {\"args\":[\"-flag\"]}), got: " + trimmed);
+                        "mobile_processArguments must be a JSON object (e.g. {\"args\":[\"-flag\"]})");
             }
             try {
                 return new Json().toType(trimmed, Json.MAP_TYPE);
             } catch (RuntimeException exception) {
                 throw new IllegalArgumentException(
-                        "Invalid JSON for mobile_processArguments: " + exception.getMessage(), exception);
+                        "Invalid JSON for mobile_processArguments (expected a JSON object)", exception);
             }
         }
         if (STRING_TYPED_APPIUM_CAPABILITIES.contains(appiumCapabilityName)) {

@@ -180,6 +180,15 @@ public final class ReportScreenshotCompressor {
     return isJpeg(b) ? "image/jpeg" : (isWebp(b) ? "image/webp" : (isGif(b) ? "image/gif" : "image/png"));
   }
 
+  @javax.annotation.Nullable
+  static String sniffImageContentType(byte[] header) {
+    if (isJpeg(header)) return "image/jpeg";
+    if (isWebp(header)) return "image/webp";
+    if (isGif(header)) return "image/gif";
+    if (isPng(header)) return "image/png";
+    return null;
+  }
+
   public static String detectFileExtension(byte[] b) {
     return extForMime(detectContentType(b));
   }
@@ -437,7 +446,7 @@ public final class ReportScreenshotCompressor {
     return extForMime(mime);
   }
 
-  private static String extForMime(String mime) {
+  static String extForMime(String mime) {
     return switch (mime) {
       case "image/jpeg" -> ".jpg";
       case "image/webp" -> ".webp";

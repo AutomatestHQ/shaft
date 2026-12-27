@@ -117,6 +117,20 @@ public interface Flags extends EngineProperties<Flags> {
     boolean forceCheckElementLocatorIsUnique();
 
     /**
+     * Safely collapse proven nested mobile accessibility duplicates (such as iOS 26/27 Liquid Glass
+     * {@code UIAlertController} wrappers emitting an {@code accessible="true"} element nested with
+     * {@code accessible="false"} wrappers sharing identical semantic identity) before throwing
+     * {@code MultipleElementsFoundException} (#8729).
+     *
+     * <p>Default: {@code true}. Possible values: true, false.
+     *
+     * @return the configured value of {@code deduplicateNestedMobileElements}
+     */
+    @Key("deduplicateNestedMobileElements")
+    @DefaultValue("true")
+    boolean deduplicateNestedMobileElements();
+
+    /**
      * In WebDriver element actions, after type, typeSecure, or typeAppend, compare the final element
      * value/text with the expected typed text. SHAFT skips this comparison for special key sequences
      * such as Keys.ENTER.
@@ -718,6 +732,17 @@ public interface Flags extends EngineProperties<Flags> {
          */
         public SetProperty iosObserveBlankHittableTapEffect(boolean value) {
             setProperty("iosObserveBlankHittableTapEffect", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides the {@code deduplicateNestedMobileElements} property at runtime (#8729).
+         *
+         * @param value the new value of {@code deduplicateNestedMobileElements}
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty deduplicateNestedMobileElements(boolean value) {
+            setProperty("deduplicateNestedMobileElements", String.valueOf(value));
             return this;
         }
 

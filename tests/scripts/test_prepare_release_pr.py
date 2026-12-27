@@ -524,6 +524,120 @@ class CompatibilityEvidenceTest(unittest.TestCase):
 
             self.assertFalse(compatibility.exists())
 
+    def test_workflow_enforces_ci_ready_release_pr_gates(self):
+        workflow = (ROOT / ".github/workflows/prepare-release-pr.yml").read_text(encoding="utf-8")
+        self.assertIn("## Riskiest assumption", workflow)
+        self.assertIn("N/A — automated release version bump", workflow)
+        self.assertIn("--label automated --label release --label skip-release-notes", workflow)
+        self.assertIn("--add-label automated --add-label release --add-label skip-release-notes", workflow)
+        self.assertIn(
+            "python3 -m unittest tests.scripts.test_shaft_skill_tool_caches_ci tests.scripts.test_validate_release_notes",
+            workflow,
+        )
+
+    def test_prepare_release_refreshes_property_catalog_and_skill_caches_without_drift(self):
+        import os
+        import shutil
+        import sys
+
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from scripts.ci import generate_property_catalog as prop_gen
+        from scripts.ci import generate_shaft_skill_tool_caches as cache_gen
+
+        with tempfile.TemporaryDirectory() as temp:
+            ws = Path(temp)
+            shutil.copy2(ROOT / "pom.xml", ws / "pom.xml")
+            # Copy module poms needed by _module_poms and _shaft_version_poms.
+            for pom in ROOT.glob("*/pom.xml"):
+                dst = ws / pom.relative_to(ROOT)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(pom, dst)
+
+            # Copy property interfaces & catalog so prepare_release can mutate Internal.java and regenerate catalog.
+            shutil.copytree(
+                ROOT / "shaft-engine/src/main/java/com/shaft/properties/internal",
+                ws / "shaft-engine/src/main/java/com/shaft/properties/internal",
+            )
+            cat_dst = ws / "shaft-engine/src/main/resources/META-INF/shaft-engine/property-catalog.json"
+            cat_dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(
+                ROOT / "shaft-engine/src/main/resources/META-INF/shaft-engine/property-catalog.json",
+                cat_dst,
+            )
+
+            # Link read-only inputs for skill cache regeneration and copy mutable outputs.
+            for rel_file in (
+                "shaft-mcp/src/main/resources/META-INF/shaft-mcp/tool-index.json",
+                "shaft-mcp/src/test/resources/contracts/mcp-tool-schemas.json",
+                "shaft-cli/src/main/resources/META-INF/shaft-cli/command-index.json",
+                "shaft-cli/src/main/java/com/shaft/commandline/runtime/InProcessStatelessEngine.java",
+                "shaft-engine/src/main/java/com/shaft/driver/SHAFT.java",
+                "shaft-engine/src/main/java/com/shaft/gui/browser/BrowserActions.java",
+                "shaft-engine/src/main/java/com/shaft/gui/element/internal/Actions.java",
+                "shaft-engine/src/main/java/com/shaft/gui/element/ElementActions.java",
+                "shaft-engine/src/main/java/com/shaft/gui/element/TouchActions.java",
+                "shaft-engine/src/main/java/com/shaft/gui/internal/locator/Locator.java",
+                "shaft-engine/src/main/java/com/shaft/gui/internal/locator/LocatorBuilder.java",
+            ):
+                src = ROOT / rel_file
+                if src.is_file():
+                    dst = ws / rel_file
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    os.symlink(src, dst)
+            for rel_dir in (
+                "shaft-cli/src/main/java/com/shaft/commandline/command",
+                "shaft-engine/src/main/java/com/shaft/api",
+                "shaft-engine/src/main/java/com/shaft/db",
+                "shaft-engine/src/main/java/com/shaft/cli",
+                "shaft-engine/src/main/java/com/shaft/validation",
+            ):
+                src = ROOT / rel_dir
+                if src.is_dir():
+                    dst = ws / rel_dir
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    for item in src.rglob("*.java"):
+                        rel_item = item.relative_to(ROOT)
+                        target = ws / rel_item
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        os.symlink(item, target)
+
+            shutil.copytree(ROOT / "shaft-skills", ws / "shaft-skills")
+            shutil.copytree(ROOT / "agent-plugins", ws / "agent-plugins")
+
+            current = MODULE.root_version(ws)
+            release_date = current.split(".")[2]
+            iso_date = f"{release_date[:4]}-{release_date[4:6]}-{release_date[6:8]}"
+            _, release_version, changed = MODULE.prepare_release(
+                ws,
+                iso_date,
+                internal_versions={
+                    "allure3Version": "3.14.0",
+                    "nodeLtsVersion": "24.18.0",
+                    "appiumServerVersion": "3.5.2",
+                    "appiumInspectorPluginVersion": "2026.5.1",
+                    "appiumUiAutomator2DriverVersion": "8.0.1",
+                    "appiumXcuitestDriverVersion": "11.17.1",
+                    "androidCommandLineToolsVersion": "15641748",
+                },
+            )
+
+            changed_rel = {p.relative_to(ws).as_posix() for p in changed}
+            self.assertIn(
+                "shaft-engine/src/main/resources/META-INF/shaft-engine/property-catalog.json",
+                changed_rel,
+            )
+            self.assertIn("shaft-skills/cache/properties.digest.json", changed_rel)
+            self.assertIn("shaft-skills/skill-index.json", changed_rel)
+
+            # Verify zero drift on both property-catalog.json and 3-tier skill caches.
+            expected_catalog = prop_gen._canonical(
+                prop_gen.collect_catalog(ws / "shaft-engine/src/main/java/com/shaft/properties/internal")
+            )
+            self.assertEqual(expected_catalog, cat_dst.read_text(encoding="utf-8"))
+            self.assertIn(release_version, cat_dst.read_text(encoding="utf-8"))
+            self.assertEqual([], cache_gen.verify_caches(ws))
+
 
 if __name__ == "__main__":
     unittest.main()
