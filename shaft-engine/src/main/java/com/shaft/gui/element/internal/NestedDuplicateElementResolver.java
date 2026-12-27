@@ -185,12 +185,16 @@ final class NestedDuplicateElementResolver {
     }
 
     private static boolean hasBrowserCapability(AppiumDriver appiumDriver) {
-        Capabilities capabilities = readCapabilitiesSafely(appiumDriver);
-        if (capabilities == null) {
-            return false;
+        try {
+            Capabilities capabilities = appiumDriver.getCapabilities();
+            if (capabilities == null) {
+                return false;
+            }
+            String browserName = capabilities.getBrowserName();
+            return browserName != null && !browserName.isBlank();
+        } catch (RuntimeException ignored) {
+            return true;
         }
-        String browserName = capabilities.getBrowserName();
-        return browserName != null && !browserName.isBlank();
     }
 
     private static boolean isWebViewContext(AppiumDriver appiumDriver) {
@@ -201,7 +205,7 @@ final class NestedDuplicateElementResolver {
             String context = contextDriver.getContext();
             return context != null && !context.isBlank() && !"NATIVE_APP".equalsIgnoreCase(context.trim());
         } catch (RuntimeException ignored) {
-            return false;
+            return true;
         }
     }
 
@@ -379,6 +383,8 @@ final class NestedDuplicateElementResolver {
             factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             return factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
         } catch (Exception ignored) {
             return null;
@@ -430,8 +436,7 @@ final class NestedDuplicateElementResolver {
         if (expectedUid == null) {
             return true;
         }
-        String nodeUid = trimToNull(node.getAttribute("UID"));
-        return nodeUid == null || expectedUid.equals(nodeUid);
+        return expectedUid.equals(trimToNull(node.getAttribute("UID")));
     }
 
     private static boolean matchesExpectedType(Element node, @Nullable String expectedType) {

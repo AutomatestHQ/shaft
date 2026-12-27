@@ -192,5 +192,29 @@ public class CapabilityRedactionUnitTest {
         java.net.MalformedURLException malformed = Assert.expectThrows(java.net.MalformedURLException.class,
                 () -> DriverFactoryHelperSupport.normalizeRemoteServerPingBaseUrl("https://u:p@ss@bad host:4444/wd/hub"));
         Assert.assertFalse(malformed.getMessage().contains("p@ss"));
+
+        // Secondary embedded URI credentials in query string must also be redacted.
+        String chainedUrl = DriverFactoryHelperSupport.redactUriCredentials(
+                "https://alice:first@hub.example.com/wd/hub?next=https://bob:second@grid.example.com");
+        Assert.assertFalse(chainedUrl.contains("first"));
+        Assert.assertFalse(chainedUrl.contains("second"));
+        Assert.assertEquals(chainedUrl,
+                "https://***:***@hub.example.com/wd/hub?next=https://***:***@grid.example.com");
+
+        // Quoted JSON proxy string, IPv6 proxy host, and camelCase *Pwd / pwd* keys must be redacted.
+        Proxy ipv6Proxy = new Proxy();
+        ipv6Proxy.setHttpProxy("proxyUser:ipv6Secret@[::1]:8080");
+        MutableCapabilities extraCaps = new MutableCapabilities();
+        extraCaps.setCapability("extraJson", "{\"httpProxy\":\"proxyUser:jsonProxySecret@proxy.corp:3128\"}");
+        extraCaps.setCapability("ipv6Proxy", ipv6Proxy);
+        extraCaps.setCapability("dbPwd", "secret-db-pwd");
+        extraCaps.setCapability("proxyPwd", "secret-proxy-pwd");
+        extraCaps.setCapability("pwdHash", "secret-pwd-hash");
+        String extraRedacted = DriverFactoryHelperSupport.redactCapabilitiesForLog(extraCaps);
+        for (String secret : List.of("jsonProxySecret", "ipv6Secret", "secret-db-pwd", "secret-proxy-pwd", "secret-pwd-hash")) {
+            Assert.assertFalse(extraRedacted.contains(secret), "Leaked secret '" + secret + "' in: " + extraRedacted);
+        }
+        Assert.assertTrue(extraRedacted.contains("\"***:***@proxy.corp:3128\""));
+        Assert.assertTrue(extraRedacted.contains("***:***@[::1]:8080"));
     }
 }

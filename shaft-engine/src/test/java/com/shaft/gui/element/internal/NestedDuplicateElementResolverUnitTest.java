@@ -297,5 +297,14 @@ public class NestedDuplicateElementResolverUnitTest {
         WebElement leftTiny = mockMobileElement("true", "Dot", "Dot", new Rectangle(0, 0, 20, 2));
         WebElement rightTiny = mockMobileElement("false", "Dot", "Dot", new Rectangle(2, 0, 20, 2));
         Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(leftTiny, rightTiny)).isEmpty());
+
+        // Driver errors during getContext() or getCapabilities() must fail closed (never fail open).
+        IOSDriver failingContextDriver = mockIosNativeDriver();
+        when(failingContextDriver.getContext()).thenThrow(new WebDriverException("context error"));
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(failingContextDriver, List.of(outer, inner)).isEmpty());
+
+        IOSDriver failingCapsDriver = mock(IOSDriver.class);
+        when(failingCapsDriver.getCapabilities()).thenThrow(new WebDriverException("caps error"));
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(failingCapsDriver, List.of(outer, inner)).isEmpty());
     }
 }

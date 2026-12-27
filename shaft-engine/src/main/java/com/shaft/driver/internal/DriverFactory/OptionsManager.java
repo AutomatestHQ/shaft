@@ -1011,7 +1011,7 @@ public class OptionsManager {
                 return new Json().toType(trimmed, Json.MAP_TYPE);
             } catch (RuntimeException exception) {
                 throw new IllegalArgumentException(
-                        "Invalid JSON for mobile_processArguments: " + exception.getMessage(), exception);
+                        "Invalid JSON for mobile_processArguments (expected a JSON object)", exception);
             }
         }
         if (STRING_TYPED_APPIUM_CAPABILITIES.contains(appiumCapabilityName)) {

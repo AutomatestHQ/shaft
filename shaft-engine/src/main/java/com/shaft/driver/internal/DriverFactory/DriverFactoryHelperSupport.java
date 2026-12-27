@@ -60,11 +60,11 @@ final class DriverFactoryHelperSupport {
     private static final String REDACTED_SECRET = "***";
     private static final int MAX_CAPABILITY_REDACTION_DEPTH = 32;
     private static final Pattern SENSITIVE_CAPABILITY_KEY = Pattern.compile(
-            "(?i)(?:access[._-]?key|password|passwd|passphrase|(?<![a-z])pwd(?![a-z])|secret|token|bearer|api[._-]?key|authorization|cookie|credential|private[._-]?key|auth(?!or(?:$|[^a-z]|it)))");
+            "(?i)(?:access[._-]?key|password|passwd|passphrase|secret|token|bearer|api[._-]?key|authorization|cookie|credential|private[._-]?key|auth(?!or(?:$|[^a-z]|it)))|(?-i:(?<![a-zA-Z])(?:pwd|PWD|Pwd)(?![a-z])|(?<=[a-z])Pwd(?![a-z])|(?<![a-zA-Z])pwd(?=[A-Z]))");
     private static final Pattern EMBEDDED_URI_CREDENTIALS = Pattern.compile(
             "(?i)([a-z][a-z0-9+.-]*+://)([^/?#\\s]*@)");
     private static final Pattern SCHEMELESS_PROXY_CREDENTIALS = Pattern.compile(
-            "(?i)(^|[=\\s,;])(?!mailto:)([^:/?#\\s=]+:[^/?#\\s]+@)([a-z0-9.-]+(?::\\d+)?)");
+            "(?i)(^|[=\\s,;\"'(\\[])(?!mailto:)([^:/?#\\s=\"'(\\[\\]]+:[^/?#\\s\"')\\]]+@)((?:\\[[0-9a-f:]+\\]|[a-z0-9.-]+)(?::\\d+)?)");
 
     private DriverFactoryHelperSupport() {
     }
@@ -187,16 +187,17 @@ final class DriverFactoryHelperSupport {
         if (url == null) {
             return "";
         }
+        String candidate = url;
         try {
             URI uri = URI.create(url);
             String rawUserInfo = uri.getRawUserInfo();
             if (rawUserInfo != null && !rawUserInfo.isEmpty()) {
-                return url.replace(rawUserInfo + "@", "***:***@");
+                candidate = url.replace(rawUserInfo + "@", "***:***@");
             }
         } catch (IllegalArgumentException ignored) {
             // Fall through to embedded URI credential redaction.
         }
-        return redactEmbeddedUriCredentials(url);
+        return redactEmbeddedUriCredentials(candidate);
     }
 
     static String redactCapabilitiesForLog(@javax.annotation.Nullable Capabilities capabilities) {
