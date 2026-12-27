@@ -669,7 +669,7 @@
     },
     {
       "category": "internal",
-      "defaultValue": "10.8.7",
+      "defaultValue": "10.12.4",
       "description": "Appium UiAutomator2 driver npm package version used by SHAFT MCP for Android.",
       "enumValues": [],
       "key": "appiumUiAutomator2DriverVersion",
@@ -679,7 +679,7 @@
     },
     {
       "category": "internal",
-      "defaultValue": "13.11.1",
+      "defaultValue": "13.15.0",
       "description": "Appium XCUITest driver npm package version used by SHAFT MCP for iOS attach and recording flows on macOS.",
       "enumValues": [],
       "key": "appiumXcuitestDriverVersion",
@@ -3422,7 +3422,7 @@
     },
     {
       "category": "internal",
-      "defaultValue": "26.15.0",
+      "defaultValue": "26.15.1",
       "description": "Version of the portable Node.js LTS distribution that SHAFT downloads when neither node/npx is available on PATH, or when provisioning the Maven-cached Allure 3 CLI (#5801). The archive is cached in ~/.m2/repository/nodejs/ so it is only downloaded once per machine. Update this value here to upgrade the bundled Node.js runtime. Latest LTS: NodeJsLTS",
       "enumValues": [],
       "key": "nodeLtsVersion",
@@ -5190,7 +5190,7 @@
     },
     {
       "category": "internal",
-      "defaultValue": "10.4.20261217",
+      "defaultValue": "10.4.20261227",
       "description": "Engine version used by update checks, telemetry metadata, and internal tooling. Default: 10.4.20261217. Possible values: version string.",
       "enumValues": [],
       "key": "shaftEngineVersion",
