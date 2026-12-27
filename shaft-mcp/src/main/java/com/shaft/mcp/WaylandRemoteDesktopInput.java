@@ -1,5 +1,7 @@
 package com.shaft.mcp;
 
+import com.shaft.capture.desktop.WaylandRemoteDesktopProbe;
+
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -100,6 +102,9 @@ final class WaylandRemoteDesktopInput {
         if ("type".equals(action)) {
             return type(runner, workingDirectory, environment, session, safe);
         }
+        if ("hotkey".equals(action)) {
+            return hotkey(runner, workingDirectory, environment, session, safe);
+        }
         return false;
     }
 
@@ -162,29 +167,58 @@ final class WaylandRemoteDesktopInput {
         return true;
     }
 
+    private static boolean hotkey(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String session,
+            Map<String, Object> payload) {
+        Object keys = payload.get("keys");
+        if (Objects.isNull(keys)) {
+            return false;
+        }
+        List<Integer> keysyms = WaylandRemoteDesktopProbe.parseHotkeyKeysyms(String.valueOf(keys));
+        if (keysyms.isEmpty()) {
+            return false;
+        }
+        for (int keysym : keysyms) {
+            if (!keyState(runner, workingDirectory, environment, session, keysym, "1")) {
+                return false;
+            }
+        }
+        for (int i = keysyms.size() - 1; i >= 0; i--) {
+            if (!keyState(runner, workingDirectory, environment, session, keysyms.get(i), "0")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean key(
             McpProcessRunner runner,
             Path workingDirectory,
             Map<String, String> environment,
             String session,
             int keysym) {
-        boolean down = callOk(runner, workingDirectory, environment, List.of(
+        return keyState(runner, workingDirectory, environment, session, keysym, "1")
+                && keyState(runner, workingDirectory, environment, session, keysym, "0");
+    }
+
+    private static boolean keyState(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String session,
+            int keysym,
+            String state) {
+        return callOk(runner, workingDirectory, environment, List.of(
                 "gdbus", "call", "--session",
                 "--dest", "org.freedesktop.portal.Desktop",
                 "--object-path", session,
                 "--method", "org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym",
                 "{}",
                 String.valueOf(keysym),
-                "1"));
-        boolean up = callOk(runner, workingDirectory, environment, List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
-                "--method", "org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym",
-                "{}",
-                String.valueOf(keysym),
-                "0"));
-        return down && up;
+                state));
     }
 
     private static String createSession(

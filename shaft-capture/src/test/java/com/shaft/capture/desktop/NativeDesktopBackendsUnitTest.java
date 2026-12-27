@@ -1,12 +1,25 @@
 package com.shaft.capture.desktop;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Rectangle;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SegmentAllocator;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -573,6 +586,97 @@ class NativeDesktopBackendsUnitTest {
         assertEquals(true, live.toMap().containsKey("ydotoold_used"));
     }
 
+    @Test
+    void coversWindowsDibSectionHelpersAndMacOsMultiHudHelpers() {
+        var fallbackImg = new java.awt.image.BufferedImage(4, 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
+
+        assertEquals(true, WindowsNativeFrameSource.needsDibResize(0, 0, 4, 2));
+        assertEquals(false, WindowsNativeFrameSource.needsDibResize(4, 2, 4, 2));
+        assertEquals(true, WindowsNativeFrameSource.needsDibResize(4, 2, 8, 2));
+        assertEquals("0x00000000", WindowsNativeFrameSource.formatHresult(0));
+        assertEquals("0x80010106", WindowsNativeFrameSource.formatHresult(0x80010106));
+        if (!WindowsNativeFrameSource.isWindows()) {
+            assertEquals("not-windows", WindowsNativeFrameSource.probeWgcActivationHresult());
+        }
+
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment bmi = arena.allocate(44L, 4L);
+            WindowsNativeFrameSource.buildTopDownBmiHeader(bmi, 10, 20);
+            assertEquals(40, bmi.get(ValueLayout.JAVA_INT, 0L));
+            assertEquals(10, bmi.get(ValueLayout.JAVA_INT, 4L));
+            assertEquals(-20, bmi.get(ValueLayout.JAVA_INT, 8L));
+            assertEquals((short) 1, bmi.get(ValueLayout.JAVA_SHORT, 12L));
+            assertEquals((short) 32, bmi.get(ValueLayout.JAVA_SHORT, 14L));
+
+            MemorySegment dib = arena.allocate(16L, 4L);
+            dib.set(ValueLayout.JAVA_INT_UNALIGNED, 0L, 0x00112233);
+            dib.set(ValueLayout.JAVA_INT_UNALIGNED, 4L, 0x00445566);
+            int[] out = new int[2];
+            WindowsNativeFrameSource.copyDibPixels(dib, out, 2, 1);
+            assertEquals(0x00112233, out[0]);
+            assertEquals(0x00445566, out[1]);
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> WindowsNativeFrameSource.copyDibPixels(dib, new int[1], 2, 1));
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> WindowsNativeFrameSource.copyDibPixels(dib, out, 0, 1));
+
+            MemorySegment guid = arena.allocate(16L, 4L);
+            WindowsNativeFrameSource.writeGuid(guid, 0x3628E81B, (short) 0x3CAC, (short) 0x4C60,
+                    (byte) 0xB7, (byte) 0xF4, (byte) 0x23, (byte) 0xCE,
+                    (byte) 0x0E, (byte) 0x0C, (byte) 0x33, (byte) 0x56);
+            assertEquals(0x3628E81B, guid.get(ValueLayout.JAVA_INT, 0L));
+            assertEquals((byte) 0x56, guid.get(ValueLayout.JAVA_BYTE, 15L));
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> WindowsNativeFrameSource.writeGuid(guid, 1, (short) 2, (short) 3, (byte) 4));
+
+            MemorySegment tight = arena.allocate(16L, 4L);
+            tight.set(ValueLayout.JAVA_BYTE, 0L, (byte) 0xAA);
+            tight.set(ValueLayout.JAVA_BYTE, 1L, (byte) 0xBB);
+            tight.set(ValueLayout.JAVA_BYTE, 2L, (byte) 0xCC);
+            tight.set(ValueLayout.JAVA_BYTE, 4L, (byte) 0x01);
+            tight.set(ValueLayout.JAVA_BYTE, 5L, (byte) 0x02);
+            tight.set(ValueLayout.JAVA_BYTE, 6L, (byte) 0x03);
+            var tightImg = MacOsNativeFrameSource.decodeBgra(tight, 16L, 2, 2, 8);
+            assertEquals(0xFFCCBBAA, tightImg.getRGB(0, 0));
+            assertEquals(0xFF030201, tightImg.getRGB(1, 0));
+            var truncatedImg = MacOsNativeFrameSource.decodeBgra(tight, 6L, 2, 2, 8);
+            assertEquals(0xFFCCBBAA, truncatedImg.getRGB(0, 0));
+        }
+
+        try (WindowsNativeFrameSource win = new WindowsNativeFrameSource(fallback)) {
+            assertEquals(4, win.capture().getWidth());
+            win.close();
+            win.close();
+            assertEquals(4, win.capture().getWidth());
+        }
+
+        long[] filtered = MacOsNativeFrameSource.filterExcludedWindowIds(
+                new long[]{0L, -5L, 10L, 20L, 30L, 0x1_0000_0000L}, Set.of(20L));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new long[]{10L, 30L}, filtered);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new long[0],
+                MacOsNativeFrameSource.filterExcludedWindowIds(new long[0], Set.of(10L)));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new long[]{10L},
+                MacOsNativeFrameSource.filterExcludedWindowIds(new long[]{10L}, Set.of()));
+
+        try (MacOsNativeFrameSource mac = new MacOsNativeFrameSource(fallback)) {
+            assertEquals(4, mac.capture().getWidth());
+            mac.close();
+            mac.close();
+            assertEquals(4, mac.capture().getWidth());
+        }
+
+        assertEquals(new Rectangle(10, -20, 300, 400), MacOsWindowBoundsLookup.rectFromCoords(10.2, -19.8, 300.1, 399.9));
+        assertNull(MacOsWindowBoundsLookup.rectFromCoords(Double.NaN, 0, 10, 10));
+        assertNull(MacOsWindowBoundsLookup.rectFromCoords(0, 0, 0, 10));
+        assertNull(MacOsWindowBoundsLookup.rectFromCoords(0, 0, 10, -1));
+        assertNull(MacOsWindowBoundsLookup.rectFromCoords(Double.POSITIVE_INFINITY, 0, 10, 10));
+        if (!MacOsNativeFrameSource.isMacOs()) {
+            assertEquals(0, MacOsWindowBoundsLookup.listOnScreenWindowIds().length);
+            assertEquals(0L, MacOsWindowBoundsLookup.findWindowIdByOwnerPid(1234L, 50, 50));
+        }
+    }
+
     private static Process stubProcess(boolean finished, int exitCode, java.util.concurrent.atomic.AtomicBoolean destroyed) {
         return new Process() {
             @Override
@@ -616,5 +720,675 @@ class NativeDesktopBackendsUnitTest {
                 return this;
             }
         };
+    }
+
+    @Test
+    void coversWindowsGdiSessionLifecycleAndRecovery() {
+        var fallbackImg = new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
+        FakeGdiState gdi = new FakeGdiState();
+        try (WindowsNativeFrameSource src = new WindowsNativeFrameSource(
+                fallback, Set.of(), ids -> null, gdi::openSession, () -> true)) {
+            assertEquals(4, src.capture().getWidth());
+            assertEquals("win32-gdi-wda", src.backendName());
+            assertEquals(1, gdi.dibCreateCount);
+            assertEquals(0xFF332211, src.capture().getRGB(0, 0));
+            assertEquals(1, gdi.dibCreateCount);
+            assertEquals(new Rectangle(0, 0, 4, 2), src.captureBounds());
+
+            gdi.width = 6;
+            gdi.height = 3;
+            assertEquals(6, src.capture().getWidth());
+            assertEquals(2, gdi.dibCreateCount);
+            assertEquals(1, gdi.deleteObjCount);
+
+            gdi.width = 0;
+            assertEquals(2, src.capture().getWidth());
+            assertEquals("robot-fallback", src.backendName());
+            assertEquals(fallback.captureBounds(), src.captureBounds());
+
+            gdi.width = 6;
+            gdi.bitBltResult = 0;
+            assertEquals(2, src.capture().getWidth());
+            assertEquals("robot-fallback", src.backendName());
+            assertEquals(1, gdi.deleteDcCount);
+            assertEquals(1, gdi.releaseDcCount);
+
+            gdi.bitBltResult = 1;
+            gdi.width = 4;
+            gdi.height = 2;
+            assertEquals(4, src.capture().getWidth());
+            src.close();
+            src.close();
+            assertEquals(2, gdi.deleteDcCount);
+            assertEquals(2, src.capture().getWidth());
+            assertEquals(fallback.captureBounds(), src.captureBounds());
+        }
+        verifyWindowsSessionInitFailures(fallback);
+    }
+
+    private static void verifyWindowsSessionInitFailures(DesktopFrameCapturer.FrameSource fallback) {
+        FakeGdiState nullDc = new FakeGdiState();
+        nullDc.failGetDc = true;
+        try (WindowsNativeFrameSource s = new WindowsNativeFrameSource(
+                fallback, Set.of(), ids -> null, nullDc::openSession, () -> true)) {
+            assertEquals(2, s.capture().getWidth());
+            assertEquals("robot-fallback", s.backendName());
+        }
+        FakeGdiState nullMemDc = new FakeGdiState();
+        nullMemDc.failCreateCompatDc = true;
+        try (WindowsNativeFrameSource s = new WindowsNativeFrameSource(
+                fallback, Set.of(), ids -> null, nullMemDc::openSession, () -> true)) {
+            assertEquals(2, s.capture().getWidth());
+            assertEquals(1, nullMemDc.releaseDcCount);
+        }
+    }
+
+    @Test
+    void coversWindowsWgcActivationProbeBranches() throws Throwable {
+        try (Arena arena = Arena.ofConfined()) {
+            assertWgcProbeCase(arena, 0, 0, 0, true, "0x00000000", 1, true, true);
+            assertWgcProbeCase(arena, 1, 0, 0, false, "0x00000000", 1, true, false);
+            assertWgcProbeCase(arena, 0x80010106, 0, 0, true, "0x00000000", 0, true, true);
+            assertWgcProbeCase(arena, 0x80004005, 0, 0, true, "0x80004005", 0, false, false);
+            assertWgcProbeCase(arena, 0, 0x8007000E, 0, true, "0x8007000E", 1, false, false);
+            assertWgcProbeCase(arena, 0, 0, 0x80040154, true, "0x80040154", 1, true, false);
+        }
+    }
+
+    private static void assertWgcProbeCase(
+            Arena arena, int hrInit, int hrStr, int hrFactory, boolean nonNullFactory,
+            String expectedHr, int expectedUninit, boolean expectedDelete, boolean expectedRelease)
+            throws Throwable {
+        FakeWgcState st = new FakeWgcState(arena, hrInit, hrStr, hrFactory, nonNullFactory);
+        AtomicBoolean released = new AtomicBoolean();
+        String result = WindowsNativeFrameSource.runWgcActivationProbe(
+                arena, st.roInit(), st.roUninit(), st.createStr(), st.deleteStr(), st.getFactory(),
+                ptr -> released.set(true));
+        assertEquals(expectedHr, result);
+        assertEquals(expectedUninit, st.uninitCount.get());
+        assertEquals(expectedDelete, st.deleteCount.get() > 0);
+        assertEquals(expectedRelease, released.get());
+    }
+
+    @Test
+    void coversMacOsCgHandlesCaptureBoundsAndErrorPaths() {
+        var fallbackImg = new java.awt.image.BufferedImage(5, 3, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
+        FakeCgState cg = new FakeCgState();
+        try (MacOsNativeFrameSource src = new MacOsNativeFrameSource(
+                fallback, Set.of(), ids -> null, cg::loadHandles, () -> new long[]{10L, 20L, 30L}, () -> true)) {
+            assertEquals(0xFFCCBBAA, src.capture().getRGB(0, 0));
+            assertEquals("coregraphics", src.backendName());
+            assertEquals(1, cg.createImageCount);
+            assertEquals(1, cg.cfReleaseCount);
+            assertEquals(1, cg.cgReleaseCount);
+            assertEquals(new Rectangle(10, 20, 2, 2), src.captureBounds());
+
+            src.setExcludedWindowIds(Set.of(20L));
+            assertEquals(2, src.capture().getWidth());
+            assertEquals("coregraphics-excluded", src.backendName());
+            assertEquals(1, cg.createFromArrayCount);
+            assertEquals(3, cg.cfReleaseCount);
+
+            verifyMacExclusionFallbacks(src, cg);
+            verifyMacErrorPaths(src, cg, fallback);
+            src.close();
+            src.close();
+            assertEquals(5, src.capture().getWidth());
+            assertEquals(fallback.captureBounds(), src.captureBounds());
+        }
+        try (MacOsNativeFrameSource broken = new MacOsNativeFrameSource(
+                fallback, Set.of(), ids -> null, a -> { throw new IllegalStateException("no cg"); },
+                () -> new long[0], () -> true)) {
+            assertEquals(5, broken.capture().getWidth());
+            assertEquals(fallback.captureBounds(), broken.captureBounds());
+        }
+    }
+
+    private static void verifyMacExclusionFallbacks(MacOsNativeFrameSource src, FakeCgState cg) {
+        int beforeCreate = cg.createImageCount;
+        src.setExcludedWindowIds(Set.of(10L, 20L, 30L));
+        assertEquals(2, src.capture().getWidth());
+        assertEquals(beforeCreate + 1, cg.createImageCount);
+
+        src.setExcludedWindowIds(Set.of(20L));
+        cg.nullCfArray = true;
+        assertEquals(2, src.capture().getWidth());
+        assertEquals(beforeCreate + 2, cg.createImageCount);
+
+        cg.nullCfArray = false;
+        cg.nullCreateFromArray = true;
+        assertEquals(2, src.capture().getWidth());
+        assertEquals(beforeCreate + 3, cg.createImageCount);
+        cg.nullCreateFromArray = false;
+        src.setExcludedWindowIds(Set.of());
+    }
+
+    private static void verifyMacErrorPaths(
+            MacOsNativeFrameSource src, FakeCgState cg, DesktopFrameCapturer.FrameSource fallback) {
+        cg.nullCreateImage = true;
+        assertEquals(5, src.capture().getWidth());
+        cg.nullCreateImage = false;
+
+        cg.imgBpp = 24L;
+        assertEquals(5, src.capture().getWidth());
+        cg.imgBpp = 32L;
+
+        cg.dataLen = 4L;
+        assertEquals(5, src.capture().getWidth());
+        cg.dataLen = 16L;
+
+        cg.nullProvider = true;
+        assertEquals(5, src.capture().getWidth());
+        cg.nullProvider = false;
+
+        cg.nullCopyData = true;
+        assertEquals(5, src.capture().getWidth());
+        cg.nullCopyData = false;
+
+        cg.nullDataPtr = true;
+        assertEquals(5, src.capture().getWidth());
+        cg.nullDataPtr = false;
+
+        cg.boundsW = 0.0;
+        assertEquals(fallback.captureBounds(), src.captureBounds());
+        cg.boundsW = 2.0;
+        cg.throwOnBounds = true;
+        assertEquals(fallback.captureBounds(), src.captureBounds());
+        cg.throwOnBounds = false;
+    }
+
+    @Test
+    void coversMacOsWindowBoundsLookupCfApiPaths() {
+        assertEquals(0, MacOsWindowBoundsLookup.listOnScreenWindowIds(false, FakeCfState::emptyApi).length);
+        assertEquals(0L, MacOsWindowBoundsLookup.findWindowIdByOwnerPid(false, FakeCfState::emptyApi, 10L, 1, 1));
+        assertEquals(0L, MacOsWindowBoundsLookup.findWindowIdByOwnerPid(true, FakeCfState::emptyApi, 0L, 1, 1));
+        assertNull(MacOsWindowBoundsLookup.queryWindowBounds(false, FakeCfState::emptyApi, 10L));
+
+        FakeCfState cf = new FakeCfState();
+        cf.addWindow(0L, 100L, 0.0, 0.0, 100.0, 100.0);
+        cf.addWindow(11L, 100L, 5.0, 6.0, 20.0, 20.0);
+        cf.addWindow(22L, 100L, 10.0, 20.0, 300.0, 200.0);
+        cf.addWindow(33L, 200L, 0.0, 0.0, 500.0, 500.0);
+        cf.addNullBoundsWindow(44L, 100L);
+        cf.addNullDict();
+
+        org.junit.jupiter.api.Assertions.assertArrayEquals(
+                new long[]{11L, 22L, 33L, 44L},
+                MacOsWindowBoundsLookup.listOnScreenWindowIds(true, cf::loadApi));
+        assertEquals(22L, MacOsWindowBoundsLookup.findWindowIdByOwnerPid(true, cf::loadApi, 100L, 50, 50));
+        assertEquals(0L, MacOsWindowBoundsLookup.findWindowIdByOwnerPid(true, cf::loadApi, 999L, 50, 50));
+        assertEquals(new Rectangle(10, 20, 300, 200),
+                MacOsWindowBoundsLookup.queryWindowBounds(true, cf::loadApi, 22L));
+        assertNull(MacOsWindowBoundsLookup.queryWindowBounds(true, cf::loadApi, 44L));
+        assertNull(MacOsWindowBoundsLookup.queryWindowBounds(true, cf::loadApi, 999L));
+
+        verifyMacCfApiGuards(cf);
+    }
+
+    private static void verifyMacCfApiGuards(FakeCfState cf) {
+        cf.numGetReturnsZero = true;
+        assertNull(MacOsWindowBoundsLookup.queryWindowBounds(true, cf::loadApi, 22L));
+        cf.numGetReturnsZero = false;
+
+        cf.overrideCount = 0L;
+        assertEquals(0, MacOsWindowBoundsLookup.listOnScreenWindowIds(true, cf::loadApi).length);
+        cf.overrideCount = 4100L;
+        assertEquals(4, MacOsWindowBoundsLookup.listOnScreenWindowIds(true, cf::loadApi).length);
+        cf.overrideCount = -1L;
+
+        cf.nullArr = true;
+        assertNull(MacOsWindowBoundsLookup.queryWindowBounds(true, cf::loadApi, 22L));
+        cf.nullArr = false;
+
+        cf.nullKeyIndex = 2;
+        assertNull(MacOsWindowBoundsLookup.queryWindowBounds(true, cf::loadApi, 22L));
+        cf.nullKeyIndex = -1;
+
+        cf.throwOnCopy = true;
+        assertEquals(0, MacOsWindowBoundsLookup.listOnScreenWindowIds(true, cf::loadApi).length);
+        cf.throwOnCopy = false;
+
+        cf.throwOnRelease = true;
+        assertEquals(new Rectangle(10, 20, 300, 200),
+                MacOsWindowBoundsLookup.queryWindowBounds(true, cf::loadApi, 22L));
+        cf.throwOnRelease = false;
+    }
+
+    private static MethodHandle bind(Object target, String name, MethodType type) {
+        try {
+            return MethodHandles.lookup().findVirtual(target.getClass(), name, type).bindTo(target);
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static final class FakeGdiState {
+        int vx;
+        int vy;
+        int width = 4;
+        int height = 2;
+        int bitBltResult = 1;
+        boolean failGetDc;
+        boolean failCreateCompatDc;
+        int dibCreateCount;
+        int deleteObjCount;
+        int deleteDcCount;
+        int releaseDcCount;
+        private MemorySegment screenDc = MemorySegment.NULL;
+        private MemorySegment memDc = MemorySegment.NULL;
+        private MemorySegment dibBmp = MemorySegment.NULL;
+        private MemorySegment oldObj = MemorySegment.NULL;
+        private MemorySegment pixelBuf = MemorySegment.NULL;
+
+        @SuppressWarnings("MustBeClosedChecker")
+        WindowsNativeFrameSource.GdiSession openSession() {
+            Arena arena = Arena.ofShared();
+            screenDc = arena.allocate(8L);
+            memDc = arena.allocate(8L);
+            dibBmp = arena.allocate(8L);
+            oldObj = arena.allocate(8L);
+            pixelBuf = arena.allocate(64L * 4L, 4L);
+            pixelBuf.set(ValueLayout.JAVA_INT_UNALIGNED, 0L, 0x00332211);
+            return new WindowsNativeFrameSource.GdiSession(
+                    arena,
+                    bind(this, "getSystemMetrics", MethodType.methodType(int.class, int.class)),
+                    bind(this, "getDc", MethodType.methodType(MemorySegment.class, MemorySegment.class)),
+                    bind(this, "releaseDc", MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class)),
+                    bind(this, "createCompatDc", MethodType.methodType(MemorySegment.class, MemorySegment.class)),
+                    bind(this, "createDibSection", MethodType.methodType(MemorySegment.class, MemorySegment.class,
+                            MemorySegment.class, int.class, MemorySegment.class, MemorySegment.class, int.class)),
+                    bind(this, "selectObj",
+                            MethodType.methodType(MemorySegment.class, MemorySegment.class, MemorySegment.class)),
+                    bind(this, "bitBlt", MethodType.methodType(int.class, MemorySegment.class, int.class, int.class,
+                            int.class, int.class, MemorySegment.class, int.class, int.class, int.class)),
+                    bind(this, "deleteObj", MethodType.methodType(int.class, MemorySegment.class)),
+                    bind(this, "deleteDc", MethodType.methodType(int.class, MemorySegment.class)));
+        }
+
+        int getSystemMetrics(int index) {
+            return switch (index) {
+                case 76 -> vx;
+                case 77 -> vy;
+                case 78 -> width;
+                case 79 -> height;
+                default -> 0;
+            };
+        }
+
+        MemorySegment getDc(MemorySegment hwnd) {
+            return failGetDc ? MemorySegment.NULL : screenDc;
+        }
+
+        int releaseDc(MemorySegment hwnd, MemorySegment hdc) {
+            releaseDcCount++;
+            return 1;
+        }
+
+        MemorySegment createCompatDc(MemorySegment hdc) {
+            return failCreateCompatDc ? MemorySegment.NULL : memDc;
+        }
+
+        MemorySegment createDibSection(
+                MemorySegment hdc, MemorySegment bmi, int usage, MemorySegment ppvBits,
+                MemorySegment section, int offset) {
+            dibCreateCount++;
+            ppvBits.set(ValueLayout.ADDRESS, 0L, pixelBuf);
+            return dibBmp;
+        }
+
+        MemorySegment selectObj(MemorySegment hdc, MemorySegment obj) {
+            return oldObj;
+        }
+
+        int bitBlt(MemorySegment dst, int dx, int dy, int w, int h, MemorySegment src, int sx, int sy, int rop) {
+            return bitBltResult;
+        }
+
+        int deleteObj(MemorySegment obj) {
+            deleteObjCount++;
+            return 1;
+        }
+
+        int deleteDc(MemorySegment hdc) {
+            deleteDcCount++;
+            return 1;
+        }
+    }
+
+    private static final class FakeWgcState {
+        private final int hrInit;
+        private final int hrStr;
+        private final int hrFactory;
+        private final MemorySegment fakeHstr;
+        private final MemorySegment fakeFactory;
+        final AtomicInteger uninitCount = new AtomicInteger();
+        final AtomicInteger deleteCount = new AtomicInteger();
+
+        FakeWgcState(Arena arena, int hrInit, int hrStr, int hrFactory, boolean nonNullFactory) {
+            this.hrInit = hrInit;
+            this.hrStr = hrStr;
+            this.hrFactory = hrFactory;
+            this.fakeHstr = arena.allocate(8L);
+            this.fakeFactory = nonNullFactory ? arena.allocate(8L) : MemorySegment.NULL;
+        }
+
+        MethodHandle roInit() {
+            return bind(this, "doRoInit", MethodType.methodType(int.class, int.class));
+        }
+
+        MethodHandle roUninit() {
+            return bind(this, "doRoUninit", MethodType.methodType(void.class));
+        }
+
+        MethodHandle createStr() {
+            return bind(this, "doCreateStr",
+                    MethodType.methodType(int.class, MemorySegment.class, int.class, MemorySegment.class));
+        }
+
+        MethodHandle deleteStr() {
+            return bind(this, "doDeleteStr", MethodType.methodType(int.class, MemorySegment.class));
+        }
+
+        MethodHandle getFactory() {
+            return bind(this, "doGetFactory",
+                    MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class));
+        }
+
+        int doRoInit(int mode) {
+            return hrInit;
+        }
+
+        void doRoUninit() {
+            uninitCount.incrementAndGet();
+        }
+
+        int doCreateStr(MemorySegment str, int len, MemorySegment out) {
+            if (hrStr >= 0) {
+                out.set(ValueLayout.ADDRESS, 0L, fakeHstr);
+            }
+            return hrStr;
+        }
+
+        int doDeleteStr(MemorySegment hstr) {
+            deleteCount.incrementAndGet();
+            return 0;
+        }
+
+        int doGetFactory(MemorySegment hstr, MemorySegment iid, MemorySegment out) {
+            out.set(ValueLayout.ADDRESS, 0L, fakeFactory);
+            return hrFactory;
+        }
+    }
+
+    private static final class FakeCgState {
+        boolean nullCreateImage;
+        boolean nullCreateFromArray;
+        boolean nullCfArray;
+        boolean nullProvider;
+        boolean nullCopyData;
+        boolean nullDataPtr;
+        boolean throwOnBounds;
+        long imgW = 2L;
+        long imgH = 2L;
+        long imgBpr = 8L;
+        long imgBpp = 32L;
+        long dataLen = 16L;
+        double boundsW = 2.0;
+        int createImageCount;
+        int createFromArrayCount;
+        int cgReleaseCount;
+        int cfReleaseCount;
+        private MemorySegment fakeImg = MemorySegment.NULL;
+        private MemorySegment fakeProvider = MemorySegment.NULL;
+        private MemorySegment fakeCfData = MemorySegment.NULL;
+        private MemorySegment fakeCfArray = MemorySegment.NULL;
+        private MemorySegment pixelBuf = MemorySegment.NULL;
+
+        MacOsNativeFrameSource.CgHandles loadHandles(Arena arena) {
+            fakeImg = arena.allocate(8L);
+            fakeProvider = arena.allocate(8L);
+            fakeCfData = arena.allocate(8L);
+            fakeCfArray = arena.allocate(8L);
+            pixelBuf = arena.allocate(16L, 4L);
+            pixelBuf.set(ValueLayout.JAVA_BYTE, 0L, (byte) 0xAA);
+            pixelBuf.set(ValueLayout.JAVA_BYTE, 1L, (byte) 0xBB);
+            pixelBuf.set(ValueLayout.JAVA_BYTE, 2L, (byte) 0xCC);
+            return new MacOsNativeFrameSource.CgHandles(
+                    bind(this, "mainDisplayId", MethodType.methodType(int.class)),
+                    bind(this, "displayBounds",
+                            MethodType.methodType(MemorySegment.class, SegmentAllocator.class, int.class)),
+                    bind(this, "createImage", MethodType.methodType(
+                            MemorySegment.class, MemorySegment.class, int.class, int.class, int.class)),
+                    bind(this, "createImageFromArray", MethodType.methodType(
+                            MemorySegment.class, MemorySegment.class, MemorySegment.class, int.class)),
+                    bind(this, "cfArrayCreate", MethodType.methodType(MemorySegment.class,
+                            MemorySegment.class, MemorySegment.class, long.class, MemorySegment.class)),
+                    bind(this, "imgWidth", MethodType.methodType(long.class, MemorySegment.class)),
+                    bind(this, "imgHeight", MethodType.methodType(long.class, MemorySegment.class)),
+                    bind(this, "imgBpr", MethodType.methodType(long.class, MemorySegment.class)),
+                    bind(this, "imgBpp", MethodType.methodType(long.class, MemorySegment.class)),
+                    bind(this, "dataProvider", MethodType.methodType(MemorySegment.class, MemorySegment.class)),
+                    bind(this, "copyData", MethodType.methodType(MemorySegment.class, MemorySegment.class)),
+                    bind(this, "cgRelease", MethodType.methodType(void.class, MemorySegment.class)),
+                    bind(this, "cfDataPtr", MethodType.methodType(MemorySegment.class, MemorySegment.class)),
+                    bind(this, "cfDataLen", MethodType.methodType(long.class, MemorySegment.class)),
+                    bind(this, "cfRelease", MethodType.methodType(void.class, MemorySegment.class)));
+        }
+
+        int mainDisplayId() {
+            return 1;
+        }
+
+        MemorySegment displayBounds(SegmentAllocator alloc, int displayId) {
+            if (throwOnBounds) {
+                throw new IllegalStateException("bounds failed");
+            }
+            MemorySegment rect = alloc.allocate(32L, 8L);
+            rect.set(ValueLayout.JAVA_DOUBLE, 0L, 10.0);
+            rect.set(ValueLayout.JAVA_DOUBLE, 8L, 20.0);
+            rect.set(ValueLayout.JAVA_DOUBLE, 16L, boundsW);
+            rect.set(ValueLayout.JAVA_DOUBLE, 24L, 2.0);
+            return rect;
+        }
+
+        MemorySegment createImage(MemorySegment bounds, int opt, int winId, int imgOpt) {
+            createImageCount++;
+            return nullCreateImage ? MemorySegment.NULL : fakeImg;
+        }
+
+        MemorySegment createImageFromArray(MemorySegment bounds, MemorySegment arr, int imgOpt) {
+            createFromArrayCount++;
+            return nullCreateFromArray ? MemorySegment.NULL : fakeImg;
+        }
+
+        MemorySegment cfArrayCreate(MemorySegment alloc, MemorySegment vals, long count, MemorySegment cbs) {
+            return nullCfArray ? MemorySegment.NULL : fakeCfArray;
+        }
+
+        long imgWidth(MemorySegment img) {
+            return imgW;
+        }
+
+        long imgHeight(MemorySegment img) {
+            return imgH;
+        }
+
+        long imgBpr(MemorySegment img) {
+            return imgBpr;
+        }
+
+        long imgBpp(MemorySegment img) {
+            return imgBpp;
+        }
+
+        MemorySegment dataProvider(MemorySegment img) {
+            return nullProvider ? MemorySegment.NULL : fakeProvider;
+        }
+
+        MemorySegment copyData(MemorySegment provider) {
+            return nullCopyData ? MemorySegment.NULL : fakeCfData;
+        }
+
+        void cgRelease(MemorySegment img) {
+            cgReleaseCount++;
+        }
+
+        MemorySegment cfDataPtr(MemorySegment data) {
+            return nullDataPtr ? MemorySegment.NULL : pixelBuf;
+        }
+
+        long cfDataLen(MemorySegment data) {
+            return dataLen;
+        }
+
+        void cfRelease(MemorySegment ref) {
+            cfReleaseCount++;
+        }
+    }
+
+    private static final class FakeCfState {
+        private record WinEntry(long id, long pid, double x, double y, double w, double h,
+                                boolean nullBounds, boolean nullDict) {
+        }
+
+        private final List<WinEntry> entries = new java.util.ArrayList<>();
+        private final Map<Long, String> keyMap = new HashMap<>();
+        private final Map<Long, Map<String, MemorySegment>> dictMap = new HashMap<>();
+        private final Map<Long, Object> numMap = new HashMap<>();
+        private MemorySegment[] dictSegs = new MemorySegment[0];
+        private MemorySegment arrSeg = MemorySegment.NULL;
+        private int createdKeys;
+        boolean nullArr;
+        int nullKeyIndex = -1;
+        long overrideCount = -1L;
+        boolean numGetReturnsZero;
+        boolean throwOnCopy;
+        boolean throwOnRelease;
+
+        void addWindow(long id, long pid, double x, double y, double w, double h) {
+            entries.add(new WinEntry(id, pid, x, y, w, h, false, false));
+        }
+
+        void addNullBoundsWindow(long id, long pid) {
+            entries.add(new WinEntry(id, pid, 0.0, 0.0, 0.0, 0.0, true, false));
+        }
+
+        void addNullDict() {
+            entries.add(new WinEntry(0L, 0L, 0.0, 0.0, 0.0, 0.0, false, true));
+        }
+
+        static MacOsWindowBoundsLookup.CfApi emptyApi(Arena arena) {
+            return new FakeCfState().loadApi(arena);
+        }
+
+        MacOsWindowBoundsLookup.CfApi loadApi(Arena arena) {
+            keyMap.clear();
+            dictMap.clear();
+            numMap.clear();
+            createdKeys = 0;
+            arrSeg = arena.allocate(8L);
+            dictSegs = new MemorySegment[entries.size()];
+            for (int i = 0; i < entries.size(); i++) {
+                dictSegs[i] = materializeEntry(arena, entries.get(i));
+            }
+            return new MacOsWindowBoundsLookup.CfApi(
+                    bind(this, "copyWindowInfo", MethodType.methodType(MemorySegment.class, int.class, int.class)),
+                    bind(this, "arrayCount", MethodType.methodType(long.class, MemorySegment.class)),
+                    bind(this, "arrayAt", MethodType.methodType(MemorySegment.class, MemorySegment.class, long.class)),
+                    bind(this, "strCreate", MethodType.methodType(
+                            MemorySegment.class, MemorySegment.class, MemorySegment.class, int.class)),
+                    bind(this, "dictGet",
+                            MethodType.methodType(MemorySegment.class, MemorySegment.class, MemorySegment.class)),
+                    bind(this, "numGet", MethodType.methodType(
+                            byte.class, MemorySegment.class, long.class, MemorySegment.class)),
+                    bind(this, "cfRelease", MethodType.methodType(void.class, MemorySegment.class)));
+        }
+
+        private MemorySegment materializeEntry(Arena arena, WinEntry e) {
+            if (e.nullDict()) {
+                return MemorySegment.NULL;
+            }
+            MemorySegment dict = arena.allocate(8L);
+            Map<String, MemorySegment> fields = new HashMap<>();
+            fields.put("kCGWindowNumber", putNum(arena, e.id()));
+            fields.put("kCGWindowOwnerPID", putNum(arena, e.pid()));
+            if (!e.nullBounds()) {
+                MemorySegment bounds = arena.allocate(8L);
+                Map<String, MemorySegment> bFields = new HashMap<>();
+                bFields.put("X", putNum(arena, e.x()));
+                bFields.put("Y", putNum(arena, e.y()));
+                bFields.put("Width", putNum(arena, e.w()));
+                bFields.put("Height", putNum(arena, e.h()));
+                dictMap.put(bounds.address(), bFields);
+                fields.put("kCGWindowBounds", bounds);
+            }
+            dictMap.put(dict.address(), fields);
+            return dict;
+        }
+
+        private MemorySegment putNum(Arena arena, Object value) {
+            MemorySegment seg = arena.allocate(8L);
+            numMap.put(seg.address(), value);
+            return seg;
+        }
+
+        MemorySegment copyWindowInfo(int option, int relativeTo) {
+            if (throwOnCopy) {
+                throw new IllegalStateException("copy failed");
+            }
+            return nullArr ? MemorySegment.NULL : arrSeg;
+        }
+
+        long arrayCount(MemorySegment arr) {
+            return overrideCount >= 0L ? overrideCount : dictSegs.length;
+        }
+
+        MemorySegment arrayAt(MemorySegment arr, long index) {
+            return index < dictSegs.length ? dictSegs[(int) index] : MemorySegment.NULL;
+        }
+
+        MemorySegment strCreate(MemorySegment alloc, MemorySegment cstr, int encoding) {
+            int idx = createdKeys++;
+            if (idx == nullKeyIndex) {
+                return MemorySegment.NULL;
+            }
+            MemorySegment keySeg = MemorySegment.ofAddress(1000L + idx);
+            keyMap.put(keySeg.address(), cstr.getString(0L));
+            return keySeg;
+        }
+
+        MemorySegment dictGet(MemorySegment dict, MemorySegment key) {
+            @Nullable Map<String, MemorySegment> fields = dictMap.get(dict.address());
+            @Nullable String name = keyMap.get(key.address());
+            if (fields == null || name == null) {
+                return MemorySegment.NULL;
+            }
+            @Nullable MemorySegment val = fields.get(name);
+            return val != null ? val : MemorySegment.NULL;
+        }
+
+        byte numGet(MemorySegment num, long type, MemorySegment out) {
+            if (numGetReturnsZero) {
+                return 0;
+            }
+            @Nullable Object val = numMap.get(num.address());
+            if (type == 4L && val instanceof Long lv) {
+                out.set(ValueLayout.JAVA_LONG, 0L, lv);
+                return 1;
+            }
+            if (type == 6L && val instanceof Double dv) {
+                out.set(ValueLayout.JAVA_DOUBLE, 0L, dv);
+                return 1;
+            }
+            return 0;
+        }
+
+        void cfRelease(MemorySegment ref) {
+            if (throwOnRelease) {
+                throw new IllegalStateException("release failed");
+            }
+        }
     }
 }

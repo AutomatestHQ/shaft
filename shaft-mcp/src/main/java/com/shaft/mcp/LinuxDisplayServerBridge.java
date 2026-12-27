@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -87,10 +88,50 @@ public final class LinuxDisplayServerBridge {
             return Optional.empty();
         }
 
-        /** Returns an honest diagnostic describing the most recent failure, if any. */
+        /**
+         * Returns an honest diagnostic describing the most recent failure, if any.
+         *
+         * @return diagnostic message or empty string
+         */
         default String lastDiagnostic() {
             return "";
         }
+
+        /**
+         * Returns the capture backend used for the most recent frame capture, if any.
+         *
+         * @return {@code "pipewire"}, {@code "grim"}, or empty string
+         */
+        default String lastCaptureBackend() {
+            return "";
+        }
+    }
+
+    /** Outcome of an automatic PipeWire ScreenCast portal discovery and capture attempt. */
+    static final class PipeWireCaptureResult {
+        static final PipeWireCaptureResult EMPTY = new PipeWireCaptureResult(new byte[0], null);
+
+        private final byte[] png;
+        private final @Nullable String restoreToken;
+
+        PipeWireCaptureResult(byte @Nullable [] png, @Nullable String restoreToken) {
+            this.png = png == null ? new byte[0] : png.clone();
+            this.restoreToken = restoreToken;
+        }
+
+        byte[] png() {
+            return png.length == 0 ? new byte[0] : png.clone();
+        }
+
+        @Nullable String restoreToken() {
+            return restoreToken;
+        }
+    }
+
+    /** Injectable PipeWire portal discovery/capture backend for deterministic testing. */
+    @FunctionalInterface
+    interface PipeWirePortalBridge {
+        PipeWireCaptureResult discoverAndCapture(Map<String, String> environment);
     }
 
     /** Creates a bridge wired to the host process runner, environment, and default token path. */
@@ -128,6 +169,11 @@ public final class LinuxDisplayServerBridge {
 
     String lastDiagnostic() {
         String value = lastDiagnostic.get();
+        return value == null ? "" : value;
+    }
+
+    String lastCaptureBackend() {
+        String value = portalProvider.lastCaptureBackend();
         return value == null ? "" : value;
     }
 
@@ -401,6 +447,7 @@ public final class LinuxDisplayServerBridge {
         }
         persistRestoreTokenIfPresent();
         byte[] png = portalProvider.captureFramePng(handle.get());
+        persistRestoreTokenIfPresent();
         if (png == null || png.length == 0) {
             recordProviderFailure("Wayland frame capture returned no image bytes.");
             return new byte[0];
@@ -481,17 +528,67 @@ public final class LinuxDisplayServerBridge {
         return value.replace("\\", "\\\\").replace("'", "\\'");
     }
 
+    static boolean hasPortalBusEnv(@Nullable Map<String, String> environment) {
+        if (environment == null || environment.isEmpty()) {
+            return false;
+        }
+        String dbus = environment.get("DBUS_SESSION_BUS_ADDRESS");
+        if (dbus != null && !dbus.isBlank()) {
+            return true;
+        }
+        String runtimeDir = environment.get("XDG_RUNTIME_DIR");
+        return runtimeDir != null && !runtimeDir.isBlank();
+    }
+
+    static PipeWireCaptureResult captureFromDiscovery(
+            WaylandPipeWireFrameSource.ScreenCastDiscovery discovery,
+            Function<String, byte @Nullable []> pngCapturer) {
+        String nodeId = discovery.nodeId();
+        if (nodeId == null || !nodeId.matches("\\d+")) {
+            return PipeWireCaptureResult.EMPTY;
+        }
+        byte[] png = pngCapturer.apply(nodeId);
+        if (png == null || png.length == 0) {
+            return PipeWireCaptureResult.EMPTY;
+        }
+        return new PipeWireCaptureResult(png, discovery.restoreToken());
+    }
+
+    static PipeWireCaptureResult captureWithDefaultPipeWire(Map<String, String> environment) {
+        if (!hasPortalBusEnv(environment)) {
+            return PipeWireCaptureResult.EMPTY;
+        }
+        try (WaylandPipeWireFrameSource source = new WaylandPipeWireFrameSource(
+                null, null, () -> {
+                    throw new IllegalStateException("FrameSource fallback unused during PipeWire discovery");
+                })) {
+            return captureFromDiscovery(
+                    source.discoverPortalStream(), WaylandPipeWireFrameSource::capturePipeWirePng);
+        }
+    }
+
     static final class SystemPortalProvider implements PortalProvider {
         private final McpProcessRunner processRunner;
         private final Path workingDirectory;
         private final Map<String, String> environment;
+        private final PipeWirePortalBridge pipeWireBridge;
         private volatile @Nullable String latestRestoreToken;
         private final ThreadLocal<String> lastDiagnostic = ThreadLocal.withInitial(() -> "");
+        private final ThreadLocal<String> lastCaptureBackend = ThreadLocal.withInitial(() -> "");
 
         SystemPortalProvider(McpProcessRunner processRunner, Path workingDirectory, Map<String, String> environment) {
+            this(processRunner, workingDirectory, environment, LinuxDisplayServerBridge::captureWithDefaultPipeWire);
+        }
+
+        SystemPortalProvider(
+                McpProcessRunner processRunner,
+                Path workingDirectory,
+                Map<String, String> environment,
+                PipeWirePortalBridge pipeWireBridge) {
             this.processRunner = processRunner;
             this.workingDirectory = workingDirectory;
             this.environment = environment;
+            this.pipeWireBridge = Objects.requireNonNull(pipeWireBridge, "pipeWireBridge");
         }
 
         @Override
@@ -516,9 +613,16 @@ public final class LinuxDisplayServerBridge {
         }
 
         @Override
+        public String lastCaptureBackend() {
+            String value = lastCaptureBackend.get();
+            return value == null ? "" : value;
+        }
+
+        @Override
         public Optional<String> createScreenCastSession(@Nullable String restoreToken) {
             latestRestoreToken = null;
             lastDiagnostic.set("");
+            lastCaptureBackend.set("");
             String token = UUID.randomUUID().toString().replace("-", "");
             String options = buildSessionOptions(token, restoreToken);
             McpProcessRunner.ProcessResult res;
@@ -563,17 +667,43 @@ public final class LinuxDisplayServerBridge {
         @Override
         public byte[] captureFramePng(String sessionHandle) {
             lastDiagnostic.set("");
+            lastCaptureBackend.set("");
             if (sessionHandle == null || sessionHandle.isBlank()) {
                 lastDiagnostic.set("Wayland ScreenCast session handle is missing.");
                 return new byte[0];
             }
+            byte[] pipeWirePng = captureViaPipeWire();
+            if (pipeWirePng.length > 0) {
+                lastCaptureBackend.set("pipewire");
+                return pipeWirePng;
+            }
+            byte[] grimPng = captureViaGrim();
+            if (grimPng.length > 0) {
+                lastCaptureBackend.set("grim");
+            }
+            return grimPng;
+        }
+
+        private byte[] captureViaPipeWire() {
             String nodeId = environment.get("SHAFT_PIPEWIRE_NODE_ID");
             if (nodeId != null && nodeId.matches("\\d+")) {
-                byte[] pipeWirePng = WaylandPipeWireFrameSource.capturePipeWirePng(nodeId);
-                if (pipeWirePng.length > 0) {
-                    return pipeWirePng;
-                }
+                return WaylandPipeWireFrameSource.capturePipeWirePng(nodeId);
             }
+            if (nodeId != null && !nodeId.isBlank()) {
+                return new byte[0];
+            }
+            PipeWireCaptureResult discovered = pipeWireBridge.discoverAndCapture(environment);
+            if (discovered == null) {
+                return new byte[0];
+            }
+            String discoveredToken = discovered.restoreToken();
+            if (discoveredToken != null && !discoveredToken.isBlank()) {
+                latestRestoreToken = discoveredToken;
+            }
+            return discovered.png();
+        }
+
+        private byte[] captureViaGrim() {
             Path tmp = null;
             try {
                 tmp = Files.createTempFile("shaft-wayland-", ".png");

@@ -4,6 +4,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -15,9 +16,14 @@ import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 /**
@@ -25,7 +31,7 @@ import java.util.logging.Logger;
  * ({@code ScreenCaptureKit.framework}, {@code CoreGraphics.framework}, {@code CoreFoundation.framework})
  * with HUD window exclusion and {@link RobotFrameSource} fallback when unavailable.
  */
-public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameSource {
+public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameSource, AutoCloseable {
     private static final Logger LOG = Logger.getLogger(MacOsNativeFrameSource.class.getName());
     private static final long MAX_FRAME_BYTES = 256L * 1024L * 1024L;
     private static final String CORE_GRAPHICS =
@@ -68,9 +74,15 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
 
     private final DesktopFrameCapturer.FrameSource fallback;
     private final ScreenCaptureKitDelegate sckDelegate;
+    private final Function<Arena, CgHandles> handleLoader;
+    private final Supplier<long[]> onScreenWindowSupplier;
+    private final BooleanSupplier osCheck;
     private final AtomicLong lastCaptureNanos = new AtomicLong(-1L);
     private volatile Set<Long> excludedWindowIds = Set.of();
     private volatile String activeBackend = "robot-fallback";
+    private @Nullable Arena cgArena;
+    private @Nullable CgHandles cgHandles;
+    private boolean closed;
 
     /** Creates a macOS CoreGraphics/ScreenCaptureKit frame source with {@link RobotFrameSource} fallback. */
     public MacOsNativeFrameSource() {
@@ -100,9 +112,23 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             DesktopFrameCapturer.FrameSource fallback,
             Set<Long> excludedWindowIds,
             ScreenCaptureKitDelegate sckDelegate) {
+        this(fallback, excludedWindowIds, sckDelegate, MacOsNativeFrameSource::resolveHandles,
+                MacOsWindowBoundsLookup::listOnScreenWindowIds, MacOsNativeFrameSource::isMacOs);
+    }
+
+    MacOsNativeFrameSource(
+            DesktopFrameCapturer.FrameSource fallback,
+            Set<Long> excludedWindowIds,
+            ScreenCaptureKitDelegate sckDelegate,
+            Function<Arena, CgHandles> handleLoader,
+            Supplier<long[]> onScreenWindowSupplier,
+            BooleanSupplier osCheck) {
         this.fallback = fallback;
         this.excludedWindowIds = excludedWindowIds == null ? Set.of() : Set.copyOf(excludedWindowIds);
         this.sckDelegate = sckDelegate;
+        this.handleLoader = handleLoader;
+        this.onScreenWindowSupplier = onScreenWindowSupplier;
+        this.osCheck = osCheck;
     }
 
     /** Returns {@code true} when running on macOS. */
@@ -168,10 +194,12 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         return lastCaptureNanos.get();
     }
 
-    private record CgHandles(
+    record CgHandles(
             MethodHandle mainDisplayId,
             MethodHandle displayBounds,
             MethodHandle createImage,
+            MethodHandle createImageFromArray,
+            MethodHandle cfArrayCreate,
             MethodHandle imgWidth,
             MethodHandle imgHeight,
             MethodHandle imgBpr,
@@ -184,13 +212,53 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             MethodHandle cfRelease) {
     }
 
+    /** Releases cached CoreGraphics/CoreFoundation FFM handles and shared arena idempotently. */
+    @Override
+    public synchronized void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        cgHandles = null;
+        closeArenaQuietly();
+    }
+
+    // Owned by this AutoCloseable instance and closed deterministically in close().
+    @SuppressWarnings("MustBeClosedChecker")
+    private synchronized @Nullable CgHandles getOrInitHandles() {
+        if (closed) {
+            return null;
+        }
+        if (cgHandles != null) {
+            return cgHandles;
+        }
+        try {
+            Arena shared = Arena.ofShared();
+            cgArena = shared;
+            CgHandles resolved = handleLoader.apply(shared);
+            cgHandles = resolved;
+            return resolved;
+        } catch (Throwable ex) {
+            closeArenaQuietly();
+            LOG.fine("CoreGraphics handle initialization failed: " + ex.getMessage());
+            return null;
+        }
+    }
+
+    private void closeArenaQuietly() {
+        if (cgArena != null) {
+            cgArena.close();
+            cgArena = null;
+        }
+    }
+
     @Override
     public BufferedImage capture() {
         long start = System.nanoTime();
         Set<Long> excluded = this.excludedWindowIds;
         BufferedImage sck = sckDelegate.tryCapture(excluded);
         int[] listArgs = resolveCgListOptionAndWindow(excluded);
-        BufferedImage cg = (sck == null && isMacOs()) ? tryCaptureCoreGraphics(listArgs) : null;
+        BufferedImage cg = (sck == null && osCheck.getAsBoolean()) ? tryCaptureCoreGraphics(excluded, listArgs) : null;
         activeBackend = selectBackendName(sck != null, cg != null, listArgs[1] != K_CG_NULL_WINDOW_ID);
         BufferedImage image = sck != null ? sck : (cg != null ? cg : fallback.capture());
         lastCaptureNanos.set(System.nanoTime() - start);
@@ -233,13 +301,40 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         return new int[]{K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, K_CG_NULL_WINDOW_ID};
     }
 
-    private @Nullable BufferedImage tryCaptureCoreGraphics(int[] listArgs) {
-        try (Arena arena = Arena.ofConfined()) {
-            CgHandles h = resolveHandles(arena);
+    /**
+     * Filters on-screen {@code CGWindowID} values by dropping excluded and invalid IDs while
+     * preserving the front-to-back order returned by CoreGraphics.
+     *
+     * @param onScreenIds front-to-back on-screen window IDs
+     * @param excluded window IDs to omit
+     * @return ordered array of valid window IDs not present in {@code excluded}
+     */
+    static long[] filterExcludedWindowIds(long[] onScreenIds, Set<Long> excluded) {
+        long[] kept = new long[onScreenIds.length];
+        int n = 0;
+        for (long id : onScreenIds) {
+            if (isValidCgWindowId(id) && !excluded.contains(id)) {
+                kept[n++] = id;
+            }
+        }
+        return Arrays.copyOf(kept, n);
+    }
+
+    private synchronized @Nullable BufferedImage tryCaptureCoreGraphics(Set<Long> excluded, int[] listArgs) {
+        CgHandles h = getOrInitHandles();
+        if (h == null) {
+            return null;
+        }
+        try (Arena scratch = Arena.ofConfined()) {
             int displayId = (int) h.mainDisplayId().invokeExact();
-            MemorySegment bounds = (MemorySegment) h.displayBounds().invokeExact((SegmentAllocator) arena, displayId);
-            MemorySegment cgImg = (MemorySegment) h.createImage().invokeExact(
-                    bounds, listArgs[0], listArgs[1], K_CG_WINDOW_IMAGE_DEFAULT);
+            MemorySegment bounds = (MemorySegment) h.displayBounds().invokeExact((SegmentAllocator) scratch, displayId);
+            MemorySegment cgImg = excluded.isEmpty()
+                    ? MemorySegment.NULL
+                    : createExcludedCgImage(scratch, h, bounds, excluded);
+            if (cgImg.equals(MemorySegment.NULL)) {
+                cgImg = (MemorySegment) h.createImage().invokeExact(
+                        bounds, listArgs[0], listArgs[1], K_CG_WINDOW_IMAGE_DEFAULT);
+            }
             if (cgImg.equals(MemorySegment.NULL)) {
                 LOG.fine("CGWindowListCreateImage returned NULL; falling back to RobotFrameSource");
                 return null;
@@ -248,6 +343,28 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         } catch (Throwable ex) {
             LOG.fine("CoreGraphics capture failed; falling back to RobotFrameSource: " + ex.getMessage());
             return null;
+        }
+    }
+
+    private MemorySegment createExcludedCgImage(
+            Arena scratch, CgHandles h, MemorySegment bounds, Set<Long> excluded) throws Throwable {
+        long[] filtered = filterExcludedWindowIds(onScreenWindowSupplier.get(), excluded);
+        if (filtered.length == 0) {
+            return MemorySegment.NULL;
+        }
+        MemorySegment ptrs = scratch.allocate(ValueLayout.ADDRESS, filtered.length);
+        for (int i = 0; i < filtered.length; i++) {
+            ptrs.setAtIndex(ValueLayout.ADDRESS, i, MemorySegment.ofAddress(filtered[i]));
+        }
+        MemorySegment cfArray = (MemorySegment) h.cfArrayCreate().invokeExact(
+                MemorySegment.NULL, ptrs, (long) filtered.length, MemorySegment.NULL);
+        if (cfArray.equals(MemorySegment.NULL)) {
+            return MemorySegment.NULL;
+        }
+        try {
+            return (MemorySegment) h.createImageFromArray().invokeExact(bounds, cfArray, K_CG_WINDOW_IMAGE_DEFAULT);
+        } finally {
+            h.cfRelease().invokeExact(cfArray);
         }
     }
 
@@ -260,6 +377,10 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
                 downcall(linker, cg, "CGDisplayBounds", FunctionDescriptor.of(CG_RECT, ValueLayout.JAVA_INT)),
                 downcall(linker, cg, "CGWindowListCreateImage", FunctionDescriptor.of(ValueLayout.ADDRESS, CG_RECT,
                         ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)),
+                downcall(linker, cg, "CGWindowListCreateImageFromArray", FunctionDescriptor.of(ValueLayout.ADDRESS,
+                        CG_RECT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT)),
+                downcall(linker, cf, "CFArrayCreate", FunctionDescriptor.of(ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
                 downcall(linker, cg, "CGImageGetWidth", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
                 downcall(linker, cg, "CGImageGetHeight", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
                 downcall(linker, cg, "CGImageGetBytesPerRow", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)),
@@ -331,7 +452,22 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
 
     static BufferedImage decodeBgra(MemorySegment ptr, long len, int w, int h, int bpr) {
         BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-        int[] rgb = ((java.awt.image.DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        int[] rgb = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN && w > 0 && h > 0 && hasSufficientBytes(len, w, h, bpr)) {
+            if ((long) bpr == (long) w * 4L) {
+                MemorySegment.copy(ptr, ValueLayout.JAVA_INT_UNALIGNED, 0L, rgb, 0, w * h);
+            } else {
+                for (int y = 0; y < h; y++) {
+                    MemorySegment.copy(ptr, ValueLayout.JAVA_INT_UNALIGNED, (long) y * bpr, rgb, y * w, w);
+                }
+            }
+            return image;
+        }
+        decodeBgraBytes(ptr, len, w, h, bpr, rgb);
+        return image;
+    }
+
+    private static void decodeBgraBytes(MemorySegment ptr, long len, int w, int h, int bpr, int[] rgb) {
         for (int y = 0; y < h; y++) {
             long rowOffset = (long) y * bpr;
             for (int x = 0; x < w; x++) {
@@ -344,30 +480,25 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
                 }
             }
         }
-        return image;
     }
 
     @Override
-    public Rectangle captureBounds() {
-        if (!isMacOs()) {
+    public synchronized Rectangle captureBounds() {
+        if (!osCheck.getAsBoolean()) {
             return fallback.captureBounds();
         }
-        try (Arena arena = Arena.ofConfined()) {
-            Linker linker = Linker.nativeLinker();
-            SymbolLookup cg = SymbolLookup.libraryLookup(CORE_GRAPHICS, arena);
-            MethodHandle mainDisplayId = linker.downcallHandle(
-                    cg.find("CGMainDisplayID").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT));
-            MethodHandle displayBounds = linker.downcallHandle(
-                    cg.find("CGDisplayBounds").orElseThrow(),
-                    FunctionDescriptor.of(CG_RECT, ValueLayout.JAVA_INT));
-            int displayId = (int) mainDisplayId.invokeExact();
-            MemorySegment bounds = (MemorySegment) displayBounds.invokeExact((SegmentAllocator) arena, displayId);
+        CgHandles h = getOrInitHandles();
+        if (h == null) {
+            return fallback.captureBounds();
+        }
+        try (Arena scratch = Arena.ofConfined()) {
+            int displayId = (int) h.mainDisplayId().invokeExact();
+            MemorySegment bounds = (MemorySegment) h.displayBounds().invokeExact((SegmentAllocator) scratch, displayId);
             int x = (int) Math.round((double) RECT_X.get(bounds, 0L));
             int y = (int) Math.round((double) RECT_Y.get(bounds, 0L));
             int w = (int) Math.round((double) RECT_W.get(bounds, 0L));
-            int h = (int) Math.round((double) RECT_H.get(bounds, 0L));
-            return (w > 0 && h > 0) ? new Rectangle(x, y, w, h) : fallback.captureBounds();
+            int hgt = (int) Math.round((double) RECT_H.get(bounds, 0L));
+            return (w > 0 && hgt > 0) ? new Rectangle(x, y, w, hgt) : fallback.captureBounds();
         } catch (Throwable ex) {
             LOG.fine("CoreGraphics bounds lookup failed; using fallback: " + ex.getMessage());
             return fallback.captureBounds();

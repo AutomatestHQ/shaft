@@ -126,7 +126,20 @@ class DesktopLiveWiringTest {
         assertTrue(WaylandRemoteDesktopInput.libeiAvailable(portal, temp, Map.of()));
         assertTrue(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "click", Map.of("x", 4, "y", 5)));
         assertTrue(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "type", Map.of("text", "a")));
-        assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "ENTER")));
+        // assert-justified: WaylandRemoteDesktopInput now injects hotkey chords via NotifyKeyboardKeysym
+        assertTrue(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "ENTER")));
+        assertTrue(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "CTRL+A")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "CTRL+UNKNOWNKEY")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "   ")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of()));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(
+                keysymPortal(introspect, 1, 0), temp, Map.of(), "hotkey", Map.of("keys", "CTRL+A")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(
+                keysymPortal(introspect, 0, 1), temp, Map.of(), "hotkey", Map.of("keys", "CTRL+A")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(
+                keysymPortal(introspect, 1, 0), temp, Map.of(), "type", Map.of("text", "a")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(
+                keysymPortal(introspect, 0, 1), temp, Map.of(), "type", Map.of("text", "a")));
         assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "click", Map.of("x", 4)));
         assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "type", Map.of()));
         assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "unknown", Map.of()));
@@ -178,6 +191,31 @@ class DesktopLiveWiringTest {
         assertTrue(provider.remoteDesktopAvailable());
         assertTrue(provider.libeiAvailable());
         assertTrue(provider.sendInput("click", Map.of("x", 4, "y", 5)));
+    }
+
+    private static McpProcessRunner keysymPortal(String introspect, int downExit, int upExit) {
+        return new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (command.contains("introspect")) {
+                    return new ProcessResult(0, introspect, "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.CreateSession")) {
+                    return new ProcessResult(0,
+                            "(objectpath '/org/freedesktop/portal/desktop/session/live',)", "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym")) {
+                    int exit = "1".equals(command.getLast()) ? downExit : upExit;
+                    return new ProcessResult(exit, "()", "", false);
+                }
+                return new ProcessResult(0, "()", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
     }
 
     private static McpProcessRunner portalLike(

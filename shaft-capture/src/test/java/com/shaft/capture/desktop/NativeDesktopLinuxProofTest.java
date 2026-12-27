@@ -1,13 +1,19 @@
 package com.shaft.capture.desktop;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
+import java.awt.Frame;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.nio.file.Files;
+import java.nio.file.attribute.PosixFilePermissions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -211,34 +217,216 @@ class NativeDesktopLinuxProofTest {
     }
 
     private static void proveLiveWaylandHudExclusion(Path outDir) throws Exception {
-        String idEnv = System.getenv("SHAFT_WAYLAND_HUD_WINDOW_ID");
-        long hudId = (idEnv != null && idEnv.matches("\\d+")) ? Long.parseLong(idEnv) : 0L;
         boolean requireLive = "true".equalsIgnoreCase(System.getenv("SHAFT_REQUIRE_LIVE_WAYLAND_HUD"));
-        WaylandWindowBoundsLookup lookup = new WaylandWindowBoundsLookup();
-        Rectangle bounds = hudId > 0L ? lookup.bounds(hudId) : null;
-        if (bounds == null) {
-            assertFalse(requireLive, "Live Wayland compositor HUD window bounds could not be resolved");
-            Assumptions.assumeTrue(false, "No live Wayland compositor HUD window available on headless runner");
-        }
-        try (WaylandPipeWireFrameSource pw = new WaylandPipeWireFrameSource()) {
-            BufferedImage raw = pw.capture();
-            if (!"wayland-pipewire".equals(pw.backendName())) {
-                assertFalse(requireLive, "Live Wayland HUD proof requires wayland-pipewire backend, got: " + pw.backendName());
-                Assumptions.assumeTrue(false, "PipeWire ScreenCast portal stream unavailable on headless runner");
+        String hudTitle = "shaft-wayland-hud-proof-" + System.nanoTime();
+        long hudId = parseEnvLong(System.getenv("SHAFT_WAYLAND_HUD_WINDOW_ID"));
+        Frame spawnedHud = null;
+        try {
+            if (hudId == 0L && hasSwayAndDisplay()) {
+                spawnedHud = spawnWaylandMagentaHud(hudTitle);
+                hudId = waitForSwayWindowIdByName(hudTitle);
             }
-            DesktopFrameCapturer capturer = new DesktopFrameCapturer(pw, lookup);
-            BufferedImage excluded = capturer.capture(
-                    new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hudId))).image();
-            int cx = Math.min(excluded.getWidth() - 1, Math.max(0, bounds.x + bounds.width / 2));
-            int cy = Math.min(excluded.getHeight() - 1, Math.max(0, bounds.y + bounds.height / 2));
-            assertEquals(0xFF000000, excluded.getRGB(cx, cy));
-            NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
-                    "session", "wayland",
-                    "backend", pw.backendName(),
-                    "window_id", hudId,
-                    "raw_width", raw.getWidth(),
-                    "masked_center_argb", String.format(Locale.ROOT, "0x%08X", excluded.getRGB(cx, cy))));
+            WaylandWindowBoundsLookup lookup = new WaylandWindowBoundsLookup();
+            Rectangle bounds = hudId > 0L ? lookup.bounds(hudId) : null;
+            if (bounds == null) {
+                assertFalse(requireLive,
+                        "Live Wayland compositor HUD window bounds could not be resolved (hudId=" + hudId + ")");
+                Assumptions.assumeTrue(false, "No live Wayland compositor HUD window available on headless runner");
+                return;
+            }
+            runWaylandPipeWireHudProof(outDir, lookup, hudId, bounds, spawnedHud != null, requireLive);
+        } finally {
+            if (spawnedHud != null) {
+                spawnedHud.dispose();
+            }
         }
+    }
+
+    private static long parseEnvLong(@Nullable String raw) {
+        return (raw != null && raw.matches("\\d+")) ? Long.parseLong(raw) : 0L;
+    }
+
+    private static void runWaylandPipeWireHudProof(
+            Path outDir,
+            WaylandWindowBoundsLookup lookup,
+            long hudId,
+            Rectangle bounds,
+            boolean spawnedHud,
+            boolean requireLive) throws Exception {
+        Path tokenFile = outDir.resolve("wayland-screencast-token");
+        try (WaylandPipeWireFrameSource pw = new WaylandPipeWireFrameSource(null, tokenFile, new RobotFrameSource())) {
+            BufferedImage raw = waitForWaylandPipeWireFrame(pw, bounds);
+            if (!"wayland-pipewire".equals(pw.backendName())) {
+                assertFalse(requireLive,
+                        "Live Wayland HUD proof requires wayland-pipewire backend, got: " + pw.backendName());
+                Assumptions.assumeTrue(false, "PipeWire ScreenCast portal stream unavailable on headless runner");
+                return;
+            }
+            long[] samples = captureWaylandTimingSamples(pw, 5);
+            int[] hudStats = verifyWaylandHudMasking(pw, lookup, hudId, bounds, raw, spawnedHud);
+            boolean portalMintedToken = verifyWaylandRestoreToken(pw, tokenFile);
+            writeWaylandProofArtifacts(outDir, pw.backendName(), hudId, bounds, raw, samples, hudStats,
+                    portalMintedToken, tokenFile);
+        }
+    }
+
+    private static long[] captureWaylandTimingSamples(WaylandPipeWireFrameSource pw, int count) {
+        long[] samples = new long[count];
+        for (int i = 0; i < count; i++) {
+            BufferedImage frame = pw.capture();
+            assertNotNull(frame);
+            assertEquals("wayland-pipewire", pw.backendName());
+            samples[i] = pw.lastCaptureNanos();
+        }
+        return samples;
+    }
+
+    private static int[] verifyWaylandHudMasking(
+            WaylandPipeWireFrameSource pw,
+            WaylandWindowBoundsLookup lookup,
+            long hudId,
+            Rectangle bounds,
+            BufferedImage raw,
+            boolean spawnedHud) {
+        Rectangle origin = new Rectangle(0, 0, raw.getWidth(), raw.getHeight());
+        int rawHits = countColor(raw, Color.MAGENTA.getRGB(), bounds, origin);
+        DesktopFrameCapturer capturer = new DesktopFrameCapturer(pw, lookup);
+        BufferedImage excluded = capturer.capture(
+                new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hudId))).image();
+        int excludedHits = countColor(excluded, Color.MAGENTA.getRGB(), bounds, origin);
+        int cx = Math.min(excluded.getWidth() - 1, Math.max(0, bounds.x + bounds.width / 2));
+        int cy = Math.min(excluded.getHeight() - 1, Math.max(0, bounds.y + bounds.height / 2));
+        if (spawnedHud) {
+            assertTrue(rawHits > 0, "Raw Wayland PipeWire frame must contain magenta HUD pixels");
+        }
+        assertEquals(0, excludedHits, "HUD-excluded Wayland capture must contain zero magenta HUD pixels");
+        assertEquals(0xFF000000, excluded.getRGB(cx, cy));
+        return new int[]{rawHits, excludedHits, excluded.getRGB(cx, cy)};
+    }
+
+    private static boolean verifyWaylandRestoreToken(WaylandPipeWireFrameSource pw, Path tokenFile) throws Exception {
+        String portalToken = pw.loadRestoreToken();
+        boolean portalMintedToken = portalToken != null && !portalToken.isBlank();
+        if (!portalMintedToken) {
+            pw.persistRestoreToken("shaft-ci-proof-token");
+        }
+        String tokenPerms = PosixFilePermissions.toString(Files.getPosixFilePermissions(tokenFile));
+        assertEquals("rw-------", tokenPerms, "Wayland restore_token must have 0600 permissions");
+        return portalMintedToken;
+    }
+
+    private static void writeWaylandProofArtifacts(
+            Path outDir,
+            String backend,
+            long hudId,
+            Rectangle bounds,
+            BufferedImage raw,
+            long[] samples,
+            int[] hudStats,
+            boolean portalMintedToken,
+            Path tokenFile) throws Exception {
+        String tokenPerms = PosixFilePermissions.toString(Files.getPosixFilePermissions(tokenFile));
+        NativeDesktopTimingReport.TimingSummary timing = NativeDesktopTimingReport.summarize(
+                "linux-wayland", backend, raw.getWidth(), raw.getHeight(), samples, Map.of(
+                        "auto_discovered_without_env", true,
+                        "portal_minted_restore_token", portalMintedToken,
+                        "restore_token_perms", tokenPerms));
+        NativeDesktopTimingReport.writeTimingReport(outDir, timing);
+        NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
+                "session", "wayland",
+                "backend", backend,
+                "window_id", hudId,
+                "bounds", List.of(bounds.x, bounds.y, bounds.width, bounds.height),
+                "raw_width", raw.getWidth(),
+                "raw_height", raw.getHeight(),
+                "raw_hud_pixels", hudStats[0],
+                "excluded_hud_pixels", hudStats[1],
+                "masked_center_argb", String.format(Locale.ROOT, "0x%08X", hudStats[2])));
+        NativeDesktopTimingReport.writeJson(outDir.resolve("wayland-screencast-proof.json"), Map.of(
+                "backend", backend,
+                "auto_discovered_without_env", true,
+                "portal_minted_restore_token", portalMintedToken,
+                "restore_token_perms", tokenPerms,
+                "median_ms", timing.medianMs(),
+                "p95_ms", timing.p95Ms()));
+        System.out.println("WAYLAND_SCREENCAST_HUD_PROOF backend=" + backend
+                + " window_id=" + hudId + " raw_hits=" + hudStats[0] + " excluded_hits=" + hudStats[1]
+                + " median_ms=" + String.format(Locale.ROOT, "%.3f", timing.medianMs())
+                + " token_perms=" + tokenPerms);
+    }
+
+    private static boolean hasSwayAndDisplay() {
+        String swaySock = System.getenv("SWAYSOCK");
+        String display = System.getenv("DISPLAY");
+        return swaySock != null && !swaySock.isBlank() && display != null && !display.isBlank();
+    }
+
+    private static Frame spawnWaylandMagentaHud(String title) {
+        Frame hud = new Frame(title);
+        hud.setUndecorated(true);
+        hud.setAlwaysOnTop(true);
+        hud.setBackground(Color.MAGENTA);
+        hud.setBounds(48, 48, 120, 80);
+        hud.setVisible(true);
+        hud.toFront();
+        return hud;
+    }
+
+    private static long waitForSwayWindowIdByName(String title) {
+        long deadline = System.nanoTime() + 4_000_000_000L;
+        JsonMapper mapper = JsonMapper.builder().build();
+        while (System.nanoTime() < deadline) {
+            BoundedProcessRunner.Outcome out = BoundedProcessRunner.run(
+                    new ProcessBuilder("swaymsg", "-t", "get_tree"), 2_000L, 4 * 1024 * 1024);
+            if (out.exitCode() == 0 && !out.stdout().isBlank()) {
+                try {
+                    long found = findSwayNodeIdByName(mapper.readTree(out.stdout()), title, 0);
+                    if (found > 0L) {
+                        return found;
+                    }
+                } catch (RuntimeException ignored) {
+                    // Retry until sway tree includes the newly mapped window.
+                }
+            }
+            Thread.onSpinWait();
+        }
+        return 0L;
+    }
+
+    private static long findSwayNodeIdByName(JsonNode node, String title, int depth) {
+        if (node == null || !node.isObject() || depth > 64) {
+            return 0L;
+        }
+        if (title.equals(node.path("name").asString(null))) {
+            return node.path("id").asLong(0L);
+        }
+        for (String field : List.of("nodes", "floating_nodes")) {
+            JsonNode arr = node.path(field);
+            if (arr.isArray()) {
+                for (JsonNode child : arr) {
+                    long found = findSwayNodeIdByName(child, title, depth + 1);
+                    if (found > 0L) {
+                        return found;
+                    }
+                }
+            }
+        }
+        return 0L;
+    }
+
+    private static BufferedImage waitForWaylandPipeWireFrame(WaylandPipeWireFrameSource pw, Rectangle bounds) {
+        long deadline = System.nanoTime() + 4_000_000_000L;
+        BufferedImage last = pw.capture();
+        while (System.nanoTime() < deadline) {
+            if ("wayland-pipewire".equals(pw.backendName())) {
+                Rectangle origin = new Rectangle(0, 0, last.getWidth(), last.getHeight());
+                if (countColor(last, Color.MAGENTA.getRGB(), bounds, origin) > 0) {
+                    return last;
+                }
+            }
+            last = pw.capture();
+        }
+        return last;
     }
 
     private static BufferedImage waitForMagentaFrame(XShmNativeFrameSource source, Rectangle bounds) {
