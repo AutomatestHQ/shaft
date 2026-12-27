@@ -145,7 +145,10 @@ class ShaftSkillToolCachesCiTest(unittest.TestCase):
         self.assertGreaterEqual(props_full["propertyCount"], 450)
         total_keys = sum(len(v) for v in props_full["categories"].values())
         self.assertEqual(props_full["propertyCount"], total_keys)
-        self.assertLessEqual(len(cache_gen._render_properties_json(props_full).encode("utf-8")), 18432)
+        self.assertLessEqual(
+            len(cache_gen._render_properties_json(props_full).encode("utf-8")),
+            cache_gen.PROPERTIES_DIGEST_MAX_BYTES,
+        )
 
         skill_index = cache_gen.build_skill_index(ROOT)
         self.assertGreater(skill_index["entryCount"], 0)
@@ -168,6 +171,53 @@ class ShaftSkillToolCachesCiTest(unittest.TestCase):
             props = cache_gen.build_properties_digest(root)
             self.assertEqual(1, props["propertyCount"])
             self.assertEqual(["targetBrowserName=chrome"], props["categories"]["web"])
+
+    def test_properties_digest_budget_headroom_and_ceiling_enforcement(self):
+        props_path = ROOT / "shaft-skills/cache/properties.digest.json"
+        checked_in_text = props_path.read_text(encoding="utf-8")
+        generated_text = cache_gen._render_properties_json(cache_gen.build_properties_digest(ROOT))
+        self.assertEqual(checked_in_text, generated_text)
+        self.assertEqual(1, len(checked_in_text.splitlines()))
+        actual_bytes = len(checked_in_text.encode("utf-8"))
+        self.assertLessEqual(actual_bytes, cache_gen.PROPERTIES_DIGEST_MAX_BYTES)
+        headroom = cache_gen.PROPERTIES_DIGEST_MAX_BYTES - actual_bytes
+        self.assertGreaterEqual(headroom, cache_gen.PROPERTIES_DIGEST_MIN_HEADROOM_BYTES)
+
+        base_payload = {"p": ""}
+        base_len = len(cache_gen._render_properties_json(base_payload).encode("utf-8"))
+        exact_payload = {"p": "x" * (cache_gen.PROPERTIES_DIGEST_MAX_BYTES - base_len)}
+        exact_rendered = cache_gen._render_properties_json(exact_payload)
+        self.assertEqual(cache_gen.PROPERTIES_DIGEST_MAX_BYTES, len(exact_rendered.encode("utf-8")))
+
+        over_payload = {"p": "x" * (cache_gen.PROPERTIES_DIGEST_MAX_BYTES - base_len + 1)}
+        expected_over_bytes = cache_gen.PROPERTIES_DIGEST_MAX_BYTES + 1
+        with self.assertRaises(cache_gen.CacheError) as over_ctx:
+            cache_gen._render_properties_json(over_payload)
+        self.assertIn(str(expected_over_bytes), str(over_ctx.exception))
+        self.assertIn(str(cache_gen.PROPERTIES_DIGEST_MAX_BYTES), str(over_ctx.exception))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cat_path = root / "shaft-engine/src/main/resources/META-INF/shaft-engine/property-catalog.json"
+            cat_path.parent.mkdir(parents=True)
+            cat_path.write_text(
+                json.dumps(
+                    {
+                        "properties": [
+                            {
+                                "key": f"oversized.property.{idx}",
+                                "category": "bulk",
+                                "defaultValue": "v" * 200,
+                            }
+                            for idx in range(150)
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(cache_gen.CacheError) as build_ctx:
+                cache_gen.build_properties_digest(root)
+            self.assertIn(str(cache_gen.PROPERTIES_DIGEST_MAX_BYTES), str(build_ctx.exception))
 
     def test_property_catalog_is_fresh_and_verify_fails_on_drift(self):
         self.assertEqual(0, prop_gen.main(["--verify"]))

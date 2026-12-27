@@ -29,6 +29,10 @@ MCP_DIGEST_PATH = TIER2_CACHE_DIR / "mcp-tool-schemas.digest.json"
 CLI_DIGEST_PATH = TIER2_CACHE_DIR / "cli-commands.digest.json"
 FLUENT_DIGEST_PATH = TIER2_CACHE_DIR / "fluent-api.digest.json"
 PROPERTIES_DIGEST_PATH = TIER2_CACHE_DIR / "properties.digest.json"
+# 24 KiB hard ceiling (~6 KiB / ~165-property headroom over 494 properties).
+PROPERTIES_DIGEST_MAX_BYTES = 24576
+# 1 KiB proactive headroom threshold verified in CI tests.
+PROPERTIES_DIGEST_MIN_HEADROOM_BYTES = 1024
 SKILL_INDEX_PATH = REPO_ROOT / "shaft-skills/skill-index.json"
 PROPERTY_CATALOG_PATH = (
     REPO_ROOT / "shaft-engine/src/main/resources/META-INF/shaft-engine/property-catalog.json"
@@ -753,7 +757,7 @@ def build_fluent_api_digest(root: Path = REPO_ROOT) -> dict[str, Any]:
 
 
 def build_properties_digest(root: Path = REPO_ROOT) -> dict[str, Any]:
-    """Build <= 18 KB content-addressed digest of all ~470 property-catalog.json keys with defaults."""
+    """Build compact <= 24 KiB (PROPERTIES_DIGEST_MAX_BYTES) digest of property-catalog.json keys with defaults."""
     cat_path = root / "shaft-engine/src/main/resources/META-INF/shaft-engine/property-catalog.json"
     raw = cat_path.read_bytes() if cat_path.is_file() else b"{}"
     catalog = json.loads(raw.decode("utf-8"))
@@ -784,14 +788,16 @@ def build_properties_digest(root: Path = REPO_ROOT) -> dict[str, Any]:
 
 
 def _render_properties_json(payload: dict[str, Any]) -> str:
-    for candidate in (
-        _canonical_json(payload),
-        json.dumps(payload, indent=1, sort_keys=True, ensure_ascii=False) + "\n",
-        json.dumps(payload, separators=(",", ":"), sort_keys=True, ensure_ascii=False) + "\n",
-    ):
-        if len(candidate.encode("utf-8")) <= 18432:
-            return candidate
-    raise CacheError("properties.digest.json exceeded 18 KB ceiling")
+    # Always emit compact JSON so raising the cap from 18 KiB to 24 KiB does not
+    # re-inflate the 18,394-byte Tier-2 digest by ~3.8 KiB of pretty-print whitespace.
+    candidate = json.dumps(payload, separators=(",", ":"), sort_keys=True, ensure_ascii=False) + "\n"
+    size_bytes = len(candidate.encode("utf-8"))
+    if size_bytes <= PROPERTIES_DIGEST_MAX_BYTES:
+        return candidate
+    raise CacheError(
+        f"properties.digest.json is {size_bytes} bytes, exceeding 24 KiB "
+        f"({PROPERTIES_DIGEST_MAX_BYTES} byte) ceiling"
+    )
 
 
 def _extract_markdown_keywords(md_path: Path, text: str) -> list[str]:
