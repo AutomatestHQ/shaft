@@ -13,8 +13,17 @@ import java.lang.foreign.StructLayout;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 
 /**
  * Pure JDK 25 FFM Windows Graphics Capture ({@code Direct3D11CaptureFramePool}) session with
@@ -151,6 +160,7 @@ final class WindowsWgcSession implements AutoCloseable {
 
     private static final long MAPPED_ROW_PITCH_OFFSET =
             D3D11_MAPPED_SUBRESOURCE.byteOffset(MemoryLayout.PathElement.groupElement("rowPitch"));
+    private static final long COM_CLOSE_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(5L);
 
     private final @Nullable Arena arena;
     private final boolean ownsArena;
@@ -172,12 +182,13 @@ final class WindowsWgcSession implements AutoCloseable {
     private final @Nullable MemorySegment mappedBuf;
 
     private volatile String diagnostic;
+    private @Nullable ExecutorService comExecutor;
     private boolean ownsRoInit;
     private @Nullable Thread roInitThread;
     private boolean lastPollFailed;
     private boolean initialized;
     private boolean closed;
-    private boolean hasStagingFrame;
+    private volatile boolean hasStagingFrame;
     private int poolWidth;
     private int poolHeight;
     private int pendingPoolWidth;
@@ -291,10 +302,21 @@ final class WindowsWgcSession implements AutoCloseable {
         if (closed || ops == null) {
             return false;
         }
+        WgcOps wgcOps = this.ops;
+        comExecutor = createComExecutor();
+        Boolean ok = runOnComThread(() -> initializeOnComThread(wgcOps), () -> "init-interrupted", "init-error:");
+        if (!Boolean.TRUE.equals(ok)) {
+            close();
+            return false;
+        }
+        return true;
+    }
+
+    private boolean initializeOnComThread(WgcOps wgcOps) {
         try {
-            if (!checkSingleMonitor(ops) || !initWinrt(ops) || !initD3d11Devices(ops)
-                    || !initCaptureItem(ops) || !initFramePoolAndSession(ops)) {
-                close();
+            if (!checkSingleMonitor(wgcOps) || !initWinrt(wgcOps) || !initD3d11Devices(wgcOps)
+                    || !initCaptureItem(wgcOps) || !initFramePoolAndSession(wgcOps)) {
+                releaseResourcesOnComThread(wgcOps);
                 return false;
             }
             initialized = true;
@@ -302,8 +324,37 @@ final class WindowsWgcSession implements AutoCloseable {
             return true;
         } catch (Throwable ex) {
             diagnostic = "init-error:" + ex.getClass().getSimpleName();
-            close();
+            releaseResourcesOnComThread(wgcOps);
             return false;
+        }
+    }
+
+    private static ExecutorService createComExecutor() {
+        return Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "shaft-wgc-com");
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    private <T> @Nullable T runOnComThread(
+            Callable<T> task, Supplier<String> interruptDiagnostic, String errorPrefix) {
+        ExecutorService executor = this.comExecutor;
+        if (executor == null) {
+            return null;
+        }
+        Future<T> future = executor.submit(task);
+        try {
+            return future.get();
+        } catch (InterruptedException ex) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            diagnostic = interruptDiagnostic.get();
+            return null;
+        } catch (ExecutionException ex) {
+            Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+            diagnostic = errorPrefix + cause.getClass().getSimpleName();
+            return null;
         }
     }
 
@@ -359,18 +410,22 @@ final class WindowsWgcSession implements AutoCloseable {
         int hr = wgcOps.d3d11CreateDevice(
                 D3D_DRIVER_TYPE_HARDWARE, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, devSlot, ctxSlot);
         if (hr < 0) {
+            safeRelease(wgcOps, ctxSlot.get(ValueLayout.ADDRESS, 0L));
+            safeRelease(wgcOps, devSlot.get(ValueLayout.ADDRESS, 0L));
             devSlot.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
             ctxSlot.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
             hr = wgcOps.d3d11CreateDevice(
                     D3D_DRIVER_TYPE_WARP, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, devSlot, ctxSlot);
         }
-        if (hr >= 0) {
-            d3dDevice = devSlot.get(ValueLayout.ADDRESS, 0L);
-            d3dContext = ctxSlot.get(ValueLayout.ADDRESS, 0L);
-            if (d3dDevice.equals(MemorySegment.NULL) || d3dContext.equals(MemorySegment.NULL)) {
-                return -1;
-            }
+        MemorySegment dev = devSlot.get(ValueLayout.ADDRESS, 0L);
+        MemorySegment ctx = ctxSlot.get(ValueLayout.ADDRESS, 0L);
+        if (hr < 0 || dev.equals(MemorySegment.NULL) || ctx.equals(MemorySegment.NULL)) {
+            safeRelease(wgcOps, ctx);
+            safeRelease(wgcOps, dev);
+            return hr < 0 ? hr : -1;
         }
+        d3dDevice = dev;
+        d3dContext = ctx;
         return hr;
     }
 
@@ -378,11 +433,13 @@ final class WindowsWgcSession implements AutoCloseable {
         MemorySegment out = requireSeg(ptrOut);
         out.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
         int hr = wgcOps.createDirect3D11DeviceFromDxgiDevice(dxgiDev, out);
-        if (hr < 0) {
+        MemorySegment inspectable = out.get(ValueLayout.ADDRESS, 0L);
+        if (hr < 0 || inspectable.equals(MemorySegment.NULL)) {
+            safeRelease(wgcOps, inspectable);
             diagnostic = "winrt-d3d-wrap-failed:" + WindowsNativeFrameSource.formatHresult(hr);
             return MemorySegment.NULL;
         }
-        return out.get(ValueLayout.ADDRESS, 0L);
+        return inspectable;
     }
 
     private boolean initCaptureItem(WgcOps wgcOps) throws Throwable {
@@ -466,11 +523,13 @@ final class WindowsWgcSession implements AutoCloseable {
     private boolean startCaptureSession(WgcOps wgcOps, MemorySegment out) throws Throwable {
         out.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
         int hr = wgcOps.createCaptureSession(framePool, captureItem, out);
-        if (hr < 0 || out.get(ValueLayout.ADDRESS, 0L).equals(MemorySegment.NULL)) {
+        MemorySegment session = out.get(ValueLayout.ADDRESS, 0L);
+        if (hr < 0 || session.equals(MemorySegment.NULL)) {
+            closeAndRelease(wgcOps, session);
             diagnostic = "create-session-failed:" + WindowsNativeFrameSource.formatHresult(hr);
             return false;
         }
-        captureSession = out.get(ValueLayout.ADDRESS, 0L);
+        captureSession = session;
         hr = wgcOps.startCapture(captureSession);
         if (hr < 0) {
             diagnostic = "start-capture-failed:" + WindowsNativeFrameSource.formatHresult(hr);
@@ -483,25 +542,33 @@ final class WindowsWgcSession implements AutoCloseable {
         if (!initialized || closed || ops == null) {
             return null;
         }
+        WgcOps wgcOps = this.ops;
+        return runOnComThread(
+                () -> captureFrameOnComThread(wgcOps),
+                () -> !hasStagingFrame ? "initial-frame-interrupted" : "capture-interrupted",
+                "capture-error:");
+    }
+
+    private @Nullable BufferedImage captureFrameOnComThread(WgcOps wgcOps) {
         try {
-            MemorySegment frame = acquireNewestFrame(ops);
+            MemorySegment frame = acquireNewestFrame(wgcOps);
             if (!frame.equals(MemorySegment.NULL)) {
                 pendingPoolWidth = poolWidth;
                 pendingPoolHeight = poolHeight;
                 boolean staged;
                 try {
-                    staged = copyFrameToStaging(ops, frame);
+                    staged = copyFrameToStaging(wgcOps, frame);
                 } finally {
-                    closeAndRelease(ops, frame);
+                    closeAndRelease(wgcOps, frame);
                 }
                 if (!staged) {
                     return null;
                 }
-                recreatePoolIfNeeded(ops, pendingPoolWidth, pendingPoolHeight);
+                recreatePoolIfNeeded(wgcOps, pendingPoolWidth, pendingPoolHeight);
             } else if (!hasStagingFrame) {
                 return null;
             }
-            return readBackStagingFrame(ops);
+            return readBackStagingFrame(wgcOps);
         } catch (Throwable ex) {
             diagnostic = "capture-error:" + ex.getClass().getSimpleName();
             return null;
@@ -553,12 +620,14 @@ final class WindowsWgcSession implements AutoCloseable {
         MemorySegment out = requireSeg(ptrOut);
         out.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
         int hr = wgcOps.tryGetNextFrame(framePool, out);
+        MemorySegment frame = out.get(ValueLayout.ADDRESS, 0L);
         if (hr < 0) {
+            closeAndRelease(wgcOps, frame);
             lastPollFailed = true;
             diagnostic = "try-get-frame-failed:" + WindowsNativeFrameSource.formatHresult(hr);
             return MemorySegment.NULL;
         }
-        return out.get(ValueLayout.ADDRESS, 0L);
+        return frame;
     }
 
     private boolean copyFrameToStaging(WgcOps wgcOps, MemorySegment frame) throws Throwable {
@@ -598,13 +667,20 @@ final class WindowsWgcSession implements AutoCloseable {
         wgcOps.getTexture2DDesc(frameTex, desc);
         int texW = desc.get(ValueLayout.JAVA_INT, DESC_WIDTH_OFFSET);
         int texH = desc.get(ValueLayout.JAVA_INT, DESC_HEIGHT_OFFSET);
+        int mipLevels = desc.get(ValueLayout.JAVA_INT, DESC_MIP_LEVELS_OFFSET);
+        int arraySize = desc.get(ValueLayout.JAVA_INT, DESC_ARRAY_SIZE_OFFSET);
         int texFmt = desc.get(ValueLayout.JAVA_INT, DESC_FORMAT_OFFSET);
+        int sampleCount = desc.get(ValueLayout.JAVA_INT, DESC_SAMPLE_COUNT_OFFSET);
         if (!WindowsNativeFrameSource.isAllowedFrameSize(texW, texH)) {
             diagnostic = "invalid-texture-size:" + texW + "x" + texH;
             return false;
         }
         if (texFmt != DXGI_FORMAT_B8G8R8A8_UNORM) {
             diagnostic = "unsupported-format:" + texFmt;
+            return false;
+        }
+        if (mipLevels != 1 || arraySize != 1 || sampleCount != 1) {
+            diagnostic = "unsupported-texture-layout:" + mipLevels + "x" + arraySize + "x" + sampleCount;
             return false;
         }
         recordTargetPoolSize(wgcOps, frame, texW, texH);
@@ -658,6 +734,7 @@ final class WindowsWgcSession implements AutoCloseable {
         int hr = wgcOps.createTexture2D(d3dDevice, desc, out);
         MemorySegment tex = out.get(ValueLayout.ADDRESS, 0L);
         if (hr < 0 || tex.equals(MemorySegment.NULL)) {
+            safeRelease(wgcOps, tex);
             diagnostic = "create-staging-failed:" + WindowsNativeFrameSource.formatHresult(hr);
             return false;
         }
@@ -755,6 +832,7 @@ final class WindowsWgcSession implements AutoCloseable {
         int hr = wgcOps.queryInterface(target, iid, out);
         MemorySegment result = out.get(ValueLayout.ADDRESS, 0L);
         if (hr < 0 || result.equals(MemorySegment.NULL)) {
+            safeRelease(wgcOps, result);
             diagnostic = failDiag + ":" + WindowsNativeFrameSource.formatHresult(hr);
             return MemorySegment.NULL;
         }
@@ -793,36 +871,100 @@ final class WindowsWgcSession implements AutoCloseable {
         initialized = false;
         hasStagingFrame = false;
         WgcOps wgcOps = this.ops;
-        if (wgcOps != null) {
-            closeAndRelease(wgcOps, captureSession);
-            captureSession = MemorySegment.NULL;
-            closeAndRelease(wgcOps, framePool);
-            framePool = MemorySegment.NULL;
-            closeAndRelease(wgcOps, d3dWinrtDev);
-            d3dWinrtDev = MemorySegment.NULL;
-            safeRelease(wgcOps, stagingTex);
-            stagingTex = MemorySegment.NULL;
-            safeRelease(wgcOps, captureItem);
-            captureItem = MemorySegment.NULL;
-            safeRelease(wgcOps, d3dContext);
-            d3dContext = MemorySegment.NULL;
-            safeRelease(wgcOps, d3dDevice);
-            d3dDevice = MemorySegment.NULL;
-            if (ownsRoInit) {
-                boolean sameThread = Thread.currentThread() == roInitThread;
-                ownsRoInit = false;
-                roInitThread = null;
-                if (sameThread) {
-                    try {
-                        wgcOps.roUninitialize();
-                    } catch (Throwable ignored) {
-                        // Best-effort RoUninitialize.
-                    }
+        ExecutorService executor = this.comExecutor;
+        this.comExecutor = null;
+        boolean teardownCompleted = true;
+        if (executor != null) {
+            teardownCompleted = shutdownComExecutor(executor, wgcOps);
+        } else if (wgcOps != null) {
+            releaseResourcesOnComThread(wgcOps);
+        }
+        if (teardownCompleted && arena != null && ownsArena && arena.scope().isAlive()) {
+            arena.close();
+        }
+    }
+
+    private boolean shutdownComExecutor(ExecutorService executor, @Nullable WgcOps wgcOps) {
+        long deadline = System.nanoTime() + COM_CLOSE_TIMEOUT_NANOS;
+        boolean teardownDone = wgcOps == null
+                || awaitTeardown(executor.submit(() -> releaseResourcesOnComThread(wgcOps)), deadline);
+        executor.shutdownNow();
+        boolean terminated = awaitTermination(executor, deadline);
+        return teardownDone && terminated;
+    }
+
+    private static boolean awaitTeardown(Future<?> teardown, long deadline) {
+        boolean interrupted = false;
+        try {
+            while (true) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0L) {
+                    teardown.cancel(true);
+                    return teardown.isDone();
+                }
+                try {
+                    teardown.get(remaining, TimeUnit.NANOSECONDS);
+                    return true;
+                } catch (InterruptedException ex) {
+                    interrupted = true;
+                } catch (TimeoutException | ExecutionException | CancellationException ex) {
+                    return false;
                 }
             }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
-        if (arena != null && ownsArena && arena.scope().isAlive()) {
-            arena.close();
+    }
+
+    private static boolean awaitTermination(ExecutorService executor, long deadline) {
+        boolean interrupted = false;
+        try {
+            while (!executor.isTerminated()) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0L) {
+                    return false;
+                }
+                try {
+                    if (executor.awaitTermination(remaining, TimeUnit.NANOSECONDS)) {
+                        return true;
+                    }
+                } catch (InterruptedException ex) {
+                    interrupted = true;
+                }
+            }
+            return true;
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private void releaseResourcesOnComThread(WgcOps wgcOps) {
+        closeAndRelease(wgcOps, captureSession);
+        captureSession = MemorySegment.NULL;
+        closeAndRelease(wgcOps, framePool);
+        framePool = MemorySegment.NULL;
+        closeAndRelease(wgcOps, d3dWinrtDev);
+        d3dWinrtDev = MemorySegment.NULL;
+        safeRelease(wgcOps, stagingTex);
+        stagingTex = MemorySegment.NULL;
+        safeRelease(wgcOps, captureItem);
+        captureItem = MemorySegment.NULL;
+        safeRelease(wgcOps, d3dContext);
+        d3dContext = MemorySegment.NULL;
+        safeRelease(wgcOps, d3dDevice);
+        d3dDevice = MemorySegment.NULL;
+        if (ownsRoInit && Thread.currentThread() == roInitThread) {
+            ownsRoInit = false;
+            roInitThread = null;
+            try {
+                wgcOps.roUninitialize();
+            } catch (Throwable ignored) {
+                // Best-effort RoUninitialize.
+            }
         }
     }
 
@@ -1001,9 +1143,13 @@ final class WindowsWgcSession implements AutoCloseable {
         public int closeClosable(MemorySegment comPtr, MemorySegment iidClosable) throws Throwable {
             try (Arena scratch = Arena.ofConfined()) {
                 MemorySegment out = scratch.allocate(ValueLayout.ADDRESS);
+                out.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
                 int hr = queryInterface(comPtr, iidClosable, out);
                 MemorySegment closable = out.get(ValueLayout.ADDRESS, 0L);
                 if (hr < 0 || closable.equals(MemorySegment.NULL)) {
+                    if (!closable.equals(MemorySegment.NULL)) {
+                        releaseCom(closable);
+                    }
                     return hr;
                 }
                 try {

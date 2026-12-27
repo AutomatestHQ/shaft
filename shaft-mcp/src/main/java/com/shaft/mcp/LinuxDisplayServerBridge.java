@@ -35,6 +35,7 @@ public final class LinuxDisplayServerBridge {
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(10);
     private static final String OWNER_READ_WRITE = "rw-------";
     private static final String OWNER_READ_WRITE_EXEC = "rwx------";
+    private static final int MAX_RESTORE_TOKEN_BYTES = 2048;
     private static final Pattern VALID_RESTORE_TOKEN = Pattern.compile("^[A-Za-z0-9._:+/=-]{1,1024}$");
     private static final Pattern RESTORE_TOKEN_PATTERN =
             Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*[<'\"]*([A-Za-z0-9._:+/=-]{1,1024})(?![A-Za-z0-9._:+/=-])");
@@ -279,6 +280,16 @@ public final class LinuxDisplayServerBridge {
         if (Files.isSymbolicLink(tokenFile) || Files.isSymbolicLink(normalized)) {
             throw new IOException("Refusing to write restore_token through symlink: " + tokenFile);
         }
+        LinuxNoFollowTokenStore nativeStore = LinuxNoFollowTokenStore.defaultInstance();
+        if (nativeStore != null) {
+            nativeStore.saveToken(normalized, trimmed);
+            return;
+        }
+        saveRestoreTokenWithFiles(tokenFile, normalized, trimmed);
+    }
+
+    private static void saveRestoreTokenWithFiles(Path tokenFile, Path normalized, String trimmed)
+            throws IOException {
         Path targetDir = prepareRestoreTokenDirectory(normalized);
         Path temp = createOwnerOnlyTempFile(targetDir);
         try {
@@ -374,6 +385,18 @@ public final class LinuxDisplayServerBridge {
 
     static @Nullable String loadRestoreToken(Path tokenFile) {
         Path normalized = tokenFile.toAbsolutePath().normalize();
+        LinuxNoFollowTokenStore nativeStore = LinuxNoFollowTokenStore.defaultInstance();
+        if (nativeStore != null) {
+            if (Files.isSymbolicLink(tokenFile)) {
+                return null;
+            }
+            String value = nativeStore.loadToken(normalized, MAX_RESTORE_TOKEN_BYTES);
+            return value != null && VALID_RESTORE_TOKEN.matcher(value).matches() ? value : null;
+        }
+        return loadRestoreTokenWithFiles(tokenFile, normalized);
+    }
+
+    private static @Nullable String loadRestoreTokenWithFiles(Path tokenFile, Path normalized) {
         Path parent = normalized.getParent();
         if (parent != null && hasSymlinkDirectoryComponent(parent)) {
             return null;

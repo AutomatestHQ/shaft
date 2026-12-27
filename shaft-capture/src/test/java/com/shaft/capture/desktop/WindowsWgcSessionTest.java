@@ -6,6 +6,7 @@ import java.awt.image.BufferedImage;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -16,13 +17,16 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -226,16 +230,45 @@ class WindowsWgcSessionTest {
     }
 
     @Test
-    void handlesCrossThreadClosePollErrorsFormatChecksInterruptAndResizeEdges() throws Exception {
+    void handlesCrossThreadCloseAndInterruptedClose() throws Exception {
         try (Arena arena = Arena.ofShared()) {
-            // Cross-thread close skips roUninitialize to preserve per-thread WinRT apartment balance.
-            FakeWgcOps crossOps = new FakeWgcOps(arena, 2, 2, 8);
-            WindowsWgcSession crossSession = new WindowsWgcSession(arena, crossOps, 5L);
-            assertTrue(crossSession.initialize());
-            Thread closer = new Thread(crossSession::close);
-            closer.start();
-            closer.join(5_000L);
-            assertEquals(0, crossOps.roUninitCount);
+            // Cross-thread close runs roInitialize and roUninitialize on the same dedicated COM worker thread.
+            Thread callerThread = Thread.currentThread();
+            for (int cycle = 0; cycle < 3; cycle++) {
+                FakeWgcOps crossOps = new FakeWgcOps(arena, 2, 2, 8);
+                WindowsWgcSession crossSession = new WindowsWgcSession(arena, crossOps, 5L);
+                assertTrue(crossSession.initialize());
+                Thread closer = new Thread(crossSession::close, "wgc-closer-" + cycle);
+                closer.start();
+                closer.join(5_000L);
+                assertEquals(1, crossOps.roInitCount);
+                assertEquals(1, crossOps.roUninitCount);
+                assertNotNull(crossOps.roInitThread);
+                assertSame(crossOps.roInitThread, crossOps.roUninitThread);
+                assertEquals("shaft-wgc-com", crossOps.roInitThread.getName());
+                assertNotEquals(callerThread, crossOps.roInitThread);
+                assertNotEquals(closer, crossOps.roInitThread);
+            }
+
+            // Close with caller interrupt flag set still completes COM teardown and preserves interrupt flag.
+            FakeWgcOps intCloseOps = new FakeWgcOps(arena, 2, 2, 8);
+            WindowsWgcSession intCloseSession = new WindowsWgcSession(arena, intCloseOps, 5L);
+            assertTrue(intCloseSession.initialize());
+            Thread.currentThread().interrupt();
+            try {
+                intCloseSession.close();
+                assertTrue(Thread.interrupted());
+            } finally {
+                Thread.interrupted();
+            }
+            assertEquals(1, intCloseOps.roUninitCount);
+            assertSame(intCloseOps.roInitThread, intCloseOps.roUninitThread);
+        }
+    }
+
+    @Test
+    void handlesPollErrorsFormatChecksInterruptAndResizeEdges() {
+        try (Arena arena = Arena.ofShared()) {
 
             // tryGetNextFrame hr < 0 aborts immediately without masking as initial-frame-timeout.
             FakeWgcOps pollFail = new FakeWgcOps(arena, 2, 2, 8);
@@ -273,6 +306,22 @@ class WindowsWgcSessionTest {
                 try {
                     assertNull(session.captureFrame());
                     assertEquals("initial-frame-interrupted", session.diagnostic());
+                    assertTrue(Thread.interrupted());
+                } finally {
+                    Thread.interrupted();
+                }
+            }
+
+            // Interrupted capture after a frame is already staged records capture-interrupted.
+            FakeWgcOps intCapOps = new FakeWgcOps(arena, 2, 2, 8);
+            intCapOps.enqueueFrame(bgraFrame(arena, 2, 2, 8, 0x00112233, 0, 0, 0));
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, intCapOps, 50L)) {
+                assertTrue(session.initialize());
+                assertNotNull(session.captureFrame());
+                Thread.currentThread().interrupt();
+                try {
+                    assertNull(session.captureFrame());
+                    assertEquals("capture-interrupted", session.diagnostic());
                     assertTrue(Thread.interrupted());
                 } finally {
                     Thread.interrupted();
@@ -434,6 +483,12 @@ class WindowsWgcSessionTest {
             assertEquals(0, ops.closeClosable(obj, buf));
             stub.qiHr = E_FAIL;
             assertEquals(E_FAIL, ops.closeClosable(obj, buf));
+            stub.qiWritesOutOnError = true;
+            int releasesBeforeQiFail = stub.releaseCalls;
+            assertEquals(E_FAIL, ops.closeClosable(obj, buf));
+            assertEquals(releasesBeforeQiFail + 1, stub.releaseCalls,
+                    "closeClosable must release non-null out-pointer returned on hr < 0");
+            stub.qiWritesOutOnError = false;
             stub.qiHr = 0;
 
             assertEquals(0, ops.createForMonitor(obj, stub.monitorPtr, buf, out));
@@ -514,6 +569,148 @@ class WindowsWgcSessionTest {
         }
     }
 
+    @Test
+    void rejectsUnsupportedTextureLayoutsBeforeCopyResource() {
+        assertLayoutRejected(2, 1, 1, "unsupported-texture-layout:2x1x1");
+        assertLayoutRejected(1, 2, 1, "unsupported-texture-layout:1x2x1");
+        assertLayoutRejected(1, 1, 4, "unsupported-texture-layout:1x1x4");
+    }
+
+    private static void assertLayoutRejected(int mipLevels, int arraySize, int sampleCount, String expectedDiag) {
+        try (Arena arena = Arena.ofShared()) {
+            FakeWgcOps ops = new FakeWgcOps(arena, 2, 2, 8);
+            ops.nextMipLevels = mipLevels;
+            ops.nextArraySize = arraySize;
+            ops.nextSampleCount = sampleCount;
+            ops.enqueueFrame(bgraFrame(arena, 2, 2, 8, 1, 2, 3, 4));
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, ops, 5L)) {
+                assertTrue(session.initialize());
+                assertNull(session.captureFrame());
+                assertEquals(expectedDiag, session.diagnostic());
+                assertEquals(0, ops.copyResourceCount);
+            }
+        }
+    }
+
+    @Test
+    void releasesNonNullComOutPointersReturnedOnFailure() {
+        try (Arena arena = Arena.ofShared()) {
+            // createWinrtDevice
+            FakeWgcOps wrapFail = new FakeWgcOps(arena, 2, 2, 8);
+            wrapFail.wrapWinrtHr = E_FAIL;
+            wrapFail.writeOutOnError = true;
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, wrapFail, 5L)) {
+                assertFalse(session.initialize());
+                assertEquals("winrt-d3d-wrap-failed:0x80004005", session.diagnostic());
+            }
+            assertTrue(wrapFail.releasedObjects.contains(wrapFail.inspectablePtr.address()));
+
+            // startCaptureSession
+            FakeWgcOps sessionFail = new FakeWgcOps(arena, 2, 2, 8);
+            sessionFail.createSessionHr = E_FAIL;
+            sessionFail.writeOutOnError = true;
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, sessionFail, 5L)) {
+                assertFalse(session.initialize());
+                assertEquals("create-session-failed:0x80004005", session.diagnostic());
+            }
+            assertTrue(sessionFail.closedObjects.contains(sessionFail.sessionPtr.address()));
+            assertTrue(sessionFail.releasedObjects.contains(sessionFail.sessionPtr.address()));
+
+            // createDeviceWithFallback (HARDWARE fail before WARP + WARP fail)
+            FakeWgcOps hwFail = new FakeWgcOps(arena, 2, 2, 8);
+            hwFail.hardwareCreateHr = E_FAIL;
+            hwFail.warpCreateHr = E_FAIL;
+            hwFail.writeOutOnError = true;
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, hwFail, 5L)) {
+                assertFalse(session.initialize());
+                assertEquals("d3d11-create-failed:0x80004005", session.diagnostic());
+            }
+            long devReleases = hwFail.releasedObjects.stream()
+                    .filter(addr -> addr == hwFail.devPtr.address()).count();
+            long ctxReleases = hwFail.releasedObjects.stream()
+                    .filter(addr -> addr == hwFail.ctxPtr.address()).count();
+            assertEquals(2L, devReleases);
+            assertEquals(2L, ctxReleases);
+
+            // queryRequired
+            FakeWgcOps qiFail = new FakeWgcOps(arena, 2, 2, 8);
+            qiFail.qiDxgiHr = E_FAIL;
+            qiFail.writeOutOnError = true;
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, qiFail, 5L)) {
+                assertFalse(session.initialize());
+                assertEquals("qi-dxgi-device-failed:0x80004005", session.diagnostic());
+            }
+            assertTrue(qiFail.releasedObjects.contains(qiFail.dxgiDevPtr.address()));
+
+            // pollNextFrame
+            FakeWgcOps pollFail = new FakeWgcOps(arena, 2, 2, 8);
+            pollFail.tryGetFrameHr = E_FAIL;
+            pollFail.writeOutOnError = true;
+            pollFail.enqueueFrame(bgraFrame(arena, 2, 2, 8, 1, 2, 3, 4));
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, pollFail, 5L)) {
+                assertTrue(session.initialize());
+                assertNull(session.captureFrame());
+                assertEquals("try-get-frame-failed:0x80004005", session.diagnostic());
+            }
+            assertEquals(1, pollFail.closedFrames);
+            assertEquals(1, pollFail.releasedFrames);
+
+            // ensureStagingTexture
+            FakeWgcOps texFail = new FakeWgcOps(arena, 2, 2, 8);
+            texFail.createTexHr = E_FAIL;
+            texFail.writeOutOnError = true;
+            texFail.enqueueFrame(bgraFrame(arena, 2, 2, 8, 1, 2, 3, 4));
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, texFail, 5L)) {
+                assertTrue(session.initialize());
+                assertNull(session.captureFrame());
+                assertEquals("create-staging-failed:0x80004005", session.diagnostic());
+            }
+            assertTrue(texFail.releasedObjects.contains(texFail.stagingTexPtr.address()));
+        }
+    }
+
+    @Test
+    void probesAllRequiredWgcRuntimeSymbolsAcrossD3d11CombaseAndUser32() {
+        Set<String> d3d11Syms = Set.of("D3D11CreateDevice", "CreateDirect3D11DeviceFromDXGIDevice");
+        Set<String> combaseSyms = Set.of(
+                "RoInitialize", "RoUninitialize", "RoGetActivationFactory",
+                "WindowsCreateString", "WindowsDeleteString");
+        Set<String> user32Syms = Set.of("GetSystemMetrics", "MonitorFromPoint");
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment sentinel = arena.allocate(8L);
+            assertTrue(WindowsNativeFrameSource.hasWgcRuntimeSymbols(
+                    lookupOf(d3d11Syms, sentinel),
+                    lookupOf(combaseSyms, sentinel),
+                    lookupOf(user32Syms, sentinel)));
+            for (String missing : d3d11Syms) {
+                assertFalse(WindowsNativeFrameSource.hasWgcRuntimeSymbols(
+                        lookupWithout(d3d11Syms, missing, sentinel),
+                        lookupOf(combaseSyms, sentinel),
+                        lookupOf(user32Syms, sentinel)), "missing d3d11 symbol: " + missing);
+            }
+            for (String missing : combaseSyms) {
+                assertFalse(WindowsNativeFrameSource.hasWgcRuntimeSymbols(
+                        lookupOf(d3d11Syms, sentinel),
+                        lookupWithout(combaseSyms, missing, sentinel),
+                        lookupOf(user32Syms, sentinel)), "missing combase symbol: " + missing);
+            }
+            for (String missing : user32Syms) {
+                assertFalse(WindowsNativeFrameSource.hasWgcRuntimeSymbols(
+                        lookupOf(d3d11Syms, sentinel),
+                        lookupOf(combaseSyms, sentinel),
+                        lookupWithout(user32Syms, missing, sentinel)), "missing user32 symbol: " + missing);
+            }
+        }
+    }
+
+    private static SymbolLookup lookupOf(Set<String> symbols, MemorySegment sentinel) {
+        return name -> symbols.contains(name) ? Optional.of(sentinel) : Optional.empty();
+    }
+
+    private static SymbolLookup lookupWithout(Set<String> symbols, String missing, MemorySegment sentinel) {
+        return name -> (!name.equals(missing) && symbols.contains(name)) ? Optional.of(sentinel) : Optional.empty();
+    }
+
     private static String runInitFailure(java.util.function.Consumer<FakeWgcOps> mutator) {
         try (Arena arena = Arena.ofShared()) {
             FakeWgcOps ops = new FakeWgcOps(arena, 2, 2, 8);
@@ -545,8 +742,10 @@ class WindowsWgcSessionTest {
         private final Map<Long, Integer> fnToSlot = new HashMap<>();
         int roUninitCalls;
         int deleteStrCalls;
+        int releaseCalls;
         int createStrHr;
         int qiHr;
+        boolean qiWritesOutOnError;
         int downcallCount;
 
         NativeOpsStub(Arena arena) {
@@ -595,7 +794,7 @@ class WindowsWgcSessionTest {
                 return bind("qi", MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class));
             }
             if (slot == 2) {
-                return constInt(-1, MemorySegment.class);
+                return bind("release", MethodType.methodType(int.class, MemorySegment.class));
             }
             MethodType mt = desc.toMethodType();
             if (mt.returnType() == void.class) {
@@ -646,10 +845,19 @@ class WindowsWgcSessionTest {
             assertNotNull(self);
             assertNotNull(iid);
             if (qiHr < 0) {
+                if (qiWritesOutOnError) {
+                    out.set(ValueLayout.ADDRESS, 0L, comObj);
+                }
                 return qiHr;
             }
             out.set(ValueLayout.ADDRESS, 0L, comObj);
             return 0;
+        }
+
+        int release(MemorySegment self) {
+            assertNotNull(self);
+            releaseCalls++;
+            return -1;
         }
     }
 
@@ -707,10 +915,14 @@ class WindowsWgcSessionTest {
 
         int nextWidth;
         int nextHeight;
+        int nextMipLevels = 1;
+        int nextArraySize = 1;
         int nextFormat = WindowsWgcSession.DXGI_FORMAT_B8G8R8A8_UNORM;
+        int nextSampleCount = 1;
         int nextContentWidth;
         int nextContentHeight;
         int nextRowPitch;
+        boolean writeOutOnError;
         int createTex2dCount;
         int copyResourceCount;
         int recreatePoolCount;
@@ -718,7 +930,10 @@ class WindowsWgcSessionTest {
         int unmapCount;
         int closedFrames;
         int releasedFrames;
+        int roInitCount;
         int roUninitCount;
+        Thread roInitThread;
+        Thread roUninitThread;
 
         private final Arena arena;
         private MemorySegment activeMappedData = MemorySegment.NULL;
@@ -773,12 +988,15 @@ class WindowsWgcSessionTest {
         @Override
         public int roInitialize(int initType) {
             assertEquals(WindowsWgcSession.RO_INIT_MULTITHREADED, initType);
+            roInitCount++;
+            roInitThread = Thread.currentThread();
             return roInitHr;
         }
 
         @Override
         public void roUninitialize() {
             roUninitCount++;
+            roUninitThread = Thread.currentThread();
         }
 
         @Override
@@ -788,7 +1006,7 @@ class WindowsWgcSessionTest {
             assertEquals(WindowsWgcSession.D3D11_SDK_VERSION, sdkVersion);
             driverTypesTried.add(driverType);
             int hr = driverType == WindowsWgcSession.D3D_DRIVER_TYPE_HARDWARE ? hardwareCreateHr : warpCreateHr;
-            if (hr >= 0) {
+            if (hr >= 0 || writeOutOnError) {
                 ppDevice.set(ValueLayout.ADDRESS, 0L, devPtr);
                 ppContext.set(ValueLayout.ADDRESS, 0L, ctxPtr);
             }
@@ -797,7 +1015,7 @@ class WindowsWgcSessionTest {
 
         @Override
         public int createDirect3D11DeviceFromDxgiDevice(MemorySegment dxgiDevice, MemorySegment ppInspectable) {
-            if (wrapWinrtHr >= 0) {
+            if (wrapWinrtHr >= 0 || writeOutOnError) {
                 ppInspectable.set(ValueLayout.ADDRESS, 0L, inspectablePtr);
             }
             return wrapWinrtHr;
@@ -825,19 +1043,19 @@ class WindowsWgcSessionTest {
         @Override
         public int queryInterface(MemorySegment comPtr, MemorySegment iid, MemorySegment ppOut) {
             if (comPtr.address() == devPtr.address()) {
-                if (qiDxgiHr >= 0) {
+                if (qiDxgiHr >= 0 || writeOutOnError) {
                     ppOut.set(ValueLayout.ADDRESS, 0L, dxgiDevPtr);
                 }
                 return qiDxgiHr;
             }
             if (comPtr.address() == inspectablePtr.address()) {
-                if (qiWinrtDevHr >= 0) {
+                if (qiWinrtDevHr >= 0 || writeOutOnError) {
                     ppOut.set(ValueLayout.ADDRESS, 0L, d3dWinrtDevPtr);
                 }
                 return qiWinrtDevHr;
             }
             if (comPtr.address() == surfacePtr.address()) {
-                if (qiAccessHr >= 0) {
+                if (qiAccessHr >= 0 || writeOutOnError) {
                     ppOut.set(ValueLayout.ADDRESS, 0L, accessPtr);
                 }
                 return qiAccessHr;
@@ -898,7 +1116,7 @@ class WindowsWgcSessionTest {
 
         @Override
         public int createCaptureSession(MemorySegment pool, MemorySegment item, MemorySegment ppSession) {
-            if (createSessionHr >= 0) {
+            if (createSessionHr >= 0 || writeOutOnError) {
                 ppSession.set(ValueLayout.ADDRESS, 0L, sessionPtr);
             }
             return createSessionHr;
@@ -915,6 +1133,13 @@ class WindowsWgcSessionTest {
                 throw new IllegalStateException("tryGetNextFrame boom");
             }
             if (tryGetFrameHr < 0) {
+                if (writeOutOnError) {
+                    MemorySegment leaked = frameQueue.pollFirst();
+                    if (leaked != null) {
+                        queuedPixels.removeFirst();
+                        ppFrame.set(ValueLayout.ADDRESS, 0L, leaked);
+                    }
+                }
                 return tryGetFrameHr;
             }
             MemorySegment next = frameQueue.pollFirst();
@@ -955,13 +1180,16 @@ class WindowsWgcSessionTest {
             descOut.fill((byte) 0);
             descOut.set(ValueLayout.JAVA_INT, 0L, nextWidth);
             descOut.set(ValueLayout.JAVA_INT, 4L, nextHeight);
+            descOut.set(ValueLayout.JAVA_INT, 8L, nextMipLevels);
+            descOut.set(ValueLayout.JAVA_INT, 12L, nextArraySize);
             descOut.set(ValueLayout.JAVA_INT, 16L, nextFormat);
+            descOut.set(ValueLayout.JAVA_INT, 20L, nextSampleCount);
         }
 
         @Override
         public int createTexture2D(MemorySegment device, MemorySegment desc, MemorySegment ppTex) {
             createTex2dCount++;
-            if (createTexHr >= 0) {
+            if (createTexHr >= 0 || writeOutOnError) {
                 ppTex.set(ValueLayout.ADDRESS, 0L, stagingTexPtr);
             }
             return createTexHr;
