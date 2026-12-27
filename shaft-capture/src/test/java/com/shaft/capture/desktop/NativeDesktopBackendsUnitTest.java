@@ -580,6 +580,18 @@ class NativeDesktopBackendsUnitTest {
     void coversWaylandRemoteDesktopHotkeyKeysymsAndLiveProbeSafety() {
         assertEquals(java.util.List.of(0xffe3, (int) 'a'), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+a"));
         assertEquals(java.util.List.of(0xffe3, 0xffe1, 0xff0d), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+shift+enter"));
+        assertEquals(List.of(0xffeb, 0xffeb), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("win+cmd"));
+        assertEquals(List.of(0xff08, 0xffff, 0xffff, 0xff63, 0xff63),
+                WaylandRemoteDesktopProbe.parseHotkeyKeysyms("bs+delete+del+insert+ins"));
+        assertEquals(List.of(0xff50, 0xff57, 0xff52, 0xff54, 0xff51, 0xff53),
+                WaylandRemoteDesktopProbe.parseHotkeyKeysyms("home+end+up+down+left+right"));
+        assertEquals(List.of(0xff55, 0xff55, 0xff55, 0xff56, 0xff56, 0xff56),
+                WaylandRemoteDesktopProbe.parseHotkeyKeysyms("pageup+page_up+pgup+pagedown+page_down+pgdn"));
+        for (int i = 1; i <= 12; i++) {
+            assertEquals(List.of(0xffbd + i), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("f" + i));
+        }
+        assertEquals(List.of(0xffeb, 0xffe1, 0xff51), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("win+shift+left"));
+        assertEquals(List.of(0xffe9, 0xffc1), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("alt+f4"));
         assertEquals(java.util.List.of(), WaylandRemoteDesktopProbe.parseHotkeyKeysyms(""));
         assertEquals(java.util.List.of(), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+unknownkey"));
         assertEquals(java.util.List.of(), WaylandRemoteDesktopProbe.parseHotkeyKeysyms("ctrl+"));
@@ -589,6 +601,55 @@ class NativeDesktopBackendsUnitTest {
         assertEquals(false, live.ydotooldUsed());
         assertEquals(false, live.sudoUsed());
         assertEquals(true, live.toMap().containsKey("ydotoold_used"));
+    }
+
+    @Test
+    void coversConcurrentCaptureTelemetryConsistency() throws Exception {
+        var img = new java.awt.image.BufferedImage(4, 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var fallback = new DesktopFrameCapturer.MockFrameSource(img);
+        int threads = 4;
+        int iterations = 25;
+        var winErrors = new java.util.concurrent.CopyOnWriteArrayList<Throwable>();
+        var macErrors = new java.util.concurrent.CopyOnWriteArrayList<Throwable>();
+        try (WindowsNativeFrameSource win = new WindowsNativeFrameSource(fallback, Set.of(), ids -> img);
+             MacOsNativeFrameSource mac = new MacOsNativeFrameSource(fallback, Set.of(), ids -> img)) {
+            runConcurrentCaptureCheck(win::capture, win::backendName, win::lastCaptureNanos,
+                    "wgc-d3d11", threads, iterations, winErrors);
+            runConcurrentCaptureCheck(mac::capture, mac::backendName, mac::lastCaptureNanos,
+                    "screencapturekit", threads, iterations, macErrors);
+        }
+        assertEquals(List.of(), winErrors);
+        assertEquals(List.of(), macErrors);
+    }
+
+    private static void runConcurrentCaptureCheck(
+            java.util.function.Supplier<java.awt.image.BufferedImage> capturer,
+            java.util.function.Supplier<String> backendReader,
+            java.util.function.LongSupplier nanosReader,
+            String expectedBackend,
+            int threadCount,
+            int iterations,
+            List<Throwable> errors) throws InterruptedException {
+        var startLatch = new java.util.concurrent.CountDownLatch(1);
+        var doneLatch = new java.util.concurrent.CountDownLatch(threadCount);
+        for (int t = 0; t < threadCount; t++) {
+            Thread.ofPlatform().start(() -> {
+                try {
+                    startLatch.await();
+                    for (int i = 0; i < iterations; i++) {
+                        assertNotNull(capturer.get());
+                        assertEquals(expectedBackend, backendReader.get());
+                        assertEquals(true, nanosReader.getAsLong() >= 0L);
+                    }
+                } catch (Throwable ex) {
+                    errors.add(ex);
+                } finally {
+                    doneLatch.countDown();
+                }
+            });
+        }
+        startLatch.countDown();
+        assertEquals(true, doneLatch.await(10, java.util.concurrent.TimeUnit.SECONDS));
     }
 
     @Test
@@ -982,6 +1043,58 @@ class NativeDesktopBackendsUnitTest {
         assertNull(MacOsWindowBoundsLookup.queryWindowBounds(true, cf::loadApi, 999L));
 
         verifyMacCfApiGuards(cf);
+    }
+
+    @Test
+    void coversMacOsWindowListCacheReusePartialFailureAndIdempotentClose() throws Throwable {
+        FakeCfState cf = new FakeCfState();
+        cf.addWindow(11L, 100L, 10.0, 20.0, 300.0, 200.0);
+        AtomicInteger apiLoads = new AtomicInteger();
+        try (Arena arena = Arena.ofConfined()) {
+            try (MacOsWindowBoundsLookup.WindowListCache cache = MacOsWindowBoundsLookup.WindowListCache.open(
+                    arena, a -> {
+                        apiLoads.incrementAndGet();
+                        return cf.loadApi(a);
+                    })) {
+                assertEquals(1, apiLoads.get());
+                assertEquals(7, cf.createdKeys);
+                assertEquals(0, cf.releasedRefs.size());
+
+                Rectangle first = MacOsWindowBoundsLookup.withCachedWindowList(true, cache, null,
+                        (api, arr, count, keys, buf) -> {
+                            assertEquals(1L, count);
+                            return new Rectangle(10, 20, 300, 200);
+                        });
+                Rectangle second = MacOsWindowBoundsLookup.withCachedWindowList(true, cache, null,
+                        (api, arr, count, keys, buf) -> new Rectangle(10, 20, 300, 200));
+                assertEquals(new Rectangle(10, 20, 300, 200), first);
+                assertEquals(new Rectangle(10, 20, 300, 200), second);
+                assertEquals(1, apiLoads.get());
+                assertEquals(7, cf.createdKeys);
+                assertEquals(2, cf.releasedRefs.size());
+                assertEquals(false, cf.releasedRefs.stream().anyMatch(addr -> addr >= 1000L && addr < 1007L));
+                assertNull(MacOsWindowBoundsLookup.withCachedWindowList(false, cache, null,
+                        (api, arr, count, keys, buf) -> new Rectangle(0, 0, 1, 1)));
+                assertNull(MacOsWindowBoundsLookup.withCachedWindowList(true, null, null,
+                        (api, arr, count, keys, buf) -> new Rectangle(0, 0, 1, 1)));
+
+                cache.close();
+                cache.close();
+                assertEquals(9, cf.releasedRefs.size());
+                long cachedKeysReleased = cf.releasedRefs.stream()
+                        .filter(addr -> addr >= 1000L && addr < 1007L).count();
+                assertEquals(7L, cachedKeysReleased);
+                assertNull(MacOsWindowBoundsLookup.withCachedWindowList(true, cache, null,
+                        (api, arr, count, keys, buf) -> new Rectangle(0, 0, 1, 1)));
+            }
+
+            FakeCfState partial = new FakeCfState();
+            partial.nullKeyIndex = 3;
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                    () -> MacOsWindowBoundsLookup.WindowListCache.open(arena, partial::loadApi));
+            assertEquals(3, partial.releasedRefs.size());
+            assertEquals(List.of(1000L, 1001L, 1002L), partial.releasedRefs);
+        }
     }
 
     private static void verifyMacCfApiGuards(FakeCfState cf) {
@@ -1405,6 +1518,7 @@ class NativeDesktopBackendsUnitTest {
         private final Map<Long, Object> numMap = new HashMap<>();
         private MemorySegment[] dictSegs = new MemorySegment[0];
         private MemorySegment arrSeg = MemorySegment.NULL;
+        final List<Long> releasedRefs = new java.util.ArrayList<>();
         private int createdKeys;
         boolean nullArr;
         int nullKeyIndex = -1;
@@ -1542,6 +1656,7 @@ class NativeDesktopBackendsUnitTest {
             if (throwOnRelease) {
                 throw new IllegalStateException("release failed");
             }
+            releasedRefs.add(ref.address());
         }
     }
 }

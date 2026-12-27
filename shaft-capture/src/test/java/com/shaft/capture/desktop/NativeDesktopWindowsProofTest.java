@@ -44,9 +44,11 @@ class NativeDesktopWindowsProofTest {
                 samples[i] = source.lastCaptureNanos();
             }
             String wgcActivationHr = WindowsNativeFrameSource.probeWgcActivationHresult();
+            String wgcStatus = source.wgcDiagnostic();
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("wgc_runtime_available", WindowsNativeFrameSource.isWgcRuntimeAvailable());
             details.put("wgc_activation_hr", wgcActivationHr);
+            details.put("wgc_status", wgcStatus);
             details.put("gdi_dib_section", true);
             details.put("wda_flag", "0x" + Integer.toHexString(WindowsNativeFrameSource.WDA_EXCLUDEFROMCAPTURE));
             NativeDesktopTimingReport.TimingSummary summary = NativeDesktopTimingReport.summarize(
@@ -58,6 +60,7 @@ class NativeDesktopWindowsProofTest {
                     + " p95_ms=" + String.format(Locale.ROOT, "%.3f", summary.p95Ms())
                     + " wgc_runtime=" + WindowsNativeFrameSource.isWgcRuntimeAvailable()
                     + " wgc_activation_hr=" + wgcActivationHr
+                    + " wgc_status=" + wgcStatus
                     + " gdi_dib_section=true"
                     + " wda_flag=0x" + Integer.toHexString(WindowsNativeFrameSource.WDA_EXCLUDEFROMCAPTURE)
                     + " report=" + report);

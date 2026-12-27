@@ -20,7 +20,6 @@ import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -72,14 +71,16 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         @Nullable BufferedImage tryCapture(Set<Long> excludedWindowIds);
     }
 
+    private record CaptureTelemetry(String backend, long durationNanos) {
+    }
+
     private final DesktopFrameCapturer.FrameSource fallback;
     private final ScreenCaptureKitDelegate sckDelegate;
     private final Function<Arena, CgHandles> handleLoader;
     private final Supplier<long[]> onScreenWindowSupplier;
     private final BooleanSupplier osCheck;
-    private final AtomicLong lastCaptureNanos = new AtomicLong(-1L);
     private volatile Set<Long> excludedWindowIds = Set.of();
-    private volatile String activeBackend = "robot-fallback";
+    private volatile CaptureTelemetry lastTelemetry = new CaptureTelemetry("robot-fallback", -1L);
     private @Nullable Arena cgArena;
     private @Nullable CgHandles cgHandles;
     private boolean closed;
@@ -186,12 +187,12 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
 
     /** Returns the active backend label from the most recent capture. */
     public String backendName() {
-        return activeBackend;
+        return lastTelemetry.backend();
     }
 
     /** Returns the duration of the most recent capture in nanoseconds, or {@code -1}. */
     public long lastCaptureNanos() {
-        return lastCaptureNanos.get();
+        return lastTelemetry.durationNanos();
     }
 
     record CgHandles(
@@ -256,7 +257,7 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
     }
 
     @Override
-    public BufferedImage capture() {
+    public synchronized BufferedImage capture() {
         long start = System.nanoTime();
         Set<Long> excluded = this.excludedWindowIds;
         BufferedImage sck = sckDelegate.tryCapture(excluded);
@@ -264,9 +265,9 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         CaptureAttempt cg = (sck == null && osCheck.getAsBoolean())
                 ? tryCaptureCoreGraphics(excluded, listArgs)
                 : null;
-        activeBackend = selectBackendName(sck != null, cg != null, cg != null && cg.nativelyExcluded());
+        String backend = selectBackendName(sck != null, cg != null, cg != null && cg.nativelyExcluded());
         BufferedImage image = sck != null ? sck : (cg != null ? cg.image() : fallback.capture());
-        lastCaptureNanos.set(System.nanoTime() - start);
+        lastTelemetry = new CaptureTelemetry(backend, System.nanoTime() - start);
         return image;
     }
 

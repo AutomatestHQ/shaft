@@ -14,7 +14,6 @@ import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -51,19 +50,25 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
         @Nullable BufferedImage tryCapture(Set<Long> excludedHwnds);
     }
 
+    private record CaptureTelemetry(String backend, long durationNanos) {
+    }
+
     private final DesktopFrameCapturer.FrameSource fallback;
-    private final WgcCaptureDelegate wgcDelegate;
+    private final @Nullable WgcCaptureDelegate wgcDelegate;
+    private final @Nullable Supplier<WindowsWgcSession> wgcSessionOpener;
     private final Supplier<GdiSession> sessionOpener;
     private final BooleanSupplier osCheck;
-    private final AtomicLong lastCaptureNanos = new AtomicLong(-1L);
     private volatile Set<Long> excludedHwnds = Set.of();
-    private volatile String activeBackend = "robot-fallback";
+    private volatile CaptureTelemetry lastTelemetry = new CaptureTelemetry("robot-fallback", -1L);
+    private volatile String wgcDiagnostic = "uninitialized";
     private volatile boolean closed;
+    private boolean wgcUnavailable;
+    private @Nullable WindowsWgcSession wgcSession;
     private @Nullable GdiSession gdiSession;
 
     /** Creates a Windows native frame source with {@link RobotFrameSource} fallback. */
     public WindowsNativeFrameSource() {
-        this(new RobotFrameSource(), Set.of(), WindowsNativeFrameSource::tryCaptureWgc);
+        this(new RobotFrameSource(), Set.of());
     }
 
     /**
@@ -72,7 +77,7 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
      * @param fallback fallback frame source
      */
     public WindowsNativeFrameSource(DesktopFrameCapturer.FrameSource fallback) {
-        this(fallback, Set.of(), WindowsNativeFrameSource::tryCaptureWgc);
+        this(fallback, Set.of());
     }
 
     /**
@@ -82,14 +87,15 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
      * @param excludedHwnds native Windows HWNDs excluded via {@code WDA_EXCLUDEFROMCAPTURE}
      */
     public WindowsNativeFrameSource(DesktopFrameCapturer.FrameSource fallback, Set<Long> excludedHwnds) {
-        this(fallback, excludedHwnds, WindowsNativeFrameSource::tryCaptureWgc);
+        this(fallback, excludedHwnds, (WgcCaptureDelegate) null, WindowsWgcSession::openNative,
+                WindowsNativeFrameSource::openGdiSession, WindowsNativeFrameSource::isWindows);
     }
 
     WindowsNativeFrameSource(
             DesktopFrameCapturer.FrameSource fallback,
             Set<Long> excludedHwnds,
             WgcCaptureDelegate wgcDelegate) {
-        this(fallback, excludedHwnds, wgcDelegate,
+        this(fallback, excludedHwnds, wgcDelegate, null,
                 WindowsNativeFrameSource::openGdiSession, WindowsNativeFrameSource::isWindows);
     }
 
@@ -99,8 +105,28 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
             WgcCaptureDelegate wgcDelegate,
             Supplier<GdiSession> sessionOpener,
             BooleanSupplier osCheck) {
+        this(fallback, excludedHwnds, wgcDelegate, null, sessionOpener, osCheck);
+    }
+
+    WindowsNativeFrameSource(
+            DesktopFrameCapturer.FrameSource fallback,
+            Set<Long> excludedHwnds,
+            Supplier<WindowsWgcSession> wgcSessionOpener,
+            Supplier<GdiSession> sessionOpener,
+            BooleanSupplier osCheck) {
+        this(fallback, excludedHwnds, null, wgcSessionOpener, sessionOpener, osCheck);
+    }
+
+    private WindowsNativeFrameSource(
+            DesktopFrameCapturer.FrameSource fallback,
+            Set<Long> excludedHwnds,
+            @Nullable WgcCaptureDelegate wgcDelegate,
+            @Nullable Supplier<WindowsWgcSession> wgcSessionOpener,
+            Supplier<GdiSession> sessionOpener,
+            BooleanSupplier osCheck) {
         this.fallback = fallback;
         this.wgcDelegate = wgcDelegate;
+        this.wgcSessionOpener = wgcSessionOpener;
         this.sessionOpener = sessionOpener;
         this.osCheck = osCheck;
         setExcludedWindowIds(excludedHwnds);
@@ -126,7 +152,8 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
             return false;
         }
         try (Arena arena = Arena.ofConfined()) {
-            return hasAllSymbols(SymbolLookup.libraryLookup("d3d11", arena), "D3D11CreateDevice")
+            return hasAllSymbols(SymbolLookup.libraryLookup("d3d11", arena),
+                            "D3D11CreateDevice", "CreateDirect3D11DeviceFromDXGIDevice")
                     && hasAllSymbols(SymbolLookup.libraryLookup("combase", arena),
                             "RoGetActivationFactory", "WindowsCreateString", "WindowsDeleteString");
         } catch (Throwable ex) {
@@ -318,7 +345,7 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
      * @return backend label
      */
     public String backendName() {
-        return activeBackend;
+        return lastTelemetry.backend();
     }
 
     /**
@@ -327,7 +354,11 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
      * @return capture duration in nanoseconds, or {@code -1} before first capture
      */
     public long lastCaptureNanos() {
-        return lastCaptureNanos.get();
+        return lastTelemetry.durationNanos();
+    }
+
+    String wgcDiagnostic() {
+        return wgcDiagnostic;
     }
 
     /**
@@ -402,24 +433,26 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
     }
 
     @Override
-    public BufferedImage capture() {
+    public synchronized BufferedImage capture() {
         long start = System.nanoTime();
-        BufferedImage wgc = wgcDelegate.tryCapture(this.excludedHwnds);
+        Set<Long> excluded = this.excludedHwnds;
+        BufferedImage wgc = tryCaptureWgcInstance(excluded);
         BufferedImage gdi = (wgc == null && !closed && osCheck.getAsBoolean()) ? tryCaptureWin32() : null;
-        activeBackend = selectBackendName(wgc != null, gdi != null);
+        String backend = selectBackendName(wgc != null, gdi != null);
         BufferedImage image = wgc != null ? wgc : (gdi != null ? gdi : fallback.capture());
-        lastCaptureNanos.set(System.nanoTime() - start);
+        lastTelemetry = new CaptureTelemetry(backend, System.nanoTime() - start);
         return image;
     }
 
     /**
-     * Releases any cached Win32 GDI handles and shared FFM arena. Safe to call multiple times;
+     * Releases any cached WGC/Win32 GDI handles and shared FFM arenas. Safe to call multiple times;
      * subsequent {@link #capture()} calls fall back cleanly without throwing.
      */
     @Override
     public synchronized void close() {
         if (!closed) {
             closed = true;
+            closeWgcSession();
             closeGdiSession();
         }
     }
@@ -431,14 +464,59 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
         return gdiCaptured ? "win32-gdi-wda" : "robot-fallback";
     }
 
-    private static @Nullable BufferedImage tryCaptureWgc(Set<Long> excludedHwnds) {
-        if (!isWgcRuntimeAvailable()) {
+    private @Nullable BufferedImage tryCaptureWgcInstance(Set<Long> excluded) {
+        if (closed) {
             return null;
         }
-        // WGC runtime verified; full D3D11 swapchain frame readback delegates to Win32 GDI+WDA on
-        // headless/WARP CI runners while preserving WDA_EXCLUDEFROMCAPTURE hardware HUD exclusion.
-        LOG.fine("WGC runtime present (excludedHwnds=" + excludedHwnds.size() + "); delegating to Win32 GDI+WDA.");
-        return null;
+        if (wgcDelegate != null) {
+            return wgcDelegate.tryCapture(excluded);
+        }
+        if (wgcUnavailable || wgcSessionOpener == null) {
+            return null;
+        }
+        if (!osCheck.getAsBoolean()) {
+            wgcUnavailable = true;
+            wgcDiagnostic = "not-windows";
+            return null;
+        }
+        return captureFromWgcSession(wgcSessionOpener);
+    }
+
+    private @Nullable BufferedImage captureFromWgcSession(Supplier<WindowsWgcSession> opener) {
+        try {
+            if (wgcSession == null) {
+                WindowsWgcSession opened = opener.get();
+                wgcSession = opened;
+                if (!opened.initialize()) {
+                    wgcDiagnostic = opened.diagnostic();
+                    wgcUnavailable = true;
+                    closeWgcSession();
+                    return null;
+                }
+                wgcDiagnostic = "ok";
+            }
+            BufferedImage frame = wgcSession.captureFrame();
+            if (frame == null) {
+                wgcDiagnostic = wgcSession.diagnostic();
+                wgcUnavailable = true;
+                closeWgcSession();
+                return null;
+            }
+            return frame;
+        } catch (Throwable ex) {
+            wgcDiagnostic = "error:" + ex.getClass().getSimpleName();
+            wgcUnavailable = true;
+            closeWgcSession();
+            return null;
+        }
+    }
+
+    private void closeWgcSession() {
+        WindowsWgcSession s = wgcSession;
+        wgcSession = null;
+        if (s != null) {
+            s.close();
+        }
     }
 
     private synchronized @Nullable BufferedImage tryCaptureWin32() {

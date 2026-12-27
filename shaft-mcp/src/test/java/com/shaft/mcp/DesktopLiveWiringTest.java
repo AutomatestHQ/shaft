@@ -249,6 +249,28 @@ class DesktopLiveWiringTest {
         assertFalse(WaylandRemoteDesktopInput.tryInject(
                 failOnAUp, temp, Map.of(), "hotkey", Map.of("keys", "CTRL+SHIFT+A")));
         assertEquals(List.of("65507:1", "65505:1", "97:1", "97:0", "65505:0", "65507:0"), upFailEvents);
+
+        Map<String, List<String>> expectedHotkeys = new java.util.LinkedHashMap<>();
+        expectedHotkeys.put("ALT+F4", List.of("65513:1", "65473:1", "65473:0", "65513:0"));
+        expectedHotkeys.put("WIN+LEFT", List.of("65515:1", "65361:1", "65361:0", "65515:0"));
+        expectedHotkeys.put("CMD+F12", List.of("65515:1", "65481:1", "65481:0", "65515:0"));
+        expectedHotkeys.put("CTRL+SHIFT+DELETE", List.of("65507:1", "65505:1", "65535:1", "65535:0", "65505:0", "65507:0"));
+        expectedHotkeys.put("HOME", List.of("65360:1", "65360:0"));
+        expectedHotkeys.put("END", List.of("65367:1", "65367:0"));
+        expectedHotkeys.put("UP", List.of("65362:1", "65362:0"));
+        expectedHotkeys.put("DOWN", List.of("65364:1", "65364:0"));
+        expectedHotkeys.put("RIGHT", List.of("65363:1", "65363:0"));
+        expectedHotkeys.put("PAGEUP", List.of("65365:1", "65365:0"));
+        expectedHotkeys.put("PAGEDOWN", List.of("65366:1", "65366:0"));
+        expectedHotkeys.put("INSERT", List.of("65379:1", "65379:0"));
+        for (Map.Entry<String, List<String>> entry : expectedHotkeys.entrySet()) {
+            List<String> events = new ArrayList<>();
+            McpProcessRunner symRecorder = recordingKeysymPortal(introspect, session, events, "-1", "-1");
+            assertTrue(WaylandRemoteDesktopInput.tryInject(
+                    symRecorder, temp, Map.of(), "hotkey", Map.of("keys", entry.getKey())),
+                    "Expected hotkey injection to succeed for " + entry.getKey());
+            assertEquals(entry.getValue(), events, "Unexpected keysym sequence for " + entry.getKey());
+        }
     }
 
     private static McpProcessRunner recordingKeysymPortal(
