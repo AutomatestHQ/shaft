@@ -49,8 +49,6 @@ public class ElementActionsHelper {
     public static final String OBFUSCATED_STRING = "•";
     private static final boolean GET_ELEMENT_HTML = true; //TODO: expose parameter
     private static final int ELEMENT_IDENTIFICATION_POLLING_DELAY = 100; // milliseconds
-    private static final String PAGE_SNAPSHOT_ATTACHMENT_TYPE = "Page Snapshot";
-    private static final String PAGE_HTML_ATTACHMENT_TYPE = "Page HTML";
     private static volatile BiFunction<String, Throwable, RuntimeException> failureWrapperFactory;
     private final boolean isSilent;
 
