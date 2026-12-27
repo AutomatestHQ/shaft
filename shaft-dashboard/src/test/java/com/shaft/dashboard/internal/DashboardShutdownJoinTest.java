@@ -94,6 +94,42 @@ class DashboardShutdownJoinTest {
     }
 
     @Test
+    void stopAllRunningTasksJoinsOnlyLiveWorkersAndClearsCleanupFlag(@TempDir Path temp) throws Exception {
+        DashboardProcessStreamer streamer = new DashboardProcessStreamer(temp);
+        CountDownLatch finished = new CountDownLatch(1);
+        streamer.addListener(entry -> {
+            if ("end".equals(entry.eventType())) {
+                finished.countDown();
+            }
+        });
+        DashboardProcessStreamer.TaskInfo finishedTask = streamer.startJavaTaskWithInfo(
+                "AlreadyDone", "setup", (info, log) -> 0, null);
+        assertTrue(finished.await(5, TimeUnit.SECONDS), "setup task must finish before stopAll");
+        Thread finishedWorker = finishedTask.workerThread;
+        assertNotNull(finishedWorker);
+        finishedWorker.join(2_000L);
+        assertFalse(finishedWorker.isAlive());
+        assertFalse(finishedTask.cleanupInProgress, "cleanupInProgress must clear in the end-event finally");
+
+        finishedTask.workerThread = null;
+        streamer.stopAllRunningTasks();
+
+        CountDownLatch workerSawStopAll = new CountDownLatch(1);
+        DashboardProcessStreamer.TaskInfo selfStop = streamer.startJavaTaskWithInfo(
+                "SelfStopAll", "setup", (info, log) -> {
+                    streamer.stopAllRunningTasks();
+                    workerSawStopAll.countDown();
+                    return 0;
+                }, null);
+        assertTrue(workerSawStopAll.await(5, TimeUnit.SECONDS),
+                "stopAllRunningTasks must skip joining the worker that called it");
+        Thread selfWorker = selfStop.workerThread;
+        assertNotNull(selfWorker);
+        selfWorker.join(2_000L);
+        assertFalse(selfWorker.isAlive());
+    }
+
+    @Test
     void scheduleManagerStopJoinsQueueDrainThread(@TempDir Path temp) throws Exception {
         Path repo = Files.createDirectories(temp.resolve("drain-repo"));
         Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
