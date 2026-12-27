@@ -115,8 +115,9 @@ public class CapabilityRedactionUnitTest {
         Assert.assertEquals(envMap.get("API_KEY"), "api-key-secret-abc");
         Assert.assertEquals(processArgs.get(1),
                 "--endpoint=https://alice:topSecretPass@hub-cloud.browserstack.com/wd/hub");
-        Assert.assertEquals(((Map<?, ?>) caps.getCapability("bstack:options")).get("accessKey"),
-                "bs-super-secret-key-999");
+        Map<?, ?> liveBstack = (Map<?, ?>) caps.getCapability("bstack:options");
+        Assert.assertNotNull(liveBstack);
+        Assert.assertEquals(liveBstack.get("accessKey"), "bs-super-secret-key-999");
     }
 
     @Test
@@ -148,8 +149,9 @@ public class CapabilityRedactionUnitTest {
         Assert.assertTrue(redacted.contains("self=<circular>"));
         Assert.assertTrue(redacted.contains("https://***:***@example.com/path"));
         Assert.assertTrue(redacted.contains("https://example.com/@public-handle"));
-        Assert.assertEquals(((Capabilities) root.getCapability("nestedCaps")).getCapability("token"),
-                "nested-token-secret");
+        Capabilities liveNested = (Capabilities) root.getCapability("nestedCaps");
+        Assert.assertNotNull(liveNested);
+        Assert.assertEquals(String.valueOf(liveNested.getCapability("token")), "nested-token-secret");
     }
 
     @Test
@@ -191,6 +193,7 @@ public class CapabilityRedactionUnitTest {
         // Malformed URL errors must also redact credentials.
         java.net.MalformedURLException malformed = Assert.expectThrows(java.net.MalformedURLException.class,
                 () -> DriverFactoryHelperSupport.normalizeRemoteServerPingBaseUrl("https://u:p@ss@bad host:4444/wd/hub"));
+        Assert.assertNotNull(malformed.getMessage());
         Assert.assertFalse(malformed.getMessage().contains("p@ss"));
 
         // Secondary embedded URI credentials in query string must also be redacted.

@@ -56,7 +56,7 @@ public class NestedDuplicateElementResolverUnitTest {
     }
 
     private static WebElement mockMobileElement(
-            String accessible, String name, String label, Rectangle rect) {
+            String accessible, String name, String label, @javax.annotation.Nullable Rectangle rect) {
         WebElement element = mock(WebElement.class);
         when(element.getAttribute("accessible")).thenReturn(accessible);
         when(element.getAttribute("name")).thenReturn(name);
@@ -83,8 +83,10 @@ public class NestedDuplicateElementResolverUnitTest {
         AtomicReference<List<WebElement>> found = new AtomicReference<>(List.of(outerButton, innerButton));
         ActionsSupport.narrowOrHealOrThrowWhenAmbiguous(
                 driver, LOCATOR, "click", found, new AtomicReference<>(), false, "");
-        Assert.assertEquals(found.get().size(), 1);
-        Assert.assertSame(found.get().getFirst(), outerButton);
+        List<WebElement> narrowedList = found.get();
+        Assert.assertNotNull(narrowedList);
+        Assert.assertEquals(narrowedList.size(), 1);
+        Assert.assertSame(narrowedList.getFirst(), outerButton);
     }
 
     @Test

@@ -62,7 +62,10 @@ final class NestedDuplicateElementResolver {
     }
 
     static Optional<WebElement> resolve(@Nullable WebDriver driver, @Nullable List<WebElement> elements) {
-        if (!isEligibleForDeduplication(driver, elements)) {
+        if (driver == null || elements == null || elements.size() < 2) {
+            return Optional.empty();
+        }
+        if (!Properties.flags.deduplicateNestedMobileElements() || !isMobileNativeDriver(driver)) {
             return Optional.empty();
         }
         try {
@@ -74,14 +77,6 @@ final class NestedDuplicateElementResolver {
         } catch (RuntimeException ignored) {
             return Optional.empty();
         }
-    }
-
-    private static boolean isEligibleForDeduplication(@Nullable WebDriver driver, @Nullable List<WebElement> elements) {
-        return driver != null
-                && elements != null
-                && elements.size() >= 2
-                && Properties.flags.deduplicateNestedMobileElements()
-                && isMobileNativeDriver(driver);
     }
 
     @Nullable
@@ -229,7 +224,7 @@ final class NestedDuplicateElementResolver {
         int depth = 0;
         while (current instanceof WrapsDriver wrapsDriver && depth < MAX_DRIVER_UNWRAP_DEPTH) {
             WebDriver next = wrapsDriver.getWrappedDriver();
-            if (next == null || next == current) {
+            if (next == null || next.equals(current)) {
                 break;
             }
             current = next;
@@ -279,17 +274,21 @@ final class NestedDuplicateElementResolver {
         }
     }
 
-    static boolean hasMatchingSemanticIdentity(ElementSnapshot target, ElementSnapshot candidate) {
-        boolean nameBothPresent = target.name() != null && candidate.name() != null;
-        boolean labelBothPresent = target.label() != null && candidate.label() != null;
-        if (nameBothPresent && !target.name().equals(candidate.name())) {
+    private static boolean hasMatchingSemanticIdentity(ElementSnapshot target, ElementSnapshot candidate) {
+        String targetName = target.name();
+        String candidateName = candidate.name();
+        String targetLabel = target.label();
+        String candidateLabel = candidate.label();
+        boolean nameBothPresent = targetName != null && candidateName != null;
+        boolean labelBothPresent = targetLabel != null && candidateLabel != null;
+        if (nameBothPresent && !targetName.equals(candidateName)) {
             return false;
         }
-        if (labelBothPresent && !target.label().equals(candidate.label())) {
+        if (labelBothPresent && !targetLabel.equals(candidateLabel)) {
             return false;
         }
-        return (nameBothPresent && target.name().equals(candidate.name()))
-                || (labelBothPresent && target.label().equals(candidate.label()));
+        return (nameBothPresent && targetName.equals(candidateName))
+                || (labelBothPresent && targetLabel.equals(candidateLabel));
     }
 
     static boolean isRectNested(Rectangle first, Rectangle second) {
@@ -459,7 +458,7 @@ final class NestedDuplicateElementResolver {
     private static boolean isAncestor(Element possibleAncestor, Element node) {
         Node parent = node.getParentNode();
         while (parent != null) {
-            if (parent == possibleAncestor) {
+            if (parent.isSameNode(possibleAncestor)) {
                 return true;
             }
             parent = parent.getParentNode();

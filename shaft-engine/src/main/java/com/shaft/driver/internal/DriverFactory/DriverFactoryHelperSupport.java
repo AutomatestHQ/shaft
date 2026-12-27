@@ -227,6 +227,7 @@ final class DriverFactoryHelperSupport {
         return sanitized;
     }
 
+    @javax.annotation.Nullable
     private static Object sanitizeCapabilityValue(@javax.annotation.Nullable Object value, Set<Object> visited, int depth) {
         if (value == null || isPassthroughScalar(value)) {
             return value;

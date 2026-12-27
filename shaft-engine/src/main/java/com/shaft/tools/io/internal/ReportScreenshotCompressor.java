@@ -180,6 +180,7 @@ public final class ReportScreenshotCompressor {
     return isJpeg(b) ? "image/jpeg" : (isWebp(b) ? "image/webp" : (isGif(b) ? "image/gif" : "image/png"));
   }
 
+  @javax.annotation.Nullable
   static String sniffImageContentType(byte[] header) {
     if (isJpeg(header)) return "image/jpeg";
     if (isWebp(header)) return "image/webp";

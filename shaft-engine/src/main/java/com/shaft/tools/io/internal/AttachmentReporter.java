@@ -33,6 +33,7 @@ import java.util.regex.Pattern;
  * {@link com.shaft.tools.io.internal.ReportManagerHelper}.
  */
 public class AttachmentReporter {
+    private static final AttachmentFormat DEFAULT_FORMAT = new AttachmentFormat("text/plain", ".txt");
     private static final LinkedHashMap<String, BiConsumer<String, ByteArrayOutputStream>> attachmentHandlers = new LinkedHashMap<>();
     private static final LinkedHashMap<String, AttachmentFormat> attachmentFormats = new LinkedHashMap<>();
     private static final Set<Path> REPORT_PORTAL_DEFERRED_FILES = ConcurrentHashMap.newKeySet();
@@ -370,7 +371,7 @@ public class AttachmentReporter {
                 ReportManagerHelper.logDiscrete(e);
             }
         }
-        AttachmentFormat attachmentFormat = attachmentFormats.getOrDefault(attachmentCase, attachmentFormats.get("default"));
+        AttachmentFormat attachmentFormat = attachmentFormats.getOrDefault(attachmentCase, DEFAULT_FORMAT);
         if (ReportScreenshotCompressor.isCompressibleCase(attachmentCase)) {
             attachmentFormat = sniffImageHeaderFormat(attachmentContentPath, attachmentFormat);
         }
