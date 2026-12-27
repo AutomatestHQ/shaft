@@ -1,17 +1,27 @@
 package com.shaft.tools.io.internal;
 
 import io.qameta.allure.Allure;
+import io.qameta.allure.AllureExternalKey;
+import io.qameta.allure.AllureLifecycle;
+import io.qameta.allure.AllureResultsWriteException;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.Logger;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -51,10 +61,10 @@ public class AllureAttachmentsUnboundLifecycleUnitTest {
                             && Allure.getLifecycle().getCurrentRootKey().isEmpty());
                     AllureAttachments.add("dashboard-route", "text/plain", "background attachment");
                     AllureAttachments.add("dashboard-bytes", "text/plain", new byte[] {1, 2, 3}, ".txt");
-                    java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
-                    java.io.InputStream trackable = new java.io.ByteArrayInputStream(new byte[] {1}) {
+                    AtomicBoolean closed = new AtomicBoolean();
+                    InputStream trackable = new ByteArrayInputStream(new byte[] {1}) {
                         @Override
-                        public void close() throws java.io.IOException {
+                        public void close() throws IOException {
                             closed.set(true);
                             super.close();
                         }
@@ -80,5 +90,40 @@ public class AllureAttachmentsUnboundLifecycleUnitTest {
         String combined = String.join("\n", messages);
         Assert.assertFalse(combined.contains("Could not add attachment"), combined);
         Assert.assertFalse(combined.contains("no test or fixture running"), combined);
+    }
+
+    @Test
+    public void closeQuietlyHandlesNullThrowingStreamAndWriteFailure() {
+        AllureLifecycle mockLifecycle = Mockito.mock(AllureLifecycle.class);
+        try (MockedStatic<Allure> allureMock = Mockito.mockStatic(Allure.class)) {
+            allureMock.when(Allure::getLifecycle).thenReturn(mockLifecycle);
+            Mockito.when(mockLifecycle.getCurrentExecutableKey()).thenReturn(Optional.empty());
+            Mockito.when(mockLifecycle.getCurrentRootKey()).thenReturn(Optional.empty());
+
+            AllureAttachments.add("null-stream", "text/plain", (InputStream) null, ".txt");
+            InputStream throwingStream = new ByteArrayInputStream(new byte[]{1}) {
+                @Override
+                public void close() throws IOException {
+                    throw new IOException("close failure");
+                }
+            };
+            AllureAttachments.add("throwing-stream", "text/plain", throwingStream, ".txt");
+
+            Mockito.when(mockLifecycle.getCurrentExecutableKey())
+                    .thenReturn(Optional.of(AllureExternalKey.random(AllureAttachmentsUnboundLifecycleUnitTest.class)));
+            Mockito.doThrow(new AllureResultsWriteException("disk full", new IOException("io")))
+                    .when(mockLifecycle)
+                    .addAttachment(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.any());
+            AtomicBoolean closedOnWriteError = new AtomicBoolean();
+            InputStream trackable = new ByteArrayInputStream(new byte[]{1}) {
+                @Override
+                public void close() throws IOException {
+                    closedOnWriteError.set(true);
+                    super.close();
+                }
+            };
+            AllureAttachments.add("fail-write", "text/plain", trackable, ".txt");
+            Assert.assertTrue(closedOnWriteError.get(), "write failure must close caller stream");
+        }
     }
 }

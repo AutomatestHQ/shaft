@@ -159,7 +159,6 @@ public final class KidGameSolvabilityAndDeterminismOracle {
                     VoxelPos to = new VoxelPos(nx, curr.pos().y() + dy, nz);
                     if (g.isStandable(to.x(), to.y(), to.z(), headClr) && clearJumpArc(g, curr.pos(), to, headClr)) {
                         relax(curr, to, dist, goal, open, bestG, cameFrom, closed);
-                        break;
                     }
                 }
             }
@@ -175,6 +174,7 @@ public final class KidGameSolvabilityAndDeterminismOracle {
             int iz = from.z() + ((to.z() - from.z()) * i) / steps;
             if (!isRangeClear(g, ix, iz, apexY, apexY + headClr - 1)) return false;
         }
+        if (!isRangeClear(g, to.x(), to.z(), to.y() + headClr, apexY + headClr - 1)) return false;
         return true;
     }
 

@@ -124,6 +124,64 @@ class KidGameSolvabilityAndDeterminismOracleTest {
             bridge.setSolid(x, 3, 1, true);
         }
         assertTrue(KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
-                bridge, new VoxelPos(0, 4, 1), List.of(), new VoxelPos(5, 4, 1), 1, 2, 0).solvable());
+                bridge, new VoxelPos(0, 4, 1), List.of(), new VoxelPos(5, 4, 1), 2, 2, 0).solvable());
+
+        VoxelGrid jumpBridge = new VoxelGrid(4, 7, 1);
+        jumpBridge.setSolid(0, 2, 0, true);
+        jumpBridge.setSolid(2, 0, 0, true);
+        jumpBridge.setSolid(2, 3, 0, true);
+        jumpBridge.setSolid(3, 3, 0, true);
+        assertTrue(KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                jumpBridge, new VoxelPos(0, 3, 0), List.of(), new VoxelPos(3, 4, 0), 1, 2, 1).solvable());
+
+        VoxelGrid roofBlocked = new VoxelGrid(3, 7, 1);
+        roofBlocked.setSolid(0, 2, 0, true);
+        roofBlocked.setSolid(2, 0, 0, true);
+        for (int y = 3; y <= 5; y++) roofBlocked.setSolid(2, y, 0, true);
+        assertFalse(KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                roofBlocked, new VoxelPos(0, 3, 0), List.of(), new VoxelPos(2, 1, 0), 1, 2, 1).solvable());
+    }
+
+    @Test
+    void coversValidationEndpointsAndJumpArcBranches() {
+        assertThrows(IllegalArgumentException.class, () -> new VoxelGrid(0, 2, 2));
+        VoxelGrid g = new VoxelGrid(5, 6, 3);
+        assertThrows(IndexOutOfBoundsException.class, () -> g.setSolid(-1, 0, 0, true));
+        assertThrows(IllegalArgumentException.class, () -> g.isStandable(0, 1, 1, 0));
+        assertFalse(g.isStandable(0, 5, 1, 2));
+        g.setSolid(0, 0, 1, true);
+        g.setSolid(4, 0, 1, true);
+        assertThrows(IllegalArgumentException.class, () -> KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                g, new VoxelPos(0, 1, 1), null, new VoxelPos(4, 1, 1), -1, 2, 1));
+        assertFalse(KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                g, new VoxelPos(1, 1, 1), null, new VoxelPos(4, 1, 1), 1, 2, 1).solvable());
+        assertFalse(KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                g, new VoxelPos(0, 1, 1), null, new VoxelPos(3, 1, 1), 1, 2, 1).solvable());
+        assertFalse(KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                g, new VoxelPos(0, 1, 1), List.of(new VoxelPos(2, 1, 1)), new VoxelPos(4, 1, 1), 1, 2, 1).solvable());
+        assertTrue(KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                g, new VoxelPos(0, 1, 1), null, new VoxelPos(0, 1, 1), 1, 2, 0).solvable());
+
+        g.setSolid(2, 0, 1, true);
+        g.setSolid(0, 3, 1, true); // blocks takeoff headroom
+        assertFalse(KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                g, new VoxelPos(0, 1, 1), List.of(), new VoxelPos(2, 1, 1), 1, 2, 1).solvable());
+        g.setSolid(0, 3, 1, false);
+        g.setSolid(1, 2, 1, true); // blocks midpoint arc
+        assertFalse(KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                g, new VoxelPos(0, 1, 1), List.of(), new VoxelPos(2, 1, 1), 1, 2, 1).solvable());
+    }
+
+    @Test
+    void coversReplayAndUxValidationEdges() {
+        assertEquals(0.0, KidGameSolvabilityAndDeterminismOracle.clampFrameDeltaSeconds(Double.NaN));
+        SimState init = new SimState(0, 0.0, 0.0, 0.0, 0.0, 0);
+        ReplayResult empty = KidGameSolvabilityAndDeterminismOracle.runFixedStepReplay(init, List.of(), -9.8);
+        assertEquals(0, empty.stepHashes().size());
+        ReplayResult nonEmpty = KidGameSolvabilityAndDeterminismOracle.runFixedStepReplay(
+                init, List.of(new InputFrame(0.0, false)), -9.8);
+        assertFalse(KidGameSolvabilityAndDeterminismOracle.replaysMatchDeterministically(empty, nonEmpty));
+        assertThrows(IllegalArgumentException.class, () -> KidGameSolvabilityAndDeterminismOracle.evaluateKidUxSafety(
+                new double[]{0.5}, 0.0, new int[]{60}, new int[]{16}));
     }
 }

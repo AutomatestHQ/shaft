@@ -171,6 +171,12 @@ class RestActionsSupportCoverageTest {
         assertTrue(RestActionsSupport.jsonNodesEqual(
                 MAPPER.getNodeFactory().numberNode(Float.NaN),
                 MAPPER.getNodeFactory().numberNode(Double.NaN)));
+        assertFalse(RestActionsSupport.jsonNodesEqual(
+                MAPPER.getNodeFactory().numberNode(1.0),
+                MAPPER.getNodeFactory().numberNode(Float.POSITIVE_INFINITY)));
+        assertTrue(RestActionsSupport.jsonNodesEqual(
+                MAPPER.getNodeFactory().numberNode(1.5f),
+                MAPPER.getNodeFactory().numberNode(1.5d)));
         assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2]"), MAPPER.readTree("[1]")));
         assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2]"), MAPPER.readTree("[1,3]")));
         assertFalse(RestActionsSupport.compareJSONEquals(null, null, null, null));

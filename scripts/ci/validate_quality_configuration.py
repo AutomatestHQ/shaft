@@ -891,7 +891,7 @@ def _validate_pr_gate_summary_fan_in(root: Path = ROOT) -> list[str]:
     env = raw_env if isinstance(raw_env, dict) else {}
     run_script = str(eval_step.get("run") or "")
     expr_to_key = {str(val).strip(): str(key) for key, val in env.items()}
-    loop_line = next((line for line in run_script.splitlines() if "for result in " in line), "")
+    loop_line = next((line for line in run_script.splitlines() if line.lstrip().startswith("for result in ")), "")
     for job_id in expected_jobs:
         expected_expr = f"${{{{ needs.{job_id}.result }}}}"
         env_key = expr_to_key.get(expected_expr)
