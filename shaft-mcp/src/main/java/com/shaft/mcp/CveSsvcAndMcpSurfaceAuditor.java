@@ -293,7 +293,9 @@ public final class CveSsvcAndMcpSurfaceAuditor {
         String manifestHashUri = MANIFEST_PREFIX + sha256Hex(canonical.toString());
         if (expectedManifestHashUri != null
                 && !expectedManifestHashUri.isBlank()
-                && !manifestHashUri.equals(expectedManifestHashUri.trim())) {
+                && !MessageDigest.isEqual(
+                        manifestHashUri.getBytes(StandardCharsets.UTF_8),
+                        expectedManifestHashUri.trim().getBytes(StandardCharsets.UTF_8))) {
             findings.add("MANIFEST_HASH_DRIFT");
         }
         return new McpSurfaceAuditResult(manifestHashUri, findings.isEmpty(), findings);

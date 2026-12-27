@@ -413,14 +413,8 @@ public class RestActions {
             ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
             failAction(jsonPath, rootCauseException);
         }
-        if (searchPool != null) {
-            ReportManager.logDiscrete("Read response JSON value: " + jsonPath + ".", Level.DEBUG);
-            return searchPool;
-        } else {
-            ReportManager.logDiscrete(ERROR_NOT_FOUND + "jsonPath \"" + jsonPath + "\"");
-            ReportManager.logDiscrete("Read response JSON value: " + jsonPath + ".", Level.DEBUG);
-            return null;
-        }
+        ReportManager.logDiscrete("Read response JSON value: " + jsonPath + ".", Level.DEBUG);
+        return searchPool;
     }
 
     /**

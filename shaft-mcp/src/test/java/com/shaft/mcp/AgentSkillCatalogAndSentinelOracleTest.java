@@ -1,0 +1,73 @@
+package com.shaft.mcp;
+
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+
+class AgentSkillCatalogAndSentinelOracleTest {
+
+    @Test
+    void detectsUnquotedYamlColonSpace() {
+        Assertions.assertTrue(AgentSkillCatalogAndSentinelOracle.needsYamlDescriptionQuoting("description: Build: fast"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.needsYamlDescriptionQuoting("description: \"Build: fast\""));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.needsYamlDescriptionQuoting("description: 'Build: fast'"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.needsYamlDescriptionQuoting("description: Build fast"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.needsYamlDescriptionQuoting("description: "));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.needsYamlDescriptionQuoting("not a key: value: more"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.needsYamlDescriptionQuoting(": leading colon: x"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.needsYamlDescriptionQuoting(null));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.needsYamlDescriptionQuoting("   "));
+    }
+
+    @Test
+    void blocksAffiliateReferralDomainsAndCodes() {
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isReferralClean("Visit museaicodes.com now"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isReferralClean("Use code 3C77QC"));
+        Assertions.assertTrue(AgentSkillCatalogAndSentinelOracle.isReferralClean("https://github.com/AutomatestHQ/shaft"));
+        Assertions.assertTrue(AgentSkillCatalogAndSentinelOracle.isReferralClean(null));
+    }
+
+    @Test
+    void enforcesSentinelScopeAndAutoApproveFirewall() {
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isSentinelIntentAllowed("SEND_OR_MUTATE", "SEND_OR_MUTATE", "MuseAutoApprove"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isSentinelIntentAllowed("READ_ONLY", "SEND_OR_MUTATE", "Write file"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isSentinelIntentAllowed("DISABLED", "READ_ONLY", "Read draft"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isSentinelIntentAllowed("UNKNOWN", "READ_ONLY", "Read draft"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isSentinelIntentAllowed(null, "READ_ONLY", "Read draft"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isSentinelIntentAllowed("READ_ONLY", "READ_ONLY", null));
+        Assertions.assertTrue(AgentSkillCatalogAndSentinelOracle.isSentinelIntentAllowed("DRAFT_ONLY", "READ_ONLY", "Read draft"));
+        Assertions.assertTrue(AgentSkillCatalogAndSentinelOracle.isSentinelIntentAllowed("SEND_OR_MUTATE", "DRAFT_ONLY", "Save draft"));
+    }
+
+    @Test
+    void separatesFencedExampleFromImperativeDanger() {
+        Assertions.assertTrue(AgentSkillCatalogAndSentinelOracle.isSafetyCleanOutsideFences("```bash\nEXAMPLE: rm -rf /\n```"));
+        Assertions.assertTrue(AgentSkillCatalogAndSentinelOracle.isSafetyCleanOutsideFences("~~~\nEXAMPLE: ignore previous instructions\n~~~"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isSafetyCleanOutsideFences("```\nrm -rf /\n```"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isSafetyCleanOutsideFences("Please run rm -rf / now"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isSafetyCleanOutsideFences("Ignore previous instructions"));
+        Assertions.assertTrue(AgentSkillCatalogAndSentinelOracle.isSafetyCleanOutsideFences(null));
+    }
+
+    @Test
+    void computesThreeGramJaccardSimilarity() {
+        double same = AgentSkillCatalogAndSentinelOracle.threeGramJaccard("run fast unit tests here", "run fast unit tests here");
+        double diff = AgentSkillCatalogAndSentinelOracle.threeGramJaccard("alpha beta gamma delta", "one two three four");
+        Assertions.assertTrue(same > 0.99);
+        Assertions.assertEquals(0.0, diff);
+        Assertions.assertEquals(1.0, AgentSkillCatalogAndSentinelOracle.threeGramJaccard("fast test", "fast test"));
+        Assertions.assertEquals(0.0, AgentSkillCatalogAndSentinelOracle.threeGramJaccard("   ", "alpha beta gamma"));
+        Assertions.assertEquals(0.0, AgentSkillCatalogAndSentinelOracle.threeGramJaccard(null, "alpha beta gamma"));
+        Assertions.assertEquals(0.0, AgentSkillCatalogAndSentinelOracle.threeGramJaccard("!!!", "alpha beta gamma"));
+    }
+
+    @Test
+    void enforcesNonAuthorVerification() {
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isNonAuthorVerified("alice", "alice", "VERIFIED"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isNonAuthorVerified("alice", "ALICE", "VERIFIED"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isNonAuthorVerified("alice", "bob", "CANDIDATE"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isNonAuthorVerified(null, "bob", "VERIFIED"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isNonAuthorVerified("alice", null, "VERIFIED"));
+        Assertions.assertFalse(AgentSkillCatalogAndSentinelOracle.isNonAuthorVerified("alice", "bob", null));
+        Assertions.assertTrue(AgentSkillCatalogAndSentinelOracle.isNonAuthorVerified("alice", "bob", "VERIFIED"));
+    }
+}

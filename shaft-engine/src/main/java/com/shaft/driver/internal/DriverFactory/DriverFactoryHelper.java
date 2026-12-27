@@ -1170,10 +1170,9 @@ public class DriverFactoryHelper {
 
     private static @Nullable String xmlTestParameter(String name) {
         var result = Reporter.getCurrentTestResult();
-        if (result == null || result.getTestContext() == null || result.getTestContext().getCurrentXmlTest() == null) {
-            return null;
-        }
-        return result.getTestContext().getCurrentXmlTest().getParameter(name);
+        var context = result != null ? result.getTestContext() : null;
+        var xmlTest = context != null ? context.getCurrentXmlTest() : null;
+        return xmlTest == null ? null : xmlTest.getParameter(name);
     }
 
     /**

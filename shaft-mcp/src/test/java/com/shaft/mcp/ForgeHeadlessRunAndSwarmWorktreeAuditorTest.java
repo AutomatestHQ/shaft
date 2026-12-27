@@ -106,6 +106,8 @@ class ForgeHeadlessRunAndSwarmWorktreeAuditorTest {
                         "FORBIDDEN_GIT_ARCHIVE:sub/.env",
                         "FORBIDDEN_GIT_ARCHIVE:z.mp4"),
                 dedupArchives.findings());
+        assertThrows(UnsupportedOperationException.class, () -> before.fileHashes().put("x", "y"));
+        assertThrows(UnsupportedOperationException.class, () -> after.archivedToGitIndex().add("x"));
     }
 
     @Test

@@ -1,3 +1,8 @@
+/* Caliber Design System v2.0 WCAG 1.4.11 note (#8719):
+ * Non-text contrast for #005596 is 2.33:1 on #0F172A and 2.13:1 on #162033
+ * (below 3.0:1), vs 7.66:1 on #FFFFFF. Dark-mode HUD borders use neutral #334155
+ * (--shaft-hud-border); any brighter dark UI-chrome accent requires a Caliber
+ * v2.0 token decision rather than an ad-hoc hex override. */
 :root {
   color-scheme: light dark;
   --shaft-navy: #00335C;

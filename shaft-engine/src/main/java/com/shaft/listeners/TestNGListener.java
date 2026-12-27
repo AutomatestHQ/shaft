@@ -464,9 +464,10 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
                     if (!method.isTest()) {
                         return true;
                     }
-                    String className = method.getTestClass() == null
+                    var testClass = method.getTestClass();
+                    String className = testClass == null
                             ? method.getRealClass().getName()
-                            : method.getTestClass().getName();
+                            : testClass.getName();
                     return spec.includes(className, "");
                 })
                 .collect(Collectors.toList());
@@ -645,7 +646,8 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
         Method javaMethod = testMethod.getConstructorOrMethod() == null
                 ? null
                 : testMethod.getConstructorOrMethod().getMethod();
-        String className = testMethod.getTestClass() == null ? "" : testMethod.getTestClass().getName();
+        var testClass = testMethod.getTestClass();
+        String className = testClass == null ? "" : testClass.getName();
         String methodName = testMethod.getMethodName();
         String stableId = className + "." + methodName;
         return new TestExecutionInfo(stableId, className, methodName, methodName,
@@ -741,10 +743,11 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
         if (RuntimeBehavior.isDryRun()) return;
         try {
             failedTests.add(testResult.getMethod());
+            Throwable throwable = testResult.getThrowable();
             ExecutionSummaryReport.casesDetailsIncrement(TestNGListenerHelper.getTmsLinkAnnotationValue(testResult), testResult.getMethod().getQualifiedName().replace("." + testResult.getMethod().getMethodName(), ""),
                     testResult.getMethod().getMethodName(), testResult.getMethod().getDescription(),
-                    FailureTraceReporter.redactInvocationText(testResult.getThrowable(),
-                            testResult.getThrowable() == null ? null : testResult.getThrowable().getMessage()),
+                    FailureTraceReporter.redactInvocationText(throwable,
+                            throwable == null ? null : throwable.getMessage()),
                     ExecutionSummaryReport.StatusIcon.FAILED.getValue() + ExecutionSummaryReport.Status.FAILED.name(), TestNGListenerHelper.getIssueAnnotationValue(testResult));
             if (this.isReportPortalEnabledForListener) {
                 ITestResult reportPortalResult = reportPortalSafeResult(testResult);
@@ -769,8 +772,9 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
             // one of these retry-suppressed attempts is what makes deterministic failures render as a
             // misleading multi-run PASS/PASS/failure shape (#3810) instead of a single final outcome.
             if (!testResult.wasRetried()) {
-                String throwableMessage = testResult.getThrowable() != null
-                        ? FailureTraceReporter.redactInvocationText(testResult.getThrowable(), testResult.getThrowable().getMessage())
+                Throwable throwable = testResult.getThrowable();
+                String throwableMessage = throwable != null
+                        ? FailureTraceReporter.redactInvocationText(throwable, throwable.getMessage())
                         : "";
                 ExecutionSummaryReport.casesDetailsIncrement(TestNGListenerHelper.getTmsLinkAnnotationValue(testResult), testResult.getMethod().getQualifiedName().replace("." + testResult.getMethod().getMethodName(), ""),
                         testResult.getMethod().getMethodName(), testResult.getMethod().getDescription(), throwableMessage,

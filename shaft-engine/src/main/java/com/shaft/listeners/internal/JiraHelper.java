@@ -112,8 +112,10 @@ public class JiraHelper {
                 && Properties.jira.reportBugs()) {
             String bugID = createIssue(attachments, ReportManagerHelper.getTestMethodName(),
                     FailureTraceReporter.redactInvocationText(logText));
-            if (bugID != null && info.method() != null && info.method().isAnnotationPresent(TmsLink.class)) {
-                link2Tickets(bugID, info.method().getAnnotation(TmsLink.class).value());
+            Method method = info.method();
+            TmsLink tmsLink = method != null ? method.getAnnotation(TmsLink.class) : null;
+            if (bugID != null && tmsLink != null) {
+                link2Tickets(bugID, tmsLink.value());
             }
         }
     }

@@ -350,6 +350,12 @@ class MobileRecordingAcceptanceWorkflowContractTest(unittest.TestCase):
             "fi"
         )
         self.assertEqual(expected_fetch, fetch.strip())
+        visual_ocr_fetch = next(
+            step
+            for step in workflow["jobs"]["iOS_Visual_Ocr_BrowserStack"]["steps"]
+            if step.get("name") == "Fetch provider-compatible iOS sample app"
+        )["run"].strip()
+        self.assertEqual(expected_fetch, visual_ocr_fetch)
 
         execution_steps = [
             (

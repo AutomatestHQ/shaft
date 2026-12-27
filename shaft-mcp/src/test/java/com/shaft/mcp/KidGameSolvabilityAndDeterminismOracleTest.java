@@ -184,4 +184,27 @@ class KidGameSolvabilityAndDeterminismOracleTest {
         assertThrows(IllegalArgumentException.class, () -> KidGameSolvabilityAndDeterminismOracle.evaluateKidUxSafety(
                 new double[]{0.5}, 0.0, new int[]{60}, new int[]{16}));
     }
+
+    @Test
+    void aStarFindsOptimalPathAcrossLargeVerticalStep() {
+        VoxelGrid grid = new VoxelGrid(4, 7, 2);
+        // Cost-3 high route: (0,1,0) -> (1,5,0) -> (2,5,0) -> (3,1,0)
+        grid.setSolid(0, 0, 0, true);
+        grid.setSolid(1, 4, 0, true);
+        grid.setSolid(2, 4, 0, true);
+        grid.setSolid(3, 0, 0, true);
+        // Cost-4 flat detour: (0,1,0) -> (0,1,1) -> (1,1,1) -> (2,1,1) -> (3,1,0)
+        grid.setSolid(0, 0, 1, true);
+        grid.setSolid(1, 0, 1, true);
+        grid.setSolid(2, 0, 1, true);
+
+        SolvabilityReport report = KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                grid, new VoxelPos(0, 1, 0), List.of(), new VoxelPos(3, 1, 0), 4, 2, 0);
+        assertTrue(report.solvable());
+        assertEquals(List.of(
+                new VoxelPos(0, 1, 0),
+                new VoxelPos(1, 5, 0),
+                new VoxelPos(2, 5, 0),
+                new VoxelPos(3, 1, 0)), report.path());
+    }
 }
