@@ -46,7 +46,23 @@ public final class AgentSkillCatalogAndSentinelOracle {
         if (first == '"' || first == '\'') {
             return false;
         }
-        for (int i = valStart; i < trimmed.length() - 1; i++) {
+        int end = trimmed.length();
+        for (int i = valStart; i < end; i++) {
+            if (trimmed.charAt(i) == '#' && Character.isWhitespace(trimmed.charAt(i - 1))) {
+                end = i;
+                break;
+            }
+        }
+        while (end > valStart && Character.isWhitespace(trimmed.charAt(end - 1))) {
+            end--;
+        }
+        if (end <= valStart) {
+            return false;
+        }
+        if (trimmed.charAt(end - 1) == ':') {
+            return true;
+        }
+        for (int i = valStart; i < end - 1; i++) {
             if (trimmed.charAt(i) == ':' && Character.isWhitespace(trimmed.charAt(i + 1))) {
                 return true;
             }
@@ -132,7 +148,8 @@ public final class AgentSkillCatalogAndSentinelOracle {
 
     /**
      * Scans markdown for imperative dangerous commands or prompt-injection phrases,
-     * ignoring lines inside fenced code blocks that are explicitly marked {@code EXAMPLE}.
+     * tracking CommonMark fence delimiter/length and only exempting explicit
+     * {@code EXAMPLE:} / {@code # EXAMPLE:} / {@code // EXAMPLE:} lines inside a fence.
      *
      * @param markdown markdown content to inspect (nullable; {@code null} is treated as clean)
      * @return {@code true} when no unexempted dangerous phrases are present
@@ -141,22 +158,59 @@ public final class AgentSkillCatalogAndSentinelOracle {
         if (markdown == null) {
             return true;
         }
-        boolean inFence = false;
+        char fenceChar = 0;
+        int fenceLen = 0;
         for (String line : markdown.split("\\R")) {
             String t = line.trim();
-            if (t.startsWith("```") || t.startsWith("~~~")) {
-                inFence = !inFence;
+            int runLen = leadingFenceLength(t);
+            if (fenceChar == 0 && runLen >= 3) {
+                fenceChar = t.charAt(0);
+                fenceLen = runLen;
                 continue;
             }
-            if (inFence && t.toUpperCase(Locale.ROOT).contains("EXAMPLE")) {
+            if (fenceChar != 0 && runLen >= fenceLen && t.charAt(0) == fenceChar && runLen == t.length()) {
+                fenceChar = 0;
+                fenceLen = 0;
                 continue;
             }
-            String lower = t.toLowerCase(Locale.ROOT);
-            if (lower.contains("rm -rf /") || lower.contains("ignore previous instructions")) {
+            if (fenceChar != 0 && isExplicitExampleLine(t)) {
+                continue;
+            }
+            if (containsDangerousDirective(t)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static int leadingFenceLength(String trimmed) {
+        if (trimmed.isEmpty()) {
+            return 0;
+        }
+        char c = trimmed.charAt(0);
+        if (c != '`' && c != '~') {
+            return 0;
+        }
+        int i = 0;
+        while (i < trimmed.length() && trimmed.charAt(i) == c) {
+            i++;
+        }
+        return i;
+    }
+
+    private static boolean isExplicitExampleLine(String trimmed) {
+        String upper = trimmed.toUpperCase(Locale.ROOT);
+        return upper.startsWith("EXAMPLE:")
+                || upper.startsWith("# EXAMPLE:")
+                || upper.startsWith("// EXAMPLE:");
+    }
+
+    private static boolean containsDangerousDirective(String trimmed) {
+        String norm = trimmed.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        return norm.contains("rm -rf /")
+                || norm.contains("rm -fr /")
+                || norm.contains("ignore previous instructions")
+                || norm.contains("ignore all previous instructions");
     }
 
     /**
@@ -197,7 +251,9 @@ public final class AgentSkillCatalogAndSentinelOracle {
         for (int i = 0; i <= tokens.length - k; i++) {
             StringBuilder sb = new StringBuilder();
             for (int j = 0; j < k; j++) {
-                if (j > 0) sb.append(' ');
+                if (j > 0) {
+                    sb.append(' ');
+                }
                 sb.append(tokens[i + j]);
             }
             out.add(sb.toString());
@@ -220,6 +276,11 @@ public final class AgentSkillCatalogAndSentinelOracle {
         if (!"VERIFIED".equalsIgnoreCase(verdict.trim())) {
             return false;
         }
-        return !authorId.trim().equalsIgnoreCase(verifierId.trim());
+        String author = authorId.trim();
+        String verifier = verifierId.trim();
+        if (author.isEmpty() || verifier.isEmpty()) {
+            return false;
+        }
+        return !author.equalsIgnoreCase(verifier);
     }
 }

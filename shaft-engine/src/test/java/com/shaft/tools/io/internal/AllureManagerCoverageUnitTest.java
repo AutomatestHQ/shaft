@@ -815,9 +815,14 @@ public class AllureManagerCoverageUnitTest {
         Assert.assertEquals(AllureManagerCliHelper.extractSemVerFromText("allure-3.4.0-Beta.1!"), "3.4.0-Beta.1");
         Assert.assertEquals(AllureManagerCliHelper.extractSemVerFromText("v20.19.1"), "20.19.1");
         Assert.assertEquals(AllureManagerCliHelper.extractSemVerFromText("1.2.3-"), "1.2.3");
+        Assert.assertEquals(AllureManagerCliHelper.extractSemVerFromText("1.2.3-a-b"), "1.2.3-a");
+        Assert.assertEquals(AllureManagerCliHelper.extractSemVerFromText("1.2.3--a"), "1.2.3");
+        Assert.assertNull(AllureManagerCliHelper.extractSemVerFromText("9".repeat(1000)));
         Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli(null));
         Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli(""));
         Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli("not-semver"));
+        Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli("1.2.3-"));
+        Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli("1.2.3-a-b"));
     }
 
     private static void restoreSysProp(String key, @org.jspecify.annotations.Nullable String value) {

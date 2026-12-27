@@ -206,5 +206,13 @@ class KidGameSolvabilityAndDeterminismOracleTest {
                 new VoxelPos(1, 5, 0),
                 new VoxelPos(2, 5, 0),
                 new VoxelPos(3, 1, 0)), report.path());
+        assertThrows(UnsupportedOperationException.class, () -> report.path().add(new VoxelPos(0, 0, 0)));
+        assertTrue(new SolvabilityReport(true, 1, null, "OK").path().isEmpty());
+        ReplayResult nullReplay = new ReplayResult(null, "h", new SimState(0, 0, 0, 0, 0, 0));
+        assertTrue(nullReplay.stepHashes().isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> nullReplay.stepHashes().add("x"));
+        AccessibilityReport nullA11y = new AccessibilityReport(true, 0.0, 56, 16, null);
+        assertTrue(nullA11y.violations().isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> nullA11y.violations().add("x"));
     }
 }

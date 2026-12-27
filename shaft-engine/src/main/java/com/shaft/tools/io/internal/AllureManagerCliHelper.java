@@ -158,14 +158,18 @@ final class AllureManagerCliHelper {
         int i = consumeDotDigits(s, start, false);
         int j = i < 0 ? -1 : consumeDotDigits(s, i, true);
         int k = j < 0 ? -1 : consumeDotDigits(s, j, true);
-        if (k < 0) return -1;
+        if (k < 0) {
+            return -1;
+        }
         return allowPrerelease ? consumePrerelease(s, k) : k;
     }
 
     private static int consumeDotDigits(String s, int start, boolean expectDot) {
         int pos = start;
         if (expectDot) {
-            if (pos >= s.length() || s.charAt(pos) != '.') return -1;
+            if (pos >= s.length() || s.charAt(pos) != '.') {
+                return -1;
+            }
             pos++;
         }
         int end = consumeDigits(s, pos);
@@ -173,14 +177,20 @@ final class AllureManagerCliHelper {
     }
 
     private static int consumePrerelease(String s, int k) {
-        if (k >= s.length() || s.charAt(k) != '-') return k;
+        if (k >= s.length() || s.charAt(k) != '-') {
+            return k;
+        }
         int p = k + 1;
-        while (p < s.length() && isPrereleaseChar(s.charAt(p))) p++;
+        while (p < s.length() && isPrereleaseChar(s.charAt(p))) {
+            p++;
+        }
         return p > k + 1 ? p : k;
     }
 
     private static int consumeDigits(String s, int i) {
-        while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9') i++;
+        while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
+            i++;
+        }
         return i;
     }
 
@@ -380,6 +390,7 @@ final class AllureManagerCliHelper {
                 if (end > i) {
                     return text.substring(i, end);
                 }
+                i = consumeDigits(text, i) - 1;
             }
         }
         return null;
