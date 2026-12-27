@@ -1156,7 +1156,7 @@ class NativeDesktopBackendsUnitTest {
             Objects.requireNonNull(dst, "dst");
             Objects.requireNonNull(src, "src");
             assertEquals(0x00CC0020, rop);
-            assertEquals(true, dx >= 0 && dy >= 0 && w > 0 && h > 0 && sx >= Integer.MIN_VALUE && sy >= Integer.MIN_VALUE);
+            assertEquals(true, dx >= 0 && dy >= 0 && w > 0 && h > 0 && sx == vx && sy == vy);
             return bitBltResult;
         }
 
