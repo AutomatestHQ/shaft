@@ -1,5 +1,6 @@
 package com.shaft.capture.desktop;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -65,48 +66,78 @@ class NativeDesktopMacOsProofTest {
                     : waitForHudWindowId(ProcessHandle.current().pid());
             MacOsWindowBoundsLookup lookup = new MacOsWindowBoundsLookup();
             Rectangle bounds = hudId > 0L ? lookup.bounds(hudId) : null;
-            if (explicitHud) {
+            boolean requireLiveHud = "true".equalsIgnoreCase(System.getenv("SHAFT_REQUIRE_LIVE_MACOS_HUD"));
+            if (explicitHud || requireLiveHud) {
+                assertTrue(hudId > 0L, "macOS HUD window ID must resolve");
                 assertNotNull(bounds, "Configured macOS HUD window bounds must resolve");
             }
-            int rawHits = -1;
-            int nativeExcludedHits = -1;
-            int maskedExcludedHits = -1;
-            if (bounds != null) {
-                Rectangle origin = source.captureBounds();
-                BufferedImage raw = explicitHud ? source.capture() : waitForMagentaFrame(source, bounds, origin);
-                rawHits = countColor(raw, Color.MAGENTA.getRGB(), bounds, origin);
-                source.setExcludedWindowIds(Set.of(hudId));
-                BufferedImage nativeExcluded = rawHits > 0
-                        ? waitForZeroMagentaFrame(source, bounds, origin)
-                        : source.capture();
-                nativeExcludedHits = countColor(nativeExcluded, Color.MAGENTA.getRGB(), bounds, origin);
-                DesktopFrameCapturer capturer = new DesktopFrameCapturer(source, lookup);
-                BufferedImage masked = capturer.capture(
-                        new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hudId))).image();
-                maskedExcludedHits = countColor(masked, Color.MAGENTA.getRGB(), bounds, origin);
-                int cx = Math.min(masked.getWidth() - 1, Math.max(0, bounds.x - origin.x + bounds.width / 2));
-                int cy = Math.min(masked.getHeight() - 1, Math.max(0, bounds.y - origin.y + bounds.height / 2));
-                assertEquals(0, maskedExcludedHits, "Masked macOS capture must contain zero magenta pixels");
-                assertEquals(0xFF000000, masked.getRGB(cx, cy));
-                if (rawHits > 0) {
-                    assertEquals(0, nativeExcludedHits,
-                            "Native macOS capture after exclusion must contain zero magenta pixels");
-                }
+            int[] hits = measureHudExclusion(source, lookup, hudId, explicitHud, bounds);
+            boolean nativeHudProven = hits[0] > 0 && hits[1] == 0;
+            boolean maskedHudProven = bounds != null && hits[2] == 0;
+            if (requireLiveHud) {
+                assertTrue(nativeHudProven,
+                        "Live macOS HUD proof must observe raw magenta pixels and zero after native exclusion");
+                assertTrue(maskedHudProven, "Live macOS HUD proof must verify masked exclusion");
             }
-            Path outDir = NativeDesktopTimingReport.resolveOutputDirectory();
-            NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
-                    "session", "macos",
-                    "backend", source.backendName(),
-                    "hud_window_id", hudId,
-                    "bounds_resolved", bounds != null,
-                    "raw_hud_pixels", rawHits,
-                    "native_excluded_hud_pixels", nativeExcludedHits,
-                    "masked_excluded_hud_pixels", maskedExcludedHits));
+            writeHudExclusionReceipt(source, hudId, bounds != null, hits, nativeHudProven, maskedHudProven);
         } finally {
             if (hud != null) {
                 hud.dispose();
             }
         }
+    }
+
+    private static int[] measureHudExclusion(
+            MacOsNativeFrameSource source,
+            MacOsWindowBoundsLookup lookup,
+            long hudId,
+            boolean explicitHud,
+            @Nullable Rectangle bounds) {
+        if (bounds == null) {
+            return new int[]{-1, -1, -1};
+        }
+        Rectangle origin = source.captureBounds();
+        BufferedImage raw = explicitHud ? source.capture() : waitForMagentaFrame(source, bounds, origin);
+        int rawHits = countColor(raw, Color.MAGENTA.getRGB(), bounds, origin);
+        source.setExcludedWindowIds(Set.of(hudId));
+        BufferedImage nativeExcluded = rawHits > 0
+                ? waitForZeroMagentaFrame(source, bounds, origin)
+                : source.capture();
+        int nativeExcludedHits = countColor(nativeExcluded, Color.MAGENTA.getRGB(), bounds, origin);
+        DesktopFrameCapturer capturer = new DesktopFrameCapturer(source, lookup);
+        BufferedImage masked = capturer.capture(
+                new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hudId))).image();
+        int maskedExcludedHits = countColor(masked, Color.MAGENTA.getRGB(), bounds, origin);
+        int cx = Math.min(masked.getWidth() - 1, Math.max(0, bounds.x - origin.x + bounds.width / 2));
+        int cy = Math.min(masked.getHeight() - 1, Math.max(0, bounds.y - origin.y + bounds.height / 2));
+        assertEquals(0, maskedExcludedHits, "Masked macOS capture must contain zero magenta pixels");
+        assertEquals(0xFF000000, masked.getRGB(cx, cy));
+        if (rawHits > 0) {
+            assertEquals(0, nativeExcludedHits,
+                    "Native macOS capture after exclusion must contain zero magenta pixels");
+        }
+        return new int[]{rawHits, nativeExcludedHits, maskedExcludedHits};
+    }
+
+    private static void writeHudExclusionReceipt(
+            MacOsNativeFrameSource source,
+            long hudId,
+            boolean boundsResolved,
+            int[] hits,
+            boolean nativeHudProven,
+            boolean maskedHudProven) throws Exception {
+        Path outDir = NativeDesktopTimingReport.resolveOutputDirectory();
+        Map<String, Object> receipt = new LinkedHashMap<>();
+        receipt.put("session", "macos");
+        receipt.put("backend", source.backendName());
+        receipt.put("hud_window_id", hudId);
+        receipt.put("bounds_resolved", boundsResolved);
+        receipt.put("raw_hud_pixels", hits[0]);
+        receipt.put("native_excluded_hud_pixels", hits[1]);
+        receipt.put("masked_excluded_hud_pixels", hits[2]);
+        receipt.put("native_hud_proven", nativeHudProven);
+        receipt.put("masked_hud_proven", maskedHudProven);
+        NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), receipt);
     }
 
     private static Frame spawnHudFrame() {

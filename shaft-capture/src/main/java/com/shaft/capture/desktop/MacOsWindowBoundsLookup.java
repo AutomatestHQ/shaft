@@ -82,19 +82,33 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
     }
 
     static @Nullable Rectangle rectFromCoords(double x, double y, double w, double h) {
-        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(w) || !Double.isFinite(h)
-                || w <= 0.0 || h <= 0.0) {
+        if (!isFinite(x, y) || !isFinitePositive(w, h)) {
             return null;
         }
         long lx = Math.round(x);
         long ly = Math.round(y);
         long lw = Math.round(w);
         long lh = Math.round(h);
-        if (lx < Integer.MIN_VALUE || lx > Integer.MAX_VALUE || ly < Integer.MIN_VALUE || ly > Integer.MAX_VALUE
-                || lw <= 0 || lw > Integer.MAX_VALUE || lh <= 0 || lh > Integer.MAX_VALUE) {
+        if (!isValidIntBounds(lx, ly, lw, lh)) {
             return null;
         }
         return new Rectangle((int) lx, (int) ly, (int) lw, (int) lh);
+    }
+
+    private static boolean isFinite(double x, double y) {
+        return Double.isFinite(x) && Double.isFinite(y);
+    }
+
+    private static boolean isFinitePositive(double w, double h) {
+        return Double.isFinite(w) && Double.isFinite(h) && w > 0.0 && h > 0.0;
+    }
+
+    private static boolean isValidIntBounds(long lx, long ly, long lw, long lh) {
+        return inIntRange(lx) && inIntRange(ly) && lw > 0L && inIntRange(lw) && lh > 0L && inIntRange(lh);
+    }
+
+    private static boolean inIntRange(long value) {
+        return value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE;
     }
 
     static long[] listOnScreenWindowIds() {

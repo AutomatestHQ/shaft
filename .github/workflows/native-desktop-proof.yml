@@ -117,6 +117,9 @@ jobs:
               for p in "${PIDS[@]}"; do
                 kill "$p" 2>/dev/null || true
               done
+              for p in "${PIDS[@]}"; do
+                wait "$p" 2>/dev/null || true
+              done
             }
             trap cleanup EXIT
             pipewire > target/native-desktop-proof/wayland/pipewire.log 2>&1 &
@@ -154,12 +157,19 @@ jobs:
               fi
               sleep 0.2
             done
+            dbus-update-activation-environment WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_CONFIG_HOME XDG_RUNTIME_DIR >/dev/null 2>&1 || true
             if [ -x /usr/libexec/xdg-desktop-portal-wlr ]; then
-              /usr/libexec/xdg-desktop-portal-wlr -r > target/native-desktop-proof/wayland/portal-wlr.log 2>&1 &
+              /usr/libexec/xdg-desktop-portal-wlr -r -l DEBUG -c "${XDG_CONFIG_HOME}/xdg-desktop-portal-wlr/config" > target/native-desktop-proof/wayland/portal-wlr.log 2>&1 &
               PIDS+=($!)
             fi
+            for _ in $(seq 1 30); do
+              if gdbus introspect --session --dest org.freedesktop.impl.portal.desktop.wlr --object-path /org/freedesktop/portal/desktop >/dev/null 2>&1; then
+                break
+              fi
+              sleep 0.2
+            done
             if [ -x /usr/libexec/xdg-desktop-portal ]; then
-              /usr/libexec/xdg-desktop-portal -r > target/native-desktop-proof/wayland/portal.log 2>&1 &
+              /usr/libexec/xdg-desktop-portal -r -v > target/native-desktop-proof/wayland/portal.log 2>&1 &
               PIDS+=($!)
             fi
             for _ in $(seq 1 50); do
@@ -181,10 +191,10 @@ jobs:
               cat target/native-desktop-proof/wayland/portal.log || true
               exit 1
             }
-          python3 -c "import glob, json, os, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); wl = json.load(open('target/native-desktop-proof/wayland/wayland-input-proof.json')); assert wl.get('ydotoold_used') is False and wl.get('sudo_used') is False; tp = 'target/native-desktop-proof/wayland/timing.json'; timing = json.load(open(tp)) if os.path.exists(tp) else None; assert timing is None or timing.get('backend') == 'wayland-pipewire'; hp = 'target/native-desktop-proof/wayland/hud-exclusion.json'; hud = json.load(open(hp)) if os.path.exists(hp) else None; assert hud is None or hud.get('excluded_hud_pixels') == 0; sp = 'target/native-desktop-proof/wayland/wayland-screencast-proof.json'; sc = json.load(open(sp)) if os.path.exists(sp) else None; print(f'Wayland proof surefire: files={len(xs)} executed={e} skipped={s} failed={f} wl={wl} timing={timing} hud={hud} sc={sc}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
+          python3 -c "import glob, json, os, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); wl = json.load(open('target/native-desktop-proof/wayland/wayland-input-proof.json')); assert wl.get('ydotoold_used') is False and wl.get('sudo_used') is False; tp = 'target/native-desktop-proof/wayland/timing.json'; timing = json.load(open(tp)) if os.path.exists(tp) else None; assert timing is None or timing.get('backend') == 'wayland-pipewire'; hp = 'target/native-desktop-proof/wayland/hud-exclusion.json'; hud = json.load(open(hp)) if os.path.exists(hp) else None; assert hud is None or (hud.get('raw_hud_pixels', 0) > 0 and hud.get('excluded_hud_pixels') == 0); sp = 'target/native-desktop-proof/wayland/wayland-screencast-proof.json'; sc = json.load(open(sp)) if os.path.exists(sp) else None; print(f'Wayland proof surefire: files={len(xs)} executed={e} skipped={s} failed={f} wl={wl} timing={timing} hud={hud} sc={sc}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
           if [ ! -f target/native-desktop-proof/wayland/wayland-screencast-proof.json ]; then
             echo "::notice::Wayland PipeWire ScreenCast proof skipped; dumping daemon logs for diagnostics"
-            tail -n 60 target/native-desktop-proof/wayland/wayland-proof.log target/native-desktop-proof/wayland/sway.log target/native-desktop-proof/wayland/pipewire.log target/native-desktop-proof/wayland/portal-wlr.log target/native-desktop-proof/wayland/portal.log 2>/dev/null || true
+            tail -n 60 target/native-desktop-proof/wayland-proof.log target/native-desktop-proof/wayland/sway.log target/native-desktop-proof/wayland/pipewire.log target/native-desktop-proof/wayland/wireplumber.log target/native-desktop-proof/wayland/portal-wlr.log target/native-desktop-proof/wayland/portal.log 2>/dev/null || true
           fi
           cp -r shaft-capture/target/surefire-reports target/native-desktop-proof/ || true
       - name: Upload Linux proof artifact

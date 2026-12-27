@@ -357,17 +357,62 @@ class LinuxDisplayServerBridgeTest {
         var emptyPng = new LinuxDisplayServerBridge.PipeWireCaptureResult(new byte[0], "t");
         assertEquals(0, emptyPng.png().length);
         assertEquals("t", emptyPng.restoreToken());
+    }
 
-        LinuxDisplayServerBridge.PortalProvider nullBackend = new LinuxDisplayServerBridge.PortalProvider() {
-            @Override public boolean isWayland() { return true; }
-            @Override public Optional<String> createScreenCastSession(@Nullable String rt) { return Optional.empty(); }
-            @Override public byte[] captureFramePng(String sessionHandle) { return new byte[0]; }
-            @Override public boolean sendInput(String action, Map<String, Object> payload) { return false; }
-            @Override public String lastCaptureBackend() { return null; }
+    @Test
+    void restoreTokenAcceptsBase64RejectsOversizedAndSkipsUpdateOnEmptyPipeWirePng(@TempDir Path tempDir)
+            throws Exception {
+        Path tokenFile = tempDir.resolve("base64-token");
+        String base64Token = "tok+abc/def==";
+        LinuxDisplayServerBridge.saveRestoreToken(tokenFile, base64Token);
+        assertEquals(base64Token, LinuxDisplayServerBridge.loadRestoreToken(tokenFile));
+        try {
+            assertEquals(PosixFilePermissions.fromString("rw-------"),
+                    Files.getPosixFilePermissions(tokenFile));
+        } catch (UnsupportedOperationException ignored) {
+            // Non-POSIX host filesystem.
+        }
+
+        String tooLong = "a".repeat(1025);
+        assertThrows(IllegalArgumentException.class,
+                () -> LinuxDisplayServerBridge.saveRestoreToken(tokenFile, tooLong));
+        Path oversizedFile = tempDir.resolve("oversized-token");
+        Files.writeString(oversizedFile, tooLong, StandardCharsets.UTF_8);
+        assertNull(LinuxDisplayServerBridge.loadRestoreToken(oversizedFile));
+
+        McpProcessRunner runner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (!command.isEmpty() && "gdbus".equals(command.getFirst())) {
+                    return new ProcessResult(0,
+                            "(objectpath '/org/freedesktop/portal/desktop/session/s1', "
+                                    + "{'restore_token': <'" + base64Token + "'>})", "", false);
+                }
+                return new ProcessResult(127, "", "grim unavailable", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
         };
-        var bridge = new LinuxDisplayServerBridge(
-                recordingRunner(new ArrayList<>(), 0, ""), tempDir, Map.of(), tempDir.resolve("tok"), nullBackend);
-        assertEquals("", bridge.lastCaptureBackend());
+        var provider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                runner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"),
+                env -> new LinuxDisplayServerBridge.PipeWireCaptureResult(new byte[0], "stale-empty-token"));
+        assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/s1"),
+                provider.createScreenCastSession(null));
+        assertEquals(Optional.of(base64Token), provider.currentRestoreToken());
+        assertEquals(0, provider.captureFramePng("/org/freedesktop/portal/desktop/session/s1").length);
+        assertEquals(Optional.of(base64Token), provider.currentRestoreToken());
+
+        McpProcessRunner oversizedRunner = recordingRunner(new ArrayList<>(), 0,
+                "(objectpath '/org/freedesktop/portal/desktop/session/s2', "
+                        + "{'restore_token': <'" + tooLong + "'>})");
+        var oversizedProvider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                oversizedRunner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"));
+        assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/s2"),
+                oversizedProvider.createScreenCastSession(null));
+        assertTrue(oversizedProvider.currentRestoreToken().isEmpty());
     }
 
     @Test

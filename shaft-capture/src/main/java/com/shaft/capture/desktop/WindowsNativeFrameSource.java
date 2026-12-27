@@ -233,7 +233,13 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
     private static void releaseComObject(Linker linker, MemorySegment comPtr) throws Throwable {
         long ptrSize = ValueLayout.ADDRESS.byteSize();
         MemorySegment vtable = comPtr.reinterpret(ptrSize).get(ValueLayout.ADDRESS, 0L);
+        if (vtable.equals(MemorySegment.NULL)) {
+            return;
+        }
         MemorySegment releaseFn = vtable.reinterpret(ptrSize * 3L).get(ValueLayout.ADDRESS, ptrSize * 2L);
+        if (releaseFn.equals(MemorySegment.NULL)) {
+            return;
+        }
         MethodHandle release = linker.downcallHandle(
                 releaseFn, FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
         ignoreWin32Status((int) release.invokeExact(comPtr));
@@ -527,7 +533,13 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
                 s.screenDc, s.bmi, DIB_RGB_COLORS, s.ppvBits, MemorySegment.NULL, 0),
                 "CreateDIBSection returned NULL");
         s.dibBmp = bmp;
-        s.oldObj = (MemorySegment) s.selectObj.invokeExact(s.memDc, bmp);
+        MemorySegment prevObj = (MemorySegment) s.selectObj.invokeExact(s.memDc, bmp);
+        if (!isUsableHandle(prevObj)) {
+            deleteIfValid(s.deleteObj, bmp);
+            s.dibBmp = MemorySegment.NULL;
+            throw new IllegalStateException("SelectObject failed for DIB section");
+        }
+        s.oldObj = prevObj;
         MemorySegment rawBits = requireHandle(s.ppvBits.get(ValueLayout.ADDRESS, 0L),
                 "CreateDIBSection returned NULL pixel buffer");
         s.dibBits = rawBits.reinterpret((long) width * height * 4L);

@@ -106,6 +106,47 @@ public final class WaylandPipeWireFrameSource implements DesktopFrameCapturer.Fr
                 DEFAULT_DISCOVERY_BACKOFF_NANOS);
     }
 
+    /**
+     * Creates a PipeWire frame source whose D-Bus session bus lookup reads {@code environment}
+     * instead of the process-wide environment map.
+     *
+     * @param pipeWireNodeId PipeWire ScreenCast node identifier, or {@code null}
+     * @param restoreTokenFile path used to persist the portal restore token, or {@code null}
+     * @param fallback fallback frame source when PipeWire capture is unavailable
+     * @param environment environment map providing D-Bus session bus variables, or {@code null}
+     * @return configured PipeWire frame source
+     */
+    public static WaylandPipeWireFrameSource forEnvironment(
+            @Nullable String pipeWireNodeId,
+            @Nullable Path restoreTokenFile,
+            DesktopFrameCapturer.FrameSource fallback,
+            @Nullable Map<String, String> environment) {
+        Map<String, String> dbusEnv = snapshotDbusEnv(environment);
+        return new WaylandPipeWireFrameSource(
+                pipeWireNodeId,
+                restoreTokenFile,
+                fallback,
+                () -> PortalDbusClient.connectForEnvironment(dbusEnv),
+                WaylandPipeWireFrameSource::capturePipeWirePng,
+                DEFAULT_DISCOVERY_BACKOFF_NANOS);
+    }
+
+    private static Map<String, String> snapshotDbusEnv(@Nullable Map<String, String> environment) {
+        if (environment == null || environment.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> copy = new LinkedHashMap<>();
+        String busAddr = environment.get("DBUS_SESSION_BUS_ADDRESS");
+        if (busAddr != null) {
+            copy.put("DBUS_SESSION_BUS_ADDRESS", busAddr);
+        }
+        String xdgRuntime = environment.get("XDG_RUNTIME_DIR");
+        if (xdgRuntime != null) {
+            copy.put("XDG_RUNTIME_DIR", xdgRuntime);
+        }
+        return Map.copyOf(copy);
+    }
+
     WaylandPipeWireFrameSource(
             @Nullable String pipeWireNodeId,
             @Nullable Path restoreTokenFile,

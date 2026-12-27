@@ -34,9 +34,9 @@ import java.util.regex.Pattern;
 public final class LinuxDisplayServerBridge {
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(10);
     private static final String OWNER_READ_WRITE = "rw-------";
-    private static final Pattern VALID_RESTORE_TOKEN = Pattern.compile("^[A-Za-z0-9_.:-]+$");
+    private static final Pattern VALID_RESTORE_TOKEN = Pattern.compile("^[A-Za-z0-9._:+/=-]{1,1024}$");
     private static final Pattern RESTORE_TOKEN_PATTERN =
-            Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*[<'\"]*([A-Za-z0-9_.:-]+)");
+            Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*[<'\"]*([A-Za-z0-9._:+/=-]{1,1024})(?![A-Za-z0-9._:+/=-])");
     private static final Map<String, Integer> YDOTOOL_MODIFIERS = Map.of(
             "ctrl", 29, "control", 29,
             "shift", 42,
@@ -146,7 +146,7 @@ public final class LinuxDisplayServerBridge {
             Map<String, String> environment,
             Path restoreTokenPath) {
         this(processRunner, workingDirectory, environment, restoreTokenPath,
-                new SystemPortalProvider(processRunner, workingDirectory, environment));
+                new SystemPortalProvider(processRunner, workingDirectory, environment, restoreTokenPath));
     }
 
     LinuxDisplayServerBridge(
@@ -555,13 +555,18 @@ public final class LinuxDisplayServerBridge {
     }
 
     static PipeWireCaptureResult captureWithDefaultPipeWire(Map<String, String> environment) {
+        return captureWithDefaultPipeWire(environment, null);
+    }
+
+    static PipeWireCaptureResult captureWithDefaultPipeWire(
+            Map<String, String> environment, @Nullable Path restoreTokenPath) {
         if (!hasPortalBusEnv(environment)) {
             return PipeWireCaptureResult.EMPTY;
         }
-        try (WaylandPipeWireFrameSource source = new WaylandPipeWireFrameSource(
-                null, null, () -> {
+        try (WaylandPipeWireFrameSource source = WaylandPipeWireFrameSource.forEnvironment(
+                null, restoreTokenPath, () -> {
                     throw new IllegalStateException("FrameSource fallback unused during PipeWire discovery");
-                })) {
+                }, environment)) {
             return captureFromDiscovery(
                     source.discoverPortalStream(), WaylandPipeWireFrameSource::capturePipeWirePng);
         }
@@ -572,12 +577,21 @@ public final class LinuxDisplayServerBridge {
         private final Path workingDirectory;
         private final Map<String, String> environment;
         private final PipeWirePortalBridge pipeWireBridge;
-        private volatile @Nullable String latestRestoreToken;
+        private final ThreadLocal<@Nullable String> latestRestoreToken = new ThreadLocal<>();
         private final ThreadLocal<String> lastDiagnostic = ThreadLocal.withInitial(() -> "");
         private final ThreadLocal<String> lastCaptureBackend = ThreadLocal.withInitial(() -> "");
 
         SystemPortalProvider(McpProcessRunner processRunner, Path workingDirectory, Map<String, String> environment) {
-            this(processRunner, workingDirectory, environment, LinuxDisplayServerBridge::captureWithDefaultPipeWire);
+            this(processRunner, workingDirectory, environment, (Path) null);
+        }
+
+        SystemPortalProvider(
+                McpProcessRunner processRunner,
+                Path workingDirectory,
+                Map<String, String> environment,
+                @Nullable Path restoreTokenPath) {
+            this(processRunner, workingDirectory, environment,
+                    env -> captureWithDefaultPipeWire(env, restoreTokenPath));
         }
 
         SystemPortalProvider(
@@ -620,7 +634,7 @@ public final class LinuxDisplayServerBridge {
 
         @Override
         public Optional<String> createScreenCastSession(@Nullable String restoreToken) {
-            latestRestoreToken = null;
+            latestRestoreToken.remove();
             lastDiagnostic.set("");
             lastCaptureBackend.set("");
             String token = UUID.randomUUID().toString().replace("-", "");
@@ -647,7 +661,7 @@ public final class LinuxDisplayServerBridge {
             if (sessionHandle.isPresent()) {
                 Matcher tokenMatcher = RESTORE_TOKEN_PATTERN.matcher(resolved.evidence());
                 if (tokenMatcher.find()) {
-                    latestRestoreToken = tokenMatcher.group(1);
+                    latestRestoreToken.set(tokenMatcher.group(1));
                 }
                 return sessionHandle;
             }
@@ -661,7 +675,7 @@ public final class LinuxDisplayServerBridge {
 
         @Override
         public Optional<String> currentRestoreToken() {
-            return Optional.ofNullable(latestRestoreToken);
+            return Optional.ofNullable(latestRestoreToken.get());
         }
 
         @Override
@@ -696,11 +710,12 @@ public final class LinuxDisplayServerBridge {
             if (discovered == null) {
                 return new byte[0];
             }
+            byte[] png = discovered.png();
             String discoveredToken = discovered.restoreToken();
-            if (discoveredToken != null && !discoveredToken.isBlank()) {
-                latestRestoreToken = discoveredToken;
+            if (png.length > 0 && discoveredToken != null && !discoveredToken.isBlank()) {
+                latestRestoreToken.set(discoveredToken);
             }
-            return discovered.png();
+            return png;
         }
 
         private byte[] captureViaGrim() {

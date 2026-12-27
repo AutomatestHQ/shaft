@@ -252,15 +252,20 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         }
     }
 
+    private record CaptureAttempt(BufferedImage image, boolean nativelyExcluded) {
+    }
+
     @Override
     public BufferedImage capture() {
         long start = System.nanoTime();
         Set<Long> excluded = this.excludedWindowIds;
         BufferedImage sck = sckDelegate.tryCapture(excluded);
         int[] listArgs = resolveCgListOptionAndWindow(excluded);
-        BufferedImage cg = (sck == null && osCheck.getAsBoolean()) ? tryCaptureCoreGraphics(excluded, listArgs) : null;
-        activeBackend = selectBackendName(sck != null, cg != null, listArgs[1] != K_CG_NULL_WINDOW_ID);
-        BufferedImage image = sck != null ? sck : (cg != null ? cg : fallback.capture());
+        CaptureAttempt cg = (sck == null && osCheck.getAsBoolean())
+                ? tryCaptureCoreGraphics(excluded, listArgs)
+                : null;
+        activeBackend = selectBackendName(sck != null, cg != null, cg != null && cg.nativelyExcluded());
+        BufferedImage image = sck != null ? sck : (cg != null ? cg.image() : fallback.capture());
         lastCaptureNanos.set(System.nanoTime() - start);
         return image;
     }
@@ -277,6 +282,25 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
 
     static boolean isValidCgWindowId(@Nullable Long id) {
         return id != null && id > 0L && id <= 0xFFFFFFFFL;
+    }
+
+    /**
+     * Counts valid unsigned 32-bit {@code CGWindowID} entries in {@code excluded}.
+     *
+     * @param excluded configured HUD window IDs
+     * @return count of valid window IDs
+     */
+    static int countValidCgWindowIds(@Nullable Set<Long> excluded) {
+        if (excluded == null || excluded.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (Long id : excluded) {
+            if (isValidCgWindowId(id)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**
@@ -320,7 +344,7 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         return Arrays.copyOf(kept, n);
     }
 
-    private synchronized @Nullable BufferedImage tryCaptureCoreGraphics(Set<Long> excluded, int[] listArgs) {
+    private synchronized @Nullable CaptureAttempt tryCaptureCoreGraphics(Set<Long> excluded, int[] listArgs) {
         CgHandles h = getOrInitHandles();
         if (h == null) {
             return null;
@@ -328,18 +352,27 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         try (Arena scratch = Arena.ofConfined()) {
             int displayId = (int) h.mainDisplayId().invokeExact();
             MemorySegment bounds = (MemorySegment) h.displayBounds().invokeExact((SegmentAllocator) scratch, displayId);
-            MemorySegment cgImg = excluded.isEmpty()
+            int validExcludedCount = countValidCgWindowIds(excluded);
+            MemorySegment cgImg = validExcludedCount == 0
                     ? MemorySegment.NULL
                     : createExcludedCgImage(scratch, h, bounds, excluded);
-            if (cgImg.equals(MemorySegment.NULL)) {
-                cgImg = (MemorySegment) h.createImage().invokeExact(
-                        bounds, listArgs[0], listArgs[1], K_CG_WINDOW_IMAGE_DEFAULT);
+            boolean nativelyExcluded = !cgImg.equals(MemorySegment.NULL);
+            if (!nativelyExcluded) {
+                if (validExcludedCount == 1) {
+                    cgImg = (MemorySegment) h.createImage().invokeExact(
+                            bounds, listArgs[0], listArgs[1], K_CG_WINDOW_IMAGE_DEFAULT);
+                    nativelyExcluded = !cgImg.equals(MemorySegment.NULL);
+                } else {
+                    cgImg = (MemorySegment) h.createImage().invokeExact(
+                            bounds, K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, K_CG_NULL_WINDOW_ID,
+                            K_CG_WINDOW_IMAGE_DEFAULT);
+                }
             }
             if (cgImg.equals(MemorySegment.NULL)) {
                 LOG.fine("CGWindowListCreateImage returned NULL; falling back to RobotFrameSource");
                 return null;
             }
-            return readAndReleaseCgImage(h, cgImg);
+            return new CaptureAttempt(readAndReleaseCgImage(h, cgImg), nativelyExcluded);
         } catch (Throwable ex) {
             LOG.fine("CoreGraphics capture failed; falling back to RobotFrameSource: " + ex.getMessage());
             return null;
@@ -453,7 +486,10 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
     static BufferedImage decodeBgra(MemorySegment ptr, long len, int w, int h, int bpr) {
         BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         int[] rgb = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
-        if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN && w > 0 && h > 0 && hasSufficientBytes(len, w, h, bpr)) {
+        if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN
+                && w > 0 && h > 0
+                && (long) bpr >= (long) w * 4L
+                && hasSufficientBytes(len, w, h, bpr)) {
             if ((long) bpr == (long) w * 4L) {
                 MemorySegment.copy(ptr, ValueLayout.JAVA_INT_UNALIGNED, 0L, rgb, 0, w * h);
             } else {

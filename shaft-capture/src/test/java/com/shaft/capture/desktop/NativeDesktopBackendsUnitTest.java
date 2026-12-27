@@ -17,6 +17,7 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -782,6 +783,26 @@ class NativeDesktopBackendsUnitTest {
             assertEquals(2, s.capture().getWidth());
             assertEquals(1, nullMemDc.releaseDcCount);
         }
+        FakeGdiState nullSelect = new FakeGdiState();
+        nullSelect.nullSelectObj = true;
+        try (WindowsNativeFrameSource s = new WindowsNativeFrameSource(
+                fallback, Set.of(), ids -> null, nullSelect::openSession, () -> true)) {
+            assertEquals(2, s.capture().getWidth());
+            assertEquals("robot-fallback", s.backendName());
+            assertEquals(1, nullSelect.deleteObjCount);
+            assertEquals(1, nullSelect.deleteDcCount);
+            assertEquals(1, nullSelect.releaseDcCount);
+        }
+        FakeGdiState errorSelect = new FakeGdiState();
+        errorSelect.errorSelectObj = true;
+        try (WindowsNativeFrameSource s = new WindowsNativeFrameSource(
+                fallback, Set.of(), ids -> null, errorSelect::openSession, () -> true)) {
+            assertEquals(2, s.capture().getWidth());
+            assertEquals("robot-fallback", s.backendName());
+            assertEquals(1, errorSelect.deleteObjCount);
+            assertEquals(1, errorSelect.deleteDcCount);
+            assertEquals(1, errorSelect.releaseDcCount);
+        }
     }
 
     @Test
@@ -816,22 +837,32 @@ class NativeDesktopBackendsUnitTest {
         var fallbackImg = new java.awt.image.BufferedImage(5, 3, java.awt.image.BufferedImage.TYPE_INT_RGB);
         var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
         FakeCgState cg = new FakeCgState();
+        AtomicInteger onScreenQueries = new AtomicInteger();
+        assertEquals(0, MacOsNativeFrameSource.countValidCgWindowIds(null));
+        assertEquals(0, MacOsNativeFrameSource.countValidCgWindowIds(Set.of()));
+        assertEquals(0, MacOsNativeFrameSource.countValidCgWindowIds(Set.of(0L)));
+        assertEquals(2, MacOsNativeFrameSource.countValidCgWindowIds(Set.of(0L, 10L, 20L)));
         try (MacOsNativeFrameSource src = new MacOsNativeFrameSource(
-                fallback, Set.of(), ids -> null, cg::loadHandles, () -> new long[]{10L, 20L, 30L}, () -> true)) {
+                fallback, Set.of(), ids -> null, cg::loadHandles, () -> {
+                    onScreenQueries.incrementAndGet();
+                    return new long[]{10L, 20L, 30L};
+                }, () -> true)) {
             assertEquals(0xFFCCBBAA, src.capture().getRGB(0, 0));
             assertEquals("coregraphics", src.backendName());
             assertEquals(1, cg.createImageCount);
             assertEquals(1, cg.cfReleaseCount);
             assertEquals(1, cg.cgReleaseCount);
+            assertEquals(0, onScreenQueries.get());
             assertEquals(new Rectangle(10, 20, 2, 2), src.captureBounds());
 
             src.setExcludedWindowIds(Set.of(20L));
             assertEquals(2, src.capture().getWidth());
             assertEquals("coregraphics-excluded", src.backendName());
             assertEquals(1, cg.createFromArrayCount);
+            assertEquals(1, onScreenQueries.get());
             assertEquals(3, cg.cfReleaseCount);
 
-            verifyMacExclusionFallbacks(src, cg);
+            verifyMacExclusionFallbacks(src, cg, onScreenQueries);
             verifyMacErrorPaths(src, cg, fallback);
             src.close();
             src.close();
@@ -846,21 +877,43 @@ class NativeDesktopBackendsUnitTest {
         }
     }
 
-    private static void verifyMacExclusionFallbacks(MacOsNativeFrameSource src, FakeCgState cg) {
+    private static void verifyMacExclusionFallbacks(
+            MacOsNativeFrameSource src, FakeCgState cg, AtomicInteger onScreenQueries) {
+        int queriesBeforeInvalid = onScreenQueries.get();
         int beforeCreate = cg.createImageCount;
+        src.setExcludedWindowIds(Set.of(0L));
+        assertEquals(2, src.capture().getWidth());
+        assertEquals(queriesBeforeInvalid, onScreenQueries.get());
+        assertEquals("coregraphics", src.backendName());
+        assertEquals(MacOsNativeFrameSource.K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, cg.lastCreateOpt);
+        assertEquals(0, cg.lastCreateWinId);
+
         src.setExcludedWindowIds(Set.of(10L, 20L, 30L));
         assertEquals(2, src.capture().getWidth());
-        assertEquals(beforeCreate + 1, cg.createImageCount);
+        assertEquals(beforeCreate + 2, cg.createImageCount);
+        assertEquals("coregraphics", src.backendName());
+
+        src.setExcludedWindowIds(Set.of(10L, 20L));
+        cg.nullCreateFromArray = true;
+        assertEquals(2, src.capture().getWidth());
+        assertEquals(beforeCreate + 3, cg.createImageCount);
+        assertEquals("coregraphics", src.backendName());
+        assertEquals(MacOsNativeFrameSource.K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, cg.lastCreateOpt);
+        assertEquals(0, cg.lastCreateWinId);
 
         src.setExcludedWindowIds(Set.of(20L));
         cg.nullCfArray = true;
         assertEquals(2, src.capture().getWidth());
-        assertEquals(beforeCreate + 2, cg.createImageCount);
+        assertEquals(beforeCreate + 4, cg.createImageCount);
+        assertEquals("coregraphics-excluded", src.backendName());
+        assertEquals(20, cg.lastCreateWinId);
 
         cg.nullCfArray = false;
         cg.nullCreateFromArray = true;
         assertEquals(2, src.capture().getWidth());
-        assertEquals(beforeCreate + 3, cg.createImageCount);
+        assertEquals(beforeCreate + 5, cg.createImageCount);
+        assertEquals("coregraphics-excluded", src.backendName());
+        assertEquals(20, cg.lastCreateWinId);
         cg.nullCreateFromArray = false;
         src.setExcludedWindowIds(Set.of());
     }
@@ -956,6 +1009,41 @@ class NativeDesktopBackendsUnitTest {
         cf.throwOnRelease = false;
     }
 
+    @Test
+    void coversEnvironmentScopedPortalClientAndPipeWireFactory() throws Exception {
+        assertNull(PortalDbusClient.connectForEnvironment(Map.of()));
+        assertNull(PortalDbusClient.connectForEnvironment(null));
+        assertNull(PortalDbusClient.connectForEnvironment(
+                Map.of("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/shaft-bus")));
+
+        var fallbackImg = new java.awt.image.BufferedImage(8, 6, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var fallback = new DesktopFrameCapturer.MockFrameSource(fallbackImg);
+        Path tokenFile = Files.createTempDirectory("shaft-pw-env").resolve("restore-token");
+        Map<String, String> env = Map.of(
+                "DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/shaft-bus",
+                "XDG_RUNTIME_DIR", "/nonexistent/runtime");
+        try (WaylandPipeWireFrameSource src =
+                     WaylandPipeWireFrameSource.forEnvironment(null, tokenFile, fallback, env)) {
+            assertNull(src.discoverPortalStream().nodeId());
+            src.persistRestoreToken("env-tok-1");
+            assertEquals("env-tok-1", src.loadRestoreToken());
+            assertEquals(8, src.captureForSession(true).getWidth());
+            assertEquals("fallback", src.backendName());
+        }
+        try (WaylandPipeWireFrameSource nullEnv =
+                     WaylandPipeWireFrameSource.forEnvironment(null, tokenFile, fallback, null)) {
+            assertNull(nullEnv.discoverPortalStream().nodeId());
+        }
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment buf = arena.allocate(8L, 4L);
+            buf.set(ValueLayout.JAVA_BYTE, 0L, (byte) 0x11);
+            buf.set(ValueLayout.JAVA_BYTE, 1L, (byte) 0x22);
+            buf.set(ValueLayout.JAVA_BYTE, 2L, (byte) 0x33);
+            var shortStride = MacOsNativeFrameSource.decodeBgra(buf, 8L, 2, 1, 4);
+            assertEquals(0xFF332211, shortStride.getRGB(0, 0));
+        }
+    }
+
     private static MethodHandle bind(Object target, String name, MethodType type) {
         try {
             return MethodHandles.lookup().findVirtual(target.getClass(), name, type).bindTo(target);
@@ -972,6 +1060,8 @@ class NativeDesktopBackendsUnitTest {
         int bitBltResult = 1;
         boolean failGetDc;
         boolean failCreateCompatDc;
+        boolean nullSelectObj;
+        boolean errorSelectObj;
         int dibCreateCount;
         int deleteObjCount;
         int deleteDcCount;
@@ -1018,40 +1108,62 @@ class NativeDesktopBackendsUnitTest {
         }
 
         MemorySegment getDc(MemorySegment hwnd) {
+            Objects.requireNonNull(hwnd, "hwnd");
             return failGetDc ? MemorySegment.NULL : screenDc;
         }
 
         int releaseDc(MemorySegment hwnd, MemorySegment hdc) {
+            Objects.requireNonNull(hwnd, "hwnd");
+            Objects.requireNonNull(hdc, "hdc");
             releaseDcCount++;
             return 1;
         }
 
         MemorySegment createCompatDc(MemorySegment hdc) {
+            Objects.requireNonNull(hdc, "hdc");
             return failCreateCompatDc ? MemorySegment.NULL : memDc;
         }
 
         MemorySegment createDibSection(
                 MemorySegment hdc, MemorySegment bmi, int usage, MemorySegment ppvBits,
                 MemorySegment section, int offset) {
+            assertEquals(0, usage + offset);
+            Objects.requireNonNull(hdc, "hdc");
+            Objects.requireNonNull(bmi, "bmi");
+            Objects.requireNonNull(section, "section");
             dibCreateCount++;
             ppvBits.set(ValueLayout.ADDRESS, 0L, pixelBuf);
             return dibBmp;
         }
 
         MemorySegment selectObj(MemorySegment hdc, MemorySegment obj) {
+            Objects.requireNonNull(hdc, "hdc");
+            Objects.requireNonNull(obj, "obj");
+            if (nullSelectObj) {
+                return MemorySegment.NULL;
+            }
+            if (errorSelectObj) {
+                return MemorySegment.ofAddress(-1L);
+            }
             return oldObj;
         }
 
         int bitBlt(MemorySegment dst, int dx, int dy, int w, int h, MemorySegment src, int sx, int sy, int rop) {
+            Objects.requireNonNull(dst, "dst");
+            Objects.requireNonNull(src, "src");
+            assertEquals(0x00CC0020, rop);
+            assertEquals(true, dx >= 0 && dy >= 0 && w > 0 && h > 0 && sx >= Integer.MIN_VALUE && sy >= Integer.MIN_VALUE);
             return bitBltResult;
         }
 
         int deleteObj(MemorySegment obj) {
+            Objects.requireNonNull(obj, "obj");
             deleteObjCount++;
             return 1;
         }
 
         int deleteDc(MemorySegment hdc) {
+            Objects.requireNonNull(hdc, "hdc");
             deleteDcCount++;
             return 1;
         }
@@ -1097,6 +1209,7 @@ class NativeDesktopBackendsUnitTest {
         }
 
         int doRoInit(int mode) {
+            assertEquals(1, mode);
             return hrInit;
         }
 
@@ -1105,6 +1218,8 @@ class NativeDesktopBackendsUnitTest {
         }
 
         int doCreateStr(MemorySegment str, int len, MemorySegment out) {
+            Objects.requireNonNull(str, "str");
+            assertEquals(true, len > 0);
             if (hrStr >= 0) {
                 out.set(ValueLayout.ADDRESS, 0L, fakeHstr);
             }
@@ -1112,11 +1227,14 @@ class NativeDesktopBackendsUnitTest {
         }
 
         int doDeleteStr(MemorySegment hstr) {
+            Objects.requireNonNull(hstr, "hstr");
             deleteCount.incrementAndGet();
             return 0;
         }
 
         int doGetFactory(MemorySegment hstr, MemorySegment iid, MemorySegment out) {
+            Objects.requireNonNull(hstr, "hstr");
+            Objects.requireNonNull(iid, "iid");
             out.set(ValueLayout.ADDRESS, 0L, fakeFactory);
             return hrFactory;
         }
@@ -1138,6 +1256,8 @@ class NativeDesktopBackendsUnitTest {
         double boundsW = 2.0;
         int createImageCount;
         int createFromArrayCount;
+        int lastCreateOpt;
+        int lastCreateWinId;
         int cgReleaseCount;
         int cfReleaseCount;
         private MemorySegment fakeImg = MemorySegment.NULL;
@@ -1182,6 +1302,7 @@ class NativeDesktopBackendsUnitTest {
         }
 
         MemorySegment displayBounds(SegmentAllocator alloc, int displayId) {
+            assertEquals(1, displayId);
             if (throwOnBounds) {
                 throw new IllegalStateException("bounds failed");
             }
@@ -1194,56 +1315,77 @@ class NativeDesktopBackendsUnitTest {
         }
 
         MemorySegment createImage(MemorySegment bounds, int opt, int winId, int imgOpt) {
+            Objects.requireNonNull(bounds, "bounds");
+            assertEquals(0, imgOpt);
             createImageCount++;
+            lastCreateOpt = opt;
+            lastCreateWinId = winId;
             return nullCreateImage ? MemorySegment.NULL : fakeImg;
         }
 
         MemorySegment createImageFromArray(MemorySegment bounds, MemorySegment arr, int imgOpt) {
+            Objects.requireNonNull(bounds, "bounds");
+            Objects.requireNonNull(arr, "arr");
+            assertEquals(0, imgOpt);
             createFromArrayCount++;
             return nullCreateFromArray ? MemorySegment.NULL : fakeImg;
         }
 
         MemorySegment cfArrayCreate(MemorySegment alloc, MemorySegment vals, long count, MemorySegment cbs) {
+            Objects.requireNonNull(alloc, "alloc");
+            Objects.requireNonNull(vals, "vals");
+            Objects.requireNonNull(cbs, "cbs");
+            assertEquals(true, count > 0L);
             return nullCfArray ? MemorySegment.NULL : fakeCfArray;
         }
 
         long imgWidth(MemorySegment img) {
+            Objects.requireNonNull(img, "img");
             return imgW;
         }
 
         long imgHeight(MemorySegment img) {
+            Objects.requireNonNull(img, "img");
             return imgH;
         }
 
         long imgBpr(MemorySegment img) {
+            Objects.requireNonNull(img, "img");
             return imgBpr;
         }
 
         long imgBpp(MemorySegment img) {
+            Objects.requireNonNull(img, "img");
             return imgBpp;
         }
 
         MemorySegment dataProvider(MemorySegment img) {
+            Objects.requireNonNull(img, "img");
             return nullProvider ? MemorySegment.NULL : fakeProvider;
         }
 
         MemorySegment copyData(MemorySegment provider) {
+            Objects.requireNonNull(provider, "provider");
             return nullCopyData ? MemorySegment.NULL : fakeCfData;
         }
 
         void cgRelease(MemorySegment img) {
+            Objects.requireNonNull(img, "img");
             cgReleaseCount++;
         }
 
         MemorySegment cfDataPtr(MemorySegment data) {
+            Objects.requireNonNull(data, "data");
             return nullDataPtr ? MemorySegment.NULL : pixelBuf;
         }
 
         long cfDataLen(MemorySegment data) {
+            Objects.requireNonNull(data, "data");
             return dataLen;
         }
 
         void cfRelease(MemorySegment ref) {
+            Objects.requireNonNull(ref, "ref");
             cfReleaseCount++;
         }
     }
@@ -1335,6 +1477,8 @@ class NativeDesktopBackendsUnitTest {
         }
 
         MemorySegment copyWindowInfo(int option, int relativeTo) {
+            assertEquals(MacOsNativeFrameSource.K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, option);
+            assertEquals(0, relativeTo);
             if (throwOnCopy) {
                 throw new IllegalStateException("copy failed");
             }
@@ -1342,14 +1486,18 @@ class NativeDesktopBackendsUnitTest {
         }
 
         long arrayCount(MemorySegment arr) {
+            Objects.requireNonNull(arr, "arr");
             return overrideCount >= 0L ? overrideCount : dictSegs.length;
         }
 
         MemorySegment arrayAt(MemorySegment arr, long index) {
+            Objects.requireNonNull(arr, "arr");
             return index < dictSegs.length ? dictSegs[(int) index] : MemorySegment.NULL;
         }
 
         MemorySegment strCreate(MemorySegment alloc, MemorySegment cstr, int encoding) {
+            Objects.requireNonNull(alloc, "alloc");
+            assertEquals(0x08000100, encoding);
             int idx = createdKeys++;
             if (idx == nullKeyIndex) {
                 return MemorySegment.NULL;
@@ -1386,6 +1534,7 @@ class NativeDesktopBackendsUnitTest {
         }
 
         void cfRelease(MemorySegment ref) {
+            Objects.requireNonNull(ref, "ref");
             if (throwOnRelease) {
                 throw new IllegalStateException("release failed");
             }

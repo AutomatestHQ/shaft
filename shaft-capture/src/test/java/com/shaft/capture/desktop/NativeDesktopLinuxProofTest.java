@@ -254,7 +254,9 @@ class NativeDesktopLinuxProofTest {
             boolean spawnedHud,
             boolean requireLive) throws Exception {
         Path tokenFile = outDir.resolve("wayland-screencast-token");
-        try (WaylandPipeWireFrameSource pw = new WaylandPipeWireFrameSource(null, tokenFile, new RobotFrameSource())) {
+        DesktopFrameCapturer.FrameSource sentinelFallback = new DesktopFrameCapturer.MockFrameSource(
+                new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB));
+        try (WaylandPipeWireFrameSource pw = new WaylandPipeWireFrameSource(null, tokenFile, sentinelFallback)) {
             BufferedImage raw = waitForWaylandPipeWireFrame(pw, bounds);
             if (!"wayland-pipewire".equals(pw.backendName())) {
                 assertFalse(requireLive,
@@ -293,6 +295,8 @@ class NativeDesktopLinuxProofTest {
         DesktopFrameCapturer capturer = new DesktopFrameCapturer(pw, lookup);
         BufferedImage excluded = capturer.capture(
                 new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hudId))).image();
+        assertEquals("wayland-pipewire", pw.backendName(),
+                "HUD-excluded Wayland capture must remain on wayland-pipewire backend");
         int excludedHits = countColor(excluded, Color.MAGENTA.getRGB(), bounds, origin);
         int cx = Math.min(excluded.getWidth() - 1, Math.max(0, bounds.x + bounds.width / 2));
         int cy = Math.min(excluded.getHeight() - 1, Math.max(0, bounds.y + bounds.height / 2));
@@ -375,7 +379,7 @@ class NativeDesktopLinuxProofTest {
     private static long waitForSwayWindowIdByName(String title) {
         long deadline = System.nanoTime() + 4_000_000_000L;
         JsonMapper mapper = JsonMapper.builder().build();
-        while (System.nanoTime() < deadline) {
+        while (System.nanoTime() - deadline < 0L) {
             BoundedProcessRunner.Outcome out = BoundedProcessRunner.run(
                     new ProcessBuilder("swaymsg", "-t", "get_tree"), 2_000L, 4 * 1024 * 1024);
             if (out.exitCode() == 0 && !out.stdout().isBlank()) {
@@ -417,14 +421,18 @@ class NativeDesktopLinuxProofTest {
     private static BufferedImage waitForWaylandPipeWireFrame(WaylandPipeWireFrameSource pw, Rectangle bounds) {
         long deadline = System.nanoTime() + 4_000_000_000L;
         BufferedImage last = pw.capture();
-        while (System.nanoTime() < deadline) {
-            if ("wayland-pipewire".equals(pw.backendName())) {
-                Rectangle origin = new Rectangle(0, 0, last.getWidth(), last.getHeight());
-                if (countColor(last, Color.MAGENTA.getRGB(), bounds, origin) > 0) {
-                    return last;
-                }
+        if (!"wayland-pipewire".equals(pw.backendName())) {
+            return last;
+        }
+        while (System.nanoTime() - deadline < 0L) {
+            Rectangle origin = new Rectangle(0, 0, last.getWidth(), last.getHeight());
+            if (countColor(last, Color.MAGENTA.getRGB(), bounds, origin) > 0) {
+                return last;
             }
             last = pw.capture();
+            if (!"wayland-pipewire".equals(pw.backendName())) {
+                return last;
+            }
         }
         return last;
     }
