@@ -2,7 +2,9 @@ package com.shaft.driver.internal.DriverFactory;
 
 import com.shaft.driver.SHAFT;
 import com.sun.net.httpserver.HttpServer;
+import io.appium.java_client.AppiumClientConfig;
 import io.appium.java_client.android.AndroidDriver;
+import io.appium.java_client.flutter.android.FlutterAndroidDriver;
 import io.appium.java_client.flutter.ios.FlutterIOSDriver;
 import io.appium.java_client.ios.IOSDriver;
 import io.appium.java_client.remote.AutomationName;
@@ -24,8 +26,10 @@ import org.testng.annotations.Test;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -272,6 +276,115 @@ public class RemoteSessionConnectorUnitTest {
                 Assert.assertSame(driver, mocked.constructed().getFirst());
             }
         } finally {
+            SHAFT.Properties.platform.set().targetPlatform(originalPlatform).executionAddress(originalAddress);
+        }
+    }
+
+    @Test
+    public void passesConfiguredAppiumClientConfigToAllAppiumDrivers() throws Exception {
+        String originalPlatform = SHAFT.Properties.platform.targetPlatform();
+        String originalAddress = SHAFT.Properties.platform.executionAddress();
+        int originalAttemptTimeout = SHAFT.Properties.timeouts.remoteServerConnectionAttemptTimeout();
+        int originalCreationTimeout = SHAFT.Properties.timeouts.remoteServerInstanceCreationTimeout();
+        try {
+            var hubUrl = URI.create("http://127.0.0.1:4723").toURL();
+
+            SHAFT.Properties.timeouts.set().remoteServerConnectionAttemptTimeout(120);
+            AppiumClientConfig defaultCfg = DriverFactoryHelperSupport.createAppiumClientConfig(hubUrl);
+            Assert.assertEquals(defaultCfg.baseUrl(), hubUrl);
+            Assert.assertEquals(defaultCfg.readTimeout(), Duration.ofSeconds(120));
+            Assert.assertEquals(defaultCfg.connectionTimeout(), Duration.ofSeconds(30));
+
+            SHAFT.Properties.timeouts.set().remoteServerConnectionAttemptTimeout(5);
+            AppiumClientConfig smallCfg = DriverFactoryHelperSupport.createAppiumClientConfig(hubUrl);
+            Assert.assertEquals(smallCfg.readTimeout(), Duration.ofSeconds(5));
+            Assert.assertEquals(smallCfg.connectionTimeout(), Duration.ofSeconds(5));
+
+            SHAFT.Properties.timeouts.set().remoteServerConnectionAttemptTimeout(0);
+            AppiumClientConfig clampedCfg = DriverFactoryHelperSupport.createAppiumClientConfig(hubUrl);
+            Assert.assertEquals(clampedCfg.readTimeout(), Duration.ofSeconds(1));
+            Assert.assertEquals(clampedCfg.connectionTimeout(), Duration.ofSeconds(1));
+
+            SHAFT.Properties.timeouts.set().remoteServerConnectionAttemptTimeout(45);
+            AtomicReference<AppiumClientConfig> captured = new AtomicReference<>();
+
+            SHAFT.Properties.platform.set().targetPlatform("Android").executionAddress("http://127.0.0.1:4723");
+            MutableCapabilities androidCaps = new MutableCapabilities();
+            androidCaps.setCapability("platformName", "Android");
+            captured.set(null);
+            try (MockedConstruction<AndroidDriver> mocked = Mockito.mockConstruction(AndroidDriver.class,
+                    (mock, ctx) -> captured.set((AppiumClientConfig) ctx.arguments().getFirst()))) {
+                Assert.assertSame(RemoteSessionConnector.connectToRemoteServer(androidCaps, hubUrl.toString(), false),
+                        mocked.constructed().getFirst());
+            }
+            Assert.assertNotNull(captured.get());
+            Assert.assertEquals(captured.get().baseUrl(), hubUrl);
+            Assert.assertEquals(captured.get().readTimeout(), Duration.ofSeconds(45));
+            Assert.assertEquals(captured.get().connectionTimeout(), Duration.ofSeconds(30));
+
+            androidCaps.setCapability("appium:automationName", AutomationName.FLUTTER_INTEGRATION);
+            captured.set(null);
+            try (MockedConstruction<FlutterAndroidDriver> mocked = Mockito.mockConstruction(FlutterAndroidDriver.class,
+                    (mock, ctx) -> captured.set((AppiumClientConfig) ctx.arguments().getFirst()))) {
+                Assert.assertSame(RemoteSessionConnector.connectToRemoteServer(androidCaps, hubUrl.toString(), false),
+                        mocked.constructed().getFirst());
+            }
+            Assert.assertNotNull(captured.get());
+            Assert.assertEquals(captured.get().readTimeout(), Duration.ofSeconds(45));
+
+            SHAFT.Properties.platform.set().targetPlatform("iOS");
+            MutableCapabilities iosCaps = new MutableCapabilities();
+            iosCaps.setCapability("platformName", "iOS");
+            captured.set(null);
+            try (MockedConstruction<IOSDriver> mocked = Mockito.mockConstruction(IOSDriver.class,
+                    (mock, ctx) -> captured.set((AppiumClientConfig) ctx.arguments().getFirst()))) {
+                Assert.assertSame(RemoteSessionConnector.connectToRemoteServer(iosCaps, hubUrl.toString(), false),
+                        mocked.constructed().getFirst());
+            }
+            Assert.assertNotNull(captured.get());
+            Assert.assertEquals(captured.get().readTimeout(), Duration.ofSeconds(45));
+
+            iosCaps.setCapability("appium:automationName", AutomationName.FLUTTER_INTEGRATION);
+            captured.set(null);
+            try (MockedConstruction<FlutterIOSDriver> mocked = Mockito.mockConstruction(FlutterIOSDriver.class,
+                    (mock, ctx) -> captured.set((AppiumClientConfig) ctx.arguments().getFirst()))) {
+                Assert.assertSame(RemoteSessionConnector.connectToRemoteServer(iosCaps, hubUrl.toString(), false),
+                        mocked.constructed().getFirst());
+            }
+            Assert.assertNotNull(captured.get());
+            Assert.assertEquals(captured.get().readTimeout(), Duration.ofSeconds(45));
+
+            SHAFT.Properties.platform.set().targetPlatform("Windows");
+            MutableCapabilities winCaps = new MutableCapabilities();
+            winCaps.setCapability("appium:automationName", "Windows");
+            captured.set(null);
+            try (MockedConstruction<WindowsDriver> mocked = Mockito.mockConstruction(WindowsDriver.class,
+                    (mock, ctx) -> captured.set((AppiumClientConfig) ctx.arguments().getFirst()))) {
+                Assert.assertSame(RemoteSessionConnector.connectToRemoteServer(winCaps, hubUrl.toString(), false),
+                        mocked.constructed().getFirst());
+            }
+            Assert.assertNotNull(captured.get());
+            Assert.assertEquals(captured.get().readTimeout(), Duration.ofSeconds(45));
+
+            // Verify exhausted retry budget exits immediately without sleeping 1s.
+            SHAFT.Properties.platform.set().targetPlatform("Linux").executionAddress("http://127.0.0.1:4444/wd/hub");
+            SHAFT.Properties.timeouts.set().remoteServerInstanceCreationTimeout(0);
+            try (MockedConstruction<RemoteWebDriver> ignored = Mockito.mockConstruction(
+                    RemoteWebDriver.class,
+                    (mock, context) -> Mockito.doThrow(new TimeoutException("exhausted"))
+                            .when(mock).setFileDetector(Mockito.any(LocalFileDetector.class)))) {
+                long startNanos = System.nanoTime();
+                RuntimeException err = Assert.expectThrows(RuntimeException.class,
+                        () -> RemoteSessionConnector.attemptRemoteServerConnection(
+                                new ImmutableCapabilities(), "http://127.0.0.1:4444/wd/hub", false));
+                long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+                Assert.assertTrue(String.valueOf(err.getMessage()).contains("BS-TIMEOUT"));
+                Assert.assertTrue(elapsedMs < 800L, "Expected immediate exit when budget exhausted, got " + elapsedMs + "ms");
+            }
+        } finally {
+            SHAFT.Properties.timeouts.set()
+                    .remoteServerConnectionAttemptTimeout(originalAttemptTimeout)
+                    .remoteServerInstanceCreationTimeout(originalCreationTimeout);
             SHAFT.Properties.platform.set().targetPlatform(originalPlatform).executionAddress(originalAddress);
         }
     }

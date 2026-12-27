@@ -131,8 +131,17 @@ final class RemoteSessionConnector {
                 connectionFailures.add(webDriverException);
                 ReportManagerHelper.logDiscrete(webDriverException, Level.DEBUG);
             }
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("Interrupted while retrying remote WebDriver session creation.");
+            }
+            long remainingMillis = timeoutMillis - (System.currentTimeMillis() - startTime);
+            if (remainingMillis <= 0) {
+                break;
+            }
             //noinspection BusyWait
-            Thread.sleep(TimeUnit.SECONDS.toMillis(APPIUM_SERVER_PREPARATION_POLLING_INTERVAL_SECONDS));
+            Thread.sleep(Math.min(
+                    TimeUnit.SECONDS.toMillis(APPIUM_SERVER_PREPARATION_POLLING_INTERVAL_SECONDS),
+                    remainingMillis));
         } while (System.currentTimeMillis() - startTime < timeoutMillis);
         throw buildRemoteConnectionFailure(
                 timeoutSeconds, timeoutMillis, startTime, primaryFailure, connectionFailures, targetHubUrl);
@@ -221,17 +230,20 @@ final class RemoteSessionConnector {
     private static WebDriver instantiateRemoteDriver(URL targetExecutionUrlObject, Capabilities capabilities) {
         var resolvedPlatform = MobilePlatformResolver.resolve(capabilities);
         if (resolvedPlatform == MobilePlatformResolver.MobilePlatform.ANDROID) {
+            var appiumClientConfig = DriverFactoryHelperSupport.createAppiumClientConfig(targetExecutionUrlObject);
             return DriverFactoryHelperSupport.isFlutterAppiumExecution(capabilities)
-                    ? new FlutterAndroidDriver(targetExecutionUrlObject, capabilities)
-                    : new AndroidDriver(targetExecutionUrlObject, capabilities);
+                    ? new FlutterAndroidDriver(appiumClientConfig, capabilities)
+                    : new AndroidDriver(appiumClientConfig, capabilities);
         }
         if (resolvedPlatform == MobilePlatformResolver.MobilePlatform.IOS) {
+            var appiumClientConfig = DriverFactoryHelperSupport.createAppiumClientConfig(targetExecutionUrlObject);
             return DriverFactoryHelperSupport.isFlutterAppiumExecution(capabilities)
-                    ? new FlutterIOSDriver(targetExecutionUrlObject, capabilities)
-                    : new IOSDriver(targetExecutionUrlObject, capabilities);
+                    ? new FlutterIOSDriver(appiumClientConfig, capabilities)
+                    : new IOSDriver(appiumClientConfig, capabilities);
         }
         if (DriverFactoryHelperSupport.isWindowsAppiumExecution(capabilities)) {
-            return new WindowsDriver(targetExecutionUrlObject, capabilities);
+            var appiumClientConfig = DriverFactoryHelperSupport.createAppiumClientConfig(targetExecutionUrlObject);
+            return new WindowsDriver(appiumClientConfig, capabilities);
         }
         return createAugmentedRemoteWebDriver(targetExecutionUrlObject, capabilities);
     }

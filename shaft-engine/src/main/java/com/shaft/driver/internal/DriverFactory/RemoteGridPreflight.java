@@ -85,35 +85,55 @@ final class RemoteGridPreflight {
 
     static String classifyRemoteSessionFailure(Throwable throwable) {
         var failureText = collectFailureText(throwable);
-        if (failureText.contains("no selenium grid slot matches")
-                || failureText.contains("cannot find a matching set of capabilities")
-                || failureText.contains("couldn't find a node")
-                || failureText.contains("couldnt find a node")
-                || failureText.contains("missing in the capabilities")) {
+        if (containsAny(failureText,
+                "no selenium grid slot matches",
+                "cannot find a matching set of capabilities",
+                "couldn't find a node",
+                "couldnt find a node",
+                "missing in the capabilities")) {
             return "incompatible capabilities";
         }
-        if (failureText.contains("has been exhausted")
-                || failureText.contains("not allowed on your current plan")
-                || failureText.contains("capacity")
-                || failureText.contains("quota")
-                || failureText.contains("max session")) {
+        if (containsAny(failureText,
+                "has been exhausted",
+                "not allowed on your current plan",
+                "capacity",
+                "quota",
+                "max session")) {
             return "remote capacity exhausted";
+        }
+        if (containsAny(failureText,
+                "eofexception",
+                "eof reached while reading",
+                "header parser received no bytes",
+                "connection reset")) {
+            return "remote connection closed unexpectedly (EOF)";
         }
         if (failureText.contains("timeout")) {
             return "remote session timeout";
         }
-        if (failureText.contains("connection refused")
-                || failureText.contains("connectionfailedexception")
-                || failureText.contains("unable to connect")
-                || failureText.contains("unreachable")) {
+        if (containsAny(failureText,
+                "connection refused",
+                "connectionfailedexception",
+                "unable to connect",
+                "unreachable")) {
             return "remote endpoint unavailable";
         }
-        if (failureText.contains("invalid remote server url")
-                || failureText.contains("urisyntax")
-                || failureText.contains("numberformatexception")) {
+        if (containsAny(failureText,
+                "invalid remote server url",
+                "urisyntax",
+                "numberformatexception")) {
             return "invalid remote endpoint";
         }
         return "unclassified remote failure";
+    }
+
+    private static boolean containsAny(String text, String... needles) {
+        for (var needle : needles) {
+            if (text.contains(needle)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static void resetForTests() {
