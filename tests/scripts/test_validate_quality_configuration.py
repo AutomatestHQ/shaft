@@ -924,6 +924,64 @@ jobs:
         self.assertEqual(misses_1, vqc._cached_yaml_text.cache_info().misses)
         self.assertGreater(vqc._cached_pom_root.cache_info().hits, 0)
 
+    def test_dashboard_shade_configuration_requires_log4j_transformer_and_jsonassert_exclude(self):
+        from scripts.ci.validate_quality_configuration import ROOT, _validate_dashboard_shade_configuration
+
+        self.assertEqual(_validate_dashboard_shade_configuration(ROOT), [])
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "shaft-dashboard").mkdir()
+            (root / "shaft-dashboard" / "pom.xml").write_text(
+                """<project xmlns="http://maven.apache.org/POM/4.0.0">
+                  <build><plugins><plugin>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <executions><execution><configuration>
+                      <filters/>
+                      <transformers/>
+                    </configuration></execution></executions>
+                  </plugin></plugins></build>
+                </project>""",
+                encoding="utf-8",
+            )
+            errors = _validate_dashboard_shade_configuration(root)
+            self.assertEqual(len(errors), 3)
+            self.assertTrue(any("log4j-transform-maven-shade-plugin-extensions" in e for e in errors))
+            self.assertTrue(any("Log4j2PluginCacheFileTransformer" in e for e in errors))
+            self.assertTrue(any("JSONString.class" in e for e in errors))
+
+    def test_pr_gate_summary_fan_in_requires_non_exempt_jobs(self):
+        from scripts.ci.validate_quality_configuration import ROOT, _validate_pr_gate_summary_fan_in
+
+        self.assertEqual(_validate_pr_gate_summary_fan_in(ROOT), [])
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "pr-gate.yml").write_text(
+                """jobs:
+  changes: {}
+  installer-verify-macos: {}
+  mutation-testing: {}
+  main-red-reaction: {}
+  summary:
+    needs:
+      - changes
+    steps:
+      - name: Evaluate leg results
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+        run: |
+          echo "| changes | ${CHANGES_RESULT} |"
+""",
+                encoding="utf-8",
+            )
+            errors = _validate_pr_gate_summary_fan_in(root)
+            self.assertTrue(any("installer-verify-macos" in e for e in errors))
+            self.assertFalse(any("mutation-testing" in e for e in errors))
+            self.assertFalse(any("main-red-reaction" in e for e in errors))
+
 
 if __name__ == "__main__":
     unittest.main()

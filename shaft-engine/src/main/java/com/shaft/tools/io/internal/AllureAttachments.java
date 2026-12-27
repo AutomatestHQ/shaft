@@ -7,6 +7,7 @@ import io.qameta.allure.AttachmentOptions;
 import org.apache.logging.log4j.Level;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.channels.ClosedByInterruptException;
 import java.nio.charset.StandardCharsets;
@@ -44,12 +45,24 @@ public final class AllureAttachments {
     private static void write(String name, String type, InputStream content, String fileExtension) {
         var lifecycle = Allure.getLifecycle();
         if (lifecycle.getCurrentExecutableKey().isEmpty() && lifecycle.getCurrentRootKey().isEmpty()) {
+            closeQuietly(content);
             return;
         }
         try {
             Allure.getLifecycle().addAttachment(name, type, content, options(fileExtension));
         } catch (AllureResultsWriteException exception) {
             handleAttachmentWriteFailure(exception);
+        }
+    }
+
+    private static void closeQuietly(InputStream content) {
+        if (content == null) {
+            return;
+        }
+        try {
+            content.close();
+        } catch (IOException ignored) {
+            // Best-effort cleanup when no Allure lifecycle is bound.
         }
     }
 

@@ -1,0 +1,116 @@
+package com.shaft.mcp;
+
+import com.shaft.mcp.KidGameSolvabilityAndDeterminismOracle.AccessibilityReport;
+import com.shaft.mcp.KidGameSolvabilityAndDeterminismOracle.InputFrame;
+import com.shaft.mcp.KidGameSolvabilityAndDeterminismOracle.ReplayResult;
+import com.shaft.mcp.KidGameSolvabilityAndDeterminismOracle.SimState;
+import com.shaft.mcp.KidGameSolvabilityAndDeterminismOracle.SolvabilityReport;
+import com.shaft.mcp.KidGameSolvabilityAndDeterminismOracle.VoxelGrid;
+import com.shaft.mcp.KidGameSolvabilityAndDeterminismOracle.VoxelPos;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class KidGameSolvabilityAndDeterminismOracleTest {
+
+    @Test
+    void provesSimpleBridgeWithObjectiveAndExitSolvable() {
+        VoxelGrid grid = new VoxelGrid(10, 6, 3);
+        for (int x = 0; x < 10; x++) {
+            grid.setSolid(x, 0, 1, true);
+        }
+        SolvabilityReport report = KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                grid,
+                new VoxelPos(0, 1, 1),
+                List.of(new VoxelPos(5, 1, 1)),
+                new VoxelPos(9, 1, 1),
+                1, 2, 2
+        );
+        assertTrue(report.solvable());
+        assertEquals("SOLVABLE", report.reason());
+        assertEquals(new VoxelPos(0, 1, 1), report.path().get(0));
+        assertEquals(new VoxelPos(9, 1, 1), report.path().get(report.path().size() - 1));
+        assertEquals(9, new VoxelPos(0, 1, 1).manhattanTo(new VoxelPos(9, 1, 1)));
+        assertTrue(grid.inBounds(0, 0, 1));
+        assertFalse(grid.inBounds(-1, 0, 1));
+        assertTrue(grid.isSolid(0, 0, 1));
+        assertFalse(grid.isSolid(0, 1, 1));
+        assertTrue(grid.isStandable(0, 1, 1, 2));
+        assertFalse(grid.isStandable(0, 0, 1, 2));
+    }
+
+    @Test
+    void provesTwoVoxelGapCrossableWithJumpArc() {
+        VoxelGrid grid = new VoxelGrid(10, 6, 3);
+        for (int x = 0; x < 4; x++) grid.setSolid(x, 0, 1, true);
+        for (int x = 6; x < 10; x++) grid.setSolid(x, 0, 1, true);
+        SolvabilityReport ok = KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                grid, new VoxelPos(0, 1, 1), List.of(), new VoxelPos(8, 1, 1), 1, 2, 2
+        );
+        assertTrue(ok.solvable());
+
+        SolvabilityReport blocked = KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                grid, new VoxelPos(0, 1, 1), List.of(), new VoxelPos(8, 1, 1), 1, 2, 0
+        );
+        assertFalse(blocked.solvable());
+    }
+
+    @Test
+    void rejectsLowCeilingSoftlock() {
+        VoxelGrid grid = new VoxelGrid(8, 6, 3);
+        for (int x = 0; x < 8; x++) {
+            grid.setSolid(x, 0, 1, true);
+        }
+        // Block head clearance at x = 4
+        grid.setSolid(4, 2, 1, true);
+        SolvabilityReport report = KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                grid, new VoxelPos(0, 1, 1), List.of(), new VoxelPos(7, 1, 1), 1, 2, 0
+        );
+        assertFalse(report.solvable());
+    }
+
+    @Test
+    void verifiesFixedStepReplayDeterminismAndFrameClamp() {
+        assertEquals(0.050, KidGameSolvabilityAndDeterminismOracle.clampFrameDeltaSeconds(0.250));
+        assertEquals(0.0, KidGameSolvabilityAndDeterminismOracle.clampFrameDeltaSeconds(-1.0));
+        List<InputFrame> inputs = List.of(
+                new InputFrame(1.0, true),
+                new InputFrame(1.0, false),
+                new InputFrame(0.0, false),
+                new InputFrame(-0.5, false)
+        );
+        SimState init = new SimState(0, 0.0, 0.0, 0.0, 0.0, 0);
+        ReplayResult r1 = KidGameSolvabilityAndDeterminismOracle.runFixedStepReplay(init, inputs, -9.8);
+        ReplayResult r2 = KidGameSolvabilityAndDeterminismOracle.runFixedStepReplay(init, inputs, -9.8);
+        assertTrue(KidGameSolvabilityAndDeterminismOracle.replaysMatchDeterministically(r1, r2));
+        assertEquals(4, r1.stepHashes().size());
+        assertEquals(r1.finalHash(), KidGameSolvabilityAndDeterminismOracle.hashState(r1.finalState()));
+    }
+
+    @Test
+    void passesSafeLuminanceAndPreReaderTouchTargets() {
+        double[] safe = new double[60];
+        for (int i = 0; i < safe.length; i++) safe[i] = 0.45;
+        AccessibilityReport report = KidGameSolvabilityAndDeterminismOracle.evaluateKidUxSafety(
+                safe, 60.0, new int[]{56, 72, 64}, new int[]{16, 20}
+        );
+        assertTrue(report.passed());
+        assertEquals(0, report.violations().size());
+    }
+
+    @Test
+    void catchesExcessiveFlashRateAndSmallTargets() {
+        double[] strobe = new double[60];
+        for (int i = 0; i < strobe.length; i++) strobe[i] = (i % 2 == 0) ? 0.0 : 1.0;
+        AccessibilityReport report = KidGameSolvabilityAndDeterminismOracle.evaluateKidUxSafety(
+                strobe, 60.0, new int[]{32, 60}, new int[]{8, 18}
+        );
+        assertFalse(report.passed());
+        assertTrue(report.maxFlashesPerSecond() > 3.0);
+        assertTrue(report.violations().size() >= 3);
+    }
+}

@@ -1632,6 +1632,7 @@ jobs:
       - chaos-gauge
       - agent-guidance
       - installer-verify
+      - installer-verify-macos
       - cli
       - capture-e2e
       - unit-tests
@@ -1663,6 +1664,7 @@ jobs:
           CHAOS_GAUGE_RESULT: ${{ needs.chaos-gauge.result }}
           AGENT_GUIDANCE_RESULT: ${{ needs.agent-guidance.result }}
           INTELLIJ_VERIFY_RESULT: ${{ needs.installer-verify.result }}
+          INSTALLER_VERIFY_MACOS_RESULT: ${{ needs.installer-verify-macos.result }}
           CLI_RESULT: ${{ needs.cli.result }}
           CAPTURE_RESULT: ${{ needs.capture-e2e.result }}
           UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
@@ -1690,6 +1692,7 @@ jobs:
             echo "| chaos-gauge | ${CHAOS_GAUGE_RESULT} |"
             echo "| agent-guidance | ${AGENT_GUIDANCE_RESULT} |"
             echo "| installer-verify | ${INTELLIJ_VERIFY_RESULT} |"
+            echo "| installer-verify-macos | ${INSTALLER_VERIFY_MACOS_RESULT} |"
             echo "| cli | ${CLI_RESULT} |"
             echo "| capture-e2e | ${CAPTURE_RESULT} |"
             echo "| unit-tests | ${UNIT_TESTS_RESULT} |"
@@ -1714,7 +1717,7 @@ jobs:
           fi
 
           status=0
-            for result in "${DOCS_RESULT}" "${CHAOS_GAUGE_RESULT}" "${AGENT_GUIDANCE_RESULT}" "${INTELLIJ_VERIFY_RESULT}" "${CLI_RESULT}" "${CAPTURE_RESULT}" "${UNIT_TESTS_RESULT}" "${TEMPLATES_RESULT}" "${WORKFLOW_TIMEOUTS_RESULT}" "${API_COMPAT_RESULT}" "${BUG_ANALYSIS_RESULT}" "${WORKFLOW_SECURITY_RESULT}" "${MODULE_BOUNDARY_RESULT}" "${JAVADOC_COVERAGE_RESULT}" "${ORPHANED_SUITE_FILES_RESULT}" "${STATIC_ANALYSIS_RESULT}" "${PR_BODY_AUTOCLOSE_GUARD_RESULT}" "${DEPENDENCY_CHANGES_RESULT}" "${DEPENDENCY_REVIEW_RESULT}" "${CODECOV_GATE_RESULT}"; do
+            for result in "${DOCS_RESULT}" "${CHAOS_GAUGE_RESULT}" "${AGENT_GUIDANCE_RESULT}" "${INTELLIJ_VERIFY_RESULT}" "${INSTALLER_VERIFY_MACOS_RESULT}" "${CLI_RESULT}" "${CAPTURE_RESULT}" "${UNIT_TESTS_RESULT}" "${TEMPLATES_RESULT}" "${WORKFLOW_TIMEOUTS_RESULT}" "${API_COMPAT_RESULT}" "${BUG_ANALYSIS_RESULT}" "${WORKFLOW_SECURITY_RESULT}" "${MODULE_BOUNDARY_RESULT}" "${JAVADOC_COVERAGE_RESULT}" "${ORPHANED_SUITE_FILES_RESULT}" "${STATIC_ANALYSIS_RESULT}" "${PR_BODY_AUTOCLOSE_GUARD_RESULT}" "${DEPENDENCY_CHANGES_RESULT}" "${DEPENDENCY_REVIEW_RESULT}" "${CODECOV_GATE_RESULT}"; do
             case "$result" in
               success|skipped) ;;
               *)

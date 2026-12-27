@@ -147,6 +147,18 @@ class RestActionsSupportCoverageTest {
         assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("{\"a\":2}")));
         assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("{\"a\":1}"), MAPPER.readTree("{\"b\":1}")));
         assertTrue(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2.0]"), MAPPER.readTree("[1.0,2]")));
+        assertTrue(RestActionsSupport.jsonNodesEqual(
+                MAPPER.getNodeFactory().numberNode(Double.NaN),
+                MAPPER.getNodeFactory().numberNode(Double.NaN)));
+        assertTrue(RestActionsSupport.jsonNodesEqual(
+                MAPPER.getNodeFactory().numberNode(Double.POSITIVE_INFINITY),
+                MAPPER.getNodeFactory().numberNode(Double.POSITIVE_INFINITY)));
+        assertFalse(RestActionsSupport.jsonNodesEqual(
+                MAPPER.getNodeFactory().numberNode(Double.POSITIVE_INFINITY),
+                MAPPER.getNodeFactory().numberNode(Double.NEGATIVE_INFINITY)));
+        assertFalse(RestActionsSupport.jsonNodesEqual(
+                MAPPER.getNodeFactory().numberNode(Double.POSITIVE_INFINITY),
+                MAPPER.getNodeFactory().numberNode(new java.math.BigInteger("1" + "0".repeat(400)))));
         assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2]"), MAPPER.readTree("[1]")));
         assertFalse(RestActionsSupport.jsonNodesEqual(MAPPER.readTree("[1,2]"), MAPPER.readTree("[1,3]")));
         assertFalse(RestActionsSupport.compareJSONEquals(null, null, null, null));

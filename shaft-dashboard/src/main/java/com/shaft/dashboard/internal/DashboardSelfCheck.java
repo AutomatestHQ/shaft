@@ -90,7 +90,7 @@ public final class DashboardSelfCheck {
                 project:
                   name: SelfTest Project
                 brand:
-                  accentColor: "#0EA5E9"
+                  accentColor: "#005596"
                 """, StandardCharsets.UTF_8);
     }
 
@@ -156,7 +156,7 @@ public final class DashboardSelfCheck {
                     HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/config")).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             checks.add(check("config_endpoint_200", cfgRes.statusCode() == 200
-                    && cfgRes.body().contains("#0EA5E9")));
+                    && cfgRes.body().contains("#005596")));
         } finally {
             server.stop();
         }
@@ -166,7 +166,7 @@ public final class DashboardSelfCheck {
         ShaftDashboardConfig cfg = YamlConfigLoader.loadOrDefault(root);
         checks.add(check("yaml_config_loader",
                 "SelfTest Project".equals(cfg.projectName())
-                        && "#0EA5E9".equals(cfg.brand().accentColor())));
+                        && "#005596".equals(cfg.brand().accentColor())));
 
         String sampleVal = "fixture_" + "check_" + "value";
         SecretsStore store = new SecretsStore(root);

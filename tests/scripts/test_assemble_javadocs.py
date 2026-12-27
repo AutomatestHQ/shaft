@@ -59,6 +59,15 @@ class AssembleJavadocsTest(unittest.TestCase):
                 (destination / "shaft-engine" / "resources" / "index.html").read_text(encoding="utf-8"),
                 "generator",
             )
+            for name in (
+                "CaliberDisplay-Bold.woff2",
+                "CaliberDisplay-SemiBold.woff2",
+                "CaliberText-Medium.woff2",
+                "CaliberText-Regular.woff2",
+            ):
+                copied_font = destination / "shaft-engine" / "resources" / "fonts" / name
+                self.assertTrue(copied_font.is_file(), f"Missing copied font: {copied_font}")
+                self.assertEqual(copied_font.read_bytes(), b"wOF2")
 
     def test_rejects_missing_module_javadocs(self):
         with tempfile.TemporaryDirectory() as temp_dir:

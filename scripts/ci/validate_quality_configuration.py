@@ -796,6 +796,106 @@ def _validate_e2e_workflows(root: Path) -> list[str]:
     return errors
 
 
+def _validate_dashboard_shade_configuration(root: Path = ROOT) -> list[str]:
+    dashboard_pom_path = root / "shaft-dashboard" / "pom.xml"
+    if not dashboard_pom_path.is_file():
+        return []
+    try:
+        project = ET.parse(dashboard_pom_path).getroot()
+    except ET.ParseError as error:
+        return [f"shaft-dashboard/pom.xml is not valid XML: {error}"]
+    shade = project.find(".//m:plugin[m:artifactId='maven-shade-plugin']", NS)
+    if shade is None:
+        return ["shaft-dashboard/pom.xml is missing maven-shade-plugin"]
+    errors: list[str] = []
+    has_log4j_ext = any(
+        text(dep, "m:groupId") == "org.apache.logging.log4j"
+        and text(dep, "m:artifactId") == "log4j-transform-maven-shade-plugin-extensions"
+        for dep in shade.findall("m:dependencies/m:dependency", NS)
+    )
+    if not has_log4j_ext:
+        errors.append(
+            "shaft-dashboard maven-shade-plugin must declare "
+            "org.apache.logging.log4j:log4j-transform-maven-shade-plugin-extensions"
+        )
+    transformers = {
+        el.get("implementation")
+        for el in shade.findall(".//m:transformers/m:transformer", NS)
+    }
+    if (
+        "org.apache.logging.log4j.maven.plugins.shade.transformer.Log4j2PluginCacheFileTransformer"
+        not in transformers
+    ):
+        errors.append(
+            "shaft-dashboard maven-shade-plugin must configure Log4j2PluginCacheFileTransformer"
+        )
+    has_jsonstring_exclude = any(
+        text(filt, "m:artifact") == "org.skyscreamer:jsonassert"
+        and any(
+            (ex.text or "").strip() == "org/json/JSONString.class"
+            for ex in filt.findall("m:excludes/m:exclude", NS)
+        )
+        for filt in shade.findall(".//m:filters/m:filter", NS)
+    )
+    if not has_jsonstring_exclude:
+        errors.append(
+            "shaft-dashboard maven-shade-plugin must exclude org/json/JSONString.class from org.skyscreamer:jsonassert"
+        )
+    return errors
+
+
+PR_GATE_SUMMARY_EXEMPT_JOBS = frozenset({"summary", "main-red-reaction", "mutation-testing"})
+
+
+def _validate_pr_gate_summary_fan_in(root: Path = ROOT) -> list[str]:
+    pr_gate_path = root / ".github" / "workflows" / "pr-gate.yml"
+    if not pr_gate_path.is_file():
+        return []
+    try:
+        document = yaml.safe_load(pr_gate_path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as error:
+        return [f".github/workflows/pr-gate.yml is not valid YAML: {error}"]
+    jobs = document.get("jobs") if isinstance(document, dict) else None
+    if not isinstance(jobs, dict):
+        return [".github/workflows/pr-gate.yml must define jobs"]
+    summary = jobs.get("summary")
+    if not isinstance(summary, dict):
+        return [".github/workflows/pr-gate.yml is missing summary job"]
+    raw_needs = summary.get("needs") or []
+    needs = [raw_needs] if isinstance(raw_needs, str) else [str(item) for item in raw_needs]
+    needs_set = set(needs)
+    expected_jobs = sorted(job_id for job_id in jobs if job_id not in PR_GATE_SUMMARY_EXEMPT_JOBS)
+    errors: list[str] = []
+    missing_needs = [job_id for job_id in expected_jobs if job_id not in needs_set]
+    if missing_needs:
+        errors.append(
+            "pr-gate.yml summary.needs is missing required jobs: " + ", ".join(missing_needs)
+        )
+    steps = summary.get("steps") or []
+    eval_step = next(
+        (step for step in steps if isinstance(step, dict) and step.get("name") == "Evaluate leg results"),
+        None,
+    )
+    if eval_step is None:
+        return errors + ["pr-gate.yml summary job is missing Evaluate leg results step"]
+    env = eval_step.get("env") or {}
+    run_script = str(eval_step.get("run") or "")
+    env_refs = {str(val).strip() for val in env.values()}
+    for job_id in expected_jobs:
+        expected_expr = f"${{{{ needs.{job_id}.result }}}}"
+        if expected_expr not in env_refs:
+            errors.append(
+                f"pr-gate.yml summary Evaluate leg results env is missing {expected_expr}"
+            )
+    missing_in_script = [job_id for job_id in expected_jobs if f"| {job_id} |" not in run_script]
+    if missing_in_script:
+        errors.append(
+            "pr-gate.yml summary Evaluate leg results script is missing rows for: "
+            + ", ".join(missing_in_script)
+        )
+    return errors
+
+
 def validate_quality_configuration(root: Path = ROOT) -> list[str]:
     errors: list[str] = []
     root_pom = ET.parse(root / "pom.xml").getroot()
@@ -830,6 +930,8 @@ def validate_quality_configuration(root: Path = ROOT) -> list[str]:
         errors.append("CodeQL build must compile every Java-bearing module")
 
     errors.extend(_validate_engine_and_boundary_poms(root))
+    errors.extend(_validate_dashboard_shade_configuration(root))
+    errors.extend(_validate_pr_gate_summary_fan_in(root))
     errors.extend(_validate_e2e_workflows(root))
     return errors
 

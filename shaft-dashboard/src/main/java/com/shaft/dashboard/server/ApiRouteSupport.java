@@ -235,15 +235,20 @@ final class ApiRouteSupport {
                 lastSentSeq = Math.max(lastSentSeq, existing.seq());
             }
             os.flush();
+            long keepaliveDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
             while (serverRunning.getAsBoolean()) {
-                LogEntry next = queue.poll(15, TimeUnit.SECONDS);
+                LogEntry next = queue.poll(500, TimeUnit.MILLISECONDS);
                 if (next == null) {
-                    os.write(": keepalive\n\n".getBytes(StandardCharsets.UTF_8));
-                    os.flush();
+                    if (serverRunning.getAsBoolean() && System.nanoTime() >= keepaliveDeadlineNanos) {
+                        os.write(": keepalive\n\n".getBytes(StandardCharsets.UTF_8));
+                        os.flush();
+                        keepaliveDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                    }
                 } else if (next.seq() > lastSentSeq) {
                     writeSseEntry(os, next);
                     lastSentSeq = next.seq();
                     os.flush();
+                    keepaliveDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
                 }
             }
         } catch (InterruptedException e) {

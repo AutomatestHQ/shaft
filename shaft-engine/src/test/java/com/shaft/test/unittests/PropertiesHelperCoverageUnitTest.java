@@ -4,17 +4,27 @@ import com.shaft.driver.SHAFT;
 import com.shaft.properties.internal.Properties;
 import com.shaft.properties.internal.PropertiesHelper;
 import com.shaft.properties.internal.ThreadLocalPropertiesManager;
+import com.shaft.tools.internal.support.InternalCliBridge;
 import org.apache.commons.lang3.SystemUtils;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
 import java.io.File;
+import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Test(singleThreaded = true)
@@ -102,8 +112,37 @@ public class PropertiesHelperCoverageUnitTest {
 
     @Test
     public void initializeAiAgentShouldRunForceDownloadInitializationPath() {
-        PropertiesHelper.initializeAiAgent();
+        InternalCliBridge.FileOperations realOps = InternalCliBridge.files();
+        List<String> requestedUrls = new ArrayList<>();
+        InternalCliBridge.FileOperations stubOps = (InternalCliBridge.FileOperations) Proxy.newProxyInstance(
+                InternalCliBridge.FileOperations.class.getClassLoader(),
+                new Class<?>[]{InternalCliBridge.FileOperations.class},
+                (proxy, method, args) -> {
+                    if ("downloadFile".equals(method.getName()) && args != null && args.length == 2) {
+                        String url = String.valueOf(args[0]);
+                        Path destination = Path.of(String.valueOf(args[1]));
+                        requestedUrls.add(url);
+                        String fileName = url.substring(url.lastIndexOf('/') + 1);
+                        Files.createDirectories(destination.getParent());
+                        try (InputStream bundled = PropertiesHelper.class.getResourceAsStream("/resources/properties/default/" + fileName)) {
+                            Assert.assertNotNull(bundled, "Missing bundled default property resource: " + fileName);
+                            Files.copy(bundled, destination, StandardCopyOption.REPLACE_EXISTING);
+                        }
+                        return URI.create(url).toURL();
+                    }
+                    try {
+                        return method.invoke(realOps, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
 
+        try (MockedStatic<InternalCliBridge> bridge = Mockito.mockStatic(InternalCliBridge.class)) {
+            bridge.when(InternalCliBridge::files).thenReturn(stubOps);
+            PropertiesHelper.initializeAiAgent();
+        }
+
+        Assert.assertFalse(requestedUrls.isEmpty(), "AI-agent initialization should request default property downloads.");
         Assert.assertTrue(Properties.isInitialized(), "AI-agent initialization should load properties.");
         Assert.assertTrue(new File("target" + File.separator + "temp" + File.separator + "properties").exists(),
                 "AI-agent initialization should create the temporary properties directory.");
