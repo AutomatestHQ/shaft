@@ -49,8 +49,6 @@ public class ElementActionsHelper {
     public static final String OBFUSCATED_STRING = "•";
     private static final boolean GET_ELEMENT_HTML = true; //TODO: expose parameter
     private static final int ELEMENT_IDENTIFICATION_POLLING_DELAY = 100; // milliseconds
-    private static final String PAGE_SNAPSHOT_ATTACHMENT_TYPE = "Page Snapshot";
-    private static final String PAGE_HTML_ATTACHMENT_TYPE = "Page HTML";
     private static volatile BiFunction<String, Throwable, RuntimeException> failureWrapperFactory;
     private final boolean isSilent;
 
@@ -1349,9 +1347,8 @@ public class ElementActionsHelper {
 
     private void appendPageSnapshotAttachment(
             List<List<Object>> attachments, WebDriver driver, String formattedAction, Boolean passFailStatus) {
-        boolean capturePageSource = Boolean.FALSE.equals(passFailStatus)
-                || com.shaft.properties.internal.Properties.visuals.whenToTakePageSourceSnapshot().equalsIgnoreCase("always");
-        if (driver == null || !capturePageSource) {
+        if (driver == null
+                || !com.shaft.tools.io.internal.SingleFileArtifactGuardrails.shouldCaptureActionPageSnapshot(passFailStatus)) {
             return;
         }
         long profilerStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
@@ -1363,21 +1360,8 @@ public class ElementActionsHelper {
             FlakeProfiler.recordEvidenceCapture("page snapshot", formattedAction,
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - profilerStart));
         }
-        String attachmentType = resolveSnapshotAttachmentType(pageSnapshot);
-        attachments.add(Arrays.asList(attachmentType, formattedAction, pageSnapshot));
-    }
-
-    private static String resolveSnapshotAttachmentType(String pageSnapshot) {
-        if (pageSnapshot == null) {
-            return "";
-        }
-        if (pageSnapshot.startsWith("From: <Saved by Blink>")) {
-            return PAGE_SNAPSHOT_ATTACHMENT_TYPE;
-        }
-        if (pageSnapshot.startsWith("<html")) {
-            return PAGE_HTML_ATTACHMENT_TYPE;
-        }
-        return "";
+        var guarded = com.shaft.tools.io.internal.SingleFileArtifactGuardrails.guardPageSnapshot(pageSnapshot, formattedAction);
+        attachments.add(Arrays.asList(guarded.attachmentType(), formattedAction, guarded.inlineContent()));
     }
 
     /**

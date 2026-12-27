@@ -246,7 +246,7 @@ public final class ReportContext {
     }
 
     private static final List<PurposeRule> PURPOSE_RULES = List.of(
-            new PurposeRule("screenshot", List.of("screenshot", "image/png", "image/jpeg")),
+            new PurposeRule("screenshot", List.of("screenshot", "image/png", "image/jpeg", "image/webp")),
             new PurposeRule("video", List.of("video", "recording", "image/gif", "video/")),
             new PurposeRule("page-snapshot", List.of("page snapshot", ".mhtml")),
             new PurposeRule("trace-or-bundle", List.of("trace", "diagnostics", ".zip")),

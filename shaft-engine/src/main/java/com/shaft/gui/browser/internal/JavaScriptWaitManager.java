@@ -36,6 +36,24 @@ public class JavaScriptWaitManager {
     }
 
     /**
+     * Pre-warms the optional BiDi network activity listener before navigation starts so first-page
+     * loads do not pay WebSocket subscription latency after {@code load} has already fired (#8714).
+     *
+     * @param driver the target {@link WebDriver} instance
+     */
+    public static void warmUpNetworkActivitySource(WebDriver driver) {
+        if (driver != null
+                && Properties.timeouts.waitForLazyLoading()
+                && !RuntimeGuiBridge.isMobileNativeExecution()) {
+            try {
+                BidiNetworkActivitySource.forDriver(driver);
+            } catch (Exception ignored) {
+                // Best-effort warm-up; waitForLazyLoading handles fallback identically.
+            }
+        }
+    }
+
+    /**
      * Waits for browser lazy-loading signals and reports whether any page activity was observed.
      *
      * @param driver the target {@link WebDriver} instance

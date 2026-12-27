@@ -2,6 +2,7 @@ package com.shaft.tools.io.internal;
 
 import com.epam.reportportal.service.ReportPortal;
 import com.google.common.io.Files;
+import com.shaft.properties.internal.Properties;
 import io.qameta.allure.Allure;
 
 import java.io.ByteArrayInputStream;
@@ -14,6 +15,7 @@ import java.util.Calendar;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
@@ -80,6 +82,7 @@ public class AttachmentReporter {
     static {
         attachmentHandlers.put("screenshot", AttachmentReporter::handleScreenshot);
         attachmentHandlers.put("jpeg", AttachmentReporter::handleJpeg);
+        attachmentHandlers.put("webp", AttachmentReporter::handleWebp);
         attachmentHandlers.put("recording", AttachmentReporter::handleRecording);
         attachmentHandlers.put("gif", AttachmentReporter::handleGif);
         attachmentHandlers.put("csv", AttachmentReporter::handleCsv);
@@ -103,6 +106,7 @@ public class AttachmentReporter {
 
         attachmentFormats.put("screenshot", new AttachmentFormat("image/png", ".png"));
         attachmentFormats.put("jpeg", new AttachmentFormat("image/jpeg", ".jpg"));
+        attachmentFormats.put("webp", new AttachmentFormat("image/webp", ".webp"));
         attachmentFormats.put("recording", new AttachmentFormat("video/mp4", ".mp4"));
         attachmentFormats.put("gif", new AttachmentFormat("image/gif", ".gif"));
         attachmentFormats.put("csv", new AttachmentFormat("text/csv", ".csv"));
@@ -128,12 +132,23 @@ public class AttachmentReporter {
     private record AttachmentFormat(String contentType, String fileExtension) {
     }
 
-    private static void handleScreenshot(String attachmentDescription, ByteArrayOutputStream content) {
-        attachFileBased(attachmentDescription, "image/png", content, ".png");
+    private static void handleScreenshot(String desc, ByteArrayOutputStream content) {
+        attachCompressedImage(desc, "image/png", content, ".png");
     }
 
-    private static void handleJpeg(String attachmentDescription, ByteArrayOutputStream content) {
-        attachFileBased(attachmentDescription, "image/jpeg", content, ".jpg");
+    private static void handleJpeg(String desc, ByteArrayOutputStream content) {
+        attachCompressedImage(desc, "image/jpeg", content, ".jpg");
+    }
+
+    private static void handleWebp(String desc, ByteArrayOutputStream content) {
+        attachCompressedImage(desc, "image/webp", content, ".webp");
+    }
+
+    private static void attachCompressedImage(String desc, String mime, ByteArrayOutputStream content, String ext) {
+        var comp = ReportScreenshotCompressor.compressIfEnabled(content == null ? new byte[0] : content.toByteArray(), mime, ext);
+        ByteArrayOutputStream out = new ByteArrayOutputStream(comp.bytes().length);
+        out.writeBytes(comp.bytes());
+        attachFileBased(desc, comp.contentType(), out, comp.fileExtension());
     }
 
     private static void handleRecording(String attachmentDescription, ByteArrayOutputStream content) {
@@ -340,6 +355,21 @@ public class AttachmentReporter {
             }
             return;
         }
+        if (ReportScreenshotCompressor.isCompressibleCase(attachmentCase)
+                && Properties.visuals.screenshotParamsCompressBeforeAttach()) {
+            try {
+                long size = java.nio.file.Files.size(attachmentContentPath);
+                if (size >= ReportScreenshotCompressor.MIN_COMPRESS_BYTES && size <= 64L * 1024L * 1024L) {
+                    AttachmentFormat fmt = attachmentFormats.get(attachmentCase);
+                    ByteArrayOutputStream buf = new ByteArrayOutputStream((int) size);
+                    java.nio.file.Files.copy(attachmentContentPath, buf);
+                    attachCompressedImage(attachmentDescription, fmt.contentType(), buf, fmt.fileExtension());
+                    return;
+                }
+            } catch (Exception e) {
+                ReportManagerHelper.logDiscrete(e);
+            }
+        }
         AttachmentFormat attachmentFormat = attachmentFormats.getOrDefault(attachmentCase, attachmentFormats.get("default"));
         attachFileBased(attachmentDescription, attachmentFormat, attachmentContentPath);
     }
@@ -379,6 +409,7 @@ public class AttachmentReporter {
     private static final List<AttachmentCaseRule> ATTACHMENT_CASE_RULES = List.of(
             new AttachmentCaseRule("screenshot", false, List.of("screenshot", "png", "image/png", "playwright screenshot")),
             new AttachmentCaseRule("jpeg", false, List.of("jpeg", "jpg", "image/jpeg")),
+            new AttachmentCaseRule("webp", false, List.of("webp", "image/webp")),
             new AttachmentCaseRule("gif", false, List.of("gif", "animated gif", "image/gif")),
             new AttachmentCaseRule("recording", false, List.of("recording", "video", "mp4", "video/mp4")),
             new AttachmentCaseRule("har", false, List.of("har", "network.har")),
@@ -413,27 +444,33 @@ public class AttachmentReporter {
         return "default";
     }
 
+    private static final Map<String, String> EXTENSION_CASES = Map.ofEntries(
+            Map.entry(".gif", "gif"),
+            Map.entry(".mp4", "recording"),
+            Map.entry(".har", "har"),
+            Map.entry(".json", "json"),
+            Map.entry(".xml", "xml"),
+            Map.entry(".csv", "csv"),
+            Map.entry(".yaml", "yaml"),
+            Map.entry(".yml", "yaml"),
+            Map.entry(".md", "markdown"),
+            Map.entry(".pdf", "pdf"),
+            Map.entry(".xlsx", "excel"),
+            Map.entry(".docx", "docx"),
+            Map.entry(".pptx", "pptx"),
+            Map.entry(".html", "html"),
+            Map.entry(".htm", "html"),
+            Map.entry(".mhtml", "page snapshot"),
+            Map.entry(".uri", "link"),
+            Map.entry(".zip", "zip"),
+            Map.entry(".properties", "properties"));
+
     private static String caseFromExtension(String attachmentName) {
-        if (attachmentName.endsWith(".png")) return "screenshot";
-        if (attachmentName.endsWith(".jpeg") || attachmentName.endsWith(".jpg")) return "jpeg";
-        if (attachmentName.endsWith(".gif")) return "gif";
-        if (attachmentName.endsWith(".mp4")) return "recording";
-        if (attachmentName.endsWith(".har")) return "har";
-        if (attachmentName.endsWith(".json")) return "json";
-        if (attachmentName.endsWith(".xml")) return "xml";
-        if (attachmentName.endsWith(".csv")) return "csv";
-        if (attachmentName.endsWith(".yaml") || attachmentName.endsWith(".yml")) return "yaml";
-        if (attachmentName.endsWith(".md")) return "markdown";
-        if (attachmentName.endsWith(".pdf")) return "pdf";
-        if (attachmentName.endsWith(".xlsx")) return "excel";
-        if (attachmentName.endsWith(".docx")) return "docx";
-        if (attachmentName.endsWith(".pptx")) return "pptx";
-        if (attachmentName.endsWith(".html") || attachmentName.endsWith(".htm")) return "html";
-        if (attachmentName.endsWith(".mhtml")) return "page snapshot";
-        if (attachmentName.endsWith(".uri")) return "link";
-        if (attachmentName.endsWith(".zip")) return "zip";
-        if (attachmentName.endsWith(".properties")) return "properties";
-        return "";
+        if (ReportScreenshotCompressor.hasScreenshotExtension(attachmentName)) {
+            return ReportScreenshotCompressor.caseForImagePath(attachmentName);
+        }
+        int dot = attachmentName.lastIndexOf('.');
+        return dot < 0 ? "" : EXTENSION_CASES.getOrDefault(attachmentName.substring(dot), "");
     }
 
     private static boolean containsAny(String value, String... tokens) {

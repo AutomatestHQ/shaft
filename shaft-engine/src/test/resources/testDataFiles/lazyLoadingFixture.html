@@ -63,13 +63,11 @@
     // responding, so the request is genuinely in-flight -- observable by SHAFT's network
     // instrumentation -- for the whole duration, not resolved via a JS-only timer trick.
     //
-    // The fetch is scheduled a beat (100ms) after 'load' rather than issued synchronously from
-    // the listener: SHAFT's readiness wait only installs its network instrumentation (both the JS
-    // fetch/XHR monkey-patch and the BiDi network listener) once it starts polling, which happens
-    // after navigate().to() already returns -- i.e. after 'load' already fired. A fetch issued in
-    // the same tick as 'load' can race ahead of that instrumentation actually being wired up; a
-    // small scheduling delay reliably avoids that race without changing what's being proven (the
-    // request is still "kicked off on load", just not synchronously within the event callback).
+    // The fetch is scheduled a beat (150ms) after 'load' rather than issued synchronously from
+    // the listener: SHAFT's readiness wait installs its JS fetch/XHR monkey-patch once it starts
+    // polling after navigate().to() returns -- i.e. after 'load' already fired. Using 150ms (still
+    // strictly inside the 200ms initial network observation window and 300ms navigation DOM quiet
+    // window) absorbs slow macOS WebDriver round-trips without changing what is proven (#8714).
     window.addEventListener('load', function () {
         setTimeout(function () {
             fetch(window.location.pathname + '?delayMs=1000').then(function () {
@@ -78,7 +76,7 @@
                 marker.textContent = 'delayed-api-result';
                 document.body.appendChild(marker);
             });
-        }, 100);
+        }, 150);
     });
 
     // (c) bounded infinite list: appends a batch of items each time the sentinel scrolls into

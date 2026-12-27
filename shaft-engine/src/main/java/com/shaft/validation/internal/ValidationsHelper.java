@@ -1060,16 +1060,10 @@ public class ValidationsHelper {
     }
 
     private static boolean attachVisualComparison(byte[] expectedImage, byte[] actualImage, byte[] differenceImage) {
-        TraceEventRecorder.recordVisualComparison(VISUAL_COMPARISON_ATTACHMENT_NAME, expectedImage, actualImage,
-                differenceImage);
         try {
-            var content = new JSONObject()
-                    .put("expected", "data:image/png;base64," + Base64.getEncoder().encodeToString(expectedImage))
-                    .put("actual", "data:image/png;base64," + Base64.getEncoder().encodeToString(actualImage));
-            if (differenceImage != null && differenceImage.length > 0) {
-                content.put("diff", "data:image/png;base64," + Base64.getEncoder().encodeToString(differenceImage));
-            }
-            AllureAttachments.add(VISUAL_COMPARISON_ATTACHMENT_NAME, "application/vnd.allure.image.diff", content.toString());
+            String diffJson = com.shaft.tools.io.internal.ReportScreenshotCompressor.recordVisualDiffJson(
+                    VISUAL_COMPARISON_ATTACHMENT_NAME, expectedImage, actualImage, differenceImage);
+            AllureAttachments.add(VISUAL_COMPARISON_ATTACHMENT_NAME, "application/vnd.allure.image.diff", diffJson);
             return true;
         } catch (JSONException jsonException) {
             ReportManagerHelper.logDiscrete(jsonException, Level.DEBUG);
@@ -1350,19 +1344,15 @@ public class ValidationsHelper {
         if (!shouldCapturePageSourceSnapshot(validationState)) {
             return;
         }
-        var logMessage = "";
         long profilerStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
         var pageSnapshot = new BrowserActionsHelper(true).capturePageSnapshot(driver);
         if (profilerStart != 0L) {
             FlakeProfiler.recordEvidenceCapture("page snapshot", this.validationCategoryString,
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - profilerStart));
         }
-        if (pageSnapshot.startsWith("From: <Saved by Blink>")) {
-            logMessage = "page snapshot";
-        } else if (pageSnapshot.startsWith("<html")) {
-            logMessage = "page HTML";
-        }
-        List<Object> pageSourceAttachment = Arrays.asList(this.validationCategoryString, logMessage, pageSnapshot);
+        var guarded = com.shaft.tools.io.internal.SingleFileArtifactGuardrails.guardPageSnapshot(pageSnapshot, this.validationCategoryString);
+        String logMessage = guarded.logLabel();
+        List<Object> pageSourceAttachment = Arrays.asList(this.validationCategoryString, logMessage, guarded.inlineContent());
         attachments.add(pageSourceAttachment);
     }
 

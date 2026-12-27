@@ -405,6 +405,16 @@
       "type": "int"
     },
     {
+      "category": "reporting",
+      "defaultValue": "60",
+      "description": "Maximum frames retained per test animated GIF via head + rolling-tail buffer ( Default: 60.",
+      "enumValues": [],
+      "key": "animatedGifMaxFrames",
+      "ownerInterface": "Reporting",
+      "secret": false,
+      "type": "int"
+    },
+    {
       "category": "timeouts",
       "defaultValue": "30",
       "description": "Timeout in seconds to acquire a pooled API connection. Read per request, per thread; 0 means no timeout, maximum 2147483. Invalid values fail with a Fix: line. Default: 30. Unit: seconds.",
@@ -3345,6 +3355,26 @@
       "type": "String"
     },
     {
+      "category": "reporting",
+      "defaultValue": "1000000",
+      "description": "Target Android Appium H.264 recording bitrate in bits per second. Default: 1000000.",
+      "enumValues": [],
+      "key": "mobileVideoBitrate",
+      "ownerInterface": "Reporting",
+      "secret": false,
+      "type": "int"
+    },
+    {
+      "category": "reporting",
+      "defaultValue": "540:960",
+      "description": "Target mobile recording scale (width:height on iOS XCUITest and widthxheight on Android). Default: 540:960.",
+      "enumValues": [],
+      "key": "mobileVideoScale",
+      "ownerInterface": "Reporting",
+      "secret": false,
+      "type": "String"
+    },
+    {
       "category": "log4j",
       "defaultValue": "PropertiesConfig",
       "description": "Log4j2 configuration name, used internally as this configuration's identifier. Default: PropertiesConfig.",
@@ -3510,6 +3540,16 @@
       "enumValues": [],
       "key": "pageLoadTimeout",
       "ownerInterface": "Timeouts",
+      "secret": false,
+      "type": "int"
+    },
+    {
+      "category": "reporting",
+      "defaultValue": "512",
+      "description": "Maximum inline UTF-8 size in KiB for page snapshots when allure.singleFile is enabled. Default: 512.",
+      "enumValues": [],
+      "key": "pageSnapshotMaxKb",
+      "ownerInterface": "Reporting",
       "secret": false,
       "type": "int"
     },
@@ -4475,6 +4515,54 @@
     {
       "category": "visuals",
       "defaultValue": "true",
+      "description": "Compress screenshots before attaching to reports (Default: true; Possible values: true, false).",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "screenshotParams_compressBeforeAttach",
+      "ownerInterface": "Visuals",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "visuals",
+      "defaultValue": "AUTO",
+      "description": "Report screenshot codec (Default: AUTO; Possible values: AUTO, JPEG, PNG, WEBP).",
+      "enumValues": [
+        "AUTO",
+        "JPEG",
+        "PNG",
+        "WEBP)"
+      ],
+      "key": "screenshotParams_compressionFormat",
+      "ownerInterface": "Visuals",
+      "secret": false,
+      "type": "String"
+    },
+    {
+      "category": "visuals",
+      "defaultValue": "1920",
+      "description": "Max viewport edge in pixels when downscaling report screenshots (0 keeps native size; Default: 1920).",
+      "enumValues": [],
+      "key": "screenshotParams_compressionMaxDimension",
+      "ownerInterface": "Visuals",
+      "secret": false,
+      "type": "int"
+    },
+    {
+      "category": "visuals",
+      "defaultValue": "0.82",
+      "description": "Perceptual quality for lossy report screenshot encoders (Default: 0.82; Range: 0.10..1.00).",
+      "enumValues": [],
+      "key": "screenshotParams_compressionQuality",
+      "ownerInterface": "Visuals",
+      "secret": false,
+      "type": "double"
+    },
+    {
+      "category": "visuals",
+      "defaultValue": "true",
       "description": "Highlight elements in screenshots. Default: true. Possible values: true, false.",
       "enumValues": [
         "true",
@@ -5209,6 +5297,26 @@
       "type": "long"
     },
     {
+      "category": "reporting",
+      "defaultValue": "4",
+      "description": "Maximum inline animated GIF size in MiB when allure.singleFile is enabled (0 always externalizes). Default: 4.",
+      "enumValues": [],
+      "key": "singleFileMaxGifMb",
+      "ownerInterface": "Reporting",
+      "secret": false,
+      "type": "int"
+    },
+    {
+      "category": "reporting",
+      "defaultValue": "5",
+      "description": "Maximum inline MP4 size in MiB when allure.singleFile is enabled (0 always externalizes). Default: 5.",
+      "enumValues": [],
+      "key": "singleFileMaxVideoMb",
+      "ownerInterface": "Reporting",
+      "secret": false,
+      "type": "int"
+    },
+    {
       "category": "flags",
       "defaultValue": "false",
       "description": "It is recommended to leave this feature disabled unless you explicitly want to skip any tests that have the @Issue or @Issues annotation. Default: false. Possible values: true, false.",
@@ -5422,6 +5530,19 @@
       "type": "String"
     },
     {
+      "category": "reporting",
+      "defaultValue": "false",
+      "description": "Attach automatic Appium screen recordings on passing tests (false matches desktop pass suppression). Default: false. Possible values: true, false.",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "videoAttachOnPass",
+      "ownerInterface": "Reporting",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
       "category": "visuals",
       "defaultValue": "false",
       "description": "Granular video policy. Profile levels except CUSTOM override this after property loading. Native Appium recording is local only: on BrowserStack, LambdaTest and Sauce Labs the provider session video is used instead. Default: false. Possible values: true, false.",
@@ -5545,6 +5666,6 @@
       "type": "String"
     }
   ],
-  "propertyCount": 482,
+  "propertyCount": 493,
   "schemaVersion": "1.0"
 }

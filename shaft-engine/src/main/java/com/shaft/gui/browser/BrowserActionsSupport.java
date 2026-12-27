@@ -847,6 +847,7 @@ final class BrowserActionsSupport {
     private static void performUrlNavigation(WebDriver driver, BrowserActionsHelper browserActionsHelper,
                                              String initialURL, String modifiedTargetUrl,
                                              String targetUrl, String targetUrlAfterRedirection) {
+        JavaScriptWaitManager.warmUpNetworkActivitySource(driver);
         if (initialURL == null) {
             browserActionsHelper.navigateToNewUrl(driver, null, modifiedTargetUrl, targetUrlAfterRedirection);
         } else {
@@ -1368,23 +1369,19 @@ final class BrowserActionsSupport {
     }
 
     static void captureSnapshot(DriverFactoryHelper helper, BrowserActionsHelper browserActionsHelper) {
-        var logMessage = "";
         long profilerSnapshotStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
         var pageSnapshot = browserActionsHelper.capturePageSnapshot(helper.getDriver());
         if (profilerSnapshotStart != 0L) {
             FlakeProfiler.recordEvidenceCapture("page snapshot", "Capture page snapshot",
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - profilerSnapshotStart));
         }
-        if (pageSnapshot.startsWith("From: <Saved by Blink>")) {
-            logMessage = "Capture page snapshot";
-        } else if (pageSnapshot.startsWith("<html")) {
-            logMessage = "Capture page HTML";
-        }
+        var guarded = com.shaft.tools.io.internal.SingleFileArtifactGuardrails.guardPageSnapshot(pageSnapshot, "captureSnapshot");
+        String logMessage = "Capture " + guarded.logLabel();
         long profilerAttachmentStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
         ReportManagerHelper.log(logMessage, List.of(Arrays.asList(
-                logMessage,
+                guarded.attachmentType(),
                 new ScreenshotManager().generateAttachmentFileName("captureSnapshot"),
-                new ByteArrayInputStream(pageSnapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8)))),
+                new ByteArrayInputStream(guarded.inlineContent().getBytes(java.nio.charset.StandardCharsets.UTF_8)))),
                 CheckpointStatus.PASS);
         if (profilerAttachmentStart != 0L) {
             FlakeProfiler.recordEvidenceCapture("report attachment", logMessage,

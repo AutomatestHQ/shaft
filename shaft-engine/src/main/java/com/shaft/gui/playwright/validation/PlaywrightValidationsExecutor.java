@@ -461,16 +461,10 @@ final class PlaywrightValidationsExecutor extends ValidationsExecutor {
     }
 
     private static boolean attachVisualComparison(byte[] expectedImage, byte[] actualImage, byte[] differenceImage) {
-        TraceEventRecorder.recordVisualComparison(VISUAL_COMPARISON_ATTACHMENT_NAME, expectedImage, actualImage,
-                differenceImage);
         try {
-            var content = new JSONObject()
-                    .put("expected", "data:image/png;base64," + Base64.getEncoder().encodeToString(expectedImage))
-                    .put("actual", "data:image/png;base64," + Base64.getEncoder().encodeToString(actualImage));
-            if (differenceImage != null && differenceImage.length > 0) {
-                content.put("diff", "data:image/png;base64," + Base64.getEncoder().encodeToString(differenceImage));
-            }
-            AllureAttachments.add(VISUAL_COMPARISON_ATTACHMENT_NAME, "application/vnd.allure.image.diff", content.toString());
+            String diffJson = com.shaft.tools.io.internal.ReportScreenshotCompressor.recordVisualDiffJson(
+                    VISUAL_COMPARISON_ATTACHMENT_NAME, expectedImage, actualImage, differenceImage);
+            AllureAttachments.add(VISUAL_COMPARISON_ATTACHMENT_NAME, "application/vnd.allure.image.diff", diffJson);
             return true;
         } catch (JSONException jsonException) {
             ReportManagerHelper.logDiscrete(jsonException, Level.DEBUG);

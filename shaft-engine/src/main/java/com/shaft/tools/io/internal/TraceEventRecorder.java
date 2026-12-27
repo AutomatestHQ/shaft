@@ -574,7 +574,7 @@ public final class TraceEventRecorder {
             long mebibytes = Properties.reporting == null
                     ? Long.MAX_VALUE / (1024L * 1024L)
                     : Math.max(1L, Properties.reporting.traceMaxArtifactMb());
-            return Math.multiplyExact(mebibytes, 1024L * 1024L);
+            return SingleFileArtifactGuardrails.effectiveActionDomBudgetBytes(Math.multiplyExact(mebibytes, 1024L * 1024L));
         } catch (RuntimeException exception) {
             return 1024L * 1024L;
         }

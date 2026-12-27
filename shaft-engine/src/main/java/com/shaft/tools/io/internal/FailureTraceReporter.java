@@ -681,7 +681,7 @@ public final class FailureTraceReporter {
         Set<String> addedScreenshotPaths = new LinkedHashSet<>();
         for (Map.Entry<String, byte[]> entry : screenshots.entrySet()) {
             TraceArtifactReference reference = screenshotReferences.get(entry.getKey());
-            String path = reference == null ? "screenshots/" + entry.getKey() + ".png" : reference.path();
+            String path = reference == null ? "screenshots/" + entry.getKey() + ReportScreenshotCompressor.detectFileExtension(entry.getValue()) : reference.path();
             if (!addedScreenshotPaths.add(path)) {
                 continue;
             }
@@ -1206,7 +1206,7 @@ public final class FailureTraceReporter {
         Path screenshotsDirectory = directory.resolve("screenshots");
         Files.createDirectories(screenshotsDirectory);
         for (Map.Entry<String, byte[]> entry : screenshots.entrySet()) {
-            Files.write(screenshotsDirectory.resolve(entry.getKey() + ".png"), entry.getValue());
+            Files.write(screenshotsDirectory.resolve(entry.getKey() + ReportScreenshotCompressor.detectFileExtension(entry.getValue())), entry.getValue());
         }
         return true;
     }

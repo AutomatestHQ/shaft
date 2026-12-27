@@ -505,6 +505,83 @@ public interface Reporting extends EngineProperties<Reporting> {
     int progressBarMaxWidth();
 
     /**
+     * Maximum inline MP4 size in MiB when {@code allure.singleFile} is enabled ({@code 0} always externalizes).
+     *
+     * <p>Default: {@code 5}.
+     *
+     * @return configured {@code singleFileMaxVideoMb}
+     */
+    @Key("singleFileMaxVideoMb")
+    @DefaultValue("5")
+    int singleFileMaxVideoMb();
+
+    /**
+     * Maximum inline animated GIF size in MiB when {@code allure.singleFile} is enabled ({@code 0} always externalizes).
+     *
+     * <p>Default: {@code 4}.
+     *
+     * @return configured {@code singleFileMaxGifMb}
+     */
+    @Key("singleFileMaxGifMb")
+    @DefaultValue("4")
+    int singleFileMaxGifMb();
+
+    /**
+     * Maximum frames retained per test animated GIF via head + rolling-tail buffer ({@code <= 0} disables cap).
+     *
+     * <p>Default: {@code 60}.
+     *
+     * @return configured {@code animatedGifMaxFrames}
+     */
+    @Key("animatedGifMaxFrames")
+    @DefaultValue("60")
+    int animatedGifMaxFrames();
+
+    /**
+     * Attach automatic Appium screen recordings on passing tests ({@code false} matches desktop pass suppression).
+     *
+     * <p>Default: {@code false}. Possible values: true, false.
+     *
+     * @return configured {@code videoAttachOnPass}
+     */
+    @Key("videoAttachOnPass")
+    @DefaultValue("false")
+    boolean videoAttachOnPass();
+
+    /**
+     * Target mobile recording scale ({@code width:height} on iOS XCUITest and {@code widthxheight} on Android).
+     *
+     * <p>Default: {@code 540:960}.
+     *
+     * @return configured {@code mobileVideoScale}
+     */
+    @Key("mobileVideoScale")
+    @DefaultValue("540:960")
+    String mobileVideoScale();
+
+    /**
+     * Target Android Appium H.264 recording bitrate in bits per second.
+     *
+     * <p>Default: {@code 1000000}.
+     *
+     * @return configured {@code mobileVideoBitrate}
+     */
+    @Key("mobileVideoBitrate")
+    @DefaultValue("1000000")
+    int mobileVideoBitrate();
+
+    /**
+     * Maximum inline UTF-8 size in KiB for page snapshots when {@code allure.singleFile} is enabled.
+     *
+     * <p>Default: {@code 512}.
+     *
+     * @return configured {@code pageSnapshotMaxKb}
+     */
+    @Key("pageSnapshotMaxKb")
+    @DefaultValue("512")
+    int pageSnapshotMaxKb();
+
+    /**
      * Starts a fluent, thread-local override of these properties for the current test thread.
      *
      * @return a new {@link SetProperty} builder
@@ -1025,6 +1102,83 @@ public interface Reporting extends EngineProperties<Reporting> {
          */
         public SetProperty progressBarMaxWidth(int value) {
             setProperty("shaft.progressBar.maxWidth", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides {@code singleFileMaxVideoMb} at runtime.
+         *
+         * @param value max inline MP4 size in MiB
+         * @return this builder
+         */
+        public SetProperty singleFileMaxVideoMb(int value) {
+            setProperty("singleFileMaxVideoMb", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides {@code singleFileMaxGifMb} at runtime.
+         *
+         * @param value max inline GIF size in MiB
+         * @return this builder
+         */
+        public SetProperty singleFileMaxGifMb(int value) {
+            setProperty("singleFileMaxGifMb", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides {@code animatedGifMaxFrames} at runtime.
+         *
+         * @param value max retained GIF frames
+         * @return this builder
+         */
+        public SetProperty animatedGifMaxFrames(int value) {
+            setProperty("animatedGifMaxFrames", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides {@code videoAttachOnPass} at runtime.
+         *
+         * @param value attach mobile video on pass
+         * @return this builder
+         */
+        public SetProperty videoAttachOnPass(boolean value) {
+            setProperty("videoAttachOnPass", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides {@code mobileVideoScale} at runtime.
+         *
+         * @param value mobile video scale
+         * @return this builder
+         */
+        public SetProperty mobileVideoScale(String value) {
+            setProperty("mobileVideoScale", value);
+            return this;
+        }
+
+        /**
+         * Overrides {@code mobileVideoBitrate} at runtime.
+         *
+         * @param value Android H.264 bitrate in bps
+         * @return this builder
+         */
+        public SetProperty mobileVideoBitrate(int value) {
+            setProperty("mobileVideoBitrate", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides {@code pageSnapshotMaxKb} at runtime.
+         *
+         * @param value max inline page-snapshot KiB
+         * @return this builder
+         */
+        public SetProperty pageSnapshotMaxKb(int value) {
+            setProperty("pageSnapshotMaxKb", String.valueOf(value));
             return this;
         }
 
