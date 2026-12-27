@@ -422,6 +422,10 @@ public final class TestRunner {
         Process proc = pb.start();
         taskInfo.process = proc;
         try {
+            if (isStopped(taskInfo)) {
+                DashboardProcessStreamer.destroyProcessTree(proc);
+                return 130;
+            }
             readProcessLines(streamer, taskInfo, proc, prefix, log);
             try {
                 return proc.waitFor();

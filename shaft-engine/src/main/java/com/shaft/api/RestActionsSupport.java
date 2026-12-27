@@ -249,7 +249,7 @@ final class RestActionsSupport {
             return expected == null && actual == null;
         }
         if (expected.isNumber() && actual.isNumber()) {
-            return expected.decimalValue().compareTo(actual.decimalValue()) == 0;
+            return numericNodesEqual(expected, actual);
         }
         if (expected instanceof ObjectNode expObj && actual instanceof ObjectNode actObj) {
             return objectNodesEqual(expObj, actObj);
@@ -258,6 +258,20 @@ final class RestActionsSupport {
             return arrayNodesEqual(expArr, actArr);
         }
         return expected.equals(actual);
+    }
+
+    private static boolean numericNodesEqual(JsonNode expected, JsonNode actual) {
+        boolean expNonFinite = isNonFiniteFloat(expected);
+        boolean actNonFinite = isNonFiniteFloat(actual);
+        if (expNonFinite || actNonFinite) {
+            return expNonFinite && actNonFinite
+                    && Double.compare(expected.doubleValue(), actual.doubleValue()) == 0;
+        }
+        return expected.decimalValue().compareTo(actual.decimalValue()) == 0;
+    }
+
+    private static boolean isNonFiniteFloat(JsonNode node) {
+        return (node.isDouble() || node.isFloat()) && !Double.isFinite(node.doubleValue());
     }
 
     private static boolean objectNodesEqual(ObjectNode expected, ObjectNode actual) {
