@@ -67,6 +67,7 @@
 <ol class="toc-list">
 <li><a href="#isWindows()" tabindex="0">isWindows()</a></li>
 <li><a href="#isWgcRuntimeAvailable()" tabindex="0">isWgcRuntimeAvailable()</a></li>
+<li><a href="#probeWgcActivationHresult()" tabindex="0">probeWgcActivationHresult()</a></li>
 <li><a href="#setExcludedWindowIds(java.util.Set)" tabindex="0">setExcludedWindowIds(Set)</a></li>
 <li><a href="#excludedWindowIds()" tabindex="0">excludedWindowIds()</a></li>
 <li><a href="#applyHudExclusions(java.util.Set)" tabindex="0">applyHudExclusions(Set)</a></li>
@@ -74,6 +75,7 @@
 <li><a href="#lastCaptureNanos()" tabindex="0">lastCaptureNanos()</a></li>
 <li><a href="#excludeWindowFromCapture(long)" tabindex="0">excludeWindowFromCapture(long)</a></li>
 <li><a href="#capture()" tabindex="0">capture()</a></li>
+<li><a href="#close()" tabindex="0">close()</a></li>
 <li><a href="#captureBounds()" tabindex="0">captureBounds()</a></li>
 </ol>
 </li>
@@ -90,17 +92,17 @@
 <section class="class-description" id="class-description">
 <dl class="notes">
 <dt>All Implemented Interfaces:</dt>
-<dd><code><a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a></code></dd>
+<dd><code><a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AutoCloseable.html" title="class or interface in java.lang" class="external-link">AutoCloseable</a></code></dd>
 </dl>
 <hr>
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">WindowsNativeFrameSource</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>
-implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a></span></div>
+implements <a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AutoCloseable.html" title="class or interface in java.lang" class="external-link">AutoCloseable</a></span></div>
 <div class="block">Native Windows Graphics Capture (<code>Direct3D11Capture</code> / <code>IGraphicsCaptureItemInterop</code>)
-and Win32 GDI+WDA frame source using JDK 25 FFM (<code>d3d11.dll</code>/<code>combase.dll</code>/
-<code>user32.dll</code>/<code>gdi32.dll</code>), supporting hardware HUD window exclusion via
-<code>SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)</code>.</div>
+and cached Win32 GDI DIBSection+WDA frame source using JDK 25 FFM (<code>d3d11.dll</code>/
+<code>combase.dll</code>/<code>user32.dll</code>/<code>gdi32.dll</code>), supporting hardware HUD window
+exclusion via <code>SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)</code>.</div>
 </div>
 </section>
 <section class="summary">
@@ -187,32 +189,43 @@ and Win32 GDI+WDA frame source using JDK 25 FFM (<code>d3d11.dll</code>/<code>co
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the virtual-desktop origin of <a href="DesktopFrameCapturer.FrameSource.html#capture()"><code>DesktopFrameCapturer.FrameSource.capture()</code></a> so HUD bounds can be translated.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#excludedWindowIds()" class="member-name-link">excludedWindowIds</a>()</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#close()" class="member-name-link">close</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Releases any cached Win32 GDI handles and shared FFM arena.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#excludedWindowIds()" class="member-name-link">excludedWindowIds</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the configured HUD HWNDs excluded from capture.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#excludeWindowFromCapture(long)" class="member-name-link">excludeWindowFromCapture</a><wbr>(long&nbsp;hwnd)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#excludeWindowFromCapture(long)" class="member-name-link">excludeWindowFromCapture</a><wbr>(long&nbsp;hwnd)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Calls Win32 <code>SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)</code> to exclude a HUD
 window natively from screen capture.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isWgcRuntimeAvailable()" class="member-name-link">isWgcRuntimeAvailable</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isWgcRuntimeAvailable()" class="member-name-link">isWgcRuntimeAvailable</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Probes whether the Windows Graphics Capture (<code>Direct3D11CaptureFramePool</code> /
 <code>combase.dll</code> + <code>d3d11.dll</code>) runtime symbols are present on this Windows host.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isWindows()" class="member-name-link">isWindows</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isWindows()" class="member-name-link">isWindows</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns <code>true</code> when running on Windows.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>long</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#lastCaptureNanos()" class="member-name-link">lastCaptureNanos</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>long</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#lastCaptureNanos()" class="member-name-link">lastCaptureNanos</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the duration of the most recent capture in nanoseconds, or <code>-1</code>.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#probeWgcActivationHresult()" class="member-name-link">probeWgcActivationHresult</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Probes WinRT activation of <code>IGraphicsCaptureItemInterop</code> for <a href="#WGC_ITEM_CLASS"><code>WGC_ITEM_CLASS</code></a>
+and returns the formatted <code>HRESULT</code> without throwing.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setExcludedWindowIds(java.util.Set)" class="member-name-link">setExcludedWindowIds</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;&nbsp;hwnds)</code></div>
@@ -347,6 +360,10 @@ window natively from screen capture.</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">isWindows</span>()</div>
 <div class="block">Returns <code>true</code> when running on Windows.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd><code>true</code> on Windows hosts</dd>
+</dl>
 </div>
 </section>
 </li>
@@ -360,6 +377,21 @@ window natively from screen capture.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd><code>true</code> when WGC FFM entrypoints resolve on Windows</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="probeWgcActivationHresult()">
+<h3>probeWgcActivationHresult</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">probeWgcActivationHresult</span>()</div>
+<div class="block">Probes WinRT activation of <code>IGraphicsCaptureItemInterop</code> for <a href="#WGC_ITEM_CLASS"><code>WGC_ITEM_CLASS</code></a>
+and returns the formatted <code>HRESULT</code> without throwing.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd><code>"not-windows"</code> off Windows, formatted <code>HRESULT</code> hex string on Windows,
+        or <code>"error:&lt;ExceptionSimpleName&gt;"</code> if probing fails</dd>
 </dl>
 </div>
 </section>
@@ -412,6 +444,10 @@ window natively from screen capture.</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">backendName</span>()</div>
 <div class="block">Returns the backend used on the most recent capture.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>backend label</dd>
+</dl>
 </div>
 </section>
 </li>
@@ -421,6 +457,10 @@ window natively from screen capture.</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">long</span>&nbsp;<span class="element-name">lastCaptureNanos</span>()</div>
 <div class="block">Returns the duration of the most recent capture in nanoseconds, or <code>-1</code>.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>capture duration in nanoseconds, or <code>-1</code> before first capture</dd>
+</dl>
 </div>
 </section>
 </li>
@@ -452,6 +492,20 @@ window natively from screen capture.</div>
 <dd><code><a href="DesktopFrameCapturer.FrameSource.html#capture()">capture</a></code>&nbsp;in interface&nbsp;<code><a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a></code></dd>
 <dt>Returns:</dt>
 <dd>latest full virtual-desktop frame</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="close()">
+<h3>close</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">close</span>()</div>
+<div class="block">Releases any cached Win32 GDI handles and shared FFM arena. Safe to call multiple times;
+subsequent <a href="#capture()"><code>capture()</code></a> calls fall back cleanly without throwing.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AutoCloseable.html#close()" title="class or interface in java.lang" class="external-link">close</a></code>&nbsp;in interface&nbsp;<code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AutoCloseable.html" title="class or interface in java.lang" class="external-link">AutoCloseable</a></code></dd>
 </dl>
 </div>
 </section>

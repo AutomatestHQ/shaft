@@ -57,6 +57,7 @@
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
+<li><a href="#forEnvironment(java.lang.String,java.nio.file.Path,com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource,java.util.Map)" tabindex="0">forEnvironment(String, Path, DesktopFrameCapturer.FrameSource, Map)</a></li>
 <li><a href="#isWaylandSession()" tabindex="0">isWaylandSession()</a></li>
 <li><a href="#backendName()" tabindex="0">backendName()</a></li>
 <li><a href="#lastCaptureNanos()" tabindex="0">lastCaptureNanos()</a></li>
@@ -182,34 +183,43 @@ with owner-only <code>0600</code> permissions in a <code>0700</code> dir.</div>
 session-bus connection, keeping the session alive until <a href="#close()"><code>close()</code></a> or session reset
 and persisting any returned <code>restore_token</code> with <code>0600</code> permissions.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isWaylandSession()" class="member-name-link">isWaylandSession</a>()</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="WaylandPipeWireFrameSource.html" title="class in com.shaft.capture.desktop">WaylandPipeWireFrameSource</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#forEnvironment(java.lang.String,java.nio.file.Path,com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource,java.util.Map)" class="member-name-link">forEnvironment</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;pipeWireNodeId,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;restoreTokenFile,
+ <a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>&nbsp;fallback,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;environment)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Creates a PipeWire frame source whose D-Bus session bus lookup reads <code>environment</code>
+instead of the process-wide environment map.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isWaylandSession()" class="member-name-link">isWaylandSession</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Returns <code>true</code> when running in a Wayland session.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>long</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#lastCaptureNanos()" class="member-name-link">lastCaptureNanos</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>long</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#lastCaptureNanos()" class="member-name-link">lastCaptureNanos</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the duration of the most recent capture in nanoseconds, or <code>-1</code>.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#loadRestoreToken()" class="member-name-link">loadRestoreToken</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#loadRestoreToken()" class="member-name-link">loadRestoreToken</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Loads a previously persisted portal <code>restore_token</code>, or <code>null</code> if absent.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseRestoreToken(java.lang.String)" class="member-name-link">parseRestoreToken</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseRestoreToken(java.lang.String)" class="member-name-link">parseRestoreToken</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Extracts a ScreenCast <code>restore_token</code> from a portal response.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseStartNodeId(java.lang.String)" class="member-name-link">parseStartNodeId</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseStartNodeId(java.lang.String)" class="member-name-link">parseStartNodeId</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Extracts a PipeWire stream <code>node_id</code> from a portal <code>ScreenCast.Start</code> response.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#persistRestoreToken(java.lang.String)" class="member-name-link">persistRestoreToken</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;token)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#persistRestoreToken(java.lang.String)" class="member-name-link">persistRestoreToken</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;token)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Persists a portal <code>restore_token</code> with owner-only <code>0600</code> POSIX permissions
 inside an owner-only <code>0700</code> parent directory.</div>
 </div>
@@ -264,6 +274,28 @@ inside an owner-only <code>0700</code> parent directory.</div>
 <section class="method-details" id="method-detail">
 <h2>Method Details</h2>
 <ul class="member-list">
+<li>
+<section class="detail" id="forEnvironment(java.lang.String,java.nio.file.Path,com.shaft.capture.desktop.DesktopFrameCapturer.FrameSource,java.util.Map)">
+<h3>forEnvironment</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="WaylandPipeWireFrameSource.html" title="class in com.shaft.capture.desktop">WaylandPipeWireFrameSource</a></span>&nbsp;<span class="element-name">forEnvironment</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;pipeWireNodeId,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;restoreTokenFile,
+ <a href="DesktopFrameCapturer.FrameSource.html" title="interface in com.shaft.capture.desktop">DesktopFrameCapturer.FrameSource</a>&nbsp;fallback,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;environment)</span></div>
+<div class="block">Creates a PipeWire frame source whose D-Bus session bus lookup reads <code>environment</code>
+instead of the process-wide environment map.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>pipeWireNodeId</code> - PipeWire ScreenCast node identifier, or <code>null</code></dd>
+<dd><code>restoreTokenFile</code> - path used to persist the portal restore token, or <code>null</code></dd>
+<dd><code>fallback</code> - fallback frame source when PipeWire capture is unavailable</dd>
+<dd><code>environment</code> - environment map providing D-Bus session bus variables, or <code>null</code></dd>
+<dt>Returns:</dt>
+<dd>configured PipeWire frame source</dd>
+</dl>
+</div>
+</section>
+</li>
 <li>
 <section class="detail" id="isWaylandSession()">
 <h3>isWaylandSession</h3>

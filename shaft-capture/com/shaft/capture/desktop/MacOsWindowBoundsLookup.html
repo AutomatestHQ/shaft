@@ -57,6 +57,7 @@
 <ol class="toc-list">
 <li><a href="#bounds(long)" tabindex="0">bounds(long)</a></li>
 <li><a href="#parseBounds(java.lang.String)" tabindex="0">parseBounds(String)</a></li>
+<li><a href="#findWindowIdByOwnerPid(long,int,int)" tabindex="0">findWindowIdByOwnerPid(long, int, int)</a></li>
 </ol>
 </li>
 </ol>
@@ -79,9 +80,8 @@
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">MacOsWindowBoundsLookup</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>
 implements <a href="WindowBoundsLookup.html" title="interface in com.shaft.capture.desktop">WindowBoundsLookup</a></span></div>
-<div class="block">Resolves macOS HUD window bounds via explicit <code>SHAFT_MACOS_HUD_RECT_&lt;windowId&gt;</code> override.
-Native CoreGraphics <code>CGWindowListCopyWindowInfo</code> dictionary decoding remains deferred
-until verified directly on a live macOS runner (tracked under #8588).</div>
+<div class="block">Resolves macOS HUD window bounds via <code>SHAFT_MACOS_HUD_RECT_&lt;windowId&gt;</code> override or native
+CoreGraphics <code>CGWindowListCopyWindowInfo</code> dictionary decoding using JDK 25 FFM.</div>
 </div>
 </section>
 <section class="summary">
@@ -115,9 +115,16 @@ until verified directly on a live macOS runner (tracked under #8588).</div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Looks up the current bounds of one window.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseBounds(java.lang.String)" class="member-name-link">parseBounds</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static long</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#findWindowIdByOwnerPid(long,int,int)" class="member-name-link">findWindowIdByOwnerPid</a><wbr>(long&nbsp;ownerPid,
+ int&nbsp;minWidth,
+ int&nbsp;minHeight)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Finds the largest on-screen macOS window owned by <code>ownerPid</code> meeting minimum dimensions.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Rectangle.html" title="class or interface in java.awt" class="external-link">Rectangle</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseBounds(java.lang.String)" class="member-name-link">parseBounds</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;output)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Parses <code>x, y, width, height</code> bounds text into a rectangle.</div>
 </div>
 </div>
@@ -182,6 +189,25 @@ until verified directly on a live macOS runner (tracked under #8588).</div>
 <dd><code>output</code> - raw output</dd>
 <dt>Returns:</dt>
 <dd>parsed rectangle, or <code>null</code> when malformed or overflowing</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="findWindowIdByOwnerPid(long,int,int)">
+<h3>findWindowIdByOwnerPid</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">long</span>&nbsp;<span class="element-name">findWindowIdByOwnerPid</span><wbr><span class="parameters">(long&nbsp;ownerPid,
+ int&nbsp;minWidth,
+ int&nbsp;minHeight)</span></div>
+<div class="block">Finds the largest on-screen macOS window owned by <code>ownerPid</code> meeting minimum dimensions.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>ownerPid</code> - owning process ID (<code>kCGWindowOwnerPID</code>)</dd>
+<dd><code>minWidth</code> - minimum window width in points</dd>
+<dd><code>minHeight</code> - minimum window height in points</dd>
+<dt>Returns:</dt>
+<dd>matching <code>CGWindowID</code>, or <code>0L</code> when unavailable or unmatched</dd>
 </dl>
 </div>
 </section>

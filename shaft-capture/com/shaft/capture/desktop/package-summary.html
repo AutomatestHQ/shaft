@@ -111,7 +111,8 @@ with HUD window exclusion and <a href="RobotFrameSource.html" title="class in co
 </div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="MacOsWindowBoundsLookup.html" title="class in com.shaft.capture.desktop">MacOsWindowBoundsLookup</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
-<div class="block">Resolves macOS HUD window bounds via explicit <code>SHAFT_MACOS_HUD_RECT_&lt;windowId&gt;</code> override.</div>
+<div class="block">Resolves macOS HUD window bounds via <code>SHAFT_MACOS_HUD_RECT_&lt;windowId&gt;</code> override or native
+CoreGraphics <code>CGWindowListCopyWindowInfo</code> dictionary decoding using JDK 25 FFM.</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="NativeDesktopFrameSourceFactory.html" title="class in com.shaft.capture.desktop">NativeDesktopFrameSourceFactory</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
@@ -169,9 +170,9 @@ falling back to <code>null</code> when compositor geometry cannot be queried.</d
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="WindowsNativeFrameSource.html" title="class in com.shaft.capture.desktop">WindowsNativeFrameSource</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Native Windows Graphics Capture (<code>Direct3D11Capture</code> / <code>IGraphicsCaptureItemInterop</code>)
-and Win32 GDI+WDA frame source using JDK 25 FFM (<code>d3d11.dll</code>/<code>combase.dll</code>/
-<code>user32.dll</code>/<code>gdi32.dll</code>), supporting hardware HUD window exclusion via
-<code>SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)</code>.</div>
+and cached Win32 GDI DIBSection+WDA frame source using JDK 25 FFM (<code>d3d11.dll</code>/
+<code>combase.dll</code>/<code>user32.dll</code>/<code>gdi32.dll</code>), supporting hardware HUD window
+exclusion via <code>SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)</code>.</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="WindowsWindowBoundsLookup.html" title="class in com.shaft.capture.desktop">WindowsWindowBoundsLookup</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
