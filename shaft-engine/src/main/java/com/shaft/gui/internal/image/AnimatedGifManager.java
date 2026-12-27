@@ -428,13 +428,16 @@ public class AnimatedGifManager {
             all.addAll(tail);
             head.clear();
             tail.clear();
+            boolean wroteAny = false;
             for (byte[] png : all) {
                 BufferedImage frame = ImageIO.read(new ByteArrayInputStream(png));
                 if (frame == null) continue;
                 frame = normalizeFrameType(frame);
                 if (manager == null) open(frame);
                 manager.writeToSequence(frame);
+                wroteAny = true;
             }
+            hasFrames = wroteAny;
         }
 
         private static BufferedImage normalizeFrameType(BufferedImage frame) {

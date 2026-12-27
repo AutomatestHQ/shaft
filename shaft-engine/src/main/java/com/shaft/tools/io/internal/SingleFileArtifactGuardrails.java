@@ -162,7 +162,7 @@ public final class SingleFileArtifactGuardrails {
     }
     String base = sanitize(testMethodName == null || testMethodName.isBlank() ? "recording" : testMethodName);
     Path out = Path.of(Properties.paths.video(), DIR_TS.format(ZonedDateTime.now(ZoneId.systemDefault())),
-        System.currentTimeMillis() + "_" + base + ".mp4");
+        System.currentTimeMillis() + "_" + SNAPSHOT_SEQ.incrementAndGet() + "_" + base + ".mp4");
     Path parent = out.getParent();
     if (parent != null) {
       Files.createDirectories(parent);

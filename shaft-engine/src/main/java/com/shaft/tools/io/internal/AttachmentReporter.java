@@ -368,7 +368,6 @@ public class AttachmentReporter {
                 }
             } catch (Exception e) {
                 ReportManagerHelper.logDiscrete(e);
-                return;
             }
         }
         AttachmentFormat attachmentFormat = attachmentFormats.getOrDefault(attachmentCase, attachmentFormats.get("default"));

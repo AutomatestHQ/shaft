@@ -273,10 +273,10 @@ public class RecordManager {
 
     /** Clears automatic recording handles only when they belong to the driver being torn down. */
     public static void clearVideoRecordingState(WebDriver driver) {
+        lastSavedVideoPath.remove();
         if (videoDriver.get() == driver) {
             videoDriver.remove();
             isRecordingStarted.remove();
-            lastSavedVideoPath.remove();
         }
     }
 

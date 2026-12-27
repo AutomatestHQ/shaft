@@ -1257,7 +1257,7 @@ function visualComparisons(){
 }
 function pngSource(base64){
   if (!base64) return '';
-  if (base64.startsWith('data:image/')) return base64;
+  if (/^data:image\/(png|jpeg|webp|gif);base64,/i.test(base64)) return base64;
   const mime = base64.startsWith('/9j/') ? 'image/jpeg'
     : (base64.startsWith('UklGR') && base64.slice(11, 16) === 'XRUJQ') ? 'image/webp'
     : base64.startsWith('R0lG') ? 'image/gif' : 'image/png';

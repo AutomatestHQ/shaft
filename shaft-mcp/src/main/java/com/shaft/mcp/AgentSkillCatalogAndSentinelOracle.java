@@ -217,15 +217,26 @@ public final class AgentSkillCatalogAndSentinelOracle {
                 nonExemptBlock.setLength(0);
                 continue;
             }
-            if (!t.isEmpty()) {
-                if (!nonExemptBlock.isEmpty()) {
-                    nonExemptBlock.append(' ');
-                }
-                nonExemptBlock.append(t);
-                if (containsDangerousDirective(nonExemptBlock.toString())) {
-                    return false;
-                }
+            if (!appendAndCheckNonExempt(nonExemptBlock, t)) {
+                return false;
             }
+        }
+        return true;
+    }
+
+    private static boolean appendAndCheckNonExempt(StringBuilder block, String trimmed) {
+        if (trimmed.isEmpty()) {
+            return true;
+        }
+        if (!block.isEmpty()) {
+            block.append(' ');
+        }
+        block.append(trimmed);
+        if (containsDangerousDirective(block.toString())) {
+            return false;
+        }
+        if (block.length() > 128) {
+            block.delete(0, block.length() - 128);
         }
         return true;
     }
