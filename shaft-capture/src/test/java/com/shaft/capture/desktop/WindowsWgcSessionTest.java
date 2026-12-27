@@ -536,7 +536,7 @@ class WindowsWgcSessionTest {
     }
 
     // Stub methods are bound reflectively via MethodHandles.lookup().findVirtual.
-    @SuppressWarnings({"UnusedMethod", "UnusedVariable"})
+    @SuppressWarnings("UnusedMethod")
     private static final class NativeOpsStub {
         private static final int MAX_SLOT = 48;
         final MemorySegment comObj;
@@ -573,15 +573,19 @@ class WindowsWgcSessionTest {
                     this::downcall,
                     bind("getSystemMetrics", MethodType.methodType(int.class, int.class)),
                     bind("monitorFromPoint", MethodType.methodType(MemorySegment.class, MemorySegment.class, int.class)),
-                    bind("roInit", MethodType.methodType(int.class, int.class)),
+                    constInt(0, int.class),
                     bind("roUninit", MethodType.methodType(void.class)),
                     bind("createStr", MethodType.methodType(int.class, MemorySegment.class, int.class, MemorySegment.class)),
                     bind("deleteStr", MethodType.methodType(int.class, MemorySegment.class)),
-                    bind("getFactory", MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class)),
-                    bind("d3dCreate", MethodType.methodType(int.class, MemorySegment.class, int.class, MemorySegment.class,
-                            int.class, MemorySegment.class, int.class, int.class, MemorySegment.class,
-                            MemorySegment.class, MemorySegment.class)),
-                    bind("wrapDxgi", MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class)));
+                    constInt(0, MemorySegment.class, MemorySegment.class, MemorySegment.class),
+                    constInt(0, MemorySegment.class, int.class, MemorySegment.class, int.class,
+                            MemorySegment.class, int.class, int.class, MemorySegment.class,
+                            MemorySegment.class, MemorySegment.class),
+                    constInt(0, MemorySegment.class, MemorySegment.class));
+        }
+
+        private static MethodHandle constInt(int value, Class<?>... paramTypes) {
+            return MethodHandles.dropArguments(MethodHandles.constant(int.class, value), 0, paramTypes);
         }
 
         private MethodHandle downcall(MemorySegment fn, FunctionDescriptor desc) {
@@ -591,7 +595,7 @@ class WindowsWgcSessionTest {
                 return bind("qi", MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class));
             }
             if (slot == 2) {
-                return bind("release", MethodType.methodType(int.class, MemorySegment.class));
+                return constInt(-1, MemorySegment.class);
             }
             MethodType mt = desc.toMethodType();
             if (mt.returnType() == void.class) {
@@ -613,11 +617,9 @@ class WindowsWgcSessionTest {
         }
 
         MemorySegment monitorFromPoint(MemorySegment pt, int flags) {
+            assertNotNull(pt);
+            assertEquals(WindowsWgcSession.MONITOR_DEFAULTTOPRIMARY, flags);
             return monitorPtr;
-        }
-
-        int roInit(int type) {
-            return 0;
         }
 
         void roUninit() {
@@ -625,6 +627,8 @@ class WindowsWgcSessionTest {
         }
 
         int createStr(MemorySegment buf, int len, MemorySegment out) {
+            assertNotNull(buf);
+            assertTrue(len > 0);
             if (createStrHr < 0) {
                 return createStrHr;
             }
@@ -633,33 +637,19 @@ class WindowsWgcSessionTest {
         }
 
         int deleteStr(MemorySegment hstr) {
+            assertEquals(hstrPtr.address(), hstr.address());
             deleteStrCalls++;
             return 0;
         }
 
-        int getFactory(MemorySegment hstr, MemorySegment iid, MemorySegment out) {
-            return 0;
-        }
-
-        int d3dCreate(MemorySegment a, int dt, MemorySegment sw, int fl, MemorySegment fll, int flc,
-                int sdk, MemorySegment devOut, MemorySegment flOut, MemorySegment ctxOut) {
-            return 0;
-        }
-
-        int wrapDxgi(MemorySegment dxgi, MemorySegment out) {
-            return 0;
-        }
-
         int qi(MemorySegment self, MemorySegment iid, MemorySegment out) {
+            assertNotNull(self);
+            assertNotNull(iid);
             if (qiHr < 0) {
                 return qiHr;
             }
             out.set(ValueLayout.ADDRESS, 0L, comObj);
             return 0;
-        }
-
-        int release(MemorySegment self) {
-            return -1; // also exercises ignoreHresult(hr < 0) branch
         }
     }
 
