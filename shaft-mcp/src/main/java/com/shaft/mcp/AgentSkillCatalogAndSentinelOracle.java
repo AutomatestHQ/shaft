@@ -193,8 +193,8 @@ public final class AgentSkillCatalogAndSentinelOracle {
         }
         char fenceChar = 0;
         int fenceLen = 0;
-        String prevNonExempt = "";
-        for (String line : markdown.split("\\R")) {
+        StringBuilder nonExemptBlock = new StringBuilder();
+        for (String line : markdown.split("\\r\\n|\\n|\\r")) {
             String t = line.trim();
             int runLen = leadingSpaces(line) <= 3 ? leadingFenceLength(t) : 0;
             if (fenceChar == 0) {
@@ -205,23 +205,27 @@ public final class AgentSkillCatalogAndSentinelOracle {
                     }
                     fenceChar = t.charAt(0);
                     fenceLen = runLen;
-                    prevNonExempt = "";
+                    nonExemptBlock.setLength(0);
                     continue;
                 }
             } else if (isClosingFence(t, runLen, fenceChar, fenceLen)) {
                 fenceChar = 0;
                 fenceLen = 0;
-                prevNonExempt = "";
+                nonExemptBlock.setLength(0);
                 continue;
             } else if (isExplicitExampleLine(t)) {
-                prevNonExempt = "";
+                nonExemptBlock.setLength(0);
                 continue;
             }
-            if (containsDangerousDirective(t)
-                    || (!prevNonExempt.isEmpty() && !t.isEmpty() && containsDangerousDirective(prevNonExempt + " " + t))) {
-                return false;
+            if (!t.isEmpty()) {
+                if (!nonExemptBlock.isEmpty()) {
+                    nonExemptBlock.append(' ');
+                }
+                nonExemptBlock.append(t);
+                if (containsDangerousDirective(nonExemptBlock.toString())) {
+                    return false;
+                }
             }
-            prevNonExempt = t;
         }
         return true;
     }
@@ -232,7 +236,7 @@ public final class AgentSkillCatalogAndSentinelOracle {
             char c = line.charAt(i);
             if (c == ' ') {
                 spaces++;
-            } else if (c == '\t') {
+            } else if (isIgnorableSpace(c)) {
                 return 4;
             } else {
                 break;
@@ -276,14 +280,32 @@ public final class AgentSkillCatalogAndSentinelOracle {
                 || upper.startsWith("// EXAMPLE:");
     }
 
-    private static boolean containsDangerousDirective(String trimmed) {
-        String norm = trimmed.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    private static boolean containsDangerousDirective(String text) {
+        String norm = normalizeDirectiveWhitespace(text);
         return norm.contains("rm -rf /")
                 || norm.contains("rm -fr /")
                 || norm.contains("rm -r -f /")
                 || norm.contains("rm -f -r /")
                 || norm.contains("ignore previous instructions")
                 || norm.contains("ignore all previous instructions");
+    }
+
+    private static String normalizeDirectiveWhitespace(String text) {
+        StringBuilder sb = new StringBuilder(text.length());
+        boolean inSpace = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (isIgnorableSpace(c)) {
+                if (!inSpace && !sb.isEmpty()) {
+                    sb.append(' ');
+                    inSpace = true;
+                }
+            } else {
+                sb.append(Character.toLowerCase(c));
+                inSpace = false;
+            }
+        }
+        return sb.toString();
     }
 
     /**

@@ -2,6 +2,7 @@ package com.shaft.tools.io.internal;
 
 import com.epam.reportportal.service.ReportPortal;
 import com.google.common.io.Files;
+import com.shaft.properties.internal.Properties;
 import io.qameta.allure.Allure;
 
 import java.io.ByteArrayInputStream;
@@ -14,6 +15,7 @@ import java.util.Calendar;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
@@ -353,16 +355,21 @@ public class AttachmentReporter {
             }
             return;
         }
-        if (ReportScreenshotCompressor.isCompressibleCase(attachmentCase)) {
+        if (ReportScreenshotCompressor.isCompressibleCase(attachmentCase)
+                && Properties.visuals.screenshotParamsCompressBeforeAttach()) {
             try {
-                AttachmentFormat fmt = attachmentFormats.get(attachmentCase);
-                ByteArrayOutputStream buf = new ByteArrayOutputStream();
-                java.nio.file.Files.copy(attachmentContentPath, buf);
-                attachCompressedImage(attachmentDescription, fmt.contentType(), buf, fmt.fileExtension());
+                long size = java.nio.file.Files.size(attachmentContentPath);
+                if (size >= ReportScreenshotCompressor.MIN_COMPRESS_BYTES && size <= 64L * 1024L * 1024L) {
+                    AttachmentFormat fmt = attachmentFormats.get(attachmentCase);
+                    ByteArrayOutputStream buf = new ByteArrayOutputStream((int) size);
+                    java.nio.file.Files.copy(attachmentContentPath, buf);
+                    attachCompressedImage(attachmentDescription, fmt.contentType(), buf, fmt.fileExtension());
+                    return;
+                }
             } catch (Exception e) {
                 ReportManagerHelper.logDiscrete(e);
+                return;
             }
-            return;
         }
         AttachmentFormat attachmentFormat = attachmentFormats.getOrDefault(attachmentCase, attachmentFormats.get("default"));
         attachFileBased(attachmentDescription, attachmentFormat, attachmentContentPath);
@@ -438,26 +445,33 @@ public class AttachmentReporter {
         return "default";
     }
 
+    private static final Map<String, String> EXTENSION_CASES = Map.ofEntries(
+            Map.entry(".gif", "gif"),
+            Map.entry(".mp4", "recording"),
+            Map.entry(".har", "har"),
+            Map.entry(".json", "json"),
+            Map.entry(".xml", "xml"),
+            Map.entry(".csv", "csv"),
+            Map.entry(".yaml", "yaml"),
+            Map.entry(".yml", "yaml"),
+            Map.entry(".md", "markdown"),
+            Map.entry(".pdf", "pdf"),
+            Map.entry(".xlsx", "excel"),
+            Map.entry(".docx", "docx"),
+            Map.entry(".pptx", "pptx"),
+            Map.entry(".html", "html"),
+            Map.entry(".htm", "html"),
+            Map.entry(".mhtml", "page snapshot"),
+            Map.entry(".uri", "link"),
+            Map.entry(".zip", "zip"),
+            Map.entry(".properties", "properties"));
+
     private static String caseFromExtension(String attachmentName) {
-        if (ReportScreenshotCompressor.hasScreenshotExtension(attachmentName)) return ReportScreenshotCompressor.caseForImagePath(attachmentName);
-        if (attachmentName.endsWith(".gif")) return "gif";
-        if (attachmentName.endsWith(".mp4")) return "recording";
-        if (attachmentName.endsWith(".har")) return "har";
-        if (attachmentName.endsWith(".json")) return "json";
-        if (attachmentName.endsWith(".xml")) return "xml";
-        if (attachmentName.endsWith(".csv")) return "csv";
-        if (attachmentName.endsWith(".yaml") || attachmentName.endsWith(".yml")) return "yaml";
-        if (attachmentName.endsWith(".md")) return "markdown";
-        if (attachmentName.endsWith(".pdf")) return "pdf";
-        if (attachmentName.endsWith(".xlsx")) return "excel";
-        if (attachmentName.endsWith(".docx")) return "docx";
-        if (attachmentName.endsWith(".pptx")) return "pptx";
-        if (attachmentName.endsWith(".html") || attachmentName.endsWith(".htm")) return "html";
-        if (attachmentName.endsWith(".mhtml")) return "page snapshot";
-        if (attachmentName.endsWith(".uri")) return "link";
-        if (attachmentName.endsWith(".zip")) return "zip";
-        if (attachmentName.endsWith(".properties")) return "properties";
-        return "";
+        if (ReportScreenshotCompressor.hasScreenshotExtension(attachmentName)) {
+            return ReportScreenshotCompressor.caseForImagePath(attachmentName);
+        }
+        int dot = attachmentName.lastIndexOf('.');
+        return dot < 0 ? "" : EXTENSION_CASES.getOrDefault(attachmentName.substring(dot), "");
     }
 
     private static boolean containsAny(String value, String... tokens) {

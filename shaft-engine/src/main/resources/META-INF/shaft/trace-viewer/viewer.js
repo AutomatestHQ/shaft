@@ -1259,7 +1259,7 @@ function pngSource(base64){
   if (!base64) return '';
   if (base64.startsWith('data:image/')) return base64;
   const mime = base64.startsWith('/9j/') ? 'image/jpeg'
-    : base64.startsWith('UklGR') ? 'image/webp'
+    : (base64.startsWith('UklGR') && base64.slice(11, 16) === 'XRUJQ') ? 'image/webp'
     : base64.startsWith('R0lG') ? 'image/gif' : 'image/png';
   return `data:${mime};base64,${base64}`;
 }

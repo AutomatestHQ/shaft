@@ -33,6 +33,7 @@ import java.util.Random;
 import java.util.UUID;
 
 /** Verifies report-boundary screenshot compression, 4:4:4 chroma, lossless flat-UI fallback, and Allure MIME sync. */
+@Test(singleThreaded = true)
 public class ReportScreenshotCompressorTest {
   private static final byte[] MIN_PNG = Base64.getDecoder().decode(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
@@ -49,6 +50,8 @@ public class ReportScreenshotCompressorTest {
     Assert.assertTrue(res.bytes().length < raw.length / 8);
     assertJpeg444(res.bytes());
     BufferedImage dec = ImageIO.read(new ByteArrayInputStream(res.bytes()));
+    Assert.assertEquals(res.width(), 886);
+    Assert.assertEquals(res.height(), 1920);
     Assert.assertEquals(dec.getWidth(), 886);
     Assert.assertEquals(dec.getHeight(), 1920);
   }
@@ -105,6 +108,14 @@ public class ReportScreenshotCompressorTest {
     System.arraycopy("GIF89a".getBytes(StandardCharsets.US_ASCII), 0, gif, 0, 6);
     Assert.assertFalse(ReportScreenshotCompressor.compress(gif, "image/gif", ".gif", "AUTO", 0.82, 1920).modified());
 
+    byte[] tinyJpeg = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10};
+    var sniffed = ReportScreenshotCompressor.compress(tinyJpeg, "image/png", ".png", "AUTO", 0.82, 1920);
+    Assert.assertFalse(sniffed.modified());
+    Assert.assertEquals(sniffed.contentType(), "image/jpeg");
+    Assert.assertEquals(sniffed.fileExtension(), ".jpg");
+    Assert.assertTrue(ReportScreenshotCompressor.hasScreenshotExtension("capture.PNG"));
+    Assert.assertTrue(ReportScreenshotCompressor.hasScreenshotExtension("capture.JPG"));
+
     boolean prev = SHAFT.Properties.visuals.screenshotParamsCompressBeforeAttach();
     try {
       SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(false);
@@ -154,6 +165,10 @@ public class ReportScreenshotCompressorTest {
       ByteArrayOutputStream s2 = new ByteArrayOutputStream();
       s2.write(MIN_PNG);
       AttachmentReporter.attachBasedOnFileType("screenshot", "tiny.png", s2, "Tiny");
+      Path rawPath = dir.resolve("raw-disabled.png");
+      Files.write(rawPath, raw);
+      SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(false);
+      AttachmentReporter.attachBasedOnFileType("screenshot", "raw-disabled.png", rawPath, "RawPath");
       final List<Attachment>[] cap = new List[1];
       iso.updateTest(key, r -> cap[0] = List.copyOf(r.getAttachments()));
       iso.stopTest(key);
@@ -162,6 +177,8 @@ public class ReportScreenshotCompressorTest {
       Assert.assertTrue(Files.size(dir.resolve(cap[0].get(0).getSource())) < raw.length / 5);
       Assert.assertEquals(cap[0].get(1).getType(), "image/png");
       Assert.assertTrue(cap[0].get(1).getSource().endsWith(".png"));
+      Assert.assertEquals(cap[0].get(2).getType(), "image/png");
+      Assert.assertEquals(Files.size(dir.resolve(cap[0].get(2).getSource())), raw.length);
     } finally {
       Allure.setLifecycle(prevLife);
       SHAFT.Properties.visuals.set()
@@ -169,6 +186,15 @@ public class ReportScreenshotCompressorTest {
           .screenshotParamsCompressionFormat(prevFmt)
           .screenshotParamsCompressionQuality(prevQual)
           .screenshotParamsCompressionMaxDimension(prevMaxDim);
+      try (var walk = Files.walk(dir)) {
+        walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+          try {
+            Files.deleteIfExists(p);
+          } catch (Exception ignored) {
+            // cleanup
+          }
+        });
+      }
     }
   }
 

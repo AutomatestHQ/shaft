@@ -1369,7 +1369,6 @@ final class BrowserActionsSupport {
     }
 
     static void captureSnapshot(DriverFactoryHelper helper, BrowserActionsHelper browserActionsHelper) {
-        var logMessage = "";
         long profilerSnapshotStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
         var pageSnapshot = browserActionsHelper.capturePageSnapshot(helper.getDriver());
         if (profilerSnapshotStart != 0L) {
@@ -1377,7 +1376,7 @@ final class BrowserActionsSupport {
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - profilerSnapshotStart));
         }
         var guarded = com.shaft.tools.io.internal.SingleFileArtifactGuardrails.guardPageSnapshot(pageSnapshot, "captureSnapshot");
-        logMessage = "Capture " + guarded.logLabel();
+        String logMessage = "Capture " + guarded.logLabel();
         long profilerAttachmentStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
         ReportManagerHelper.log(logMessage, List.of(Arrays.asList(
                 guarded.attachmentType(),

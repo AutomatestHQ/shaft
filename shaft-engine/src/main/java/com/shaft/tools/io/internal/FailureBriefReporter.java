@@ -18,6 +18,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -292,17 +293,35 @@ public final class FailureBriefReporter {
         return ReportScreenshotCompressor.mediaTypeForPath(value(path));
     }
 
+    private static final List<Map.Entry<String, List<String>>> PURPOSE_TOKENS = List.of(
+            Map.entry("page-snapshot", List.of("page snapshot", ".mhtml")),
+            Map.entry("api", List.of("request", "response", "api")),
+            Map.entry("trace-or-bundle", List.of("trace", "diagnostics", ".zip")),
+            Map.entry("video", List.of(".gif", ".mp4")),
+            Map.entry("accessibility", List.of("accessibility")),
+            Map.entry("performance", List.of("performance")),
+            Map.entry("log", List.of("log")));
+
     private static String purpose(String path) {
         String lower = value(path).toLowerCase(Locale.ROOT);
-        if (lower.contains("screenshot") || ReportScreenshotCompressor.hasScreenshotExtension(lower)) return "screenshot";
-        if (lower.contains("page snapshot") || lower.endsWith(".mhtml")) return "page-snapshot";
-        if (lower.contains("request") || lower.contains("response") || lower.contains("api")) return "api";
-        if (lower.contains("trace") || lower.contains("diagnostics") || lower.endsWith(".zip")) return "trace-or-bundle";
-        if (lower.endsWith(".gif") || lower.endsWith(".mp4")) return "video";
-        if (lower.contains("accessibility")) return "accessibility";
-        if (lower.contains("performance")) return "performance";
-        if (lower.contains("log")) return "log";
+        if (lower.contains("screenshot") || ReportScreenshotCompressor.hasScreenshotExtension(lower)) {
+            return "screenshot";
+        }
+        for (Map.Entry<String, List<String>> entry : PURPOSE_TOKENS) {
+            if (matchesAnyToken(lower, entry.getValue())) {
+                return entry.getKey();
+            }
+        }
         return "general";
+    }
+
+    private static boolean matchesAnyToken(String lower, List<String> tokens) {
+        for (String token : tokens) {
+            if (token.startsWith(".") ? lower.endsWith(token) : lower.contains(token)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String extension(String path) {

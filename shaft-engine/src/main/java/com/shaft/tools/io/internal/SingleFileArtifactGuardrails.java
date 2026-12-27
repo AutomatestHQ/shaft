@@ -19,6 +19,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Companion size guardrails for GIFs, Appium videos, and page snapshots under {@code allure.singleFile=true}. */
 public final class SingleFileArtifactGuardrails {
@@ -26,6 +27,7 @@ public final class SingleFileArtifactGuardrails {
   static final long BYTES_PER_MIB = 1024L * 1024L;
   static final long SINGLE_FILE_TRACE_DOM_CAP_BYTES = 4L * BYTES_PER_MIB;
   private static final DateTimeFormatter DIR_TS = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+  private static final AtomicLong SNAPSHOT_SEQ = new AtomicLong();
 
   private SingleFileArtifactGuardrails() {
     throw new IllegalStateException("Utility class");
@@ -263,7 +265,9 @@ public final class SingleFileArtifactGuardrails {
     try {
       Path dir = Path.of("target", "page-snapshots");
       Files.createDirectories(dir);
-      Path out = dir.resolve(System.currentTimeMillis() + "-" + sanitize(label == null ? "snapshot" : label) + ext);
+      String name = System.currentTimeMillis() + "-" + SNAPSHOT_SEQ.incrementAndGet() + "-"
+          + sanitize(label == null ? "snapshot" : label) + ext;
+      Path out = dir.resolve(name);
       Files.write(out, utf8);
       return displayPath(out);
     } catch (IOException ignored) {
@@ -271,10 +275,12 @@ public final class SingleFileArtifactGuardrails {
     }
   }
 
-  private static String utf8Prefix(byte[] utf8, int maxBytes) {
+  static String utf8Prefix(byte[] utf8, int maxBytes) {
     int end = Math.min(utf8.length, Math.max(0, maxBytes));
-    while (end > 0 && (utf8[end - 1] & 0xC0) == 0x80) end--;
-    if (end > 0 && (utf8[end - 1] & 0x80) != 0) end--;
+    if (end < utf8.length && (utf8[end] & 0xC0) == 0x80) {
+      while (end > 0 && (utf8[end - 1] & 0xC0) == 0x80) end--;
+      if (end > 0) end--;
+    }
     return new String(utf8, 0, end, StandardCharsets.UTF_8);
   }
 
@@ -292,7 +298,7 @@ public final class SingleFileArtifactGuardrails {
         + ".c{border:1px solid #d0d7de;border-radius:8px;padding:10px 14px}code{background:#eff1f3;padding:1px 4px;border-radius:4px}</style></head>"
         + "<body><div class=\"c\"><strong>" + esc(type) + " externalized by SHAFT single-file guardrail</strong>"
         + "<p><code>" + esc(name) + "</code> (" + mib + ") exceeds inline budget (" + maxMb + " MiB).</p>"
-        + "<p>Local artifact: <a href=\"" + rel + "\"><code>" + rel + "</code></a> (SHA-256: <code>" + sha16(path) + "</code>)</p></div></body></html>";
+        + "<p>Local artifact path: <code>" + rel + "</code> (SHA-256: <code>" + sha16(path) + "</code>)</p></div></body></html>";
   }
 
   private static String sha16(Path file) {

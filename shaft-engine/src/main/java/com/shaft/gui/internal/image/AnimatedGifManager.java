@@ -111,6 +111,16 @@ public class AnimatedGifManager {
     }
 
     /**
+     * Marks whether GIF capture was temporarily auto-enabled for a retry attempt.
+     *
+     * @param active {@code true} when auto-enabled by {@code RetryAnalyzer}
+     */
+    public static void markRetryAutoEnabled(boolean active) {
+        if (active) retryAutoEnabled.set(true);
+        else retryAutoEnabled.remove();
+    }
+
+    /**
      * Finalises and attaches the current thread's animated GIF to the Allure report, then
      * resets the thread-local GIF state so a new GIF can be started for the next test.
      *
@@ -124,44 +134,37 @@ public class AnimatedGifManager {
      *
      * @return the relative file-system path of the attached GIF, or an empty string if nothing was attached
      */
-    /**
-     * Marks whether GIF capture was temporarily auto-enabled for a retry attempt.
-     *
-     * @param active {@code true} when auto-enabled by {@code RetryAnalyzer}
-     */
-    public static void markRetryAutoEnabled(boolean active) {
-        if (active) retryAutoEnabled.set(true);
-        else retryAutoEnabled.remove();
-    }
-
     public static String attachAnimatedGif() {
-        GifSession session = gifSession.get();
-        if (session != null && !gifRelativePathWithFileName.get().isEmpty()) {
-            try {
-                String gifRelativePath = session.gifPath();
-                var gifFile = Paths.get(gifRelativePath);
-                if (Boolean.TRUE.equals(retryAutoEnabled.get())
-                        && SingleFileArtifactGuardrails.isSingleFileMode()
-                        && Boolean.TRUE.equals(ReportManagerHelper.isCurrentTestPassed())) {
-                    session.discard();
-                    Files.deleteIfExists(gifFile);
-                    return "";
+        try {
+            GifSession session = gifSession.get();
+            if (session != null && !gifRelativePathWithFileName.get().isEmpty()) {
+                try {
+                    String gifRelativePath = session.gifPath();
+                    var gifFile = Paths.get(gifRelativePath);
+                    if (Boolean.TRUE.equals(retryAutoEnabled.get())
+                            && SingleFileArtifactGuardrails.isSingleFileMode()
+                            && Boolean.TRUE.equals(ReportManagerHelper.isCurrentTestPassed())) {
+                        session.discard();
+                        Files.deleteIfExists(gifFile);
+                        return "";
+                    }
+                    session.finish();
+                    if (!Properties.visuals.createAnimatedGif() || !session.hasFrames()) return "";
+                    int maxMb = Properties.reporting == null ? 4 : Properties.reporting.singleFileMaxGifMb();
+                    SingleFileArtifactGuardrails.attachMediaWithSingleFileBudget(
+                            "Animated Gif", String.valueOf(System.currentTimeMillis()), gifFile, maxMb);
+                    return gifRelativePath;
+                } catch (IOException | NullPointerException | IllegalStateException e) {
+                    ReportManagerHelper.logDiscrete(e);
+                } finally {
+                    gifSession.remove();
+                    gifRelativePathWithFileName.remove();
                 }
-                session.finish();
-                if (!Properties.visuals.createAnimatedGif() || !session.hasFrames()) return "";
-                int maxMb = Properties.reporting == null ? 4 : Properties.reporting.singleFileMaxGifMb();
-                SingleFileArtifactGuardrails.attachMediaWithSingleFileBudget(
-                        "Animated Gif", String.valueOf(System.currentTimeMillis()), gifFile, maxMb);
-                return gifRelativePath;
-            } catch (IOException | NullPointerException | IllegalStateException e) {
-                ReportManagerHelper.logDiscrete(e);
-            } finally {
-                gifSession.remove();
-                gifRelativePathWithFileName.remove();
-                retryAutoEnabled.remove();
             }
+            return "";
+        } finally {
+            retryAutoEnabled.remove();
         }
-        return "";
     }
 
     /**
@@ -319,16 +322,6 @@ public class AnimatedGifManager {
         return converted;
     }
 
-    private static BufferedImage blankFrameLike(BufferedImage image) {
-        BufferedImage initialImage = new BufferedImage(image.getWidth(), image.getHeight(), image.getType());
-        Graphics2D initialImageGraphics = initialImage.createGraphics();
-        initialImageGraphics.setBackground(Color.WHITE);
-        initialImageGraphics.setColor(Color.WHITE);
-        initialImageGraphics.clearRect(0, 0, image.getWidth(), image.getHeight());
-        initialImageGraphics.dispose();
-        return initialImage;
-    }
-
     private static Throwable unwrap(Throwable throwable) {
         return throwable instanceof CompletionException && throwable.getCause() != null
                 ? throwable.getCause()
@@ -385,8 +378,11 @@ public class AnimatedGifManager {
             CompletableFuture<Void> pending;
             synchronized (this) { pending = frames; }
             pending.join();
-            flushBounded();
-            close();
+            try {
+                flushBounded();
+            } finally {
+                close();
+            }
         }
 
         private synchronized boolean hasFrames() {
@@ -435,9 +431,24 @@ public class AnimatedGifManager {
             for (byte[] png : all) {
                 BufferedImage frame = ImageIO.read(new ByteArrayInputStream(png));
                 if (frame == null) continue;
+                frame = normalizeFrameType(frame);
                 if (manager == null) open(frame);
                 manager.writeToSequence(frame);
             }
+        }
+
+        private static BufferedImage normalizeFrameType(BufferedImage frame) {
+            if (frame.getType() != BufferedImage.TYPE_CUSTOM) {
+                return frame;
+            }
+            BufferedImage rgb = new BufferedImage(frame.getWidth(), frame.getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = rgb.createGraphics();
+            try {
+                g.drawImage(frame, 0, 0, null);
+            } finally {
+                g.dispose();
+            }
+            return rgb;
         }
 
         private void open(BufferedImage firstImage) throws IOException {

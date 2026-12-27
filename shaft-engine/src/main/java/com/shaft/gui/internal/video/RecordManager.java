@@ -50,6 +50,7 @@ public class RecordManager {
      */
     @SuppressWarnings("SpellCheckingInspection")
     public static void startVideoRecording(WebDriver driver) {
+        lastSavedVideoPath.remove();
         if (Properties.visuals.videoParamsRecordVideo()
                 && !isRecordingStarted.get()
                 && driver != null

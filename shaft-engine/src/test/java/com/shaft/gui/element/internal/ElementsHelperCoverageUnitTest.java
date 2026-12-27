@@ -350,6 +350,8 @@ public class ElementsHelperCoverageUnitTest {
         ElementActionsHelper reportingHelper = new ElementActionsHelper(false);
         List<List<Object>> existingAttachments = List.of(List.of("Click", "Screenshot", new byte[]{1}));
         String pageHtml = "<html><body>sample</body></html>";
+        String prevPolicy = SHAFT.Properties.visuals.whenToTakePageSourceSnapshot();
+        SHAFT.Properties.visuals.set().whenToTakePageSourceSnapshot("FailuresOnly");
 
         try (MockedStatic<ScreenshotHelper> screenshotHelper = Mockito.mockStatic(ScreenshotHelper.class);
              MockedStatic<ReportManagerHelper> reportManagerHelper = Mockito.mockStatic(ReportManagerHelper.class)) {
@@ -365,6 +367,8 @@ public class ElementsHelperCoverageUnitTest {
             Assert.assertEquals(pageSourceAttachment.get(0), "Page HTML");
             Assert.assertEquals(pageSourceAttachment.get(1), "Click");
             Assert.assertEquals(pageSourceAttachment.get(2), pageHtml);
+        } finally {
+            SHAFT.Properties.visuals.set().whenToTakePageSourceSnapshot(prevPolicy);
         }
     }
 

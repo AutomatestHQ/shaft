@@ -1366,19 +1366,6 @@ public class ElementActionsHelper {
         attachments.add(Arrays.asList(guarded.attachmentType(), formattedAction, guarded.inlineContent()));
     }
 
-    private static String resolveSnapshotAttachmentType(String pageSnapshot) {
-        if (pageSnapshot == null) {
-            return "";
-        }
-        if (pageSnapshot.startsWith("From: <Saved by Blink>")) {
-            return PAGE_SNAPSHOT_ATTACHMENT_TYPE;
-        }
-        if (pageSnapshot.startsWith("<html")) {
-            return PAGE_HTML_ATTACHMENT_TYPE;
-        }
-        return "";
-    }
-
     /**
      * Finalizes action reporting by logging formatted message and attachments.
      *

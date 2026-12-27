@@ -91,18 +91,32 @@ public class SingleFileArtifactGuardrailsTest {
   }
 
   @Test
-  public void guardPageSnapshotClassifiesMhtmlHtmlAndAppiumXmlAndTruncatesInSingleFileMode() {
+  public void guardPageSnapshotClassifiesMhtmlHtmlAndAppiumXmlAndTruncatesInSingleFileMode() throws Exception {
     SHAFT.Properties.allure.set().singleFile(true);
     SHAFT.Properties.reporting.set().pageSnapshotMaxKb(1);
     var androidXml = SingleFileArtifactGuardrails.guardPageSnapshot(
         "<?xml version='1.0' encoding='UTF-8'?><hierarchy>" + "<node text='item'/>".repeat(120) + "</hierarchy>",
         "tapCheckout");
-    Assert.assertEquals(androidXml.attachmentType(), "Page Source XML");
-    Assert.assertEquals(androidXml.logLabel(), "page XML");
-    Assert.assertEquals(androidXml.fileExtension(), ".xml");
-    Assert.assertTrue(androidXml.truncated());
-    Assert.assertTrue(androidXml.inlineContent().contains("<!-- [SHAFT single-file guardrail]"));
-    Assert.assertFalse(androidXml.sidecarPath().isEmpty());
+    try {
+      Assert.assertEquals(androidXml.attachmentType(), "Page Source XML");
+      Assert.assertEquals(androidXml.logLabel(), "page XML");
+      Assert.assertEquals(androidXml.fileExtension(), ".xml");
+      Assert.assertTrue(androidXml.truncated());
+      Assert.assertTrue(androidXml.inlineContent().contains("<!-- [SHAFT single-file guardrail]"));
+      Assert.assertFalse(androidXml.sidecarPath().isEmpty());
+    } finally {
+      if (!androidXml.sidecarPath().isEmpty()) {
+        Files.deleteIfExists(Path.of(androidXml.sidecarPath()));
+      }
+    }
+
+    byte[] euro = "€".getBytes(StandardCharsets.UTF_8);
+    Assert.assertEquals(SingleFileArtifactGuardrails.utf8Prefix(euro, 3), "€");
+    Assert.assertEquals(SingleFileArtifactGuardrails.utf8Prefix(euro, 2), "");
+    byte[] mixed = "a€b".getBytes(StandardCharsets.UTF_8);
+    Assert.assertEquals(SingleFileArtifactGuardrails.utf8Prefix(mixed, 4), "a€");
+    Assert.assertEquals(SingleFileArtifactGuardrails.utf8Prefix(mixed, 3), "a");
+    Assert.assertEquals(SingleFileArtifactGuardrails.utf8Prefix(mixed, 5), "a€b");
 
     var iosXml = SingleFileArtifactGuardrails.guardPageSnapshot(
         "<AppiumAUT><XCUIElementTypeApplication name='Shop'/></AppiumAUT>", "tapPay");

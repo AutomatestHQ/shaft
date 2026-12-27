@@ -56,20 +56,58 @@ public final class ReportScreenshotCompressor {
     throw new IllegalStateException("Utility class");
   }
 
-  public record CompressedImage(byte[] bytes, String contentType, String fileExtension, int width, int height, boolean modified) {
-    public CompressedImage {
-      bytes = bytes == null ? new byte[0] : bytes.clone();
+  /** Immutable report-boundary screenshot payload with synchronized MIME type and file extension. */
+  public static final class CompressedImage {
+    private final byte[] bytes;
+    private final String contentType;
+    private final String fileExtension;
+    private final int width;
+    private final int height;
+    private final boolean modified;
+
+    /**
+     * Creates a compressed image payload.
+     *
+     * @param bytes image bytes (defensively copied)
+     * @param contentType MIME type
+     * @param fileExtension canonical extension with leading dot
+     * @param width image width in pixels, or {@code -1} when undecoded
+     * @param height image height in pixels, or {@code -1} when undecoded
+     * @param modified {@code true} when bytes were re-encoded smaller than input
+     */
+    public CompressedImage(byte[] bytes, String contentType, String fileExtension, int width, int height, boolean modified) {
+      this.bytes = bytes == null ? new byte[0] : bytes.clone();
+      this.contentType = contentType;
+      this.fileExtension = fileExtension;
+      this.width = width;
+      this.height = height;
+      this.modified = modified;
     }
 
-    @Override
-    public byte[] bytes() {
-      return bytes.clone();
-    }
+    /** Returns a defensive copy of the image bytes. */
+    public byte[] bytes() { return bytes.clone(); }
+    /** Returns the resolved MIME type. */
+    public String contentType() { return contentType; }
+    /** Returns the resolved file extension with leading dot. */
+    public String fileExtension() { return fileExtension; }
+    /** Returns image width in pixels, or {@code -1} when undecoded. */
+    public int width() { return width; }
+    /** Returns image height in pixels, or {@code -1} when undecoded. */
+    public int height() { return height; }
+    /** Returns {@code true} when compression reduced payload size. */
+    public boolean modified() { return modified; }
 
+    /** Returns a Base64 data URI for inline embedding. */
     public String dataUri() {
       return "data:" + contentType + ";base64," + Base64.getEncoder().encodeToString(bytes);
     }
 
+    /**
+     * Synchronizes an image filename extension to match the compressed codec when modified.
+     *
+     * @param name original filename
+     * @return filename with updated extension when modified
+     */
     public String syncExtension(String name) {
       if (!modified || name == null || name.isBlank()) return name;
       String lower = name.toLowerCase(Locale.ROOT);
@@ -81,7 +119,28 @@ public final class ReportScreenshotCompressor {
   }
 
   private record Profile(boolean alpha, boolean flat) {}
-  private record Candidate(byte[] bytes, String mime, String ext, int width, int height) {}
+
+  private static final class Candidate {
+    private final byte[] bytes;
+    private final String mime;
+    private final String ext;
+    private final int width;
+    private final int height;
+
+    private Candidate(byte[] bytes, String mime, String ext, int width, int height) {
+      this.bytes = bytes;
+      this.mime = mime;
+      this.ext = ext;
+      this.width = width;
+      this.height = height;
+    }
+
+    private byte[] bytes() { return bytes; }
+    private String mime() { return mime; }
+    private String ext() { return ext; }
+    private int width() { return width; }
+    private int height() { return height; }
+  }
 
   @FunctionalInterface
   private interface WriterCall {
@@ -102,9 +161,9 @@ public final class ReportScreenshotCompressor {
     return dot < 0 ? "text/plain" : PATH_MIMES.getOrDefault(path.substring(dot).toLowerCase(Locale.ROOT), "text/plain");
   }
 
-  static boolean hasScreenshotExtension(String lowerPath) {
-    int dot = lowerPath == null ? -1 : lowerPath.lastIndexOf('.');
-    return dot >= 0 && IMAGE_EXTS.contains(lowerPath.substring(dot));
+  static boolean hasScreenshotExtension(String path) {
+    int dot = path == null ? -1 : path.lastIndexOf('.');
+    return dot >= 0 && IMAGE_EXTS.contains(path.substring(dot).toLowerCase(Locale.ROOT));
   }
 
   public static String recordVisualDiffJson(String name, byte[] expected, byte[] actual, byte[] diff) {
@@ -181,7 +240,7 @@ public final class ReportScreenshotCompressor {
 
   private static Candidate smallestPng(BufferedImage src, BufferedImage scaled) {
     Candidate a = encodePngBest(scaled);
-    if (src == scaled) return a;
+    if (src.getWidth() == scaled.getWidth() && src.getHeight() == scaled.getHeight()) return a;
     Candidate b = encodePngBest(src);
     return (a == null || (b != null && b.bytes().length <= a.bytes().length)) ? b : a;
   }
@@ -204,7 +263,7 @@ public final class ReportScreenshotCompressor {
     return (png == null || (jpg != null && png.bytes().length > Math.round(jpg.bytes().length * PNG_PARITY))) ? jpg : png;
   }
 
-  static Profile analyze(BufferedImage img) {
+  private static Profile analyze(BufferedImage img) {
     int w = img.getWidth(), h = img.getHeight();
     int sx = Math.max(1, w / GRID_SAMPLES), sy = Math.max(1, h / GRID_SAMPLES);
     boolean hasAlpha = img.getColorModel().hasAlpha();
@@ -217,7 +276,10 @@ public final class ReportScreenshotCompressor {
         if (hasAlpha && ((argb >>> 24) & 0xFF) < 255) return new Profile(true, false);
         int rgb = argb & 0x00FF_FFFF;
         buckets.set((((rgb >> 18) & 0x3F) << 12) | (((rgb >> 10) & 0x3F) << 6) | ((rgb >> 2) & 0x3F));
-        if (prev >= 0 && ++comps > 0 && rgb == prev) runs++;
+        if (prev >= 0) {
+          comps++;
+          if (rgb == prev) runs++;
+        }
         prev = rgb;
       }
     }
@@ -358,10 +420,16 @@ public final class ReportScreenshotCompressor {
   }
 
   private static String normalizeMime(String declared, byte[] bytes) {
+    if (isJpeg(bytes) || isWebp(bytes) || isGif(bytes) || isPng(bytes)) {
+      return detectContentType(bytes);
+    }
     return (declared != null && !declared.isBlank()) ? declared.trim().toLowerCase(Locale.ROOT) : detectContentType(bytes);
   }
 
   private static String normalizeExt(String ext, String mime) {
+    if ("image/jpeg".equals(mime) || "image/webp".equals(mime) || "image/gif".equals(mime) || "image/png".equals(mime)) {
+      return extForMime(mime);
+    }
     if (ext != null && !ext.isBlank()) {
       String t = ext.trim();
       return t.startsWith(".") ? t : "." + t;
@@ -389,5 +457,11 @@ public final class ReportScreenshotCompressor {
 
   private static boolean isGif(byte[] b) {
     return b != null && b.length >= 4 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8';
+  }
+
+  private static boolean isPng(byte[] b) {
+    return b != null && b.length >= 8
+        && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G'
+        && b[4] == '\r' && b[5] == '\n' && b[6] == 0x1A && b[7] == '\n';
   }
 }

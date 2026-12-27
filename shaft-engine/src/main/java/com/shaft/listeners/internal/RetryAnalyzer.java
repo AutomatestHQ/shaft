@@ -99,7 +99,6 @@ public class RetryAnalyzer implements IRetryAnalyzer {
                 ReportManager.logDiscrete("Enabling enhanced evidence capture for the retry attempt.");
                 SupportingEvidenceState previous = SupportingEvidenceState.current();
                 supportingEvidenceState.set(previous);
-                com.shaft.gui.internal.image.AnimatedGifManager.markRetryAutoEnabled(!previous.createAnimatedGif);
                 Properties.visuals.set().videoParamsRecordVideo(true);
                 Properties.visuals.set().createAnimatedGif(true);
                 Properties.visuals.set().whenToTakePageSourceSnapshot("FailuresOnly");
@@ -121,6 +120,7 @@ public class RetryAnalyzer implements IRetryAnalyzer {
         SupportingEvidenceState state = supportingEvidenceState.get();
         if (state != null) {
             state.active = true;
+            com.shaft.gui.internal.image.AnimatedGifManager.markRetryAutoEnabled(!state.createAnimatedGif);
         }
     }
 
@@ -142,6 +142,8 @@ public class RetryAnalyzer implements IRetryAnalyzer {
                 com.shaft.gui.internal.image.AnimatedGifManager.markRetryAutoEnabled(false);
                 supportingEvidenceState.remove();
             }
+        } else if (state == null) {
+            com.shaft.gui.internal.image.AnimatedGifManager.markRetryAutoEnabled(false);
         }
     }
 

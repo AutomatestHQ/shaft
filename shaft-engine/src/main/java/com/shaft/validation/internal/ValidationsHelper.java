@@ -1344,7 +1344,6 @@ public class ValidationsHelper {
         if (!shouldCapturePageSourceSnapshot(validationState)) {
             return;
         }
-        var logMessage = "";
         long profilerStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
         var pageSnapshot = new BrowserActionsHelper(true).capturePageSnapshot(driver);
         if (profilerStart != 0L) {
@@ -1352,7 +1351,7 @@ public class ValidationsHelper {
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - profilerStart));
         }
         var guarded = com.shaft.tools.io.internal.SingleFileArtifactGuardrails.guardPageSnapshot(pageSnapshot, this.validationCategoryString);
-        logMessage = guarded.logLabel();
+        String logMessage = guarded.logLabel();
         List<Object> pageSourceAttachment = Arrays.asList(this.validationCategoryString, logMessage, guarded.inlineContent());
         attachments.add(pageSourceAttachment);
     }
