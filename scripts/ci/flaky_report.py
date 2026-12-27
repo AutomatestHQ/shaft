@@ -28,17 +28,25 @@ def _iter_valid_reports(report_dir: Path) -> list[ET.Element]:
 
 
 def flaky_tests(report_dir: Path) -> list[str]:
+    return _flaky_from_roots(_iter_valid_reports(report_dir))
+
+
+def failed_tests(report_dir: Path) -> list[str]:
+    return _failed_from_roots(_iter_valid_reports(report_dir))
+
+
+def _flaky_from_roots(roots: list[ET.Element]) -> list[str]:
     found: list[str] = []
-    for root in _iter_valid_reports(report_dir):
+    for root in roots:
         for case in root.iter("testcase"):
             if case.find("flakyFailure") is not None or case.find("flakyError") is not None:
                 found.append(f"{case.get('classname')}#{case.get('name')}")
     return found
 
 
-def failed_tests(report_dir: Path) -> list[str]:
+def _failed_from_roots(roots: list[ET.Element]) -> list[str]:
     failures: list[str] = []
-    for root in _iter_valid_reports(report_dir):
+    for root in roots:
         for case in root.iter("testcase"):
             node = case.find("failure")
             if node is None:
@@ -73,8 +81,9 @@ def render(module: str, flaky: list[str], hard_failures: list[str] | None = None
 def main(argv: list[str]) -> int:
     module = argv[1] if len(argv) > 1 else "."
     report_dir = Path(module, "target", "surefire-reports")
-    flaky = flaky_tests(report_dir)
-    hard_failures = failed_tests(report_dir)
+    roots = _iter_valid_reports(report_dir)
+    flaky = _flaky_from_roots(roots)
+    hard_failures = _failed_from_roots(roots)
     for name in flaky:
         print(f"::warning title=Flaky test::{name} passed only on retry ({module})")
     for failure in hard_failures:

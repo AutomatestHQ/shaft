@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 /**
  * Pipeline launch, dry-run preflight, 4-stage completion recording, digest output,
@@ -35,6 +36,7 @@ final class ScheduleEngine {
     private final AllureBrander allureBrander;
     private final Map<String, ActivePipelineRun> activeRunsByTaskId = new ConcurrentHashMap<>();
     private final Object runTrackingLock = new Object();
+    private final BooleanSupplier schedulerStopped;
 
     @FunctionalInterface
     interface CompletionRecorder {
@@ -71,12 +73,23 @@ final class ScheduleEngine {
             DashboardProcessStreamer streamer,
             ResultInspector resultInspector,
             @Nullable SetupManager setupManager) {
+        this(repoRoot, testRunner, streamer, resultInspector, setupManager, () -> false);
+    }
+
+    ScheduleEngine(
+            Path repoRoot,
+            TestRunner testRunner,
+            DashboardProcessStreamer streamer,
+            ResultInspector resultInspector,
+            @Nullable SetupManager setupManager,
+            BooleanSupplier schedulerStopped) {
         this.repoRoot = repoRoot;
         this.testRunner = testRunner;
         this.streamer = streamer;
         this.resultInspector = resultInspector;
         this.setupManager = setupManager;
         this.allureBrander = new AllureBrander(repoRoot);
+        this.schedulerStopped = schedulerStopped;
     }
 
     boolean isPipelineRunning(String pipelineId) {
@@ -98,16 +111,21 @@ final class ScheduleEngine {
     Map<String, Object> launchPipeline(String id, Map<String, Object> rawPipeline, String trigger) {
         String name = DashboardJson.str(rawPipeline, "name", id);
         Map<String, Object> runCfg = DashboardJson.asObjectMap(rawPipeline.get("runConfig"));
-        boolean explicitAutoAllure = rawPipeline.containsKey("autoAllure")
-                || rawPipeline.containsKey("autoBrandAllure")
-                || runCfg.containsKey("autoAllure");
         String runType = DashboardJson.str(runCfg, "runType", "nightly");
         boolean defaultAllure = "nightly".equalsIgnoreCase(runType);
-        boolean fallbackAutoAllure = DashboardJson.bool(runCfg, "autoAllure",
-                DashboardJson.bool(rawPipeline, "autoBrandAllure", defaultAllure));
-        boolean autoAllure = explicitAutoAllure
-                ? DashboardJson.bool(rawPipeline, "autoAllure", fallbackAutoAllure)
-                : defaultAllure;
+        // Precedence: explicit top-level autoAllure, then explicit runConfig.autoAllure,
+        // then autoBrandAllure, then the nightly default. A stored top-level key that
+        // upsert derived from runConfig already carries the runConfig value.
+        boolean autoAllure;
+        if (rawPipeline.containsKey("autoAllure")) {
+            autoAllure = DashboardJson.bool(rawPipeline, "autoAllure", defaultAllure);
+        } else if (runCfg.containsKey("autoAllure")) {
+            autoAllure = DashboardJson.bool(runCfg, "autoAllure", defaultAllure);
+        } else if (rawPipeline.containsKey("autoBrandAllure")) {
+            autoAllure = DashboardJson.bool(rawPipeline, "autoBrandAllure", defaultAllure);
+        } else {
+            autoAllure = defaultAllure;
+        }
         boolean autoPrepare = DashboardJson.bool(rawPipeline, "autoPrepareDevice", false);
         int autoPruneKeep = DashboardJson.intVal(rawPipeline.get("autoPruneKeep"), 0);
         boolean batchMode = Boolean.TRUE.equals(runCfg.get("batchMode"));
@@ -115,6 +133,15 @@ final class ScheduleEngine {
         effectiveRunCfg.put("autoAllure", autoAllure);
 
         maybeAutoPrepareDevice(id, name, autoPrepare, effectiveRunCfg);
+        if (schedulerStopped.getAsBoolean()) {
+            return Map.of(
+                    "triggered", false,
+                    "queued", false,
+                    "pipelineId", id,
+                    "taskId", "",
+                    "trigger", trigger,
+                    "message", "Scheduler is stopped");
+        }
 
         long startedMs = System.currentTimeMillis();
         String startedIso = Instant.ofEpochMilli(startedMs).toString();

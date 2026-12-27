@@ -431,10 +431,13 @@ public final class DashboardProcessStreamer {
         if (!"stopped".equals(task.status)) {
             task.status = finalStatus;
         }
-        task.cleanupInProgress = false;
-        appendGlobal(
-                "[" + task.finishedAt + "] [" + id + "] END status=" + task.status + " exit=" + task.exitCode,
-                "end", id, name, kind, task.status);
+        try {
+            appendGlobal(
+                    "[" + task.finishedAt + "] [" + id + "] END status=" + task.status + " exit=" + task.exitCode,
+                    "end", id, name, kind, task.status);
+        } finally {
+            task.cleanupInProgress = false;
+        }
     }
 
     /** Stops a running task and terminates its process tree. */

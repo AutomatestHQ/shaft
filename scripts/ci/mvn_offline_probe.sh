@@ -11,7 +11,27 @@ probe_err="$(mktemp "${TMPDIR:-/tmp}/mvn-offline-probe.XXXXXX")"
 cleanup() { rm -f "$probe_err"; }
 trap cleanup EXIT
 
-if mvn -o -q -DskipTests dependency:resolve dependency:resolve-plugins -DincludeScope=test >"$probe_err" 2>&1; then
+# Keep caller module scoping (-pl / -am / -f) without running the caller's test goal.
+probe_scope=()
+args=("$@")
+i=0
+while [[ $i -lt ${#args[@]} ]]; do
+  case "${args[$i]}" in
+    -pl|--projects|-f|--file)
+      probe_scope+=("${args[$i]}")
+      i=$((i + 1))
+      if [[ $i -lt ${#args[@]} ]]; then
+        probe_scope+=("${args[$i]}")
+      fi
+      ;;
+    -am|--also-make|-amd|--also-make-dependents|-N|--non-recursive)
+      probe_scope+=("${args[$i]}")
+      ;;
+  esac
+  i=$((i + 1))
+done
+
+if mvn -o -q ${probe_scope[@]+"${probe_scope[@]}"} -DskipTests dependency:resolve dependency:resolve-plugins -DincludeScope=test >"$probe_err" 2>&1; then
   rm -f "$probe_err"
   trap - EXIT
   exec mvn -o "$@"

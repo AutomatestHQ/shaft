@@ -54,7 +54,9 @@ class FlakyReportTest(unittest.TestCase):
             out = io.StringIO()
             with redirect_stdout(out):
                 self.assertEqual(0, flaky.main(["x", str(Path(tmp, "m"))]))
-        self.assertIn("::warning title=Corrupt Surefire XML::TEST-corrupt.xml", out.getvalue())
+        rendered = out.getvalue()
+        self.assertIn("::warning title=Corrupt Surefire XML::TEST-corrupt.xml", rendered)
+        self.assertEqual(1, rendered.count("::warning title=Corrupt Surefire XML::TEST-corrupt.xml"))
 
     def test_mvn_offline_probe_runs_single_probe_and_surfaces_stderr_on_fallback(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -77,6 +79,8 @@ class FlakyReportTest(unittest.TestCase):
             logged = calls.read_text(encoding="utf-8").splitlines()
         self.assertEqual(0, proc.returncode, proc.stderr)
         self.assertEqual(2, len(logged), logged)
+        self.assertIn("-pl shaft-dashboard", logged[0])
+        self.assertNotIn(" test", f" {logged[0]} ")
         self.assertIn("missing offline artifact foo:bar:1.0", proc.stderr)
 
 
