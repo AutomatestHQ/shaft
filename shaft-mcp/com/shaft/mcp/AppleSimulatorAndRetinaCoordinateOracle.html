@@ -59,6 +59,7 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#mapNormalizedToAppleRetina(double,double,int,int,int,int,int)" tabindex="0">mapNormalizedToAppleRetina(double, double, int, int, int, int, int)</a></li>
+<li><a href="#mapNormalizedToAppleRetina(double,double,int,int,int,int,int,int,int)" tabindex="0">mapNormalizedToAppleRetina(double, double, int, int, int, int, int, int, int)</a></li>
 <li><a href="#isSimulatorKeyboardReady(boolean,boolean,int,java.lang.String)" tabindex="0">isSimulatorKeyboardReady(boolean, boolean, int, String)</a></li>
 </ol>
 </li>
@@ -159,6 +160,21 @@ typing assertions without hitting the <code>com.apple.keyboard.services</code> c
 <div class="block">Maps normalized [0.0..1.0] coordinates onto Apple logical points and Retina physical pixels
 (<code>@1x/@2x/@3x</code>) while checking vertical (portrait) Dynamic Island top inset and Home
 Indicator bottom inset safety.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="AppleSimulatorAndRetinaCoordinateOracle.MappedApplePoint.html" title="class in com.shaft.mcp">AppleSimulatorAndRetinaCoordinateOracle.MappedApplePoint</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#mapNormalizedToAppleRetina(double,double,int,int,int,int,int,int,int)" class="member-name-link">mapNormalizedToAppleRetina</a><wbr>(double&nbsp;normX,
+ double&nbsp;normY,
+ int&nbsp;logicalWidthPt,
+ int&nbsp;logicalHeightPt,
+ int&nbsp;backingScaleFactor,
+ int&nbsp;topSafeInsetPt,
+ int&nbsp;bottomSafeInsetPt,
+ int&nbsp;leftSafeInsetPt,
+ int&nbsp;rightSafeInsetPt)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Maps normalized [0.0..1.0] coordinates onto Apple logical points and Retina physical pixels
+(<code>@1x/@2x/@3x</code>) while checking both vertical (top/bottom) and horizontal (left/right)
+safe-area insets for portrait and landscape Dynamic Island or notch viewports.</div>
 </div>
 </div>
 </div>
@@ -269,6 +285,42 @@ point (<code>point * backingScaleFactor</code>).</div>
 </section>
 </li>
 <li>
+<section class="detail" id="mapNormalizedToAppleRetina(double,double,int,int,int,int,int,int,int)">
+<h3>mapNormalizedToAppleRetina</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="AppleSimulatorAndRetinaCoordinateOracle.MappedApplePoint.html" title="class in com.shaft.mcp">AppleSimulatorAndRetinaCoordinateOracle.MappedApplePoint</a></span>&nbsp;<span class="element-name">mapNormalizedToAppleRetina</span><wbr><span class="parameters">(double&nbsp;normX,
+ double&nbsp;normY,
+ int&nbsp;logicalWidthPt,
+ int&nbsp;logicalHeightPt,
+ int&nbsp;backingScaleFactor,
+ int&nbsp;topSafeInsetPt,
+ int&nbsp;bottomSafeInsetPt,
+ int&nbsp;leftSafeInsetPt,
+ int&nbsp;rightSafeInsetPt)</span></div>
+<div class="block">Maps normalized [0.0..1.0] coordinates onto Apple logical points and Retina physical pixels
+(<code>@1x/@2x/@3x</code>) while checking both vertical (top/bottom) and horizontal (left/right)
+safe-area insets for portrait and landscape Dynamic Island or notch viewports. Physical
+pixels use the top-left origin of the mapped logical point (<code>point * backingScaleFactor</code>).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>normX</code> - normalized X coordinate in [0.0, 1.0]</dd>
+<dd><code>normY</code> - normalized Y coordinate in [0.0, 1.0]</dd>
+<dd><code>logicalWidthPt</code> - logical viewport width in points</dd>
+<dd><code>logicalHeightPt</code> - logical viewport height in points</dd>
+<dd><code>backingScaleFactor</code> - Retina scale factor (1, 2, or 3)</dd>
+<dd><code>topSafeInsetPt</code> - top vertical safe-area inset in points</dd>
+<dd><code>bottomSafeInsetPt</code> - bottom vertical safe-area inset in points</dd>
+<dd><code>leftSafeInsetPt</code> - left horizontal safe-area inset in points</dd>
+<dd><code>rightSafeInsetPt</code> - right horizontal safe-area inset in points</dd>
+<dt>Returns:</dt>
+<dd>mapped logical/physical point and combined safe-area verdict</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IllegalArgumentException.html" title="class or interface in java.lang" class="external-link">IllegalArgumentException</a></code> - if coordinates, dimensions, scale factor, or insets are invalid</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="isSimulatorKeyboardReady(boolean,boolean,int,java.lang.String)">
 <h3>isSimulatorKeyboardReady</h3>
 <div class="horizontal-scroll">
@@ -283,8 +335,8 @@ typing assertions without hitting the <code>com.apple.keyboard.services</code> c
 <dd><code>bootStatusFinished</code> - whether <code>simctl bootstatus -b</code> exited 0</dd>
 <dd><code>kbdServiceLoaded</code> - whether <code>com.apple.keyboard.services</code> is running</dd>
 <dd><code>elapsedWaitMs</code> - elapsed post-boot wait time in milliseconds</dd>
-<dd><code>platformName</code> - target platform name; only <code>"ios-simulator"</code> (ASCII-trimmed,
-    case-insensitive via <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Locale.html#ROOT" title="class or interface in java.util" class="external-link"><code>Locale.ROOT</code></a>) is accepted as ready</dd>
+<dd><code>platformName</code> - target platform name; only <code>"ios-simulator"</code> (trimmed via
+    <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html#strip()" title="class or interface in java.lang" class="external-link"><code>String.strip()</code></a>, case-insensitive via <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Locale.html#ROOT" title="class or interface in java.util" class="external-link"><code>Locale.ROOT</code></a>) is accepted as ready</dd>
 <dt>Returns:</dt>
 <dd><code>true</code> when typing assertions may proceed deterministically</dd>
 <dt>Throws:</dt>

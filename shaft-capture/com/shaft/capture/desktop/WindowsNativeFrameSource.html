@@ -192,7 +192,7 @@ exclusion via <code>SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)</code
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#close()" class="member-name-link">close</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Releases any cached Win32 GDI handles and shared FFM arena.</div>
+<div class="block">Releases any cached WGC/Win32 GDI handles and shared FFM arenas.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Long.html" title="class or interface in java.lang" class="external-link">Long</a>&gt;</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#excludedWindowIds()" class="member-name-link">excludedWindowIds</a>()</code></div>
@@ -501,7 +501,7 @@ window natively from screen capture.</div>
 <h3>close</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">close</span>()</div>
-<div class="block">Releases any cached Win32 GDI handles and shared FFM arena. Safe to call multiple times;
+<div class="block">Releases any cached WGC/Win32 GDI handles and shared FFM arenas. Safe to call multiple times;
 subsequent <a href="#capture()"><code>capture()</code></a> calls fall back cleanly without throwing.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
