@@ -57,6 +57,13 @@ public class ExcelFileManagerCoverageUnitTest {
     }
 
     @Test
+    public void getCellDataShouldReturnTheCalculatedValueOfFormulaCells() {
+        Assert.assertEquals(excelFileManager.get().getCellData("textFormulaRow", "testData1"), "abcd");
+        Assert.assertEquals(excelFileManager.get().getCellData("booleanFormulaRow", "testData1"), "true");
+        Assert.assertEquals(excelFileManager.get().getCellData("numericFormulaRow", "testData1"), "42");
+    }
+
+    @Test
     public void getCellDataShouldReturnEmptyStringWhenTargetCellIsMissing() {
         Assert.assertEquals(excelFileManager.get().getCellData("missingCellRow", "testData1"), "");
     }
@@ -127,6 +134,19 @@ public class ExcelFileManagerCoverageUnitTest {
             Row decimalTenthRow = sheet.createRow(7);
             decimalTenthRow.createCell(0).setCellValue("decimalTenthRow");
             decimalTenthRow.createCell(1).setCellValue(3.5);
+
+            Row textFormulaRow = sheet.createRow(8);
+            textFormulaRow.createCell(0).setCellValue("textFormulaRow");
+            textFormulaRow.createCell(1).setCellFormula("CONCATENATE(\"ab\",\"cd\")");
+
+            Row booleanFormulaRow = sheet.createRow(9);
+            booleanFormulaRow.createCell(0).setCellValue("booleanFormulaRow");
+            booleanFormulaRow.createCell(1).setCellFormula("1=1");
+
+            Row numericFormulaRow = sheet.createRow(10);
+            numericFormulaRow.createCell(0).setCellValue("numericFormulaRow");
+            numericFormulaRow.createCell(1).setCellFormula("40+2");
+            creationHelper.createFormulaEvaluator().evaluateAll();
 
             workbook.write(outputStream);
         }
