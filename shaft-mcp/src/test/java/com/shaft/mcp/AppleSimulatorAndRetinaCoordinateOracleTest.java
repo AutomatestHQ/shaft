@@ -37,6 +37,10 @@ final class AppleSimulatorAndRetinaCoordinateOracleTest {
 
         MappedApplePoint homeIndicatorOverlap = AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
                 0.5, 0.99, 393, 852, 3, 59, 34);
+        assertEquals(196, homeIndicatorOverlap.pointX());
+        assertEquals(842, homeIndicatorOverlap.pointY());
+        assertEquals(588, homeIndicatorOverlap.pixelX());
+        assertEquals(2526, homeIndicatorOverlap.pixelY());
         assertFalse(homeIndicatorOverlap.insideSafeArea());
     }
 
@@ -69,6 +73,30 @@ final class AppleSimulatorAndRetinaCoordinateOracleTest {
         assertEquals(818, firstUnsafeBottom.pointY());
         assertFalse(firstUnsafeBottom.insideSafeArea());
 
+        // Single remaining safe logical point (topInset + bottomInset == heightPt - 1).
+        MappedApplePoint beforeSingleSafe = AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
+                0.5, 59.0 / 99.0, 393, 100, 2, 60, 39);
+        assertEquals(59, beforeSingleSafe.pointY());
+        assertFalse(beforeSingleSafe.insideSafeArea());
+
+        MappedApplePoint exactSingleSafe = AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
+                0.5, 60.0 / 99.0, 393, 100, 2, 60, 39);
+        assertEquals(60, exactSingleSafe.pointY());
+        assertEquals(120, exactSingleSafe.pixelY());
+        assertTrue(exactSingleSafe.insideSafeArea());
+
+        MappedApplePoint afterSingleSafe = AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
+                0.5, 61.0 / 99.0, 393, 100, 2, 60, 39);
+        assertEquals(61, afterSingleSafe.pointY());
+        assertFalse(afterSingleSafe.insideSafeArea());
+
+        // Exact max int-safe scaled dimension at @3x (715_827_882 * 3 == Integer.MAX_VALUE - 1).
+        MappedApplePoint maxScaled = AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
+                1.0, 1.0, 715_827_882, 852, 3, 0, 0);
+        assertEquals(715_827_881, maxScaled.pointX());
+        assertEquals(2_147_483_643, maxScaled.pixelX());
+        assertTrue(maxScaled.insideSafeArea());
+
         // Minimal 1x1 viewport with zero insets and negative zero input.
         MappedApplePoint minimal = AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
                 -0.0, 1.0, 1, 1, 1, 0, 0);
@@ -90,12 +118,18 @@ final class AppleSimulatorAndRetinaCoordinateOracleTest {
                         0.5, Double.POSITIVE_INFINITY, 393, 852, 3, 59, 34));
         assertThrows(IllegalArgumentException.class,
                 () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
-                        -0.001, 0.5, 393, 852, 3, 59, 34));
+                        Double.NEGATIVE_INFINITY, 0.5, 393, 852, 3, 59, 34));
         assertThrows(IllegalArgumentException.class,
                 () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
-                        0.5, 1.001, 393, 852, 3, 59, 34));
+                        Math.nextDown(0.0), 0.5, 393, 852, 3, 59, 34));
+        assertThrows(IllegalArgumentException.class,
+                () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
+                        0.5, Math.nextUp(1.0), 393, 852, 3, 59, 34));
 
         // Invalid scale factor
+        assertThrows(IllegalArgumentException.class,
+                () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
+                        0.5, 0.5, 393, 852, -1, 59, 34));
         assertThrows(IllegalArgumentException.class,
                 () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
                         0.5, 0.5, 393, 852, 0, 59, 34));
@@ -109,13 +143,19 @@ final class AppleSimulatorAndRetinaCoordinateOracleTest {
                         0.5, 0.5, 0, 852, 3, 59, 34));
         assertThrows(IllegalArgumentException.class,
                 () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
+                        0.5, 0.5, -1, 852, 3, 59, 34));
+        assertThrows(IllegalArgumentException.class,
+                () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
+                        0.5, 0.5, 393, 0, 3, 0, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
                         0.5, 0.5, 393, -10, 3, 0, 0));
         assertThrows(IllegalArgumentException.class,
                 () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
-                        1.0, 0.5, 1_000_000_000, 852, 3, 59, 34));
+                        1.0, 0.5, 715_827_883, 852, 3, 59, 34));
         assertThrows(IllegalArgumentException.class,
                 () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
-                        0.5, 1.0, 393, 1_000_000_000, 3, 59, 34));
+                        0.5, 1.0, 393, 715_827_883, 3, 59, 34));
 
         // Negative, saturating, or overflowing insets
         assertThrows(IllegalArgumentException.class,
@@ -130,6 +170,9 @@ final class AppleSimulatorAndRetinaCoordinateOracleTest {
         assertThrows(IllegalArgumentException.class,
                 () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
                         0.5, 0.5, 393, 852, 2, Integer.MAX_VALUE, 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> AppleSimulatorAndRetinaCoordinateOracle.mapNormalizedToAppleRetina(
+                        0.5, 0.5, 393, 852, 2, 1, Integer.MAX_VALUE));
     }
 
     @Test
@@ -146,11 +189,19 @@ final class AppleSimulatorAndRetinaCoordinateOracleTest {
         assertFalse(AppleSimulatorAndRetinaCoordinateOracle.isSimulatorKeyboardReady(
                 true, false, 18_000, "ios-simulator"));
         assertFalse(AppleSimulatorAndRetinaCoordinateOracle.isSimulatorKeyboardReady(
+                true, true, Integer.MIN_VALUE, "ios-simulator"));
+        assertFalse(AppleSimulatorAndRetinaCoordinateOracle.isSimulatorKeyboardReady(
                 true, true, -1, "ios-simulator"));
         assertFalse(AppleSimulatorAndRetinaCoordinateOracle.isSimulatorKeyboardReady(
                 true, true, 35_001, "ios-simulator"));
         assertFalse(AppleSimulatorAndRetinaCoordinateOracle.isSimulatorKeyboardReady(
-                true, true, 40_000, "ios-simulator"));
+                true, true, Integer.MAX_VALUE, "ios-simulator"));
+        assertFalse(AppleSimulatorAndRetinaCoordinateOracle.isSimulatorKeyboardReady(
+                true, true, 18_000, ""));
+        assertFalse(AppleSimulatorAndRetinaCoordinateOracle.isSimulatorKeyboardReady(
+                true, true, 18_000, "   "));
+        assertFalse(AppleSimulatorAndRetinaCoordinateOracle.isSimulatorKeyboardReady(
+                true, true, 18_000, "ios_simulator"));
         assertFalse(AppleSimulatorAndRetinaCoordinateOracle.isSimulatorKeyboardReady(
                 true, true, 18_000, "ios-device"));
         assertFalse(AppleSimulatorAndRetinaCoordinateOracle.isSimulatorKeyboardReady(

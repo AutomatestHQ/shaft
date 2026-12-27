@@ -26,9 +26,9 @@ public final class AppleSimulatorAndRetinaCoordinateOracle {
      *
      * @param pointX logical X coordinate in Apple UIKit/AppKit points
      * @param pointY logical Y coordinate in Apple UIKit/AppKit points
-     * @param pixelX physical framebuffer X coordinate
-     * @param pixelY physical framebuffer Y coordinate
-     * @param insideSafeArea whether the target point avoids Dynamic Island and Home Indicator bars
+     * @param pixelX physical framebuffer top-left X pixel origin ({@code pointX * backingScaleFactor})
+     * @param pixelY physical framebuffer top-left Y pixel origin ({@code pointY * backingScaleFactor})
+     * @param insideSafeArea whether the target point avoids vertical Dynamic Island and Home Indicator bars
      */
     public record MappedApplePoint(
             int pointX,
@@ -40,17 +40,18 @@ public final class AppleSimulatorAndRetinaCoordinateOracle {
 
     /**
      * Maps normalized [0.0..1.0] coordinates onto Apple logical points and Retina physical pixels
-     * ({@code @1x/@2x/@3x}) while checking Dynamic Island top inset and Home Indicator bottom
-     * inset safety.
+     * ({@code @1x/@2x/@3x}) while checking vertical (portrait) Dynamic Island top inset and Home
+     * Indicator bottom inset safety. Physical pixels use the top-left origin of the mapped logical
+     * point ({@code point * backingScaleFactor}).
      *
      * @param normX normalized X coordinate in [0.0, 1.0]
      * @param normY normalized Y coordinate in [0.0, 1.0]
      * @param logicalWidthPt logical viewport width in points
      * @param logicalHeightPt logical viewport height in points
      * @param backingScaleFactor Retina scale factor (1, 2, or 3)
-     * @param topSafeInsetPt top safe-area inset in points
-     * @param bottomSafeInsetPt bottom safe-area inset in points
-     * @return mapped logical/physical point and safe-area verdict
+     * @param topSafeInsetPt top vertical safe-area inset in points
+     * @param bottomSafeInsetPt bottom vertical safe-area inset in points
+     * @return mapped logical/physical point and vertical safe-area verdict
      * @throws IllegalArgumentException if coordinates, dimensions, scale factor, or insets are invalid
      */
     public static MappedApplePoint mapNormalizedToAppleRetina(
@@ -105,7 +106,7 @@ public final class AppleSimulatorAndRetinaCoordinateOracle {
             throw new IllegalArgumentException("Safe-area insets must be non-negative");
         }
         if ((long) topInset + (long) bottomInset >= heightPt) {
-            throw new IllegalArgumentException("Safe-area insets exceed viewport height");
+            throw new IllegalArgumentException("Safe-area insets leave no safe viewport height");
         }
     }
 
@@ -120,7 +121,8 @@ public final class AppleSimulatorAndRetinaCoordinateOracle {
      * @param bootStatusFinished whether {@code simctl bootstatus -b} exited 0
      * @param kbdServiceLoaded whether {@code com.apple.keyboard.services} is running
      * @param elapsedWaitMs elapsed post-boot wait time in milliseconds
-     * @param platformName target platform name
+     * @param platformName target platform name; only {@code "ios-simulator"} (ASCII-trimmed,
+     *     case-insensitive via {@link Locale#ROOT}) is accepted as ready
      * @return {@code true} when typing assertions may proceed deterministically
      * @throws NullPointerException if {@code platformName} is null
      */
