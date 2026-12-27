@@ -130,8 +130,48 @@ class LinuxDisplayServerBridgeTest {
             Files.createSymbolicLink(link, target);
             assertThrows(IOException.class, () -> LinuxDisplayServerBridge.saveRestoreToken(link, "valid-token_1"));
             assertNull(LinuxDisplayServerBridge.loadRestoreToken(link));
+
+            Path realDir = tempDir.resolve("real-dir");
+            Files.createDirectories(realDir);
+            Path realToken = realDir.resolve("restore-token");
+            Files.writeString(realToken, "valid-token_2", StandardCharsets.UTF_8);
+            Path symDir = tempDir.resolve("sym-dir");
+            Files.createSymbolicLink(symDir, realDir);
+            Path tokenViaSymDir = symDir.resolve("restore-token");
+            assertThrows(IOException.class, () -> LinuxDisplayServerBridge.saveRestoreToken(tokenViaSymDir, "valid-token_3"));
+            assertNull(LinuxDisplayServerBridge.loadRestoreToken(tokenViaSymDir));
+            Path unnormalizedViaSymDir = symDir.resolve("sub").resolve("..").resolve("restore-token");
+            assertThrows(IOException.class,
+                    () -> LinuxDisplayServerBridge.saveRestoreToken(unnormalizedViaSymDir, "valid-token_4"));
+            assertNull(LinuxDisplayServerBridge.loadRestoreToken(unnormalizedViaSymDir));
+
+            Path nestedRealDir = realDir.resolve("nested");
+            Files.createDirectories(nestedRealDir);
+            Files.writeString(nestedRealDir.resolve("restore-token"), "valid-token_5", StandardCharsets.UTF_8);
+            Path nestedViaSymAncestor = symDir.resolve("nested").resolve("restore-token");
+            assertThrows(IOException.class,
+                    () -> LinuxDisplayServerBridge.saveRestoreToken(nestedViaSymAncestor, "valid-token_6"));
+            assertNull(LinuxDisplayServerBridge.loadRestoreToken(nestedViaSymAncestor));
+
+            Path missingNestedViaSymAncestor = symDir.resolve("new-nested").resolve("restore-token");
+            assertThrows(IOException.class,
+                    () -> LinuxDisplayServerBridge.saveRestoreToken(missingNestedViaSymAncestor, "valid-token_7"));
+            assertFalse(Files.exists(realDir.resolve("new-nested")));
         } catch (UnsupportedOperationException | IOException ignored) {
             // Non-POSIX host without symlink support.
+        }
+
+        Path privateDir = tempDir.resolve("private-token-dir");
+        Path privateToken = privateDir.resolve("restore-token");
+        LinuxDisplayServerBridge.saveRestoreToken(privateToken, "owner-only-token");
+        assertEquals("owner-only-token", LinuxDisplayServerBridge.loadRestoreToken(privateToken));
+        try {
+            assertEquals(PosixFilePermissions.fromString("rwx------"),
+                    Files.getPosixFilePermissions(privateDir));
+            assertEquals(PosixFilePermissions.fromString("rw-------"),
+                    Files.getPosixFilePermissions(privateToken));
+        } catch (UnsupportedOperationException ignored) {
+            // Non-POSIX host filesystem.
         }
 
         Path badFile = tempDir.resolve("bad-token");

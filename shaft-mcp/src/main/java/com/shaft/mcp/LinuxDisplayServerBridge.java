@@ -34,6 +34,7 @@ import java.util.regex.Pattern;
 public final class LinuxDisplayServerBridge {
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(10);
     private static final String OWNER_READ_WRITE = "rw-------";
+    private static final String OWNER_READ_WRITE_EXEC = "rwx------";
     private static final Pattern VALID_RESTORE_TOKEN = Pattern.compile("^[A-Za-z0-9._:+/=-]{1,1024}$");
     private static final Pattern RESTORE_TOKEN_PATTERN =
             Pattern.compile("restore_token['\"]?\\s*[:=,]\\s*[<'\"]*([A-Za-z0-9._:+/=-]{1,1024})(?![A-Za-z0-9._:+/=-])");
@@ -265,7 +266,7 @@ public final class LinuxDisplayServerBridge {
                 xvfbDisplay, "X11 hotkey dispatch failed");
     }
 
-    /** Persists a validated portal {@code restore_token} atomically with {@code 0600} permissions, rejecting symlinks. */
+    /** Persists a validated portal {@code restore_token} atomically with {@code 0600} permissions in a {@code 0700} dir, rejecting symlinks. */
     static void saveRestoreToken(Path tokenFile, String token) throws IOException {
         if (token == null || token.isBlank()) {
             throw new IllegalArgumentException("restore_token must not be blank.");
@@ -274,28 +275,82 @@ public final class LinuxDisplayServerBridge {
         if (!VALID_RESTORE_TOKEN.matcher(trimmed).matches()) {
             throw new IllegalArgumentException("restore_token contains unsupported characters.");
         }
-        if (Files.isSymbolicLink(tokenFile)) {
+        Path normalized = tokenFile.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(tokenFile) || Files.isSymbolicLink(normalized)) {
             throw new IOException("Refusing to write restore_token through symlink: " + tokenFile);
         }
-        Path parent = tokenFile.getParent();
-        Path targetDir = parent != null ? parent : Path.of(".");
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
+        Path targetDir = prepareRestoreTokenDirectory(normalized);
         Path temp = createOwnerOnlyTempFile(targetDir);
         try {
             Files.writeString(temp, trimmed, StandardCharsets.UTF_8,
                     StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
-            if (Files.isSymbolicLink(tokenFile)) {
+            if (Files.isSymbolicLink(tokenFile) || Files.isSymbolicLink(normalized)
+                    || hasSymlinkDirectoryComponent(targetDir)) {
                 throw new IOException("Refusing to replace symlink restore_token target: " + tokenFile);
             }
-            moveAtomically(temp, tokenFile);
+            moveAtomically(temp, normalized);
         } finally {
             try {
                 Files.deleteIfExists(temp);
             } catch (IOException ignored) {
                 // Best-effort temp cleanup.
             }
+        }
+    }
+
+    private static Path prepareRestoreTokenDirectory(Path normalizedTokenFile) throws IOException {
+        Path parent = normalizedTokenFile.getParent();
+        Path targetDir = parent != null ? parent : Path.of(".").toAbsolutePath().normalize();
+        if (hasSymlinkDirectoryComponent(targetDir)) {
+            throw new IOException("Refusing to write restore_token inside symlink directory: " + targetDir);
+        }
+        boolean existed = Files.exists(targetDir, LinkOption.NOFOLLOW_LINKS);
+        createOwnerOnlyDirectory(targetDir);
+        if (!existed) {
+            setOwnerOnlyDirPermsQuietly(targetDir);
+        }
+        return targetDir;
+    }
+
+    static boolean hasSymlinkDirectoryComponent(Path normalizedDir) {
+        Path root = normalizedDir.getRoot();
+        int count = normalizedDir.getNameCount();
+        Path current = root != null ? root : Path.of("");
+        for (int i = 0; i < count; i++) {
+            current = current.resolve(normalizedDir.getName(i));
+            if (Files.isSymbolicLink(current) && !isSystemPrivateRootLink(current, i + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isSystemPrivateRootLink(Path prefix, int depth) {
+        if (depth != 1) {
+            return false;
+        }
+        try {
+            Path name = prefix.getFileName();
+            return name != null && prefix.toRealPath().equals(Path.of("/private").resolve(name));
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private static void createOwnerOnlyDirectory(Path dir) throws IOException {
+        try {
+            Files.createDirectories(dir,
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(OWNER_READ_WRITE_EXEC)));
+        } catch (UnsupportedOperationException ignored) {
+            Files.createDirectories(dir);
+        }
+    }
+
+    private static void setOwnerOnlyDirPermsQuietly(Path dir) {
+        try {
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString(OWNER_READ_WRITE_EXEC));
+        } catch (IOException | UnsupportedOperationException ignored) {
+            // Best-effort on non-POSIX filesystems.
         }
     }
 
@@ -318,11 +373,17 @@ public final class LinuxDisplayServerBridge {
     }
 
     static @Nullable String loadRestoreToken(Path tokenFile) {
-        if (Files.isSymbolicLink(tokenFile) || !Files.isRegularFile(tokenFile, LinkOption.NOFOLLOW_LINKS)) {
+        Path normalized = tokenFile.toAbsolutePath().normalize();
+        Path parent = normalized.getParent();
+        if (parent != null && hasSymlinkDirectoryComponent(parent)) {
+            return null;
+        }
+        if (Files.isSymbolicLink(tokenFile) || Files.isSymbolicLink(normalized)
+                || !Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
         try {
-            String value = Files.readString(tokenFile, StandardCharsets.UTF_8).trim();
+            String value = Files.readString(normalized, StandardCharsets.UTF_8).trim();
             return VALID_RESTORE_TOKEN.matcher(value).matches() ? value : null;
         } catch (IOException ignored) {
             return null;

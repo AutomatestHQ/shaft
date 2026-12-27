@@ -29,6 +29,8 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
     private static final long MAX_WINDOW_LIST_COUNT = 4096L;
     private static final String[] KEY_NAMES = {
             "kCGWindowNumber", "kCGWindowOwnerPID", "kCGWindowBounds", "X", "Y", "Width", "Height"};
+    private static final Object DEFAULT_CACHE_LOCK = new Object();
+    private static volatile @Nullable WindowListCache cachedDefault;
 
     record CfApi(
             MethodHandle copyWindowInfo,
@@ -38,6 +40,83 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
             MethodHandle dictGet,
             MethodHandle numGet,
             MethodHandle cfRelease) {
+    }
+
+    /**
+     * Reusable CoreGraphics/CoreFoundation symbol handle and {@code CFStringRef} key table cache.
+     * Avoids per-frame library symbol lookups and {@code CFStringCreateWithCString}/{@code CFRelease}
+     * churn across repeated window-list queries.
+     */
+    static final class WindowListCache implements AutoCloseable {
+        private final CfApi api;
+        private final MemorySegment[] keys;
+        private boolean closed;
+
+        private WindowListCache(CfApi api, MemorySegment[] keys) {
+            this.api = api;
+            this.keys = keys;
+        }
+
+        static WindowListCache open(Arena arena, Function<Arena, CfApi> apiLoader) throws Throwable {
+            CfApi api = apiLoader.apply(arena);
+            MemorySegment[] keys = new MemorySegment[KEY_NAMES.length];
+            Arrays.fill(keys, MemorySegment.NULL);
+            boolean ok = false;
+            try (Arena scratch = Arena.ofConfined()) {
+                for (int i = 0; i < KEY_NAMES.length; i++) {
+                    MemorySegment cstr = scratch.allocateFrom(KEY_NAMES[i]);
+                    MemorySegment key = (MemorySegment) api.strCreate().invokeExact(
+                            MemorySegment.NULL, cstr, K_CF_STRING_ENCODING_UTF8);
+                    if (key.equals(MemorySegment.NULL)) {
+                        throw new IllegalStateException("CFStringCreateWithCString returned NULL for " + KEY_NAMES[i]);
+                    }
+                    keys[i] = key;
+                }
+                ok = true;
+                return new WindowListCache(api, keys);
+            } finally {
+                if (!ok) {
+                    releaseKeys(api.cfRelease(), keys);
+                }
+            }
+        }
+
+        synchronized <T> @Nullable T query(@Nullable T fallback, WindowListOp<T> op) {
+            if (closed) {
+                return fallback;
+            }
+            MemorySegment arr = MemorySegment.NULL;
+            try (Arena scratch = Arena.ofConfined()) {
+                arr = (MemorySegment) api.copyWindowInfo().invokeExact(
+                        MacOsNativeFrameSource.K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, 0);
+                if (arr.equals(MemorySegment.NULL)) {
+                    return fallback;
+                }
+                long count = (long) api.arrayCount().invokeExact(arr);
+                return count <= 0 ? fallback : op.apply(api, arr, count, keys, scratch.allocate(8L, 8L));
+            } catch (Throwable ex) {
+                return fallback;
+            } finally {
+                releaseQuietly(api.cfRelease(), arr);
+            }
+        }
+
+        @Override
+        public synchronized void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            releaseKeys(api.cfRelease(), keys);
+        }
+
+        private static void releaseKeys(MethodHandle cfRelease, MemorySegment[] keys) {
+            for (int i = 0; i < keys.length; i++) {
+                MemorySegment key = keys[i];
+                keys[i] = MemorySegment.NULL;
+                releaseQuietly(cfRelease, key);
+            }
+        }
     }
 
     @Override
@@ -112,23 +191,27 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
     }
 
     static long[] listOnScreenWindowIds() {
-        return listOnScreenWindowIds(MacOsNativeFrameSource.isMacOs(), MacOsWindowBoundsLookup::loadApi);
+        long[] result = withDefaultWindowList(new long[0], MacOsWindowBoundsLookup::collectWindowIds);
+        return result != null ? result : new long[0];
     }
 
     static long[] listOnScreenWindowIds(boolean macOs, Function<Arena, CfApi> apiLoader) {
-        long[] result = withWindowList(macOs, apiLoader, new long[0], (api, arr, count, keys, buf) -> {
-            int safeCount = (int) Math.min(count, MAX_WINDOW_LIST_COUNT);
-            long[] ids = new long[safeCount];
-            int n = 0;
-            for (long i = 0; i < safeCount; i++) {
-                long id = readLong(api, (MemorySegment) api.arrayAt().invokeExact(arr, i), keys[0], buf);
-                if (MacOsNativeFrameSource.isValidCgWindowId(id)) {
-                    ids[n++] = id;
-                }
-            }
-            return Arrays.copyOf(ids, n);
-        });
+        long[] result = withWindowList(macOs, apiLoader, new long[0], MacOsWindowBoundsLookup::collectWindowIds);
         return result != null ? result : new long[0];
+    }
+
+    private static long[] collectWindowIds(
+            CfApi api, MemorySegment arr, long count, MemorySegment[] keys, MemorySegment buf) throws Throwable {
+        int safeCount = (int) Math.min(count, MAX_WINDOW_LIST_COUNT);
+        long[] ids = new long[safeCount];
+        int n = 0;
+        for (long i = 0; i < safeCount; i++) {
+            long id = readLong(api, (MemorySegment) api.arrayAt().invokeExact(arr, i), keys[0], buf);
+            if (MacOsNativeFrameSource.isValidCgWindowId(id)) {
+                ids[n++] = id;
+            }
+        }
+        return Arrays.copyOf(ids, n);
     }
 
     /**
@@ -140,8 +223,12 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
      * @return matching {@code CGWindowID}, or {@code 0L} when unavailable or unmatched
      */
     public static long findWindowIdByOwnerPid(long ownerPid, int minWidth, int minHeight) {
-        return findWindowIdByOwnerPid(
-                MacOsNativeFrameSource.isMacOs(), MacOsWindowBoundsLookup::loadApi, ownerPid, minWidth, minHeight);
+        if (ownerPid <= 0L) {
+            return 0L;
+        }
+        Long result = withDefaultWindowList(0L,
+                (api, arr, count, keys, buf) -> findBestWindowByPid(api, arr, count, keys, buf, ownerPid, minWidth, minHeight));
+        return result != null ? result : 0L;
     }
 
     static long findWindowIdByOwnerPid(
@@ -149,46 +236,57 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
         if (ownerPid <= 0L) {
             return 0L;
         }
-        Long result = withWindowList(macOs, apiLoader, 0L, (api, arr, count, keys, buf) -> {
-            long bestId = 0L;
-            long bestArea = -1L;
-            long limit = Math.min(count, MAX_WINDOW_LIST_COUNT);
-            for (long i = 0; i < limit; i++) {
-                MemorySegment dict = (MemorySegment) api.arrayAt().invokeExact(arr, i);
-                if (readLong(api, dict, keys[1], buf) != ownerPid) {
-                    continue;
-                }
-                long id = readLong(api, dict, keys[0], buf);
-                Rectangle r = readBounds(api, dict, keys, buf);
-                if (MacOsNativeFrameSource.isValidCgWindowId(id) && r != null
-                        && r.width >= minWidth && r.height >= minHeight) {
-                    long area = (long) r.width * r.height;
-                    if (area > bestArea) {
-                        bestArea = area;
-                        bestId = id;
-                    }
-                }
-            }
-            return bestId;
-        });
+        Long result = withWindowList(macOs, apiLoader, 0L,
+                (api, arr, count, keys, buf) -> findBestWindowByPid(api, arr, count, keys, buf, ownerPid, minWidth, minHeight));
         return result != null ? result : 0L;
     }
 
+    private static long findBestWindowByPid(
+            CfApi api, MemorySegment arr, long count, MemorySegment[] keys, MemorySegment buf,
+            long ownerPid, int minWidth, int minHeight) throws Throwable {
+        long bestId = 0L;
+        long bestArea = -1L;
+        long limit = Math.min(count, MAX_WINDOW_LIST_COUNT);
+        for (long i = 0; i < limit; i++) {
+            MemorySegment dict = (MemorySegment) api.arrayAt().invokeExact(arr, i);
+            if (readLong(api, dict, keys[1], buf) != ownerPid) {
+                continue;
+            }
+            long id = readLong(api, dict, keys[0], buf);
+            Rectangle r = readBounds(api, dict, keys, buf);
+            if (MacOsNativeFrameSource.isValidCgWindowId(id) && r != null
+                    && r.width >= minWidth && r.height >= minHeight) {
+                long area = (long) r.width * r.height;
+                if (area > bestArea) {
+                    bestArea = area;
+                    bestId = id;
+                }
+            }
+        }
+        return bestId;
+    }
+
     private static @Nullable Rectangle queryWindowBounds(long windowId) {
-        return queryWindowBounds(MacOsNativeFrameSource.isMacOs(), MacOsWindowBoundsLookup::loadApi, windowId);
+        return withDefaultWindowList(null,
+                (api, arr, count, keys, buf) -> findBoundsByWindowId(api, arr, count, keys, buf, windowId));
     }
 
     static @Nullable Rectangle queryWindowBounds(boolean macOs, Function<Arena, CfApi> apiLoader, long windowId) {
-        return withWindowList(macOs, apiLoader, null, (api, arr, count, keys, buf) -> {
-            long limit = Math.min(count, MAX_WINDOW_LIST_COUNT);
-            for (long i = 0; i < limit; i++) {
-                MemorySegment dict = (MemorySegment) api.arrayAt().invokeExact(arr, i);
-                if (readLong(api, dict, keys[0], buf) == windowId) {
-                    return readBounds(api, dict, keys, buf);
-                }
+        return withWindowList(macOs, apiLoader, null,
+                (api, arr, count, keys, buf) -> findBoundsByWindowId(api, arr, count, keys, buf, windowId));
+    }
+
+    private static @Nullable Rectangle findBoundsByWindowId(
+            CfApi api, MemorySegment arr, long count, MemorySegment[] keys, MemorySegment buf, long windowId)
+            throws Throwable {
+        long limit = Math.min(count, MAX_WINDOW_LIST_COUNT);
+        for (long i = 0; i < limit; i++) {
+            MemorySegment dict = (MemorySegment) api.arrayAt().invokeExact(arr, i);
+            if (readLong(api, dict, keys[0], buf) == windowId) {
+                return readBounds(api, dict, keys, buf);
             }
-            return null;
-        });
+        }
+        return null;
     }
 
     @FunctionalInterface
@@ -197,36 +295,49 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
                 throws Throwable;
     }
 
+    private static <T> @Nullable T withDefaultWindowList(@Nullable T fallback, WindowListOp<T> op) {
+        if (!MacOsNativeFrameSource.isMacOs()) {
+            return fallback;
+        }
+        return withCachedWindowList(true, getOrInitDefaultCache(), fallback, op);
+    }
+
+    private static @Nullable WindowListCache getOrInitDefaultCache() {
+        WindowListCache current = cachedDefault;
+        if (current != null) {
+            return current;
+        }
+        synchronized (DEFAULT_CACHE_LOCK) {
+            if (cachedDefault != null) {
+                return cachedDefault;
+            }
+            try {
+                // Uses Arena.global() for process-wide cached FFM downcalls (zero MustBeClosedChecker warning).
+                WindowListCache initialized = WindowListCache.open(Arena.global(), MacOsWindowBoundsLookup::loadApi);
+                cachedDefault = initialized;
+                return initialized;
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+    }
+
+    static <T> @Nullable T withCachedWindowList(
+            boolean macOs, @Nullable WindowListCache cache, @Nullable T fallback, WindowListOp<T> op) {
+        if (!macOs || cache == null) {
+            return fallback;
+        }
+        return cache.query(fallback, op);
+    }
+
     static <T> @Nullable T withWindowList(
             boolean macOs, Function<Arena, CfApi> apiLoader, @Nullable T fallback, WindowListOp<T> op) {
         if (!macOs) {
             return fallback;
         }
-        try (Arena arena = Arena.ofConfined()) {
-            CfApi api = apiLoader.apply(arena);
-            MemorySegment arr = (MemorySegment) api.copyWindowInfo().invokeExact(
-                    MacOsNativeFrameSource.K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, 0);
-            if (arr.equals(MemorySegment.NULL)) {
-                return fallback;
-            }
-            MemorySegment[] keys = new MemorySegment[KEY_NAMES.length];
-            Arrays.fill(keys, MemorySegment.NULL);
-            try {
-                for (int i = 0; i < KEY_NAMES.length; i++) {
-                    keys[i] = (MemorySegment) api.strCreate().invokeExact(
-                            MemorySegment.NULL, arena.allocateFrom(KEY_NAMES[i]), K_CF_STRING_ENCODING_UTF8);
-                    if (keys[i].equals(MemorySegment.NULL)) {
-                        return fallback;
-                    }
-                }
-                long count = (long) api.arrayCount().invokeExact(arr);
-                return count <= 0 ? fallback : op.apply(api, arr, count, keys, arena.allocate(8L, 8L));
-            } finally {
-                for (MemorySegment key : keys) {
-                    releaseQuietly(api.cfRelease(), key);
-                }
-                releaseQuietly(api.cfRelease(), arr);
-            }
+        try (Arena arena = Arena.ofConfined();
+             WindowListCache cache = WindowListCache.open(arena, apiLoader)) {
+            return cache.query(fallback, op);
         } catch (Throwable ex) {
             return fallback;
         }
