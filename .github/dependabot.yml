@@ -241,6 +241,11 @@ updates:
         patterns:
           - "ch.qos.logback:logback-classic"
           - "ch.qos.logback:logback-core"
+      # playwright and driver share ${playwright.version} and must match the
+      # provenance manifest and browser-artifacts.json revisions in one PR.
+      playwright:
+        patterns:
+          - "com.microsoft.playwright:*"
       # Routine minor/patch Maven updates outside the coupled families above.
       maven-minor-patch:
         patterns:
@@ -311,6 +316,11 @@ updates:
         patterns:
           - "ch.qos.logback:logback-classic"
           - "ch.qos.logback:logback-core"
+      # Security twin of playwright. Security jobs ignore version-only groups.
+      playwright-security:
+        applies-to: security-updates
+        patterns:
+          - "com.microsoft.playwright:*"
       # Security updates do not use the version group above. Same dependency
       # version across modules stays in one pull request.
       aligned-maven-security:

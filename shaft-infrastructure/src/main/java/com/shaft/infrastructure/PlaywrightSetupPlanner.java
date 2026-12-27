@@ -10,10 +10,10 @@ import java.util.Set;
 
 /** Release-coupled planner for the managed Playwright browser payloads. */
 public final class PlaywrightSetupPlanner {
-    public static final String PLAYWRIGHT_VERSION = "1.66.0";
-    public static final String CHROMIUM_REVISION = "1259";
-    public static final String FIREFOX_REVISION = "1586";
-    public static final String WEBKIT_REVISION = "2405";
+    public static final String PLAYWRIGHT_VERSION = "1.66.1";
+    public static final String CHROMIUM_REVISION = "1260";
+    public static final String FIREFOX_REVISION = "1589";
+    public static final String WEBKIT_REVISION = "2413";
     public static final String FFMPEG_REVISION = "1013";
 
     private PlaywrightSetupPlanner() { }
