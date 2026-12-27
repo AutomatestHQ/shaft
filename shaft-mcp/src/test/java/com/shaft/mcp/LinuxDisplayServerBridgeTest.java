@@ -1378,35 +1378,10 @@ class LinuxDisplayServerBridgeTest {
             ops.failDirFchmod = true;
         }, "0700");
 
-        // 5. Leaf symlink before temp creation, ENOSYS fallback (real link + non-link), ENOENT, existing regular file.
+        // 5. Leaf symlink before temp creation, statx fail-closed (ENOSYS/EPERM), ENOENT, existing regular file.
         assertSaveFailsAndClosesAll(flags, target, ops -> ops.leafStatxModes.add(LinuxNoFollowTokenStore.S_IFLNK | 0777), "through symlink");
-        Path realFile = tempDir.resolve("real-enosys");
-        Files.writeString(realFile, "x", StandardCharsets.UTF_8);
-        FakePosixOps enosysRegular = new FakePosixOps();
-        enosysRegular.leafStatxErrnos.add(LinuxNoFollowTokenStore.ENOSYS);
-        enosysRegular.leafStatxErrnos.add(LinuxNoFollowTokenStore.ENOSYS);
-        new LinuxNoFollowTokenStore(enosysRegular, flags).saveToken(realFile, "tok-enosys");
-        assertEquals(1, enosysRegular.renameCount);
-        assertTrue(enosysRegular.openFds.isEmpty());
-
-        try {
-            Path realLink = tempDir.resolve("enosys-link");
-            Files.createSymbolicLink(realLink, realFile);
-            FakePosixOps enosysLink = new FakePosixOps();
-            enosysLink.leafStatxErrnos.add(LinuxNoFollowTokenStore.ENOSYS);
-            assertThrows(IOException.class,
-                    () -> new LinuxNoFollowTokenStore(enosysLink, flags).saveToken(realLink, "tok-nope"));
-            assertTrue(enosysLink.openFds.isEmpty());
-        } catch (UnsupportedOperationException | IOException ignored) {
-            // Host without symlink support.
-        }
-
-        FakePosixOps enosysMissing = new FakePosixOps();
-        enosysMissing.leafStatxErrnos.add(LinuxNoFollowTokenStore.EPERM);
-        enosysMissing.leafStatxErrnos.add(LinuxNoFollowTokenStore.EPERM);
-        new LinuxNoFollowTokenStore(enosysMissing, flags).saveToken(tempDir.resolve("missing-eperm"), "tok-eperm");
-        assertEquals(1, enosysMissing.renameCount);
-        assertTrue(enosysMissing.openFds.isEmpty());
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.leafStatxErrnos.add(LinuxNoFollowTokenStore.ENOSYS), "inspect restore_token target");
+        assertSaveFailsAndClosesAll(flags, target, ops -> ops.leafStatxErrnos.add(LinuxNoFollowTokenStore.EPERM), "inspect restore_token target");
 
         FakePosixOps enoentLeaf = new FakePosixOps();
         enoentLeaf.leafStatxErrnos.add(LinuxNoFollowTokenStore.ENOENT);
@@ -1451,27 +1426,22 @@ class LinuxDisplayServerBridgeTest {
         assertNull(new LinuxNoFollowTokenStore(fifoLoad, flags).loadToken(target, 32));
         assertTrue(fifoLoad.openFds.isEmpty());
 
-        FakePosixOps enosysLoadMissing = new FakePosixOps();
-        enosysLoadMissing.fdStatxErrno = LinuxNoFollowTokenStore.ENOSYS;
-        assertNull(new LinuxNoFollowTokenStore(enosysLoadMissing, flags).loadToken(target, 32));
-        assertTrue(enosysLoadMissing.openFds.isEmpty());
-
-        FakePosixOps enosysLoadReal = new FakePosixOps();
-        enosysLoadReal.fdStatxErrno = LinuxNoFollowTokenStore.ENOSYS;
-        enosysLoadReal.readBytes = "ok".getBytes(StandardCharsets.UTF_8);
-        assertEquals("ok", new LinuxNoFollowTokenStore(enosysLoadReal, flags).loadToken(realFile, 32));
-        assertTrue(enosysLoadReal.openFds.isEmpty());
+        FakePosixOps enosysLoad = new FakePosixOps();
+        enosysLoad.fdStatxErrno = LinuxNoFollowTokenStore.ENOSYS;
+        enosysLoad.readBytes = "ok".getBytes(StandardCharsets.UTF_8);
+        assertNull(new LinuxNoFollowTokenStore(enosysLoad, flags).loadToken(target, 32));
+        assertTrue(enosysLoad.openFds.isEmpty());
 
         FakePosixOps epermStatxLoad = new FakePosixOps();
         epermStatxLoad.fdStatxErrno = LinuxNoFollowTokenStore.EPERM;
         epermStatxLoad.readBytes = "ok".getBytes(StandardCharsets.UTF_8);
-        assertEquals("ok", new LinuxNoFollowTokenStore(epermStatxLoad, flags).loadToken(realFile, 32));
+        assertNull(new LinuxNoFollowTokenStore(epermStatxLoad, flags).loadToken(target, 32));
         assertTrue(epermStatxLoad.openFds.isEmpty());
 
         FakePosixOps statxIoErrLoad = new FakePosixOps();
         statxIoErrLoad.fdStatxErrno = 5; // EIO -> fail closed
         statxIoErrLoad.readBytes = "ok".getBytes(StandardCharsets.UTF_8);
-        assertNull(new LinuxNoFollowTokenStore(statxIoErrLoad, flags).loadToken(realFile, 32));
+        assertNull(new LinuxNoFollowTokenStore(statxIoErrLoad, flags).loadToken(target, 32));
         assertTrue(statxIoErrLoad.openFds.isEmpty());
 
         FakePosixOps readErrLoad = new FakePosixOps();

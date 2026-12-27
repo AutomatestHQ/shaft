@@ -13,7 +13,6 @@ import java.lang.foreign.StructLayout;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -22,7 +21,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -187,7 +188,7 @@ final class WindowsWgcSession implements AutoCloseable {
     private boolean ownsRoInit;
     private @Nullable Thread roInitThread;
     private boolean lastPollFailed;
-    private boolean initialized;
+    private volatile boolean initialized;
     private volatile boolean closed;
     private volatile boolean hasStagingFrame;
     private int poolWidth;
@@ -308,30 +309,43 @@ final class WindowsWgcSession implements AutoCloseable {
     }
 
     synchronized boolean initialize() {
+        if (closed || ops == null) {
+            return false;
+        }
         if (initialized) {
             return true;
         }
-        if (closed || ops == null) {
+        if (Thread.currentThread().isInterrupted()) {
+            diagnostic = "init-interrupted";
+            close();
             return false;
         }
         WgcOps wgcOps = this.ops;
         comExecutor = createComExecutor();
-        Boolean ok = runOnComThread(() -> initializeOnComThread(wgcOps), () -> "init-interrupted", "init-error:");
+        AtomicBoolean cancelled = new AtomicBoolean();
+        Boolean ok = runOnComThread(
+                cancelled,
+                flag -> initializeOnComThread(wgcOps, flag),
+                () -> "init-interrupted",
+                "init-error:");
         if (!Boolean.TRUE.equals(ok)) {
             close();
+            if (cancelled.get()) {
+                diagnostic = "init-interrupted";
+            }
             return false;
         }
         return true;
     }
 
-    private boolean initializeOnComThread(WgcOps wgcOps) {
+    private boolean initializeOnComThread(WgcOps wgcOps, AtomicBoolean cancelled) {
         try {
             if (!checkSingleMonitor(wgcOps) || !initWinrt(wgcOps) || !initD3d11Devices(wgcOps)
                     || !initCaptureItem(wgcOps) || !initFramePoolAndSession(wgcOps)) {
                 releaseResourcesOnComThread(wgcOps);
                 return false;
             }
-            if (closed) {
+            if (closed || cancelled.get()) {
                 releaseResourcesOnComThread(wgcOps);
                 return false;
             }
@@ -339,7 +353,9 @@ final class WindowsWgcSession implements AutoCloseable {
             diagnostic = "ok";
             return true;
         } catch (Throwable ex) {
-            diagnostic = "init-error:" + ex.getClass().getSimpleName();
+            if (!closed && !cancelled.get()) {
+                diagnostic = "init-error:" + ex.getClass().getSimpleName();
+            }
             releaseResourcesOnComThread(wgcOps);
             return false;
         }
@@ -354,19 +370,24 @@ final class WindowsWgcSession implements AutoCloseable {
     }
 
     private <T> @Nullable T runOnComThread(
-            Callable<T> task, Supplier<String> interruptDiagnostic, String errorPrefix) {
+            AtomicBoolean cancelled,
+            Function<AtomicBoolean, T> task,
+            Supplier<String> interruptDiagnostic,
+            String errorPrefix) {
         ExecutorService executor = this.comExecutor;
         if (executor == null) {
             return null;
         }
         if (Thread.currentThread().isInterrupted()) {
+            cancelled.set(true);
             diagnostic = interruptDiagnostic.get();
             return null;
         }
-        Future<T> future = executor.submit(task);
+        Future<T> future = executor.submit(() -> task.apply(cancelled));
         try {
             return future.get();
         } catch (InterruptedException ex) {
+            cancelled.set(true);
             future.cancel(true);
             Thread.currentThread().interrupt();
             diagnostic = interruptDiagnostic.get();
@@ -563,15 +584,17 @@ final class WindowsWgcSession implements AutoCloseable {
             return null;
         }
         WgcOps wgcOps = this.ops;
+        AtomicBoolean cancelled = new AtomicBoolean();
         return runOnComThread(
-                () -> captureFrameOnComThread(wgcOps),
+                cancelled,
+                flag -> captureFrameOnComThread(wgcOps, flag),
                 () -> !hasStagingFrame ? "initial-frame-interrupted" : "capture-interrupted",
                 "capture-error:");
     }
 
-    private @Nullable BufferedImage captureFrameOnComThread(WgcOps wgcOps) {
+    private @Nullable BufferedImage captureFrameOnComThread(WgcOps wgcOps, AtomicBoolean cancelled) {
         try {
-            MemorySegment frame = acquireNewestFrame(wgcOps);
+            MemorySegment frame = acquireNewestFrame(wgcOps, cancelled);
             if (!frame.equals(MemorySegment.NULL)) {
                 pendingPoolWidth = poolWidth;
                 pendingPoolHeight = poolHeight;
@@ -590,12 +613,14 @@ final class WindowsWgcSession implements AutoCloseable {
             }
             return readBackStagingFrame(wgcOps);
         } catch (Throwable ex) {
-            diagnostic = "capture-error:" + ex.getClass().getSimpleName();
+            if (!closed && !cancelled.get()) {
+                diagnostic = "capture-error:" + ex.getClass().getSimpleName();
+            }
             return null;
         }
     }
 
-    private MemorySegment acquireNewestFrame(WgcOps wgcOps) throws Throwable {
+    private MemorySegment acquireNewestFrame(WgcOps wgcOps, AtomicBoolean cancelled) throws Throwable {
         MemorySegment newest = MemorySegment.NULL;
         for (int i = 0; i < MAX_DRAIN_FRAMES; i++) {
             MemorySegment next = pollNextFrame(wgcOps);
@@ -610,10 +635,10 @@ final class WindowsWgcSession implements AutoCloseable {
         if (!newest.equals(MemorySegment.NULL) || lastPollFailed || hasStagingFrame) {
             return newest;
         }
-        return waitForInitialFrame(wgcOps);
+        return waitForInitialFrame(wgcOps, cancelled);
     }
 
-    private MemorySegment waitForInitialFrame(WgcOps wgcOps) throws Throwable {
+    private MemorySegment waitForInitialFrame(WgcOps wgcOps, AtomicBoolean cancelled) throws Throwable {
         long deadline = System.nanoTime() + initialFrameTimeoutMs * 1_000_000L;
         while (System.nanoTime() - deadline < 0L) {
             MemorySegment frame = pollNextFrame(wgcOps);
@@ -627,11 +652,15 @@ final class WindowsWgcSession implements AutoCloseable {
                 Thread.sleep(1L);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
-                diagnostic = "initial-frame-interrupted";
+                if (!closed && !cancelled.get()) {
+                    diagnostic = "initial-frame-interrupted";
+                }
                 return MemorySegment.NULL;
             }
         }
-        diagnostic = "initial-frame-timeout";
+        if (!closed && !cancelled.get()) {
+            diagnostic = "initial-frame-timeout";
+        }
         return MemorySegment.NULL;
     }
 
@@ -928,7 +957,10 @@ final class WindowsWgcSession implements AutoCloseable {
                     return true;
                 } catch (InterruptedException ex) {
                     interrupted = true;
-                } catch (TimeoutException | ExecutionException | CancellationException ex) {
+                } catch (TimeoutException ex) {
+                    teardown.cancel(true);
+                    return false;
+                } catch (ExecutionException | CancellationException ex) {
                     return false;
                 }
             }

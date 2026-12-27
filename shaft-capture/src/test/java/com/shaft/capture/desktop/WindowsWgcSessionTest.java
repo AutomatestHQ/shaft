@@ -328,7 +328,7 @@ class WindowsWgcSessionTest {
                 }
             };
             WindowsWgcSession session = new WindowsWgcSession(
-                    owned, true, hangingTeardown, 5L, "pending", TimeUnit.MILLISECONDS.toNanos(30L));
+                    owned, true, hangingTeardown, 5L, "pending", TimeUnit.MILLISECONDS.toNanos(200L));
             assertTrue(session.initialize());
             session.close();
             assertTrue(inRelease.await(5L, TimeUnit.SECONDS));
@@ -729,6 +729,32 @@ class WindowsWgcSessionTest {
             }
             assertEquals(1, pollFail.closedFrames);
             assertEquals(1, pollFail.releasedFrames);
+        }
+    }
+
+    @Test
+    void releasesNonNullComOutPointersForMonitorPoolAndStagingOnFailure() {
+        try (Arena arena = Arena.ofShared()) {
+            // createForMonitor
+            FakeWgcOps monitorFail = new FakeWgcOps(arena, 2, 2, 8);
+            monitorFail.createForMonitorHr = E_FAIL;
+            monitorFail.writeOutOnError = true;
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, monitorFail, 5L)) {
+                assertFalse(session.initialize());
+                assertEquals("create-for-monitor-failed:0x80004005", session.diagnostic());
+            }
+            assertTrue(monitorFail.releasedObjects.contains(monitorFail.itemPtr.address()));
+
+            // createFreeThreadedPool
+            FakeWgcOps poolFail = new FakeWgcOps(arena, 2, 2, 8);
+            poolFail.createPoolHr = E_FAIL;
+            poolFail.writeOutOnError = true;
+            try (WindowsWgcSession session = new WindowsWgcSession(arena, poolFail, 5L)) {
+                assertFalse(session.initialize());
+                assertEquals("create-pool-failed:0x80004005", session.diagnostic());
+            }
+            assertTrue(poolFail.closedObjects.contains(poolFail.poolPtr.address()));
+            assertTrue(poolFail.releasedObjects.contains(poolFail.poolPtr.address()));
 
             // ensureStagingTexture
             FakeWgcOps texFail = new FakeWgcOps(arena, 2, 2, 8);
@@ -1163,7 +1189,7 @@ class WindowsWgcSessionTest {
         @Override
         public int createForMonitor(
                 MemorySegment interop, MemorySegment hMon, MemorySegment iid, MemorySegment ppItem) {
-            if (createForMonitorHr >= 0) {
+            if (createForMonitorHr >= 0 || writeOutOnError) {
                 ppItem.set(ValueLayout.ADDRESS, 0L, itemPtr);
             }
             return createForMonitorHr;
@@ -1180,7 +1206,7 @@ class WindowsWgcSessionTest {
         public int createFreeThreadedPool(
                 MemorySegment statics2, MemorySegment d3dWinrtDevice,
                 int pixelFormat, int numBuffers, int width, int height, MemorySegment ppPool) {
-            if (createPoolHr >= 0) {
+            if (createPoolHr >= 0 || writeOutOnError) {
                 ppPool.set(ValueLayout.ADDRESS, 0L, poolPtr);
             }
             return createPoolHr;

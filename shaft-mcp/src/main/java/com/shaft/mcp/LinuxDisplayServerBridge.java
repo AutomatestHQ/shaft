@@ -4,6 +4,7 @@ import com.shaft.capture.desktop.WaylandPipeWireFrameSource;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -405,11 +406,12 @@ public final class LinuxDisplayServerBridge {
                 || !Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
-        try {
-            if (Files.size(normalized) > MAX_RESTORE_TOKEN_BYTES) {
+        try (InputStream in = Files.newInputStream(normalized, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = in.readNBytes(MAX_RESTORE_TOKEN_BYTES + 1);
+            if (bytes.length > MAX_RESTORE_TOKEN_BYTES) {
                 return null;
             }
-            String value = Files.readString(normalized, StandardCharsets.UTF_8).trim();
+            String value = new String(bytes, StandardCharsets.UTF_8).trim();
             return VALID_RESTORE_TOKEN.matcher(value).matches() ? value : null;
         } catch (IOException ignored) {
             return null;

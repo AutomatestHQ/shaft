@@ -14,11 +14,7 @@ import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.VarHandle;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,7 +23,7 @@ import java.util.UUID;
  * Pure JDK 25 FFM descriptor-pinned Linux restore-token store using {@code openat} and
  * {@code O_NOFOLLOW} to close path-resolution TOCTOU windows. Returns {@code null} from
  * {@link #defaultInstance()} on non-Linux hosts, unsupported architectures, or when required
- * libc symbols cannot be linked so callers fall back cleanly to {@link Files}.
+ * libc symbols / {@code statx} cannot be used so callers fall back cleanly to {@code java.nio.file.Files}.
  */
 final class LinuxNoFollowTokenStore {
     static final int AT_FDCWD = -100;
@@ -127,7 +123,14 @@ final class LinuxNoFollowTokenStore {
         }
         try {
             NativePosixOps nativeOps = NativePosixOps.create(Linker.nativeLinker().defaultLookup());
-            return nativeOps == null ? null : new LinuxNoFollowTokenStore(nativeOps, resolved);
+            if (nativeOps == null) {
+                return null;
+            }
+            int[] errno = new int[1];
+            if (nativeOps.statxMode(AT_FDCWD, "/", 0, errno) < 0) {
+                return null;
+            }
+            return new LinuxNoFollowTokenStore(nativeOps, resolved);
         } catch (LinkageError | RuntimeException ignored) {
             return null;
         }
@@ -187,7 +190,7 @@ final class LinuxNoFollowTokenStore {
         try {
             int openFlags = O_RDONLY | flags.oNoFollow() | O_CLOEXEC | O_NONBLOCK;
             fd = ops.openat(dirFd, leafPath.toString(), openFlags, 0, errno);
-            if (fd < 0 || !isRegularFile(fd, abs, errno)) {
+            if (fd < 0 || !isRegularFile(fd, errno)) {
                 return null;
             }
             return readBoundedUtf8(fd, maxBytes, errno);
@@ -326,35 +329,13 @@ final class LinuxNoFollowTokenStore {
         if (errno[0] == ENOENT) {
             return;
         }
-        if (errno[0] == ENOSYS || errno[0] == EPERM) {
-            checkSymlinkViaAttributes(normalized);
-            return;
-        }
         throw new IOException("Failed to inspect restore_token target (errno "
                 + errno[0] + "): " + normalized);
     }
 
-    private static void checkSymlinkViaAttributes(Path normalized) throws IOException {
-        try {
-            BasicFileAttributes attrs = Files.readAttributes(
-                    normalized, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (attrs.isSymbolicLink()) {
-                throw new IOException("Refusing to write restore_token through symlink: " + normalized);
-            }
-        } catch (NoSuchFileException ignored) {
-            // Target file does not exist yet.
-        }
-    }
-
-    private boolean isRegularFile(int fd, Path normalized, int[] errno) {
+    private boolean isRegularFile(int fd, int[] errno) {
         int mode = ops.statxMode(fd, "", AT_EMPTY_PATH, errno);
-        if (mode >= 0) {
-            return (mode & S_IFMT) == S_IFREG;
-        }
-        if (errno[0] == ENOSYS || errno[0] == EPERM) {
-            return Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS);
-        }
-        return false;
+        return mode >= 0 && (mode & S_IFMT) == S_IFREG;
     }
 
     private void writeAll(int fd, byte[] bytes, int[] errno, Path normalized) throws IOException {
