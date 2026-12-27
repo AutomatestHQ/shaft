@@ -1,5 +1,6 @@
 package com.shaft.db;
 
+import com.google.common.base.Throwables;
 import com.shaft.tools.io.internal.CheckpointStatus;
 import com.shaft.tools.io.ReportManager;
 import com.shaft.tools.io.internal.FailureReporter;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,6 +49,7 @@ public class DatabaseActions {
     private static final JsonMapper DB_MAPPER = JsonMapper.builder()
             .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
             .build();
+    private static final String URL_CREDENTIAL = "(://[^:/@]+:)([^/?;]+@)";
     private final ThreadLocal<ResultSet> resultSetThreadLocal = new ThreadLocal<>();
     private final ThreadLocal<Integer> rowCountThreadLocal = new ThreadLocal<>();
     private DatabaseType dbType;
@@ -829,23 +832,35 @@ public class DatabaseActions {
     private static String maskConnectionString(String connectionString) {
         return connectionString.replaceAll(
                         "(?i)([?&]password\\s*=)[^&]+|(password\\s*=\\s*)(?:\\{(?:[^}]|}})*}|[^;]+)", "$1$2*****")
-                .replaceAll("(://[^:/@]+:)[^/?;]+@", "$1*****@") // MySQL user:password@host
+                .replaceAll(URL_CREDENTIAL, "$1*****@") // MySQL user:password@host
                 .replaceAll("(oracle:\\w+:[^/@]+/).+@", "$1*****@") // Oracle user/password@host
                 .replaceAll("User=([^;]+)", "User=****");
     }
 
     /**
-     * Drivers repeat the whole connection string in their own message when it is malformed or unsupported.
+     * Drivers repeat the connection string, or its password@host part, in their own message or in a nested one.
      */
     private static SQLException maskConnectionString(SQLException exception, String connectionString) {
-        String message = exception.getMessage();
-        if (message == null || !message.contains(connectionString)) {
-            return exception;
+        for (Throwable error : exception) {
+            if (!Objects.equals(error.getMessage(), maskMessage(error, connectionString))) {
+                Throwable rootCause = Throwables.getRootCause(exception);
+                var masked = new SQLException(maskMessage(exception, connectionString),
+                        exception.getSQLState(), exception.getErrorCode(), rootCause == exception ? null
+                        : new SQLException(rootCause.getClass().getName() + ": " + maskMessage(rootCause, connectionString)));
+                masked.setStackTrace(exception.getStackTrace());
+                return masked;
+            }
         }
-        var masked = new SQLException(message.replace(connectionString, maskConnectionString(connectionString)),
-                exception.getSQLState(), exception.getErrorCode());
-        masked.setStackTrace(exception.getStackTrace());
-        return masked;
+        return exception;
+    }
+
+    private static String maskMessage(Throwable error, String connectionString) {
+        if (error.getMessage() == null) {
+            return null;
+        }
+        String message = error.getMessage().replace(connectionString, maskConnectionString(connectionString));
+        var credential = Pattern.compile(URL_CREDENTIAL).matcher(connectionString);
+        return credential.find() ? message.replace(credential.group(2), "*****@") : message;
     }
 
     private static String maskSecret(String value) {
