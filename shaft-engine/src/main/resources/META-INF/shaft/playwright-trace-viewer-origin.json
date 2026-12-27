@@ -1,15 +1,15 @@
 {
   "schemaVersion": "1.0",
   "name": "Microsoft Playwright Trace Viewer",
-  "version": "1.66.0",
-  "tag": "v1.66.0",
-  "commit": "3c14ce782706e0a5c474a7034e5eafbd4fe0b7a4",
+  "version": "1.66.1",
+  "tag": "v1.66.1",
+  "commit": "4222ebe7f99e30789ee65f29b14ac9f29f7ff9bd",
   "repository": "https://github.com/microsoft/playwright",
   "sourcePath": "packages/trace-viewer",
   "license": "Apache-2.0",
-  "licenseUrl": "https://github.com/microsoft/playwright/blob/v1.66.0/LICENSE",
-  "licenseResource": "META-INF/shaft/licenses/playwright-1.66.0-LICENSE.txt",
-  "noticeResource": "META-INF/shaft/licenses/playwright-1.66.0-NOTICE.txt",
+  "licenseUrl": "https://github.com/microsoft/playwright/blob/v1.66.1/LICENSE",
+  "licenseResource": "META-INF/shaft/licenses/playwright-1.66.1-LICENSE.txt",
+  "noticeResource": "META-INF/shaft/licenses/playwright-1.66.1-NOTICE.txt",
   "intendedIntegrationBoundary": [
     "packages/trace-viewer",
     "packages/isomorphic/trace"
@@ -19,7 +19,7 @@
     {
       "path": "driver/package/lib/vite/traceViewer/index.html",
       "size": 2687,
-      "sha256": "37f2292dd02ba51c4a83c8dbade2b5dfdf1f42b3916b3770c312cce565646aff"
+      "sha256": "ab96e9cf94d539ae32fd468a4637d539b2b2254873f35d2a4ba4564e8c67e4ca"
     },
     {
       "path": "driver/package/lib/vite/traceViewer/snapshot.html",

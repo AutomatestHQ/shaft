@@ -241,6 +241,13 @@ updates:
         patterns:
           - "ch.qos.logback:logback-classic"
           - "ch.qos.logback:logback-core"
+      # playwright and driver share ${playwright.version} and must match the
+      # provenance manifest and browser-artifacts.json revisions in one PR.
+      # Exact coordinates earn EXACT_MATCH_SCORE (1000); driver-bundle is transitive only.
+      playwright:
+        patterns:
+          - "com.microsoft.playwright:playwright"
+          - "com.microsoft.playwright:driver"
       # Routine minor/patch Maven updates outside the coupled families above.
       maven-minor-patch:
         patterns:
@@ -249,7 +256,10 @@ updates:
           - "minor"
           - "patch"
       # Remaining updates (major fallback). One pull request per dependency name across directories.
+      # Explicit patterns: ["*"] keeps specificity at 1 instead of Dependabot's NO_PATTERNS_SCORE (500).
       aligned-maven-dependencies:
+        patterns:
+          - "*"
         group-by: dependency-name
       # Security twins of coupled Maven groups. Security jobs ignore version-only groups.
       google-grpc-protobuf-security:
@@ -311,6 +321,12 @@ updates:
         patterns:
           - "ch.qos.logback:logback-classic"
           - "ch.qos.logback:logback-core"
+      # Security twin of playwright. Security jobs ignore version-only groups.
+      playwright-security:
+        applies-to: security-updates
+        patterns:
+          - "com.microsoft.playwright:playwright"
+          - "com.microsoft.playwright:driver"
       # Security updates do not use the version group above. Same dependency
       # version across modules stays in one pull request.
       aligned-maven-security:
