@@ -63,13 +63,13 @@ public final class ScheduleManager {
     private final ZoneId zoneId;
     private final ScheduleEngine engine;
 
-    private final Object lock = new Object();
-    private final Map<String, Map<String, Object>> pipelines = new LinkedHashMap<>();
-    private final Deque<PendingTrigger> pendingQueue = new ArrayDeque<>();
+    final Object lock = new Object();
+    Map<String, Map<String, Object>> pipelines = new LinkedHashMap<>();
+    Deque<PendingTrigger> pendingQueue = new ArrayDeque<>();
     private final Map<String, String> lastFiredMinuteKey = new ConcurrentHashMap<>();
     private final AtomicBoolean tickRunning = new AtomicBoolean(false);
     private final AtomicBoolean listenerAttached = new AtomicBoolean(false);
-    private volatile boolean stopped;
+    volatile boolean stopped;
     private final Set<Thread> drainThreads = ConcurrentHashMap.newKeySet();
     private volatile @Nullable ScheduledExecutorService scheduler;
     private volatile @Nullable ScheduledFuture<?> tickTask;
@@ -991,7 +991,7 @@ public final class ScheduleManager {
         return out;
     }
 
-    private void drainQueueAsync() {
+    void drainQueueAsync() {
         if (stopped) {
             return;
         }

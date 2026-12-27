@@ -9,8 +9,6 @@ import com.shaft.dashboard.setup.SetupManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -62,7 +60,6 @@ class ScheduleShutdownCoverageTest {
         Fixture fx = Fixture.create(temp, "stopped-lock");
         try {
             fx.upsert("pipe-b");
-            Object lock = field(fx.mgr, "lock").get(fx.mgr);
             AtomicReference<Map<String, Object>> result = new AtomicReference<>();
             AtomicReference<Throwable> error = new AtomicReference<>();
             CountDownLatch started = new CountDownLatch(1);
@@ -74,11 +71,11 @@ class ScheduleShutdownCoverageTest {
                     error.set(t);
                 }
             }, "test-launch-second-stop");
-            synchronized (lock) {
+            synchronized (fx.mgr.lock) {
                 launcher.start();
                 assertTrue(started.await(5, TimeUnit.SECONDS));
                 awaitState(launcher, Thread.State.BLOCKED, 5_000L);
-                setStopped(fx.mgr, true);
+                fx.mgr.stopped = true;
             }
             launcher.join(5_000L);
             assertNull(error.get(), String.valueOf(error.get()));
@@ -111,7 +108,7 @@ class ScheduleShutdownCoverageTest {
             }, "test-launch-third-stop");
             launcher.start();
             assertTrue(inGet.await(5, TimeUnit.SECONDS), "launch must snapshot the pipeline under the lock");
-            setStopped(fx.mgr, true);
+            fx.mgr.stopped = true;
             releaseGet.countDown();
             launcher.join(5_000L);
             assertNull(error.get(), String.valueOf(error.get()));
@@ -129,24 +126,21 @@ class ScheduleShutdownCoverageTest {
         Fixture fx = Fixture.create(temp, "drain-skip");
         try {
             fx.upsert("pipe-d");
-            Object lock = field(fx.mgr, "lock").get(fx.mgr);
-            Method drain = ScheduleManager.class.getDeclaredMethod("drainQueueAsync");
-            drain.setAccessible(true);
             AtomicReference<Throwable> error = new AtomicReference<>();
             CountDownLatch started = new CountDownLatch(1);
             Thread drainer = new Thread(() -> {
                 started.countDown();
                 try {
-                    drain.invoke(fx.mgr);
+                    fx.mgr.drainQueueAsync();
                 } catch (Throwable t) {
                     error.set(t);
                 }
             }, "test-drain-skip-start");
-            synchronized (lock) {
+            synchronized (fx.mgr.lock) {
                 drainer.start();
                 assertTrue(started.await(5, TimeUnit.SECONDS));
                 awaitState(drainer, Thread.State.BLOCKED, 5_000L);
-                setStopped(fx.mgr, true);
+                fx.mgr.stopped = true;
             }
             drainer.join(5_000L);
             assertNull(error.get(), String.valueOf(error.get()));
@@ -168,7 +162,6 @@ class ScheduleShutdownCoverageTest {
             } finally {
                 fx.streamer.releaseTestRunReservation();
             }
-            Object lock = field(fx.mgr, "lock").get(fx.mgr);
             AtomicReference<Throwable> error = new AtomicReference<>();
             CountDownLatch started = new CountDownLatch(1);
             Thread drainer = new Thread(() -> {
@@ -179,11 +172,11 @@ class ScheduleShutdownCoverageTest {
                     error.set(t);
                 }
             }, "test-poll-stopped");
-            synchronized (lock) {
+            synchronized (fx.mgr.lock) {
                 drainer.start();
                 assertTrue(started.await(5, TimeUnit.SECONDS));
                 awaitState(drainer, Thread.State.BLOCKED, 5_000L);
-                setStopped(fx.mgr, true);
+                fx.mgr.stopped = true;
             }
             drainer.join(5_000L);
             assertNull(error.get(), String.valueOf(error.get()));
@@ -221,7 +214,7 @@ class ScheduleShutdownCoverageTest {
             }, "test-drain-stopped-after-poll");
             drainer.start();
             assertTrue(inPoll.await(5, TimeUnit.SECONDS), "drain must poll the FIFO queue");
-            setStopped(fx.mgr, true);
+            fx.mgr.stopped = true;
             releasePoll.countDown();
             drainer.join(5_000L);
             assertNull(error.get(), String.valueOf(error.get()));
@@ -414,36 +407,18 @@ class ScheduleShutdownCoverageTest {
         return ended;
     }
 
-    private static Field field(Object target, String name) throws Exception {
-        Field field = target.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        return field;
-    }
-
-    private static void setStopped(ScheduleManager mgr, boolean stopped) throws Exception {
-        field(mgr, "stopped").setBoolean(mgr, stopped);
-    }
-
-    @SuppressWarnings("unchecked")
     private static void replacePipelinesWithBlockingGet(
-            ScheduleManager mgr, CountDownLatch entered, CountDownLatch release) throws Exception {
-        Field pipelinesField = field(mgr, "pipelines");
-        Map<String, Map<String, Object>> current =
-                (Map<String, Map<String, Object>>) pipelinesField.get(mgr);
+            ScheduleManager mgr, CountDownLatch entered, CountDownLatch release) {
         BlockingGetMap blocking = new BlockingGetMap(entered, release);
-        blocking.putAll(current);
-        pipelinesField.set(mgr, blocking);
+        blocking.putAll(mgr.pipelines);
+        mgr.pipelines = blocking;
     }
 
-    @SuppressWarnings("unchecked")
     private static void replaceQueueWithBlockingPoll(
-            ScheduleManager mgr, CountDownLatch entered, CountDownLatch release) throws Exception {
-        Field queueField = field(mgr, "pendingQueue");
-        Deque<ScheduleStore.PendingTrigger> current =
-                (Deque<ScheduleStore.PendingTrigger>) queueField.get(mgr);
+            ScheduleManager mgr, CountDownLatch entered, CountDownLatch release) {
         BlockingPollDeque blocking = new BlockingPollDeque(entered, release);
-        blocking.addAll(current);
-        queueField.set(mgr, blocking);
+        blocking.addAll(mgr.pendingQueue);
+        mgr.pendingQueue = blocking;
     }
 
     private static void awaitState(Thread thread, Thread.State state, long timeoutMs) {
