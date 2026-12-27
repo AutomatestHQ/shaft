@@ -732,9 +732,9 @@ public class DatabaseActions {
                     ? DriverManager.getConnection(connectionString, username, dbCredential)
                     : DriverManager.getConnection(connectionString);
         } catch (SQLException rootCauseException) {
-            failAction(connectionString, rootCauseException);
+            failAction(maskConnectionString(connectionString), maskConnectionString(rootCauseException, connectionString));
         }
-        return requireCreatedConnection(connection, connectionString);
+        return requireCreatedConnection(connection, maskConnectionString(connectionString));
     }
 
     private Connection openTypedConnection(String connectionString) {
@@ -818,14 +818,34 @@ public class DatabaseActions {
 
     private String getReportMessage(String queryType, String query) {
         if (!"".equals(customConnectionString)) {
-            return customConnectionString.replaceAll("Password=([^;]+)", "Password=*****")
-                    .replaceAll("User=([^;]+)", "User=****");
-
+            return maskConnectionString(customConnectionString);
         } else {
             return String.format(
                     "Database Type: \"%s\"| Server: \"%s:%s\"| Name: \"%s\"| Username: \"%s\"| %s: \"%s\"| Query Type: \"%s\"| Query: \"%s\"",
                     dbType, dbServerIP, dbPort, dbName, username, "Password", maskSecret(dbCredential), queryType, query);
         }
+    }
+
+    private static String maskConnectionString(String connectionString) {
+        return connectionString.replaceAll(
+                        "(?i)([?&]password\\s*=)[^&]+|(password\\s*=\\s*)(?:\\{(?:[^}]|}})*}|[^;]+)", "$1$2*****")
+                .replaceAll("(://[^:/@]+:)[^/?;]+@", "$1*****@") // MySQL user:password@host
+                .replaceAll("(oracle:\\w+:[^/@]+/).+@", "$1*****@") // Oracle user/password@host
+                .replaceAll("User=([^;]+)", "User=****");
+    }
+
+    /**
+     * Drivers repeat the whole connection string in their own message when it is malformed or unsupported.
+     */
+    private static SQLException maskConnectionString(SQLException exception, String connectionString) {
+        String message = exception.getMessage();
+        if (message == null || !message.contains(connectionString)) {
+            return exception;
+        }
+        var masked = new SQLException(message.replace(connectionString, maskConnectionString(connectionString)),
+                exception.getSQLState(), exception.getErrorCode());
+        masked.setStackTrace(exception.getStackTrace());
+        return masked;
     }
 
     private static String maskSecret(String value) {

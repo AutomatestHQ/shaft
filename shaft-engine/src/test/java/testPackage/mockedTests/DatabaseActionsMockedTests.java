@@ -1,5 +1,6 @@
 package testPackage.mockedTests;
 
+import com.google.common.base.Throwables;
 import com.shaft.db.DatabaseActions;
 import com.shaft.db.DatabaseActions.DatabaseType;
 import com.shaft.tools.io.internal.CheckpointStatus;
@@ -8,6 +9,7 @@ import org.mockito.MockedStatic;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import javax.sql.rowset.CachedRowSet;
@@ -224,6 +226,37 @@ public class DatabaseActionsMockedTests {
                 structuredConnectionDatabase, "SELECT", "SELECT 1");
         Assert.assertFalse(structuredReportMessage.contains("secretPass"));
         Assert.assertTrue(structuredReportMessage.contains("Password: \"**********\""));
+    }
+
+    @DataProvider
+    public Object[][] connectionStrings() {
+        return new Object[][]{
+                {"jdbc:h2:mem:db;user=sa;password=secretPass", "jdbc:h2:mem:db;user=sa;password=*****"},
+                {"jdbc:sqlserver://host;Password = {a;b}}secretPass};encrypt=true", "jdbc:sqlserver://host;Password = *****;encrypt=true"},
+                {"jdbc:postgresql://host/db?user=me@corp&password=a;secretPass&ssl=true", "jdbc:postgresql://host/db?user=me@corp&password=*****&ssl=true"},
+                {"jdbc:mysql://root:secretPass@host/db", "jdbc:mysql://root:*****@host/db"},
+                {"jdbc:oracle:thin:scott/secretPass@host:1521:XE", "jdbc:oracle:thin:scott/*****@host:1521:XE"}
+        };
+    }
+
+    @Test(dataProvider = "connectionStrings")
+    public void testFailureMasksConnectionStringPassword(String connectionString, String masked) throws SQLException {
+        var queryFailure = new SQLException("Table not found");
+        when(mockStatement.executeQuery(anyString())).thenThrow(queryFailure);
+        assertFailureIsMasked(connectionString, masked);
+
+        for (var connectionFailure : List.of(new SQLException(), new SQLException("Connection refused"),
+                new SQLException("No suitable driver found for " + connectionString))) {
+            driverManagerMock.when(() -> DriverManager.getConnection(anyString())).thenThrow(connectionFailure);
+            assertFailureIsMasked(connectionString, masked);
+        }
+    }
+
+    private void assertFailureIsMasked(String connectionString, String masked) {
+        RuntimeException failure = Assert.expectThrows(RuntimeException.class,
+                () -> new DatabaseActions(connectionString).executeSelectQuery("SELECT 1"));
+        Assert.assertTrue(failure.getMessage().contains("Input: \"" + masked + "\""), failure.getMessage());
+        Assert.assertFalse(Throwables.getStackTraceAsString(failure).contains("secretPass"));
     }
 
     @Test
