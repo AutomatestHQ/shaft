@@ -272,7 +272,7 @@ class CaliberBrandAssetsContractTest {
         for (Map.Entry<String, String> entry : VERIFIED_CALIBER_DUO_WOFF2_SHA256.entrySet()) {
             String fileName = entry.getKey();
             byte[] repoBytes = Files.readAllBytes(fontsDir.resolve(fileName));
-            Assertions.assertEquals(VERIFIED_CALIBER_DUO_WOFF2_BYTES.get(fileName).intValue(), repoBytes.length,
+            Assertions.assertEquals(VERIFIED_CALIBER_DUO_WOFF2_BYTES.getOrDefault(fileName, -1), repoBytes.length,
                     fileName + " byte length mismatch");
             Assertions.assertEquals(entry.getValue(), sha256Hex(repoBytes), fileName + " SHA-256 mismatch");
             Assertions.assertEquals("wOF2", new String(repoBytes, 0, 4, StandardCharsets.US_ASCII),
@@ -288,7 +288,7 @@ class CaliberBrandAssetsContractTest {
         for (Map.Entry<String, String> entry : VERIFIED_CALIBER_DUO_TTF_SHA256.entrySet()) {
             String fileName = entry.getKey();
             byte[] repoBytes = Files.readAllBytes(fontsDir.resolve(fileName));
-            Assertions.assertEquals(VERIFIED_CALIBER_DUO_TTF_BYTES.get(fileName).intValue(), repoBytes.length,
+            Assertions.assertEquals(VERIFIED_CALIBER_DUO_TTF_BYTES.getOrDefault(fileName, -1), repoBytes.length,
                     fileName + " byte length mismatch");
             Assertions.assertEquals(entry.getValue(), sha256Hex(repoBytes), fileName + " SHA-256 mismatch");
             Assertions.assertEquals("00010000", HexFormat.of().formatHex(repoBytes, 0, 4),
@@ -324,7 +324,7 @@ class CaliberBrandAssetsContractTest {
             JsonNode woff2 = font.path("woff2");
             String woff2File = woff2.path("file").asString();
             if (VERIFIED_CALIBER_DUO_WOFF2_SHA256.containsKey(woff2File)) {
-                Assertions.assertEquals(VERIFIED_CALIBER_DUO_WOFF2_BYTES.get(woff2File).intValue(),
+                Assertions.assertEquals(VERIFIED_CALIBER_DUO_WOFF2_BYTES.getOrDefault(woff2File, -1),
                         woff2.path("bytes").asInt(), woff2File + " manifest bytes mismatch");
                 Assertions.assertEquals(VERIFIED_CALIBER_DUO_WOFF2_SHA256.get(woff2File),
                         woff2.path("sha256").asString(), woff2File + " manifest sha256 mismatch");
@@ -333,7 +333,7 @@ class CaliberBrandAssetsContractTest {
             JsonNode ttf = font.path("ttf");
             String ttfFile = ttf.path("file").asString();
             if (VERIFIED_CALIBER_DUO_TTF_SHA256.containsKey(ttfFile)) {
-                Assertions.assertEquals(VERIFIED_CALIBER_DUO_TTF_BYTES.get(ttfFile).intValue(),
+                Assertions.assertEquals(VERIFIED_CALIBER_DUO_TTF_BYTES.getOrDefault(ttfFile, -1),
                         ttf.path("bytes").asInt(), ttfFile + " manifest bytes mismatch");
                 Assertions.assertEquals(VERIFIED_CALIBER_DUO_TTF_SHA256.get(ttfFile),
                         ttf.path("sha256").asString(), ttfFile + " manifest sha256 mismatch");
