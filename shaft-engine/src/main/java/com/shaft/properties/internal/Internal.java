@@ -25,7 +25,7 @@ public interface Internal extends EngineProperties<Internal> {
      * @return the configured value of {@code shaftEngineVersion}
      */
     @Key("shaftEngineVersion")
-    @DefaultValue("10.4.20261217")
+    @DefaultValue("10.4.20261227")
     String shaftEngineVersion();
 
     /**
@@ -66,7 +66,7 @@ public interface Internal extends EngineProperties<Internal> {
      * <a href="https://nodejs.org/en/about/previous-releases#looking-for-the-latest-release-of-a-version-branch">NodeJsLTS</a>
      */
     @Key("nodeLtsVersion")
-    @DefaultValue("26.15.0")
+    @DefaultValue("26.15.1")
     String nodeLtsVersion();
 
     /**
@@ -89,7 +89,7 @@ public interface Internal extends EngineProperties<Internal> {
      * Appium UiAutomator2 driver npm package version used by SHAFT MCP for Android.
      */
     @Key("appiumUiAutomator2DriverVersion")
-    @DefaultValue("10.8.7")
+    @DefaultValue("10.12.4")
     String appiumUiAutomator2DriverVersion();
 
     /**
@@ -97,7 +97,7 @@ public interface Internal extends EngineProperties<Internal> {
      * and recording flows on macOS.
      */
     @Key("appiumXcuitestDriverVersion")
-    @DefaultValue("13.11.1")
+    @DefaultValue("13.15.0")
     String appiumXcuitestDriverVersion();
 
     /**
