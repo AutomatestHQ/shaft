@@ -152,6 +152,11 @@ public final class ScheduleManager {
         }
         if (exec != null) {
             exec.shutdownNow();
+            try {
+                exec.awaitTermination(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

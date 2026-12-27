@@ -583,7 +583,7 @@ public class ReportManagerHelper {
         logFinishedTestInformation(className, testMethodName, testDescription, testStatus, null);
     }
 
-    public static void logFinishedTestInformation(String className, String testMethodName, String testDescription, String testStatus, Throwable failureReason) {
+    public static void logFinishedTestInformation(String className, String testMethodName, String testDescription, String testStatus, @org.jspecify.annotations.Nullable Throwable failureReason) {
         StringBuilder reportMessage = new StringBuilder();
 
         String statusIndicator = switch (testStatus.toUpperCase(Locale.ROOT)) {

@@ -733,9 +733,10 @@ public class RestActions {
      * in case it failed
      */
     public static boolean compareJSON(Response response, String referenceJsonFilePath, ComparisonType comparisonType,
-                                      String jsonPathToTargetArray) {
+                                      @org.jspecify.annotations.Nullable String jsonPathToTargetArray) {
+        String safeJsonPath = jsonPathToTargetArray == null ? "" : jsonPathToTargetArray;
         referenceJsonFilePath = JavaHelper.appendTestDataToRelativePath(referenceJsonFilePath);
-        logJsonComparisonStart(referenceJsonFilePath, comparisonType, jsonPathToTargetArray);
+        logJsonComparisonStart(referenceJsonFilePath, comparisonType, safeJsonPath);
         boolean comparisonResult = false;
         List<Object> expectedJSONAttachment = null;
         try {
@@ -747,21 +748,23 @@ public class RestActions {
             expectedJSONAttachment = Arrays.asList("File Content", "Expected JSON",
                     PRETTY_GSON.toJson(JsonParser.parseString(expectedRoot.toString())));
             comparisonResult = RestActionsSupport.compareJsonRoots(
-                    actualRoot, expectedRoot, comparisonType.name(), jsonPathToTargetArray,
-                    () -> getActualJsonArrayFromJsonPath(response, jsonPathToTargetArray),
-                    () -> getResponseJSONValueAsList(response, jsonPathToTargetArray));
-        } catch (IOException rootCauseException) {
+                    actualRoot, expectedRoot, comparisonType.name(), safeJsonPath,
+                    () -> getActualJsonArrayFromJsonPath(response, safeJsonPath),
+                    () -> getResponseJSONValueAsList(response, safeJsonPath));
+        } catch (IOException | JacksonException rootCauseException) {
             failAction("Couldn't find or parse the desired file. \"" + referenceJsonFilePath + "\".", rootCauseException);
+            return false;
         } catch (JSONException rootCauseException) {
             failAction("Couldn't compare JSON content. \"" + referenceJsonFilePath + "\".", rootCauseException);
+            return false;
         }
         passAction(referenceJsonFilePath, expectedJSONAttachment);
         return comparisonResult;
     }
 
     private static void logJsonComparisonStart(String referenceJsonFilePath, ComparisonType comparisonType,
-                                               String jsonPathToTargetArray) {
-        if (jsonPathToTargetArray.isEmpty()) {
+                                               @org.jspecify.annotations.Nullable String jsonPathToTargetArray) {
+        if (jsonPathToTargetArray == null || jsonPathToTargetArray.isEmpty()) {
             ReportManager.logDiscrete("Comparing the provided API response with the file at this path \""
                     + referenceJsonFilePath + "\", comparison type \"" + comparisonType + "\"");
         } else {

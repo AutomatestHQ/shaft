@@ -34,6 +34,7 @@ final class ScheduleEngine {
     private final @Nullable SetupManager setupManager;
     private final AllureBrander allureBrander;
     private final Map<String, ActivePipelineRun> activeRunsByTaskId = new ConcurrentHashMap<>();
+    private final Object runTrackingLock = new Object();
 
     @FunctionalInterface
     interface CompletionRecorder {
@@ -96,23 +97,34 @@ final class ScheduleEngine {
 
     Map<String, Object> launchPipeline(String id, Map<String, Object> rawPipeline, String trigger) {
         String name = DashboardJson.str(rawPipeline, "name", id);
-        boolean autoAllure = DashboardJson.bool(rawPipeline, "autoAllure",
-                DashboardJson.bool(rawPipeline, "autoBrandAllure", true));
+        Map<String, Object> runCfg = DashboardJson.asObjectMap(rawPipeline.get("runConfig"));
+        boolean explicitAutoAllure = rawPipeline.containsKey("autoAllure")
+                || rawPipeline.containsKey("autoBrandAllure")
+                || runCfg.containsKey("autoAllure");
+        String runType = DashboardJson.str(runCfg, "runType", "nightly");
+        boolean defaultAllure = "nightly".equalsIgnoreCase(runType);
+        boolean fallbackAutoAllure = DashboardJson.bool(runCfg, "autoAllure",
+                DashboardJson.bool(rawPipeline, "autoBrandAllure", defaultAllure));
+        boolean autoAllure = explicitAutoAllure
+                ? DashboardJson.bool(rawPipeline, "autoAllure", fallbackAutoAllure)
+                : defaultAllure;
         boolean autoPrepare = DashboardJson.bool(rawPipeline, "autoPrepareDevice", false);
         int autoPruneKeep = DashboardJson.intVal(rawPipeline.get("autoPruneKeep"), 0);
-        Map<String, Object> runCfg = DashboardJson.asObjectMap(rawPipeline.get("runConfig"));
-        String runType = DashboardJson.str(runCfg, "runType", "nightly");
         boolean batchMode = Boolean.TRUE.equals(runCfg.get("batchMode"));
 
         maybeAutoPrepareDevice(id, name, autoPrepare, runCfg);
 
         long startedMs = System.currentTimeMillis();
         String startedIso = Instant.ofEpochMilli(startedMs).toString();
-        Map<String, Object> res = batchMode ? testRunner.startBatchRun(runCfg) : testRunner.startRun(runCfg);
-        String taskId = DashboardJson.str(res, "taskId", "");
-        if (!taskId.isEmpty()) {
-            activeRunsByTaskId.put(taskId, new ActivePipelineRun(
-                    id, name, trigger, startedMs, startedIso, autoAllure, runType, batchMode, autoPruneKeep));
+        Map<String, Object> res;
+        String taskId;
+        synchronized (runTrackingLock) {
+            res = batchMode ? testRunner.startBatchRun(runCfg) : testRunner.startRun(runCfg);
+            taskId = DashboardJson.str(res, "taskId", "");
+            if (!taskId.isEmpty()) {
+                activeRunsByTaskId.put(taskId, new ActivePipelineRun(
+                        id, name, trigger, startedMs, startedIso, autoAllure, runType, batchMode, autoPruneKeep));
+            }
         }
         streamer.logSystem("Pipeline '" + name + "' triggered (" + trigger + ") -> " + taskId);
         return Map.of(
@@ -202,7 +214,10 @@ final class ScheduleEngine {
         if (taskId == null) {
             return;
         }
-        ActivePipelineRun active = activeRunsByTaskId.remove(taskId);
+        ActivePipelineRun active;
+        synchronized (runTrackingLock) {
+            active = activeRunsByTaskId.remove(taskId);
+        }
         if (active == null) {
             if ("test-run".equals(entry.taskKind())) {
                 drainer.drainQueueAsync();
@@ -228,7 +243,13 @@ final class ScheduleEngine {
         boolean stopped = "stopped".equalsIgnoreCase(entry.taskStatus());
         boolean taskOk = "succeeded".equalsIgnoreCase(entry.taskStatus());
 
-        long extraAllureSec = generateBatchAllureIfNeeded(active, stopped, archiveFolders);
+        long extraAllureSec = 0L;
+        try {
+            extraAllureSec = generateBatchAllureIfNeeded(active, stopped, archiveFolders);
+        } catch (RuntimeException e) {
+            streamer.logSystem("[scheduler] Allure generation failed for '" + active.pipelineName()
+                    + "': " + e.getMessage());
+        }
         int[] counts = resolveOutcomeCounts(taskInfo);
         boolean hasFailures = counts[1] > 0 || counts[2] > 0;
         String runStatus = stopped ? "stopped" : (taskOk && !hasFailures ? "passed" : "failed");
@@ -249,7 +270,7 @@ final class ScheduleEngine {
 
     private long generateBatchAllureIfNeeded(
             ActivePipelineRun active, boolean stopped, List<String> archiveFolders) {
-        boolean shouldBuild = active.autoAllure() || "nightly".equalsIgnoreCase(active.runType());
+        boolean shouldBuild = active.autoAllure();
         if (stopped || !shouldBuild) {
             return 0L;
         }

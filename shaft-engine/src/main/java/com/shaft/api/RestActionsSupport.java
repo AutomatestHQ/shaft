@@ -8,6 +8,7 @@ import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.http.Cookie;
 import io.restassured.response.ResponseBody;
 import org.json.JSONException;
+import org.jspecify.annotations.Nullable;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompare;
 import org.skyscreamer.jsonassert.JSONCompareMode;
@@ -42,54 +43,74 @@ final class RestActionsSupport {
     }
 
     static InputStream parseJsonBody(Object body) throws IOException {
-        ObjectNode actualJsonObject = null;
-        ArrayNode actualJsonArray = null;
-        if (body.getClass().getName().toLowerCase(Locale.ROOT).contains("restassured")) {
+        ParsedJson parsed = readParsedJson(body);
+        if (parsed.object != null) {
+            return utf8Json(PRETTY_GSON.toJson(JsonParser.parseString(parsed.object.toString())));
+        }
+        if (parsed.array != null) {
+            return utf8Json(PRETTY_GSON.toJson(JsonParser.parseString(parsed.array.toString())));
+        }
+        if (parsed.scalar != null) {
+            return utf8Json(parsed.scalar.toString());
+        }
+        return utf8Json("");
+    }
+
+    private static ParsedJson readParsedJson(Object body) throws IOException {
+        String typeName = body.getClass().getName().toLowerCase(Locale.ROOT);
+        if (typeName.contains("restassured")) {
             String bodyString = ((ResponseBody<?>) body).asString();
-            if (!bodyString.isEmpty()) {
-                var root = JACKSON_MAPPER.readTree(bodyString);
-                if (root instanceof ObjectNode obj) actualJsonObject = obj;
-                else actualJsonArray = (ArrayNode) root;
-            }
-        } else if (body instanceof InputStream bodyStream) {
-            var root = JACKSON_MAPPER.readTree(bodyStream);
-            if (root instanceof ObjectNode obj) actualJsonObject = obj;
-            else actualJsonArray = (ArrayNode) root;
-        } else if (body instanceof ObjectNode obj) {
-            actualJsonObject = obj;
-        } else if (body instanceof ArrayNode arr) {
-            actualJsonArray = arr;
-        } else if (body.getClass().getName().toLowerCase(Locale.ROOT).contains("jsonobject")) {
-            var root = JACKSON_MAPPER.readTree(body.toString());
-            if (root instanceof ObjectNode obj) actualJsonObject = obj;
-            else if (root instanceof ArrayNode arr) actualJsonArray = arr;
-            else actualJsonObject = JACKSON_MAPPER.createObjectNode().set("value", root);
-        } else if (body instanceof Map<?, ?> bodyMap) {
-            actualJsonObject = JACKSON_MAPPER.valueToTree(bodyMap);
-        } else {
-            var root = JACKSON_MAPPER.readTree(body.toString());
-            if (root instanceof ObjectNode obj) actualJsonObject = obj;
-            else actualJsonArray = (ArrayNode) root;
+            return bodyString.isEmpty() ? ParsedJson.empty() : classifyJson(JACKSON_MAPPER.readTree(bodyString), false);
         }
-        if (actualJsonObject != null) {
-            return new ByteArrayInputStream((PRETTY_GSON.toJson(
-                    JsonParser.parseString(actualJsonObject.toString()))).getBytes(StandardCharsets.UTF_8));
+        if (body instanceof InputStream bodyStream) {
+            return classifyJson(JACKSON_MAPPER.readTree(bodyStream), false);
         }
-        if (actualJsonArray != null) {
-            return new ByteArrayInputStream((PRETTY_GSON.toJson(
-                    JsonParser.parseString(actualJsonArray.toString()))).getBytes(StandardCharsets.UTF_8));
+        if (body instanceof ObjectNode obj) {
+            return new ParsedJson(obj, null, null);
         }
-        return new ByteArrayInputStream(("").getBytes(StandardCharsets.UTF_8));
+        if (body instanceof ArrayNode arr) {
+            return new ParsedJson(null, arr, null);
+        }
+        if (typeName.contains("jsonobject")) {
+            return classifyJson(JACKSON_MAPPER.readTree(body.toString()), true);
+        }
+        if (body instanceof Map<?, ?> bodyMap) {
+            return new ParsedJson(JACKSON_MAPPER.valueToTree(bodyMap), null, null);
+        }
+        return classifyJson(JACKSON_MAPPER.readTree(body.toString()), false);
+    }
+
+    private static ParsedJson classifyJson(JsonNode root, boolean wrapScalarAsValue) {
+        if (root instanceof ObjectNode obj) {
+            return new ParsedJson(obj, null, null);
+        }
+        if (root instanceof ArrayNode arr) {
+            return new ParsedJson(null, arr, null);
+        }
+        if (wrapScalarAsValue) {
+            return new ParsedJson(JACKSON_MAPPER.createObjectNode().set("value", root), null, null);
+        }
+        return new ParsedJson(null, null, root);
+    }
+
+    private static InputStream utf8Json(String json) {
+        return new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private record ParsedJson(@Nullable ObjectNode object, @Nullable ArrayNode array, @Nullable JsonNode scalar) {
+        static ParsedJson empty() {
+            return new ParsedJson(null, null, null);
+        }
     }
 
     static boolean compareJSONEquals(
-            ObjectNode expectedJsonObject, ArrayNode expectedJsonArray,
-            ObjectNode actualJsonObject, ArrayNode actualJsonArray) {
+            @Nullable ObjectNode expectedJsonObject, @Nullable ArrayNode expectedJsonArray,
+            @Nullable ObjectNode actualJsonObject, @Nullable ArrayNode actualJsonArray) {
         if (expectedJsonObject != null && actualJsonObject != null) {
-            return actualJsonObject.toString().equals(expectedJsonObject.toString());
+            return jsonNodesEqual(expectedJsonObject, actualJsonObject);
         }
         if (expectedJsonArray != null && actualJsonArray != null) {
-            return actualJsonArray.toString().equals(expectedJsonArray.toString());
+            return jsonNodesEqual(expectedJsonArray, actualJsonArray);
         }
         return false;
     }
@@ -124,98 +145,149 @@ final class RestActionsSupport {
     }
 
     static boolean compareJsonRoots(
-            JsonNode actualRoot,
-            JsonNode expectedRoot,
+            @Nullable JsonNode actualRoot,
+            @Nullable JsonNode expectedRoot,
             String comparisonTypeName,
-            String jsonPathToTargetArray,
+            @Nullable String jsonPathToTargetArray,
             JsonPathArraySupplier jsonPathArraySupplier,
-            Supplier<List<Object>> actualJsonListSupplier) throws JSONException, IOException {
+            Supplier<@Nullable List<Object>> actualJsonListSupplier) throws JSONException, IOException {
+        String safeJsonPath = jsonPathToTargetArray == null ? "" : jsonPathToTargetArray;
         ObjectNode actualJsonObject = actualRoot instanceof ObjectNode obj ? obj : null;
         ArrayNode actualJsonArray = actualRoot instanceof ArrayNode arr ? arr : null;
         ObjectNode expectedJsonObject = expectedRoot instanceof ObjectNode obj ? obj : null;
         ArrayNode expectedJsonArray = expectedRoot instanceof ArrayNode arr ? arr : null;
-        if (!jsonPathToTargetArray.isEmpty() && expectedJsonArray != null && !"CONTAINS".equals(comparisonTypeName)) {
+        if (!safeJsonPath.isEmpty() && expectedJsonArray != null && !"CONTAINS".equals(comparisonTypeName)) {
             actualJsonObject = null;
             actualJsonArray = jsonPathArraySupplier.get();
         }
         return dispatchJsonComparison(actualRoot, expectedRoot, expectedJsonObject, expectedJsonArray,
-                actualJsonObject, actualJsonArray, comparisonTypeName, jsonPathToTargetArray, actualJsonListSupplier);
+                actualJsonObject, actualJsonArray, comparisonTypeName, safeJsonPath, actualJsonListSupplier);
     }
 
     private static boolean dispatchJsonComparison(
-            JsonNode actualRoot,
-            JsonNode expectedRoot,
-            ObjectNode expectedJsonObject,
-            ArrayNode expectedJsonArray,
-            ObjectNode actualJsonObject,
-            ArrayNode actualJsonArray,
+            @Nullable JsonNode actualRoot,
+            @Nullable JsonNode expectedRoot,
+            @Nullable ObjectNode expectedJsonObject,
+            @Nullable ArrayNode expectedJsonArray,
+            @Nullable ObjectNode actualJsonObject,
+            @Nullable ArrayNode actualJsonArray,
             String comparisonTypeName,
             String jsonPathToTargetArray,
-            Supplier<List<Object>> actualJsonListSupplier) throws JSONException, IOException {
+            Supplier<@Nullable List<Object>> actualJsonListSupplier) throws JSONException, IOException {
         boolean scalarRoots = expectedJsonObject == null && expectedJsonArray == null
                 && actualJsonObject == null && actualJsonArray == null;
         return switch (comparisonTypeName) {
-            case "EQUALS" -> scalarRoots ? java.util.Objects.equals(expectedRoot, actualRoot)
-                    : compareJSONEquals(expectedJsonObject, expectedJsonArray, actualJsonObject, actualJsonArray);
-            case "CONTAINS" -> compareJSONContains(expectedJsonObject, expectedJsonArray, actualJsonObject,
-                    actualJsonArray, jsonPathToTargetArray, actualJsonListSupplier);
-            case "EQUALS_IGNORING_ORDER" -> scalarRoots ? java.util.Objects.equals(expectedRoot, actualRoot)
-                    : compareJSONEqualsIgnoringOrder(expectedJsonObject, expectedJsonArray, actualJsonObject, actualJsonArray);
+            case "EQUALS", "EQUALS_IGNORING_ORDER" -> scalarRoots
+                    ? jsonNodesEqual(expectedRoot, actualRoot)
+                    : ("EQUALS".equals(comparisonTypeName)
+                            ? compareJSONEquals(expectedJsonObject, expectedJsonArray, actualJsonObject, actualJsonArray)
+                            : compareJSONEqualsIgnoringOrder(expectedJsonObject, expectedJsonArray, actualJsonObject, actualJsonArray));
+            case "CONTAINS" -> scalarRoots
+                    ? jsonNodesEqual(expectedRoot, actualRoot)
+                    : compareJSONContains(expectedJsonObject, expectedJsonArray, actualJsonObject,
+                            actualJsonArray, jsonPathToTargetArray, actualJsonListSupplier);
             default -> false;
         };
     }
 
     static boolean compareJSONContains(
-            ObjectNode expectedJsonObject,
-            ArrayNode expectedJsonArray,
-            ObjectNode actualJsonObject,
-            ArrayNode actualJsonArray,
-            String jsonPathToTargetArray,
-            Supplier<List<Object>> actualJsonListSupplier) throws JSONException, IOException {
-        if (hasIncompatibleTypes(expectedJsonObject, expectedJsonArray, actualJsonObject, actualJsonArray, jsonPathToTargetArray)) {
+            @Nullable ObjectNode expectedJsonObject,
+            @Nullable ArrayNode expectedJsonArray,
+            @Nullable ObjectNode actualJsonObject,
+            @Nullable ArrayNode actualJsonArray,
+            @Nullable String jsonPathToTargetArray,
+            Supplier<@Nullable List<Object>> actualJsonListSupplier) throws JSONException, IOException {
+        String safeJsonPath = jsonPathToTargetArray == null ? "" : jsonPathToTargetArray;
+        if (hasIncompatibleTypes(expectedJsonObject, expectedJsonArray, actualJsonObject, actualJsonArray, safeJsonPath)) {
             return false;
         }
         if (expectedJsonArray != null) {
-            ArrayNode actualArray = jsonPathToTargetArray.isEmpty()
+            ArrayNode actualArray = safeJsonPath.isEmpty()
                     ? actualJsonArray : actualJsonArrayFromList(actualJsonListSupplier.get());
-            return containsAllArrayElements(expectedJsonArray, actualArray);
+            return actualArray != null && containsAllArrayElements(expectedJsonArray, actualArray);
         }
-        if (expectedJsonObject != null) {
-            boolean initial = JSONCompare.compareJSON(
+        if (expectedJsonObject != null && actualJsonObject != null) {
+            return JSONCompare.compareJSON(
                     expectedJsonObject.toString(), actualJsonObject.toString(), JSONCompareMode.LENIENT).passed();
-            return Boolean.FALSE.equals(initial)
-                    ? actualJsonObject.toString().contains(expectedJsonObject.toString())
-                    : initial;
         }
         return false;
     }
 
-    private static boolean hasIncompatibleTypes(ObjectNode expectedJsonObject, ArrayNode expectedJsonArray,
-                                                ObjectNode actualJsonObject, ArrayNode actualJsonArray,
+    private static boolean hasIncompatibleTypes(@Nullable ObjectNode expectedJsonObject, @Nullable ArrayNode expectedJsonArray,
+                                                @Nullable ObjectNode actualJsonObject, @Nullable ArrayNode actualJsonArray,
                                                 String jsonPathToTargetArray) {
         return (expectedJsonArray != null && actualJsonArray == null && jsonPathToTargetArray.isEmpty())
                 || (expectedJsonObject != null && actualJsonObject == null);
     }
 
     private static boolean containsAllArrayElements(ArrayNode expectedJsonArray, ArrayNode actualFromPath) {
+        if (expectedJsonArray.size() > actualFromPath.size()) {
+            return false;
+        }
+        boolean[] matched = new boolean[actualFromPath.size()];
         for (JsonNode expectedElement : expectedJsonArray) {
-            if (!arrayContainsElement(actualFromPath, expectedElement)) {
+            int idx = findUnmatchedElementIndex(actualFromPath, expectedElement, matched);
+            if (idx < 0) {
+                return false;
+            }
+            matched[idx] = true;
+        }
+        return true;
+    }
+
+    private static int findUnmatchedElementIndex(ArrayNode actualFromPath, JsonNode expectedElement, boolean[] matched) {
+        for (int i = 0; i < actualFromPath.size(); i++) {
+            if (!matched[i] && jsonNodesEqual(expectedElement, actualFromPath.get(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static boolean jsonNodesEqual(@Nullable JsonNode expected, @Nullable JsonNode actual) {
+        if (expected == null || actual == null) {
+            return expected == null && actual == null;
+        }
+        if (expected.isNumber() && actual.isNumber()) {
+            return expected.decimalValue().compareTo(actual.decimalValue()) == 0;
+        }
+        if (expected instanceof ObjectNode expObj && actual instanceof ObjectNode actObj) {
+            return objectNodesEqual(expObj, actObj);
+        }
+        if (expected instanceof ArrayNode expArr && actual instanceof ArrayNode actArr) {
+            return arrayNodesEqual(expArr, actArr);
+        }
+        return expected.equals(actual);
+    }
+
+    private static boolean objectNodesEqual(ObjectNode expected, ObjectNode actual) {
+        if (expected.size() != actual.size()) {
+            return false;
+        }
+        for (var entry : expected.properties()) {
+            if (!actual.has(entry.getKey()) || !jsonNodesEqual(entry.getValue(), actual.get(entry.getKey()))) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean arrayContainsElement(ArrayNode actualFromPath, JsonNode expectedElement) {
-        for (JsonNode actualElement : actualFromPath) {
-            if (expectedElement.equals(actualElement)) {
-                return true;
+    private static boolean arrayNodesEqual(ArrayNode expected, ArrayNode actual) {
+        if (expected.size() != actual.size()) {
+            return false;
+        }
+        for (int i = 0; i < expected.size(); i++) {
+            if (!jsonNodesEqual(expected.get(i), actual.get(i))) {
+                return false;
             }
         }
-        return false;
+        return true;
     }
 
-    static ArrayNode actualJsonArrayFromList(List<Object> items) throws IOException {
+    static @Nullable ArrayNode actualJsonArrayFromList(@Nullable List<Object> items) throws IOException {
+        if (items == null) {
+            return null;
+        }
         return (ArrayNode) JACKSON_MAPPER.readTree(GSON.toJsonTree(items).getAsJsonArray().toString());
     }
 

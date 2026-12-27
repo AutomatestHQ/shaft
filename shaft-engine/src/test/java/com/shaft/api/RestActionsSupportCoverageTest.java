@@ -101,6 +101,37 @@ class RestActionsSupportCoverageTest {
     }
 
     @Test
+    void compareJsonEnforcesNumericEquivalenceMultiplicityNullSafetyAndNoNestedFalsePositives() throws Exception {
+        assertTrue(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("[{\"v\":1.0},100]"),
+                MAPPER.readTree("[{\"v\":1},1e2]"),
+                "CONTAINS", "", MAPPER::createArrayNode, List::of));
+        assertTrue(RestActionsSupport.compareJSONContains(
+                null, (ArrayNode) MAPPER.readTree("[1]"), null, null, "$.nums", () -> List.of(1.0d)));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("[{\"id\":1}]"),
+                MAPPER.readTree("[{\"id\":1},{\"id\":1}]"),
+                "CONTAINS", "", MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("{\"wrapper\":{\"a\":1}}"),
+                MAPPER.readTree("{\"a\":1}"),
+                "CONTAINS", "", MAPPER::createArrayNode, List::of));
+        assertFalse(RestActionsSupport.compareJSONContains(
+                null, (ArrayNode) MAPPER.readTree("[1]"), null, null, "$.missing", () -> null));
+        assertTrue(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("[{\"a\":1,\"b\":2}]"),
+                MAPPER.readTree("[{\"b\":2,\"a\":1}]"),
+                "EQUALS", null, MAPPER::createArrayNode, List::of));
+        assertTrue(RestActionsSupport.compareJsonRoots(
+                MAPPER.readTree("42"), MAPPER.readTree("42.0"),
+                "CONTAINS", null, MAPPER::createArrayNode, List::of));
+        assertEquals("42", new String(RestActionsSupport.parseJsonBody("42").readAllBytes(), StandardCharsets.UTF_8));
+        assertEquals("\"ok\"", new String(
+                RestActionsSupport.parseJsonBody(new ByteArrayInputStream("\"ok\"".getBytes(StandardCharsets.UTF_8))).readAllBytes(),
+                StandardCharsets.UTF_8));
+    }
+
+    @Test
     void prepareMultipartAndCookieConversionsCoverAllBranches() throws Exception {
         Path file = temp.resolve("sample.txt");
         Files.writeString(file, "hello");

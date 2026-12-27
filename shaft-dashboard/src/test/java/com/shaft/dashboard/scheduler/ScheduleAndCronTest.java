@@ -77,6 +77,19 @@ class ScheduleAndCronTest {
         assertThrows(IllegalArgumentException.class, () -> CronExpression.parse("10-5 * * * *"));
         assertThrows(IllegalArgumentException.class, () -> CronExpression.parse("1,,2 * * * *"));
         assertThrows(IllegalArgumentException.class, () -> CronExpression.parse("abc * * * *"));
+
+        CronExpression hugeStep = CronExpression.parse("1/2147483647 * * * *");
+        assertTrue(hugeStep.matches(ZonedDateTime.of(2026, 12, 26, 0, 1, 0, 0, ZoneId.of("UTC"))));
+        List<ZonedDateTime> leapNext = CronExpression.parse("0 0 29 2 *")
+                .nextN(ZonedDateTime.of(2026, 12, 26, 16, 25, 0, 0, ZoneId.of("UTC")), 1);
+        assertEquals(1, leapNext.size());
+        assertEquals(2028, leapNext.getFirst().getYear());
+        assertEquals("Every Mon-Fri at 09:00", CronExpression.describe("0 9 * * 1-5"));
+        List<ZonedDateTime> dstFallBack = CronExpression.parse("30 1 * * *")
+                .nextN(ZonedDateTime.of(2026, 11, 1, 0, 0, 0, 0, ZoneId.of("America/New_York")), 2);
+        assertEquals(2, dstFallBack.size());
+        assertEquals(1, dstFallBack.get(0).getDayOfMonth());
+        assertEquals(2, dstFallBack.get(1).getDayOfMonth());
     }
 
     @Test

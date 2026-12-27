@@ -460,6 +460,10 @@ public final class SystemProbe {
     }
 
     private List<Map<String, Object>> probeAdbDevices(String osFamily) {
+        if (Boolean.getBoolean("shaft.dashboard.skipLiveAdb")
+                || "true".equalsIgnoreCase(System.getenv("SHAFT_DASHBOARD_SKIP_LIVE_ADB"))) {
+            return List.of();
+        }
         String adb = HostEnvSupport.resolveExecutable(osFamily, "adb");
         if (adb == null) {
             return List.of();

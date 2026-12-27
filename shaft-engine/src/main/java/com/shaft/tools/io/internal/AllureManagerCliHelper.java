@@ -29,9 +29,6 @@ import java.util.zip.ZipFile;
  * and portable Node.js bootstrap with SHA-256 verification.
  */
 final class AllureManagerCliHelper {
-    private static final String ALLURE_CLI_CACHE_DIR_DEFAULT = System.getProperty("user.home")
-            + File.separator + ".m2" + File.separator + "repository"
-            + File.separator + "allure" + File.separator + "allure-cli" + File.separator;
     private static final String ALLURE_CLI_MAVEN_ARTIFACT_ID = "allure-cli";
     private static final String NODEJS_CACHE_DIR = System.getProperty("user.home")
             + File.separator + ".m2" + File.separator + "repository"
@@ -81,12 +78,20 @@ final class AllureManagerCliHelper {
         return "";
     }
 
+    private static String mavenRepositoryRoot() {
+        String localRepo = System.getProperty("maven.repo.local");
+        if (localRepo != null && !localRepo.isBlank()) {
+            return localRepo.endsWith(File.separator) ? localRepo : localRepo + File.separator;
+        }
+        return System.getProperty("user.home") + File.separator + ".m2" + File.separator + "repository" + File.separator;
+    }
+
     static String allureCliCacheRoot() {
         String override = System.getProperty("allure.cli.cacheRoot");
         if (override != null && !override.isBlank()) {
             return override.endsWith(File.separator) ? override : override + File.separator;
         }
-        return ALLURE_CLI_CACHE_DIR_DEFAULT;
+        return mavenRepositoryRoot() + "allure" + File.separator + "allure-cli" + File.separator;
     }
 
     static String getAllureCliHome(String allure3Version) {
@@ -157,9 +162,8 @@ final class AllureManagerCliHelper {
         if (override != null && !override.isBlank()) {
             return override;
         }
-        return System.getProperty("user.home")
-                + File.separator + ".m2" + File.separator + "repository"
-                + File.separator + "io" + File.separator + "github" + File.separator + "shafthq"
+        return mavenRepositoryRoot()
+                + "io" + File.separator + "github" + File.separator + "shafthq"
                 + File.separator + ALLURE_CLI_MAVEN_ARTIFACT_ID
                 + File.separator + allure3Version
                 + File.separator + ALLURE_CLI_MAVEN_ARTIFACT_ID + "-" + allure3Version + ".zip";
@@ -409,19 +413,24 @@ final class AllureManagerCliHelper {
     }
 
     static boolean verifyNodeJsChecksum(String archivePath, String downloadUrl, String archiveName) {
+        boolean allowUnverified = Boolean.parseBoolean(
+                System.getProperty("allure.nodejs.allowUnverifiedChecksum", "false"));
         String checksumUrl = downloadUrl.substring(0, downloadUrl.lastIndexOf('/') + 1) + "SHASUMS256.txt";
         String checksumFilePath = NODEJS_CACHE_DIR + "SHASUMS256.txt";
         if (InternalCliBridge.files().downloadFile(checksumUrl, checksumFilePath) == null) {
             ReportManager.logDiscrete("Could not download Node.js SHASUMS256.txt from " + checksumUrl
-                    + ". Skipping integrity check.");
-            return true;
+                    + (allowUnverified ? ". Skipping integrity check (allowUnverifiedChecksum=true)."
+                            : ". Failing closed on unverified archive."));
+            return allowUnverified;
         }
         try {
             String expectedHash = readExpectedSha256(checksumFilePath, archiveName);
             if (expectedHash == null) {
                 ReportManager.logDiscrete("Node.js checksum entry not found for '" + archiveName
-                        + "' in SHASUMS256.txt. Skipping integrity check.");
-                return true;
+                        + "' in SHASUMS256.txt"
+                        + (allowUnverified ? ". Skipping integrity check (allowUnverifiedChecksum=true)."
+                                : ". Failing closed on unverified archive."));
+                return allowUnverified;
             }
             String actualHash = computeSha256Hex(archivePath);
             if (!expectedHash.equalsIgnoreCase(actualHash)) {
@@ -431,8 +440,9 @@ final class AllureManagerCliHelper {
             }
             return true;
         } catch (Exception e) {
-            ReportManager.logDiscrete("Could not verify Node.js archive integrity: " + e.getMessage() + ". Skipping check.");
-            return true;
+            ReportManager.logDiscrete("Could not verify Node.js archive integrity: " + e.getMessage()
+                    + (allowUnverified ? ". Skipping check (allowUnverifiedChecksum=true)." : ". Failing closed."));
+            return allowUnverified;
         }
     }
 

@@ -192,14 +192,23 @@ public final class DashboardServer {
         this.server = null;
         ExecutorService pool = this.httpExecutor;
         this.httpExecutor = null;
-        for (WorkspaceContext ctx : workspaceContexts.values()) {
-            ctx.stop();
-        }
         if (current != null) {
             current.stop(0);
         }
         if (pool != null) {
-            pool.shutdownNow();
+            pool.shutdown();
+            try {
+                if (!pool.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                    pool.shutdownNow();
+                    pool.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS);
+                }
+            } catch (InterruptedException e) {
+                pool.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        }
+        for (WorkspaceContext ctx : workspaceContexts.values()) {
+            ctx.stop();
         }
     }
 
@@ -231,7 +240,10 @@ public final class DashboardServer {
         String os = HostEnvSupport.detectOsFamily();
         List<String> cmd = buildBrowserLaunchCommand(os, target);
         try {
-            new ProcessBuilder(cmd).start();
+            new ProcessBuilder(cmd)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
             return true;
         } catch (IOException e) {
             return false;
@@ -244,7 +256,8 @@ public final class DashboardServer {
             String scheme = uri.getScheme();
             String host = uri.getHost();
             return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
-                    && ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host));
+                    && ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host)
+                            || "[::1]".equals(host) || "::1".equals(host));
         } catch (IllegalArgumentException e) {
             return false;
         }

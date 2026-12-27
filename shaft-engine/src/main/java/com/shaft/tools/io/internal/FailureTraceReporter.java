@@ -1381,7 +1381,8 @@ public final class FailureTraceReporter {
         return redactThrowableText(null, value);
     }
 
-    static String redactThrowableText(Throwable throwable, String value) {
+    static String redactThrowableText(@org.jspecify.annotations.Nullable Throwable throwable,
+            @org.jspecify.annotations.Nullable String value) {
         return FailureTraceRedactor.redactThrowableText(throwable, value);
     }
 
@@ -1405,7 +1406,8 @@ public final class FailureTraceReporter {
     }
 
     /** Redacts one throwable's identity-sensitive text plus current-invocation exact and source values. */
-    public static String redactInvocationText(Throwable throwable, String value) {
+    public static String redactInvocationText(@org.jspecify.annotations.Nullable Throwable throwable,
+            @org.jspecify.annotations.Nullable String value) {
         return redactThrowableText(throwable, value);
     }
 

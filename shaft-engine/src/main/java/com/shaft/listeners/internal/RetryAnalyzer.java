@@ -37,9 +37,10 @@ public class RetryAnalyzer implements IRetryAnalyzer {
             if (org.testng.internal.RuntimeBehavior.isDryRun()) {
                 return false;
             }
-            if (InfraFailureGuard.isInfra(iTestResult.getThrowable())) {
+            Throwable failure = iTestResult.getThrowable();
+            if (failure != null && InfraFailureGuard.isInfra(failure)) {
                 ReportManager.logDiscrete("Not retrying " + iTestResult.getMethod().getMethodName()
-                        + ": infrastructure setup failure (" + iTestResult.getThrowable().getClass().getSimpleName() + ").");
+                        + ": infrastructure setup failure (" + failure.getClass().getSimpleName() + ").");
                 return false;
             }
             int maxRetryCount = retryMaximumNumberOfAttempts();

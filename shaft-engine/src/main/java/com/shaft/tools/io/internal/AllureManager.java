@@ -128,6 +128,10 @@ public class AllureManager {
             throw new IllegalArgumentException("Allure results directory does not exist: " + results);
         }
         ensurePropertiesLoaded();
+        String currentPrefix = cachedAllureCommandPrefix;
+        if (currentPrefix == null || currentPrefix.isBlank()) {
+            tryProvisionAllureCli(Properties.internal.allure3Version());
+        }
         String previousResultsFolderPath = allureResultsFolderPath;
         String previousOutputDirectory = allureOutPutDirectory;
         allureResultsFolderPath = results + File.separator;
