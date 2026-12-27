@@ -53,10 +53,9 @@ public final class ReportHtmlTheme {
     }
 
     /**
-     * Returns offline {@code @font-face} rules with inlined base64 WOFF2 data for the verified
-     * Caliber Duo v1.0.0 subset ({@code CaliberDisplay-SemiBold}, {@code CaliberText-Medium},
-     * {@code CaliberText-Regular}). {@code CaliberDisplay-Bold.woff2} (weight 700) is omitted
-     * pending a clean upstream upload (corrupt Drive artifact {@code 1L1TP2_GBbolctWyJ8m7n-CFrv9ADqkaK}).
+     * Returns offline {@code @font-face} rules with inlined base64 WOFF2 data for the full
+     * verified Caliber Duo v1.0.0 suite ({@code CaliberDisplay-Bold}, {@code CaliberDisplay-SemiBold},
+     * {@code CaliberText-Medium}, {@code CaliberText-Regular}).
      *
      * @return self-contained {@code @font-face} CSS with zero external network references
      */
@@ -65,7 +64,8 @@ public final class ReportHtmlTheme {
     }
 
     private static String loadCaliberDuoFontFaceCss() {
-        return woff2FontFace("Caliber Display", 600, "/fonts/CaliberDisplay-SemiBold.woff2")
+        return woff2FontFace("Caliber Display", 700, "/fonts/CaliberDisplay-Bold.woff2")
+                + woff2FontFace("Caliber Display", 600, "/fonts/CaliberDisplay-SemiBold.woff2")
                 + woff2FontFace("Caliber Text", 500, "/fonts/CaliberText-Medium.woff2")
                 + woff2FontFace("Caliber Text", 400, "/fonts/CaliberText-Regular.woff2");
     }

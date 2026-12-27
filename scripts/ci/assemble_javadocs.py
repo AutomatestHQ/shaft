@@ -86,6 +86,7 @@ def assemble_javadocs(root: Path = ROOT, destination: Path | None = None) -> Pat
             dirs_exist_ok=True,
         )
         font_face_css = (
+            "@font-face{font-family:'Caliber Display';src:url('shaft-engine/resources/fonts/CaliberDisplay-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap;}"
             "@font-face{font-family:'Caliber Display';src:url('shaft-engine/resources/fonts/CaliberDisplay-SemiBold.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap;}"
             "@font-face{font-family:'Caliber Text';src:url('shaft-engine/resources/fonts/CaliberText-Medium.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap;}"
             "@font-face{font-family:'Caliber Text';src:url('shaft-engine/resources/fonts/CaliberText-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap;}"
