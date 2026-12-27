@@ -219,5 +219,53 @@ public class CapabilityRedactionUnitTest {
         }
         Assert.assertTrue(extraRedacted.contains("\"***:***@proxy.corp:3128\""));
         Assert.assertTrue(extraRedacted.contains("***:***@[::1]:8080"));
+
+        // Depth cap, failing Proxy.toJson() fallback, custom object scalar, email without colon, and null URI.
+        Assert.assertEquals(DriverFactoryHelperSupport.redactUriCredentials(null), "");
+        Map<String, Object> deep = new LinkedHashMap<>();
+        Map<String, Object> cursor = deep;
+        for (int i = 0; i < 36; i++) {
+            Map<String, Object> next = new LinkedHashMap<>();
+            cursor.put("level" + i, next);
+            cursor = next;
+        }
+        Proxy brokenProxy = new Proxy() {
+            @Override
+            public Map<String, Object> toJson() {
+                throw new IllegalStateException("broken proxy json");
+            }
+
+            @Override
+            public String toString() {
+                return "Proxy(http=http://brokenUser:brokenSecret@proxy.local:8080)";
+            }
+        };
+        Object customHolder = new Object() {
+            @Override
+            public String toString() {
+                return "endpoint=https://customUser:customSecret@grid.local/wd/hub";
+            }
+        };
+        Map<String, Object> nestedNulls = new LinkedHashMap<>();
+        nestedNulls.put("nullPassword", null);
+        nestedNulls.put("nullNote", null);
+        MutableCapabilities edgeCaps = new MutableCapabilities();
+        edgeCaps.setCapability("deep", deep);
+        edgeCaps.setCapability("brokenProxy", brokenProxy);
+        edgeCaps.setCapability("customHolder", customHolder);
+        edgeCaps.setCapability("nestedNulls", nestedNulls);
+        edgeCaps.setCapability("contactEmail", "qa@example.com");
+        edgeCaps.setCapability("flag", true);
+        edgeCaps.setCapability("count", 42);
+
+        String edgeRedacted = DriverFactoryHelperSupport.redactCapabilitiesForLog(edgeCaps);
+        Assert.assertTrue(edgeRedacted.contains("<max-depth>"));
+        Assert.assertFalse(edgeRedacted.contains("brokenSecret"));
+        Assert.assertFalse(edgeRedacted.contains("customSecret"));
+        Assert.assertTrue(edgeRedacted.contains("http://***:***@proxy.local:8080"));
+        Assert.assertTrue(edgeRedacted.contains("https://***:***@grid.local/wd/hub"));
+        Assert.assertTrue(edgeRedacted.contains("contactEmail=qa@example.com"));
+        Assert.assertTrue(edgeRedacted.contains("flag=true"));
+        Assert.assertTrue(edgeRedacted.contains("count=42"));
     }
 }

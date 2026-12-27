@@ -56,7 +56,10 @@ public class NestedDuplicateElementResolverUnitTest {
     }
 
     private static WebElement mockMobileElement(
-            String accessible, String name, String label, @javax.annotation.Nullable Rectangle rect) {
+            @javax.annotation.Nullable String accessible,
+            @javax.annotation.Nullable String name,
+            @javax.annotation.Nullable String label,
+            @javax.annotation.Nullable Rectangle rect) {
         WebElement element = mock(WebElement.class);
         when(element.getAttribute("accessible")).thenReturn(accessible);
         when(element.getAttribute("name")).thenReturn(name);
@@ -308,5 +311,104 @@ public class NestedDuplicateElementResolverUnitTest {
         IOSDriver failingCapsDriver = mock(IOSDriver.class);
         when(failingCapsDriver.getCapabilities()).thenThrow(new WebDriverException("caps error"));
         Assert.assertTrue(NestedDuplicateElementResolver.resolve(failingCapsDriver, List.of(outer, inner)).isEmpty());
+    }
+
+    @Test
+    public void coversBoundaryInputsMobilePlatformsSemanticIdentityAndXmlFallbackGuards() {
+        IOSDriver iosDriver = mockIosNativeDriver();
+        WebElement outer = mockMobileElement("true", "Submit", "Submit", new Rectangle(10, 100, 44, 120));
+        WebElement inner = mockMobileElement("false", "Submit", "Submit", new Rectangle(10, 100, 44, 120));
+
+        // Null/short lists, null element entries, null/invalid accessible flags, and mobile-web property config.
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(null, List.of(outer, inner)).isEmpty());
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, null).isEmpty());
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(outer)).isEmpty());
+        List<WebElement> listWithNull = new java.util.ArrayList<>();
+        listWithNull.add(outer);
+        listWithNull.add(null);
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, listWithNull).isEmpty());
+
+        WebElement missingAccessible = mockMobileElement(null, "Submit", "Submit", new Rectangle(10, 100, 44, 120));
+        WebElement invalidAccessible = mockMobileElement("maybe", "Submit", "Submit", new Rectangle(10, 100, 44, 120));
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(outer, missingAccessible)).isEmpty());
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(outer, invalidAccessible)).isEmpty());
+
+        // Mobile web configured via properties must fail closed.
+        SHAFT.Properties.mobile.set().browserName("safari");
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(outer, inner)).isEmpty());
+        SHAFT.Properties.mobile.set().browserName("");
+
+        // Generic AppiumDriver with Android platform capability, null capabilities, and failing capabilities.
+        AppiumDriver androidPlatformAppium = mock(AppiumDriver.class);
+        when(androidPlatformAppium.getCapabilities()).thenReturn(new MutableCapabilities(java.util.Map.of("platformName", "Android")));
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(androidPlatformAppium, List.of(outer, inner)).isPresent());
+
+        AppiumDriver nullCapsAppium = mock(AppiumDriver.class);
+        when(nullCapsAppium.getCapabilities()).thenReturn(null);
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(nullCapsAppium, List.of(outer, inner)).isEmpty());
+
+        AppiumDriver throwingCapsAppium = mock(AppiumDriver.class);
+        when(throwingCapsAppium.getCapabilities()).thenThrow(new WebDriverException("caps unavailable"));
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(throwingCapsAppium, List.of(outer, inner)).isEmpty());
+
+        // Self-wrapping WrapsDriver terminates safely without infinite loop.
+        interface SelfWrappingDriver extends WebDriver, WrapsDriver {
+        }
+        SelfWrappingDriver selfWrap = mock(SelfWrappingDriver.class);
+        when(selfWrap.getWrappedDriver()).thenReturn(selfWrap);
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(selfWrap, List.of(outer, inner)).isEmpty());
+
+        // Semantic identity: match by label only when name is blank, and reject matching name with contradicting label.
+        WebElement labelOnlyOuter = mockMobileElement("true", "   ", "Continue", new Rectangle(10, 100, 44, 120));
+        WebElement labelOnlyInner = mockMobileElement("false", null, "Continue", new Rectangle(10, 100, 44, 120));
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(labelOnlyOuter, labelOnlyInner)).isPresent());
+
+        WebElement sameNameDiffLabel = mockMobileElement("false", "Submit", "Cancel", new Rectangle(10, 100, 44, 120));
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(outer, sameNameDiffLabel)).isEmpty());
+
+        // NATIVE_APP context on IOSDriver is explicitly allowed.
+        when(iosDriver.getContext()).thenReturn("NATIVE_APP");
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(outer, inner)).isPresent());
+
+        // XML fallback edge cases: blank source, malformed XML, missing/ambiguous XML nodes, UID matching, stale/error optional attrs, and ancestor wrapper.
+        WebElement noRectOuter = mockMobileElement("false", "AlertTitle", "AlertTitle", null);
+        WebElement noRectInner = mockMobileElement("true", "AlertTitle", "AlertTitle", null);
+        when(noRectOuter.getAttribute("UID")).thenReturn("uid-outer");
+        when(noRectInner.getAttribute("UID")).thenReturn("uid-inner");
+
+        when(iosDriver.getPageSource()).thenReturn("   ");
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(noRectOuter, noRectInner)).isEmpty());
+
+        when(iosDriver.getPageSource()).thenReturn("<broken-xml");
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(noRectOuter, noRectInner)).isEmpty());
+
+        // full-source-justified: minimal synthetic XML fixture exercises missing target match in XML fallback
+        when(iosDriver.getPageSource()).thenReturn("<AppiumAUT><XCUIElementTypeOther/></AppiumAUT>");
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(noRectOuter, noRectInner)).isEmpty());
+
+        // full-source-justified: minimal synthetic XML fixture exercises UID mismatch and missing redundant node in XML fallback
+        when(iosDriver.getPageSource()).thenReturn(
+                "<AppiumAUT><XCUIElementTypeStaticText UID=\"uid-inner\" accessible=\"true\" name=\"AlertTitle\" label=\"AlertTitle\"/></AppiumAUT>");
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(noRectOuter, noRectInner)).isEmpty());
+
+        // full-source-justified: minimal synthetic XML fixture exercises accessible=false ancestor wrapping accessible=true child with UID match
+        when(iosDriver.getPageSource()).thenReturn(
+                "<AppiumAUT><XCUIElementTypeSheet UID=\"uid-outer\" accessible=\"false\" name=\"AlertTitle\" label=\"AlertTitle\">"
+                        + "<XCUIElementTypeStaticText UID=\"uid-inner\" accessible=\"true\" name=\"AlertTitle\" label=\"AlertTitle\"/>"
+                        + "</XCUIElementTypeSheet></AppiumAUT>");
+        Optional<WebElement> xmlAncestorResolved = NestedDuplicateElementResolver.resolve(
+                iosDriver, List.of(noRectOuter, noRectInner));
+        Assert.assertTrue(xmlAncestorResolved.isPresent());
+        Assert.assertSame(xmlAncestorResolved.get(), noRectInner);
+
+        // StaleElementReferenceException during optional attribute read fails closed; non-stale error degrades gracefully.
+        WebElement staleType = mockMobileElement("false", "AlertTitle", "AlertTitle", null);
+        when(staleType.getAttribute("type")).thenThrow(new StaleElementReferenceException("stale type"));
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(noRectInner, staleType)).isEmpty());
+
+        WebElement unsupportedType = mockMobileElement("false", "AlertTitle", "AlertTitle", null);
+        when(unsupportedType.getAttribute("type")).thenThrow(new WebDriverException("unsupported type"));
+        when(unsupportedType.getAttribute("UID")).thenReturn("uid-outer");
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(noRectInner, unsupportedType)).isPresent());
     }
 }

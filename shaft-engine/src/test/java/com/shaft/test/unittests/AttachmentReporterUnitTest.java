@@ -480,6 +480,20 @@ public class AttachmentReporterUnitTest {
             AttachmentSnapshot pngSnapshot = captureFileBackedAttachment("jpeg", "actually-png.jpg", pngInJpg);
             SHAFT.Validations.assertThat().object(pngSnapshot.type()).isEqualTo("image/png").perform();
             SHAFT.Validations.assertThat().object(pngSnapshot.source().endsWith(".png")).isEqualTo(true).perform();
+
+            Path gifInPng = Files.createTempFile("shaft-sniff-gif-in-png-", ".png");
+            try {
+                Files.write(gifInPng, new byte[]{'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0});
+                AttachmentSnapshot gifSnapshot = captureFileBackedAttachment("screenshot", "actually-gif.png", gifInPng);
+                SHAFT.Validations.assertThat().object(gifSnapshot.type()).isEqualTo("image/gif").perform();
+                SHAFT.Validations.assertThat().object(gifSnapshot.source().endsWith(".gif")).isEqualTo(true).perform();
+            } finally {
+                Files.deleteIfExists(gifInPng);
+            }
+
+            // Missing file path fails gracefully without throwing during 12-byte sniff.
+            AttachmentReporter.attachBasedOnFileType("screenshot", "missing.png",
+                    Path.of("target/non-existent-shaft-sniff-file.png"), "missing screenshot");
         } finally {
             SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(prior);
             Files.deleteIfExists(emptyPng);
