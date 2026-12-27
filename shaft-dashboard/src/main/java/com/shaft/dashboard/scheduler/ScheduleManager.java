@@ -70,6 +70,7 @@ public final class ScheduleManager {
     private final AtomicBoolean tickRunning = new AtomicBoolean(false);
     private final AtomicBoolean listenerAttached = new AtomicBoolean(false);
     private volatile boolean stopped;
+    private final Set<Thread> drainThreads = ConcurrentHashMap.newKeySet();
     private volatile @Nullable ScheduledExecutorService scheduler;
     private volatile @Nullable ScheduledFuture<?> tickTask;
     private volatile @Nullable String storeWarning;
@@ -109,7 +110,8 @@ public final class ScheduleManager {
         this.testRunner = testRunner;
         this.streamer = streamer;
         this.zoneId = zoneId;
-        this.engine = new ScheduleEngine(this.repoRoot, testRunner, streamer, resultInspector, setupManager);
+        this.engine = new ScheduleEngine(
+                this.repoRoot, testRunner, streamer, resultInspector, setupManager, () -> stopped);
         this.streamerListener = this::onLogEvent;
         loadLocked();
     }
@@ -170,6 +172,38 @@ public final class ScheduleManager {
                 if (interrupted) {
                     Thread.currentThread().interrupt();
                 }
+            }
+        }
+        joinDrainThreads();
+    }
+
+    private void joinDrainThreads() {
+        List<Thread> live;
+        synchronized (lock) {
+            live = new ArrayList<>(drainThreads);
+        }
+        boolean interrupted = false;
+        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        try {
+            for (Thread drain : live) {
+                if (drain == Thread.currentThread()) {
+                    continue;
+                }
+                while (drain.isAlive()) {
+                    long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());
+                    if (remainingMs <= 0L) {
+                        break;
+                    }
+                    try {
+                        drain.join(remainingMs);
+                    } catch (InterruptedException e) {
+                        interrupted = true;
+                    }
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
             }
         }
     }
@@ -384,7 +418,10 @@ public final class ScheduleManager {
             record.put("cronExpression", "cron".equals(scheduleType)
                     ? cronInput
                     : deriveCronString(scheduleType, timeOfDay, daysOfWeek));
-            record.put("autoAllure", DashboardJson.bool(body, "autoAllure", true));
+            // Explicit top-level autoAllure wins. When the caller omitted it, inherit
+            // runConfig.autoAllure (sanitizeRunConfig already defaulted a missing value to true).
+            boolean runConfigAutoAllure = DashboardJson.bool(runConfig, "autoAllure", true);
+            record.put("autoAllure", DashboardJson.bool(body, "autoAllure", runConfigAutoAllure));
             record.put("autoPrepareDevice", DashboardJson.bool(body, "autoPrepareDevice", false));
             record.put("autoPruneKeep", autoPruneKeep);
             record.put("runConfig", runConfig);
@@ -766,10 +803,37 @@ public final class ScheduleManager {
     }
 
     private Map<String, Object> launchPipeline(String id, String trigger) {
+        if (stopped) {
+            return Map.of(
+                    "triggered", false,
+                    "queued", false,
+                    "pipelineId", id,
+                    "taskId", "",
+                    "trigger", trigger,
+                    "message", "Scheduler is stopped");
+        }
         Map<String, Object> snapshot;
         synchronized (lock) {
+            if (stopped) {
+                return Map.of(
+                        "triggered", false,
+                        "queued", false,
+                        "pipelineId", id,
+                        "taskId", "",
+                        "trigger", trigger,
+                        "message", "Scheduler is stopped");
+            }
             syncFromDiskLocked();
             snapshot = new LinkedHashMap<>(requirePipelineLocked(id));
+        }
+        if (stopped) {
+            return Map.of(
+                    "triggered", false,
+                    "queued", false,
+                    "pipelineId", id,
+                    "taskId", "",
+                    "trigger", trigger,
+                    "message", "Scheduler is stopped");
         }
         return engine.launchPipeline(id, snapshot, trigger);
     }
@@ -932,11 +996,21 @@ public final class ScheduleManager {
             return;
         }
         Thread t = new Thread(() -> {
-            if (!stopped) {
-                drainNextFromQueue();
+            try {
+                if (!stopped) {
+                    drainNextFromQueue();
+                }
+            } finally {
+                drainThreads.remove(Thread.currentThread());
             }
         }, "shaft-dash-queue-drain");
         t.setDaemon(true);
+        synchronized (lock) {
+            if (stopped) {
+                return;
+            }
+            drainThreads.add(t);
+        }
         t.start();
     }
 
@@ -945,7 +1019,7 @@ public final class ScheduleManager {
             return;
         }
         PendingTrigger next = pollNextPending();
-        if (next == null) {
+        if (next == null || stopped) {
             return;
         }
         try {
@@ -957,6 +1031,9 @@ public final class ScheduleManager {
 
     private @Nullable PendingTrigger pollNextPending() {
         synchronized (lock) {
+            if (stopped) {
+                return null;
+            }
             syncFromDiskLocked();
             PendingTrigger candidate;
             while ((candidate = pendingQueue.pollFirst()) != null) {

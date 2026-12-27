@@ -431,10 +431,13 @@ public final class DashboardProcessStreamer {
         if (!"stopped".equals(task.status)) {
             task.status = finalStatus;
         }
-        task.cleanupInProgress = false;
-        appendGlobal(
-                "[" + task.finishedAt + "] [" + id + "] END status=" + task.status + " exit=" + task.exitCode,
-                "end", id, name, kind, task.status);
+        try {
+            appendGlobal(
+                    "[" + task.finishedAt + "] [" + id + "] END status=" + task.status + " exit=" + task.exitCode,
+                    "end", id, name, kind, task.status);
+        } finally {
+            task.cleanupInProgress = false;
+        }
     }
 
     /** Stops a running task and terminates its process tree. */
@@ -463,11 +466,15 @@ public final class DashboardProcessStreamer {
         List<Thread> workersToJoin = new ArrayList<>();
         synchronized (tasks) {
             for (TaskInfo t : tasks.values()) {
+                Thread worker = t.workerThread;
+                boolean workerAlive = worker != null
+                        && worker != Thread.currentThread()
+                        && worker.isAlive();
                 if ("running".equals(t.status) || t.cleanupInProgress) {
                     runningIds.add(t.id);
-                    if (t.workerThread != null && t.workerThread != Thread.currentThread()) {
-                        workersToJoin.add(t.workerThread);
-                    }
+                }
+                if (workerAlive && worker != null) {
+                    workersToJoin.add(worker);
                 }
             }
         }

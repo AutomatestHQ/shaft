@@ -357,4 +357,55 @@ class ScheduleAndCronTest {
             batchStreamer.stopAllRunningTasks();
         }
     }
+
+    @Test
+    void explicitRunConfigAutoAllureFalseSkipsReportWhenTopLevelOmitted(@TempDir Path temp) throws Exception {
+        Path repo = Files.createDirectories(temp.resolve("autoallure-false"));
+        createFakeWrapper(repo, true);
+        DashboardProcessStreamer streamer = new DashboardProcessStreamer(repo);
+        ScheduleManager mgr = new ScheduleManager(
+                repo, new TestRunner(repo, streamer), streamer, new ResultInspector(repo));
+        try {
+            Map<String, Object> saved = mgr.upsertSchedule(Map.of(
+                    "id", "no-allure",
+                    "name", "No Allure",
+                    "scheduleType", "cron",
+                    "cronExpression", "0 4 * * *",
+                    "runConfig", Map.of("testScope", "all", "autoAllure", false)));
+            @SuppressWarnings("unchecked")
+            Map<String, Object> pipe = (Map<String, Object>) saved.get("pipeline");
+            assertEquals(false, pipe.get("autoAllure"),
+                    "omitted top-level autoAllure must inherit explicit runConfig.autoAllure=false");
+            assertEquals(0, mgr.runScheduleBlocking("no-allure"));
+            assertFalse(Files.exists(repo.resolve("target/allure-report")),
+                    "runConfig.autoAllure=false must not generate target/allure-report");
+            assertTrue(streamer.recentLogs().stream().noneMatch(line -> line.contains("Generated report")),
+                    "runner must not generate an Allure report when runConfig.autoAllure=false");
+
+            Map<String, Object> topWins = mgr.upsertSchedule(Map.of(
+                    "id", "top-true",
+                    "name", "Top True",
+                    "scheduleType", "cron",
+                    "cronExpression", "0 5 * * *",
+                    "autoAllure", true,
+                    "runConfig", Map.of("testScope", "all", "autoAllure", false)));
+            @SuppressWarnings("unchecked")
+            Map<String, Object> topPipe = (Map<String, Object>) topWins.get("pipeline");
+            assertEquals(true, topPipe.get("autoAllure"),
+                    "explicit top-level autoAllure=true must win over runConfig.autoAllure=false");
+
+            Map<String, Object> defaults = mgr.upsertSchedule(Map.of(
+                    "id", "nightly-default",
+                    "name", "Nightly Default",
+                    "scheduleType", "nightly",
+                    "runConfig", Map.of("testScope", "all")));
+            @SuppressWarnings("unchecked")
+            Map<String, Object> defaultPipe = (Map<String, Object>) defaults.get("pipeline");
+            assertEquals(true, defaultPipe.get("autoAllure"),
+                    "nightly default remains autoAllure=true when neither value is set");
+        } finally {
+            mgr.stop();
+            streamer.stopAllRunningTasks();
+        }
+    }
 }
