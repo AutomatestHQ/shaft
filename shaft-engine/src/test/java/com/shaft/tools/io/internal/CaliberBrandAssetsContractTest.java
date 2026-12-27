@@ -258,11 +258,10 @@ class CaliberBrandAssetsContractTest {
                     "shaft-capture/src/main/java/com/shaft/capture/generate/CaptureWorkbenchHtml.java",
                     "shaft-mcp/src/main/java/com/shaft/mcp/McpDemoOverlayHelper.java")) {
                 Path target = repoRoot.resolve(relPath);
-                if (Files.isRegularFile(target)) {
-                    assertNoForbiddenHexes(
-                            Files.readString(target, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT),
-                            relPath);
-                }
+                Assertions.assertTrue(Files.isRegularFile(target), "Missing Caliber v2.0 audited file: " + target);
+                assertNoForbiddenHexes(
+                        Files.readString(target, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT),
+                        relPath);
             }
             for (String module : List.of("shaft-engine", "shaft-capture", "shaft-capture-proxy", "shaft-cli")) {
                 Path log4jProps = repoRoot.resolve(module + "/src/main/resources/properties/default/log4j2.properties");
@@ -315,8 +314,8 @@ class CaliberBrandAssetsContractTest {
         Matcher duoFaceMatcher = Pattern.compile("@font-face\\s*\\{[^}]*\\}", Pattern.CASE_INSENSITIVE).matcher(cssNoComments);
         while (duoFaceMatcher.find()) {
             String block = duoFaceMatcher.group().toLowerCase(Locale.ROOT);
-            if (Pattern.compile("url\\([^)]*caliberdisplay-bold\\.woff2").matcher(block).find()
-                    && Pattern.compile("font-weight\\s*:\\s*700\\b").matcher(block).find()) {
+            if (Pattern.compile("url\\([^)]*caliberdisplay-bold\\.woff2(?:['\"]|\\))").matcher(block).find()
+                    && Pattern.compile("font-weight\\s*:\\s*700\\s*[;}]").matcher(block).find()) {
                 hasPairedBoldFace = true;
             }
         }

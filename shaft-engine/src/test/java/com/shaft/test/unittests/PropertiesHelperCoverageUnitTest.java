@@ -123,7 +123,10 @@ public class PropertiesHelperCoverageUnitTest {
                         Path destination = Path.of(String.valueOf(args[1]));
                         requestedUrls.add(url);
                         String fileName = url.substring(url.lastIndexOf('/') + 1);
-                        Files.createDirectories(destination.getParent());
+                        Path parent = destination.getParent();
+                        if (parent != null) {
+                            Files.createDirectories(parent);
+                        }
                         try (InputStream bundled = PropertiesHelper.class.getResourceAsStream("/resources/properties/default/" + fileName)) {
                             Assert.assertNotNull(bundled, "Missing bundled default property resource: " + fileName);
                             Files.copy(bundled, destination, StandardCopyOption.REPLACE_EXISTING);

@@ -92,22 +92,35 @@ class SystemProbeSkipLiveAdbTest {
         Process child = pb.start();
         ByteArrayOutputStream captured = new ByteArrayOutputStream();
         Thread drainer = new Thread(() -> {
+            byte[] buf = new byte[4096];
             try (InputStream in = child.getInputStream()) {
-                in.transferTo(captured);
+                int read;
+                while ((read = in.read(buf)) >= 0) {
+                    synchronized (captured) {
+                        captured.write(buf, 0, read);
+                    }
+                }
             } catch (Exception ignored) {
                 // Process closed or interrupted during timeout teardown.
             }
         }, "d11-child-stdout-drainer");
         drainer.setDaemon(true);
         drainer.start();
-        boolean finished = child.waitFor(timeoutSeconds, TimeUnit.SECONDS);
-        if (!finished) {
-            child.destroyForcibly();
-            child.waitFor(5, TimeUnit.SECONDS);
+        boolean finished = false;
+        try {
+            finished = child.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+        } finally {
+            if (!finished) {
+                child.destroyForcibly();
+                child.waitFor(5, TimeUnit.SECONDS);
+            }
         }
         drainer.join(5000);
-        return new ChildResult(finished, finished ? child.exitValue() : -1,
-                captured.toString(StandardCharsets.UTF_8));
+        String output;
+        synchronized (captured) {
+            output = captured.toString(StandardCharsets.UTF_8);
+        }
+        return new ChildResult(finished, finished ? child.exitValue() : -1, output);
     }
 
     public static void main(String[] args) throws Exception {

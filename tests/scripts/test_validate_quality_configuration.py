@@ -935,8 +935,9 @@ jobs:
             (root / "shaft-dashboard" / "pom.xml").write_text(
                 """<project xmlns="http://maven.apache.org/POM/4.0.0">
                   <build><plugins><plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-shade-plugin</artifactId>
-                    <executions><execution><configuration>
+                    <executions><execution><id>shade-standalone-jar</id><configuration>
                       <filters/>
                       <transformers/>
                     </configuration></execution></executions>
@@ -962,23 +963,31 @@ jobs:
             (wf_dir / "pr-gate.yml").write_text(
                 """jobs:
   changes: {}
+  unit-tests: {}
+  unchecked-job: {}
   installer-verify-macos: {}
   mutation-testing: {}
   main-red-reaction: {}
   summary:
     needs:
       - changes
+      - unchecked-job
     steps:
       - name: Evaluate leg results
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
+          UNCHECKED_RESULT: ${{ needs.unchecked-job.result }}
         run: |
           echo "| changes | ${CHANGES_RESULT} |"
+          echo "| unchecked-job | ${UNCHECKED_RESULT} |"
+          for result in "${CHANGES_RESULT}"; do echo "$result"; done
 """,
                 encoding="utf-8",
             )
             errors = _validate_pr_gate_summary_fan_in(root)
-            self.assertTrue(any("installer-verify-macos" in e for e in errors))
+            self.assertTrue(any("unit-tests" in e for e in errors))
+            self.assertTrue(any("loop is missing ${UNCHECKED_RESULT}" in e for e in errors))
+            self.assertFalse(any("installer-verify-macos" in e for e in errors))
             self.assertFalse(any("mutation-testing" in e for e in errors))
             self.assertFalse(any("main-red-reaction" in e for e in errors))
 

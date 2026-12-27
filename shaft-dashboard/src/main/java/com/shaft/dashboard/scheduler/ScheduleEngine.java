@@ -80,25 +80,19 @@ final class ScheduleEngine {
     }
 
     boolean isPipelineRunning(String pipelineId) {
-        synchronized (runTrackingLock) {
-            return activeRunsByTaskId.values().stream().anyMatch(r -> pipelineId.equals(r.pipelineId()));
-        }
+        return activeRunsByTaskId.values().stream().anyMatch(r -> pipelineId.equals(r.pipelineId()));
     }
 
     @Nullable String activeTaskIdFor(String pipelineId) {
-        synchronized (runTrackingLock) {
-            return activeRunsByTaskId.entrySet().stream()
-                    .filter(e -> pipelineId.equals(e.getValue().pipelineId()))
-                    .map(Map.Entry::getKey)
-                    .findFirst()
-                    .orElse(null);
-        }
+        return activeRunsByTaskId.entrySet().stream()
+                .filter(e -> pipelineId.equals(e.getValue().pipelineId()))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElse(null);
     }
 
     int activeRunCount() {
-        synchronized (runTrackingLock) {
-            return activeRunsByTaskId.size();
-        }
+        return activeRunsByTaskId.size();
     }
 
     Map<String, Object> launchPipeline(String id, Map<String, Object> rawPipeline, String trigger) {

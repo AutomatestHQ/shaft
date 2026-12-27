@@ -13,6 +13,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KidGameSolvabilityAndDeterminismOracleTest {
@@ -112,5 +113,17 @@ class KidGameSolvabilityAndDeterminismOracleTest {
         assertFalse(report.passed());
         assertTrue(report.maxFlashesPerSecond() > 3.0);
         assertTrue(report.violations().size() >= 3);
+        assertThrows(IllegalArgumentException.class, () -> KidGameSolvabilityAndDeterminismOracle.evaluateKidUxSafety(
+                new double[]{0.5, Double.NaN}, 60.0, new int[]{60}, new int[]{16}));
+        assertEquals(0, Double.compare(0.0, KidGameSolvabilityAndDeterminismOracle.clampFrameDeltaSeconds(-0.0)));
+        assertThrows(ArithmeticException.class, () -> new VoxelGrid(1291, 1291, 2576));
+
+        VoxelGrid bridge = new VoxelGrid(6, 7, 3);
+        for (int x = 0; x < 6; x++) {
+            bridge.setSolid(x, 0, 1, true);
+            bridge.setSolid(x, 3, 1, true);
+        }
+        assertTrue(KidGameSolvabilityAndDeterminismOracle.proveLevelSolvable(
+                bridge, new VoxelPos(0, 4, 1), List.of(), new VoxelPos(5, 4, 1), 1, 2, 0).solvable());
     }
 }

@@ -35,7 +35,7 @@ public final class KidGameSolvabilityAndDeterminismOracle {
         public VoxelGrid(int width, int height, int depth) {
             if (width <= 0 || height <= 0 || depth <= 0) throw new IllegalArgumentException("Grid dims must be positive");
             this.width = width; this.height = height; this.depth = depth;
-            this.solid = new boolean[width * height * depth];
+            this.solid = new boolean[Math.multiplyExact(Math.multiplyExact(width, height), depth)];
         }
         /** Returns {@code true} when {@code (x, y, z)} lies within grid bounds. */
         public boolean inBounds(int x, int y, int z) { return x >= 0 && x < width && y >= 0 && y < height && z >= 0 && z < depth; }
@@ -145,7 +145,6 @@ public final class KidGameSolvabilityAndDeterminismOracle {
                 int ny = curr.pos().y() + dy;
                 if (g.isStandable(nx, ny, nz, headClr)) {
                     relax(curr, new VoxelPos(nx, ny, nz), 1, goal, open, bestG, cameFrom, closed);
-                    break;
                 }
             }
         }
@@ -168,12 +167,20 @@ public final class KidGameSolvabilityAndDeterminismOracle {
     }
 
     private static boolean clearJumpArc(VoxelGrid g, VoxelPos from, VoxelPos to, int headClr) {
-        int steps = Math.max(Math.abs(to.x() - from.x()), Math.abs(to.z() - from.z()));
         int apexY = Math.max(from.y(), to.y()) + 1;
+        if (!isRangeClear(g, from.x(), from.z(), from.y() + headClr, apexY + headClr - 1)) return false;
+        int steps = Math.max(Math.abs(to.x() - from.x()), Math.abs(to.z() - from.z()));
         for (int i = 1; i < steps; i++) {
             int ix = from.x() + ((to.x() - from.x()) * i) / steps;
             int iz = from.z() + ((to.z() - from.z()) * i) / steps;
-            for (int dy = 0; dy < headClr; dy++) if (g.isSolid(ix, apexY + dy, iz)) return false;
+            if (!isRangeClear(g, ix, iz, apexY, apexY + headClr - 1)) return false;
+        }
+        return true;
+    }
+
+    private static boolean isRangeClear(VoxelGrid g, int x, int z, int minY, int maxY) {
+        for (int y = minY; y <= maxY; y++) {
+            if (!g.inBounds(x, y, z) || g.isSolid(x, y, z)) return false;
         }
         return true;
     }
@@ -197,7 +204,8 @@ public final class KidGameSolvabilityAndDeterminismOracle {
 
     /** Clamps raw frame delta into {@code [0.0, MAX_FRAME_DELTA_SECONDS]}, returning {@code 0.0} for non-finite values. */
     public static double clampFrameDeltaSeconds(double rawDelta) {
-        return (!Double.isFinite(rawDelta) || rawDelta < 0.0) ? 0.0 : Math.min(rawDelta, MAX_FRAME_DELTA_SECONDS);
+        double clamped = (!Double.isFinite(rawDelta) || rawDelta < 0.0) ? 0.0 : Math.min(rawDelta, MAX_FRAME_DELTA_SECONDS);
+        return clamped == 0.0 ? 0.0 : clamped;
     }
 
     /** Executes a deterministic fixed-timestep simulation replay and hashes every tick state via SHA-256. */
@@ -221,7 +229,10 @@ public final class KidGameSolvabilityAndDeterminismOracle {
         return a.stepHashes().equals(b.stepHashes()) && a.finalHash().equals(b.finalHash());
     }
 
-    private static double round6(double v) { return Math.rint(v * 1_000_000.0) / 1_000_000.0; }
+    private static double round6(double v) {
+        double rounded = Math.rint(v * 1_000_000.0) / 1_000_000.0;
+        return rounded == 0.0 ? 0.0 : rounded;
+    }
 
     /** Computes the canonical lowercase hex SHA-256 hash of a {@link SimState}. */
     public static String hashState(SimState s) {
@@ -230,7 +241,7 @@ public final class KidGameSolvabilityAndDeterminismOracle {
         try {
             byte[] d = MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder(d.length * 2);
-            for (byte b : d) hex.append(String.format("%02x", b));
+            for (byte b : d) hex.append(String.format(Locale.ROOT, "%02x", b));
             return hex.toString();
         } catch (NoSuchAlgorithmException e) { throw new IllegalStateException("SHA-256 unavailable", e); }
     }
@@ -251,6 +262,9 @@ public final class KidGameSolvabilityAndDeterminismOracle {
     }
 
     private static double computeFlashRateHz(double[] lum, double sampleRateHz) {
+        for (double v : lum) {
+            if (!Double.isFinite(v)) throw new IllegalArgumentException("Non-finite luminance value");
+        }
         int trans = 0;
         for (int i = 1; i < lum.length; i++) {
             if (Math.abs(lum[i] - lum[i - 1]) >= 0.10 && Math.min(lum[i - 1], lum[i]) < 0.80) trans++;

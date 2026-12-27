@@ -51,6 +51,16 @@ public class AllureAttachmentsUnboundLifecycleUnitTest {
                             && Allure.getLifecycle().getCurrentRootKey().isEmpty());
                     AllureAttachments.add("dashboard-route", "text/plain", "background attachment");
                     AllureAttachments.add("dashboard-bytes", "text/plain", new byte[] {1, 2, 3}, ".txt");
+                    java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
+                    java.io.InputStream trackable = new java.io.ByteArrayInputStream(new byte[] {1}) {
+                        @Override
+                        public void close() throws java.io.IOException {
+                            closed.set(true);
+                            super.close();
+                        }
+                    };
+                    AllureAttachments.add("dashboard-stream", "text/plain", trackable, ".txt");
+                    Assert.assertTrue(closed.get(), "unbound attachment must close caller stream");
                 } catch (Throwable t) {
                     workerError.set(t);
                 }

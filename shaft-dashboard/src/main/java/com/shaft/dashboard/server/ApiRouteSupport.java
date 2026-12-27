@@ -239,7 +239,7 @@ final class ApiRouteSupport {
             while (serverRunning.getAsBoolean()) {
                 LogEntry next = queue.poll(500, TimeUnit.MILLISECONDS);
                 if (next == null) {
-                    if (serverRunning.getAsBoolean() && System.nanoTime() >= keepaliveDeadlineNanos) {
+                    if (serverRunning.getAsBoolean() && System.nanoTime() - keepaliveDeadlineNanos >= 0) {
                         os.write(": keepalive\n\n".getBytes(StandardCharsets.UTF_8));
                         os.flush();
                         keepaliveDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);

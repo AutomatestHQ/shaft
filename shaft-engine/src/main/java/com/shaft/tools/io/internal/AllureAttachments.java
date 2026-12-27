@@ -51,6 +51,7 @@ public final class AllureAttachments {
         try {
             Allure.getLifecycle().addAttachment(name, type, content, options(fileExtension));
         } catch (AllureResultsWriteException exception) {
+            closeQuietly(content);
             handleAttachmentWriteFailure(exception);
         }
     }

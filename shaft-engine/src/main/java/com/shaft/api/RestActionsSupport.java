@@ -271,7 +271,7 @@ final class RestActionsSupport {
     }
 
     private static boolean isNonFiniteFloat(JsonNode node) {
-        return node.isFloatingPointNumber() && !Double.isFinite(node.doubleValue());
+        return (node.isDouble() || node.isFloat()) && !Double.isFinite(node.doubleValue());
     }
 
     private static boolean objectNodesEqual(ObjectNode expected, ObjectNode actual) {
