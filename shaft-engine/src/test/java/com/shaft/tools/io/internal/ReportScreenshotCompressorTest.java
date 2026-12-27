@@ -179,6 +179,16 @@ public class ReportScreenshotCompressorTest {
       Assert.assertTrue(cap[0].get(1).getSource().endsWith(".png"));
       Assert.assertEquals(cap[0].get(2).getType(), "image/png");
       Assert.assertEquals(Files.size(dir.resolve(cap[0].get(2).getSource())), raw.length);
+
+      SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(true);
+      AttachmentReporter.attachBasedOnFileType("screenshot", "raw-enabled.png", rawPath, "RawEnabled");
+      ByteArrayOutputStream jpegStream = new ByteArrayOutputStream();
+      jpegStream.write(raw);
+      AttachmentReporter.attachBasedOnFileType("jpeg", "photo.jpg", jpegStream, "JpegPhoto");
+      ByteArrayOutputStream webpStream = new ByteArrayOutputStream();
+      webpStream.write(raw);
+      AttachmentReporter.attachBasedOnFileType("webp", "photo.webp", webpStream, "WebpPhoto");
+      AttachmentReporter.attachBasedOnFileType("screenshot", "missing.png", dir.resolve("does-not-exist.png"), "Missing");
     } finally {
       Allure.setLifecycle(prevLife);
       SHAFT.Properties.visuals.set()
@@ -196,6 +206,54 @@ public class ReportScreenshotCompressorTest {
         });
       }
     }
+  }
+
+  @Test
+  public void coversModeNormalizationTargetDimsMagicSniffAndEdgeBranches() throws Exception {
+    byte[] rawFlat = encodePng(flatForm(600, 800));
+    var pngMode = ReportScreenshotCompressor.compress(rawFlat, "", "", "PNG", Double.NaN, 0);
+    Assert.assertEquals(pngMode.contentType(), "image/png");
+    Assert.assertEquals(pngMode.fileExtension(), ".png");
+
+    byte[] rawRich = encodePng(richScreen(600, 800));
+    var jpgAlias = ReportScreenshotCompressor.compress(rawRich, "image/png", "png", "JPG", 2.0, 0);
+    Assert.assertEquals(jpgAlias.contentType(), "image/jpeg");
+    var blankMode = ReportScreenshotCompressor.compress(rawRich, null, null, "  ", Double.POSITIVE_INFINITY, 0);
+    Assert.assertEquals(blankMode.contentType(), "image/jpeg");
+    var nullMode = ReportScreenshotCompressor.compress(rawRich, "image/png", ".png", null, 0.01, 400);
+    Assert.assertTrue(nullMode.modified());
+    Assert.assertEquals(nullMode.syncExtension("plain.txt"), "plain.txt");
+    Assert.assertEquals(nullMode.syncExtension(""), "");
+    Assert.assertNull(nullMode.syncExtension(null));
+
+    var nullBytes = ReportScreenshotCompressor.compress(null, "application/octet-stream", "bin", "AUTO", 0.82, 1920);
+    Assert.assertFalse(nullBytes.modified());
+    Assert.assertEquals(nullBytes.fileExtension(), ".bin");
+    Assert.assertEquals(nullBytes.syncExtension("keep.png"), "keep.png");
+
+    Assert.assertEquals(ReportScreenshotCompressor.targetDims(20000, 1000, 0)[0], 16383);
+    Assert.assertEquals(ReportScreenshotCompressor.targetDims(1000, 5000, 1920), new int[]{1000, 5000});
+    Assert.assertEquals(ReportScreenshotCompressor.targetDims(1920, 1080, 1920), new int[]{1920, 1080});
+
+    byte[] webpHeader = "RIFF0000WEBPVP8 ".getBytes(StandardCharsets.US_ASCII);
+    Assert.assertEquals(ReportScreenshotCompressor.detectContentType(webpHeader), "image/webp");
+    Assert.assertEquals(ReportScreenshotCompressor.detectFileExtension(webpHeader), ".webp");
+    Assert.assertEquals(ReportScreenshotCompressor.detectContentType("GIF89a".getBytes(StandardCharsets.US_ASCII)), "image/gif");
+    Assert.assertEquals(ReportScreenshotCompressor.detectFileExtension("GIF89a".getBytes(StandardCharsets.US_ASCII)), ".gif");
+    Assert.assertEquals(ReportScreenshotCompressor.mediaTypeForPath("a.webp"), "image/webp");
+    Assert.assertEquals(ReportScreenshotCompressor.mediaTypeForPath("README"), "text/plain");
+    Assert.assertEquals(ReportScreenshotCompressor.mediaTypeForPath(null), "text/plain");
+    Assert.assertEquals(ReportScreenshotCompressor.caseForImagePath("x.webp"), "webp");
+    Assert.assertEquals(ReportScreenshotCompressor.caseForImagePath("x.png"), "screenshot");
+    Assert.assertEquals(ReportScreenshotCompressor.caseForImagePath("x.jpg"), "jpeg");
+    Assert.assertFalse(ReportScreenshotCompressor.isCompressibleCase(null));
+    Assert.assertFalse(ReportScreenshotCompressor.hasScreenshotExtension(null));
+    Assert.assertFalse(ReportScreenshotCompressor.hasScreenshotExtension("noext"));
+
+    String diffNoDiff = ReportScreenshotCompressor.recordVisualDiffJson("NoDiff", rawRich, rawRich, null);
+    Assert.assertFalse(diffNoDiff.contains("\"diff\""));
+    String diffEmpty = ReportScreenshotCompressor.recordVisualDiffJson("EmptyDiff", rawRich, rawRich, new byte[0]);
+    Assert.assertFalse(diffEmpty.contains("\"diff\""));
   }
 
   private static void assertJpeg444(byte[] jpeg) throws Exception {

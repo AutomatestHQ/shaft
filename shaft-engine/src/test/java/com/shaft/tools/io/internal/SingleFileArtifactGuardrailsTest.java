@@ -234,6 +234,67 @@ public class SingleFileArtifactGuardrailsTest {
     }
   }
 
+  @Test
+  public void coversGuardrailEdgeCasesUnboundedGifAndScaleNormalization() throws Exception {
+    Assert.assertFalse(SingleFileArtifactGuardrails.isStackTraceAttachment(null));
+    Assert.assertFalse(SingleFileArtifactGuardrails.isStackTraceAttachment(List.of("Exception", "OnlyTwo")));
+    Assert.assertFalse(SingleFileArtifactGuardrails.isStackTraceAttachment(List.of("Exception", "Empty", "")));
+    Assert.assertFalse(SingleFileArtifactGuardrails.isStackTraceAttachment(java.util.Arrays.asList(null, "x", "trace")));
+
+    Assert.assertEquals(SingleFileArtifactGuardrails.normalizeAndroidVideoSize(null), "540x960");
+    Assert.assertEquals(SingleFileArtifactGuardrails.normalizeAndroidVideoSize("invalid"), "540x960");
+    Assert.assertEquals(SingleFileArtifactGuardrails.normalizeAndroidVideoSize("720:1280"), "720x1280");
+    Assert.assertEquals(SingleFileArtifactGuardrails.normalizeIosVideoScale("720x1280"), "720:1280");
+
+    SHAFT.Properties.allure.set().singleFile(true);
+    Assert.assertEquals(SingleFileArtifactGuardrails.effectiveActionDomBudgetBytes(50L * 1024 * 1024),
+        SingleFileArtifactGuardrails.SINGLE_FILE_TRACE_DOM_CAP_BYTES);
+    SHAFT.Properties.allure.set().singleFile(false);
+    Assert.assertEquals(SingleFileArtifactGuardrails.effectiveActionDomBudgetBytes(50L * 1024 * 1024),
+        50L * 1024 * 1024);
+
+    Assert.assertFalse(SingleFileArtifactGuardrails.guardPageSnapshot(null, null).truncated());
+    Assert.assertFalse(SingleFileArtifactGuardrails.guardPageSnapshot("", "empty").truncated());
+    SHAFT.Properties.allure.set().singleFile(true);
+    SHAFT.Properties.reporting.set().pageSnapshotMaxKb(0);
+    Assert.assertFalse(SingleFileArtifactGuardrails.guardPageSnapshot("plain text body", "zero").truncated());
+
+    SHAFT.Properties.reporting.set().pageSnapshotMaxKb(1);
+    var plainTrunc = SingleFileArtifactGuardrails.guardPageSnapshot("x".repeat(2048), "!!!".repeat(20) + "a".repeat(60));
+    try {
+      Assert.assertEquals(plainTrunc.attachmentType(), "Page Source");
+      Assert.assertTrue(plainTrunc.truncated());
+      Assert.assertFalse(plainTrunc.inlineContent().contains("<!--"));
+    } finally {
+      if (!plainTrunc.sidecarPath().isEmpty()) {
+        Files.deleteIfExists(Path.of(plainTrunc.sidecarPath()));
+      }
+    }
+    var mhtml = SingleFileArtifactGuardrails.guardPageSnapshot("Content-Type: multipart/related; boundary=x", "mhtml2");
+    Assert.assertEquals(mhtml.attachmentType(), "Page Snapshot");
+
+    Path smallMp4 = tempDir.resolve("clip.mp4");
+    Files.write(smallMp4, new byte[128]);
+    Assert.assertTrue(SingleFileArtifactGuardrails.attachMediaWithSingleFileBudget("Video Recording", null, smallMp4, 0));
+    Assert.assertFalse(SingleFileArtifactGuardrails.attachMediaWithSingleFileBudget("Video Recording", "unlimited", smallMp4, -1));
+
+    Path gifDir = tempDir.resolve("gif-edges");
+    SHAFT.Properties.paths.set().video(gifDir.toAbsolutePath().toString());
+    SHAFT.Properties.visuals.set().createAnimatedGif(true).screenshotParamsWatermark(false);
+    SHAFT.Properties.reporting.set().animatedGifMaxFrames(0).singleFileMaxGifMb(4);
+    AnimatedGifManager.startOrAppendToAnimatedGif(makePng(300, 400, Color.RED, 1));
+    AnimatedGifManager.startOrAppendToAnimatedGif(makePng(300, 400, Color.BLUE, 2));
+    String unboundedGif = AnimatedGifManager.attachAnimatedGif();
+    Assert.assertFalse(unboundedGif.isEmpty());
+    Assert.assertEquals(AnimatedGifManager.attachAnimatedGif(), "");
+
+    SHAFT.Properties.reporting.set().animatedGifMaxFrames(1);
+    AnimatedGifManager.startOrAppendToAnimatedGif(makePng(300, 400, Color.GREEN, 1));
+    AnimatedGifManager.startOrAppendToAnimatedGif(makePng(300, 400, Color.YELLOW, 2));
+    String singleFrameGif = AnimatedGifManager.attachAnimatedGif();
+    Assert.assertFalse(singleFrameGif.isEmpty());
+  }
+
   private static byte[] makePng(int w, int h, Color base, int idx) throws Exception {
     BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
     Graphics2D g = img.createGraphics();
