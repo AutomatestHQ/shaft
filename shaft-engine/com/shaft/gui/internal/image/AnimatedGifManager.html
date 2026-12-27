@@ -49,6 +49,7 @@
 <li><a href="#method-summary" tabindex="0">Method Summary</a></li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
+<li><a href="#markRetryAutoEnabled(boolean)" tabindex="0">markRetryAutoEnabled(boolean)</a></li>
 <li><a href="#attachAnimatedGif()" tabindex="0">attachAnimatedGif()</a></li>
 <li><a href="#startOrAppendToAnimatedGif(byte%5B%5D)" tabindex="0">startOrAppendToAnimatedGif(byte[])</a></li>
 <li><a href="#startOrAppendToAnimatedGif(byte%5B%5D,boolean)" tabindex="0">startOrAppendToAnimatedGif(byte[], boolean)</a></li>
@@ -106,15 +107,20 @@ String gifPath = AnimatedGifManager.attachAnimatedGif();
 resets the thread-local GIF state so a new GIF can be started for the next test.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#startOrAppendToAnimatedGif(byte%5B%5D)" class="member-name-link">startOrAppendToAnimatedGif</a><wbr>(byte[]&nbsp;screenshot)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#markRetryAutoEnabled(boolean)" class="member-name-link">markRetryAutoEnabled</a><wbr>(boolean&nbsp;active)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Marks whether GIF capture was temporarily auto-enabled for a retry attempt.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#startOrAppendToAnimatedGif(byte%5B%5D)" class="member-name-link">startOrAppendToAnimatedGif</a><wbr>(byte[]&nbsp;screenshot)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Appends a screenshot frame to the current thread's animated GIF, or starts a new GIF
 if one has not yet been created for the current thread.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#startOrAppendToAnimatedGif(byte%5B%5D,boolean)" class="member-name-link">startOrAppendToAnimatedGif</a><wbr>(byte[]&nbsp;screenshot,
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#startOrAppendToAnimatedGif(byte%5B%5D,boolean)" class="member-name-link">startOrAppendToAnimatedGif</a><wbr>(byte[]&nbsp;screenshot,
  boolean&nbsp;alreadyWatermarked)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Appends a screenshot frame to the current thread's animated GIF, optionally skipping
 SHAFT watermark overlay when the screenshot bytes already include it.</div>
 </div>
@@ -135,6 +141,19 @@ SHAFT watermark overlay when the screenshot bytes already include it.</div>
 <section class="method-details" id="method-detail">
 <h2>Method Details</h2>
 <ul class="member-list">
+<li>
+<section class="detail" id="markRetryAutoEnabled(boolean)">
+<h3>markRetryAutoEnabled</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">markRetryAutoEnabled</span><wbr><span class="parameters">(boolean&nbsp;active)</span></div>
+<div class="block">Marks whether GIF capture was temporarily auto-enabled for a retry attempt.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>active</code> - <code>true</code> when auto-enabled by <code>RetryAnalyzer</code></dd>
+</dl>
+</div>
+</section>
+</li>
 <li>
 <section class="detail" id="attachAnimatedGif()">
 <h3>attachAnimatedGif</h3>

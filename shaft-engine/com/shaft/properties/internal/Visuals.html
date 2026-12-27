@@ -59,6 +59,10 @@
 <li><a href="#screenshotParamsSkippedElementsFromScreenshot()" tabindex="0">screenshotParamsSkippedElementsFromScreenshot()</a></li>
 <li><a href="#screenshotParamsWatermark()" tabindex="0">screenshotParamsWatermark()</a></li>
 <li><a href="#screenshotParamsWatermarkOpacity()" tabindex="0">screenshotParamsWatermarkOpacity()</a></li>
+<li><a href="#screenshotParamsCompressBeforeAttach()" tabindex="0">screenshotParamsCompressBeforeAttach()</a></li>
+<li><a href="#screenshotParamsCompressionFormat()" tabindex="0">screenshotParamsCompressionFormat()</a></li>
+<li><a href="#screenshotParamsCompressionQuality()" tabindex="0">screenshotParamsCompressionQuality()</a></li>
+<li><a href="#screenshotParamsCompressionMaxDimension()" tabindex="0">screenshotParamsCompressionMaxDimension()</a></li>
 <li><a href="#createAnimatedGif()" tabindex="0">createAnimatedGif()</a></li>
 <li><a href="#animatedGifFrameDelay()" tabindex="0">animatedGifFrameDelay()</a></li>
 <li><a href="#videoParamsRecordVideo()" tabindex="0">videoParamsRecordVideo()</a></li>
@@ -136,6 +140,26 @@ comparing against the existing ones.</p></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#createAnimatedGif()" class="member-name-link">createAnimatedGif</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Granular GIF policy.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#screenshotParamsCompressBeforeAttach()" class="member-name-link">screenshotParamsCompressBeforeAttach</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Compress screenshots before attaching to reports (Default: <code>true</code>; Possible values: true, false).</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#screenshotParamsCompressionFormat()" class="member-name-link">screenshotParamsCompressionFormat</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Report screenshot codec (Default: <code>AUTO</code>; Possible values: AUTO, JPEG, PNG, WEBP).</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#screenshotParamsCompressionMaxDimension()" class="member-name-link">screenshotParamsCompressionMaxDimension</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Max viewport edge in pixels when downscaling report screenshots (<code>0</code> keeps native size; Default: <code>1920</code>).</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>double</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#screenshotParamsCompressionQuality()" class="member-name-link">screenshotParamsCompressionQuality</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Perceptual quality for lossy report screenshot encoders (Default: <code>0.82</code>; Range: 0.10..1.00).</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#screenshotParamsHighlightElements()" class="member-name-link">screenshotParamsHighlightElements</a>()</code></div>
@@ -372,6 +396,66 @@ FailuresOnly, Never.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>the configured value of <code>screenshotParams_watermarkOpacity</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="screenshotParamsCompressBeforeAttach()">
+<h3>screenshotParamsCompressBeforeAttach</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("screenshotParams_compressBeforeAttach")
+@DefaultValue("true")
+</span><span class="return-type">boolean</span>&nbsp;<span class="element-name">screenshotParamsCompressBeforeAttach</span>()</div>
+<div class="block">Compress screenshots before attaching to reports (Default: <code>true</code>; Possible values: true, false).</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>configured <code>screenshotParams_compressBeforeAttach</code> flag</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="screenshotParamsCompressionFormat()">
+<h3>screenshotParamsCompressionFormat</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("screenshotParams_compressionFormat")
+@DefaultValue("AUTO")
+</span><span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">screenshotParamsCompressionFormat</span>()</div>
+<div class="block">Report screenshot codec (Default: <code>AUTO</code>; Possible values: AUTO, JPEG, PNG, WEBP).</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>configured <code>screenshotParams_compressionFormat</code> mode</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="screenshotParamsCompressionQuality()">
+<h3>screenshotParamsCompressionQuality</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("screenshotParams_compressionQuality")
+@DefaultValue("0.82")
+</span><span class="return-type">double</span>&nbsp;<span class="element-name">screenshotParamsCompressionQuality</span>()</div>
+<div class="block">Perceptual quality for lossy report screenshot encoders (Default: <code>0.82</code>; Range: 0.10..1.00).</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>configured <code>screenshotParams_compressionQuality</code> factor</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="screenshotParamsCompressionMaxDimension()">
+<h3>screenshotParamsCompressionMaxDimension</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("screenshotParams_compressionMaxDimension")
+@DefaultValue("1920")
+</span><span class="return-type">int</span>&nbsp;<span class="element-name">screenshotParamsCompressionMaxDimension</span>()</div>
+<div class="block">Max viewport edge in pixels when downscaling report screenshots (<code>0</code> keeps native size; Default: <code>1920</code>).</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>configured <code>screenshotParams_compressionMaxDimension</code> pixel cap</dd>
 </dl>
 </div>
 </section>

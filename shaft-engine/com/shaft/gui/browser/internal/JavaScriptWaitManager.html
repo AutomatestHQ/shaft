@@ -51,6 +51,7 @@
 <ol class="toc-list">
 <li><a href="#waitForLazyLoading(org.openqa.selenium.WebDriver)" tabindex="0">waitForLazyLoading(WebDriver)</a></li>
 <li><a href="#waitForLazyLoadingAfterNavigation(org.openqa.selenium.WebDriver)" tabindex="0">waitForLazyLoadingAfterNavigation(WebDriver)</a></li>
+<li><a href="#warmUpNetworkActivitySource(org.openqa.selenium.WebDriver)" tabindex="0">warmUpNetworkActivitySource(WebDriver)</a></li>
 <li><a href="#waitForLazyLoadingAndDetectActivity(org.openqa.selenium.WebDriver)" tabindex="0">waitForLazyLoadingAndDetectActivity(WebDriver)</a></li>
 </ol>
 </li>
@@ -101,6 +102,12 @@
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Waits for browser lazy-loading signals and reports whether any page activity was observed.</div>
 </div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#warmUpNetworkActivitySource(org.openqa.selenium.WebDriver)" class="member-name-link">warmUpNetworkActivitySource</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Pre-warms the optional BiDi network activity listener before navigation starts so first-page
+loads do not pay WebSocket subscription latency after <code>load</code> has already fired (#8714).</div>
+</div>
 </div>
 </div>
 </div>
@@ -135,6 +142,20 @@
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">waitForLazyLoadingAfterNavigation</span><wbr><span class="parameters">(org.openqa.selenium.WebDriver&nbsp;driver)</span></div>
 <div class="block">Post-navigation wait: cheap wait plus the navigation DOM quiet window
 (<code>lazyLoadingDomStabilityOnNavigationQuietWindowMillis</code>, default <code>300</code>).</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="warmUpNetworkActivitySource(org.openqa.selenium.WebDriver)">
+<h3>warmUpNetworkActivitySource</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">warmUpNetworkActivitySource</span><wbr><span class="parameters">(org.openqa.selenium.WebDriver&nbsp;driver)</span></div>
+<div class="block">Pre-warms the optional BiDi network activity listener before navigation starts so first-page
+loads do not pay WebSocket subscription latency after <code>load</code> has already fired (#8714).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>driver</code> - the target <code>WebDriver</code> instance</dd>
+</dl>
 </div>
 </section>
 </li>
