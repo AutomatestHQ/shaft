@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -126,7 +127,20 @@ class DesktopLiveWiringTest {
         assertTrue(WaylandRemoteDesktopInput.libeiAvailable(portal, temp, Map.of()));
         assertTrue(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "click", Map.of("x", 4, "y", 5)));
         assertTrue(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "type", Map.of("text", "a")));
-        assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "ENTER")));
+        // assert-justified: WaylandRemoteDesktopInput now injects hotkey chords via NotifyKeyboardKeysym
+        assertTrue(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "ENTER")));
+        assertTrue(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "CTRL+A")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "CTRL+UNKNOWNKEY")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of("keys", "   ")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "hotkey", Map.of()));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(
+                keysymPortal(introspect, 1, 0), temp, Map.of(), "hotkey", Map.of("keys", "CTRL+A")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(
+                keysymPortal(introspect, 0, 1), temp, Map.of(), "hotkey", Map.of("keys", "CTRL+A")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(
+                keysymPortal(introspect, 1, 0), temp, Map.of(), "type", Map.of("text", "a")));
+        assertFalse(WaylandRemoteDesktopInput.tryInject(
+                keysymPortal(introspect, 0, 1), temp, Map.of(), "type", Map.of("text", "a")));
         assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "click", Map.of("x", 4)));
         assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "type", Map.of()));
         assertFalse(WaylandRemoteDesktopInput.tryInject(portal, temp, Map.of(), "unknown", Map.of()));
@@ -178,6 +192,116 @@ class DesktopLiveWiringTest {
         assertTrue(provider.remoteDesktopAvailable());
         assertTrue(provider.libeiAvailable());
         assertTrue(provider.sendInput("click", Map.of("x", 4, "y", 5)));
+    }
+
+    @Test
+    void remoteDesktopUsesPortalObjectPathAndReleasesPressedKeysWithoutShortCircuit() {
+        String introspect = "NotifyPointerMotionAbsolute ConnectToEIS";
+        String session = "/org/freedesktop/portal/desktop/session/live";
+        String portalPath = "/org/freedesktop/portal/desktop";
+        List<List<String>> calls = new ArrayList<>();
+        McpProcessRunner recorder = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                calls.add(command);
+                if (command.contains("introspect")) {
+                    return new ProcessResult(0, introspect, "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.CreateSession")) {
+                    return new ProcessResult(0, "(objectpath '" + session + "',)", "", false);
+                }
+                return new ProcessResult(0, "()", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+        assertTrue(WaylandRemoteDesktopInput.tryInject(recorder, temp, Map.of(), "click", Map.of("x", 4, "y", 5)));
+        assertTrue(WaylandRemoteDesktopInput.tryInject(
+                recorder, temp, Map.of(), "click", Map.of("streamId", 42, "x", 10, "y", 20)));
+        assertTrue(WaylandRemoteDesktopInput.tryInject(recorder, temp, Map.of(), "hotkey", Map.of("keys", "CTRL+A")));
+        assertEquals("42", WaylandRemoteDesktopInput.parsePositiveStreamId(42));
+        assertEquals(null, WaylandRemoteDesktopInput.parsePositiveStreamId(0));
+        assertEquals(null, WaylandRemoteDesktopInput.parsePositiveStreamId("abc"));
+        assertEquals(null, WaylandRemoteDesktopInput.parsePositiveStreamId("99999999999999999999"));
+        for (String method : List.of(
+                "org.freedesktop.portal.RemoteDesktop.SelectDevices",
+                "org.freedesktop.portal.RemoteDesktop.Start",
+                "org.freedesktop.portal.RemoteDesktop.NotifyPointerMotion",
+                "org.freedesktop.portal.RemoteDesktop.NotifyPointerMotionAbsolute",
+                "org.freedesktop.portal.RemoteDesktop.NotifyPointerButton",
+                "org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym")) {
+            List<String> matched = calls.stream().filter(c -> c.contains(method)).findFirst().orElseThrow();
+            assertEquals(portalPath, matched.get(matched.indexOf("--object-path") + 1));
+            assertEquals(session, matched.get(matched.indexOf("--method") + 2));
+        }
+
+        List<String> downFailEvents = new ArrayList<>();
+        McpProcessRunner failOnADown = recordingKeysymPortal(introspect, session, downFailEvents, "97", "1");
+        assertFalse(WaylandRemoteDesktopInput.tryInject(
+                failOnADown, temp, Map.of(), "hotkey", Map.of("keys", "CTRL+A")));
+        assertEquals(List.of("65507:1", "97:1", "65507:0"), downFailEvents);
+
+        List<String> upFailEvents = new ArrayList<>();
+        McpProcessRunner failOnAUp = recordingKeysymPortal(introspect, session, upFailEvents, "97", "0");
+        assertFalse(WaylandRemoteDesktopInput.tryInject(
+                failOnAUp, temp, Map.of(), "hotkey", Map.of("keys", "CTRL+SHIFT+A")));
+        assertEquals(List.of("65507:1", "65505:1", "97:1", "97:0", "65505:0", "65507:0"), upFailEvents);
+    }
+
+    private static McpProcessRunner recordingKeysymPortal(
+            String introspect, String session, List<String> events, String failSym, String failState) {
+        return new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (command.contains("introspect")) {
+                    return new ProcessResult(0, introspect, "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.CreateSession")) {
+                    return new ProcessResult(0, "(objectpath '" + session + "',)", "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym")) {
+                    String sym = command.get(command.size() - 2);
+                    String state = command.getLast();
+                    events.add(sym + ":" + state);
+                    int exit = (failSym.equals(sym) && failState.equals(state)) ? 1 : 0;
+                    return new ProcessResult(exit, "()", "", false);
+                }
+                return new ProcessResult(0, "()", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+    }
+
+    private static McpProcessRunner keysymPortal(String introspect, int downExit, int upExit) {
+        return new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (command.contains("introspect")) {
+                    return new ProcessResult(0, introspect, "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.CreateSession")) {
+                    return new ProcessResult(0,
+                            "(objectpath '/org/freedesktop/portal/desktop/session/live',)", "", false);
+                }
+                if (command.contains("org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym")) {
+                    int exit = "1".equals(command.getLast()) ? downExit : upExit;
+                    return new ProcessResult(exit, "()", "", false);
+                }
+                return new ProcessResult(0, "()", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
     }
 
     private static McpProcessRunner portalLike(

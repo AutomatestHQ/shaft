@@ -1,10 +1,14 @@
 package com.shaft.mcp;
 
+import com.shaft.capture.desktop.WaylandRemoteDesktopProbe;
+import org.jspecify.annotations.Nullable;
+
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Rootless Wayland RemoteDesktop / libei probe and best-effort portal injection.
@@ -12,6 +16,7 @@ import java.util.Objects;
  */
 final class WaylandRemoteDesktopInput {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    private static final String PORTAL_OBJECT_PATH = "/org/freedesktop/portal/desktop";
 
     private WaylandRemoteDesktopInput() {
         throw new IllegalStateException("Utility class");
@@ -27,7 +32,8 @@ final class WaylandRemoteDesktopInput {
      */
     static boolean remoteDesktopAvailable(
             McpProcessRunner runner, Path workingDirectory, Map<String, String> environment) {
-        return introspect(runner, workingDirectory, environment).contains("NotifyPointerMotionAbsolute");
+        String xml = introspect(runner, workingDirectory, environment);
+        return xml.contains("NotifyPointerMotionAbsolute") || xml.contains("NotifyPointerMotion");
     }
 
     /**
@@ -66,21 +72,24 @@ final class WaylandRemoteDesktopInput {
         if (session.isBlank()) {
             return false;
         }
+        String token = uniqueHandleToken();
         if (!callOk(runner, workingDirectory, environment, List.of(
                 "gdbus", "call", "--session",
                 "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
+                "--object-path", PORTAL_OBJECT_PATH,
                 "--method", "org.freedesktop.portal.RemoteDesktop.SelectDevices",
-                "{'types': <uint32 3>, 'handle_token': <'shaftrd'>}"))) {
+                session,
+                "{'types': <uint32 3>, 'handle_token': <'" + token + "d'>}"))) {
             return false;
         }
         if (!callOk(runner, workingDirectory, environment, List.of(
                 "gdbus", "call", "--session",
                 "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
+                "--object-path", PORTAL_OBJECT_PATH,
                 "--method", "org.freedesktop.portal.RemoteDesktop.Start",
+                session,
                 "",
-                "{'handle_token': <'shaftstart'>}"))) {
+                "{'handle_token': <'" + token + "s'>}"))) {
             return false;
         }
         return notify(runner, workingDirectory, environment, session, action, payload);
@@ -100,6 +109,9 @@ final class WaylandRemoteDesktopInput {
         if ("type".equals(action)) {
             return type(runner, workingDirectory, environment, session, safe);
         }
+        if ("hotkey".equals(action)) {
+            return hotkey(runner, workingDirectory, environment, session, safe);
+        }
         return false;
     }
 
@@ -114,17 +126,50 @@ final class WaylandRemoteDesktopInput {
         if (Objects.isNull(x) || Objects.isNull(y)) {
             return false;
         }
-        boolean moved = callOk(runner, workingDirectory, environment, List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
-                "--method", "org.freedesktop.portal.RemoteDesktop.NotifyPointerMotionAbsolute",
-                "{}",
-                "/org/freedesktop/portal/desktop/session/stream",
-                String.valueOf(x),
-                String.valueOf(y)));
+        String streamId = parsePositiveStreamId(payload.get("streamId"));
+        List<String> moveCmd = streamId != null
+                ? List.of(
+                        "gdbus", "call", "--session",
+                        "--dest", "org.freedesktop.portal.Desktop",
+                        "--object-path", PORTAL_OBJECT_PATH,
+                        "--method", "org.freedesktop.portal.RemoteDesktop.NotifyPointerMotionAbsolute",
+                        session,
+                        "{}",
+                        streamId,
+                        String.valueOf(x),
+                        String.valueOf(y))
+                : List.of(
+                        "gdbus", "call", "--session",
+                        "--dest", "org.freedesktop.portal.Desktop",
+                        "--object-path", PORTAL_OBJECT_PATH,
+                        "--method", "org.freedesktop.portal.RemoteDesktop.NotifyPointerMotion",
+                        session,
+                        "{}",
+                        String.valueOf(x),
+                        String.valueOf(y));
+        boolean moved = callOk(runner, workingDirectory, environment, moveCmd);
         return moved && button(runner, workingDirectory, environment, session, "1")
                 && button(runner, workingDirectory, environment, session, "0");
+    }
+
+    static @Nullable String parsePositiveStreamId(@Nullable Object raw) {
+        if (Objects.isNull(raw)) {
+            return null;
+        }
+        String text = String.valueOf(raw).trim();
+        if (!text.matches("\\d+")) {
+            return null;
+        }
+        try {
+            long id = Long.parseLong(text);
+            return (id > 0L && id <= 0xFFFFFFFFL) ? text : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static String uniqueHandleToken() {
+        return "shaftrd" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
     }
 
     private static boolean button(
@@ -136,8 +181,9 @@ final class WaylandRemoteDesktopInput {
         return callOk(runner, workingDirectory, environment, List.of(
                 "gdbus", "call", "--session",
                 "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
+                "--object-path", PORTAL_OBJECT_PATH,
                 "--method", "org.freedesktop.portal.RemoteDesktop.NotifyPointerButton",
+                session,
                 "{}",
                 "272",
                 state));
@@ -162,41 +208,77 @@ final class WaylandRemoteDesktopInput {
         return true;
     }
 
+    private static boolean hotkey(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String session,
+            Map<String, Object> payload) {
+        Object keys = payload.get("keys");
+        if (Objects.isNull(keys)) {
+            return false;
+        }
+        List<Integer> keysyms = WaylandRemoteDesktopProbe.parseHotkeyKeysyms(String.valueOf(keys));
+        if (keysyms.isEmpty()) {
+            return false;
+        }
+        int pressed = 0;
+        boolean allPressed = true;
+        for (int sym : keysyms) {
+            if (!keyState(runner, workingDirectory, environment, session, sym, "1")) {
+                allPressed = false;
+                break;
+            }
+            pressed++;
+        }
+        boolean allReleased = true;
+        for (int i = pressed - 1; i >= 0; i--) {
+            if (!keyState(runner, workingDirectory, environment, session, keysyms.get(i), "0")) {
+                allReleased = false;
+            }
+        }
+        return allPressed && allReleased;
+    }
+
     private static boolean key(
             McpProcessRunner runner,
             Path workingDirectory,
             Map<String, String> environment,
             String session,
             int keysym) {
-        boolean down = callOk(runner, workingDirectory, environment, List.of(
+        return keyState(runner, workingDirectory, environment, session, keysym, "1")
+                && keyState(runner, workingDirectory, environment, session, keysym, "0");
+    }
+
+    private static boolean keyState(
+            McpProcessRunner runner,
+            Path workingDirectory,
+            Map<String, String> environment,
+            String session,
+            int keysym,
+            String state) {
+        return callOk(runner, workingDirectory, environment, List.of(
                 "gdbus", "call", "--session",
                 "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
+                "--object-path", PORTAL_OBJECT_PATH,
                 "--method", "org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym",
+                session,
                 "{}",
                 String.valueOf(keysym),
-                "1"));
-        boolean up = callOk(runner, workingDirectory, environment, List.of(
-                "gdbus", "call", "--session",
-                "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", session,
-                "--method", "org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym",
-                "{}",
-                String.valueOf(keysym),
-                "0"));
-        return down && up;
+                state));
     }
 
     private static String createSession(
             McpProcessRunner runner, Path workingDirectory, Map<String, String> environment) {
         try (WaylandPortalRequestWait.Subscription subscription = WaylandPortalRequestWait.subscribe(
                 runner, workingDirectory, environment)) {
+            String token = uniqueHandleToken();
             McpProcessRunner.ProcessResult result = run(runner, workingDirectory, environment, List.of(
                     "gdbus", "call", "--session",
                     "--dest", "org.freedesktop.portal.Desktop",
-                    "--object-path", "/org/freedesktop/portal/desktop",
+                    "--object-path", PORTAL_OBJECT_PATH,
                     "--method", "org.freedesktop.portal.RemoteDesktop.CreateSession",
-                    "{'handle_token': <'shaftsession'>, 'session_handle_token': <'shaftsession'>}"));
+                    "{'handle_token': <'" + token + "c'>, 'session_handle_token': <'" + token + "'>}"));
             if (result.exitCode() != 0) {
                 return "";
             }
@@ -210,7 +292,7 @@ final class WaylandRemoteDesktopInput {
         McpProcessRunner.ProcessResult result = run(runner, workingDirectory, environment, List.of(
                 "gdbus", "introspect", "--session",
                 "--dest", "org.freedesktop.portal.Desktop",
-                "--object-path", "/org/freedesktop/portal/desktop"));
+                "--object-path", PORTAL_OBJECT_PATH));
         if (result.exitCode() != 0 || Objects.isNull(result.stdout())) {
             return "";
         }

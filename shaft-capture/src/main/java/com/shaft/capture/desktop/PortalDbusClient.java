@@ -109,7 +109,20 @@ final class PortalDbusClient implements AutoCloseable {
      * @return connected client, or {@code null} when no valid Unix session bus is reachable
      */
     static @Nullable PortalDbusClient connectDefault() {
-        Path sock = resolveSessionBusPath(System.getenv("DBUS_SESSION_BUS_ADDRESS"), System.getenv("XDG_RUNTIME_DIR"));
+        return connectForEnvironment(System.getenv());
+    }
+
+    /**
+     * Connects to the session D-Bus socket resolved from the provided environment map.
+     *
+     * @param env environment map containing {@code DBUS_SESSION_BUS_ADDRESS} and/or
+     *            {@code XDG_RUNTIME_DIR}, or {@code null}
+     * @return connected client, or {@code null} when no valid Unix session bus is reachable
+     */
+    static @Nullable PortalDbusClient connectForEnvironment(@Nullable Map<String, String> env) {
+        String busAddr = env == null ? null : env.get("DBUS_SESSION_BUS_ADDRESS");
+        String xdgRuntimeDir = env == null ? null : env.get("XDG_RUNTIME_DIR");
+        Path sock = resolveSessionBusPath(busAddr, xdgRuntimeDir);
         String uid = resolveUid();
         if (sock == null || uid == null || !isSafeUnixSocketPath(sock)) {
             return null;

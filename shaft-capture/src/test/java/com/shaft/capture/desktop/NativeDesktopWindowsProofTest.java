@@ -30,69 +30,75 @@ class NativeDesktopWindowsProofTest {
     @Test
     void capturesNativeWindowsFramesWithTimingReceipt() throws Throwable {
         assertTrue(WindowsNativeFrameSource.isWindows(), "Requires windows-latest runner");
-        WindowsNativeFrameSource source = new WindowsNativeFrameSource();
-        BufferedImage warm = source.capture();
-        assertNotNull(warm);
-        assertTrue(warm.getWidth() >= 640 && warm.getHeight() >= 480);
-        assertTrue("win32-gdi-wda".equals(source.backendName()) || "wgc-d3d11".equals(source.backendName()),
-                "Windows proof must run on native backend, got: " + source.backendName());
+        try (WindowsNativeFrameSource source = new WindowsNativeFrameSource()) {
+            BufferedImage warm = source.capture();
+            assertNotNull(warm);
+            assertTrue(warm.getWidth() >= 640 && warm.getHeight() >= 480);
+            assertTrue("win32-gdi-wda".equals(source.backendName()) || "wgc-d3d11".equals(source.backendName()),
+                    "Windows proof must run on native backend, got: " + source.backendName());
 
-        long[] samples = new long[15];
-        for (int i = 0; i < samples.length; i++) {
-            BufferedImage img = source.capture();
-            assertNotNull(img);
-            samples[i] = source.lastCaptureNanos();
-        }
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("wgc_runtime_available", WindowsNativeFrameSource.isWgcRuntimeAvailable());
-        details.put("wda_flag", "0x" + Integer.toHexString(WindowsNativeFrameSource.WDA_EXCLUDEFROMCAPTURE));
-        NativeDesktopTimingReport.TimingSummary summary = NativeDesktopTimingReport.summarize(
-                "windows", source.backendName(), warm.getWidth(), warm.getHeight(), samples, details);
-        Path report = NativeDesktopTimingReport.writeTimingReport(summary);
-        System.out.println("WINDOWS_CAPTURE_PROOF backend=" + summary.backend()
-                + " width=" + summary.width() + " height=" + summary.height()
-                + " median_ms=" + String.format(Locale.ROOT, "%.3f", summary.medianMs())
-                + " p95_ms=" + String.format(Locale.ROOT, "%.3f", summary.p95Ms())
-                + " wgc_runtime=" + WindowsNativeFrameSource.isWgcRuntimeAvailable()
-                + " wda_flag=0x" + Integer.toHexString(WindowsNativeFrameSource.WDA_EXCLUDEFROMCAPTURE)
-                + " report=" + report);
+            long[] samples = new long[15];
+            for (int i = 0; i < samples.length; i++) {
+                BufferedImage img = source.capture();
+                assertNotNull(img);
+                samples[i] = source.lastCaptureNanos();
+            }
+            String wgcActivationHr = WindowsNativeFrameSource.probeWgcActivationHresult();
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("wgc_runtime_available", WindowsNativeFrameSource.isWgcRuntimeAvailable());
+            details.put("wgc_activation_hr", wgcActivationHr);
+            details.put("gdi_dib_section", true);
+            details.put("wda_flag", "0x" + Integer.toHexString(WindowsNativeFrameSource.WDA_EXCLUDEFROMCAPTURE));
+            NativeDesktopTimingReport.TimingSummary summary = NativeDesktopTimingReport.summarize(
+                    "windows", source.backendName(), warm.getWidth(), warm.getHeight(), samples, details);
+            Path report = NativeDesktopTimingReport.writeTimingReport(summary);
+            System.out.println("WINDOWS_CAPTURE_PROOF backend=" + summary.backend()
+                    + " width=" + summary.width() + " height=" + summary.height()
+                    + " median_ms=" + String.format(Locale.ROOT, "%.3f", summary.medianMs())
+                    + " p95_ms=" + String.format(Locale.ROOT, "%.3f", summary.p95Ms())
+                    + " wgc_runtime=" + WindowsNativeFrameSource.isWgcRuntimeAvailable()
+                    + " wgc_activation_hr=" + wgcActivationHr
+                    + " gdi_dib_section=true"
+                    + " wda_flag=0x" + Integer.toHexString(WindowsNativeFrameSource.WDA_EXCLUDEFROMCAPTURE)
+                    + " report=" + report);
 
-        String hudTitle = "shaft-win-hud-proof-" + System.nanoTime();
-        Frame hud = new Frame(hudTitle);
-        hud.setUndecorated(true);
-        hud.setAlwaysOnTop(true);
-        hud.setBackground(Color.MAGENTA);
-        hud.setBounds(48, 48, 96, 64);
-        hud.setVisible(true);
-        try {
-            hud.toFront();
-            long hwnd = waitForHwndByTitle(hudTitle);
-            assertNotEquals(0L, hwnd, "Failed to resolve real Win32 HWND for HUD window");
-            WindowsWindowBoundsLookup boundsLookup = new WindowsWindowBoundsLookup();
-            Rectangle bounds = boundsLookup.bounds(hwnd);
-            assertNotNull(bounds, "WindowsWindowBoundsLookup must resolve real HUD HWND bounds");
-            Rectangle origin = source.captureBounds();
-            BufferedImage raw = waitForMagentaFrame(source, bounds, origin);
-            int rawHits = countColor(raw, Color.MAGENTA.getRGB(), bounds, origin);
-            assertTrue(rawHits > 0, "Raw Windows capture must contain magenta HUD pixels before exclusion");
+            String hudTitle = "shaft-win-hud-proof-" + System.nanoTime();
+            Frame hud = new Frame(hudTitle);
+            hud.setUndecorated(true);
+            hud.setAlwaysOnTop(true);
+            hud.setBackground(Color.MAGENTA);
+            hud.setBounds(48, 48, 96, 64);
+            hud.setVisible(true);
+            try {
+                hud.toFront();
+                long hwnd = waitForHwndByTitle(hudTitle);
+                assertNotEquals(0L, hwnd, "Failed to resolve real Win32 HWND for HUD window");
+                WindowsWindowBoundsLookup boundsLookup = new WindowsWindowBoundsLookup();
+                Rectangle bounds = boundsLookup.bounds(hwnd);
+                assertNotNull(bounds, "WindowsWindowBoundsLookup must resolve real HUD HWND bounds");
+                Rectangle origin = source.captureBounds();
+                BufferedImage raw = waitForMagentaFrame(source, bounds, origin);
+                int rawHits = countColor(raw, Color.MAGENTA.getRGB(), bounds, origin);
+                assertTrue(rawHits > 0, "Raw Windows capture must contain magenta HUD pixels before exclusion");
 
-            assertTrue(WindowsNativeFrameSource.excludeWindowFromCapture(hwnd),
-                    "SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) must succeed for HUD HWND");
-            source.setExcludedWindowIds(Set.of(hwnd));
-            BufferedImage nativeExcluded = waitForZeroMagentaFrame(source, bounds, origin);
-            int nativeExcludedHits = countColor(nativeExcluded, Color.MAGENTA.getRGB(), bounds, origin);
-            assertEquals(0, nativeExcludedHits,
-                    "Native Windows capture after WDA_EXCLUDEFROMCAPTURE must contain zero magenta pixels");
+                assertTrue(WindowsNativeFrameSource.excludeWindowFromCapture(hwnd),
+                        "SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) must succeed for HUD HWND");
+                source.setExcludedWindowIds(Set.of(hwnd));
+                BufferedImage nativeExcluded = waitForZeroMagentaFrame(source, bounds, origin);
+                int nativeExcludedHits = countColor(nativeExcluded, Color.MAGENTA.getRGB(), bounds, origin);
+                assertEquals(0, nativeExcludedHits,
+                        "Native Windows capture after WDA_EXCLUDEFROMCAPTURE must contain zero magenta pixels");
 
-            Path outDir = NativeDesktopTimingReport.resolveOutputDirectory();
-            NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
-                    "session", "windows",
-                    "backend", source.backendName(),
-                    "hwnd", hwnd,
-                    "raw_hud_pixels", rawHits,
-                    "native_excluded_hud_pixels", nativeExcludedHits));
-        } finally {
-            hud.dispose();
+                Path outDir = NativeDesktopTimingReport.resolveOutputDirectory();
+                NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
+                        "session", "windows",
+                        "backend", source.backendName(),
+                        "hwnd", hwnd,
+                        "raw_hud_pixels", rawHits,
+                        "native_excluded_hud_pixels", nativeExcludedHits));
+            } finally {
+                hud.dispose();
+            }
         }
     }
 

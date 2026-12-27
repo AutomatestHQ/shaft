@@ -1,5 +1,6 @@
 package com.shaft.mcp;
 
+import com.shaft.capture.desktop.WaylandPipeWireFrameSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -237,6 +238,242 @@ class LinuxDisplayServerBridgeTest {
         assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/async"),
                 provider.createScreenCastSession(null));
         assertEquals(Optional.of("tok-async"), provider.currentRestoreToken());
+    }
+
+    @Test
+    void pipeWireAutoDiscoveryCapturesWithoutEnvNodeIdOrGrimAndPersistsRestoreToken(@TempDir Path tempDir) throws Exception {
+        List<List<String>> cmds = new ArrayList<>();
+        byte[] fakePipeWirePng = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A};
+        McpProcessRunner runner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                cmds.add(command);
+                if (!command.isEmpty() && "gdbus".equals(command.getFirst())) {
+                    return new ProcessResult(0,
+                            "(objectpath '/org/freedesktop/portal/desktop/session/pw1',)", "", false);
+                }
+                return new ProcessResult(127, "", "grim should not be invoked", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+        Map<String, String> waylandEnv = Map.of("XDG_SESSION_TYPE", "wayland");
+        var provider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                runner, tempDir, waylandEnv,
+                env -> new LinuxDisplayServerBridge.PipeWireCaptureResult(fakePipeWirePng, "pw-token-789"));
+        Path tokenFile = tempDir.resolve("pw-restore-token");
+        var bridge = new LinuxDisplayServerBridge(runner, tempDir, waylandEnv, tokenFile, provider);
+
+        assertArrayEquals(fakePipeWirePng, bridge.captureScreenshotPng(null));
+        assertEquals("pipewire", provider.lastCaptureBackend());
+        assertEquals("pipewire", bridge.lastCaptureBackend());
+        assertFalse(cmds.stream().anyMatch(c -> !c.isEmpty() && "grim".equals(c.getFirst())));
+        assertEquals(Optional.of("pw-token-789"), provider.currentRestoreToken());
+        assertEquals("pw-token-789", Files.readString(tokenFile, StandardCharsets.UTF_8));
+        try {
+            Set<PosixFilePermission> perms = Files.getPosixFilePermissions(tokenFile);
+            assertEquals(PosixFilePermissions.fromString("rw-------"), perms);
+        } catch (UnsupportedOperationException ignored) {
+            // Non-POSIX host filesystem.
+        }
+    }
+
+    @Test
+    void pipeWireEmptyResultFallsBackToGrimAndTracksBackendOrDiagnostic(@TempDir Path tempDir) {
+        int[] grimExit = {0};
+        McpProcessRunner runner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (!command.isEmpty() && "grim".equals(command.getFirst())) {
+                    if (grimExit[0] == 0) {
+                        writeFakePng(Path.of(command.getLast()));
+                    }
+                    return new ProcessResult(grimExit[0], "", "", false);
+                }
+                return new ProcessResult(0, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+        var provider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                runner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"),
+                env -> LinuxDisplayServerBridge.PipeWireCaptureResult.EMPTY);
+
+        assertEquals(4, provider.captureFramePng("/org/freedesktop/portal/desktop/session/s1").length);
+        assertEquals("grim", provider.lastCaptureBackend());
+
+        grimExit[0] = 1;
+        assertEquals(0, provider.captureFramePng("/org/freedesktop/portal/desktop/session/s1").length);
+        assertEquals("", provider.lastCaptureBackend());
+        assertTrue(provider.lastDiagnostic().contains("grim"));
+    }
+
+    @Test
+    void defaultPipeWireBridgeSkipsLiveDbusWhenEnvironmentLacksBusAndRuntimeDir() {
+        assertFalse(LinuxDisplayServerBridge.hasPortalBusEnv(null));
+        assertFalse(LinuxDisplayServerBridge.hasPortalBusEnv(Map.of()));
+        assertFalse(LinuxDisplayServerBridge.hasPortalBusEnv(Map.of("XDG_SESSION_TYPE", "wayland")));
+        assertFalse(LinuxDisplayServerBridge.hasPortalBusEnv(
+                Map.of("DBUS_SESSION_BUS_ADDRESS", "  ", "XDG_RUNTIME_DIR", "")));
+        assertTrue(LinuxDisplayServerBridge.hasPortalBusEnv(
+                Map.of("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")));
+        assertTrue(LinuxDisplayServerBridge.hasPortalBusEnv(Map.of("XDG_RUNTIME_DIR", "/run/user/1000")));
+
+        var skipped = LinuxDisplayServerBridge.captureWithDefaultPipeWire(Map.of("XDG_SESSION_TYPE", "wayland"));
+        assertEquals(0, skipped.png().length);
+        assertNull(skipped.restoreToken());
+    }
+
+    @Test
+    void captureFromDiscoveryAndPipeWireCaptureResultHandleAllBranches() {
+        var nullNode = new WaylandPipeWireFrameSource.ScreenCastDiscovery("/s/1", null, "t0", false);
+        assertEquals(0, LinuxDisplayServerBridge.captureFromDiscovery(nullNode, id -> new byte[]{1}).png().length);
+
+        var badNode = new WaylandPipeWireFrameSource.ScreenCastDiscovery("/s/1", "abc", "t0", false);
+        assertEquals(0, LinuxDisplayServerBridge.captureFromDiscovery(badNode, id -> new byte[]{1}).png().length);
+
+        var goodNode = new WaylandPipeWireFrameSource.ScreenCastDiscovery("/s/1", "42", "tok-pw", false);
+        assertEquals(0, LinuxDisplayServerBridge.captureFromDiscovery(goodNode, id -> new byte[0]).png().length);
+        assertEquals(0, LinuxDisplayServerBridge.captureFromDiscovery(goodNode, id -> null).png().length);
+
+        byte[] sample = new byte[]{1, 2, 3, 4};
+        var captured = LinuxDisplayServerBridge.captureFromDiscovery(goodNode, id -> sample);
+        sample[0] = 9;
+        assertEquals(1, captured.png()[0]);
+        assertEquals("tok-pw", captured.restoreToken());
+        byte[] copy = captured.png();
+        copy[1] = 8;
+        assertEquals(2, captured.png()[1]);
+
+        var nullPng = new LinuxDisplayServerBridge.PipeWireCaptureResult(null, null);
+        assertEquals(0, nullPng.png().length);
+        assertNull(nullPng.restoreToken());
+        var emptyPng = new LinuxDisplayServerBridge.PipeWireCaptureResult(new byte[0], "t");
+        assertEquals(0, emptyPng.png().length);
+        assertEquals("t", emptyPng.restoreToken());
+    }
+
+    @Test
+    void restoreTokenAcceptsBase64RejectsOversizedAndSkipsUpdateOnEmptyPipeWirePng(@TempDir Path tempDir)
+            throws Exception {
+        Path tokenFile = tempDir.resolve("base64-token");
+        String base64Token = "tok+abc/def==";
+        LinuxDisplayServerBridge.saveRestoreToken(tokenFile, base64Token);
+        assertEquals(base64Token, LinuxDisplayServerBridge.loadRestoreToken(tokenFile));
+        try {
+            assertEquals(PosixFilePermissions.fromString("rw-------"),
+                    Files.getPosixFilePermissions(tokenFile));
+        } catch (UnsupportedOperationException ignored) {
+            // Non-POSIX host filesystem.
+        }
+
+        String tooLong = "a".repeat(1025);
+        assertThrows(IllegalArgumentException.class,
+                () -> LinuxDisplayServerBridge.saveRestoreToken(tokenFile, tooLong));
+        Path oversizedFile = tempDir.resolve("oversized-token");
+        Files.writeString(oversizedFile, tooLong, StandardCharsets.UTF_8);
+        assertNull(LinuxDisplayServerBridge.loadRestoreToken(oversizedFile));
+
+        McpProcessRunner runner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (!command.isEmpty() && "gdbus".equals(command.getFirst())) {
+                    return new ProcessResult(0,
+                            "(objectpath '/org/freedesktop/portal/desktop/session/s1', "
+                                    + "{'restore_token': <'" + base64Token + "'>})", "", false);
+                }
+                return new ProcessResult(127, "", "grim unavailable", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+        var provider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                runner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"),
+                env -> new LinuxDisplayServerBridge.PipeWireCaptureResult(new byte[0], "stale-empty-token"));
+        assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/s1"),
+                provider.createScreenCastSession(null));
+        assertEquals(Optional.of(base64Token), provider.currentRestoreToken());
+        assertEquals(0, provider.captureFramePng("/org/freedesktop/portal/desktop/session/s1").length);
+        assertEquals(Optional.of(base64Token), provider.currentRestoreToken());
+
+        McpProcessRunner oversizedRunner = recordingRunner(new ArrayList<>(), 0,
+                "(objectpath '/org/freedesktop/portal/desktop/session/s2', "
+                        + "{'restore_token': <'" + tooLong + "'>})");
+        var oversizedProvider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                oversizedRunner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"));
+        assertEquals(Optional.of("/org/freedesktop/portal/desktop/session/s2"),
+                oversizedProvider.createScreenCastSession(null));
+        assertTrue(oversizedProvider.currentRestoreToken().isEmpty());
+    }
+
+    @Test
+    void systemPortalProviderHandlesNodeIdOverridesAndNullOrTokenlessPipeWireResults(@TempDir Path tempDir) {
+        McpProcessRunner grimRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> command, Path wd, Map<String, String> env, Duration timeout) {
+                if (!command.isEmpty() && "grim".equals(command.getFirst())) {
+                    writeFakePng(Path.of(command.getLast()));
+                }
+                return new ProcessResult(0, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> command, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("spawn unused");
+            }
+        };
+
+        // Huge numeric node id overflows Long in capturePipeWirePng and falls back to grim without spawning gst-launch.
+        var numericProvider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                grimRunner, tempDir,
+                Map.of("XDG_SESSION_TYPE", "wayland", "SHAFT_PIPEWIRE_NODE_ID", "999999999999999999999"),
+                env -> {
+                    throw new AssertionError("bridge must not run when numeric SHAFT_PIPEWIRE_NODE_ID is set");
+                });
+        assertEquals(4, numericProvider.captureFramePng("/s/1").length);
+        assertEquals("grim", numericProvider.lastCaptureBackend());
+
+        // Non-numeric non-blank node id skips bridge and falls back to grim.
+        var nonNumericProvider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                grimRunner, tempDir,
+                Map.of("XDG_SESSION_TYPE", "wayland", "SHAFT_PIPEWIRE_NODE_ID", "not-numeric"),
+                env -> {
+                    throw new AssertionError("bridge must not run when non-numeric SHAFT_PIPEWIRE_NODE_ID is set");
+                });
+        assertEquals(4, nonNumericProvider.captureFramePng("/s/1").length);
+        assertEquals("grim", nonNumericProvider.lastCaptureBackend());
+
+        // Blank node id delegates to bridge; null result falls back to grim.
+        var nullResultProvider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                grimRunner, tempDir,
+                Map.of("XDG_SESSION_TYPE", "wayland", "SHAFT_PIPEWIRE_NODE_ID", "   "),
+                env -> null);
+        assertEquals(4, nullResultProvider.captureFramePng("/s/1").length);
+        assertEquals("grim", nullResultProvider.lastCaptureBackend());
+
+        byte[] pwPng = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D};
+        var nullTokenProvider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                grimRunner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"),
+                env -> new LinuxDisplayServerBridge.PipeWireCaptureResult(pwPng, null));
+        assertArrayEquals(pwPng, nullTokenProvider.captureFramePng("/s/1"));
+        assertEquals("pipewire", nullTokenProvider.lastCaptureBackend());
+        assertTrue(nullTokenProvider.currentRestoreToken().isEmpty());
+
+        var blankTokenProvider = new LinuxDisplayServerBridge.SystemPortalProvider(
+                grimRunner, tempDir, Map.of("XDG_SESSION_TYPE", "wayland"),
+                env -> new LinuxDisplayServerBridge.PipeWireCaptureResult(pwPng, "   "));
+        assertArrayEquals(pwPng, blankTokenProvider.captureFramePng("/s/1"));
+        assertEquals("pipewire", blankTokenProvider.lastCaptureBackend());
+        assertTrue(blankTokenProvider.currentRestoreToken().isEmpty());
     }
 
     private static Process finishedProcess(String stdout) {
@@ -552,6 +789,7 @@ class LinuxDisplayServerBridgeTest {
         };
         assertTrue(defaults.currentRestoreToken().isEmpty());
         assertEquals("", defaults.lastDiagnostic());
+        assertEquals("", defaults.lastCaptureBackend());
     }
 
     @Test
