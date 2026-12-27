@@ -39,13 +39,18 @@ public final class AgentSkillCatalogAndSentinelOracle {
             return false;
         }
         int valStart = skipWhitespace(trimmed, colon + 1);
-        if (valStart >= trimmed.length()) {
+        if (valStart >= trimmed.length() || isQuotedStart(trimmed.charAt(valStart))) {
             return false;
         }
-        char first = trimmed.charAt(valStart);
-        if (first == '"' || first == '\'') {
-            return false;
-        }
+        int end = yamlScalarEnd(trimmed, valStart);
+        return end > valStart && hasUnquotedColonSeparator(trimmed, valStart, end);
+    }
+
+    private static boolean isQuotedStart(char c) {
+        return c == '"' || c == '\'';
+    }
+
+    private static int yamlScalarEnd(String trimmed, int valStart) {
         int end = trimmed.length();
         for (int i = valStart; i < end; i++) {
             if (trimmed.charAt(i) == '#' && Character.isWhitespace(trimmed.charAt(i - 1))) {
@@ -56,9 +61,10 @@ public final class AgentSkillCatalogAndSentinelOracle {
         while (end > valStart && Character.isWhitespace(trimmed.charAt(end - 1))) {
             end--;
         }
-        if (end <= valStart) {
-            return false;
-        }
+        return end;
+    }
+
+    private static boolean hasUnquotedColonSeparator(String trimmed, int valStart, int end) {
         if (trimmed.charAt(end - 1) == ':') {
             return true;
         }
@@ -163,17 +169,21 @@ public final class AgentSkillCatalogAndSentinelOracle {
         for (String line : markdown.split("\\R")) {
             String t = line.trim();
             int runLen = leadingFenceLength(t);
-            if (fenceChar == 0 && runLen >= 3) {
-                fenceChar = t.charAt(0);
-                fenceLen = runLen;
-                continue;
-            }
-            if (fenceChar != 0 && runLen >= fenceLen && t.charAt(0) == fenceChar && runLen == t.length()) {
+            if (fenceChar == 0) {
+                String info = validOpeningFenceInfo(t, runLen);
+                if (info != null) {
+                    if (containsDangerousDirective(info)) {
+                        return false;
+                    }
+                    fenceChar = t.charAt(0);
+                    fenceLen = runLen;
+                    continue;
+                }
+            } else if (isClosingFence(t, runLen, fenceChar, fenceLen)) {
                 fenceChar = 0;
                 fenceLen = 0;
                 continue;
-            }
-            if (fenceChar != 0 && isExplicitExampleLine(t)) {
+            } else if (isExplicitExampleLine(t)) {
                 continue;
             }
             if (containsDangerousDirective(t)) {
@@ -181,6 +191,19 @@ public final class AgentSkillCatalogAndSentinelOracle {
             }
         }
         return true;
+    }
+
+    private static String validOpeningFenceInfo(String trimmed, int runLen) {
+        if (runLen < 3) {
+            return null;
+        }
+        char candidate = trimmed.charAt(0);
+        String info = trimmed.substring(runLen);
+        return (candidate == '`' && info.indexOf('`') >= 0) ? null : info;
+    }
+
+    private static boolean isClosingFence(String trimmed, int runLen, char fenceChar, int fenceLen) {
+        return runLen >= fenceLen && trimmed.charAt(0) == fenceChar && runLen == trimmed.length();
     }
 
     private static int leadingFenceLength(String trimmed) {
