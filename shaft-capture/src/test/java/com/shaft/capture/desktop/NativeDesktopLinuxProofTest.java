@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
 import java.awt.Color;
 import java.awt.Frame;
 import java.awt.Point;
@@ -265,18 +266,96 @@ class NativeDesktopLinuxProofTest {
                 new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB));
         try (WaylandPipeWireFrameSource pw = new WaylandPipeWireFrameSource(null, tokenFile, sentinelFallback)) {
             BufferedImage raw = waitForWaylandPipeWireFrame(pw, bounds);
-            if (!"wayland-pipewire".equals(pw.backendName())) {
-                assertFalse(requireLive,
-                        "Live Wayland HUD proof requires wayland-pipewire backend, got: " + pw.backendName());
-                Assumptions.assumeTrue(false, "PipeWire ScreenCast portal stream unavailable on headless runner");
+            if ("wayland-pipewire".equals(pw.backendName())) {
+                long[] samples = captureWaylandTimingSamples(pw, 5);
+                int[] hudStats = verifyWaylandHudMasking(pw, "wayland-pipewire", lookup, hudId, bounds, raw, spawnedHud);
+                boolean portalMintedToken = verifyWaylandRestoreToken(pw, tokenFile);
+                writeWaylandProofArtifacts(outDir, pw.backendName(), hudId, bounds, raw, samples, hudStats,
+                        portalMintedToken, tokenFile);
                 return;
             }
-            long[] samples = captureWaylandTimingSamples(pw, 5);
-            int[] hudStats = verifyWaylandHudMasking(pw, lookup, hudId, bounds, raw, spawnedHud);
-            boolean portalMintedToken = verifyWaylandRestoreToken(pw, tokenFile);
-            writeWaylandProofArtifacts(outDir, pw.backendName(), hudId, bounds, raw, samples, hudStats,
-                    portalMintedToken, tokenFile);
+            assertFalse(requireLive, "Live Wayland PipeWire proof required, got: " + pw.backendName());
+            proveWaylandHudViaGrim(outDir, lookup, hudId, bounds, spawnedHud);
         }
+    }
+
+    private static void proveWaylandHudViaGrim(
+            Path outDir,
+            WaylandWindowBoundsLookup lookup,
+            long hudId,
+            Rectangle bounds,
+            boolean spawnedHud) throws Exception {
+        DesktopFrameCapturer.FrameSource grim = createGrimFrameSource();
+        BufferedImage raw = waitForColorFrame(grim, bounds, Color.MAGENTA.getRGB());
+        if (raw.getWidth() < 64 || raw.getHeight() < 64) {
+            Assumptions.assumeTrue(false, "Neither PipeWire nor grim captured a live Wayland compositor frame");
+            return;
+        }
+        int[] hudStats = verifyWaylandHudMasking(grim, null, lookup, hudId, bounds, raw, spawnedHud);
+        NativeDesktopTimingReport.writeJson(outDir.resolve("hud-exclusion.json"), Map.of(
+                "session", "wayland",
+                "backend", "wayland-grim",
+                "pipewire_available", false,
+                "window_id", hudId,
+                "bounds", List.of(bounds.x, bounds.y, bounds.width, bounds.height),
+                "raw_width", raw.getWidth(),
+                "raw_height", raw.getHeight(),
+                "raw_hud_pixels", hudStats[0],
+                "excluded_hud_pixels", hudStats[1],
+                "masked_center_argb", String.format(Locale.ROOT, "0x%08X", hudStats[2])));
+        System.out.println("WAYLAND_HUD_EXCLUSION_PROOF backend=wayland-grim window_id=" + hudId
+                + " raw_hits=" + hudStats[0] + " excluded_hits=" + hudStats[1]);
+    }
+
+    private static DesktopFrameCapturer.FrameSource createGrimFrameSource() {
+        return new DesktopFrameCapturer.FrameSource() {
+            @Override
+            public BufferedImage capture() {
+                BufferedImage img = captureGrimFrame();
+                return img != null ? img : new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+            }
+
+            @Override
+            public Rectangle captureBounds() {
+                return new Rectangle(0, 0, 1280, 720);
+            }
+        };
+    }
+
+    private static @Nullable BufferedImage captureGrimFrame() {
+        Path tmp = null;
+        try {
+            tmp = Files.createTempFile("shaft-wayland-grim-", ".png");
+            BoundedProcessRunner.Outcome out = BoundedProcessRunner.run(
+                    new ProcessBuilder("grim", tmp.toString()), 5_000L, 64 * 1024);
+            if (out.exitCode() == 0 && Files.isRegularFile(tmp)) {
+                return ImageIO.read(tmp.toFile());
+            }
+            return null;
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (Exception ignored) {
+                    // Best-effort temp cleanup.
+                }
+            }
+        }
+    }
+
+    private static BufferedImage waitForColorFrame(DesktopFrameCapturer.FrameSource source, Rectangle bounds, int rgb) {
+        long deadline = System.nanoTime() + 4_000_000_000L;
+        BufferedImage last = source.capture();
+        while (System.nanoTime() - deadline < 0L) {
+            Rectangle origin = new Rectangle(0, 0, last.getWidth(), last.getHeight());
+            if (countColor(last, rgb, bounds, origin) > 0) {
+                return last;
+            }
+            last = source.capture();
+        }
+        return last;
     }
 
     private static long[] captureWaylandTimingSamples(WaylandPipeWireFrameSource pw, int count) {
@@ -291,7 +370,8 @@ class NativeDesktopLinuxProofTest {
     }
 
     private static int[] verifyWaylandHudMasking(
-            WaylandPipeWireFrameSource pw,
+            DesktopFrameCapturer.FrameSource source,
+            @Nullable String expectedPipeWireBackend,
             WaylandWindowBoundsLookup lookup,
             long hudId,
             Rectangle bounds,
@@ -299,11 +379,13 @@ class NativeDesktopLinuxProofTest {
             boolean spawnedHud) {
         Rectangle origin = new Rectangle(0, 0, raw.getWidth(), raw.getHeight());
         int rawHits = countColor(raw, Color.MAGENTA.getRGB(), bounds, origin);
-        DesktopFrameCapturer capturer = new DesktopFrameCapturer(pw, lookup);
+        DesktopFrameCapturer capturer = new DesktopFrameCapturer(source, lookup);
         BufferedImage excluded = capturer.capture(
                 new DesktopFrameCapturer.CaptureRequest(null, 1.0, Set.of(hudId))).image();
-        assertEquals("wayland-pipewire", pw.backendName(),
-                "HUD-excluded Wayland capture must remain on wayland-pipewire backend");
+        if (expectedPipeWireBackend != null && source instanceof WaylandPipeWireFrameSource pw) {
+            assertEquals(expectedPipeWireBackend, pw.backendName(),
+                    "HUD-excluded Wayland capture must remain on wayland-pipewire backend");
+        }
         int excludedHits = countColor(excluded, Color.MAGENTA.getRGB(), bounds, origin);
         int cx = Math.min(excluded.getWidth() - 1, Math.max(0, bounds.x + bounds.width / 2));
         int cy = Math.min(excluded.getHeight() - 1, Math.max(0, bounds.y + bounds.height / 2));

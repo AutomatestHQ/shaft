@@ -45,7 +45,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            xvfb xserver-xephyr x11-utils weston sway xwayland libgl1-mesa-dri libegl1 libgles2 \
+            xvfb xserver-xephyr x11-utils weston sway xwayland grim \
             pipewire wireplumber gstreamer1.0-pipewire \
             gstreamer1.0-tools gstreamer1.0-plugins-good xdg-desktop-portal xdg-desktop-portal-wlr \
             dbus-x11 libei-dev libxtst6 x11-xserver-utils libx11-dev libxext-dev
@@ -112,9 +112,7 @@ jobs:
             export XDG_SESSION_TYPE=wayland
             export WLR_BACKENDS=headless
             export WLR_LIBINPUT_NO_DEVICES=1
-            export WLR_RENDERER=gles2
-            export LIBGL_ALWAYS_SOFTWARE=1
-            export GALLIUM_DRIVER=llvmpipe
+            export WLR_RENDERER=pixman
             export WLR_NO_HARDWARE_CURSORS=1
             PIDS=()
             cleanup() {
@@ -196,7 +194,7 @@ jobs:
               cat target/native-desktop-proof/wayland/portal.log || true
               exit 1
             }
-          python3 -c "import glob, json, os, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); wl = json.load(open('target/native-desktop-proof/wayland/wayland-input-proof.json')); assert wl.get('ydotoold_used') is False and wl.get('sudo_used') is False; tp = 'target/native-desktop-proof/wayland/timing.json'; timing = json.load(open(tp)) if os.path.exists(tp) else None; assert timing is None or timing.get('backend') == 'wayland-pipewire'; hp = 'target/native-desktop-proof/wayland/hud-exclusion.json'; hud = json.load(open(hp)) if os.path.exists(hp) else None; assert hud is None or (hud.get('raw_hud_pixels', 0) > 0 and hud.get('excluded_hud_pixels') == 0); sp = 'target/native-desktop-proof/wayland/wayland-screencast-proof.json'; sc = json.load(open(sp)) if os.path.exists(sp) else None; print(f'Wayland proof surefire: files={len(xs)} executed={e} skipped={s} failed={f} wl={wl} timing={timing} hud={hud} sc={sc}'); sys.exit(0 if e >= 1 and f == 0 else 1)"
+          python3 -c "import glob, json, os, sys, xml.etree.ElementTree as ET; xs = glob.glob('shaft-capture/target/surefire-reports/TEST-*NativeDesktopLinuxProofTest.xml'); t = sum(int(ET.parse(p).getroot().attrib.get('tests', 0)) for p in xs); s = sum(int(ET.parse(p).getroot().attrib.get('skipped', 0)) for p in xs); e = t - s; f = sum(int(ET.parse(p).getroot().attrib.get('failures', 0)) + int(ET.parse(p).getroot().attrib.get('errors', 0)) for p in xs); wl = json.load(open('target/native-desktop-proof/wayland/wayland-input-proof.json')); assert wl.get('ydotoold_used') is False and wl.get('sudo_used') is False; tp = 'target/native-desktop-proof/wayland/timing.json'; timing = json.load(open(tp)) if os.path.exists(tp) else None; assert timing is None or timing.get('backend') == 'wayland-pipewire'; hud = json.load(open('target/native-desktop-proof/wayland/hud-exclusion.json')); assert hud.get('session') == 'wayland' and hud.get('raw_hud_pixels', 0) > 0 and hud.get('excluded_hud_pixels') == 0; sp = 'target/native-desktop-proof/wayland/wayland-screencast-proof.json'; sc = json.load(open(sp)) if os.path.exists(sp) else None; print(f'Wayland proof surefire: files={len(xs)} executed={e} skipped={s} failed={f} wl={wl} timing={timing} hud={hud} sc={sc}'); sys.exit(0 if e >= 2 and s == 0 and f == 0 else 1)"
           if [ ! -f target/native-desktop-proof/wayland/wayland-screencast-proof.json ]; then
             echo "::notice::Wayland PipeWire ScreenCast proof skipped; dumping daemon logs for diagnostics"
             tail -n 60 target/native-desktop-proof/wayland-proof.log target/native-desktop-proof/wayland/sway.log target/native-desktop-proof/wayland/pipewire.log target/native-desktop-proof/wayland/wireplumber.log target/native-desktop-proof/wayland/portal-wlr.log target/native-desktop-proof/wayland/portal.log 2>/dev/null || true
