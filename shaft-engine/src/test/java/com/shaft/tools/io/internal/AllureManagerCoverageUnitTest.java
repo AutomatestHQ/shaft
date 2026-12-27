@@ -780,6 +780,29 @@ public class AllureManagerCoverageUnitTest {
         }
     }
 
+    @Test(description = "#8703: AllureManagerCliHelper derives Maven zip and Node binary paths from maven.repo.local")
+    public void allureCliHelperPathsRespectMavenRepoLocal() throws Exception {
+        String prevLocalRepo = System.getProperty("maven.repo.local");
+        String prevMavenZip = System.getProperty("allure.cli.mavenZip");
+        Path tempDir = Files.createTempDirectory(TEST_ROOT, "cli-paths-");
+        try {
+            Path repoDir = tempDir.resolve("m2repo");
+            System.setProperty("maven.repo.local", repoDir.toString());
+            System.clearProperty("allure.cli.mavenZip");
+            String zipPath = AllureManagerCliHelper.getAllureCliMavenZipPath("3.5.0");
+            Assert.assertTrue(zipPath.startsWith(repoDir + File.separator), zipPath);
+            Assert.assertTrue(zipPath.endsWith("allure-cli-3.5.0.zip"), zipPath);
+            String nodeCache = AllureManagerCliHelper.nodeJsCacheDir();
+            Assert.assertTrue(AllureManagerCliHelper.getNpmCliJsPath().startsWith(nodeCache));
+            Assert.assertTrue(AllureManagerCliHelper.getNodeBinPath().startsWith(nodeCache));
+            Assert.assertTrue(AllureManagerCliHelper.getNpxBinPath().startsWith(nodeCache));
+        } finally {
+            restoreSysProp("maven.repo.local", prevLocalRepo);
+            restoreSysProp("allure.cli.mavenZip", prevMavenZip);
+            deleteRecursively(tempDir);
+        }
+    }
+
     private static void restoreSysProp(String key, @org.jspecify.annotations.Nullable String value) {
         if (value == null) {
             System.clearProperty(key);

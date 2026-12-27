@@ -263,6 +263,32 @@ public class JunitListenerEngineFilterTest {
     }
 
     @Test
+    public void formatFailureSummaryCapsDepthStopsCyclesAndHandlesNullMessages() {
+        RuntimeException nullTop = new RuntimeException((String) null);
+        nullTop.addSuppressed(new IllegalStateException((String) null));
+        String nullSummary = JunitListener.formatFailureSummary(nullTop);
+        Assert.assertTrue(nullSummary.contains("java.lang.RuntimeException"), nullSummary);
+        Assert.assertTrue(nullSummary.contains("[Suppressed: IllegalStateException]"), nullSummary);
+
+        RuntimeException chain = new RuntimeException("cause-6");
+        for (int i = 5; i >= 0; i--) {
+            chain = new RuntimeException("cause-" + i, chain);
+        }
+        String deepSummary = JunitListener.formatFailureSummary(chain);
+        Assert.assertTrue(deepSummary.contains("cause-5"), deepSummary);
+        Assert.assertFalse(deepSummary.contains("cause-6"), deepSummary);
+
+        RuntimeException cycleA = new RuntimeException("cycle-a");
+        RuntimeException cycleB = new RuntimeException((String) null);
+        cycleA.initCause(cycleB);
+        cycleB.initCause(cycleA);
+        String cycleSummary = JunitListener.formatFailureSummary(cycleA);
+        Assert.assertTrue(cycleSummary.contains("cycle-a"), cycleSummary);
+        Assert.assertTrue(cycleSummary.contains("Caused by: RuntimeException"), cycleSummary);
+        Assert.assertFalse(cycleSummary.contains("Caused by: RuntimeException: cycle-a"), cycleSummary);
+    }
+
+    @Test
     public void shaftListenerRecordsVerificationFailureForSuccessfulTest() {
         TestExecutionListener delegate = Mockito.mock(TestExecutionListener.class);
         TestExecutionListener shaft = newShaftListener(delegate);
