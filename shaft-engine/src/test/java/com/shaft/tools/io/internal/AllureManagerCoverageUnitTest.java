@@ -817,7 +817,16 @@ public class AllureManagerCoverageUnitTest {
         Assert.assertEquals(AllureManagerCliHelper.extractSemVerFromText("1.2.3-"), "1.2.3");
         Assert.assertEquals(AllureManagerCliHelper.extractSemVerFromText("1.2.3-a-b"), "1.2.3-a");
         Assert.assertEquals(AllureManagerCliHelper.extractSemVerFromText("1.2.3--a"), "1.2.3");
+        Assert.assertEquals(AllureManagerCliHelper.extractSemVerFromText("3.4.0+build.5"), "3.4.0");
+        Assert.assertEquals(AllureManagerCliHelper.extractSemVerFromText("3.4.0-rc.1+build.5"), "3.4.0-rc.1");
         Assert.assertNull(AllureManagerCliHelper.extractSemVerFromText("9".repeat(1000)));
+        Assert.assertTrue(AllureManagerCliHelper.isValidSemVer("3.4.0", true));
+        Assert.assertTrue(AllureManagerCliHelper.isValidSemVer("3.4.0-rc.1", true));
+        Assert.assertTrue(AllureManagerCliHelper.isValidSemVer("3.4.0-alpha.2", true));
+        Assert.assertFalse(AllureManagerCliHelper.isValidSemVer("3.4.0-rc.1", false));
+        Assert.assertFalse(AllureManagerCliHelper.isValidSemVer("3.4.0+build.5", true));
+        Assert.assertFalse(AllureManagerCliHelper.isValidSemVer("3.4.0-rc.1+build.5", true));
+        Assert.assertTrue(AllureManagerCliHelper.isValidSemVer("20.19.1", false));
         Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli(null));
         Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli(""));
         Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli("not-semver"));

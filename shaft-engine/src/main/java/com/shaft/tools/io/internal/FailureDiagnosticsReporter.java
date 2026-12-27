@@ -333,26 +333,7 @@ public final class FailureDiagnosticsReporter {
     }
 
     private static String mediaType(String path) {
-        String lower = path.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".png")) {
-            return "image/png";
-        }
-        if (lower.endsWith(".gif")) {
-            return "image/gif";
-        }
-        if (lower.endsWith(".mp4")) {
-            return "video/mp4";
-        }
-        if (lower.endsWith(".zip")) {
-            return "application/zip";
-        }
-        if (lower.endsWith(".json")) {
-            return "application/json";
-        }
-        if (lower.endsWith(".html") || lower.endsWith(".htm")) {
-            return "text/html";
-        }
-        return "text/plain";
+        return ReportScreenshotCompressor.mediaTypeForPath(path);
     }
 
     private static SourceContext sourceContext(Throwable throwable) {

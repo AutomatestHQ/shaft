@@ -147,7 +147,7 @@ final class AllureManagerCliHelper {
         return isValidSemVer(version, true);
     }
 
-    private static boolean isValidSemVer(String value, boolean allowPrerelease) {
+    static boolean isValidSemVer(String value, boolean allowPrerelease) {
         if (value == null || value.isEmpty()) {
             return false;
         }

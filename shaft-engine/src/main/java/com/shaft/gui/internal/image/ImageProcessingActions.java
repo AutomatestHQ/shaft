@@ -107,7 +107,7 @@ public class ImageProcessingActions {
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try {
-            ImageIO.write(image, "jpg", output);
+            ImageIO.write(image, "png", output);
         } catch (IOException e) {
             ReportManagerHelper.logDiscrete(e);
         }

@@ -97,6 +97,8 @@ public class APIWizardTests {
     public void test_assertResponseDoesNotEqualFileContent() {
         driver.set(new SHAFT.API(localApiBaseUrl));
         driver.get().get("/us/90210").perform();
-        driver.get().assertThatResponse().doesNotEqualFileContent("test_assertResponseEqualsIgnoringOrder.json").perform();
+        // RFC 8259 JSON object equality ignores key order (#8702), so assert non-equality
+        // against a genuinely distinct JSON fixture rather than key-reordered zip-90210 data.
+        driver.get().assertThatResponse().doesNotEqualFileContent("test_post_withBody_fromFile.json").perform();
     }
 }

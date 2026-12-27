@@ -1157,7 +1157,7 @@ public class ReportManagerHelper {
                     update.setStatus(stepStatus);
                     if (attachments != null) {
                         for (List<Object> attachment : attachments) {
-                            if (attachment != null && attachment.size() > 2 && attachment.get(2) != null) {
+                            if (SingleFileArtifactGuardrails.isStackTraceAttachment(attachment)) {
                                 String trace = update.getStatusDetails() == null
                                         ? attachment.get(2).toString()
                                         : update.getStatusDetails().getTrace() + System.lineSeparator() + attachment.get(2).toString();

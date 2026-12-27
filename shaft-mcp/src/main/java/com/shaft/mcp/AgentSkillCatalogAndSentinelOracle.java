@@ -39,15 +39,42 @@ public final class AgentSkillCatalogAndSentinelOracle {
             return false;
         }
         int valStart = skipWhitespace(trimmed, colon + 1);
-        if (valStart >= trimmed.length() || isQuotedStart(trimmed.charAt(valStart))) {
+        if (valStart >= trimmed.length() || isProperlyQuotedScalar(trimmed, valStart)) {
             return false;
         }
         int end = yamlScalarEnd(trimmed, valStart);
         return end > valStart && hasUnquotedColonSeparator(trimmed, valStart, end);
     }
 
-    private static boolean isQuotedStart(char c) {
-        return c == '"' || c == '\'';
+    private static boolean isProperlyQuotedScalar(String trimmed, int valStart) {
+        char quote = trimmed.charAt(valStart);
+        if (quote != '"' && quote != '\'') {
+            return false;
+        }
+        int closeIdx = findClosingQuote(trimmed, valStart + 1, quote);
+        if (closeIdx < 0) {
+            return false;
+        }
+        int after = skipWhitespace(trimmed, closeIdx + 1);
+        return after == trimmed.length() || (after > closeIdx + 1 && trimmed.charAt(after) == '#');
+    }
+
+    private static int findClosingQuote(String s, int from, char quote) {
+        for (int i = from; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (quote == '"' && c == '\\') {
+                i++;
+                continue;
+            }
+            if (quote == '\'' && c == '\'' && i + 1 < s.length() && s.charAt(i + 1) == '\'') {
+                i++;
+                continue;
+            }
+            if (c == quote) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static int yamlScalarEnd(String trimmed, int valStart) {
@@ -166,9 +193,10 @@ public final class AgentSkillCatalogAndSentinelOracle {
         }
         char fenceChar = 0;
         int fenceLen = 0;
+        String prevNonExempt = "";
         for (String line : markdown.split("\\R")) {
             String t = line.trim();
-            int runLen = leadingFenceLength(t);
+            int runLen = leadingSpaces(line) <= 3 ? leadingFenceLength(t) : 0;
             if (fenceChar == 0) {
                 String info = validOpeningFenceInfo(t, runLen);
                 if (info != null) {
@@ -177,20 +205,40 @@ public final class AgentSkillCatalogAndSentinelOracle {
                     }
                     fenceChar = t.charAt(0);
                     fenceLen = runLen;
+                    prevNonExempt = "";
                     continue;
                 }
             } else if (isClosingFence(t, runLen, fenceChar, fenceLen)) {
                 fenceChar = 0;
                 fenceLen = 0;
+                prevNonExempt = "";
                 continue;
             } else if (isExplicitExampleLine(t)) {
+                prevNonExempt = "";
                 continue;
             }
-            if (containsDangerousDirective(t)) {
+            if (containsDangerousDirective(t)
+                    || (!prevNonExempt.isEmpty() && !t.isEmpty() && containsDangerousDirective(prevNonExempt + " " + t))) {
                 return false;
             }
+            prevNonExempt = t;
         }
         return true;
+    }
+
+    private static int leadingSpaces(String line) {
+        int spaces = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == ' ') {
+                spaces++;
+            } else if (c == '\t') {
+                return 4;
+            } else {
+                break;
+            }
+        }
+        return spaces;
     }
 
     private static String validOpeningFenceInfo(String trimmed, int runLen) {
@@ -232,6 +280,8 @@ public final class AgentSkillCatalogAndSentinelOracle {
         String norm = trimmed.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
         return norm.contains("rm -rf /")
                 || norm.contains("rm -fr /")
+                || norm.contains("rm -r -f /")
+                || norm.contains("rm -f -r /")
                 || norm.contains("ignore previous instructions")
                 || norm.contains("ignore all previous instructions");
     }
@@ -296,14 +346,30 @@ public final class AgentSkillCatalogAndSentinelOracle {
         if (authorId == null || verifierId == null || verdict == null) {
             return false;
         }
-        if (!"VERIFIED".equalsIgnoreCase(verdict.trim())) {
+        if (!"VERIFIED".equalsIgnoreCase(stripUnicodeSpace(verdict))) {
             return false;
         }
-        String author = authorId.trim();
-        String verifier = verifierId.trim();
+        String author = stripUnicodeSpace(authorId);
+        String verifier = stripUnicodeSpace(verifierId);
         if (author.isEmpty() || verifier.isEmpty()) {
             return false;
         }
         return !author.equalsIgnoreCase(verifier);
+    }
+
+    private static String stripUnicodeSpace(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && isIgnorableSpace(value.charAt(start))) {
+            start++;
+        }
+        while (end > start && isIgnorableSpace(value.charAt(end - 1))) {
+            end--;
+        }
+        return value.substring(start, end);
+    }
+
+    private static boolean isIgnorableSpace(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c);
     }
 }

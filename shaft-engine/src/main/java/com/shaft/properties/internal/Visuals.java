@@ -125,6 +125,42 @@ public interface Visuals extends EngineProperties<Visuals> {
     float screenshotParamsWatermarkOpacity();
 
     /**
+     * Compress screenshots before attaching to reports (Default: {@code true}; Possible values: true, false).
+     *
+     * @return configured {@code screenshotParams_compressBeforeAttach} flag
+     */
+    @Key("screenshotParams_compressBeforeAttach")
+    @DefaultValue("true")
+    boolean screenshotParamsCompressBeforeAttach();
+
+    /**
+     * Report screenshot codec (Default: {@code AUTO}; Possible values: AUTO, JPEG, PNG, WEBP).
+     *
+     * @return configured {@code screenshotParams_compressionFormat} mode
+     */
+    @Key("screenshotParams_compressionFormat")
+    @DefaultValue("AUTO")
+    String screenshotParamsCompressionFormat();
+
+    /**
+     * Perceptual quality for lossy report screenshot encoders (Default: {@code 0.82}; Range: 0.10..1.00).
+     *
+     * @return configured {@code screenshotParams_compressionQuality} factor
+     */
+    @Key("screenshotParams_compressionQuality")
+    @DefaultValue("0.82")
+    double screenshotParamsCompressionQuality();
+
+    /**
+     * Max viewport edge in pixels when downscaling report screenshots ({@code 0} keeps native size; Default: {@code 1920}).
+     *
+     * @return configured {@code screenshotParams_compressionMaxDimension} pixel cap
+     */
+    @Key("screenshotParams_compressionMaxDimension")
+    @DefaultValue("1920")
+    int screenshotParamsCompressionMaxDimension();
+
+    /**
      * Granular GIF policy. Profile levels except CUSTOM override this after property loading; retry
      * attempts can enable GIFs automatically.
      *
@@ -313,6 +349,50 @@ public interface Visuals extends EngineProperties<Visuals> {
          */
         public SetProperty screenshotParamsWatermarkOpacity(float value) {
             setProperty("screenshotParams_watermarkOpacity", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides {@code screenshotParams_compressBeforeAttach} at runtime.
+         *
+         * @param value enable report-boundary screenshot compression
+         * @return this {@link SetProperty} instance
+         */
+        public SetProperty screenshotParamsCompressBeforeAttach(boolean value) {
+            setProperty("screenshotParams_compressBeforeAttach", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides {@code screenshotParams_compressionFormat} at runtime.
+         *
+         * @param value target codec ({@code AUTO}, {@code JPEG}, {@code PNG}, {@code WEBP})
+         * @return this {@link SetProperty} instance
+         */
+        public SetProperty screenshotParamsCompressionFormat(String value) {
+            setProperty("screenshotParams_compressionFormat", value);
+            return this;
+        }
+
+        /**
+         * Overrides {@code screenshotParams_compressionQuality} at runtime.
+         *
+         * @param value quality factor in {@code [0.10, 1.00]}
+         * @return this {@link SetProperty} instance
+         */
+        public SetProperty screenshotParamsCompressionQuality(double value) {
+            setProperty("screenshotParams_compressionQuality", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides {@code screenshotParams_compressionMaxDimension} at runtime.
+         *
+         * @param value max viewport edge in pixels ({@code 0} disables downscaling)
+         * @return this {@link SetProperty} instance
+         */
+        public SetProperty screenshotParamsCompressionMaxDimension(int value) {
+            setProperty("screenshotParams_compressionMaxDimension", String.valueOf(value));
             return this;
         }
 

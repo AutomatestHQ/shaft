@@ -2,6 +2,7 @@ package com.shaft.gui.internal.image;
 
 import com.shaft.properties.internal.Properties;
 import com.shaft.tools.io.internal.ReportManagerHelper;
+import com.shaft.tools.io.internal.SingleFileArtifactGuardrails;
 import org.imgscalr.Scalr;
 
 import javax.imageio.*;
@@ -18,7 +19,11 @@ import java.nio.file.Paths;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.Iterator;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.regex.Pattern;
@@ -47,8 +52,10 @@ public class AnimatedGifManager {
     protected static final Pattern LIGHTWEIGHT_GIF_PATTERN = Pattern.compile(
             "(.*validation.*)|(.*verify.*)|(.*assert.*)|(.*click.*)|(.*tap.*)|(.*key.*)|(.*navigate.*)|(.*type.*)");
     private static final int GIF_SIZE = 1280;
+    private static final int SINGLE_FILE_GIF_SIZE = 960;
     private static final ThreadLocal<GifSession> gifSession = new ThreadLocal<>();
     private static final ThreadLocal<String> gifRelativePathWithFileName = ThreadLocal.withInitial(() -> "");
+    private static final ThreadLocal<Boolean> retryAutoEnabled = ThreadLocal.withInitial(() -> false);
     private static final DateTimeFormatter GIF_FILENAME_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
     private final ImageWriter gifWriter;
     private final ImageWriteParam imageWriteParam;
@@ -117,26 +124,41 @@ public class AnimatedGifManager {
      *
      * @return the relative file-system path of the attached GIF, or an empty string if nothing was attached
      */
+    /**
+     * Marks whether GIF capture was temporarily auto-enabled for a retry attempt.
+     *
+     * @param active {@code true} when auto-enabled by {@code RetryAnalyzer}
+     */
+    public static void markRetryAutoEnabled(boolean active) {
+        if (active) retryAutoEnabled.set(true);
+        else retryAutoEnabled.remove();
+    }
+
     public static String attachAnimatedGif() {
-        // stop and attach
         GifSession session = gifSession.get();
         if (session != null && !gifRelativePathWithFileName.get().isEmpty()) {
             try {
-                session.finish();
-                if (!Properties.visuals.createAnimatedGif() || !session.hasFrames()) {
+                String gifRelativePath = session.gifPath();
+                var gifFile = Paths.get(gifRelativePath);
+                if (Boolean.TRUE.equals(retryAutoEnabled.get())
+                        && SingleFileArtifactGuardrails.isSingleFileMode()
+                        && Boolean.TRUE.equals(ReportManagerHelper.isCurrentTestPassed())) {
+                    session.discard();
+                    Files.deleteIfExists(gifFile);
                     return "";
                 }
-
-                String gifRelativePath = session.gifPath();
-                try (InputStream in = Files.newInputStream(Paths.get(gifRelativePath))) {
-                    ReportManagerHelper.attach("Animated Gif", String.valueOf(System.currentTimeMillis()), in);
-                }
+                session.finish();
+                if (!Properties.visuals.createAnimatedGif() || !session.hasFrames()) return "";
+                int maxMb = Properties.reporting == null ? 4 : Properties.reporting.singleFileMaxGifMb();
+                SingleFileArtifactGuardrails.attachMediaWithSingleFileBudget(
+                        "Animated Gif", String.valueOf(System.currentTimeMillis()), gifFile, maxMb);
                 return gifRelativePath;
             } catch (IOException | NullPointerException | IllegalStateException e) {
                 ReportManagerHelper.logDiscrete(e);
             } finally {
                 gifSession.remove();
                 gifRelativePathWithFileName.remove();
+                retryAutoEnabled.remove();
             }
         }
         return "";
@@ -283,8 +305,9 @@ public class AnimatedGifManager {
     }
 
     private static BufferedImage resizeForGif(BufferedImage image) {
-        if (image.getWidth() > GIF_SIZE || image.getHeight() > GIF_SIZE) {
-            image = Scalr.resize(image, Scalr.Method.BALANCED, GIF_SIZE);
+        int maxDim = SingleFileArtifactGuardrails.isSingleFileMode() ? SINGLE_FILE_GIF_SIZE : GIF_SIZE;
+        if (image.getWidth() > maxDim || image.getHeight() > maxDim) {
+            image = Scalr.resize(image, Scalr.Method.BALANCED, maxDim);
         }
         if (image.getType() != BufferedImage.TYPE_CUSTOM) {
             return image;
@@ -312,17 +335,30 @@ public class AnimatedGifManager {
                 : throwable;
     }
 
+    private static byte[] toPngBytes(BufferedImage img) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
+    }
+
     private static final class GifSession {
         private final String gifPath;
         private final int frameDelay;
+        private final int maxFrames;
+        private final List<byte[]> head = new ArrayList<>();
+        private final Deque<byte[]> tail = new ArrayDeque<>();
         private CompletableFuture<Void> frames = CompletableFuture.completedFuture(null);
         private AnimatedGifManager manager;
         private ImageOutputStream outputStream;
         private boolean hasFrames;
+        private long lastDHash;
+        private int lastCenter;
+        private int accepted;
 
         private GifSession(String gifPath, int frameDelay) {
             this.gifPath = gifPath;
             this.frameDelay = frameDelay;
+            this.maxFrames = Properties.reporting == null ? 60 : Properties.reporting.animatedGifMaxFrames();
         }
 
         private String gifPath() {
@@ -337,12 +373,19 @@ public class AnimatedGifManager {
                     });
         }
 
+        private void discard() throws IOException {
+            CompletableFuture<Void> pending;
+            synchronized (this) { pending = frames; }
+            pending.join();
+            synchronized (this) { head.clear(); tail.clear(); }
+            close();
+        }
+
         private void finish() throws IOException {
-            CompletableFuture<Void> pendingFrames;
-            synchronized (this) {
-                pendingFrames = frames;
-            }
-            pendingFrames.join();
+            CompletableFuture<Void> pending;
+            synchronized (this) { pending = frames; }
+            pending.join();
+            flushBounded();
             close();
         }
 
@@ -353,18 +396,47 @@ public class AnimatedGifManager {
         private void writeFrame(byte[] screenshot, boolean applyWatermark) {
             try {
                 BufferedImage image = prepareFrame(screenshot, applyWatermark);
-                if (image == null) {
-                    return;
-                }
+                if (image == null) return;
+                long dh = SingleFileArtifactGuardrails.computeDHash64(image);
+                int center = image.getRGB(image.getWidth() / 2, image.getHeight() / 2);
                 synchronized (this) {
-                    if (manager == null) {
-                        open(image);
+                    if (accepted > 0 && dh == lastDHash && center == lastCenter) return;
+                    lastDHash = dh;
+                    lastCenter = center;
+                    accepted++;
+                    if (maxFrames > 0) bufferFrame(toPngBytes(image));
+                    else {
+                        if (manager == null) open(image);
+                        manager.writeToSequence(image);
                     }
-                    manager.writeToSequence(image);
                     hasFrames = true;
                 }
             } catch (IOException | RuntimeException e) {
                 ReportManagerHelper.logDiscrete(e);
+            }
+        }
+
+        private void bufferFrame(byte[] png) {
+            int headCap = Math.max(1, maxFrames / 4);
+            int tailCap = Math.max(1, maxFrames - headCap);
+            if (head.size() < headCap) { head.add(png); return; }
+            if (maxFrames == 1) { head.set(0, png); return; }
+            if (tail.size() >= tailCap) tail.removeFirst();
+            tail.addLast(png);
+        }
+
+        private synchronized void flushBounded() throws IOException {
+            if (maxFrames <= 0 || head.isEmpty()) return;
+            List<byte[]> all = new ArrayList<>(head.size() + tail.size());
+            all.addAll(head);
+            all.addAll(tail);
+            head.clear();
+            tail.clear();
+            for (byte[] png : all) {
+                BufferedImage frame = ImageIO.read(new ByteArrayInputStream(png));
+                if (frame == null) continue;
+                if (manager == null) open(frame);
+                manager.writeToSequence(frame);
             }
         }
 
@@ -373,7 +445,6 @@ public class AnimatedGifManager {
             Files.createDirectories(gifFile.toPath().getParent());
             outputStream = new FileImageOutputStream(gifFile);
             manager = new AnimatedGifManager(outputStream, firstImage.getType(), frameDelay);
-            manager.writeToSequence(blankFrameLike(firstImage));
         }
 
         private synchronized void close() throws IOException {

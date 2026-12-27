@@ -1349,9 +1349,8 @@ public class ElementActionsHelper {
 
     private void appendPageSnapshotAttachment(
             List<List<Object>> attachments, WebDriver driver, String formattedAction, Boolean passFailStatus) {
-        boolean capturePageSource = Boolean.FALSE.equals(passFailStatus)
-                || com.shaft.properties.internal.Properties.visuals.whenToTakePageSourceSnapshot().equalsIgnoreCase("always");
-        if (driver == null || !capturePageSource) {
+        if (driver == null
+                || !com.shaft.tools.io.internal.SingleFileArtifactGuardrails.shouldCaptureActionPageSnapshot(passFailStatus)) {
             return;
         }
         long profilerStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
@@ -1363,8 +1362,8 @@ public class ElementActionsHelper {
             FlakeProfiler.recordEvidenceCapture("page snapshot", formattedAction,
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - profilerStart));
         }
-        String attachmentType = resolveSnapshotAttachmentType(pageSnapshot);
-        attachments.add(Arrays.asList(attachmentType, formattedAction, pageSnapshot));
+        var guarded = com.shaft.tools.io.internal.SingleFileArtifactGuardrails.guardPageSnapshot(pageSnapshot, formattedAction);
+        attachments.add(Arrays.asList(guarded.attachmentType(), formattedAction, guarded.inlineContent()));
     }
 
     private static String resolveSnapshotAttachmentType(String pageSnapshot) {

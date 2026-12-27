@@ -904,10 +904,15 @@ final class ActionsSupport {
     private static void attachScreenshotToAllureAndTrace(TraceEventRecorder.Event event, String action,
                                                          String elementName, byte[] screenshot) {
         long profilerStart = FlakeProfiler.isEnabled() ? System.nanoTime() : 0L;
-        AllureAttachments.add(SCREENSHOT_ATTACHMENT_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault())) + "_"
-                        + JavaHelper.convertToSentenceCase(action) + "_" + JavaHelper.removeSpecialCharacters(elementName),
-                "image/png", new ByteArrayInputStream(screenshot), ".png");
-        TraceEventRecorder.recordScreenshot(event, screenshot);
+        String label = SCREENSHOT_ATTACHMENT_FORMATTER.format(ZonedDateTime.now(ZoneId.systemDefault())) + "_"
+                + JavaHelper.convertToSentenceCase(action) + "_" + JavaHelper.removeSpecialCharacters(elementName);
+        var compressed = com.shaft.tools.io.internal.ReportScreenshotCompressor.compressIfEnabled(
+                screenshot, "image/png", ".png");
+        AllureAttachments.add(label, compressed.contentType(),
+                new ByteArrayInputStream(compressed.bytes()), compressed.fileExtension());
+        com.shaft.tools.io.internal.ReportContext.recordAttachment(
+                label, compressed.contentType(), compressed.fileExtension(), "screenshot", compressed.bytes().length);
+        TraceEventRecorder.recordScreenshot(event, compressed.bytes());
         if (profilerStart != 0L) {
             FlakeProfiler.recordEvidenceCapture("report attachment", action,
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - profilerStart));

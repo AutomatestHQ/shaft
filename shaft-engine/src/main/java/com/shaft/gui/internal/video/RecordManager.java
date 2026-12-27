@@ -6,6 +6,7 @@ import com.shaft.gui.driver.MobileRecordingOptions;
 import com.shaft.gui.mobile.internal.MobileRecordingState;
 import com.shaft.tools.io.ReportManager;
 import com.shaft.tools.io.internal.ReportManagerHelper;
+import com.shaft.tools.io.internal.SingleFileArtifactGuardrails;
 import io.appium.java_client.android.AndroidDriver;
 import io.appium.java_client.android.AndroidStartScreenRecordingOptions;
 import io.appium.java_client.ios.IOSDriver;
@@ -36,6 +37,7 @@ public class RecordManager {
     private static final java.util.concurrent.atomic.AtomicBoolean providerVideoNoticeLogged =
             new java.util.concurrent.atomic.AtomicBoolean();
     private static final ThreadLocal<Boolean> isRecordingStarted = ThreadLocal.withInitial(() -> false);
+    private static final ThreadLocal<String> lastSavedVideoPath = ThreadLocal.withInitial(() -> "");
 
     private RecordManager() {
         throw new IllegalStateException("Utility class");
@@ -61,18 +63,23 @@ public class RecordManager {
             }
             videoDriver.set(driver);
             try {
+                String scale = Properties.reporting == null ? "540:960" : Properties.reporting.mobileVideoScale();
+                int bitrate = Properties.reporting == null ? 1_000_000 : Math.max(250_000, Properties.reporting.mobileVideoBitrate());
                 if (driver instanceof AndroidDriver androidDriver) {
+                    String size = SingleFileArtifactGuardrails.normalizeAndroidVideoSize(scale);
                     MobileRecordingState.start(androidDriver, MobileRecordingState.Owner.AUTOMATIC,
                             MobileRecordingOptions.MAX_RESULT_BYTES,
                             () -> androidDriver.startRecordingScreen(new AndroidStartScreenRecordingOptions()
-                                    .withVideoSize("540x960").withBitRate(2000000)
+                                    .withVideoSize(size).withBitRate(bitrate)
                                     .withTimeLimit(Duration.ofMinutes(30))));
                 } else if (driver instanceof IOSDriver iosDriver) {
+                    String iosScale = SingleFileArtifactGuardrails.normalizeIosVideoScale(scale);
                     MobileRecordingState.start(iosDriver, MobileRecordingState.Owner.AUTOMATIC,
                             MobileRecordingOptions.MAX_RESULT_BYTES,
                             () -> iosDriver.startRecordingScreen(new IOSStartScreenRecordingOptions()
                                     .withVideoType("libx264")
                                     .withVideoQuality(IOSStartScreenRecordingOptions.VideoQuality.MEDIUM)
+                                    .withVideoScale(iosScale)
                                     .withTimeLimit(Duration.ofMinutes(30))));
                 } else {
                     videoDriver.remove();
@@ -134,8 +141,17 @@ public class RecordManager {
     public static void attachVideoRecording(Path pathToRecording) {
         if (pathToRecording != null) {
             String testMethodName = ReportManagerHelper.getTestMethodName();
-            try (InputStream in = Files.newInputStream(pathToRecording)) {
-                ReportManagerHelper.attach("Video Recording", testMethodName, in);
+            try {
+                if (Files.isRegularFile(pathToRecording)) {
+                    if (!SingleFileArtifactGuardrails.shouldSuppressPassingVideo()) {
+                        int maxMb = Properties.reporting == null ? 5 : Properties.reporting.singleFileMaxVideoMb();
+                        SingleFileArtifactGuardrails.attachMediaWithSingleFileBudget("Video Recording", testMethodName, pathToRecording, maxMb);
+                    }
+                } else {
+                    try (InputStream in = Files.newInputStream(pathToRecording)) {
+                        ReportManagerHelper.attach("Video Recording", testMethodName, in);
+                    }
+                }
             } catch (IOException e) {
                 ReportManagerHelper.logDiscrete(e);
             }
@@ -168,18 +184,34 @@ public class RecordManager {
      * Stops the active recording, if any, and attaches it to the current report.
      */
     public static void attachVideoRecording() {
-        ReportManagerHelper.attach("Video Recording", ReportManagerHelper.getTestMethodName(), getVideoRecording());
+        lastSavedVideoPath.remove();
+        InputStream recording = getVideoRecording();
+        if (recording == null) return;
+        try (InputStream stream = recording) {
+            String saved = SingleFileArtifactGuardrails.saveAndAttachVideoStream(stream, ReportManagerHelper.getTestMethodName());
+            if (!saved.isEmpty()) lastSavedVideoPath.set(saved);
+        } catch (IOException e) {
+            ReportManagerHelper.logDiscrete(e);
+        }
     }
 
     /**
-     * Stops the active recording, writes it to SHAFT's temporary video path, and returns that path.
+     * Stops the active recording (or reuses the recording materialized by {@link #attachVideoRecording()}) and returns its path.
      *
-     * @return the temporary file path, or an empty string when no recording can be written
+     * @return recording file path, or empty string when none is active or retained
      */
     public static String getVideoRecordingFilePath() {
+        String saved = lastSavedVideoPath.get();
+        if (saved != null && !saved.isEmpty()) {
+            lastSavedVideoPath.remove();
+            com.shaft.tools.io.edl.MediaAcceptanceSidecar.write(sidecarRecording(Path.of(saved)), java.util.List.of());
+            return saved;
+        }
+        InputStream recording = getVideoRecording();
+        if (recording == null) return "";
         try {
             String tempFilePath = "target/tempVideoFile/";
-            FileUtils.copyInputStreamToFile(getVideoRecording(), new File(tempFilePath));
+            FileUtils.copyInputStreamToFile(recording, new File(tempFilePath));
             com.shaft.tools.io.edl.MediaAcceptanceSidecar.write(sidecarRecording(Path.of(tempFilePath)), java.util.List.of());
             return tempFilePath;
         } catch (IOException e) {
@@ -243,12 +275,14 @@ public class RecordManager {
         if (videoDriver.get() == driver) {
             videoDriver.remove();
             isRecordingStarted.remove();
+            lastSavedVideoPath.remove();
         }
     }
 
     static void resetForTesting() {
         videoDriver.remove();
         isRecordingStarted.remove();
+        lastSavedVideoPath.remove();
     }
 
     private static InputStream getDesktopVideoRecording() {

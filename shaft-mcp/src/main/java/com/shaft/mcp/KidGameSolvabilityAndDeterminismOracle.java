@@ -101,7 +101,7 @@ public final class KidGameSolvabilityAndDeterminismOracle {
             appendPathWithoutStart(fullPath, leg.path());
             cur = goal;
         }
-        return new SolvabilityReport(true, visited, Collections.unmodifiableList(fullPath), "SOLVABLE");
+        return new SolvabilityReport(true, visited, fullPath, "SOLVABLE");
     }
 
     private static String validateEndpoints(VoxelGrid grid, VoxelPos spawn, VoxelPos exit, int minHeadClearance) {
@@ -250,7 +250,7 @@ public final class KidGameSolvabilityAndDeterminismOracle {
             s = new SimState(s.tick() + 1, round6(nx), round6(ny), round6(vx), round6(vy), s.score() + (in.moveX() > 0.0 ? 1 : 0));
             hashes.add(hashState(s));
         }
-        return new ReplayResult(Collections.unmodifiableList(hashes), hashes.isEmpty() ? hashState(s) : hashes.get(hashes.size() - 1), s);
+        return new ReplayResult(hashes, hashes.isEmpty() ? hashState(s) : hashes.get(hashes.size() - 1), s);
     }
 
     /** Returns {@code true} when two replay traces produce identical step and final SHA-256 hashes. */
@@ -297,7 +297,7 @@ public final class KidGameSolvabilityAndDeterminismOracle {
         if (flashHz > MAX_WCAG_FLASH_HZ) violations.add(String.format(Locale.ROOT, "WCAG 2.3.1 flash %.2f Hz > 3.0 Hz", flashHz));
         int minT = collectMinViolations(targetsPx, MIN_PRE_READER_TARGET_PX, "Target", violations);
         int minG = collectMinViolations(gapsPx, MIN_PRE_READER_GAP_PX, "Gap", violations);
-        return new AccessibilityReport(violations.isEmpty(), flashHz, minT, minG, Collections.unmodifiableList(violations));
+        return new AccessibilityReport(violations.isEmpty(), flashHz, minT, minG, violations);
     }
 
     private static double computeFlashRateHz(double[] lum, double sampleRateHz) {

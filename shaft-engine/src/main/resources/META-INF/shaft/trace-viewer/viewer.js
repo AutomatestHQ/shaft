@@ -281,7 +281,7 @@ function renderNavigator(){
     if (action.screenshot) {
       const image = document.createElement('img');
       image.alt = '';
-      image.src = 'data:image/png;base64,' + action.screenshot;
+      image.src = pngSource(action.screenshot);
       button.appendChild(image);
     } else {
       const missing = document.createElement('span');
@@ -382,7 +382,7 @@ function showHoverPreview(action, anchor, magnify){
   if (action.screenshot) {
     const image = document.createElement('img');
     image.alt = `Screenshot of ${action.name || 'action'}`;
-    image.src = 'data:image/png;base64,' + action.screenshot;
+    image.src = pngSource(action.screenshot);
     hoverPreview.appendChild(image);
   } else {
     const frame = document.createElement('iframe');
@@ -1063,7 +1063,7 @@ function renderScreenshot(){
   screenshotImage.hidden = !hasScreenshot;
   screenshotEmpty.hidden = hasScreenshot;
   if (hasScreenshot) {
-    screenshotImage.src = 'data:image/png;base64,' + action.screenshot;
+    screenshotImage.src = pngSource(action.screenshot);
   }
 }
 const comparisonPanel = document.getElementById('comparison-panel');
@@ -1137,7 +1137,7 @@ function renderComparison(){
   document.getElementById('comparison-before-empty').hidden = Boolean(before.html);
   setSnapshotFrame(comparisonInput, input.html);
   comparisonAction.hidden = Boolean(nativeInput) || !action.screenshot;
-  comparisonAction.src = !nativeInput && action.screenshot ? 'data:image/png;base64,' + action.screenshot : '';
+  comparisonAction.src = !nativeInput && action.screenshot ? pngSource(action.screenshot) : '';
   document.getElementById('comparison-action-empty').hidden = Boolean(input.html) || Boolean(action.screenshot);
   setSnapshotFrame(comparisonAfter, after.html);
   document.getElementById('comparison-after-empty').hidden = Boolean(after.html);
@@ -1256,7 +1256,12 @@ function visualComparisons(){
   return Array.isArray(evidence.visualComparisons) ? evidence.visualComparisons : [];
 }
 function pngSource(base64){
-  return base64 ? 'data:image/png;base64,' + base64 : '';
+  if (!base64) return '';
+  if (base64.startsWith('data:image/')) return base64;
+  const mime = base64.startsWith('/9j/') ? 'image/jpeg'
+    : base64.startsWith('UklGR') ? 'image/webp'
+    : base64.startsWith('R0lG') ? 'image/gif' : 'image/png';
+  return `data:${mime};base64,${base64}`;
 }
 function renderVisualComparison(comparison, index){
   const section = document.createElement('section');

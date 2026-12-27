@@ -533,4 +533,18 @@ public class JavaScriptWaitManagerUnitTest {
         Assert.assertFalse(firstPoll, "First poll should establish the observation baseline");
         Assert.assertTrue(afterInitialWindow, "A stable combined marker with activeRequests == 0 must pass the short initial observation window, exactly like a pure-JS marker would");
     }
+
+    @Test(description = "Verify pre-navigation BiDi warm-up is null-safe and best-effort when BiDi is unavailable")
+    public void testWarmUpNetworkActivitySourceIsBestEffort() {
+        com.shaft.gui.browser.internal.JavaScriptWaitManager.warmUpNetworkActivitySource(null);
+        WebDriver plainDriver = Mockito.mock(WebDriver.class);
+        try {
+            com.shaft.gui.browser.internal.JavaScriptWaitManager.warmUpNetworkActivitySource(plainDriver);
+            Assert.assertTrue(
+                    com.shaft.gui.browser.internal.BidiNetworkActivitySource.snapshotTransactions(plainDriver).isEmpty(),
+                    "Plain non-BiDi WebDriver must remain healthy with zero recorded transactions after warm-up");
+        } finally {
+            com.shaft.gui.browser.internal.BidiNetworkActivitySource.closeAndRemove(plainDriver);
+        }
+    }
 }

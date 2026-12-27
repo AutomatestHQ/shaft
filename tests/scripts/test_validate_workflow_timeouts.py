@@ -587,8 +587,17 @@ class MobileEvidenceAcceptanceWorkflowContractTest(unittest.TestCase):
             self.assertEqual(job_name, report_step.get("with", {}).get("job-name"))
 
         ios_steps = workflow["jobs"]["iOS_Evidence_BrowserStack"]["steps"]
+        ios_names = [step.get("name") for step in ios_steps]
         fetch_matches = [step for step in ios_steps if step.get("name") == "Fetch provider-compatible iOS sample app"]
         self.assertEqual(1, len(fetch_matches))
+        self.assertLess(
+            ios_names.index("Setup Test Environment"),
+            ios_names.index("Fetch provider-compatible iOS sample app"),
+        )
+        self.assertLess(
+            ios_names.index("Fetch provider-compatible iOS sample app"),
+            ios_names.index("Run iOS evidence acceptance"),
+        )
         fetch = fetch_matches[0]["run"].strip()
         app_path = "shaft-engine/src/test/resources/testDataFiles/apps/BStackSampleApp.ipa"
         source = (

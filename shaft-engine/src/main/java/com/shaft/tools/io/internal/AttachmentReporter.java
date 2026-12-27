@@ -80,6 +80,7 @@ public class AttachmentReporter {
     static {
         attachmentHandlers.put("screenshot", AttachmentReporter::handleScreenshot);
         attachmentHandlers.put("jpeg", AttachmentReporter::handleJpeg);
+        attachmentHandlers.put("webp", AttachmentReporter::handleWebp);
         attachmentHandlers.put("recording", AttachmentReporter::handleRecording);
         attachmentHandlers.put("gif", AttachmentReporter::handleGif);
         attachmentHandlers.put("csv", AttachmentReporter::handleCsv);
@@ -103,6 +104,7 @@ public class AttachmentReporter {
 
         attachmentFormats.put("screenshot", new AttachmentFormat("image/png", ".png"));
         attachmentFormats.put("jpeg", new AttachmentFormat("image/jpeg", ".jpg"));
+        attachmentFormats.put("webp", new AttachmentFormat("image/webp", ".webp"));
         attachmentFormats.put("recording", new AttachmentFormat("video/mp4", ".mp4"));
         attachmentFormats.put("gif", new AttachmentFormat("image/gif", ".gif"));
         attachmentFormats.put("csv", new AttachmentFormat("text/csv", ".csv"));
@@ -128,12 +130,23 @@ public class AttachmentReporter {
     private record AttachmentFormat(String contentType, String fileExtension) {
     }
 
-    private static void handleScreenshot(String attachmentDescription, ByteArrayOutputStream content) {
-        attachFileBased(attachmentDescription, "image/png", content, ".png");
+    private static void handleScreenshot(String desc, ByteArrayOutputStream content) {
+        attachCompressedImage(desc, "image/png", content, ".png");
     }
 
-    private static void handleJpeg(String attachmentDescription, ByteArrayOutputStream content) {
-        attachFileBased(attachmentDescription, "image/jpeg", content, ".jpg");
+    private static void handleJpeg(String desc, ByteArrayOutputStream content) {
+        attachCompressedImage(desc, "image/jpeg", content, ".jpg");
+    }
+
+    private static void handleWebp(String desc, ByteArrayOutputStream content) {
+        attachCompressedImage(desc, "image/webp", content, ".webp");
+    }
+
+    private static void attachCompressedImage(String desc, String mime, ByteArrayOutputStream content, String ext) {
+        var comp = ReportScreenshotCompressor.compressIfEnabled(content == null ? new byte[0] : content.toByteArray(), mime, ext);
+        ByteArrayOutputStream out = new ByteArrayOutputStream(comp.bytes().length);
+        out.writeBytes(comp.bytes());
+        attachFileBased(desc, comp.contentType(), out, comp.fileExtension());
     }
 
     private static void handleRecording(String attachmentDescription, ByteArrayOutputStream content) {
@@ -340,6 +353,17 @@ public class AttachmentReporter {
             }
             return;
         }
+        if (ReportScreenshotCompressor.isCompressibleCase(attachmentCase)) {
+            try {
+                AttachmentFormat fmt = attachmentFormats.get(attachmentCase);
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                java.nio.file.Files.copy(attachmentContentPath, buf);
+                attachCompressedImage(attachmentDescription, fmt.contentType(), buf, fmt.fileExtension());
+            } catch (Exception e) {
+                ReportManagerHelper.logDiscrete(e);
+            }
+            return;
+        }
         AttachmentFormat attachmentFormat = attachmentFormats.getOrDefault(attachmentCase, attachmentFormats.get("default"));
         attachFileBased(attachmentDescription, attachmentFormat, attachmentContentPath);
     }
@@ -379,6 +403,7 @@ public class AttachmentReporter {
     private static final List<AttachmentCaseRule> ATTACHMENT_CASE_RULES = List.of(
             new AttachmentCaseRule("screenshot", false, List.of("screenshot", "png", "image/png", "playwright screenshot")),
             new AttachmentCaseRule("jpeg", false, List.of("jpeg", "jpg", "image/jpeg")),
+            new AttachmentCaseRule("webp", false, List.of("webp", "image/webp")),
             new AttachmentCaseRule("gif", false, List.of("gif", "animated gif", "image/gif")),
             new AttachmentCaseRule("recording", false, List.of("recording", "video", "mp4", "video/mp4")),
             new AttachmentCaseRule("har", false, List.of("har", "network.har")),
@@ -414,8 +439,7 @@ public class AttachmentReporter {
     }
 
     private static String caseFromExtension(String attachmentName) {
-        if (attachmentName.endsWith(".png")) return "screenshot";
-        if (attachmentName.endsWith(".jpeg") || attachmentName.endsWith(".jpg")) return "jpeg";
+        if (ReportScreenshotCompressor.hasScreenshotExtension(attachmentName)) return ReportScreenshotCompressor.caseForImagePath(attachmentName);
         if (attachmentName.endsWith(".gif")) return "gif";
         if (attachmentName.endsWith(".mp4")) return "recording";
         if (attachmentName.endsWith(".har")) return "har";

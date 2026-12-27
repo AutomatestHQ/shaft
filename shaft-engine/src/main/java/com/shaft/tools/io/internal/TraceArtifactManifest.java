@@ -102,8 +102,10 @@ final class TraceArtifactManifest implements AutoCloseable {
                 metadata.put("downscaled", "true");
                 metadata.put("originalSizeBytes", String.valueOf(originalBytes));
             }
+            String ext = ReportScreenshotCompressor.detectFileExtension(bytes);
+            String mime = ReportScreenshotCompressor.detectContentType(bytes);
             references.add(new TraceArtifactReference("screenshot-" + id, "screenshot",
-                    "resources/" + digest + ".png", "image/png", omitted, metadata));
+                    "resources/" + digest + ext, mime, omitted, metadata));
         });
         snapshots.forEach(snapshot -> {
             SeleniumTraceCapture.Result result = snapshot.result();

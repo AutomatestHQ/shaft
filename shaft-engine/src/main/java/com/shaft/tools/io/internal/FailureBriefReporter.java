@@ -289,21 +289,12 @@ public final class FailureBriefReporter {
     }
 
     private static String mediaType(String path) {
-        String lower = value(path).toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".png")) return "image/png";
-        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-        if (lower.endsWith(".gif")) return "image/gif";
-        if (lower.endsWith(".mp4")) return "video/mp4";
-        if (lower.endsWith(".zip")) return "application/zip";
-        if (lower.endsWith(".json") || lower.endsWith(".har")) return "application/json";
-        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
-        if (lower.endsWith(".mhtml")) return "multipart/related";
-        return "text/plain";
+        return ReportScreenshotCompressor.mediaTypeForPath(value(path));
     }
 
     private static String purpose(String path) {
         String lower = value(path).toLowerCase(Locale.ROOT);
-        if (lower.contains("screenshot") || lower.endsWith(".png") || lower.endsWith(".jpg")) return "screenshot";
+        if (lower.contains("screenshot") || ReportScreenshotCompressor.hasScreenshotExtension(lower)) return "screenshot";
         if (lower.contains("page snapshot") || lower.endsWith(".mhtml")) return "page-snapshot";
         if (lower.contains("request") || lower.contains("response") || lower.contains("api")) return "api";
         if (lower.contains("trace") || lower.contains("diagnostics") || lower.endsWith(".zip")) return "trace-or-bundle";
