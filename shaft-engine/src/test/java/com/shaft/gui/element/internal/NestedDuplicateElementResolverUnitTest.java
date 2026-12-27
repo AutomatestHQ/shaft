@@ -266,4 +266,36 @@ public class NestedDuplicateElementResolverUnitTest {
         Assert.expectThrows(MultipleElementsFoundException.class, () ->
                 helper.narrowAmbiguousMatch(iosDriver, LOCATOR, List.of(outer, disjoint), true, new AtomicBoolean(false)));
     }
+
+    @Test
+    public void excludesDesktopAppiumWebViewStaleDuringRectAndZeroOverlapAdjacentRects() {
+        WebElement outer = mockMobileElement("true", "Submit", "Submit", new Rectangle(10, 100, 44, 120));
+        WebElement inner = mockMobileElement("false", "Submit", "Submit", new Rectangle(10, 100, 44, 120));
+
+        // Desktop Appium driver (Windows/macOS/Linux) must not deduplicate.
+        AppiumDriver windowsAppium = mock(AppiumDriver.class);
+        when(windowsAppium.getCapabilities()).thenReturn(new MutableCapabilities(java.util.Map.of("platformName", "Windows")));
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(windowsAppium, List.of(outer, inner)).isEmpty());
+
+        // Hybrid IOSDriver switched to WEBVIEW_* context must not deduplicate.
+        IOSDriver webViewIos = mockIosNativeDriver();
+        when(webViewIos.getContext()).thenReturn("WEBVIEW_12345.1");
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(webViewIos, List.of(outer, inner)).isEmpty());
+
+        // StaleElementReferenceException during getRect() must fail closed rather than falling back to XML.
+        IOSDriver iosDriver = mockIosNativeDriver();
+        WebElement staleDuringRect = mockMobileElement("false", "Submit", "Submit", null);
+        when(staleDuringRect.getRect()).thenThrow(new StaleElementReferenceException("stale during rect"));
+        // full-source-justified: minimal synthetic XML fixture verifies StaleElementReferenceException during getRect fails closed without using XML fallback
+        when(iosDriver.getPageSource()).thenReturn(
+                "<AppiumAUT><XCUIElementTypeButton accessible=\"true\" name=\"Submit\" label=\"Submit\">"
+                        + "<XCUIElementTypeButton accessible=\"false\" name=\"Submit\" label=\"Submit\"/>"
+                        + "</XCUIElementTypeButton></AppiumAUT>");
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(outer, staleDuringRect)).isEmpty());
+
+        // Adjacent zero-overlap tiny rects (within 2px edge distance but 0 overlap area) must fail closed.
+        WebElement leftTiny = mockMobileElement("true", "Dot", "Dot", new Rectangle(0, 0, 20, 2));
+        WebElement rightTiny = mockMobileElement("false", "Dot", "Dot", new Rectangle(2, 0, 20, 2));
+        Assert.assertTrue(NestedDuplicateElementResolver.resolve(iosDriver, List.of(leftTiny, rightTiny)).isEmpty());
+    }
 }

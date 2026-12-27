@@ -464,4 +464,26 @@ public class AttachmentReporterUnitTest {
             Files.deleteIfExists(jsonWithJpegBytes);
         }
     }
+
+    @Test(description = "Path attachment handles 0-byte files and PNG bytes saved with .jpg extension")
+    public void fileBackedAttachmentShouldHandleEmptyFileAndPngBytesSavedAsJpg() throws Exception {
+        boolean prior = SHAFT.Properties.visuals.screenshotParamsCompressBeforeAttach();
+        Path emptyPng = Files.createTempFile("shaft-sniff-empty-", ".png");
+        Path pngInJpg = Files.createTempFile("shaft-sniff-png-in-jpg-", ".jpg");
+        try {
+            SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(false);
+            AttachmentSnapshot emptySnapshot = captureFileBackedAttachment("screenshot", "empty.png", emptyPng);
+            SHAFT.Validations.assertThat().object(emptySnapshot.type()).isEqualTo("image/png").perform();
+            SHAFT.Validations.assertThat().object(emptySnapshot.source().endsWith(".png")).isEqualTo(true).perform();
+
+            Files.write(pngInJpg, new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 0});
+            AttachmentSnapshot pngSnapshot = captureFileBackedAttachment("jpeg", "actually-png.jpg", pngInJpg);
+            SHAFT.Validations.assertThat().object(pngSnapshot.type()).isEqualTo("image/png").perform();
+            SHAFT.Validations.assertThat().object(pngSnapshot.source().endsWith(".png")).isEqualTo(true).perform();
+        } finally {
+            SHAFT.Properties.visuals.set().screenshotParamsCompressBeforeAttach(prior);
+            Files.deleteIfExists(emptyPng);
+            Files.deleteIfExists(pngInJpg);
+        }
+    }
 }

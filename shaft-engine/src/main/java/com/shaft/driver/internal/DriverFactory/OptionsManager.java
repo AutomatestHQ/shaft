@@ -1005,7 +1005,7 @@ public class OptionsManager {
         if ("appium:processArguments".equals(appiumCapabilityName)) {
             if (!trimmed.startsWith("{")) {
                 throw new IllegalArgumentException(
-                        "mobile_processArguments must be a JSON object (e.g. {\"args\":[\"-flag\"]}), got: " + trimmed);
+                        "mobile_processArguments must be a JSON object (e.g. {\"args\":[\"-flag\"]})");
             }
             try {
                 return new Json().toType(trimmed, Json.MAP_TYPE);

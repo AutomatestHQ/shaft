@@ -3,8 +3,13 @@ package com.shaft.gui.element.internal;
 import com.shaft.properties.internal.Properties;
 import com.shaft.tools.io.internal.RuntimeGuiBridge;
 import io.appium.java_client.AppiumDriver;
+import io.appium.java_client.android.AndroidDriver;
+import io.appium.java_client.ios.IOSDriver;
+import io.appium.java_client.remote.SupportsContextSwitching;
 import org.openqa.selenium.Capabilities;
+import org.openqa.selenium.Platform;
 import org.openqa.selenium.Rectangle;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
@@ -22,6 +27,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -149,27 +155,68 @@ final class NestedDuplicateElementResolver {
         if (!(unwrapped instanceof AppiumDriver appiumDriver)) {
             return false;
         }
-        if (RuntimeGuiBridge.isMobileWebExecution()) {
+        if (RuntimeGuiBridge.isMobileWebExecution() || isMobileWebPropertyConfigured()) {
+            return false;
+        }
+        if (!isMobileAppiumPlatform(appiumDriver)) {
+            return false;
+        }
+        return !hasBrowserCapability(appiumDriver) && !isWebViewContext(appiumDriver);
+    }
+
+    private static boolean isMobileAppiumPlatform(AppiumDriver appiumDriver) {
+        if (appiumDriver instanceof IOSDriver || appiumDriver instanceof AndroidDriver) {
+            return true;
+        }
+        Capabilities capabilities = readCapabilitiesSafely(appiumDriver);
+        if (capabilities == null) {
+            return false;
+        }
+        Platform platform = capabilities.getPlatformName();
+        if (platform == Platform.IOS || platform == Platform.ANDROID) {
+            return true;
+        }
+        Object rawPlatform = capabilities.getCapability("platformName");
+        return rawPlatform != null && isMobilePlatformName(String.valueOf(rawPlatform));
+    }
+
+    private static boolean isMobilePlatformName(@Nullable String name) {
+        return name != null && ("ios".equalsIgnoreCase(name.trim()) || "android".equalsIgnoreCase(name.trim()));
+    }
+
+    private static boolean hasBrowserCapability(AppiumDriver appiumDriver) {
+        Capabilities capabilities = readCapabilitiesSafely(appiumDriver);
+        if (capabilities == null) {
+            return false;
+        }
+        String browserName = capabilities.getBrowserName();
+        return browserName != null && !browserName.isBlank();
+    }
+
+    private static boolean isWebViewContext(AppiumDriver appiumDriver) {
+        if (!(appiumDriver instanceof SupportsContextSwitching contextDriver)) {
             return false;
         }
         try {
-            Capabilities capabilities = appiumDriver.getCapabilities();
-            if (capabilities != null) {
-                String browserName = capabilities.getBrowserName();
-                if (browserName != null && !browserName.isBlank()) {
-                    return false;
-                }
-            }
+            String context = contextDriver.getContext();
+            return context != null && !context.isBlank() && !"NATIVE_APP".equalsIgnoreCase(context.trim());
         } catch (RuntimeException ignored) {
-            // Capabilities may be unavailable on mocked or custom AppiumDriver subclasses.
+            return false;
         }
-        return !isMobileWebPropertyConfigured();
+    }
+
+    @Nullable
+    private static Capabilities readCapabilitiesSafely(AppiumDriver appiumDriver) {
+        try {
+            return appiumDriver.getCapabilities();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     private static boolean isMobileWebPropertyConfigured() {
-        String targetPlatform = Properties.platform.targetPlatform();
-        boolean mobileTarget = "ios".equalsIgnoreCase(targetPlatform) || "android".equalsIgnoreCase(targetPlatform);
-        return mobileTarget && !Properties.mobile.browserName().isBlank();
+        return isMobilePlatformName(Properties.platform.targetPlatform())
+                && !Properties.mobile.browserName().isBlank();
     }
 
     @Nullable
@@ -221,6 +268,8 @@ final class NestedDuplicateElementResolver {
                 return null;
             }
             return rect;
+        } catch (StaleElementReferenceException stale) {
+            throw stale;
         } catch (ClassCastException | WebDriverException ignored) {
             return null;
         }
@@ -252,7 +301,11 @@ final class NestedDuplicateElementResolver {
         long innerTop = inner.getY();
         long innerRight = innerLeft + inner.getWidth();
         long innerBottom = innerTop + inner.getHeight();
-        return innerLeft >= outerLeft - CONTAINMENT_TOLERANCE_PX
+        long overlapWidth = Math.min(outerRight, innerRight) - Math.max(outerLeft, innerLeft);
+        long overlapHeight = Math.min(outerBottom, innerBottom) - Math.max(outerTop, innerTop);
+        return overlapWidth > 0
+                && overlapHeight > 0
+                && innerLeft >= outerLeft - CONTAINMENT_TOLERANCE_PX
                 && innerTop >= outerTop - CONTAINMENT_TOLERANCE_PX
                 && innerRight <= outerRight + CONTAINMENT_TOLERANCE_PX
                 && innerBottom <= outerBottom + CONTAINMENT_TOLERANCE_PX;
@@ -308,6 +361,8 @@ final class NestedDuplicateElementResolver {
     private static String readOptionalAttribute(WebElement element, String attributeName) {
         try {
             return readTrimmedAttribute(element, attributeName);
+        } catch (StaleElementReferenceException stale) {
+            throw stale;
         } catch (RuntimeException ignored) {
             return null;
         }
@@ -388,10 +443,8 @@ final class NestedDuplicateElementResolver {
     }
 
     private static boolean matchesExpectedIdentity(Element node, ElementSnapshot snapshot) {
-        if (snapshot.name() != null && !snapshot.name().equals(trimToNull(node.getAttribute("name")))) {
-            return false;
-        }
-        return snapshot.label() == null || snapshot.label().equals(trimToNull(node.getAttribute("label")));
+        return Objects.equals(snapshot.name(), trimToNull(node.getAttribute("name")))
+                && Objects.equals(snapshot.label(), trimToNull(node.getAttribute("label")));
     }
 
     private static boolean isAncestorOrDescendant(Element first, Element second) {

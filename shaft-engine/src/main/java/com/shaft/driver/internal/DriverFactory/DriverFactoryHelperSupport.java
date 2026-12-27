@@ -60,9 +60,11 @@ final class DriverFactoryHelperSupport {
     private static final String REDACTED_SECRET = "***";
     private static final int MAX_CAPABILITY_REDACTION_DEPTH = 32;
     private static final Pattern SENSITIVE_CAPABILITY_KEY = Pattern.compile(
-            "(?i)(?:access[._-]?key|password|passwd|secret|token|api[._-]?key|authorization|cookie|credential|private[._-]?key|auth(?!or(?:$|[^a-z])))");
+            "(?i)(?:access[._-]?key|password|passwd|passphrase|(?<![a-z])pwd(?![a-z])|secret|token|bearer|api[._-]?key|authorization|cookie|credential|private[._-]?key|auth(?!or(?:$|[^a-z]|it)))");
     private static final Pattern EMBEDDED_URI_CREDENTIALS = Pattern.compile(
-            "(?i)([a-z][a-z0-9+.-]*://)([^@/?#\\s]+@)");
+            "(?i)([a-z][a-z0-9+.-]*+://)([^/?#\\s]*@)");
+    private static final Pattern SCHEMELESS_PROXY_CREDENTIALS = Pattern.compile(
+            "(?i)(^|[=\\s,;])(?!mailto:)([^:/?#\\s=]+:[^/?#\\s]+@)([a-z0-9.-]+(?::\\d+)?)");
 
     private DriverFactoryHelperSupport() {
     }
@@ -171,7 +173,8 @@ final class DriverFactoryHelperSupport {
         try {
             uri = URI.create(normalizedUrl);
         } catch (IllegalArgumentException illegalArgumentException) {
-            var malformedURLException = new MalformedURLException("Invalid remote server URL `" + remoteServerUrl + "`.");
+            var malformedURLException = new MalformedURLException(
+                    "Invalid remote server URL `" + redactUriCredentials(remoteServerUrl) + "`.");
             malformedURLException.addSuppressed(illegalArgumentException);
             throw malformedURLException;
         }
@@ -186,9 +189,9 @@ final class DriverFactoryHelperSupport {
         }
         try {
             URI uri = URI.create(url);
-            String userInfo = uri.getUserInfo();
-            if (userInfo != null && !userInfo.isEmpty()) {
-                return url.replace(userInfo + "@", "***:***@");
+            String rawUserInfo = uri.getRawUserInfo();
+            if (rawUserInfo != null && !rawUserInfo.isEmpty()) {
+                return url.replace(rawUserInfo + "@", "***:***@");
             }
         } catch (IllegalArgumentException ignored) {
             // Fall through to embedded URI credential redaction.
@@ -303,10 +306,16 @@ final class DriverFactoryHelperSupport {
     }
 
     private static String redactEmbeddedUriCredentials(String value) {
-        if (value.indexOf("://") < 0 || value.indexOf('@') < 0) {
+        if (value.indexOf('@') < 0) {
             return value;
         }
-        return EMBEDDED_URI_CREDENTIALS.matcher(value).replaceAll("$1***:***@");
+        String redacted = value.indexOf("://") >= 0
+                ? EMBEDDED_URI_CREDENTIALS.matcher(value).replaceAll("$1***:***@")
+                : value;
+        if (redacted.indexOf(':') < 0) {
+            return redacted;
+        }
+        return SCHEMELESS_PROXY_CREDENTIALS.matcher(redacted).replaceAll("$1***:***@$3");
     }
 
     static ClientConfig createRemoteWebDriverClientConfig(URL targetExecutionUrl) {

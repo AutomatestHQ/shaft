@@ -48,7 +48,7 @@ jobs:
             --release-date "${RELEASE_DATE}" \
             --github-output "${GITHUB_OUTPUT}"
 
-          if git diff --quiet; then
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
             echo "changes=false" >> "${GITHUB_OUTPUT}"
             echo "Release metadata is already up to date."
             exit 0
@@ -57,7 +57,7 @@ jobs:
           echo "changes=true" >> "${GITHUB_OUTPUT}"
           {
             echo "files<<EOF"
-            git diff --name-only | sed 's/^/- `/;s/$/`/'
+            { git diff --name-only; git ls-files --others --exclude-standard; } | sort -u | sed 's/^/- `/;s/$/`/'
             echo "EOF"
           } >> "${GITHUB_OUTPUT}"
 

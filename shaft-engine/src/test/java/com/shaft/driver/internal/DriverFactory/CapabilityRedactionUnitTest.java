@@ -151,4 +151,46 @@ public class CapabilityRedactionUnitTest {
         Assert.assertEquals(((Capabilities) root.getCapability("nestedCaps")).getCapability("token"),
                 "nested-token-secret");
     }
+
+    @Test
+    public void redactUriAndCapabilitiesHandleEncodedUserinfoAtSignInPasswordAndSchemelessProxy() {
+        // Percent-encoded userinfo in valid URI must be redacted via getRawUserInfo().
+        String encodedRedacted = DriverFactoryHelperSupport.redactUriCredentials(
+                "https://alice:p%40ss%3Aword@hub-cloud.browserstack.com/wd/hub");
+        Assert.assertEquals(encodedRedacted, "https://***:***@hub-cloud.browserstack.com/wd/hub");
+        Assert.assertFalse(encodedRedacted.contains("p%40ss"));
+
+        // Raw '@' inside password must redact through the final '@' before host.
+        String rawAtRedacted = DriverFactoryHelperSupport.redactUriCredentials(
+                "https://alice:p@ssword123@hub-cloud.browserstack.com/wd/hub");
+        Assert.assertEquals(rawAtRedacted, "https://***:***@hub-cloud.browserstack.com/wd/hub");
+        Assert.assertFalse(rawAtRedacted.contains("ssword123"));
+
+        // Scheme-less proxy credentials and extra secret key names must be redacted while preserving authority/mailto.
+        Proxy schemelessProxy = new Proxy();
+        schemelessProxy.setHttpProxy("proxyUser:proxySecret@proxy.internal:8080");
+        MutableCapabilities caps = new MutableCapabilities();
+        caps.setCapability("proxy", schemelessProxy);
+        caps.setCapability("args", List.of(
+                "--proxy-server=argUser:argSecret@proxy.corp:3128",
+                "mailto:qa@example.com"));
+        caps.setCapability("passphrase", "secret-passphrase");
+        caps.setCapability("bearer", "secret-bearer");
+        caps.setCapability("pwd", "secret-pwd");
+        caps.setCapability("authority", "hub.browserstack.com");
+
+        String redacted = DriverFactoryHelperSupport.redactCapabilitiesForLog(caps);
+        for (String secret : List.of("proxySecret", "argSecret", "secret-passphrase", "secret-bearer", "secret-pwd")) {
+            Assert.assertFalse(redacted.contains(secret), "Leaked secret '" + secret + "' in: " + redacted);
+        }
+        Assert.assertTrue(redacted.contains("***:***@proxy.internal:8080"));
+        Assert.assertTrue(redacted.contains("--proxy-server=***:***@proxy.corp:3128"));
+        Assert.assertTrue(redacted.contains("mailto:qa@example.com"));
+        Assert.assertTrue(redacted.contains("authority=hub.browserstack.com"));
+
+        // Malformed URL errors must also redact credentials.
+        java.net.MalformedURLException malformed = Assert.expectThrows(java.net.MalformedURLException.class,
+                () -> DriverFactoryHelperSupport.normalizeRemoteServerPingBaseUrl("https://u:p@ss@bad host:4444/wd/hub"));
+        Assert.assertFalse(malformed.getMessage().contains("p@ss"));
+    }
 }
