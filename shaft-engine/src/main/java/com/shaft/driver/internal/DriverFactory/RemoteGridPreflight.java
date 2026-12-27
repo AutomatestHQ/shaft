@@ -99,6 +99,12 @@ final class RemoteGridPreflight {
                 || failureText.contains("max session")) {
             return "remote capacity exhausted";
         }
+        if (failureText.contains("eofexception")
+                || failureText.contains("eof reached while reading")
+                || failureText.contains("header parser received no bytes")
+                || failureText.contains("connection reset")) {
+            return "remote connection closed unexpectedly (EOF)";
+        }
         if (failureText.contains("timeout")) {
             return "remote session timeout";
         }
