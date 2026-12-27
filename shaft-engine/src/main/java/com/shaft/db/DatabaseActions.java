@@ -845,7 +845,7 @@ public class DatabaseActions {
             if (!Objects.equals(error.getMessage(), maskMessage(error, connectionString))) {
                 Throwable rootCause = Throwables.getRootCause(exception);
                 var masked = new SQLException(maskMessage(exception, connectionString),
-                        exception.getSQLState(), exception.getErrorCode(), rootCause == exception ? null
+                        exception.getSQLState(), exception.getErrorCode(), exception.getCause() == null ? null
                         : new SQLException(rootCause.getClass().getName() + ": " + maskMessage(rootCause, connectionString)));
                 masked.setStackTrace(exception.getStackTrace());
                 return masked;
