@@ -50,7 +50,7 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
     static final class WindowListCache implements AutoCloseable {
         private final CfApi api;
         private final MemorySegment[] keys;
-        private volatile boolean closed;
+        private boolean closed;
 
         private WindowListCache(CfApi api, MemorySegment[] keys) {
             this.api = api;

@@ -144,6 +144,19 @@ class LinuxDisplayServerBridgeTest {
             assertThrows(IOException.class,
                     () -> LinuxDisplayServerBridge.saveRestoreToken(unnormalizedViaSymDir, "valid-token_4"));
             assertNull(LinuxDisplayServerBridge.loadRestoreToken(unnormalizedViaSymDir));
+
+            Path nestedRealDir = realDir.resolve("nested");
+            Files.createDirectories(nestedRealDir);
+            Files.writeString(nestedRealDir.resolve("restore-token"), "valid-token_5", StandardCharsets.UTF_8);
+            Path nestedViaSymAncestor = symDir.resolve("nested").resolve("restore-token");
+            assertThrows(IOException.class,
+                    () -> LinuxDisplayServerBridge.saveRestoreToken(nestedViaSymAncestor, "valid-token_6"));
+            assertNull(LinuxDisplayServerBridge.loadRestoreToken(nestedViaSymAncestor));
+
+            Path missingNestedViaSymAncestor = symDir.resolve("new-nested").resolve("restore-token");
+            assertThrows(IOException.class,
+                    () -> LinuxDisplayServerBridge.saveRestoreToken(missingNestedViaSymAncestor, "valid-token_7"));
+            assertFalse(Files.exists(realDir.resolve("new-nested")));
         } catch (UnsupportedOperationException | IOException ignored) {
             // Non-POSIX host without symlink support.
         }

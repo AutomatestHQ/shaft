@@ -180,6 +180,8 @@ final class WindowsWgcSession implements AutoCloseable {
     private boolean hasStagingFrame;
     private int poolWidth;
     private int poolHeight;
+    private int pendingPoolWidth;
+    private int pendingPoolHeight;
     private int stagingWidth;
     private int stagingHeight;
     private int stagingFormat;
@@ -484,13 +486,18 @@ final class WindowsWgcSession implements AutoCloseable {
         try {
             MemorySegment frame = acquireNewestFrame(ops);
             if (!frame.equals(MemorySegment.NULL)) {
+                pendingPoolWidth = poolWidth;
+                pendingPoolHeight = poolHeight;
+                boolean staged;
                 try {
-                    if (!copyFrameToStaging(ops, frame)) {
-                        return null;
-                    }
+                    staged = copyFrameToStaging(ops, frame);
                 } finally {
                     closeAndRelease(ops, frame);
                 }
+                if (!staged) {
+                    return null;
+                }
+                recreatePoolIfNeeded(ops, pendingPoolWidth, pendingPoolHeight);
             } else if (!hasStagingFrame) {
                 return null;
             }
@@ -600,7 +607,7 @@ final class WindowsWgcSession implements AutoCloseable {
             diagnostic = "unsupported-format:" + texFmt;
             return false;
         }
-        recreatePoolIfResized(wgcOps, frame, texW, texH);
+        recordTargetPoolSize(wgcOps, frame, texW, texH);
         if (!ensureStagingTexture(wgcOps, texW, texH, texFmt)) {
             return false;
         }
@@ -609,7 +616,7 @@ final class WindowsWgcSession implements AutoCloseable {
         return true;
     }
 
-    private void recreatePoolIfResized(WgcOps wgcOps, MemorySegment frame, int texW, int texH) throws Throwable {
+    private void recordTargetPoolSize(WgcOps wgcOps, MemorySegment frame, int texW, int texH) throws Throwable {
         MemorySegment sz = requireSeg(sizeBuf);
         int contentW = texW;
         int contentH = texH;
@@ -621,12 +628,17 @@ final class WindowsWgcSession implements AutoCloseable {
                 contentH = ch;
             }
         }
-        if (contentW != poolWidth || contentH != poolHeight) {
+        pendingPoolWidth = contentW;
+        pendingPoolHeight = contentH;
+    }
+
+    private void recreatePoolIfNeeded(WgcOps wgcOps, int targetW, int targetH) throws Throwable {
+        if (targetW != poolWidth || targetH != poolHeight) {
             int hr = wgcOps.recreatePool(framePool, d3dWinrtDev, DXGI_FORMAT_B8G8R8A8_UNORM,
-                    FRAME_POOL_BUFFERS, contentW, contentH);
+                    FRAME_POOL_BUFFERS, targetW, targetH);
             if (hr >= 0) {
-                poolWidth = contentW;
-                poolHeight = contentH;
+                poolWidth = targetW;
+                poolHeight = targetH;
             }
         }
     }

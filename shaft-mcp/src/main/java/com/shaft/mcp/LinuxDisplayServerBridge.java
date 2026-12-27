@@ -284,7 +284,8 @@ public final class LinuxDisplayServerBridge {
         try {
             Files.writeString(temp, trimmed, StandardCharsets.UTF_8,
                     StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
-            if (Files.isSymbolicLink(tokenFile) || Files.isSymbolicLink(normalized)) {
+            if (Files.isSymbolicLink(tokenFile) || Files.isSymbolicLink(normalized)
+                    || hasSymlinkDirectoryComponent(targetDir)) {
                 throw new IOException("Refusing to replace symlink restore_token target: " + tokenFile);
             }
             moveAtomically(temp, normalized);
@@ -299,8 +300,8 @@ public final class LinuxDisplayServerBridge {
 
     private static Path prepareRestoreTokenDirectory(Path normalizedTokenFile) throws IOException {
         Path parent = normalizedTokenFile.getParent();
-        Path targetDir = parent != null ? parent : Path.of(".");
-        if (Files.isSymbolicLink(targetDir)) {
+        Path targetDir = parent != null ? parent : Path.of(".").toAbsolutePath().normalize();
+        if (hasSymlinkDirectoryComponent(targetDir)) {
             throw new IOException("Refusing to write restore_token inside symlink directory: " + targetDir);
         }
         boolean existed = Files.exists(targetDir, LinkOption.NOFOLLOW_LINKS);
@@ -309,6 +310,31 @@ public final class LinuxDisplayServerBridge {
             setOwnerOnlyDirPermsQuietly(targetDir);
         }
         return targetDir;
+    }
+
+    static boolean hasSymlinkDirectoryComponent(Path normalizedDir) {
+        Path root = normalizedDir.getRoot();
+        int count = normalizedDir.getNameCount();
+        Path current = root != null ? root : Path.of("");
+        for (int i = 0; i < count; i++) {
+            current = current.resolve(normalizedDir.getName(i));
+            if (Files.isSymbolicLink(current) && !isSystemPrivateRootLink(current, i + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isSystemPrivateRootLink(Path prefix, int depth) {
+        if (depth != 1) {
+            return false;
+        }
+        try {
+            Path name = prefix.getFileName();
+            return name != null && prefix.toRealPath().equals(Path.of("/private").resolve(name));
+        } catch (IOException ignored) {
+            return false;
+        }
     }
 
     private static void createOwnerOnlyDirectory(Path dir) throws IOException {
@@ -349,7 +375,7 @@ public final class LinuxDisplayServerBridge {
     static @Nullable String loadRestoreToken(Path tokenFile) {
         Path normalized = tokenFile.toAbsolutePath().normalize();
         Path parent = normalized.getParent();
-        if (parent != null && Files.isSymbolicLink(parent)) {
+        if (parent != null && hasSymlinkDirectoryComponent(parent)) {
             return null;
         }
         if (Files.isSymbolicLink(tokenFile) || Files.isSymbolicLink(normalized)
