@@ -392,13 +392,13 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
         } catch (InterruptedException ex) {
             pending.remove(token);
             cancelOrReleaseLate(future, releaseFn);
-            releaseBlockSlot(slot);
+            retireTimedOutSlot(slot);
             Thread.currentThread().interrupt();
             return MemorySegment.NULL;
         } catch (Throwable ex) {
             pending.remove(token);
             cancelOrReleaseLate(future, releaseFn);
-            releaseBlockSlot(slot);
+            retireTimedOutSlot(slot);
             return MemorySegment.NULL;
         }
     }

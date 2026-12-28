@@ -7,10 +7,13 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -141,6 +144,26 @@ class MacOsScreenCaptureKitUnitTest {
         }, released::add);
         assertEquals(1, retains.get());
         assertEquals(MemorySegment.NULL, errored.getNow(MemorySegment.ofAddress(1L)));
+
+        // Complete winning between timeout throw and cancel: awaitCallback must release the late object.
+        CompletableFuture<MemorySegment> lateComplete = new CompletableFuture<>() {
+            @Override
+            public MemorySegment get(long timeout, TimeUnit unit) throws TimeoutException {
+                complete(nativeObj);
+                throw new TimeoutException("simulated race");
+            }
+        };
+        pending.put(4L, lateComplete);
+        List<MemorySegment> lateReleased = new ArrayList<>();
+        try (MacOsScreenCaptureKit sck = new MacOsScreenCaptureKit(() -> false, () -> null)) {
+            MacOsScreenCaptureKit.BlockSlot held = sck.acquireBlock(
+                    MemorySegment.ofAddress(0x1000L), MemorySegment.ofAddress(0x2000L),
+                    MemorySegment.ofAddress(0x3000L), 4L);
+            MemorySegment res = sck.awaitCallback(pending, 4L, lateComplete, held, lateReleased::add, 10L);
+            assertEquals(MemorySegment.NULL, res);
+            assertEquals(List.of(nativeObj), lateReleased);
+            assertTrue(pending.isEmpty());
+        }
     }
 
     @Test
@@ -165,14 +188,17 @@ class MacOsScreenCaptureKitUnitTest {
             assertEquals(second.segment().address(), third.segment().address());
             sck.releaseBlockSlot(third);
 
-            // Dispatch timeout clears pending entry, frees slot, and disables after MAX_CONSECUTIVE_TIMEOUTS.
+            // Dispatch timeout clears pending entry, retires segment, frees slot, and disables after threshold.
             ConcurrentHashMap<Long, CompletableFuture<MemorySegment>> pending = new ConcurrentHashMap<>();
             List<MemorySegment> released = new ArrayList<>();
+            Set<Long> timeoutAddresses = new HashSet<>();
             for (int i = 0; i < MacOsScreenCaptureKit.MAX_CONSECUTIVE_TIMEOUTS; i++) {
-                MemorySegment res = sck.dispatchAndAwait(pending, isa, invoke, desc, seg -> { }, released::add, 10L);
+                MemorySegment res = sck.dispatchAndAwait(
+                        pending, isa, invoke, desc, seg -> timeoutAddresses.add(seg.address()), released::add, 10L);
                 assertEquals(MemorySegment.NULL, res);
                 assertTrue(pending.isEmpty());
             }
+            assertEquals(MacOsScreenCaptureKit.MAX_CONSECUTIVE_TIMEOUTS, timeoutAddresses.size());
             assertTrue(sck.isDisabled());
         }
     }
@@ -214,6 +240,7 @@ class MacOsScreenCaptureKitUnitTest {
             }
             MacOsScreenCaptureKit.BlockSlot afterInterrupt = sck.acquireBlock(isa, invoke, desc, 22L);
             assertTrue(afterInterrupt.reusable());
+            assertNotEquals(held.segment().address(), afterInterrupt.segment().address());
             sck.releaseBlockSlot(afterInterrupt);
         }
     }
