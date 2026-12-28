@@ -559,6 +559,8 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
         }
     }
 
+    // Invoked by FFM upcall stub via MethodHandles.findStatic.
+    @SuppressWarnings("UnusedMethod")
     private static void onShareableContentCallback(
             MemorySegment blockPtr, MemorySegment content, MemorySegment error) {
         long token = blockPtr.reinterpret(BLOCK_LITERAL_SIZE).get(ValueLayout.JAVA_LONG, BLOCK_TOKEN_OFFSET);
@@ -572,6 +574,8 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
                 obj -> releaseObjcStaticQuietly(stubs, obj));
     }
 
+    // Invoked by FFM upcall stub via MethodHandles.findStatic.
+    @SuppressWarnings("UnusedMethod")
     private static void onScreenshotCallback(
             MemorySegment blockPtr, MemorySegment cgImage, MemorySegment error) {
         long token = blockPtr.reinterpret(BLOCK_LITERAL_SIZE).get(ValueLayout.JAVA_LONG, BLOCK_TOKEN_OFFSET);
