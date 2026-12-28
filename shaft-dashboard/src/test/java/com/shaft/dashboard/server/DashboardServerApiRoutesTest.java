@@ -47,6 +47,24 @@ class DashboardServerApiRoutesTest {
             String dashboardCss = get(http, port, "/styles.css").body().toLowerCase(Locale.ROOT);
             assertTrue(dashboardCss.contains("#00335c") && dashboardCss.contains("#005596"));
             assertTrue(dashboardCss.contains("prefers-color-scheme: dark") && dashboardCss.contains(":root[data-theme=\"dark\"]"));
+            String cssNoComments = dashboardCss.replaceAll("(?s)/\\*.*?\\*/", "");
+            var lightRoot = java.util.regex.Pattern.compile("(?s)(?:^|\\n):root\\s*\\{([^}]*)\\}").matcher(cssNoComments);
+            assertTrue(lightRoot.find());
+            assertTrue(lightRoot.group(1).contains("--shaft-hud-border: #005596"));
+            assertTrue(lightRoot.group(1).contains("--shaft-interactive-border: var(--shaft-accent)"));
+            var mediaDark = java.util.regex.Pattern.compile("(?s):root:not\\(\\[data-theme=\"light\"\\]\\)\\s*\\{([^}]*)\\}").matcher(cssNoComments);
+            assertTrue(mediaDark.find());
+            assertTrue(mediaDark.group(1).contains("--shaft-hud-border: #64748b"));
+            assertTrue(mediaDark.group(1).contains("--shaft-interactive-border: #64748b"));
+            var attrDark = java.util.regex.Pattern.compile("(?s):root\\[data-theme=\"dark\"\\]\\s*\\{([^}]*)\\}").matcher(cssNoComments);
+            assertTrue(attrDark.find());
+            assertTrue(attrDark.group(1).contains("--shaft-hud-border: #64748b"));
+            assertTrue(attrDark.group(1).contains("--shaft-interactive-border: #64748b"));
+            assertFalse(java.util.regex.Pattern.compile("--shaft-hud-border\\s*:\\s*#334155").matcher(cssNoComments).find());
+            assertFalse(java.util.regex.Pattern.compile("(?<![-\\w])border(?:-(?:top|right|bottom|left))?(?:-color)?\\s*:[^;]*(?:var\\(--shaft-(?:accent|cyan)\\)|#005596)").matcher(cssNoComments).find());
+            for (String sel : new String[]{"input:focus, select:focus", ".modal-tabs .btn.active", ".preset-chip:hover, .day-pill:hover, .filter-pill:hover", ".day-pill.active, .filter-pill.active"}) {
+                assertTrue(java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(sel) + "\\s*\\{[^}]*border-color\\s*:\\s*var\\(--shaft-interactive-border\\)").matcher(cssNoComments).find(), sel);
+            }
             assertFalse(dashboardCss.contains("#c4162a") || dashboardCss.contains("#526378")
                     || dashboardCss.contains("#0891b2") || dashboardCss.contains("#22d3ee"));
             String dashboardHtml = get(http, port, "/").body();
