@@ -822,7 +822,8 @@ public class TestNGListenerCoverageUnitTest {
         Mockito.when(invokedMethod.isConfigurationMethod()).thenReturn(true);
         Mockito.when(invokedMethod.getTestMethod()).thenReturn(testMethod);
         Mockito.when(testMethod.isBeforeClassConfiguration()).thenReturn(beforeClass);
-        Mockito.when(testMethod.getRealClass()).thenReturn(testClass);
+        var resultTestClass = testResult.getTestClass();
+        Mockito.doReturn(testClass).when(resultTestClass).getRealClass();
         setExecutionStartTime(System.currentTimeMillis());
         try (MockedStatic<RetryAnalyzer> ignoredRetry = Mockito.mockStatic(RetryAnalyzer.class);
              MockedStatic<JiraHelper> ignoredJira = Mockito.mockStatic(JiraHelper.class);
