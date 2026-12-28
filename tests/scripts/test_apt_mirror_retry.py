@@ -166,6 +166,87 @@ class AptMirrorRetryTest(unittest.TestCase):
         self.assertIn("id -u _apt", action_text)
         self.assertIn('-m 0700 -o _apt -g root "$archives/partial"', action_text)
 
+    def test_sigterm_exits_143_and_restores_mirrors_after_mutation(self):
+        import select
+        import signal
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            mirrors = t / "apt-mirrors.txt"
+            mirrors.write_text("http://azure.archive.ubuntu.com/ubuntu/\n", encoding="utf-8")
+            count = t / "count"
+            count.write_text("0", encoding="utf-8")
+            ready = t / "ready.fifo"
+            os.mkfifo(ready)
+            cmd = t / "slow_cmd.sh"
+            cmd.write_text(
+                "#!/usr/bin/env bash\n"
+                "n=$(($(cat \"$COUNT_FILE\") + 1))\n"
+                "echo \"$n\" > \"$COUNT_FILE\"\n"
+                "if [ \"$n\" -eq 1 ]; then exit 124; fi\n"
+                f"echo ready > \"{ready}\"\n"
+                "sleep 1\n",
+                encoding="utf-8",
+            )
+            cmd.chmod(cmd.stat().st_mode | stat.S_IEXEC)
+            fd = os.open(ready, os.O_RDWR | os.O_NONBLOCK)
+            try:
+                proc = subprocess.Popen(
+                    ["bash", str(SCRIPT), "10", str(cmd)],
+                    env=self._env(mirrors, count),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                readable, _, _ = select.select([fd], [], [], 5.0)
+                self.assertTrue(readable, "attempt 2 did not signal readiness")
+                proc.send_signal(signal.SIGTERM)
+                proc.communicate(timeout=10)
+            finally:
+                os.close(fd)
+            self.assertEqual(143, proc.returncode)
+            self.assertEqual("http://azure.archive.ubuntu.com/ubuntu/\n", mirrors.read_text(encoding="utf-8"))
+
+    def test_recovery_skips_sigkill_when_apt_exits_and_bounds_dpkg_and_grep_ignores_comments(self):
+        with tempfile.TemporaryDirectory() as bin_dir:
+            b = Path(bin_dir)
+            sudo_log = b / "sudo.log"
+            timeout_log = b / "timeout.log"
+            (b / "sudo").write_text(
+                "#!/usr/bin/env bash\n"
+                f"echo \"$*\" >> \"{sudo_log}\"\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            (b / "pgrep").write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+            (b / "timeout").write_text(
+                "#!/usr/bin/env bash\n"
+                f"echo \"$*\" >> \"{timeout_log}\"\n"
+                "if [ \"$1\" = \"--kill-after=10\" ]; then exit 0; fi\n"
+                "shift 2\n"
+                "exec \"$@\"\n",
+                encoding="utf-8",
+            )
+            for name in ("sudo", "pgrep", "timeout"):
+                p = b / name
+                p.chmod(p.stat().st_mode | stat.S_IEXEC)
+            res, attempts, _, _ = self._run_cmd(
+                "10",
+                'if [ "$n" -eq 1 ]; then exit 137; fi\n',
+                extra_env={"APT_RETRY_SKIP_RECOVERY": "0", "PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"},
+            )
+            self.assertEqual(0, res.returncode, res.stdout + res.stderr)
+            self.assertEqual(2, attempts)
+            sudo_text = sudo_log.read_text(encoding="utf-8")
+            self.assertIn("pkill -TERM -x apt-get", sudo_text)
+            self.assertNotIn("pkill -KILL", sudo_text)
+            timeout_text = timeout_log.read_text(encoding="utf-8")
+            self.assertIn("--kill-after=10 60 sudo -n env DEBIAN_FRONTEND=noninteractive dpkg --configure -a", timeout_text)
+            script_text = SCRIPT.read_text(encoding="utf-8")
+            self.assertIn("^[^#]*apt-mirrors\\.txt", script_text)
+            self.assertIn("trap 'exit 143' TERM", script_text)
+            self.assertIn("trap 'exit 130' INT", script_text)
+
 
 if __name__ == "__main__":
     unittest.main()

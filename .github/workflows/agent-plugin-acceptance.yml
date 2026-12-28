@@ -91,6 +91,7 @@ jobs:
             tests.scripts.test_agnix_conformance
             tests.scripts.test_assemble_shaft_skills_plugin
             tests.scripts.test_build_retry
+            tests.scripts.test_apt_mirror_retry
             tests.scripts.test_prefetch_kind_toolcache
             tests.scripts.test_grid_cdp_contract
             tests.scripts.test_mcp_builder_python

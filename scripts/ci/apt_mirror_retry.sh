@@ -46,7 +46,7 @@ can_mutate_mirrors() {
   if [ -n "${APT_MIRRORS_FILE:-}" ]; then
     return 0
   fi
-  grep -rq "apt-mirrors.txt" /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null
+  grep -Eq '^[^#]*apt-mirrors\.txt' /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null
 }
 
 write_mirrors() {
@@ -79,7 +79,9 @@ cleanup() {
   [ -n "$current_log" ] && rm -f "$current_log"
   [ -n "$backup" ] && rm -f "$backup"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [ -f "$mirrors_file" ]; then
   tmp_backup=$(mktemp) || { echo "apt-mirror-retry: mktemp failed" >&2; exit 1; }
@@ -128,16 +130,20 @@ recover_apt_state() {
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] || grep -Eq "$LOCK_ERR" "$log_path"; then
     sudo -n pkill -TERM -x apt-get 2>/dev/null || true
     sudo -n pkill -TERM -x apt 2>/dev/null || true
+    local still_running=1
     for _ in 1 2 3 4 5; do
       if ! pgrep -x apt-get >/dev/null 2>&1 && ! pgrep -x apt >/dev/null 2>&1; then
+        still_running=0
         break
       fi
       sleep 1
     done
-    sudo -n pkill -KILL -x apt-get 2>/dev/null || true
-    sudo -n pkill -KILL -x apt 2>/dev/null || true
+    if [ "$still_running" -eq 1 ]; then
+      sudo -n pkill -KILL -x apt-get 2>/dev/null || true
+      sudo -n pkill -KILL -x apt 2>/dev/null || true
+    fi
   fi
-  timeout 60 sudo -n env DEBIAN_FRONTEND=noninteractive dpkg --configure -a --force-confdef --force-confold 2>/dev/null || true
+  timeout --kill-after=10 60 sudo -n env DEBIAN_FRONTEND=noninteractive dpkg --configure -a --force-confdef --force-confold 2>/dev/null || true
 }
 
 attempt=1
