@@ -505,11 +505,7 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
         }
         // Clear per-thread property overrides when a new test class begins on a pooled
         // thread before evaluating class-level execution guards.
-        Class<?> incomingClass = method.getTestMethod().getRealClass();
-        if (incomingClass != null && !incomingClass.equals(activeTestClass.get())) {
-            Properties.clearForCurrentThread();
-            activeTestClass.set(incomingClass);
-        }
+        clearPropertiesOfPreviousClass(iTestResult.getTestClass());
         if (method.isTestMethod()) {
             var infraStopReason = InfraFailureGuard.stopReason();
             if (infraStopReason.isPresent()) {
@@ -678,6 +674,16 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
         }
         synchronized (skippedTests) {
             skippedTests.clear();
+        }
+    }
+
+    // Setup methods inherited from a base class belong to the running test class,
+    // not to the class that declares them.
+    private static void clearPropertiesOfPreviousClass(IClass testClass) {
+        Class<?> incomingClass = testClass == null ? null : testClass.getRealClass();
+        if (incomingClass != null && !incomingClass.equals(activeTestClass.get())) {
+            Properties.clearForCurrentThread();
+            activeTestClass.set(incomingClass);
         }
     }
 
