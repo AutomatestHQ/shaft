@@ -415,7 +415,12 @@ public class ValidationsExecutor {
             case "jsonPathValueEquals" ->
                     validationsHelper.validateEquals(expectedValue, RestActions.getResponseJSONValue(response.get(), jsonPath), validationComparisonType, validationType);
             case "jsonPathValueAsListEquals" -> {
-                for (Object value : Objects.requireNonNull(RestActions.getResponseJSONValueAsList((Response) response.get(), jsonPath))) {
+                List<Object> values = Objects.requireNonNull(RestActions.getResponseJSONValueAsList((Response) response.get(), jsonPath));
+                if (values.isEmpty()) {
+                    // check null instead of skipping the validation
+                    validationsHelper.validateEquals(expectedValue, null, validationComparisonType, validationType);
+                }
+                for (Object value : values) {
                     validationsHelper.validateEquals(expectedValue, value.toString(), validationComparisonType, validationType);
                 }
             }
