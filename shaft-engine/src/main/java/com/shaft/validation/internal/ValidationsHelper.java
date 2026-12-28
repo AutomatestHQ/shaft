@@ -55,6 +55,12 @@ import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchema;
 
 public class ValidationsHelper {
     private static final String VISUAL_COMPARISON_ATTACHMENT_NAME = "Visual Comparison";
+    /** @deprecated unused, kept for binary compatibility. */
+    @Deprecated
+    protected static final ThreadLocal<List<String>> verificationFailuresList = ThreadLocal.withInitial(ArrayList::new);
+    /** @deprecated unused, kept for binary compatibility. */
+    @Deprecated
+    protected static final ThreadLocal<AssertionError> verificationError = new ThreadLocal<>();
     // inherited, so that a failure in a thread started by the test, as @Test(timeOut) does, reaches the listener
     private static final ThreadLocal<SoftFailures> softFailures = new InheritableThreadLocal<>() {
         @Override
