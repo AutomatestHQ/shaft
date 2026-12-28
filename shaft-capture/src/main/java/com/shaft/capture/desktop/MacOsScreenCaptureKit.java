@@ -18,8 +18,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 
@@ -54,15 +57,19 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
             new ConcurrentHashMap<>();
 
     private static final Object STATIC_LOCK = new Object();
-    private static @Nullable SharedCallbackStubs sharedStubs;
+    private static volatile @Nullable SharedCallbackStubs sharedStubs;
 
     private record SharedCallbackStubs(
             MemorySegment globalBlockIsa,
             MemorySegment descriptor,
             MemorySegment contentInvoke,
             MemorySegment imageInvoke,
+            MemorySegment selRetain,
+            MemorySegment selRelease,
             MethodHandle retainObjc,
-            MethodHandle cgImageRetain) {
+            MethodHandle releaseObjc,
+            MethodHandle cgImageRetain,
+            MethodHandle cgImageRelease) {
     }
 
     private record SckApi(
@@ -122,10 +129,10 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
     private @Nullable Arena apiArena;
     private @Nullable SckApi api;
     private @Nullable CachedFilter cachedFilter;
-    private int consecutiveTimeouts;
-    private boolean disabled;
-    private boolean closed;
-    private @Nullable MemorySegment reusableBlock;
+    private final AtomicInteger consecutiveTimeouts = new AtomicInteger(0);
+    private volatile boolean disabled;
+    private volatile boolean closed;
+    private volatile @Nullable MemorySegment reusableBlock;
     private final AtomicBoolean reusableBlockBusy = new AtomicBoolean(false);
 
     MacOsScreenCaptureKit(
@@ -140,9 +147,13 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
             return null;
         }
         Set<Long> normalizedExcluded = normalizeExcludedIds(excludedWindowIds);
+        // Resolve CoreGraphics handles before acquiring this instance's monitor in getOrInitApi().
         MacOsNativeFrameSource.CgHandles cgHandles = cgHandleSupplier.get();
+        if (cgHandles == null) {
+            return null;
+        }
         SckApi resolved = getOrInitApi();
-        if (cgHandles == null || resolved == null) {
+        if (resolved == null) {
             return null;
         }
         MemorySegment pool = MemorySegment.NULL;
@@ -154,7 +165,7 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
                 return null;
             }
             MemorySegment cgImg = captureCgImage(resolved, active.filter(), active.config());
-            if (cgImg.equals(MemorySegment.NULL)) {
+            if (invalidateCachedFilterIfNull(cgImg, seg -> releaseObjcQuietly(resolved, seg))) {
                 return null;
             }
             return MacOsNativeFrameSource.readAndReleaseCgImage(cgHandles, cgImg);
@@ -270,82 +281,143 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
         if (mutable.equals(MemorySegment.NULL)) {
             return MemorySegment.NULL;
         }
-        if (excludedIds.isEmpty()) {
+        boolean transferred = false;
+        try {
+            if (excludedIds.isEmpty()) {
+                transferred = true;
+                return mutable;
+            }
+            MemorySegment windows = (MemorySegment) s.msgId0().invokeExact(content, s.selWindows());
+            if (windows.equals(MemorySegment.NULL)) {
+                return MemorySegment.NULL;
+            }
+            long rawCount = (long) s.msgLong0().invokeExact(windows, s.selCount());
+            int count = (int) Math.min(rawCount, 4096L);
+            long[] winIds = new long[count];
+            for (int i = 0; i < count; i++) {
+                MemorySegment w = (MemorySegment) s.msgId1Long().invokeExact(windows, s.selObjectAtIndex(), (long) i);
+                winIds[i] = w.equals(MemorySegment.NULL)
+                        ? 0L : normalizeUnsignedWindowId((int) s.msgInt0().invokeExact(w, s.selWindowId()));
+            }
+            int[] matches = matchExcludedWindowIndices(winIds, excludedIds);
+            if (matches == null) {
+                return MemorySegment.NULL;
+            }
+            for (int idx : matches) {
+                MemorySegment w = (MemorySegment) s.msgId1Long().invokeExact(windows, s.selObjectAtIndex(), (long) idx);
+                s.msgVoid1Obj().invokeExact(mutable, s.selAddObject(), w);
+            }
+            transferred = true;
             return mutable;
+        } finally {
+            if (!transferred) {
+                releaseObjcQuietly(s, mutable);
+            }
         }
-        MemorySegment windows = (MemorySegment) s.msgId0().invokeExact(content, s.selWindows());
-        if (windows.equals(MemorySegment.NULL)) {
-            releaseObjcQuietly(s, mutable);
-            return MemorySegment.NULL;
-        }
-        long rawCount = (long) s.msgLong0().invokeExact(windows, s.selCount());
-        int count = (int) Math.min(rawCount, 4096L);
-        long[] winIds = new long[count];
-        for (int i = 0; i < count; i++) {
-            MemorySegment w = (MemorySegment) s.msgId1Long().invokeExact(windows, s.selObjectAtIndex(), (long) i);
-            winIds[i] = w.equals(MemorySegment.NULL)
-                    ? 0L : normalizeUnsignedWindowId((int) s.msgInt0().invokeExact(w, s.selWindowId()));
-        }
-        int[] matches = matchExcludedWindowIndices(winIds, excludedIds);
-        if (matches == null) {
-            releaseObjcQuietly(s, mutable);
-            return MemorySegment.NULL;
-        }
-        for (int idx : matches) {
-            MemorySegment w = (MemorySegment) s.msgId1Long().invokeExact(windows, s.selObjectAtIndex(), (long) idx);
-            s.msgVoid1Obj().invokeExact(mutable, s.selAddObject(), w);
-        }
-        return mutable;
+    }
+
+    @FunctionalInterface
+    interface ThrowingSegmentConsumer {
+        void accept(MemorySegment block) throws Throwable;
     }
 
     private MemorySegment fetchShareableContent(SckApi s) throws Throwable {
-        long token = NEXT_TOKEN.getAndIncrement();
-        CompletableFuture<MemorySegment> future = new CompletableFuture<>();
-        PENDING_CONTENT.put(token, future);
-        BlockSlot slot = acquireBlock(s, s.contentInvoke(), token);
-        s.msgVoid1Obj().invokeExact(s.clsShareableContent(), s.selGetShareable(), slot.segment());
-        return awaitCallback(PENDING_CONTENT, token, future, slot);
+        return dispatchAndAwait(
+                PENDING_CONTENT,
+                s.globalBlockIsa(),
+                s.contentInvoke(),
+                s.descriptor(),
+                block -> s.msgVoid1Obj().invokeExact(s.clsShareableContent(), s.selGetShareable(), block),
+                obj -> releaseObjcQuietly(s, obj),
+                DEFAULT_TIMEOUT_MS);
     }
 
     private MemorySegment captureCgImage(SckApi s, MemorySegment filter, MemorySegment config) throws Throwable {
-        long token = NEXT_TOKEN.getAndIncrement();
-        CompletableFuture<MemorySegment> future = new CompletableFuture<>();
-        PENDING_IMAGE.put(token, future);
-        BlockSlot slot = acquireBlock(s, s.imageInvoke(), token);
-        s.msgVoid3Obj().invokeExact(s.clsScreenshotManager(), s.selCaptureImage(), filter, config, slot.segment());
-        return awaitCallback(PENDING_IMAGE, token, future, slot);
+        return dispatchAndAwait(
+                PENDING_IMAGE,
+                s.globalBlockIsa(),
+                s.imageInvoke(),
+                s.descriptor(),
+                block -> s.msgVoid3Obj().invokeExact(
+                        s.clsScreenshotManager(), s.selCaptureImage(), filter, config, block),
+                img -> releaseCgImageStaticQuietly(sharedStubs, img),
+                DEFAULT_TIMEOUT_MS);
     }
 
-    private MemorySegment awaitCallback(
+    MemorySegment dispatchAndAwait(
+            ConcurrentHashMap<Long, CompletableFuture<MemorySegment>> pending,
+            MemorySegment globalBlockIsa,
+            MemorySegment invoke,
+            MemorySegment descriptor,
+            ThrowingSegmentConsumer objcSend,
+            Consumer<MemorySegment> releaseFn,
+            long timeoutMs) throws Throwable {
+        long token = NEXT_TOKEN.getAndIncrement();
+        CompletableFuture<MemorySegment> future = new CompletableFuture<>();
+        pending.put(token, future);
+        BlockSlot slot = acquireBlock(globalBlockIsa, invoke, descriptor, token);
+        try {
+            objcSend.accept(slot.segment());
+        } catch (Throwable ex) {
+            pending.remove(token);
+            cancelOrReleaseLate(future, releaseFn);
+            releaseBlockSlot(slot);
+            throw ex;
+        }
+        return awaitCallback(pending, token, future, slot, releaseFn, timeoutMs);
+    }
+
+    MemorySegment awaitCallback(
             ConcurrentHashMap<Long, CompletableFuture<MemorySegment>> pending,
             long token,
             CompletableFuture<MemorySegment> future,
-            BlockSlot slot) {
+            BlockSlot slot,
+            Consumer<MemorySegment> releaseFn,
+            long timeoutMs) {
         try {
-            MemorySegment result = future.get(DEFAULT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-            consecutiveTimeouts = 0;
+            MemorySegment result = future.get(timeoutMs, TimeUnit.MILLISECONDS);
+            consecutiveTimeouts.set(0);
             releaseBlockSlot(slot);
             return result;
         } catch (TimeoutException ex) {
             pending.remove(token);
-            consecutiveTimeouts++;
-            if (isDisabledAfterTimeouts(consecutiveTimeouts)) {
+            cancelOrReleaseLate(future, releaseFn);
+            int count = consecutiveTimeouts.incrementAndGet();
+            if (isDisabledAfterTimeouts(count)) {
                 disabled = true;
             }
-            LOG.fine("ScreenCaptureKit callback timed out (count=" + consecutiveTimeouts + ")");
-            // Intentionally keep timed-out global block slot unreturned to avoid use-after-reuse.
+            LOG.fine("ScreenCaptureKit callback timed out (count=" + count + ")");
+            retireTimedOutSlot(slot);
+            return MemorySegment.NULL;
+        } catch (InterruptedException ex) {
+            pending.remove(token);
+            cancelOrReleaseLate(future, releaseFn);
+            releaseBlockSlot(slot);
+            Thread.currentThread().interrupt();
             return MemorySegment.NULL;
         } catch (Throwable ex) {
             pending.remove(token);
+            cancelOrReleaseLate(future, releaseFn);
             releaseBlockSlot(slot);
             return MemorySegment.NULL;
         }
     }
 
-    private record BlockSlot(MemorySegment segment, boolean reusable) {
+    private static void cancelOrReleaseLate(
+            CompletableFuture<MemorySegment> future, Consumer<MemorySegment> releaseFn) {
+        if (!future.cancel(false) && !future.isCancelled()) {
+            MemorySegment late = future.getNow(MemorySegment.NULL);
+            if (!late.equals(MemorySegment.NULL)) {
+                releaseFn.accept(late);
+            }
+        }
     }
 
-    private BlockSlot acquireBlock(SckApi s, MemorySegment invoke, long token) {
+    record BlockSlot(MemorySegment segment, boolean reusable) {
+    }
+
+    BlockSlot acquireBlock(
+            MemorySegment globalBlockIsa, MemorySegment invoke, MemorySegment descriptor, long token) {
         MemorySegment seg;
         boolean reusable = false;
         if (reusableBlockBusy.compareAndSet(false, true)) {
@@ -359,12 +431,21 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
         } else {
             seg = Arena.global().allocate(BLOCK_LITERAL_SIZE, 8L);
         }
-        writeGlobalBlockHeader(seg, s.globalBlockIsa(), invoke, s.descriptor(), token);
+        writeGlobalBlockHeader(seg, globalBlockIsa, invoke, descriptor, token);
         return new BlockSlot(seg, reusable);
     }
 
-    private void releaseBlockSlot(BlockSlot slot) {
+    void releaseBlockSlot(BlockSlot slot) {
         if (slot.reusable()) {
+            reusableBlockBusy.set(false);
+        }
+    }
+
+    void retireTimedOutSlot(BlockSlot slot) {
+        if (slot.reusable()) {
+            // Abandon timed-out segment (pinned in Arena.global()) so late GCD callbacks cannot
+            // see a reused token, while freeing the slot so future calls allocate a fresh block.
+            reusableBlock = null;
             reusableBlockBusy.set(false);
         }
     }
@@ -447,71 +528,122 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
         return timeoutCount >= MAX_CONSECUTIVE_TIMEOUTS;
     }
 
+    static void handleCallback(
+            ConcurrentHashMap<Long, CompletableFuture<MemorySegment>> pending,
+            long token,
+            MemorySegment nativeObj,
+            MemorySegment error,
+            Function<MemorySegment, MemorySegment> retainFn,
+            Consumer<MemorySegment> releaseFn) {
+        CompletableFuture<MemorySegment> future = pending.remove(token);
+        if (future == null || future.isDone()) {
+            return;
+        }
+        if (!error.equals(MemorySegment.NULL) || nativeObj.equals(MemorySegment.NULL)) {
+            future.complete(MemorySegment.NULL);
+            return;
+        }
+        MemorySegment retained;
+        try {
+            retained = retainFn.apply(nativeObj);
+        } catch (Throwable ex) {
+            future.complete(MemorySegment.NULL);
+            return;
+        }
+        if (retained.equals(MemorySegment.NULL)) {
+            future.complete(MemorySegment.NULL);
+            return;
+        }
+        if (!future.complete(retained)) {
+            releaseFn.accept(retained);
+        }
+    }
+
     private static void onShareableContentCallback(
             MemorySegment blockPtr, MemorySegment content, MemorySegment error) {
         long token = blockPtr.reinterpret(BLOCK_LITERAL_SIZE).get(ValueLayout.JAVA_LONG, BLOCK_TOKEN_OFFSET);
-        CompletableFuture<MemorySegment> future = PENDING_CONTENT.remove(token);
-        if (future == null) {
-            return;
-        }
-        if (!error.equals(MemorySegment.NULL) || content.equals(MemorySegment.NULL)) {
-            future.complete(MemorySegment.NULL);
-            return;
-        }
         SharedCallbackStubs stubs = sharedStubs;
-        if (stubs == null) {
-            future.complete(MemorySegment.NULL);
-            return;
-        }
-        try {
-            MemorySegment retained = (MemorySegment) stubs.retainObjc().invokeExact(content, selRetainStatic());
-            future.complete(retained.equals(MemorySegment.NULL) ? MemorySegment.NULL : retained);
-        } catch (Throwable ex) {
-            future.complete(MemorySegment.NULL);
-        }
+        handleCallback(
+                PENDING_CONTENT,
+                token,
+                content,
+                error,
+                obj -> retainObjcOrNull(stubs, obj),
+                obj -> releaseObjcStaticQuietly(stubs, obj));
     }
 
     private static void onScreenshotCallback(
             MemorySegment blockPtr, MemorySegment cgImage, MemorySegment error) {
         long token = blockPtr.reinterpret(BLOCK_LITERAL_SIZE).get(ValueLayout.JAVA_LONG, BLOCK_TOKEN_OFFSET);
-        CompletableFuture<MemorySegment> future = PENDING_IMAGE.remove(token);
-        if (future == null) {
-            return;
-        }
-        if (!error.equals(MemorySegment.NULL) || cgImage.equals(MemorySegment.NULL)) {
-            future.complete(MemorySegment.NULL);
-            return;
-        }
         SharedCallbackStubs stubs = sharedStubs;
+        handleCallback(
+                PENDING_IMAGE,
+                token,
+                cgImage,
+                error,
+                img -> retainCgImageOrNull(stubs, img),
+                img -> releaseCgImageStaticQuietly(stubs, img));
+    }
+
+    private static MemorySegment retainObjcOrNull(@Nullable SharedCallbackStubs stubs, MemorySegment obj) {
         if (stubs == null) {
-            future.complete(MemorySegment.NULL);
+            return MemorySegment.NULL;
+        }
+        try {
+            return (MemorySegment) stubs.retainObjc().invokeExact(obj, stubs.selRetain());
+        } catch (Throwable ex) {
+            return MemorySegment.NULL;
+        }
+    }
+
+    private static void releaseObjcStaticQuietly(@Nullable SharedCallbackStubs stubs, MemorySegment obj) {
+        if (stubs == null || obj.equals(MemorySegment.NULL)) {
             return;
         }
         try {
-            MemorySegment retained = (MemorySegment) stubs.cgImageRetain().invokeExact(cgImage);
-            future.complete(retained.equals(MemorySegment.NULL) ? MemorySegment.NULL : retained);
-        } catch (Throwable ex) {
-            future.complete(MemorySegment.NULL);
+            stubs.releaseObjc().invokeExact(obj, stubs.selRelease());
+        } catch (Throwable ignored) {
+            // Best-effort Objective-C release.
         }
     }
 
-    private static volatile MemorySegment cachedRetainSel = MemorySegment.NULL;
-
-    private static MemorySegment selRetainStatic() {
-        return cachedRetainSel;
+    private static MemorySegment retainCgImageOrNull(@Nullable SharedCallbackStubs stubs, MemorySegment img) {
+        if (stubs == null) {
+            return MemorySegment.NULL;
+        }
+        try {
+            return (MemorySegment) stubs.cgImageRetain().invokeExact(img);
+        } catch (Throwable ex) {
+            return MemorySegment.NULL;
+        }
     }
 
-    private static SharedCallbackStubs getOrInitStubs(
-            Linker linker, SymbolLookup objc, SymbolLookup cg, SymbolLookup sys) throws Throwable {
+    private static void releaseCgImageStaticQuietly(@Nullable SharedCallbackStubs stubs, MemorySegment img) {
+        if (stubs == null || img.equals(MemorySegment.NULL)) {
+            return;
+        }
+        try {
+            stubs.cgImageRelease().invokeExact(img);
+        } catch (Throwable ignored) {
+            // Best-effort CoreGraphics image release.
+        }
+    }
+
+    private static SharedCallbackStubs getOrInitStubs(Linker linker) throws Throwable {
         SharedCallbackStubs existing = sharedStubs;
         if (existing != null) {
             return existing;
         }
         synchronized (STATIC_LOCK) {
-            if (sharedStubs != null) {
-                return sharedStubs;
+            SharedCallbackStubs current = sharedStubs;
+            if (current != null) {
+                return current;
             }
             Arena global = Arena.global();
+            // Load process-wide stub libraries in Arena.global() so closing instance #1 never breaks instance #2.
+            SymbolLookup objc = SymbolLookup.libraryLookup(OBJC_RUNTIME, global);
+            SymbolLookup cg = SymbolLookup.libraryLookup(CORE_GRAPHICS, global);
+            SymbolLookup sys = SymbolLookup.libraryLookup(LIB_SYSTEM, global);
             MemorySegment isa = sys.find("_NSConcreteGlobalBlock").orElseThrow();
             MemorySegment desc = global.allocate(BLOCK_DESCRIPTOR_SIZE, 8L);
             writeBlockDescriptor(desc);
@@ -528,17 +660,30 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
             MethodHandle selRegister = linker.downcallHandle(
                     objc.find("sel_registerName").orElseThrow(),
                     FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+            MemorySegment selRetain;
+            MemorySegment selRelease;
             try (Arena scratch = Arena.ofConfined()) {
-                cachedRetainSel = (MemorySegment) selRegister.invokeExact(scratch.allocateFrom("retain"));
+                selRetain = sel(selRegister, scratch, "retain");
+                selRelease = sel(selRegister, scratch, "release");
             }
+            MemorySegment msgSend = objc.find("objc_msgSend").orElseThrow();
             MethodHandle retainObjc = linker.downcallHandle(
-                    objc.find("objc_msgSend").orElseThrow(),
+                    msgSend,
                     FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+            MethodHandle releaseObjc = linker.downcallHandle(
+                    msgSend,
+                    FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
             MethodHandle cgRetain = linker.downcallHandle(
                     cg.find("CGImageRetain").orElseThrow(),
                     FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-            sharedStubs = new SharedCallbackStubs(isa, desc, contentStub, imageStub, retainObjc, cgRetain);
-            return sharedStubs;
+            MethodHandle cgRelease = linker.downcallHandle(
+                    cg.find("CGImageRelease").orElseThrow(),
+                    FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+            SharedCallbackStubs created = new SharedCallbackStubs(
+                    isa, desc, contentStub, imageStub,
+                    selRetain, selRelease, retainObjc, releaseObjc, cgRetain, cgRelease);
+            sharedStubs = created;
+            return created;
         }
     }
 
@@ -576,7 +721,6 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
         SymbolLookup.libraryLookup(FOUNDATION, arena);
         SymbolLookup.libraryLookup(SCREEN_CAPTURE_KIT, arena);
         SymbolLookup cg = SymbolLookup.libraryLookup(CORE_GRAPHICS, arena);
-        SymbolLookup sys = SymbolLookup.libraryLookup(LIB_SYSTEM, arena);
 
         MethodHandle getClass = linker.downcallHandle(
                 objc.find("objc_getClass").orElseThrow(),
@@ -597,7 +741,7 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
                     || clsMutArr.equals(MemorySegment.NULL)) {
                 return null;
             }
-            SharedCallbackStubs stubs = getOrInitStubs(linker, objc, cg, sys);
+            SharedCallbackStubs stubs = getOrInitStubs(linker);
             return new SckApi(
                     stubs.globalBlockIsa(), stubs.descriptor(), stubs.contentInvoke(), stubs.imageInvoke(),
                     clsContent, clsFilter, clsConfig, clsShot, clsMutArr,
@@ -632,8 +776,7 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
                     linker.downcallHandle(msgSend, FunctionDescriptor.of(
                             ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
                             ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
-                    linker.downcallHandle(msgSend, FunctionDescriptor.ofVoid(
-                            ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                    stubs.releaseObjc(),
                     linker.downcallHandle(msgSend, FunctionDescriptor.ofVoid(
                             ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
                     linker.downcallHandle(msgSend, FunctionDescriptor.ofVoid(
@@ -654,6 +797,31 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
 
     private static MemorySegment sel(MethodHandle selReg, Arena scratch, String name) throws Throwable {
         return (MemorySegment) selReg.invokeExact(scratch.allocateFrom(name));
+    }
+
+    boolean isDisabled() {
+        return disabled;
+    }
+
+    boolean hasCachedFilter() {
+        return cachedFilter != null;
+    }
+
+    void cacheFilter(int displayId, Set<Long> excludedIds, MemorySegment filter, MemorySegment config) {
+        cachedFilter = new CachedFilter(displayId, excludedIds, filter, config);
+    }
+
+    boolean invalidateCachedFilterIfNull(MemorySegment cgImg, Consumer<MemorySegment> releaser) {
+        if (!cgImg.equals(MemorySegment.NULL)) {
+            return false;
+        }
+        CachedFilter current = cachedFilter;
+        cachedFilter = null;
+        if (current != null) {
+            releaser.accept(current.filter());
+            releaser.accept(current.config());
+        }
+        return true;
     }
 
     private void invalidateCachedFilter(@Nullable SckApi s) {
@@ -699,9 +867,10 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
     }
 
     private void closeArenaQuietly() {
-        if (apiArena != null) {
-            apiArena.close();
-            apiArena = null;
+        Arena arena = apiArena;
+        apiArena = null;
+        if (arena != null) {
+            arena.close();
         }
     }
 }

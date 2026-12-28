@@ -84,7 +84,7 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
     private volatile CaptureTelemetry lastTelemetry = new CaptureTelemetry("robot-fallback", -1L);
     private @Nullable Arena cgArena;
     private @Nullable CgHandles cgHandles;
-    private boolean closed;
+    private volatile boolean closed;
 
     /** Creates a macOS CoreGraphics/ScreenCaptureKit frame source with {@link RobotFrameSource} fallback. */
     public MacOsNativeFrameSource() {
@@ -241,11 +241,14 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             return;
         }
         closed = true;
-        if (ownedSck != null) {
-            ownedSck.close();
+        try {
+            if (ownedSck != null) {
+                ownedSck.close();
+            }
+        } finally {
+            cgHandles = null;
+            closeArenaQuietly();
         }
-        cgHandles = null;
-        closeArenaQuietly();
     }
 
     // Owned by this AutoCloseable instance and closed deterministically in close().
@@ -271,9 +274,10 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
     }
 
     private void closeArenaQuietly() {
-        if (cgArena != null) {
-            cgArena.close();
-            cgArena = null;
+        Arena arena = cgArena;
+        cgArena = null;
+        if (arena != null) {
+            arena.close();
         }
     }
 

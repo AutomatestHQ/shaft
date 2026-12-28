@@ -6,13 +6,20 @@ import java.awt.image.BufferedImage;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MacOsScreenCaptureKitUnitTest {
@@ -91,6 +98,142 @@ class MacOsScreenCaptureKitUnitTest {
             assertEquals("robot-fallback", src.backendName());
             assertEquals(fallback.captureBounds(), src.captureBounds());
             src.close();
+        }
+    }
+
+    @Test
+    void callbackFastPathSkipsRetainWhenCancelledAndReleasesOnLateCompleteRace() {
+        ConcurrentHashMap<Long, CompletableFuture<MemorySegment>> pending = new ConcurrentHashMap<>();
+        AtomicInteger retains = new AtomicInteger();
+        List<MemorySegment> released = new ArrayList<>();
+        MemorySegment nativeObj = MemorySegment.ofAddress(0xCAFEL);
+
+        // Cancelled before callback arrives: retain must never run.
+        CompletableFuture<MemorySegment> cancelled = new CompletableFuture<>();
+        cancelled.cancel(false);
+        pending.put(1L, cancelled);
+        MacOsScreenCaptureKit.handleCallback(pending, 1L, nativeObj, MemorySegment.NULL, obj -> {
+            retains.incrementAndGet();
+            return obj;
+        }, released::add);
+        assertEquals(0, retains.get());
+        assertTrue(released.isEmpty());
+        assertTrue(pending.isEmpty());
+
+        // Cancelled between retain and complete: retained native object must be released.
+        CompletableFuture<MemorySegment> racing = new CompletableFuture<>();
+        pending.put(2L, racing);
+        MacOsScreenCaptureKit.handleCallback(pending, 2L, nativeObj, MemorySegment.NULL, obj -> {
+            retains.incrementAndGet();
+            racing.cancel(false);
+            return obj;
+        }, released::add);
+        assertEquals(1, retains.get());
+        assertEquals(List.of(nativeObj), released);
+        assertTrue(pending.isEmpty());
+
+        // Error or NULL native object completes with NULL without retaining.
+        CompletableFuture<MemorySegment> errored = new CompletableFuture<>();
+        pending.put(3L, errored);
+        MacOsScreenCaptureKit.handleCallback(pending, 3L, nativeObj, MemorySegment.ofAddress(0xBADL), obj -> {
+            retains.incrementAndGet();
+            return obj;
+        }, released::add);
+        assertEquals(1, retains.get());
+        assertEquals(MemorySegment.NULL, errored.getNow(MemorySegment.ofAddress(1L)));
+    }
+
+    @Test
+    void timeoutRetiresReusableBlockFreesSlotAndDisablesAfterThreshold() throws Throwable {
+        MemorySegment isa = MemorySegment.ofAddress(0x1000L);
+        MemorySegment invoke = MemorySegment.ofAddress(0x2000L);
+        MemorySegment desc = MemorySegment.ofAddress(0x3000L);
+        try (MacOsScreenCaptureKit sck = new MacOsScreenCaptureKit(() -> false, () -> null)) {
+            MacOsScreenCaptureKit.BlockSlot first = sck.acquireBlock(isa, invoke, desc, 10L);
+            assertTrue(first.reusable());
+            sck.retireTimedOutSlot(first);
+
+            // Timed-out segment is abandoned while the slot becomes usable again for a fresh allocation.
+            MacOsScreenCaptureKit.BlockSlot second = sck.acquireBlock(isa, invoke, desc, 11L);
+            assertTrue(second.reusable());
+            assertNotEquals(first.segment().address(), second.segment().address());
+            sck.releaseBlockSlot(second);
+
+            // Healthy release reuses the healthy segment.
+            MacOsScreenCaptureKit.BlockSlot third = sck.acquireBlock(isa, invoke, desc, 12L);
+            assertTrue(third.reusable());
+            assertEquals(second.segment().address(), third.segment().address());
+            sck.releaseBlockSlot(third);
+
+            // Dispatch timeout clears pending entry, frees slot, and disables after MAX_CONSECUTIVE_TIMEOUTS.
+            ConcurrentHashMap<Long, CompletableFuture<MemorySegment>> pending = new ConcurrentHashMap<>();
+            List<MemorySegment> released = new ArrayList<>();
+            for (int i = 0; i < MacOsScreenCaptureKit.MAX_CONSECUTIVE_TIMEOUTS; i++) {
+                MemorySegment res = sck.dispatchAndAwait(pending, isa, invoke, desc, seg -> { }, released::add, 10L);
+                assertEquals(MemorySegment.NULL, res);
+                assertTrue(pending.isEmpty());
+            }
+            assertTrue(sck.isDisabled());
+        }
+    }
+
+    @Test
+    void dispatchCleanupHandlesSendThrowAndInterruptedException() throws Throwable {
+        MemorySegment isa = MemorySegment.ofAddress(0x1000L);
+        MemorySegment invoke = MemorySegment.ofAddress(0x2000L);
+        MemorySegment desc = MemorySegment.ofAddress(0x3000L);
+        ConcurrentHashMap<Long, CompletableFuture<MemorySegment>> pending = new ConcurrentHashMap<>();
+        try (MacOsScreenCaptureKit sck = new MacOsScreenCaptureKit(() -> false, () -> null)) {
+            assertThrows(IllegalStateException.class, () -> sck.dispatchAndAwait(
+                    pending, isa, invoke, desc,
+                    seg -> {
+                        throw new IllegalStateException("objc_msgSend boom");
+                    },
+                    seg -> { },
+                    50L));
+            assertTrue(pending.isEmpty());
+
+            // Slot must be released after send failure so next acquire reuses the slot.
+            MacOsScreenCaptureKit.BlockSlot slot = sck.acquireBlock(isa, invoke, desc, 20L);
+            assertTrue(slot.reusable());
+            sck.releaseBlockSlot(slot);
+
+            // InterruptedException cancels future, cleans pending, releases slot, and restores interrupt flag.
+            CompletableFuture<MemorySegment> waiting = new CompletableFuture<>();
+            pending.put(21L, waiting);
+            MacOsScreenCaptureKit.BlockSlot held = sck.acquireBlock(isa, invoke, desc, 21L);
+            Thread.currentThread().interrupt();
+            try {
+                MemorySegment result = sck.awaitCallback(pending, 21L, waiting, held, seg -> { }, 100L);
+                assertEquals(MemorySegment.NULL, result);
+                assertTrue(Thread.currentThread().isInterrupted());
+                assertTrue(waiting.isCancelled());
+                assertTrue(pending.isEmpty());
+            } finally {
+                Thread.interrupted();
+            }
+            MacOsScreenCaptureKit.BlockSlot afterInterrupt = sck.acquireBlock(isa, invoke, desc, 22L);
+            assertTrue(afterInterrupt.reusable());
+            sck.releaseBlockSlot(afterInterrupt);
+        }
+    }
+
+    @Test
+    void nullCaptureInvalidatesCachedFilterAndReleasesFilterAndConfig() {
+        MemorySegment filter = MemorySegment.ofAddress(0xF1L);
+        MemorySegment config = MemorySegment.ofAddress(0xC0L);
+        List<MemorySegment> released = new ArrayList<>();
+        try (MacOsScreenCaptureKit sck = new MacOsScreenCaptureKit(() -> false, () -> null)) {
+            sck.cacheFilter(1, Set.of(42L), filter, config);
+            assertTrue(sck.hasCachedFilter());
+
+            assertFalse(sck.invalidateCachedFilterIfNull(MemorySegment.ofAddress(0x1000L), released::add));
+            assertTrue(sck.hasCachedFilter());
+            assertTrue(released.isEmpty());
+
+            assertTrue(sck.invalidateCachedFilterIfNull(MemorySegment.NULL, released::add));
+            assertFalse(sck.hasCachedFilter());
+            assertEquals(List.of(filter, config), released);
         }
     }
 }
