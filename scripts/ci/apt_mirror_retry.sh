@@ -42,11 +42,14 @@ had_mirrors=0
 current_log=""
 mutated_mirrors=0
 
+sources_list=${APT_SOURCES_LIST:-/etc/apt/sources.list}
+sources_dir=${APT_SOURCES_DIR:-/etc/apt/sources.list.d}
+
 can_mutate_mirrors() {
-  if [ -n "${APT_MIRRORS_FILE:-}" ]; then
+  if [ -n "${APT_MIRRORS_FILE:-}" ] && [ -z "${APT_SOURCES_LIST:-}" ] && [ -z "${APT_SOURCES_DIR:-}" ]; then
     return 0
   fi
-  grep -Eq '^[^#]*apt-mirrors\.txt' /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null
+  grep -Eq '^[^#]*apt-mirrors\.txt([[:space:]]|$)' "$sources_list" "$sources_dir"/*.list "$sources_dir"/*.sources 2>/dev/null
 }
 
 write_mirrors() {
@@ -60,7 +63,9 @@ write_mirrors() {
   fi
 }
 
+active_child=""
 cleanup() {
+  trap '' INT TERM
   if [ "$mutated_mirrors" -eq 1 ]; then
     if [ "$had_mirrors" -eq 1 ] && [ -n "$backup" ] && [ -f "$backup" ]; then
       if [ -w "$mirrors_file" ]; then
@@ -79,17 +84,30 @@ cleanup() {
   [ -n "$current_log" ] && rm -f "$current_log"
   [ -n "$backup" ] && rm -f "$backup"
 }
+forward_signal() {
+  local code=$1
+  trap '' INT TERM
+  if [ -n "$active_child" ]; then
+    # Always send TERM: non-interactive bash leaves SIGINT ignored in background jobs.
+    kill -TERM "$active_child" 2>/dev/null || true
+    wait "$active_child" 2>/dev/null || true
+    active_child=""
+  fi
+  exit "$code"
+}
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'forward_signal 130' INT
+trap 'forward_signal 143' TERM
 
 if [ -f "$mirrors_file" ]; then
+  trap '' INT TERM
   tmp_backup=$(mktemp) || { echo "apt-mirror-retry: mktemp failed" >&2; exit 1; }
-  if cp "$mirrors_file" "$tmp_backup"; then
-    backup=$tmp_backup
+  backup=$tmp_backup
+  trap 'forward_signal 130' INT
+  trap 'forward_signal 143' TERM
+  if cp "$mirrors_file" "$backup"; then
     had_mirrors=1
   else
-    rm -f "$tmp_backup"
     echo "apt-mirror-retry: failed to back up ${mirrors_file}" >&2
     exit 1
   fi
@@ -131,12 +149,15 @@ recover_apt_state() {
     sudo -n pkill -TERM -x apt-get 2>/dev/null || true
     sudo -n pkill -TERM -x apt 2>/dev/null || true
     local still_running=1
-    for _ in 1 2 3 4 5; do
+    local i
+    for i in 1 2 3 4 5 6; do
       if ! pgrep -x apt-get >/dev/null 2>&1 && ! pgrep -x apt >/dev/null 2>&1; then
         still_running=0
         break
       fi
-      sleep 1
+      if [ "$i" -lt 6 ]; then
+        sleep 1
+      fi
     done
     if [ "$still_running" -eq 1 ]; then
       sudo -n pkill -KILL -x apt-get 2>/dev/null || true
@@ -151,8 +172,12 @@ while :; do
   attempt_log=$(mktemp) || { echo "apt-mirror-retry: mktemp failed" >&2; exit 1; }
   current_log=$attempt_log
   # Fresh file per attempt prevents an orphaned sudo apt-get fd from corrupting the next attempt's log or holding stdout open.
-  timeout --kill-after=15 "$timeout_s" "$@" > "$attempt_log" 2>&1
+  # Run in background + wait so INT/TERM traps fire immediately and forward TERM to timeout.
+  timeout --kill-after=15 "$timeout_s" "$@" > "$attempt_log" 2>&1 &
+  active_child=$!
+  wait "$active_child"
   rc=$?
+  active_child=""
   cat "$attempt_log"
 
   if [ "$rc" -eq 0 ]; then
