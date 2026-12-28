@@ -12,7 +12,7 @@ class CrossOsFleetDisplayCoordinateOracleTest {
     @Test
     void mixedDpiSecondaryMonitorMapsLogicalAndPhysicalPixelsDeterministically() {
         var mon = new CrossOsFleetDisplayCoordinateOracle.DisplayGeometry(
-                "mon-rog-ext", 2560, 0, 1920, 1080, 2.0, true);
+                "mon-ext-1", 2560, 0, 1920, 1080, 2.0, true);
         var pt = CrossOsFleetDisplayCoordinateOracle.mapNormalizedToMixedDpi(mon, 0.5, 1.0);
         assertEquals(2560 + 960, pt.desktopX());
         assertEquals(1079, pt.desktopY());

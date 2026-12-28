@@ -249,9 +249,10 @@ public final class WindowsNativeFrameSource implements DesktopFrameCapturer.Fram
                     (byte) 0xB7, (byte) 0xF4, (byte) 0x23, (byte) 0xCE,
                     (byte) 0x0E, (byte) 0x0C, (byte) 0x33, (byte) 0x56);
             MemorySegment factoryOut = arena.allocate(ValueLayout.ADDRESS);
+            factoryOut.set(ValueLayout.ADDRESS, 0L, MemorySegment.NULL);
             int hr = (int) getFactory.invokeExact(hstr, iid, factoryOut);
             MemorySegment factory = factoryOut.get(ValueLayout.ADDRESS, 0L);
-            if (hr >= 0 && !factory.equals(MemorySegment.NULL)) {
+            if (!factory.equals(MemorySegment.NULL)) {
                 comReleaser.accept(factory);
             }
             return formatHresult(hr);

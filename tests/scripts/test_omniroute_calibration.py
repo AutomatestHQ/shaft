@@ -108,8 +108,8 @@ class UnavailableAndAggregateTest(unittest.TestCase):
             MODULE.load_manifest(),
             trials,
             models_used=["nvidia/nemotron-3-ultra-550b-a55b"],
-            preferred_model="agy/gemini-3.7-flash-high",
-            failover_events=[{"from": "agy/gemini-3.7-flash-high", "to": "nvidia/nemotron-3-ultra-550b-a55b", "reason": "429"}],
+            preferred_model="openrouter/primary-model",
+            failover_events=[{"from": "openrouter/primary-model", "to": "nvidia/nemotron-3-ultra-550b-a55b", "reason": "429"}],
         )
         self.assertEqual({"planned": 12, "observed": 12}, evidence["trialAccounting"])
         self.assertEqual("complete", evidence["status"])
@@ -132,7 +132,7 @@ class UnavailableAndAggregateTest(unittest.TestCase):
             MODULE.load_manifest(),
             trials,
             models_used=["nvidia/nemotron-3-ultra-550b-a55b"],
-            preferred_model="agy/gemini-3.7-flash-high",
+            preferred_model="openrouter/primary-model",
             failover_events=[
                 {"from": "a", "to": "b", "reason": "429"},
                 {"from": "b", "to": "c", "reason": "429"},
@@ -155,7 +155,7 @@ class UnavailableAndAggregateTest(unittest.TestCase):
             MODULE.load_manifest(),
             trials,
             models_used=["nvidia/nemotron-3-ultra-550b-a55b"],
-            preferred_model="agy/gemini-3.7-flash-high",
+            preferred_model="openrouter/primary-model",
             failover_events=[],
         )
         self.assertEqual(12, evidence["trialAccounting"]["observed"])
@@ -170,7 +170,7 @@ class UnavailableAndAggregateTest(unittest.TestCase):
             MODULE.load_manifest(),
             trials,
             models_used=["nvidia/nemotron-3-ultra-550b-a55b"],
-            preferred_model="agy/gemini-3.7-flash-high",
+            preferred_model="openrouter/primary-model",
             failover_events=[],
         )
         self.assertEqual("NO", evidence["comparison"]["gateVerdict"]["verdict"])
@@ -188,7 +188,7 @@ class UnavailableAndAggregateTest(unittest.TestCase):
             MODULE.load_manifest(),
             trials,
             models_used=["nvidia/nemotron-3-ultra-550b-a55b"],
-            preferred_model="agy/gemini-3.7-flash-high",
+            preferred_model="openrouter/primary-model",
             failover_events=[],
         )
         evidence["metrics"]["control"]["tokens"] = None
@@ -199,7 +199,7 @@ class UnavailableAndAggregateTest(unittest.TestCase):
             MODULE.load_manifest(),
             trials,
             models_used=["nvidia/nemotron-3-ultra-550b-a55b"],
-            preferred_model="agy/gemini-3.7-flash-high",
+            preferred_model="openrouter/primary-model",
             failover_events=[],
         )
         evidence["missingInputs"] = ["see openai.com/docs"]
@@ -210,11 +210,11 @@ class ModelSelectionTest(unittest.TestCase):
     def test_prefer_primary_then_failover_skips_exhausted(self):
         candidates = [
             {"model": "agentrouter/claude-opus-4-8", "remaining": 100, "capability": "most-intelligent"},
-            {"model": "agy/gemini-3.7-flash-high", "remaining": 100, "capability": "most-intelligent"},
+            {"model": "openrouter/primary-model", "remaining": 100, "capability": "most-intelligent"},
             {"model": "nvidia/nemotron-3-ultra-550b-a55b", "remaining": 100, "capability": "most-intelligent"},
         ]
         self.assertEqual(
-            "agy/gemini-3.7-flash-high",
+            "openrouter/primary-model",
             MODULE.select_model(candidates, preferred=MODULE.PREFERRED_MODEL, skipped=set()),
         )
         self.assertEqual(
@@ -222,7 +222,7 @@ class ModelSelectionTest(unittest.TestCase):
             MODULE.select_model(
                 candidates,
                 preferred=MODULE.PREFERRED_MODEL,
-                skipped={"agy/gemini-3.7-flash-high", "agentrouter/claude-opus-4-8"},
+                skipped={"openrouter/primary-model", "agentrouter/claude-opus-4-8"},
             ),
         )
 

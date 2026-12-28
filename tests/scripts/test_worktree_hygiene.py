@@ -336,9 +336,8 @@ class WorktreeHygieneTest(unittest.TestCase):
             task_branch_ownership_manifest_matches(manifest, "ChaosEngine/owned", "c" * 40)
         )
 
-    def test_never_touch_cleanup_refuses_rog_yt_and_chrome_profile_paths(self):
+    def test_never_touch_cleanup_refuses_protected_yt_and_chrome_profile_paths(self):
         cases = (
-            self.base / "ROG_backup" / "owned-wt",
             self.base / "yt" / "owned-wt",
             self.base / "agent-chrome-user-profile-1",
             Path("/home/box/.config/google-chrome/Default"),
@@ -355,7 +354,7 @@ class WorktreeHygieneTest(unittest.TestCase):
     def test_delete_guard_resolves_from_source_tree_then_installed_overlay(self):
         # #8057: after the move SHAFT has no chaos-engine/delete_guard.py;
         # the installed overlay .chaos-engine/ ships it.
-        refusing = "def never_touch(path):\n    return 'never-touch' if 'ROG' in str(path) else ''\n"
+        refusing = "def never_touch(path):\n    return 'never-touch' if 'yt' in str(path) else ''\n"
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             self.assertIsNone(worktree_hygiene_module.delete_guard_dir(root))
@@ -369,7 +368,7 @@ class WorktreeHygieneTest(unittest.TestCase):
             before = list(sys.path)
             check = worktree_hygiene_module.load_never_touch(root)
             self.assertEqual(before, sys.path)
-            self.assertTrue(check(Path("ROG_x")))
+            self.assertTrue(check(Path("yt")))
             (root / "chaos-engine" / "delete_guard.py").write_text(refusing, encoding="utf-8")
             self.assertEqual(root / "chaos-engine", worktree_hygiene_module.delete_guard_dir(root))
 

@@ -32,10 +32,6 @@ fingerprints:
   file: SKILL.md
   reason: 'Accepted: permissions declare intended probe capabilities; detector under-reported
     (LP4 over-declare).'
-- hash: sha256:8dbbffade1c2bd2d574bd2b79c391737584dcacb0bb579d94b972a82acb777a9
-  rule_id: AST4
-  file: scripts/tests/test_assert_parent_rog_shell.py
-  reason: 'Accepted agency: tip_preflight git + unit-test subprocess with fixed argv.'
 - hash: sha256:08f7ed022ae5413cc7a77a23630c4d0d331fe38d2ea3e627a6624a2c2aef02d2
   rule_id: AST4
   file: scripts/tip_preflight.py

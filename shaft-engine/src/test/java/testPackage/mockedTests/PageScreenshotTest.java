@@ -9,7 +9,7 @@ import org.testng.annotations.Test;
 
 public class PageScreenshotTest {
     ThreadLocal<SHAFT.GUI.WebDriver> driver = new ThreadLocal<>();
-    String testPage = "data:text/html,<script>var result;</script><button alt='Google' onclick='result=\"Clicked\"'>Go</button>";
+    String testPage = "data:text/html,<script>var result;</script><button alt='Example' onclick='result=\"Clicked\"'>Go</button>";
 
     @Test
     public void captureScreenshot() {

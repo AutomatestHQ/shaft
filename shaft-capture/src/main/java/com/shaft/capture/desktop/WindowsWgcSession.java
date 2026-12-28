@@ -182,6 +182,7 @@ final class WindowsWgcSession implements AutoCloseable {
     private final @Nullable MemorySegment stagingDescBuf;
     private final @Nullable MemorySegment mappedBuf;
 
+    private final Object sessionLock = new Object();
     private volatile String diagnostic;
     private @Nullable ExecutorService comExecutor;
     private final long comCloseTimeoutNanos;
@@ -308,34 +309,36 @@ final class WindowsWgcSession implements AutoCloseable {
         return diagnostic;
     }
 
-    synchronized boolean initialize() {
-        if (closed || ops == null) {
-            return false;
-        }
-        if (initialized) {
+    boolean initialize() {
+        synchronized (sessionLock) {
+            if (closed || ops == null) {
+                return false;
+            }
+            if (initialized) {
+                return true;
+            }
+            if (Thread.currentThread().isInterrupted()) {
+                diagnostic = "init-interrupted";
+                close();
+                return false;
+            }
+            WgcOps wgcOps = this.ops;
+            comExecutor = createComExecutor();
+            AtomicBoolean cancelled = new AtomicBoolean();
+            Boolean ok = runOnComThread(
+                    cancelled,
+                    flag -> initializeOnComThread(wgcOps, flag),
+                    () -> "init-interrupted",
+                    "init-error:");
+            if (!Boolean.TRUE.equals(ok)) {
+                close();
+                if (cancelled.get()) {
+                    diagnostic = "init-interrupted";
+                }
+                return false;
+            }
             return true;
         }
-        if (Thread.currentThread().isInterrupted()) {
-            diagnostic = "init-interrupted";
-            close();
-            return false;
-        }
-        WgcOps wgcOps = this.ops;
-        comExecutor = createComExecutor();
-        AtomicBoolean cancelled = new AtomicBoolean();
-        Boolean ok = runOnComThread(
-                cancelled,
-                flag -> initializeOnComThread(wgcOps, flag),
-                () -> "init-interrupted",
-                "init-error:");
-        if (!Boolean.TRUE.equals(ok)) {
-            close();
-            if (cancelled.get()) {
-                diagnostic = "init-interrupted";
-            }
-            return false;
-        }
-        return true;
     }
 
     private boolean initializeOnComThread(WgcOps wgcOps, AtomicBoolean cancelled) {
@@ -579,17 +582,19 @@ final class WindowsWgcSession implements AutoCloseable {
         return true;
     }
 
-    synchronized @Nullable BufferedImage captureFrame() {
-        if (!initialized || closed || ops == null) {
-            return null;
+    @Nullable BufferedImage captureFrame() {
+        synchronized (sessionLock) {
+            if (!initialized || closed || ops == null) {
+                return null;
+            }
+            WgcOps wgcOps = this.ops;
+            AtomicBoolean cancelled = new AtomicBoolean();
+            return runOnComThread(
+                    cancelled,
+                    flag -> captureFrameOnComThread(wgcOps, flag),
+                    () -> !hasStagingFrame ? "initial-frame-interrupted" : "capture-interrupted",
+                    "capture-error:");
         }
-        WgcOps wgcOps = this.ops;
-        AtomicBoolean cancelled = new AtomicBoolean();
-        return runOnComThread(
-                cancelled,
-                flag -> captureFrameOnComThread(wgcOps, flag),
-                () -> !hasStagingFrame ? "initial-frame-interrupted" : "capture-interrupted",
-                "capture-error:");
     }
 
     private @Nullable BufferedImage captureFrameOnComThread(WgcOps wgcOps, AtomicBoolean cancelled) {
@@ -913,24 +918,26 @@ final class WindowsWgcSession implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() {
-        if (closed) {
-            return;
-        }
-        closed = true;
-        initialized = false;
-        hasStagingFrame = false;
-        WgcOps wgcOps = this.ops;
-        ExecutorService executor = this.comExecutor;
-        this.comExecutor = null;
-        boolean teardownCompleted = true;
-        if (executor != null) {
-            teardownCompleted = shutdownComExecutor(executor, wgcOps);
-        } else if (wgcOps != null) {
-            releaseResourcesOnComThread(wgcOps);
-        }
-        if (teardownCompleted && arena != null && ownsArena && arena.scope().isAlive()) {
-            arena.close();
+    public void close() {
+        synchronized (sessionLock) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            initialized = false;
+            hasStagingFrame = false;
+            WgcOps wgcOps = this.ops;
+            ExecutorService executor = this.comExecutor;
+            this.comExecutor = null;
+            boolean teardownCompleted = true;
+            if (executor != null) {
+                teardownCompleted = shutdownComExecutor(executor, wgcOps);
+            } else if (wgcOps != null) {
+                releaseResourcesOnComThread(wgcOps);
+            }
+            if (teardownCompleted && arena != null && ownsArena && arena.scope().isAlive()) {
+                arena.close();
+            }
         }
     }
 
