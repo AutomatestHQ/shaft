@@ -245,6 +245,8 @@ jobs:
               # what build_retry.sh needs (issue #4445).
               - 'scripts/ci/build_retry.sh'
               - 'tests/scripts/test_build_retry.py'
+              - 'scripts/ci/apt_mirror_retry.sh'
+              - 'tests/scripts/test_apt_mirror_retry.py'
               - 'scripts/ci/prefetch_kind_toolcache.py'
               - 'tests/scripts/test_prefetch_kind_toolcache.py'
               # Absorbed into the element set by name (#4531): the

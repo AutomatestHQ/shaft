@@ -602,7 +602,7 @@ jobs:
         shell: bash
         run: >-
           bash scripts/ci/apt_mirror_retry.sh 240
-          bash scripts/ci/build_retry.sh 2 15
+          bash scripts/ci/build_retry.sh 1 0
           env DEBIAN_FRONTEND=noninteractive mvn -f shaft-engine/pom.xml -e org.codehaus.mojo:exec-maven-plugin:3.8.0:java "-Dexec.mainClass=com.microsoft.playwright.CLI" "-Dexec.args=install-deps webkit"
       - name: Run Playwright WebKit E2E
         continue-on-error: true
@@ -747,7 +747,7 @@ jobs:
         shell: bash
         run: >-
           bash scripts/ci/apt_mirror_retry.sh 240
-          bash scripts/ci/build_retry.sh 2 15
+          bash scripts/ci/build_retry.sh 1 0
           env DEBIAN_FRONTEND=noninteractive mvn -f shaft-engine/pom.xml -e org.codehaus.mojo:exec-maven-plugin:3.8.0:java "-Dexec.mainClass=com.microsoft.playwright.CLI" "-Dexec.args=install-deps webkit"
       - name: Run Playwright iPhone 17 Pro Max E2E
         continue-on-error: true
