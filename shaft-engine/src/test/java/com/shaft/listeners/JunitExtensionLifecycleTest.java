@@ -12,6 +12,7 @@ import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
 import org.junit.platform.launcher.EngineFilter;
@@ -149,6 +150,15 @@ class JunitExtensionLifecycleTest {
         assertTrue(summary.getTestsSucceededCount() > 0);
     }
 
+    @Test
+    void junitLauncherShouldReportSoftVerificationFailureInsideTimeout() {
+        SHAFT.Properties.flags.set().retryMaximumNumberOfAttempts(0);
+
+        TestExecutionSummary summary = executeFixture(SoftFailureInsideTimeoutFixture.class);
+
+        assertEquals(1, summary.getTestsFailedCount());
+    }
+
     private static TestExecutionSummary executeFixture(Class<?> fixtureClass) {
         LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()
                 .selectors(DiscoverySelectors.selectClass(fixtureClass))
@@ -181,6 +191,14 @@ class JunitExtensionLifecycleTest {
 
     // Non-@Nested static fixtures are invoked explicitly via DiscoverySelectors.selectClass
     // so full-suite Surefire scans do not execute intentional failure fixtures standalone (#8206).
+    static class SoftFailureInsideTimeoutFixture {
+        @Test
+        @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+        void failsSoftly() {
+            SHAFT.Validations.verifyThat().object("actual").isEqualTo("expected").perform();
+        }
+    }
+
     static class LauncherRetryFixture {
         static final AtomicInteger attempts = new AtomicInteger();
         static final AtomicInteger beforeEachCalls = new AtomicInteger();

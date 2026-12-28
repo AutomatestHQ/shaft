@@ -70,6 +70,7 @@ public class JunitExtension implements BeforeAllCallback, AfterAllCallback, Befo
 
     @Override
     public void beforeAll(ExtensionContext context) {
+        ValidationsHelper.isolateSoftFailures();
         suiteStartTime.compareAndSet(0, System.currentTimeMillis());
         Properties.clearForCurrentThread();
         DriverFactoryHelper.preflightRemoteGridIfConfigured();
@@ -82,6 +83,7 @@ public class JunitExtension implements BeforeAllCallback, AfterAllCallback, Befo
 
     @Override
     public void beforeEach(ExtensionContext context) {
+        ValidationsHelper.isolateSoftFailures();
         ActiveRetryAttempt retryAttempt = activeRetryAttempt(context);
         if (retryAttempt != null) {
             Method method = context.getRequiredTestMethod();

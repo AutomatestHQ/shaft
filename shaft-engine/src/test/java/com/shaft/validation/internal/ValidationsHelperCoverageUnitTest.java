@@ -57,6 +57,32 @@ public class ValidationsHelperCoverageUnitTest {
         ValidationsHelper.resetVerificationStateAfterFailing();
     }
 
+    @Test
+    public void softFailureInAThreadStartedByTheTestShouldBeReported() throws InterruptedException {
+        runInNewThread(() -> ValidationsHelper.recordVerificationFailure("failed inside a timeout"));
+
+        AssertionError softFailure = ValidationsHelper.getVerificationErrorToForceFail();
+        ValidationsHelper.resetVerificationStateAfterFailing();
+        Assert.assertNotNull(softFailure);
+        Assert.assertEquals(softFailure.getMessage(), "failed inside a timeout");
+    }
+
+    @Test
+    public void softFailureOfAParallelTestShouldNotBeShared() throws InterruptedException {
+        runInNewThread(() -> {
+            ValidationsHelper.isolateSoftFailures();
+            ValidationsHelper.recordVerificationFailure("failed in another test");
+        });
+
+        Assert.assertNull(ValidationsHelper.getVerificationErrorToForceFail());
+    }
+
+    private static void runInNewThread(Runnable action) throws InterruptedException {
+        Thread thread = new Thread(action);
+        thread.start();
+        thread.join();
+    }
+
     @Test(description = "verificationSummaryText numbers every accumulated soft failure (#3516 C)")
     public void verificationSummaryTextNumbersAllSoftFailures() {
         Assert.assertNull(ValidationsHelper.verificationSummaryText(),

@@ -55,8 +55,13 @@ import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchema;
 
 public class ValidationsHelper {
     private static final String VISUAL_COMPARISON_ATTACHMENT_NAME = "Visual Comparison";
-    protected static final ThreadLocal<List<String>> verificationFailuresList = ThreadLocal.withInitial(ArrayList::new);
-    protected static final ThreadLocal<AssertionError> verificationError = new ThreadLocal<>();
+    // inherited, so that a failure in a thread started by the test, as @Test(timeOut) does, reaches the listener
+    private static final ThreadLocal<SoftFailures> softFailures = new InheritableThreadLocal<>() {
+        @Override
+        protected SoftFailures initialValue() {
+            return new SoftFailures();
+        }
+    };
     private static final ThreadLocal<Boolean> profiledValidationSuccessful = new ThreadLocal<>();
 
     static {
@@ -94,12 +99,22 @@ public class ValidationsHelper {
     }
 
     public static AssertionError getVerificationErrorToForceFail() {
-        return verificationError.get();
+        return softFailures.get().error();
     }
 
     public static void resetVerificationStateAfterFailing() {
-        verificationFailuresList.remove();
-        verificationError.remove();
+        softFailures.remove();
+    }
+
+    /**
+     * Gives the current thread its own soft failures before a test method runs, so that parallel tests
+     * do not share the ones inherited from the thread that started them. Failures already recorded by
+     * the current thread are kept.
+     */
+    public static void isolateSoftFailures() {
+        if (!softFailures.get().isPendingOnCurrentThread()) {
+            softFailures.set(new SoftFailures());
+        }
     }
 
     /**
@@ -124,8 +139,8 @@ public class ValidationsHelper {
      * @return the summary text, or {@code null} if there are no accumulated soft failures
      */
     static String verificationSummaryText() {
-        List<String> failures = verificationFailuresList.get();
-        if (failures == null || failures.isEmpty()) {
+        List<String> failures = softFailures.get().messages();
+        if (failures.isEmpty()) {
             return null;
         }
         StringBuilder summary = new StringBuilder("Soft verification summary: " + failures.size()
@@ -143,8 +158,30 @@ public class ValidationsHelper {
      * @param failureMessage the verification failure message to accumulate
      */
     public static void recordVerificationFailure(String failureMessage) {
-        verificationFailuresList.get().add(failureMessage);
-        verificationError.set(new AssertionError(String.join("\nAND ", verificationFailuresList.get())));
+        softFailures.get().add(failureMessage);
+    }
+
+    private static final class SoftFailures {
+        private final long ownerThreadId = Thread.currentThread().threadId();
+        private final List<String> messages = new ArrayList<>();
+        private AssertionError error;
+
+        synchronized void add(String message) {
+            messages.add(message);
+            error = new AssertionError(String.join("\nAND ", messages));
+        }
+
+        synchronized List<String> messages() {
+            return List.copyOf(messages);
+        }
+
+        synchronized AssertionError error() {
+            return error;
+        }
+
+        synchronized boolean isPendingOnCurrentThread() {
+            return !messages.isEmpty() && ownerThreadId == Thread.currentThread().threadId();
+        }
     }
 
     static void beginProfiledValidation() {
@@ -1411,7 +1448,7 @@ public class ValidationsHelper {
             // easy to count at a glance and are visibly distinct from a hard assertion failure
             ValidationsHelper.recordVerificationFailure(failureMessage);
             ExecutionSummaryReport.validationsIncrement(CheckpointStatus.FAIL);
-            int softFailureNumber = verificationFailuresList.get().size();
+            int softFailureNumber = softFailures.get().messages().size();
             ReportManagerHelper.writeStepToReport("Soft failure #" + softFailureNumber + " — " + finalFailureMessage,
                     Level.ERROR, Status.FAILED, this.validationStartTime);
         }
