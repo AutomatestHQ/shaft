@@ -55,7 +55,7 @@ from scripts.agents.repository_context import (  # noqa: E402
 # harness installer ships delete_guard.py there). The file is loaded by path
 # (no sys.path change), and it must refuse a known never-touch canary; on any
 # failure cleanup fails closed.
-_NEVER_TOUCH_CANARY = Path("ROG_backup")
+_NEVER_TOUCH_CANARY = Path("yt")
 
 
 def delete_guard_dir(root: Path) -> Path | None:

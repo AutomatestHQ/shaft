@@ -75,7 +75,8 @@ final class LinuxNoFollowTokenStore {
         /** Returns unsigned 16-bit {@code stx_mode} from {@code statx}, or {@code -1} on error. */
         int statxMode(int dirFd, String name, int flags, int[] errnoOut);
 
-        int close(int fd);
+        /** Closes a file descriptor, populating {@code errnoOut[0]} on error. */
+        int close(int fd, int[] errnoOut);
     }
 
     private static final class DefaultHolder {
@@ -155,7 +156,7 @@ final class LinuxNoFollowTokenStore {
         try {
             writeTokenPinned(dirFd, leafPath.toString(), bytes, abs);
         } finally {
-            ops.close(dirFd);
+            closeQuietly(dirFd);
         }
     }
 
@@ -185,23 +186,46 @@ final class LinuxNoFollowTokenStore {
         if (dirFd < 0) {
             return null;
         }
-        int[] errno = new int[1];
-        int fd = -1;
         try {
-            int openFlags = O_RDONLY | flags.oNoFollow() | O_CLOEXEC | O_NONBLOCK;
-            fd = ops.openat(dirFd, leafPath.toString(), openFlags, 0, errno);
-            if (fd < 0 || !isRegularFile(fd, errno)) {
+            return openAndReadRegularToken(dirFd, leafPath.toString(), maxBytes);
+        } finally {
+            closeQuietly(dirFd);
+        }
+    }
+
+    private @Nullable String openAndReadRegularToken(int dirFd, String leaf, int maxBytes) {
+        int[] errno = new int[1];
+        int openFlags = O_RDONLY | flags.oNoFollow() | O_CLOEXEC | O_NONBLOCK;
+        int fd = ops.openat(dirFd, leaf, openFlags, 0, errno);
+        if (fd < 0) {
+            return null;
+        }
+        try {
+            if (!isRegularFile(fd, errno)) {
                 return null;
             }
             return readBoundedUtf8(fd, maxBytes, errno);
         } finally {
-            if (fd >= 0) {
-                ops.close(fd);
-            }
-            ops.close(dirFd);
+            closeQuietly(fd);
         }
     }
 
+    /**
+     * Walks each path component of {@code normalizedParent} from {@code /} using
+     * {@code openat(..., O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)} so every directory hop is
+     * descriptor-pinned without following symlinks.
+     *
+     * <p>Immutable distributions that place top-level root symlinks in user paths (for example
+     * {@code /home -> /var/home} on Fedora Silverblue / OSTree) are intentionally rejected with
+     * {@code ELOOP}, matching {@link LinuxDisplayServerBridge#hasSymlinkDirectoryComponent(Path)}.
+     * Callers on such hosts should configure a canonical physical directory path (such as
+     * {@code /var/home/...} via {@code XDG_CONFIG_HOME}).
+     *
+     * @param normalizedParent normalized absolute parent directory
+     * @param createMissing whether missing directory components should be created with {@code 0700}
+     * @return pinned directory file descriptor, or {@code -1} when missing and {@code createMissing} is false
+     * @throws IOException when a symlink directory is encountered or a POSIX operation fails
+     */
     int openParentDir(Path normalizedParent, boolean createMissing) throws IOException {
         int[] errno = new int[1];
         int rootFlags = O_RDONLY | flags.oDirectory() | O_CLOEXEC;
@@ -219,7 +243,7 @@ final class LinuxNoFollowTokenStore {
             for (int i = 0; i < count; i++) {
                 String name = normalizedParent.getName(i).toString();
                 int nextFd = openNextDir(dirFd, name, createMissing, normalizedParent, errno);
-                ops.close(dirFd);
+                closeQuietly(dirFd);
                 dirFd = nextFd;
                 if (dirFd < 0) {
                     return -1;
@@ -229,7 +253,7 @@ final class LinuxNoFollowTokenStore {
             return dirFd;
         } finally {
             if (!transferred && dirFd >= 0) {
-                ops.close(dirFd);
+                closeQuietly(dirFd);
             }
         }
     }
@@ -271,7 +295,7 @@ final class LinuxNoFollowTokenStore {
                     + errno[0] + "): " + fullDir);
         }
         if (created && ops.fchmod(nextFd, MODE_DIR, errno) != 0) {
-            ops.close(nextFd);
+            closeQuietly(nextFd);
             throw new IOException("Failed to set 0700 permissions on restore_token directory (errno "
                     + errno[0] + "): " + fullDir);
         }
@@ -298,8 +322,9 @@ final class LinuxNoFollowTokenStore {
             }
             writeAll(tmpFd, bytes, errno, normalized);
             tmpClosed = true;
-            if (ops.close(tmpFd) != 0) {
-                throw new IOException("Failed to close restore_token temp file: " + normalized);
+            if (ops.close(tmpFd, errno) != 0) {
+                throw new IOException("Failed to close restore_token temp file (errno "
+                        + errno[0] + "): " + normalized);
             }
             rejectIfSymlinkLeaf(dirFd, leaf, normalized, errno);
             if (ops.renameat(dirFd, tmpName, dirFd, leaf, errno) != 0) {
@@ -309,12 +334,16 @@ final class LinuxNoFollowTokenStore {
             renamed = true;
         } finally {
             if (!tmpClosed) {
-                ops.close(tmpFd);
+                closeQuietly(tmpFd);
             }
             if (!renamed) {
                 ops.unlinkat(dirFd, tmpName, 0, errno);
             }
         }
+    }
+
+    private void closeQuietly(int fd) {
+        ops.close(fd, new int[1]);
     }
 
     private void rejectIfSymlinkLeaf(int dirFd, String leaf, Path normalized, int[] errno)
@@ -463,7 +492,8 @@ final class LinuxNoFollowTokenStore {
                             ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS),
                     CAPTURE_ERRNO);
             MethodHandle close = downcall(linker, lookup, "close",
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT),
+                    CAPTURE_ERRNO);
             if (openat == null || mkdirat == null || fchmod == null || read == null
                     || write == null || renameat == null || unlinkat == null
                     || statx == null || close == null) {
@@ -616,9 +646,15 @@ final class LinuxNoFollowTokenStore {
         }
 
         @Override
-        public int close(int fd) {
-            try {
-                return (int) close.invokeExact(fd);
+        public int close(int fd, int[] errnoOut) {
+            errnoOut[0] = 0;
+            try (Arena arena = Arena.ofConfined()) {
+                MemorySegment callState = arena.allocate(CALL_STATE_LAYOUT);
+                int rc = (int) close.invokeExact(callState, fd);
+                if (rc < 0) {
+                    errnoOut[0] = captureErrno(callState);
+                }
+                return rc;
             } catch (Throwable ex) {
                 throw new IllegalStateException("close downcall failed", ex);
             }

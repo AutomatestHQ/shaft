@@ -26,12 +26,16 @@ CATALOG_LINK = "[shaft-mcp-tools.md](shaft-mcp-tools.md)"
 
 TIER2_CACHE_DIR = REPO_ROOT / "shaft-skills/cache"
 MCP_DIGEST_PATH = TIER2_CACHE_DIR / "mcp-tool-schemas.digest.json"
+# 20 KiB hard ceiling (~8+ KiB headroom over 219 compact MCP tool signatures).
+MCP_DIGEST_MAX_BYTES = 20480
+# 1 KiB proactive headroom threshold verified in CI tests and --verify warnings.
+MCP_DIGEST_MIN_HEADROOM_BYTES = 1024
 CLI_DIGEST_PATH = TIER2_CACHE_DIR / "cli-commands.digest.json"
 FLUENT_DIGEST_PATH = TIER2_CACHE_DIR / "fluent-api.digest.json"
 PROPERTIES_DIGEST_PATH = TIER2_CACHE_DIR / "properties.digest.json"
 # 24 KiB hard ceiling (~6 KiB / ~165-property headroom over 494 properties).
 PROPERTIES_DIGEST_MAX_BYTES = 24576
-# 1 KiB proactive headroom threshold verified in CI tests.
+# 1 KiB proactive headroom threshold verified in CI tests and --verify warnings.
 PROPERTIES_DIGEST_MIN_HEADROOM_BYTES = 1024
 SKILL_INDEX_PATH = REPO_ROOT / "shaft-skills/skill-index.json"
 PROPERTY_CATALOG_PATH = (
@@ -498,15 +502,23 @@ def _format_tool_sig(params: list[dict[str, Any]]) -> str:
     return "(" + ",".join(reqs + opts) + ")"
 
 
+def _format_kib_label(max_bytes: int) -> str:
+    if max_bytes % 1024 == 0:
+        return f"{max_bytes // 1024} KiB"
+    return f"{max_bytes / 1024:.1f} KiB"
+
+
 def _render_mcp_json(payload: dict[str, Any]) -> str:
-    for candidate in (
-        _canonical_json(payload),
-        json.dumps(payload, indent=1, sort_keys=True, ensure_ascii=False) + chr(10),
-        json.dumps(payload, separators=(chr(44), chr(58)), sort_keys=True, ensure_ascii=False) + chr(10),
-    ):
-        if len(candidate.encode("utf-8")) <= 14336:
-            return candidate
-    raise CacheError("mcp-tool-schemas.digest.json exceeded 14 KB ceiling")
+    # Always emit compact JSON so raising the cap from 14 KiB to 20 KiB does not
+    # re-inflate the Tier-2 MCP schema digest with pretty-print whitespace.
+    candidate = json.dumps(payload, separators=(",", ":"), sort_keys=True, ensure_ascii=False) + "\n"
+    size_bytes = len(candidate.encode("utf-8"))
+    if size_bytes <= MCP_DIGEST_MAX_BYTES:
+        return candidate
+    raise CacheError(
+        f"mcp-tool-schemas.digest.json is {size_bytes} bytes, exceeding "
+        f"{_format_kib_label(MCP_DIGEST_MAX_BYTES)} ({MCP_DIGEST_MAX_BYTES} byte) ceiling"
+    )
 
 
 def build_mcp_digest(
@@ -514,7 +526,7 @@ def build_mcp_digest(
     schema_bytes: bytes | None = None,
     stateless_tools: frozenset[str] | None = None,
 ) -> dict[str, Any]:
-    """Build compact <= 14 KB content-addressed Tier-2 MCP schema signature digest."""
+    """Build compact <= 20 KiB (MCP_DIGEST_MAX_BYTES) content-addressed Tier-2 MCP schema signature digest."""
     resolved_stateless = stateless_tools if stateless_tools is not None else extract_stateless_tools(REPO_ROOT)
     tools = sorted(tool_index.get("tools") or [], key=lambda item: str(item.get("name") or ""))
     schema_hash = _sha256_bytes(
@@ -795,9 +807,30 @@ def _render_properties_json(payload: dict[str, Any]) -> str:
     if size_bytes <= PROPERTIES_DIGEST_MAX_BYTES:
         return candidate
     raise CacheError(
-        f"properties.digest.json is {size_bytes} bytes, exceeding 24 KiB "
-        f"({PROPERTIES_DIGEST_MAX_BYTES} byte) ceiling"
+        f"properties.digest.json is {size_bytes} bytes, exceeding "
+        f"{_format_kib_label(PROPERTIES_DIGEST_MAX_BYTES)} ({PROPERTIES_DIGEST_MAX_BYTES} byte) ceiling"
     )
+
+
+def check_digest_headroom(root: Path = REPO_ROOT) -> list[str]:
+    """Return proactive headroom warnings for Tier-2 budgeted digests under root."""
+    warnings: list[str] = []
+    checks = (
+        ("shaft-skills/cache/mcp-tool-schemas.digest.json", MCP_DIGEST_MAX_BYTES, MCP_DIGEST_MIN_HEADROOM_BYTES),
+        ("shaft-skills/cache/properties.digest.json", PROPERTIES_DIGEST_MAX_BYTES, PROPERTIES_DIGEST_MIN_HEADROOM_BYTES),
+    )
+    for rel, max_bytes, min_headroom in checks:
+        path = root / rel
+        if not path.is_file():
+            continue
+        size_bytes = len(path.read_bytes())
+        remaining = max_bytes - size_bytes
+        if remaining < min_headroom:
+            warnings.append(
+                f"{rel} headroom low: {size_bytes}/{max_bytes} bytes "
+                f"({remaining} bytes remaining < {min_headroom} byte threshold)"
+            )
+    return warnings
 
 
 def _extract_markdown_keywords(md_path: Path, text: str) -> list[str]:
@@ -989,6 +1022,8 @@ def main(argv: list[str] | None = None) -> int:
             if stale:
                 print("stale shaft 3-tier caches: " + ", ".join(stale), file=sys.stderr)
                 return 1
+            for warning in check_digest_headroom(root):
+                print(f"warning: {warning}", file=sys.stderr)
             print("SHAFT 3-tier skill, MCP schema, and CLI command caches are up to date.")
             return 0
         for rel in write_caches(root):

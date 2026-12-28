@@ -10,7 +10,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 final class PlaywrightDeviceDescriptor {
-    private static final String GALAXY_S26_ULTRA_USER_AGENT = "Mozilla/5.0 (Linux; Android 16; SM-S948U) "
+    private static final String GALAXY_S26_ULTRA_USER_AGENT = "Mozilla/5.0 (Linux; Android 16; Galaxy S26 Ultra) "
             + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.7778.96 Mobile Safari/537.36";
     private static final String IPHONE_17_PRO_MAX_USER_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) "
             + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Mobile/15E148 Safari/604.1";

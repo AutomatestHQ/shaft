@@ -770,7 +770,7 @@ class Wave3CliSurfaceTest {
         };
 
         ToolOptions opts = new ToolOptions();
-        opts.sessionName = "gemini-key";
+        opts.sessionName = "session-key";
         opts.headless = Boolean.TRUE;
         opts.stateless = true;
 
@@ -792,11 +792,11 @@ class Wave3CliSurfaceTest {
         assertTrue(observedArgs.get(1).get("headless").asBoolean());
         assertFalse(observedArgs.get(1).has("stateless"));
 
-        assertEquals("gemini-key", observedArgs.get(2).get("sessionId").asText());
+        assertEquals("session-key", observedArgs.get(2).get("sessionId").asText());
         assertTrue(observedArgs.get(2).get("headless").asBoolean());
         assertFalse(observedArgs.get(2).has("stateless"));
 
-        assertEquals("gemini-key", apiArgs.get("sessionId").asText());
+        assertEquals("session-key", apiArgs.get("sessionId").asText());
         assertTrue(apiArgs.get("stateless").asBoolean());
         assertFalse(apiArgs.has("headless"));
 

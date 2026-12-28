@@ -8,7 +8,7 @@ public class GalaxyS26UltraPlaywrightActionsE2ETest extends PlaywrightMobileWebE
 
     @Override
     protected String expectedUserAgentText() {
-        return "SM-S948U";
+        return "Galaxy S26 Ultra";
     }
 
     @Override

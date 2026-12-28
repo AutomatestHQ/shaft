@@ -342,8 +342,10 @@ public final class LinuxDisplayServerBridge {
             return false;
         }
         try {
+            Path root = prefix.getRoot();
             Path name = prefix.getFileName();
-            return name != null && prefix.toRealPath().equals(Path.of("/private").resolve(name));
+            return root != null && name != null
+                    && prefix.toRealPath().equals(root.resolve("private").resolve(name));
         } catch (IOException ignored) {
             return false;
         }

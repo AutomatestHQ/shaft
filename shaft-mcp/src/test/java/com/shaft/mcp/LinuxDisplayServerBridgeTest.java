@@ -1402,7 +1402,10 @@ class LinuxDisplayServerBridgeTest {
         assertSaveFailsAndClosesAll(flags, target, ops -> ops.failFileFchmod = true, "0600", true);
         assertSaveFailsAndClosesAll(flags, target, ops -> ops.writeErrorErrno = 5, "errno 5", true);
         assertSaveFailsAndClosesAll(flags, target, ops -> ops.writePlan.add(0L), "Short write", true);
-        assertSaveFailsAndClosesAll(flags, target, ops -> ops.failTempClose = true, "Failed to close", true);
+        assertSaveFailsAndClosesAll(flags, target, ops -> {
+            ops.failTempClose = true;
+            ops.closeErrorErrno = LinuxNoFollowTokenStore.EIO;
+        }, "Failed to close restore_token temp file (errno 5)", true);
         assertSaveFailsAndClosesAll(flags, target, ops -> {
             ops.leafStatxModes.add(LinuxNoFollowTokenStore.S_IFREG | 0600);
             ops.leafStatxModes.add(LinuxNoFollowTokenStore.S_IFLNK | 0777);
@@ -1524,6 +1527,7 @@ class LinuxDisplayServerBridgeTest {
         boolean failDirFchmod;
         boolean failFileFchmod;
         boolean failTempClose;
+        int closeErrorErrno = LinuxNoFollowTokenStore.EIO;
         private int tempFd = -1;
 
         String writtenUtf8() {
@@ -1728,10 +1732,12 @@ class LinuxDisplayServerBridgeTest {
         }
 
         @Override
-        public int close(int fd) {
+        public int close(int fd, int[] errnoOut) {
+            errnoOut[0] = 0;
             openFds.remove(fd);
             dirFds.remove(fd);
             if (failTempClose && fd == tempFd) {
+                errnoOut[0] = closeErrorErrno;
                 return -1;
             }
             return 0;

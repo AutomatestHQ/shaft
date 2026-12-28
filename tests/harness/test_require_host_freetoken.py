@@ -1,4 +1,4 @@
-"""ROG FreeToken host gate: fail closed on box; pass when forced (#6021)."""
+"""Work-machine FreeToken host gate: fail closed on box; pass when forced (#6021)."""
 
 from __future__ import annotations
 
@@ -14,30 +14,45 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "chaos-engine/skills/local-agency/scripts/require_rog_freetoken.py"
-DISPATCH = ROOT / "chaos-engine/skills/local-agency/scripts/dispatch.py"
 
-_SPEC = importlib.util.spec_from_file_location("require_rog_freetoken", SCRIPT)
-if _SPEC is None or _SPEC.loader is None:
-    raise RuntimeError(f"unable to load {SCRIPT}")
-gate = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(gate)
 
-_DSPEC = importlib.util.spec_from_file_location("local_agency_dispatch_6021", DISPATCH)
-if _DSPEC is None or _DSPEC.loader is None:
-    raise RuntimeError(f"unable to load {DISPATCH}")
-dispatch = importlib.util.module_from_spec(_DSPEC)
-_DSPEC.loader.exec_module(dispatch)
+def _harness_root() -> Path | None:
+    for candidate in (ROOT / "chaos-engine", ROOT / ".chaos-engine"):
+        if (candidate / "skills/local-agency/scripts/require_host_freetoken.py").is_file():
+            return candidate
+    return None
+
+
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"unable to load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def _read(rel: str) -> str:
-    return (ROOT / rel).read_text(encoding="utf-8")
+    base = _harness_root()
+    if base is None:
+        raise FileNotFoundError(rel)
+    return (base / rel).read_text(encoding="utf-8")
 
 
-class RequireRogFreetokenTest(unittest.TestCase):
+@unittest.skipUnless(_harness_root() is not None, "ChaosEngine local-agency overlay not present in this checkout")
+class RequireHostFreetokenTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        base = _harness_root()
+        assert base is not None
+        cls.script = base / "skills/local-agency/scripts/require_host_freetoken.py"
+        cls.dispatch_path = base / "skills/local-agency/scripts/dispatch.py"
+        cls.gate = _load_module("require_host_freetoken", cls.script)
+        cls.dispatch = _load_module("local_agency_dispatch_6021", cls.dispatch_path)
+
     def test_fails_on_fake_box_hostname(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            payload = gate.require_rog_bound(
+            payload = self.gate.require_host_bound(
                 hostname="cursor-box-fake",
                 path=Path(tmp),
                 environ={},
@@ -49,7 +64,7 @@ class RequireRogFreetokenTest(unittest.TestCase):
 
     def test_passes_when_forced_with_env(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            payload = gate.require_rog_bound(
+            payload = self.gate.require_host_bound(
                 hostname="cursor-box-fake",
                 path=Path(tmp),
                 environ={"CE_ALLOW_BOX_LOCAL_AGENCY": "1"},
@@ -58,10 +73,10 @@ class RequireRogFreetokenTest(unittest.TestCase):
         self.assertEqual(payload["state"], "READY")
         self.assertTrue(payload["allow_box_override"])
 
-    def test_passes_when_hostname_looks_like_rog(self) -> None:
+    def test_passes_when_hostname_looks_like_work_machine(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            payload = gate.require_rog_bound(
-                hostname="ROG-G14",
+            payload = self.gate.require_host_bound(
+                hostname="workstation-host",
                 path=Path(tmp),
                 environ={},
             )
@@ -70,7 +85,7 @@ class RequireRogFreetokenTest(unittest.TestCase):
 
     def test_prefer_freetoken_errors_when_not_ready(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            payload = gate.require_prefer_freetoken(
+            payload = self.gate.require_prefer_freetoken(
                 hostname="cursor-box-fake",
                 path=Path(tmp),
                 environ={"CE_ALLOW_BOX_LOCAL_AGENCY": "1"},
@@ -84,7 +99,7 @@ class RequireRogFreetokenTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             buf = StringIO()
             with redirect_stdout(buf):
-                code = gate.main(
+                code = self.gate.main(
                     ["--hostname", "cursor-box-fake", "--path", tmp, "check"]
                 )
         self.assertEqual(code, 1)
@@ -97,7 +112,7 @@ class RequireRogFreetokenTest(unittest.TestCase):
             env = {**os.environ, "CE_ALLOW_BOX_LOCAL_AGENCY": "1"}
             with mock.patch.dict(os.environ, env, clear=True):
                 with redirect_stdout(buf):
-                    code = gate.main(
+                    code = self.gate.main(
                         [
                             "--hostname",
                             "cursor-box-fake",
@@ -118,11 +133,11 @@ class RequireRogFreetokenTest(unittest.TestCase):
         unhealthy = {
             "state": "UNHEALTHY",
             "bound": False,
-            "advice": "ROG FreeToken gate failed (#6021)",
+            "advice": "Host FreeToken gate failed (#6021)",
         }
-        with mock.patch.object(dispatch, "rog_freetoken_gate") as mocked:
-            mocked.return_value.require_rog_bound.return_value = unhealthy
-            payload = dispatch.resolve_local(prefer="freetoken")
+        with mock.patch.object(self.dispatch, "host_freetoken_gate") as mocked:
+            mocked.return_value.require_host_bound.return_value = unhealthy
+            payload = self.dispatch.resolve_local(prefer="freetoken")
         self.assertEqual(payload["state"], "UNHEALTHY")
         self.assertIsNone(payload["chosen"])
         self.assertIn("#6021", str(payload["advice"]))
@@ -133,9 +148,9 @@ class RequireRogFreetokenTest(unittest.TestCase):
 
         def probe(runtime: str):
             base = {
-                "freetoken": dispatch.FREETOKEN_OPENAI_BASE,
-                "colibri": dispatch.COLIBRI_OPENAI_BASE,
-            }.get(runtime) or dispatch.OPENAI_COMPAT_BASES[runtime]
+                "freetoken": self.dispatch.FREETOKEN_OPENAI_BASE,
+                "colibri": self.dispatch.COLIBRI_OPENAI_BASE,
+            }.get(runtime) or self.dispatch.OPENAI_COMPAT_BASES[runtime]
             return {
                 "runtime": runtime,
                 "state": "ABSENT",
@@ -144,32 +159,31 @@ class RequireRogFreetokenTest(unittest.TestCase):
                 "provider_id": runtime,
             }
 
-        with mock.patch.object(dispatch, "rog_freetoken_gate") as mocked:
-            mocked.return_value.require_rog_bound.return_value = bound
-            with mock.patch.object(dispatch, "probe_runtime", side_effect=probe):
-                payload = dispatch.resolve_local(prefer="freetoken")
+        with mock.patch.object(self.dispatch, "host_freetoken_gate") as mocked:
+            mocked.return_value.require_host_bound.return_value = bound
+            with mock.patch.object(self.dispatch, "probe_runtime", side_effect=probe):
+                payload = self.dispatch.resolve_local(prefer="freetoken")
         self.assertEqual(payload["state"], "UNHEALTHY")
         self.assertIn("FreeToken not READY", str(payload["advice"]))
         self.assertIn("#6021", str(payload["advice"]))
 
     def test_docs_phrase_lock(self) -> None:
-        skill = _read("chaos-engine/skills/local-agency/SKILL.md")
-        guide = _read("chaos-engine/guides/local-agency.md")
-        owner = _read("chaos-engine/references/process-owner-scrum-master.md")
-        lessons = _read("chaos-engine/skills/omniroute/references/living-lessons.md")
+        skill = _read("skills/local-agency/SKILL.md")
+        guide = _read("guides/local-agency.md")
+        owner = _read("references/process-owner-scrum-master.md")
+        lessons = _read("skills/omniroute/references/living-lessons.md")
         self.assertIn("#6021", guide)  # epic #6342: core refs carry no issue tags
         self.assertIn("CE_ALLOW_BOX_LOCAL_AGENCY", skill)
         self.assertIn("must **not** claim FreeToken", skill)
-        self.assertIn("require_rog_freetoken.py", guide)
+        self.assertIn("require_host_freetoken.py", guide)
         self.assertIn("process-owner", owner.lower())
         self.assertIn("machineId", owner)
-        self.assertIn("require_rog_freetoken.py", lessons)
+        self.assertIn("require_host_freetoken.py", lessons)
 
     def test_phrase_pack_mentions_6021(self) -> None:
-        # Keep the older pack focused; this file owns #6021 phrases.
-        self.assertTrue(SCRIPT.is_file())
-        self.assertIn("require_rog_freetoken", DISPATCH.read_text(encoding="utf-8"))
-        self.assertNotIn("mohab", SCRIPT.read_text(encoding="utf-8").casefold())
+        self.assertTrue(self.script.is_file())
+        self.assertIn("require_host_freetoken", self.dispatch_path.read_text(encoding="utf-8"))
+        self.assertNotIn("mohab", self.script.read_text(encoding="utf-8").casefold())
 
 
 if __name__ == "__main__":

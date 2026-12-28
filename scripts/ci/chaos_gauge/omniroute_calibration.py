@@ -36,7 +36,7 @@ SELECTED_TASKS = (
 ATTEMPTS_PER_TASK = 2
 TRIAL_COUNT = 12
 SEED = 5450
-PREFERRED_MODEL = "agy/gemini-3.7-flash-high"
+PREFERRED_MODEL = "openrouter/primary-model"
 CALIBRATION_METRICS = (
     "correctness",
     "tokens",
@@ -1102,7 +1102,7 @@ def render_scorecard(evidence: dict[str, object]) -> str:
             "- Arms: `control` (bare instruction) vs `chaos-engine` (Model A treatment prompt).",
             "- Transport: `omniroute chat` against loopback `127.0.0.1:20128` with pinned",
             "  `provider/model` identical on both arms of each pair.",
-            "- Preferred primary `agy/gemini-3.7-flash-high` was cooling (429); remaining pairs",
+            f"- Preferred primary `{PREFERRED_MODEL}` was cooling (429); remaining pairs",
             "  used free most-intelligent failover `nvidia/nemotron-3-ultra-550b-a55b`.",
             "- Local OmniRoute `requestQueue.maxWaitMs=15000` may bound queue wait; several",
             "  observed latencies still exceeded 15s. Applyable patches were not emitted,",

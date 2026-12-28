@@ -81,33 +81,39 @@ public final class MacOsWindowBoundsLookup implements WindowBoundsLookup {
             }
         }
 
-        synchronized <T> @Nullable T query(@Nullable T fallback, WindowListOp<T> op) {
-            if (closed) {
-                return fallback;
-            }
-            MemorySegment arr = MemorySegment.NULL;
-            try (Arena scratch = Arena.ofConfined()) {
-                arr = (MemorySegment) api.copyWindowInfo().invokeExact(
-                        MacOsNativeFrameSource.K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, 0);
-                if (arr.equals(MemorySegment.NULL)) {
+        private final Object cacheLock = new Object();
+
+        <T> @Nullable T query(@Nullable T fallback, WindowListOp<T> op) {
+            synchronized (cacheLock) {
+                if (closed) {
                     return fallback;
                 }
-                long count = (long) api.arrayCount().invokeExact(arr);
-                return count <= 0 ? fallback : op.apply(api, arr, count, keys, scratch.allocate(8L, 8L));
-            } catch (Throwable ex) {
-                return fallback;
-            } finally {
-                releaseQuietly(api.cfRelease(), arr);
+                MemorySegment arr = MemorySegment.NULL;
+                try (Arena scratch = Arena.ofConfined()) {
+                    arr = (MemorySegment) api.copyWindowInfo().invokeExact(
+                            MacOsNativeFrameSource.K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY, 0);
+                    if (arr.equals(MemorySegment.NULL)) {
+                        return fallback;
+                    }
+                    long count = (long) api.arrayCount().invokeExact(arr);
+                    return count <= 0 ? fallback : op.apply(api, arr, count, keys, scratch.allocate(8L, 8L));
+                } catch (Throwable ex) {
+                    return fallback;
+                } finally {
+                    releaseQuietly(api.cfRelease(), arr);
+                }
             }
         }
 
         @Override
-        public synchronized void close() {
-            if (closed) {
-                return;
+        public void close() {
+            synchronized (cacheLock) {
+                if (closed) {
+                    return;
+                }
+                closed = true;
+                releaseKeys(api.cfRelease(), keys);
             }
-            closed = true;
-            releaseKeys(api.cfRelease(), keys);
         }
 
         private static void releaseKeys(MethodHandle cfRelease, MemorySegment[] keys) {

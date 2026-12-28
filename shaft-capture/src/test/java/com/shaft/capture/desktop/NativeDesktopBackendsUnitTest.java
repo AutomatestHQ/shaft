@@ -878,7 +878,8 @@ class NativeDesktopBackendsUnitTest {
             assertWgcProbeCase(arena, 0x80010106, 0, 0, true, "0x00000000", 0, true, true);
             assertWgcProbeCase(arena, 0x80004005, 0, 0, true, "0x80004005", 0, false, false);
             assertWgcProbeCase(arena, 0, 0x8007000E, 0, true, "0x8007000E", 1, false, false);
-            assertWgcProbeCase(arena, 0, 0, 0x80040154, true, "0x80040154", 1, true, false);
+            assertWgcProbeCase(arena, 0, 0, 0x80040154, true, "0x80040154", 1, true, true);
+            assertWgcProbeCase(arena, 0, 0, 0x80040154, false, "0x80040154", 1, true, false);
         }
     }
 

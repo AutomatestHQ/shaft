@@ -41,7 +41,7 @@ public class ElementValidationsTests extends Tests {
 
     @Test
     public void attribute() {
-        Validations.assertThat().element(driver.get().getDriver(), button).attribute("alt").isEqualTo("Google").perform();
+        Validations.assertThat().element(driver.get().getDriver(), button).attribute("alt").isEqualTo("Example").perform();
     }
 
     @Test
@@ -56,6 +56,6 @@ public class ElementValidationsTests extends Tests {
 
     @BeforeMethod
     public void navigate() {
-        driver.get().browser().navigateToURL("data:text/html,<script>var result;</script><button alt='Google' onclick='result=\"Clicked\"'>Go</button>");
+        driver.get().browser().navigateToURL("data:text/html,<script>var result;</script><button alt='Example' onclick='result=\"Clicked\"'>Go</button>");
     }
 }

@@ -50,15 +50,30 @@ class ShaftSkillToolCachesCiTest(unittest.TestCase):
         if checked_in_mcp.get("schemaVersion") == "3.0":
             self.assertEqual([], cache_gen.verify_caches(ROOT))
 
-    def test_mcp_digest_compacts_under_14kb_and_covers_all_tools_and_presets(self):
+    def test_mcp_digest_compacts_within_budget_and_covers_all_tools_and_presets(self):
         tool_index = json.loads(
             (ROOT / "shaft-mcp/src/main/resources/META-INF/shaft-mcp/tool-index.json").read_text(
                 encoding="utf-8"
             )
         )
-        mcp_digest = cache_gen.build_mcp_digest(tool_index)
-        mcp_bytes = len(cache_gen._render_mcp_json(mcp_digest).encode("utf-8"))
-        self.assertLessEqual(mcp_bytes, 14336)
+        schema_bytes = (
+            ROOT / "shaft-mcp/src/test/resources/contracts/mcp-tool-schemas.json"
+        ).read_bytes()
+        mcp_digest = cache_gen.build_mcp_digest(tool_index, schema_bytes=schema_bytes)
+        rendered = cache_gen._render_mcp_json(mcp_digest)
+        mcp_bytes = len(rendered.encode("utf-8"))
+        self.assertLessEqual(mcp_bytes, cache_gen.MCP_DIGEST_MAX_BYTES)
+        self.assertGreaterEqual(
+            cache_gen.MCP_DIGEST_MAX_BYTES - mcp_bytes,
+            cache_gen.MCP_DIGEST_MIN_HEADROOM_BYTES,
+        )
+        self.assertEqual(1, len(rendered.splitlines()))
+        with (ROOT / "shaft-skills/cache/mcp-tool-schemas.digest.json").open(
+            "r", encoding="utf-8", newline=""
+        ) as fh:
+            checked_in_mcp = fh.read()
+        self.assertEqual(rendered, checked_in_mcp)
+        self.assertNotIn("\r", checked_in_mcp)
         self.assertEqual(len(tool_index["tools"]), mcp_digest["toolCount"])
         self.assertEqual(23, mcp_digest["serviceCount"])
         self.assertIn("browser_navigate", mcp_digest["tools"])
@@ -67,6 +82,21 @@ class ShaftSkillToolCachesCiTest(unittest.TestCase):
             self.assertIn(preset, mcp_digest["presets"])
         self.assertEqual("@e", mcp_digest["tier3DeltaProtocol"]["elementRefPrefix"])
         self.assertEqual(64, len(mcp_digest["digestSha256"]))
+
+        # Boundary + multi-byte UTF-8 enforcement for MCP digest.
+        base_len = len(cache_gen._render_mcp_json({"m": ""}).encode("utf-8"))
+        exact_payload = {"m": "x" * (cache_gen.MCP_DIGEST_MAX_BYTES - base_len)}
+        self.assertEqual(
+            cache_gen.MCP_DIGEST_MAX_BYTES,
+            len(cache_gen._render_mcp_json(exact_payload).encode("utf-8")),
+        )
+        # 2-byte UTF-8 character ("é") proves byte-length (not char-length) enforcement under ensure_ascii=False.
+        utf8_over_payload = {"m": "x" * (cache_gen.MCP_DIGEST_MAX_BYTES - base_len - 1) + "é"}
+        with self.assertRaises(cache_gen.CacheError) as over_ctx:
+            cache_gen._render_mcp_json(utf8_over_payload)
+        self.assertIn(str(cache_gen.MCP_DIGEST_MAX_BYTES + 1), str(over_ctx.exception))
+        self.assertIn(f"{cache_gen.MCP_DIGEST_MAX_BYTES // 1024} KiB", str(over_ctx.exception))
+        self.assertIn(str(cache_gen.MCP_DIGEST_MAX_BYTES), str(over_ctx.exception))
 
     def test_cli_digest_extracts_subcommands_from_java_commands(self):
         command_index = json.loads(
@@ -174,7 +204,9 @@ class ShaftSkillToolCachesCiTest(unittest.TestCase):
 
     def test_properties_digest_budget_headroom_and_ceiling_enforcement(self):
         props_path = ROOT / "shaft-skills/cache/properties.digest.json"
-        checked_in_text = props_path.read_text(encoding="utf-8")
+        with props_path.open("r", encoding="utf-8", newline="") as fh:
+            checked_in_text = fh.read()
+        self.assertNotIn("\r", checked_in_text)
         generated_text = cache_gen._render_properties_json(cache_gen.build_properties_digest(ROOT))
         self.assertEqual(checked_in_text, generated_text)
         self.assertEqual(1, len(checked_in_text.splitlines()))
@@ -182,6 +214,7 @@ class ShaftSkillToolCachesCiTest(unittest.TestCase):
         self.assertLessEqual(actual_bytes, cache_gen.PROPERTIES_DIGEST_MAX_BYTES)
         headroom = cache_gen.PROPERTIES_DIGEST_MAX_BYTES - actual_bytes
         self.assertGreaterEqual(headroom, cache_gen.PROPERTIES_DIGEST_MIN_HEADROOM_BYTES)
+        self.assertEqual([], cache_gen.check_digest_headroom(ROOT))
 
         base_payload = {"p": ""}
         base_len = len(cache_gen._render_properties_json(base_payload).encode("utf-8"))
@@ -194,7 +227,29 @@ class ShaftSkillToolCachesCiTest(unittest.TestCase):
         with self.assertRaises(cache_gen.CacheError) as over_ctx:
             cache_gen._render_properties_json(over_payload)
         self.assertIn(str(expected_over_bytes), str(over_ctx.exception))
+        self.assertIn(f"{cache_gen.PROPERTIES_DIGEST_MAX_BYTES // 1024} KiB", str(over_ctx.exception))
         self.assertIn(str(cache_gen.PROPERTIES_DIGEST_MAX_BYTES), str(over_ctx.exception))
+
+        # Multi-byte UTF-8 character ("€" = 3 bytes) enforces byte ceiling rather than char length.
+        utf8_over_payload = {"p": "x" * (cache_gen.PROPERTIES_DIGEST_MAX_BYTES - base_len - 2) + "€"}
+        with self.assertRaises(cache_gen.CacheError) as utf8_ctx:
+            cache_gen._render_properties_json(utf8_over_payload)
+        self.assertIn(str(expected_over_bytes), str(utf8_ctx.exception))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache_dir = root / "shaft-skills/cache"
+            cache_dir.mkdir(parents=True)
+            (cache_dir / "mcp-tool-schemas.digest.json").write_bytes(
+                b"x" * (cache_gen.MCP_DIGEST_MAX_BYTES - cache_gen.MCP_DIGEST_MIN_HEADROOM_BYTES + 1)
+            )
+            (cache_dir / "properties.digest.json").write_bytes(
+                b"x" * (cache_gen.PROPERTIES_DIGEST_MAX_BYTES - cache_gen.PROPERTIES_DIGEST_MIN_HEADROOM_BYTES + 1)
+            )
+            warnings = cache_gen.check_digest_headroom(root)
+            self.assertEqual(2, len(warnings))
+            self.assertTrue(any("mcp-tool-schemas.digest.json" in w for w in warnings))
+            self.assertTrue(any("properties.digest.json" in w for w in warnings))
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

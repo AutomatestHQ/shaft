@@ -14,25 +14,25 @@ public class GroupsTests {
 
     @Test(groups = {"regression"})
     public void test() {
-        driver.get().browser().navigateToURL("data:text/html,<script>var result;</script><button alt='Google' onclick='result=\"Clicked\"'>Go</button>");
+        driver.get().browser().navigateToURL("data:text/html,<script>var result;</script><button alt='Example' onclick='result=\"Clicked\"'>Go</button>");
         driver.get().assertThat().element(By.cssSelector("button")).exists().perform();
     }
 
     @Test(groups = {"regression"})
     public void test1() {
-        driver.get().browser().navigateToURL("data:text/html,<script>var result;</script><button alt='Google' onclick='result=\"Clicked\"'>Go</button>");
+        driver.get().browser().navigateToURL("data:text/html,<script>var result;</script><button alt='Example' onclick='result=\"Clicked\"'>Go</button>");
         driver.get().assertThat().element(By.cssSelector("button")).exists().perform();
     }
 
     @Test(groups = {"NOTregression"})
     public void test2() {
-        driver.get().browser().navigateToURL("data:text/html,<script>var result;</script><button alt='Google' onclick='result=\"Clicked\"'>Go</button>");
+        driver.get().browser().navigateToURL("data:text/html,<script>var result;</script><button alt='Example' onclick='result=\"Clicked\"'>Go</button>");
         driver.get().assertThat().element(By.cssSelector("button")).exists().perform();
     }
 
     @Test(groups = {"regression"})
     public void test3() {
-        driver.get().browser().navigateToURL("data:text/html,<script>var result;</script><button alt='Google' onclick='result=\"Clicked\"'>Go</button>");
+        driver.get().browser().navigateToURL("data:text/html,<script>var result;</script><button alt='Example' onclick='result=\"Clicked\"'>Go</button>");
         driver.get().assertThat().element(By.cssSelector("button")).exists().perform();
     }
 
