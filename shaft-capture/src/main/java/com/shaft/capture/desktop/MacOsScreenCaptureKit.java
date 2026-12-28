@@ -57,9 +57,9 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
             new ConcurrentHashMap<>();
 
     private static final Object STATIC_LOCK = new Object();
-    private static volatile @Nullable SharedCallbackStubs sharedStubs;
+    static volatile @Nullable SharedCallbackStubs sharedStubs;
 
-    private record SharedCallbackStubs(
+    record SharedCallbackStubs(
             MemorySegment globalBlockIsa,
             MemorySegment descriptor,
             MemorySegment contentInvoke,
@@ -72,7 +72,7 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
             MethodHandle cgImageRelease) {
     }
 
-    private record SckApi(
+    record SckApi(
             MemorySegment globalBlockIsa,
             MemorySegment descriptor,
             MemorySegment contentInvoke,
@@ -138,8 +138,16 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
     MacOsScreenCaptureKit(
             BooleanSupplier osCheck,
             Supplier<MacOsNativeFrameSource.@Nullable CgHandles> cgHandleSupplier) {
+        this(osCheck, cgHandleSupplier, null);
+    }
+
+    MacOsScreenCaptureKit(
+            BooleanSupplier osCheck,
+            Supplier<MacOsNativeFrameSource.@Nullable CgHandles> cgHandleSupplier,
+            @Nullable SckApi preloadedApi) {
         this.osCheck = osCheck;
         this.cgHandleSupplier = cgHandleSupplier;
+        this.api = preloadedApi;
     }
 
     @Nullable BufferedImage tryCapture(Set<Long> excludedWindowIds) {
@@ -327,7 +335,10 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
                 s.globalBlockIsa(),
                 s.contentInvoke(),
                 s.descriptor(),
-                block -> s.msgVoid1Obj().invokeExact(s.clsShareableContent(), s.selGetShareable(), block),
+                block -> {
+                    // Block body forces javac to emit a void invokeExact call-site descriptor.
+                    s.msgVoid1Obj().invokeExact(s.clsShareableContent(), s.selGetShareable(), block);
+                },
                 obj -> releaseObjcQuietly(s, obj),
                 DEFAULT_TIMEOUT_MS);
     }
@@ -338,8 +349,11 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
                 s.globalBlockIsa(),
                 s.imageInvoke(),
                 s.descriptor(),
-                block -> s.msgVoid3Obj().invokeExact(
-                        s.clsScreenshotManager(), s.selCaptureImage(), filter, config, block),
+                block -> {
+                    // Block body forces javac to emit a void invokeExact call-site descriptor.
+                    s.msgVoid3Obj().invokeExact(
+                            s.clsScreenshotManager(), s.selCaptureImage(), filter, config, block);
+                },
                 img -> releaseCgImageStaticQuietly(sharedStubs, img),
                 DEFAULT_TIMEOUT_MS);
     }
@@ -561,7 +575,7 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
 
     // Invoked by FFM upcall stub via MethodHandles.findStatic.
     @SuppressWarnings("UnusedMethod")
-    private static void onShareableContentCallback(
+    static void onShareableContentCallback(
             MemorySegment blockPtr, MemorySegment content, MemorySegment error) {
         long token = blockPtr.reinterpret(BLOCK_LITERAL_SIZE).get(ValueLayout.JAVA_LONG, BLOCK_TOKEN_OFFSET);
         SharedCallbackStubs stubs = sharedStubs;
@@ -576,7 +590,7 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
 
     // Invoked by FFM upcall stub via MethodHandles.findStatic.
     @SuppressWarnings("UnusedMethod")
-    private static void onScreenshotCallback(
+    static void onScreenshotCallback(
             MemorySegment blockPtr, MemorySegment cgImage, MemorySegment error) {
         long token = blockPtr.reinterpret(BLOCK_LITERAL_SIZE).get(ValueLayout.JAVA_LONG, BLOCK_TOKEN_OFFSET);
         SharedCallbackStubs stubs = sharedStubs;
@@ -589,7 +603,7 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
                 img -> releaseCgImageStaticQuietly(stubs, img));
     }
 
-    private static MemorySegment retainObjcOrNull(@Nullable SharedCallbackStubs stubs, MemorySegment obj) {
+    static MemorySegment retainObjcOrNull(@Nullable SharedCallbackStubs stubs, MemorySegment obj) {
         if (stubs == null) {
             return MemorySegment.NULL;
         }
@@ -600,7 +614,7 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
         }
     }
 
-    private static void releaseObjcStaticQuietly(@Nullable SharedCallbackStubs stubs, MemorySegment obj) {
+    static void releaseObjcStaticQuietly(@Nullable SharedCallbackStubs stubs, MemorySegment obj) {
         if (stubs == null || obj.equals(MemorySegment.NULL)) {
             return;
         }
@@ -611,7 +625,7 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
         }
     }
 
-    private static MemorySegment retainCgImageOrNull(@Nullable SharedCallbackStubs stubs, MemorySegment img) {
+    static MemorySegment retainCgImageOrNull(@Nullable SharedCallbackStubs stubs, MemorySegment img) {
         if (stubs == null) {
             return MemorySegment.NULL;
         }
@@ -622,7 +636,7 @@ final class MacOsScreenCaptureKit implements AutoCloseable {
         }
     }
 
-    private static void releaseCgImageStaticQuietly(@Nullable SharedCallbackStubs stubs, MemorySegment img) {
+    static void releaseCgImageStaticQuietly(@Nullable SharedCallbackStubs stubs, MemorySegment img) {
         if (stubs == null || img.equals(MemorySegment.NULL)) {
             return;
         }
