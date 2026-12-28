@@ -13,7 +13,10 @@ import java.sql.DriverPropertyInfo;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
+import java.sql.Types;
+import java.util.ArrayList;
 import java.util.Properties;
 import java.util.logging.Logger;
 import java.util.List;
@@ -129,5 +132,36 @@ class ModernDatabaseActionsUnitTest {
                 RuntimeException.class, () -> db.queryForMapList("SELECT 1", "bad"));
         Mockito.verify(statement).close();
         Assertions.assertSame(closeFailure, thrown.getCause() == null ? null : thrown.getCause().getSuppressed()[0]);
+    }
+
+    @Test
+    void selectResultsCanBeIteratedByTheCaller() throws Exception {
+        DataSource dataSource = Mockito.mock(DataSource.class);
+        Connection connection = Mockito.mock(Connection.class, Mockito.RETURNS_DEEP_STUBS);
+        ResultSet driverResult = Mockito.mock(ResultSet.class, Mockito.RETURNS_DEEP_STUBS);
+        Mockito.when(dataSource.getConnection()).thenReturn(connection);
+        Mockito.when(connection.createStatement(Mockito.anyInt(), Mockito.anyInt()).executeQuery("SELECT name FROM users"))
+                .thenReturn(driverResult);
+        Mockito.when(connection.prepareStatement("SELECT name FROM users").executeQuery()).thenReturn(driverResult);
+        Mockito.when(driverResult.getMetaData().getColumnCount()).thenReturn(1);
+        Mockito.when(driverResult.getMetaData().getColumnName(1)).thenReturn("name");
+        Mockito.when(driverResult.getMetaData().getColumnType(1)).thenReturn(Types.VARCHAR);
+        Mockito.when(driverResult.getObject(1)).thenReturn("Ada", "Lin", "Ada", "Lin");
+        Mockito.when(driverResult.next()).thenReturn(true, true, false, true, true, false);
+        SHAFT.DB db = SHAFT.DB.fromDataSource(dataSource);
+
+        Assertions.assertEquals(List.of("Ada", "Lin"), readNames(db.executeSelectQuery("SELECT name FROM users")));
+        ResultSet selected = db.select("SELECT name FROM users");
+        Assertions.assertEquals("Ada\nLin", db.getColumn("name"));
+        Assertions.assertEquals("Lin", db.getRow("name", "Lin"));
+        Assertions.assertEquals(List.of("Ada", "Lin"), readNames(selected));
+    }
+
+    private static List<String> readNames(ResultSet result) throws SQLException {
+        List<String> names = new ArrayList<>();
+        while (result.next()) {
+            names.add(result.getString(1));
+        }
+        return names;
     }
 }

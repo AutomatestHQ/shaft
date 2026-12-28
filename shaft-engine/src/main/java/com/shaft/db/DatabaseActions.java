@@ -233,6 +233,7 @@ public class DatabaseActions {
                         foundRow = true;
                     }
                 }
+                resultSet.beforeFirst(); // reset pointer
             }
         } catch (SQLException | NullPointerException rootCauseException) {
             failAction(reportMessage, rootCauseException);
@@ -266,6 +267,7 @@ public class DatabaseActions {
                     resultSet.absolute(i);
                     str.append(resultSet.getString(targetColumnID)).append("\n");
                 }
+                resultSet.beforeFirst(); // reset pointer
             }
         } catch (SQLException | NullPointerException rootCauseException) {
             failAction(rootCauseException);
@@ -408,6 +410,7 @@ public class DatabaseActions {
 
                 // read table data
                 str.append(readColumnData(resultSet, columnsCount, lastRowID));
+                resultSet.beforeFirst(); // reset pointer
             }
         } catch (SQLException | NullPointerException rootCauseException) {
             failAction(rootCauseException);
@@ -474,14 +477,15 @@ public class DatabaseActions {
      * @param sql an SQL statement to be sent to the database, typically a static
      *            SQL SELECT statement
      * @return a ResultSet object that contains the data produced by the given
-     * query; never null
+     * query; never null. It is the same disconnected copy that the instance
+     * getters read, so closing it also clears their data
      */
     public ResultSet executeSelectQuery(String sql) {
-        ResultSet resultSet = null;
+        CachedRowSet crs = null;
         try (var connection = createConnection()) {
-            resultSet = createStatement(connection).executeQuery(sql);
+            ResultSet resultSet = createStatement(connection).executeQuery(sql);
             if (resultSet != null) {
-                CachedRowSet crs = RowSetProvider.newFactory().createCachedRowSet();
+                crs = RowSetProvider.newFactory().createCachedRowSet();
                 crs.populate(resultSet);
                 resultSetThreadLocal.set(crs);
                 setRowCountForSelectStatement(crs);
@@ -492,7 +496,7 @@ public class DatabaseActions {
         } catch (SQLException | NullPointerException rootCauseException) {
             failAction(getReportMessage("SELECT", sql), rootCauseException);
         }
-        return resultSet;
+        return crs;
     }
 
     /**
