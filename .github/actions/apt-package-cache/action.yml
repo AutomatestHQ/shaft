@@ -30,6 +30,10 @@ runs:
       run: |
         archives="$RUNNER_TEMP/apt-archives"
         mkdir -p "$archives/partial"
+        chmod 0755 "$archives"
+        if id -u _apt >/dev/null 2>&1; then
+          sudo install -d -m 0700 -o _apt -g root "$archives/partial"
+        fi
         sudo tee /etc/apt/apt.conf.d/80-shaft-ci >/dev/null <<APT
         Dir::Cache::Archives "$archives/";
         Binary::apt::APT::Keep-Downloaded-Packages "true";
