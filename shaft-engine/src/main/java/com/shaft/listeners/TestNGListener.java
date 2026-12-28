@@ -14,6 +14,7 @@ import com.shaft.properties.internal.PropertiesHelper;
 import com.shaft.properties.internal.ThreadLocalPropertiesManager;
 import com.shaft.tools.io.ReportManager;
 import com.shaft.tools.io.internal.*;
+import com.shaft.validation.internal.ValidationsHelper;
 import lombok.Getter;
 import org.apache.logging.log4j.Level;
 import org.testng.*;
@@ -493,6 +494,7 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
         // execution listener is attached, so discovery itself stays dry.
         releaseLeakedTestNgDryRun(iTestContext);
         if (RuntimeBehavior.isDryRun()) return;
+        ValidationsHelper.isolateSoftFailures();
         ReportContext.start(toTestExecutionInfo(iTestResult));
         ReportContext.setLogSink(log -> Reporter.log(log, false));
         ReportContext.setStatus(io.qameta.allure.model.Status.PASSED);
