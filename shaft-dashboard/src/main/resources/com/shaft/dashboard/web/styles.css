@@ -1,9 +1,8 @@
-/* Caliber Design System v2.0 WCAG 1.4.11 note (#8719):
+/* Caliber Design System v2.0 WCAG 1.4.11 ruling (#8724, automatest-brain#42):
  * Non-text contrast for #005596 is 2.33:1 on #0F172A and 2.13:1 on #162033
- * (below 3.0:1), vs 7.66:1 on #FFFFFF. Dark-mode HUD borders use neutral #334155
- * (--shaft-hud-border, itself 1.72:1 on #0F172A / 1.57:1 on #162033), and
- * .hud-dot uses --shaft-accent (#005596) on #162033 (2.13:1). Any brighter dark
- * UI-chrome accent requires a Caliber v2.0 token decision rather than an ad-hoc hex override. */
+ * (below 3.0:1), vs 7.66:1 on #FFFFFF. Dark-mode HUD and interactive borders
+ * use #64748B (3.75:1 on #0F172A, 3.42:1 on #162033, 3.07:1 on #1E293B);
+ * #005596 remains restricted to button/chip fills with #FFFFFF text. */
 :root {
   color-scheme: light dark;
   --shaft-navy: #00335C;
@@ -34,6 +33,7 @@
   --shaft-hud-fg: #0F172A;
   --shaft-hud-muted: #475569;
   --shaft-hud-border: #005596;
+  --shaft-interactive-border: var(--shaft-accent);
   --shaft-hud-cell-bg: #F1F5F9;
   --shaft-hud-log-bg: #0F172A;
   --shaft-hud-log-fg: #E2E8F0;
@@ -82,7 +82,8 @@
     --shaft-hud-bg: #162033;
     --shaft-hud-fg: #FFFFFF;
     --shaft-hud-muted: #CBD5E1;
-    --shaft-hud-border: #334155;
+    --shaft-hud-border: #64748B;
+    --shaft-interactive-border: #64748B;
     --shaft-hud-cell-bg: rgba(255, 255, 255, 0.08);
     --shaft-queue-bg: rgba(246, 224, 94, 0.14);
     --shaft-queue-border: rgba(246, 224, 94, 0.45);
@@ -123,7 +124,8 @@
   --shaft-hud-bg: #162033;
   --shaft-hud-fg: #FFFFFF;
   --shaft-hud-muted: #CBD5E1;
-  --shaft-hud-border: #334155;
+  --shaft-hud-border: #64748B;
+  --shaft-interactive-border: #64748B;
   --shaft-hud-cell-bg: rgba(255, 255, 255, 0.08);
   --shaft-queue-bg: rgba(246, 224, 94, 0.14);
   --shaft-queue-border: rgba(246, 224, 94, 0.45);
@@ -295,7 +297,7 @@ input[type="text"], input[type="password"], input[type="search"], input[type="nu
   width: 100%;
   min-width: 0;
 }
-input:focus, select:focus { outline: 2px solid var(--shaft-accent-glow); border-color: var(--shaft-accent); }
+input:focus, select:focus { outline: 2px solid var(--shaft-accent-glow); border-color: var(--shaft-interactive-border); }
 .input-sm { padding: 5px 8px; font-size: 12.5px; width: auto; }
 .checkbox-inline { display: flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; }
 
@@ -397,7 +399,7 @@ input:focus, select:focus { outline: 2px solid var(--shaft-accent-glow); border-
 .att-video { width: 100%; max-height: 380px; border-radius: 8px; border: 1px solid var(--shaft-border); background: #0F172A; margin-top: 6px; }
 .media-card { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .clickable-thumb { cursor: zoom-in; max-height: 260px; object-fit: contain; }
-.modal-tabs .btn.active { background: var(--shaft-accent); color: var(--shaft-on-accent); border-color: var(--shaft-accent); }
+.modal-tabs .btn.active { background: var(--shaft-accent); color: var(--shaft-on-accent); border-color: var(--shaft-interactive-border); }
 .step-timeline { display: flex; flex-direction: column; gap: 6px; border-left: 2px solid var(--shaft-border); padding-left: 10px; margin-top: 6px; }
 .timeline-step { background: var(--shaft-surface-alt); border: 1px solid var(--shaft-border); border-radius: 8px; padding: 8px 10px; }
 .timeline-step-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -475,8 +477,8 @@ body, .kpi-value, .data-table td, .hud-kpi-val { font-variant-numeric: tabular-n
   font-weight: 600;
   cursor: pointer;
 }
-.preset-chip:hover, .day-pill:hover, .filter-pill:hover { border-color: var(--shaft-accent); }
-.day-pill.active, .filter-pill.active { background: var(--shaft-accent); color: var(--shaft-on-accent); border-color: var(--shaft-accent); }
+.preset-chip:hover, .day-pill:hover, .filter-pill:hover { border-color: var(--shaft-interactive-border); }
+.day-pill.active, .filter-pill.active { background: var(--shaft-accent); color: var(--shaft-on-accent); border-color: var(--shaft-interactive-border); }
 
 .queue-order-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .queue-pill {

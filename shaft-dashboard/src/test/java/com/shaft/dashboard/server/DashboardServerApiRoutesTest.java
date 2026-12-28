@@ -47,6 +47,10 @@ class DashboardServerApiRoutesTest {
             String dashboardCss = get(http, port, "/styles.css").body().toLowerCase(Locale.ROOT);
             assertTrue(dashboardCss.contains("#00335c") && dashboardCss.contains("#005596"));
             assertTrue(dashboardCss.contains("prefers-color-scheme: dark") && dashboardCss.contains(":root[data-theme=\"dark\"]"));
+            assertTrue(dashboardCss.contains("--shaft-hud-border: #64748b"));
+            assertTrue(dashboardCss.contains("--shaft-interactive-border: #64748b"));
+            assertFalse(dashboardCss.contains("--shaft-hud-border: #334155"));
+            assertFalse(dashboardCss.contains("border-color: var(--shaft-accent)"));
             assertFalse(dashboardCss.contains("#c4162a") || dashboardCss.contains("#526378")
                     || dashboardCss.contains("#0891b2") || dashboardCss.contains("#22d3ee"));
             String dashboardHtml = get(http, port, "/").body();
