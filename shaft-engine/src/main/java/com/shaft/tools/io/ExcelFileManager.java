@@ -291,9 +291,11 @@ public class ExcelFileManager {
 
     private String getCellData() {
         try {
-            if (cell.getCellType() == CellType.STRING) {
+            // a formula cell is read by the type of its calculated value
+            CellType cellType = cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
+            if (cellType == CellType.STRING) {
                 return cell.getStringCellValue();
-            } else if (cell.getCellType() == CellType.NUMERIC || cell.getCellType() == CellType.FORMULA) {
+            } else if (cellType == CellType.NUMERIC) {
                 String cellValue = String.valueOf(cell.getNumericCellValue());
                 if (cellValue.endsWith(".0")) {
                     // only strip the trailing ".0" of whole numbers, so 10.05 is not truncated to 10
@@ -304,7 +306,7 @@ public class ExcelFileManager {
                     cellValue = df.format(cell.getDateCellValue().toInstant().atZone(ZoneId.systemDefault()).toLocalDate());
                 }
                 return cellValue;
-            } else if (cell.getCellType() == CellType.BOOLEAN) {
+            } else if (cellType == CellType.BOOLEAN) {
                 return String.valueOf(cell.getBooleanCellValue());
             } else {
                 return "";
