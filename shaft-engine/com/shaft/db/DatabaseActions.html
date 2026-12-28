@@ -630,7 +630,8 @@ the provided resultSet</dd>
            SQL SELECT statement</dd>
 <dt>Returns:</dt>
 <dd>a ResultSet object that contains the data produced by the given
-query; never null</dd>
+query; never null. It is the same disconnected copy that the instance
+getters read, so closing it also clears their data</dd>
 </dl>
 </div>
 </section>
