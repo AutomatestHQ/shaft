@@ -215,5 +215,25 @@ class MergeGroupSameTreeSkipTest(unittest.TestCase):
             self.assertIn("same_tree != 'true'", condition, name)
 
 
+class MacosInstallerScopingTest(unittest.TestCase):
+    """#8748: macos-15 installer verify stays scoped to installer/packaging paths."""
+
+    def test_installer_verify_macos_uses_packaging_filter_only(self) -> None:
+        jobs = load("pr-gate.yml")["jobs"]
+        changes_outputs = jobs["changes"]["outputs"]
+        self.assertIn(
+            "steps.filter.outputs.mcp_installer_packaging",
+            changes_outputs["mcp_installer_packaging"],
+        )
+        macos = jobs["installer-verify-macos"]
+        condition = macos["if"]
+        self.assertIn("needs.changes.outputs.same_tree != 'true'", condition)
+        self.assertIn("needs.changes.outputs.mcp_installer_packaging == 'true'", condition)
+        self.assertNotIn("outputs.infra", condition)
+        self.assertNotIn("outputs.mcp_installer == 'true'", condition)
+        self.assertLessEqual(macos["timeout-minutes"], 15)
+        self.assertTrue(macos.get("continue-on-error"))
+
+
 if __name__ == "__main__":
     unittest.main()

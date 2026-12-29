@@ -60,6 +60,7 @@ jobs:
     outputs:
       docs: ${{ steps.filter.outputs.docs }}
       mcp_installer: ${{ steps.filter.outputs.mcp_installer }}
+      mcp_installer_packaging: ${{ steps.filter.outputs.mcp_installer_packaging }}
       cli: ${{ steps.filter.outputs.cli }}
       capture: ${{ steps.filter.outputs.capture }}
       templates: ${{ steps.filter.outputs.templates }}
@@ -271,6 +272,16 @@ jobs:
               - 'shaft-cli/src/main/java/com/shaft/commandline/runtime/InProcessStatelessEngine.java'
               - 'shaft-cli/src/main/java/com/shaft/commandline/command/**'
               - 'tests/scripts/test_shaft_skill_tool_caches_ci.py'
+            mcp_installer_packaging:
+              # #8748: scope macOS installer verification strictly to installer
+              # and packaging paths (ubuntu/windows still cover all mcp_installer
+              # and infra edits) so non-installer PRs do not wait on macos-15 queues.
+              - 'shaft-mcp/Dockerfile*'
+              - 'scripts/mcp/**'
+              - 'scripts/ci/verify_shaft_mcp_installer_release.py'
+              - 'scripts/ci/validate_installer_contract.py'
+              - 'tests/scripts/test_install_shaft_mcp.py'
+              - 'tests/scripts/test_validate_installer_contract.py'
             mcp_installer:
               # Issue #6438: the shaft-mcp contract validator ran only nightly, so a
               # Dockerfile it rejects merged unseen. Its inputs gate this job too.
@@ -702,7 +713,7 @@ jobs:
   installer-verify-macos:
     name: Installer verification (macos-15)
     needs: changes
-    if: needs.changes.outputs.same_tree != 'true' && (needs.changes.outputs.mcp_installer == 'true' || needs.changes.outputs.infra == 'true')
+    if: needs.changes.outputs.same_tree != 'true' && needs.changes.outputs.mcp_installer_packaging == 'true'
     continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 10
