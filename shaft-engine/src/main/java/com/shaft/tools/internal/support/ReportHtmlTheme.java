@@ -334,12 +334,7 @@ public final class ReportHtmlTheme {
                   color: var(--shaft-primary);
                   border-color: var(--shaft-control-border);
                 }
-                a:focus-visible,
-                button:focus-visible,
-                input:focus-visible,
-                select:focus-visible,
-                textarea:focus-visible,
-                summary:focus-visible {
+                :where(a, button, input, select, textarea, summary):focus-visible {
                   outline: 2px solid var(--shaft-focus-ring);
                   outline-offset: 2px;
                 }
