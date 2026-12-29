@@ -75,6 +75,7 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
     }
 
     private final DesktopFrameCapturer.FrameSource fallback;
+    private final @Nullable MacOsScreenCaptureKit ownedSck;
     private final ScreenCaptureKitDelegate sckDelegate;
     private final Function<Arena, CgHandles> handleLoader;
     private final Supplier<long[]> onScreenWindowSupplier;
@@ -83,11 +84,11 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
     private volatile CaptureTelemetry lastTelemetry = new CaptureTelemetry("robot-fallback", -1L);
     private @Nullable Arena cgArena;
     private @Nullable CgHandles cgHandles;
-    private boolean closed;
+    private volatile boolean closed;
 
     /** Creates a macOS CoreGraphics/ScreenCaptureKit frame source with {@link RobotFrameSource} fallback. */
     public MacOsNativeFrameSource() {
-        this(new RobotFrameSource(), Set.of(), ids -> null);
+        this(new RobotFrameSource(), Set.of(), true);
     }
 
     /**
@@ -96,7 +97,7 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
      * @param fallback fallback frame source
      */
     public MacOsNativeFrameSource(DesktopFrameCapturer.FrameSource fallback) {
-        this(fallback, Set.of(), ids -> null);
+        this(fallback, Set.of(), true);
     }
 
     /**
@@ -106,7 +107,26 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
      * @param excludedWindowIds macOS {@code CGWindowID} values excluded from capture
      */
     public MacOsNativeFrameSource(DesktopFrameCapturer.FrameSource fallback, Set<Long> excludedWindowIds) {
-        this(fallback, excludedWindowIds, ids -> null);
+        this(fallback, excludedWindowIds, true);
+    }
+
+    private MacOsNativeFrameSource(
+            DesktopFrameCapturer.FrameSource fallback,
+            Set<Long> excludedWindowIds,
+            boolean enableNativeSck) {
+        this.fallback = fallback;
+        this.excludedWindowIds = excludedWindowIds == null ? Set.of() : Set.copyOf(excludedWindowIds);
+        this.handleLoader = MacOsNativeFrameSource::resolveHandles;
+        this.onScreenWindowSupplier = MacOsWindowBoundsLookup::listOnScreenWindowIds;
+        this.osCheck = MacOsNativeFrameSource::isMacOs;
+        if (enableNativeSck) {
+            MacOsScreenCaptureKit sck = new MacOsScreenCaptureKit(this.osCheck, this::getOrInitHandles);
+            this.ownedSck = sck;
+            this.sckDelegate = sck::tryCapture;
+        } else {
+            this.ownedSck = null;
+            this.sckDelegate = ids -> null;
+        }
     }
 
     MacOsNativeFrameSource(
@@ -126,6 +146,7 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             BooleanSupplier osCheck) {
         this.fallback = fallback;
         this.excludedWindowIds = excludedWindowIds == null ? Set.of() : Set.copyOf(excludedWindowIds);
+        this.ownedSck = null;
         this.sckDelegate = sckDelegate;
         this.handleLoader = handleLoader;
         this.onScreenWindowSupplier = onScreenWindowSupplier;
@@ -213,15 +234,21 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
             MethodHandle cfRelease) {
     }
 
-    /** Releases cached CoreGraphics/CoreFoundation FFM handles and shared arena idempotently. */
+    /** Releases cached ScreenCaptureKit and CoreGraphics/CoreFoundation FFM handles and shared arena idempotently. */
     @Override
     public synchronized void close() {
         if (closed) {
             return;
         }
         closed = true;
-        cgHandles = null;
-        closeArenaQuietly();
+        try {
+            if (ownedSck != null) {
+                ownedSck.close();
+            }
+        } finally {
+            cgHandles = null;
+            closeArenaQuietly();
+        }
     }
 
     // Owned by this AutoCloseable instance and closed deterministically in close().
@@ -247,9 +274,10 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
     }
 
     private void closeArenaQuietly() {
-        if (cgArena != null) {
-            cgArena.close();
-            cgArena = null;
+        Arena arena = cgArena;
+        cgArena = null;
+        if (arena != null) {
+            arena.close();
         }
     }
 
@@ -439,7 +467,7 @@ public final class MacOsNativeFrameSource implements DesktopFrameCapturer.FrameS
         return linker.downcallHandle(lib.find(name).orElseThrow(), desc);
     }
 
-    private static BufferedImage readAndReleaseCgImage(CgHandles h, MemorySegment cgImg) throws Throwable {
+    static BufferedImage readAndReleaseCgImage(CgHandles h, MemorySegment cgImg) throws Throwable {
         MemorySegment cfData = MemorySegment.NULL;
         try {
             long rawW = (long) h.imgWidth().invokeExact(cgImg);
