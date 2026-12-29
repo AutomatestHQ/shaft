@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 
 /**
  * Selects which MCP service beans are exposed and strips the redundant JSON Schema
@@ -118,14 +119,60 @@ final class McpToolsets {
     }
 
     static Map<String, List<ToolCallback>> groupServices(List<?> services) {
+        return groupServicesForKeys(services, serviceKeys(), McpToolsets::callbacksOf);
+    }
+
+    static Map<String, List<ToolCallback>> groupServicesForKeys(
+            List<?> services,
+            Set<String> selectedKeys,
+            Function<Object, List<ToolCallback>> callbackFactory) {
         Map<String, List<ToolCallback>> grouped = new LinkedHashMap<>();
         for (ServiceGroup group : GROUPS) {
+            if (!selectedKeys.contains(group.key())) {
+                continue;
+            }
             Object service = serviceFor(services, group.type());
             if (service != null) {
-                grouped.put(group.key(), callbacksOf(service));
+                grouped.put(group.key(), callbackFactory.apply(service));
             }
         }
         return grouped;
+    }
+
+    static List<ToolCallback> exposeCallbacksForServices(
+            @Nullable String springProperty,
+            @Nullable String readOnlySpringProperty,
+            List<?> services) {
+        boolean readOnly = isReadOnlyModeEnabled(readOnlySpringProperty, System.getenv("SHAFT_MCP_READ_ONLY"))
+                || isReadOnlyModeActive();
+        return exposeCallbacksForServices(
+                springProperty,
+                isFullModeEnabled(null, System.getenv("SHAFT_MCP_FULL")),
+                System.getenv("SHAFT_MCP_TOOLS"),
+                readOnly,
+                services,
+                McpToolsets::callbacksOf);
+    }
+
+    static List<ToolCallback> exposeCallbacksForServices(
+            @Nullable String springProperty,
+            boolean fullAdvertisement,
+            @Nullable String explicitToolsCsv,
+            boolean readOnlyMode,
+            List<?> services,
+            Function<Object, List<ToolCallback>> callbackFactory) {
+        String resolved = resolve(springProperty);
+        Set<String> keysToReflect = keysToReflect(resolved, fullAdvertisement, explicitToolsCsv);
+        Map<String, List<ToolCallback>> grouped = groupServicesForKeys(services, keysToReflect, callbackFactory);
+        return exposeCallbacks(springProperty, fullAdvertisement, explicitToolsCsv, readOnlyMode, grouped);
+    }
+
+    private static Set<String> keysToReflect(
+            String resolved, boolean fullAdvertisement, @Nullable String explicitToolsCsv) {
+        boolean needsAll = (explicitToolsCsv != null && !explicitToolsCsv.isBlank())
+                || (fullAdvertisement && resolved.isBlank())
+                || CORE12_KEY.equalsIgnoreCase(resolved.trim());
+        return needsAll ? serviceKeys() : selectedServiceKeys(resolved);
     }
 
     private static @Nullable Object serviceFor(List<?> services, Class<?> type) {

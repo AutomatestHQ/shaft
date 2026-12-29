@@ -267,10 +267,10 @@ public class ShaftMcpApplication {
             PropertiesMcpService propertiesMcpService,
             VisualMcpService visualMcpService,
             GatewayMcpService gatewayMcpService) {
-        return McpToolsets.exposeCallbacks(
+        return McpToolsets.exposeCallbacksForServices(
                 selectedToolsets(),
                 environment == null ? null : environment.getProperty("shaft.mcp.readOnly"),
-                McpToolsets.groupServices(List.of(
+                List.of(
                 engineService,
                 browserService,
                 elementService,
@@ -293,7 +293,7 @@ public class ShaftMcpApplication {
                 terminalFileMcpService,
                 propertiesMcpService,
                 visualMcpService,
-                gatewayMcpService)));
+                gatewayMcpService));
 	}
 
     private String selectedToolsets() {

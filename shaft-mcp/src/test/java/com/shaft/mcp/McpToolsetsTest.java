@@ -8,6 +8,7 @@ import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.metadata.ToolMetadata;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -168,6 +169,60 @@ class McpToolsetsTest {
         assertTrue(McpToolsets.validGroupNames().contains("capture"));
         assertTrue(McpToolsets.registeredServiceTypes().containsKey("capture"));
         assertFalse(McpToolsets.presetDefinitions().isEmpty());
+    }
+
+    @Test
+    void exposeCallbacksForServicesOnlyReflectsSelectedGroupsOnStartup() {
+        List<Class<?>> reflected = new ArrayList<>();
+        GatewayMcpService gateway = new GatewayMcpService(List.of());
+        EngineService engine = new EngineService();
+        List<ToolCallback> exposed = McpToolsets.exposeCallbacksForServices(
+                "",
+                false,
+                null,
+                false,
+                List.of(engine, gateway),
+                service -> {
+                    reflected.add(service.getClass());
+                    return List.of(stubCallback(service instanceof GatewayMcpService
+                            ? "shaft_find_tools"
+                            : "driver_initialize"));
+                });
+        assertEquals(List.of(GatewayMcpService.class), reflected);
+        assertEquals(List.of("shaft_find_tools"),
+                exposed.stream().map(cb -> cb.getToolDefinition().name()).toList());
+
+        reflected.clear();
+        List<ToolCallback> browserOnly = McpToolsets.exposeCallbacksForServices(
+                "engine",
+                false,
+                null,
+                false,
+                List.of(engine, gateway),
+                service -> {
+                    reflected.add(service.getClass());
+                    return List.of(stubCallback("driver_initialize"));
+                });
+        assertEquals(List.of(EngineService.class), reflected);
+        assertEquals(1, browserOnly.size());
+    }
+
+    private static ToolCallback stubCallback(String name) {
+        return new ToolCallback() {
+            @Override
+            public ToolDefinition getToolDefinition() {
+                return DefaultToolDefinition.builder()
+                        .name(name)
+                        .description(name)
+                        .inputSchema("{\"type\":\"object\"}")
+                        .build();
+            }
+
+            @Override
+            public String call(String toolInput) {
+                return "{}";
+            }
+        };
     }
 
     private static Map<String, List<String>> sample() {
