@@ -21,6 +21,7 @@ import com.shaft.driver.SHAFT;
 import com.shaft.tools.internal.support.JavaHelper;
 import com.shaft.tools.io.ReportManager;
 import com.shaft.tools.io.internal.FailureReporter;
+import com.shaft.tools.io.internal.FailureTraceReporter;
 import com.shaft.tools.io.internal.ReportManagerHelper;
 import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.config.EncoderConfig;
@@ -1409,7 +1410,7 @@ public class RestActions {
                 reportMessage.append(" | Target Status Code: ").append(targetStatusCode);
             reportMessage.append(" | Response Time: ").append(response.timeIn(TimeUnit.MILLISECONDS)).append("ms");
             if (urlArguments != null) {
-                reportMessage.append(" | URL Arguments: ").append(urlArguments);
+                reportMessage.append(" | URL Arguments: ").append(FailureTraceReporter.redactInvocationText(urlArguments));
             }
             return reportMessage.toString().trim();
         }

@@ -13,6 +13,7 @@ import com.shaft.properties.internal.Properties;
 import com.shaft.validation.Validations;
 import com.sun.net.httpserver.HttpServer;
 import io.restassured.builder.RequestSpecBuilder;
+import io.restassured.builder.ResponseBuilder;
 import io.restassured.config.RestAssuredConfig;
 import io.restassured.http.ContentType;
 import io.restassured.http.Cookie;
@@ -374,6 +375,20 @@ public class RestActionsCoverageUnitTest {
         Assert.assertFalse(cookies.containsKey("other"));
         Assert.assertThrows(UnsupportedOperationException.class,
                 () -> cookies.put("new", new Cookie.Builder("new", "value").build()));
+    }
+
+    @Test
+    public void secretUrlArgumentsShouldBeMaskedInTheReport() {
+        String urlArguments = "page=2&api_key=s3cr3t";
+        Response response = new ResponseBuilder().setStatusCode(200).setBody("{}").build();
+
+        String message = new RestActions("http://localhost/").prepareReportMessage(response, 200,
+                RestActions.RequestType.GET, "users", ContentType.JSON, urlArguments);
+        Assert.assertTrue(message.endsWith("URL Arguments: page=2&api_key=********"), message);
+
+        String failure = Assert.expectThrows(RuntimeException.class, () -> new SHAFT.API("http://bad host/")
+                .get("users").setUrlArguments(urlArguments).perform()).getMessage();
+        Assert.assertTrue(failure.contains("users?page=2&api_key=********"), failure);
     }
 
     @Test
