@@ -647,11 +647,11 @@ public class RequestBuilder {
     }
 
     private void handleException(String request, RequestSpecification specs, Response response, Exception e, RetryState retryState) {
-        String reportedRequest = FailureTraceReporter.redactInvocationText(request);
+        request = FailureTraceReporter.redactInvocationText(request);
         if (response != null) {
-            RestActions.failAction(reportedRequest + ", Response Time: " + response.timeIn(TimeUnit.MILLISECONDS) + "ms" + retryState.reportSuffix(), requestBody, specs, response, e);
+            RestActions.failAction(request + ", Response Time: " + response.timeIn(TimeUnit.MILLISECONDS) + "ms" + retryState.reportSuffix(), requestBody, specs, response, e);
         } else {
-            RestActions.failAction(reportedRequest + retryState.reportSuffix(), e);
+            RestActions.failAction(request + retryState.reportSuffix(), e);
         }
     }
 
