@@ -6,6 +6,7 @@ import com.shaft.driver.SHAFT;
 import com.shaft.tools.internal.support.InternalCliBridge;
 import com.shaft.tools.internal.support.Poller;
 import com.shaft.tools.io.ReportManager;
+import com.shaft.tools.io.internal.FailureTraceReporter;
 import io.qameta.allure.Step;
 import io.restassured.config.RedirectConfig;
 import io.restassured.config.RestAssuredConfig;
@@ -646,6 +647,7 @@ public class RequestBuilder {
     }
 
     private void handleException(String request, RequestSpecification specs, Response response, Exception e, RetryState retryState) {
+        request = FailureTraceReporter.redactInvocationText(request);
         if (response != null) {
             RestActions.failAction(request + ", Response Time: " + response.timeIn(TimeUnit.MILLISECONDS) + "ms" + retryState.reportSuffix(), requestBody, specs, response, e);
         } else {
