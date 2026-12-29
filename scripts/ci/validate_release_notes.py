@@ -139,10 +139,14 @@ def fetch_live_labels(pull_request: dict) -> set[str]:
 
 
 def event_label_errors(event: dict, *, fetcher=fetch_live_labels) -> list[str]:
-    """Use live labels when the event payload recorded none (#6284)."""
+    """Use live labels when the event payload lacks a classification label (#6284, #8748)."""
     pull_request = event.get("pull_request")
     live = None
-    if isinstance(pull_request, dict) and not _is_bot(pull_request) and not _label_names(pull_request):
+    if (
+        isinstance(pull_request, dict)
+        and not _is_bot(pull_request)
+        and not (_label_names(pull_request) & CLASSIFICATION_LABELS)
+    ):
         live = fetcher(pull_request)
     return pull_request_errors(event, live_labels=live)
 
@@ -153,7 +157,7 @@ def pull_request_errors(event: dict, *, live_labels: set[str] | None = None) -> 
     if not isinstance(pull_request, dict) or _is_bot(pull_request):
         return []
     names = _label_names(pull_request)
-    if not names and live_labels is not None:
+    if not (names & CLASSIFICATION_LABELS) and live_labels is not None:
         names = set(live_labels)
     selected = sorted(names & CLASSIFICATION_LABELS)
     if len(selected) == 1:

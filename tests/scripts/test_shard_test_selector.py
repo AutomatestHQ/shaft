@@ -119,8 +119,17 @@ class ShardSelectorTest(unittest.TestCase):
             shard_entries(selector, 3, 2)
 
     def test_matrix_runs_two_shards_with_per_shard_verification_and_coverage(self) -> None:
+        from scripts.ci.select_unit_test_matrix import UNIT_TEST_MODULES, full_matrix_include
+
         job = yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]["unit-tests"]
-        include = job["strategy"]["matrix"]["include"]
+        self.assertNotIn("module", job["strategy"]["matrix"])
+        self.assertNotIn("shaft-engine", UNIT_TEST_MODULES)
+        self.assertEqual(
+            "${{ fromJSON(needs.changes.outputs.unit_test_matrix) }}",
+            job["strategy"]["matrix"]["include"],
+        )
+        include = full_matrix_include()
+        engine_items = [item for item in include if item["module"] == "shaft-engine"]
         self.assertEqual(
             [
                 ("shaft-engine", 1, "shaft-engine-shard-1"),
@@ -129,9 +138,8 @@ class ShardSelectorTest(unittest.TestCase):
                 ("shaft-engine", 4, "shaft-engine-shard-4"),
                 ("shaft-engine", 5, "shaft-engine-shard-5"),
             ],
-            [(item["module"], item["shard"], item["leg"]) for item in include],
+            [(item["module"], item["shard"], item["leg"]) for item in engine_items],
         )
-        self.assertNotIn("shaft-engine", job["strategy"]["matrix"]["module"])
         self.assertIn("matrix.leg || matrix.module", job["name"])
         steps = {step.get("name"): step for step in job["steps"]}
         self.assertIn("--total 5", steps["Run shaft-engine unit tests"]["run"])

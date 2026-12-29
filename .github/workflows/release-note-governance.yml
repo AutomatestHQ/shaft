@@ -24,9 +24,7 @@ on:
   push:
     branches: [ main ]
 
-permissions:
-  contents: read
-  pull-requests: read
+permissions: {}
 
 # Every run gets its own concurrency group and nothing is cancelled. A shared
 # group allows only one *pending* run, so a burst of events (opened + labeled +
@@ -42,13 +40,24 @@ jobs:
     name: Release-note governance
     runs-on: ubuntu-22.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Test and validate release-note governance
+        with:
+          persist-credentials: false
+      - name: Test release-note governance scripts
+        run: python3 -m unittest tests.scripts.test_validate_release_notes tests.scripts.test_render_release_notes tests.scripts.test_infer_pr_classification_label -v
+      - name: Validate release-note governance
         run: |
-          python3 -m unittest tests.scripts.test_validate_release_notes tests.scripts.test_render_release_notes -v
           if [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && { [ "$PR_ACTION" = "opened" ] || [ "$PR_ACTION" = "reopened" ]; }; then
+            python3 scripts/ci/infer_pr_classification_label.py --event "$GITHUB_EVENT_PATH"
+          fi
           python3 scripts/ci/validate_release_notes.py --event "$GITHUB_EVENT_PATH"
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_ACTION: ${{ github.event.action }}

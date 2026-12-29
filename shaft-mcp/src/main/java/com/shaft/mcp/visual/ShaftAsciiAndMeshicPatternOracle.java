@@ -53,7 +53,7 @@ public final class ShaftAsciiAndMeshicPatternOracle {
     private static final int MOAT_COLS = 18;
     private static final int PNG_IHDR_TOTAL_BYTES = 33;
     private static final int[][] ORTHOGONAL_DIRS = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-    private static final byte[] PNG_SIGNATURE = {
+    private static final byte[] PNG_HEADER_BYTES = {
             (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
     };
 
@@ -462,8 +462,8 @@ public final class ShaftAsciiAndMeshicPatternOracle {
     }
 
     private static boolean hasPngSignature(byte[] pngBytes) {
-        for (int i = 0; i < PNG_SIGNATURE.length; i++) {
-            if (pngBytes[i] != PNG_SIGNATURE[i]) {
+        for (int i = 0; i < PNG_HEADER_BYTES.length; i++) {
+            if (pngBytes[i] != PNG_HEADER_BYTES[i]) {
                 return false;
             }
         }
