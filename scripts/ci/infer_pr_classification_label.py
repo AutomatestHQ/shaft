@@ -15,7 +15,6 @@ import os
 import re
 import shutil
 import subprocess  # nosec B404 - invokes absolute gh with fixed REST argv.
-import sys
 from pathlib import Path
 
 CLASSIFICATION_LABELS = frozenset(

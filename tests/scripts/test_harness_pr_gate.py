@@ -701,8 +701,16 @@ class OutputAndWorkflowTest(unittest.TestCase):
 
         self.assertEqual(set(), referenced - outputs)
         # Tier outputs come from the installer-tier step, coverage_all from the
-        # event, and same_tree from the same-tree step, not the path filter (#6990).
-        tier_outputs = {"cli_os", "run_capture_browser", "coverage_all", "same_tree"}
+        # event, same_tree from the same-tree step (#6990), and unit-matrix outputs
+        # from the reverse-dependency matrix selector (#8748), not the path filter.
+        tier_outputs = {
+            "cli_os",
+            "run_capture_browser",
+            "coverage_all",
+            "same_tree",
+            "has_unit_tests",
+            "unit_test_matrix",
+        }
         self.assertNotIn("chaos_installer", outputs)
         self.assertNotIn("installer_os", outputs)
         self.assertNotIn("installer_contracts_os", outputs)
