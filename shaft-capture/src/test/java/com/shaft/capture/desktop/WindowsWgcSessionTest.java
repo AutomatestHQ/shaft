@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -290,22 +291,32 @@ class WindowsWgcSessionTest {
         try (Arena arena = Arena.ofShared()) {
             CountDownLatch entered = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
+            AtomicBoolean comInterrupted = new AtomicBoolean();
+            AtomicBoolean initReturned = new AtomicBoolean(true);
             FakeWgcOps slowInit = new FakeWgcOps(arena, 2, 2, 8);
             slowInit.onStartCapture = () -> {
                 entered.countDown();
                 try {
-                    assertTrue(release.await(5L, TimeUnit.SECONDS));
+                    assertFalse(release.await(5L, TimeUnit.SECONDS),
+                            "COM init thread should be interrupted before release latch opens");
                 } catch (InterruptedException ignored) {
-                    // Continue to test late completion when closed is already true.
+                    // Continue to test late completion when initCaller has already set cancelled=true.
+                    comInterrupted.set(true);
                 }
             };
             WindowsWgcSession session = new WindowsWgcSession(arena, slowInit, 5L);
-            Thread initCaller = new Thread(() -> assertFalse(session.initialize()), "wgc-init-caller");
+            Thread initCaller = new Thread(() -> initReturned.set(session.initialize()), "wgc-init-caller");
             initCaller.start();
-            assertTrue(entered.await(5L, TimeUnit.SECONDS));
-            initCaller.interrupt();
-            release.countDown();
-            initCaller.join(5_000L);
+            try {
+                assertTrue(entered.await(5L, TimeUnit.SECONDS));
+                initCaller.interrupt();
+                initCaller.join(5_000L);
+            } finally {
+                release.countDown();
+            }
+            assertFalse(initCaller.isAlive(), "wgc-init-caller did not exit after interrupt");
+            assertTrue(comInterrupted.get(), "Expected future.cancel(true) to interrupt COM init thread");
+            assertFalse(initReturned.get());
             assertEquals("init-interrupted", session.diagnostic());
             assertNull(session.captureFrame());
             assertEquals(1, slowInit.roUninitCount);
