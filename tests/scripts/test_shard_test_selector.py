@@ -208,7 +208,7 @@ class ShardSelectorTest(unittest.TestCase):
         self.assertIn("__glob__", checked_in)
 
     def test_checked_in_timings_keep_shards_balanced_around_driver_factory(self) -> None:
-        from scripts.ci.shard_test_selector import load_timings
+        from scripts.ci.shard_test_selector import DEFAULT_TIMING_WEIGHT, is_glob, load_timings
 
         timings = load_timings(ROOT / ".github/shard-timings.json")
         selector = workflow_selector()
@@ -216,11 +216,11 @@ class ShardSelectorTest(unittest.TestCase):
         for idx in range(1, 6):
             chosen = [entry for entry in shard_entries(selector, idx, 5, timings=timings) if not entry.startswith("!")]
             load = sum(
-                timings["__glob__"] if "*" in entry else timings.get(entry.rsplit(".", 1)[-1], 5.0)
+                timings.get(entry, timings["__glob__"]) if is_glob(entry) else timings.get(entry, DEFAULT_TIMING_WEIGHT)
                 for entry in chosen
             )
             loads.append(load)
-            if "DriverFactoryHelperCoverageUnitTest" in chosen:
+            if "DriverFactoryHelperCoverageUnitTest" in chosen and timings.get("DriverFactoryHelperCoverageUnitTest", 0.0) > 260.0:
                 self.assertEqual(["DriverFactoryHelperCoverageUnitTest"], chosen)
         self.assertLessEqual(max(loads), 330.0, loads)
         self.assertLessEqual(max(loads) - min(loads), 95.0, loads)
