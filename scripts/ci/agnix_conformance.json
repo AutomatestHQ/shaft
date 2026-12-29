@@ -2,9 +2,9 @@
   "schema_version": 1,
   "source": {
     "url": "https://github.com/agent-sh/agnix",
-    "revision": "3792c6cfdf2e56ddf205340fb5afe8f272218501",
-    "release_tag": "v0.48.0",
-    "release_commit": "79e7753745f5e77e780fc0663014acbe5e33ee9a",
+    "revision": "ff046add8e535ca533e389d4b548adc20f91bbd2",
+    "release_tag": "v0.68.0",
+    "release_commit": "ff046add8e535ca533e389d4b548adc20f91bbd2",
     "license": "MIT OR Apache-2.0"
   },
   "image": {
@@ -21,18 +21,18 @@
   "artifacts": [
     {
       "platform": "linux-x86_64",
-      "url": "https://github.com/agent-sh/agnix/releases/download/v0.48.0/agnix-x86_64-unknown-linux-gnu.tar.gz",
-      "sha256": "da8a0fd2389f2fa442721ca1ecf447bc0de64bf629014f11336eaccbfe8aa2e8"
+      "url": "https://github.com/agent-sh/agnix/releases/download/v0.68.0/agnix-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "2845274d9550ccff6d47a2d6c94b68997465bcfd2efd72feb2ccd18dba8571d0"
     },
     {
       "platform": "macos-aarch64",
-      "url": "https://github.com/agent-sh/agnix/releases/download/v0.48.0/agnix-aarch64-apple-darwin.tar.gz",
-      "sha256": "d7cc221ffcd040373abb7c3ae82c74c8ef5922a5c9f7aec1236a7f1aeb1f164c"
+      "url": "https://github.com/agent-sh/agnix/releases/download/v0.68.0/agnix-aarch64-apple-darwin.tar.gz",
+      "sha256": "f8f2292b4550dd5b196f021d48edac22a2fda2438f8ed0a1a7eda037ad29b527"
     },
     {
       "platform": "windows-x86_64",
-      "url": "https://github.com/agent-sh/agnix/releases/download/v0.48.0/agnix-x86_64-pc-windows-msvc.zip",
-      "sha256": "ed68a8588217d53af5678682a41f3365d5745c5e913a4c013cb013c4e1e598f8"
+      "url": "https://github.com/agent-sh/agnix/releases/download/v0.68.0/agnix-x86_64-pc-windows-msvc.zip",
+      "sha256": "4c1f0322f38b54712a6ce000fa09927c075e144974b580a0f54e0ee0d1be919c"
     }
   ],
   "staging_paths": [
@@ -60,10 +60,19 @@
       "reason": "#6226: user-level templates that sync_user_harness.py copies into ~/.claude; they are not repository agents, and agnix's agents/ path heuristic misreads their README as an agent definition (CC-AG-007)."
     }
   ],
-  "allowlisted_findings": [],
+  "allowlisted_findings": [
+    {
+      "rule": "CC-HK-008",
+      "level": "error",
+      "path": "fixtures/.claude/settings.json",
+      "message": "Script file not found at 'h=.chaos-engine/hooks/launch.py' (resolved to '/fixtures/h=.chaos-engine/hooks/launch.py')",
+      "expected_count": 35,
+      "reason": "#8746: agnix v0.68.0 parser bug misparses shell env-var assignment prefix h=.chaos-engine/hooks/launch.py as a script filename in generated .claude/settings.json. Authorized by Charter 1 §2.1; expires on the next agnix bump after v0.68.0."
+    }
+  ],
   "evaluation": {
-    "corpus_url": "https://github.com/agent-sh/agnix/archive/3792c6cfdf2e56ddf205340fb5afe8f272218501.tar.gz",
-    "corpus_sha256": "3105d9b29cbfda7f2f04aa86c16c2fae17def8b243943b61bb2fe89569ef1c4d",
+    "corpus_url": "https://github.com/agent-sh/agnix/archive/ff046add8e535ca533e389d4b548adc20f91bbd2.tar.gz",
+    "corpus_sha256": "9e6ef88c5b64b85044eac4665ce51561cc3dd84a71a56d8d9b0988253d7006e3",
     "minimum_precision": 0.95,
     "minimum_recall": 0.95,
     "required_rule_prefixes": [

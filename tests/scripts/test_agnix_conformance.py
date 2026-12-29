@@ -59,12 +59,12 @@ class AgnixConformanceTest(unittest.TestCase):
         self.assertEqual(validate_contract(contract), [])
         self.assertEqual(
             contract["source"]["revision"],
-            "3792c6cfdf2e56ddf205340fb5afe8f272218501",
+            "ff046add8e535ca533e389d4b548adc20f91bbd2",
         )
-        self.assertEqual(contract["source"]["release_tag"], "v0.48.0")
+        self.assertEqual(contract["source"]["release_tag"], "v0.68.0")
         self.assertEqual(
             contract["source"]["release_commit"],
-            "79e7753745f5e77e780fc0663014acbe5e33ee9a",
+            "ff046add8e535ca533e389d4b548adc20f91bbd2",
         )
         self.assertEqual(
             contract["image"]["id"],
@@ -74,8 +74,20 @@ class AgnixConformanceTest(unittest.TestCase):
             {artifact["platform"] for artifact in contract["artifacts"]},
             {"linux-x86_64", "macos-aarch64", "windows-x86_64"},
         )
-        # #6221: only real, still-present intentional findings may be listed.
-        self.assertEqual(contract["allowlisted_findings"], [])
+        # #8746: only the single verified agnix v0.68.0 CC-HK-008 parser bug
+        # (env-var prefix misparsed as script path) may be allowlisted; expires
+        # on the next agnix bump. Any other finding fails closed.
+        self.assertEqual(len(contract["allowlisted_findings"]), 1)
+        entry = contract["allowlisted_findings"][0]
+        self.assertEqual(entry["rule"], "CC-HK-008")
+        self.assertEqual(entry["level"], "error")
+        self.assertEqual(entry["path"], "fixtures/.claude/settings.json")
+        self.assertEqual(
+            entry["message"],
+            "Script file not found at 'h=.chaos-engine/hooks/launch.py' (resolved to '/fixtures/h=.chaos-engine/hooks/launch.py')",
+        )
+        self.assertEqual(entry["expected_count"], 35)
+        self.assertIn("next agnix bump", entry["reason"])
         self.assertEqual(contract["files_checked_floor"]["extensions"], [".md"])
         self.assertEqual(contract["files_checked_floor"]["minimum_percent"], 90)
         self.assertNotIn("expected_files_checked", contract)
@@ -160,6 +172,7 @@ class AgnixConformanceTest(unittest.TestCase):
 
     def test_empty_ledger_is_valid_and_accepts_a_clean_run(self):
         contract = load_contract(ROOT)
+        contract["allowlisted_findings"] = []
         self.assertEqual(validate_contract(contract), [])
         report = assess_diagnostics({"files_checked": 95, "diagnostics": []}, contract, STAGED)
         self.assertTrue(report["accepted"], report)
@@ -167,6 +180,37 @@ class AgnixConformanceTest(unittest.TestCase):
         self.assertFalse(
             assess_diagnostics({"files_checked": 95, "diagnostics": [new_error]}, contract, STAGED)["accepted"]
         )
+
+    def test_checked_in_contract_fails_closed_on_any_finding_outside_cc_hk_008(self):
+        contract = load_contract(ROOT)
+        entry = contract["allowlisted_findings"][0]
+        allowlisted = [
+            {
+                "file": entry["path"],
+                "rule": entry["rule"],
+                "level": entry["level"],
+                "message": entry["message"],
+            }
+            for _ in range(entry["expected_count"])
+        ]
+        self.assertTrue(
+            assess_diagnostics({"files_checked": 95, "diagnostics": allowlisted}, contract, STAGED)["accepted"]
+        )
+        for extra in (
+            {"file": "fixtures/.claude/settings.json", "rule": "CC-HK-001", "level": "error", "message": "Invalid hook event 'PreModelSwitch'"},
+            {"file": "fixtures/.claude/agents/chaos-engine-scout.md", "rule": "CC-AG-009", "level": "error", "message": "Unknown tool 'web_fetch'"},
+            {"file": "fixtures/.claude/agents/chaos-engine-scout.md", "rule": "CC-AG-010", "level": "error", "message": "Unknown tool 'grep'"},
+            {"file": "fixtures/.claude/settings.json", "rule": "CC-HK-008", "level": "error", "message": "Script file not found at 'other.py'"},
+            {"file": "other/.claude/settings.json", "rule": "CC-HK-008", "level": "error", "message": entry["message"]},
+        ):
+            with self.subTest(extra=extra):
+                self.assertFalse(
+                    assess_diagnostics(
+                        {"files_checked": 95, "diagnostics": [*allowlisted, extra]},
+                        contract,
+                        STAGED,
+                    )["accepted"]
+                )
 
     def test_only_exact_allowlisted_errors_pass_and_count_drift_or_staleness_fails(self):
         contract = load_contract(ROOT)
@@ -219,6 +263,7 @@ class AgnixConformanceTest(unittest.TestCase):
 
     def test_files_checked_floor_is_derived_from_the_staged_surface(self):
         contract = load_contract(ROOT)
+        contract["allowlisted_findings"] = []
         # 100 staged Markdown candidates at 90 % -> at least 90; at most the 150 staged files.
         for files_checked, accepted in ((89, False), (90, True), (150, True), (151, False), (None, False)):
             with self.subTest(files_checked=files_checked):
@@ -483,6 +528,14 @@ class AgnixConformanceTest(unittest.TestCase):
         )
         self.assertNotIn(
             "da8a0fd2389f2fa442721ca1ecf447bc0de64bf629014f11336eaccbfe8aa2e8",
+            acceptance,
+        )
+        self.assertNotIn(
+            "https://github.com/agent-sh/agnix/releases/download/v0.68.0/agnix-x86_64-unknown-linux-gnu.tar.gz",
+            acceptance,
+        )
+        self.assertNotIn(
+            "2845274d9550ccff6d47a2d6c94b68997465bcfd2efd72feb2ccd18dba8571d0",
             acceptance,
         )
         self.assertNotIn(
