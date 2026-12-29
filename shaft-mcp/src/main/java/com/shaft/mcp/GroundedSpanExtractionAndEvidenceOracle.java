@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
@@ -370,7 +371,7 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
         return out;
     }
 
-    private static void insertPareto(TreeMap<Integer, Chain> skyline, Chain cand) {
+    private static void insertPareto(NavigableMap<Integer, Chain> skyline, Chain cand) {
         Map.Entry<Integer, Chain> floor = skyline.floorEntry(cand.end());
         if (floor != null && floor.getValue().weight() >= cand.weight()) {
             return;
