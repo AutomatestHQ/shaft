@@ -1,5 +1,7 @@
 package com.shaft.mcp;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -168,7 +170,10 @@ public final class QueryableSceneFrameAndDefectOracle {
 
         for (FrameSnapshot frame : frames) {
             Objects.requireNonNull(frame, "frame");
-            if (frame.lumaHash().equals(prevHash)) {
+            if (prevHash != null
+                    && MessageDigest.isEqual(
+                            frame.lumaHash().getBytes(StandardCharsets.UTF_8),
+                            prevHash.getBytes(StandardCharsets.UTF_8))) {
                 identicalRun++;
                 if (identicalRun >= stallThresholdFrames) {
                     findings.add(new DefectFinding(

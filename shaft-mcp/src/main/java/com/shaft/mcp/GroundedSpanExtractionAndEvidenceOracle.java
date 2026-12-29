@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 package com.shaft.mcp;
 
+import java.io.StringWriter;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,6 +16,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamWriter;
 
 /**
  * Clean-room pure-JDK 17 span-grounding oracle inspired by google/langextract (Apache-2.0).
@@ -57,13 +61,22 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
             String matchedSourceSpan,
             CharInterval charInterval,
             AlignmentStatus status,
-            Map<String, String> attributes) {}
+            Map<String, String> attributes) {
+        public GroundedClaim {
+            attributes = attributes == null ? Map.of() : Map.copyOf(attributes);
+        }
+    }
 
     public record AuditReport(
             boolean allGrounded,
             List<GroundedClaim> groundedClaims,
             List<CandidateExtraction> quarantinedClaims,
-            String allureHtmlSnippet) {}
+            String allureHtmlSnippet) {
+        public AuditReport {
+            groundedClaims = groundedClaims == null ? List.of() : List.copyOf(groundedClaims);
+            quarantinedClaims = quarantinedClaims == null ? List.of() : List.copyOf(quarantinedClaims);
+        }
+    }
 
     private record IndexedToken(String foldedKey, int startPos, int endPos) {}
 
@@ -384,14 +397,6 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
         }
     }
 
-    private static String escapeHtml(String raw) {
-        return raw.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;")
-                .replace("'", "&#39;");
-    }
-
     private static String renderAllureSnippet(String source, List<GroundedClaim> claims) {
         List<GroundedClaim> ordered = new ArrayList<>(claims);
         ordered.sort((a, b) -> {
@@ -402,30 +407,37 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
             cmp = Integer.compare(a.charInterval().endPos(), b.charInterval().endPos());
             return cmp != 0 ? cmp : a.status().compareTo(b.status());
         });
-        StringBuilder sb = new StringBuilder("<div class=\"shaft-grounded-evidence\" dir=\"auto\">");
-        int cursor = 0;
-        for (GroundedClaim claim : ordered) {
-            int s = claim.charInterval().startPos();
-            int e = claim.charInterval().endPos();
-            if (s < cursor || e > source.length()) {
-                continue;
+        StringWriter sw = new StringWriter();
+        try {
+            XMLStreamWriter writer = XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(sw);
+            writer.writeStartElement("div");
+            writer.writeAttribute("class", "shaft-grounded-evidence");
+            writer.writeAttribute("dir", "auto");
+            int cursor = 0;
+            for (GroundedClaim claim : ordered) {
+                int s = claim.charInterval().startPos();
+                int e = claim.charInterval().endPos();
+                if (s < cursor || e > source.length()) {
+                    continue;
+                }
+                if (s > cursor) {
+                    writer.writeCharacters(source.substring(cursor, s));
+                }
+                writer.writeStartElement("mark");
+                writer.writeAttribute("data-class", claim.extractionClass());
+                writer.writeAttribute("data-status", claim.status().name());
+                writer.writeCharacters(source.substring(s, e));
+                writer.writeEndElement();
+                cursor = e;
             }
-            if (s > cursor) {
-                sb.append(escapeHtml(source.substring(cursor, s)));
+            if (cursor < source.length()) {
+                writer.writeCharacters(source.substring(cursor));
             }
-            sb.append("<mark data-class=\"")
-                    .append(escapeHtml(claim.extractionClass()))
-                    .append("\" data-status=\"")
-                    .append(claim.status().name())
-                    .append("\">")
-                    .append(escapeHtml(source.substring(s, e)))
-                    .append("</mark>");
-            cursor = e;
+            writer.writeEndElement();
+            writer.close();
+        } catch (XMLStreamException ex) {
+            throw new IllegalStateException("Failed to render grounded Allure HTML snippet", ex);
         }
-        if (cursor < source.length()) {
-            sb.append(escapeHtml(source.substring(cursor)));
-        }
-        sb.append("</div>");
-        return sb.toString();
+        return sw.toString();
     }
 }

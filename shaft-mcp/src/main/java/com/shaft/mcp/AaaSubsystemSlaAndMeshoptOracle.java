@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -118,7 +119,9 @@ public final class AaaSubsystemSlaAndMeshoptOracle {
             errors.add("jolt_step_p99_exceeds_4ms");
         }
         if (liveStateHash == null || rollbackStateHash == null
-                || !liveStateHash.equals(rollbackStateHash)) {
+                || !MessageDigest.isEqual(
+                        liveStateHash.getBytes(StandardCharsets.UTF_8),
+                        rollbackStateHash.getBytes(StandardCharsets.UTF_8))) {
             errors.add("jolt_state_recorder_hash_mismatch");
         }
         if (boxSphereEpaHazard) {
