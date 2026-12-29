@@ -6,16 +6,18 @@ import java.util.Queue;
 
 /**
  * Deterministic SHAFT validation oracle for CardoO VR Max stereoscopic disparity,
- * WCAG 2.3.1 flash rate, EAC seam clamping, and 3D voxel Survival spawn solvability.
+ * WCAG 2.3.1 flash rate, and 3D voxel Survival spawn solvability.
  */
 public final class VrGlassesStereoAndSurvivalOracle {
     public static final double MAX_KID_PARALLAX_DEG = 1.5;
     public static final int MAX_WCAG_FLASHES_PER_SECOND = 3;
 
-    private VrGlassesStereoAndSurvivalOracle() {}
+    private VrGlassesStereoAndSurvivalOracle() {
+        throw new IllegalStateException("Utility class");
+    }
 
     public static double computeAngularDisparityDeg(double shiftPx, int eyeWidthPx, double hfovDeg) {
-        if (eyeWidthPx <= 0 || hfovDeg <= 0.0 || hfovDeg >= 179.0) {
+        if (eyeWidthPx <= 0 || !Double.isFinite(hfovDeg) || hfovDeg <= 0.0 || hfovDeg >= 179.0) {
             throw new IllegalArgumentException("Invalid eyeWidthPx or hfovDeg");
         }
         double halfFovTan = Math.tan(Math.toRadians(hfovDeg * 0.5));
@@ -24,17 +26,26 @@ public final class VrGlassesStereoAndSurvivalOracle {
     }
 
     public static boolean isDisparityKidSafe(double shiftPx, int eyeWidthPx, double hfovDeg) {
-        return computeAngularDisparityDeg(shiftPx, eyeWidthPx, hfovDeg) <= MAX_KID_PARALLAX_DEG + 1e-6;
+        return computeAngularDisparityDeg(shiftPx, eyeWidthPx, hfovDeg) <= MAX_KID_PARALLAX_DEG;
     }
 
     public static int countWcagFlashesInOneSecond(double[] lumaSamples, double sampleIntervalSec) {
-        if (lumaSamples == null || lumaSamples.length < 2 || sampleIntervalSec <= 0.0) {
+        if (lumaSamples == null || lumaSamples.length < 2
+                || !Double.isFinite(sampleIntervalSec) || sampleIntervalSec <= 0.0 || sampleIntervalSec > 1.0) {
             return 0;
         }
-        int windowSamples = Math.max(2, (int) Math.round(1.0 / sampleIntervalSec));
+        for (double sample : lumaSamples) {
+            if (!Double.isFinite(sample)) {
+                throw new IllegalArgumentException("lumaSamples must contain only finite values");
+            }
+        }
+        double rawWindow = 1.0 / sampleIntervalSec;
+        int windowSamples = rawWindow >= lumaSamples.length - 1
+                ? lumaSamples.length - 1
+                : Math.max(1, (int) Math.round(rawWindow));
         int maxFlashes = 0;
         for (int start = 0; start < lumaSamples.length; start++) {
-            int end = Math.min(lumaSamples.length, start + windowSamples + 1);
+            int end = start + Math.min(windowSamples + 1, lumaSamples.length - start);
             maxFlashes = Math.max(maxFlashes, countWindowFlashes(lumaSamples, start, end));
         }
         return maxFlashes;
@@ -54,7 +65,7 @@ public final class VrGlassesStereoAndSurvivalOracle {
                 lastSign = sign;
             }
         }
-        return opposingTransitions / 2;
+        return (opposingTransitions + 1) / 2;
     }
 
     /**
@@ -67,8 +78,10 @@ public final class VrGlassesStereoAndSurvivalOracle {
             int sx, int sy, int sz,
             int gx, int gy, int gz
     ) {
+        if (!isRectangularGrid(grid)) {
+            return false;
+        }
         int h = grid.length;
-        if (h < 3) return false;
         int d = grid[0].length;
         int w = grid[0][0].length;
         if (!isStandable(grid, sx, sy, sz, w, h, d) || !isStandable(grid, gx, gy, gz, w, h, d)) {
@@ -90,6 +103,26 @@ public final class VrGlassesStereoAndSurvivalOracle {
         return false;
     }
 
+    private static boolean isRectangularGrid(int[][][] grid) {
+        if (grid == null || grid.length < 3 || grid[0] == null || grid[0].length == 0
+                || grid[0][0] == null || grid[0][0].length == 0) {
+            return false;
+        }
+        int d = grid[0].length;
+        int w = grid[0][0].length;
+        for (int[][] slice : grid) {
+            if (slice == null || slice.length != d) {
+                return false;
+            }
+            for (int[] row : slice) {
+                if (row == null || row.length != w) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     private static void enqueueNeighbors(
             int[][][] grid, boolean[][][] visited, Queue<int[]> q,
             int[] cur, int[][] dirs, int w, int h, int d) {
@@ -98,12 +131,27 @@ public final class VrGlassesStereoAndSurvivalOracle {
             int nz = cur[2] + dir[1];
             for (int dy = -1; dy <= 1; dy++) {
                 int ny = cur[1] + dy;
-                if (isStandable(grid, nx, ny, nz, w, h, d) && !visited[ny][nz][nx]) {
+                if (hasTransitionHeadroom(grid, cur[0], cur[1], cur[2], nx, nz, dy, w, h, d)
+                        && isStandable(grid, nx, ny, nz, w, h, d) && !visited[ny][nz][nx]) {
                     visited[ny][nz][nx] = true;
                     q.add(new int[]{nx, ny, nz});
                 }
             }
         }
+    }
+
+    private static boolean hasTransitionHeadroom(
+            int[][][] grid, int x, int y, int z, int nx, int nz, int dy, int w, int h, int d) {
+        if (nx < 0 || nx >= w || nz < 0 || nz >= d) {
+            return false;
+        }
+        if (dy == 1) {
+            return y + 2 < h && grid[y + 2][z][x] == 0;
+        }
+        if (dy == -1) {
+            return y + 1 < h && grid[y + 1][nz][nx] == 0;
+        }
+        return true;
     }
 
     private static boolean isStandable(int[][][] grid, int x, int y, int z, int w, int h, int d) {

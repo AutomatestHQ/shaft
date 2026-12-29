@@ -24,13 +24,15 @@ public class VrGlassesStereoAndSurvivalOracleTest {
 
     @Test
     public void sixHzStrobeExceedsWcagFlashLimit() {
-        double[] strobe = new double[13];
-        for (int i = 0; i < strobe.length; i++) {
-            strobe[i] = (i % 2 == 0) ? 0.05 : 0.95;
-        }
-        Assert.assertTrue(
-                VrGlassesStereoAndSurvivalOracle.countWcagFlashesInOneSecond(strobe, 1.0 / 12.0) > 3,
-                "strobe > 3Hz detected");
+        double[] strobe = strobeSamples(13);
+        Assert.assertEquals(VrGlassesStereoAndSurvivalOracle.countWcagFlashesInOneSecond(strobe, 1.0 / 12.0), 6);
+        Assert.assertEquals(VrGlassesStereoAndSurvivalOracle.countWcagFlashesInOneSecond(strobeSamples(3), 0.1), 1);
+        Assert.assertEquals(VrGlassesStereoAndSurvivalOracle.countWcagFlashesInOneSecond(strobeSamples(7), 1.0 / 6.0), 3);
+        Assert.assertEquals(VrGlassesStereoAndSurvivalOracle.countWcagFlashesInOneSecond(strobeSamples(9), 1.0 / 8.0), 4);
+        Assert.assertEquals(VrGlassesStereoAndSurvivalOracle.countWcagFlashesInOneSecond(strobeSamples(9), 1e-12), 4);
+        Assert.assertEquals(VrGlassesStereoAndSurvivalOracle.countWcagFlashesInOneSecond(strobeSamples(5), Double.NaN), 0);
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> VrGlassesStereoAndSurvivalOracle.countWcagFlashesInOneSecond(new double[]{0.1, Double.NaN}, 0.1));
     }
 
     @Test
@@ -40,6 +42,11 @@ public class VrGlassesStereoAndSurvivalOracleTest {
         Assert.assertTrue(
                 VrGlassesStereoAndSurvivalOracle.proveSurvivalSpawnSolvable(world, 0, 1, 0, 2, 2, 2),
                 "1-block step-up solvable");
+        Assert.assertFalse(VrGlassesStereoAndSurvivalOracle.proveSurvivalSpawnSolvable(null, 0, 1, 0, 0, 1, 0));
+        Assert.assertFalse(VrGlassesStereoAndSurvivalOracle.proveSurvivalSpawnSolvable(new int[3][][], 0, 1, 0, 0, 1, 0));
+        int[][][] ragged = flatWorld();
+        ragged[2][0] = new int[2];
+        Assert.assertFalse(VrGlassesStereoAndSurvivalOracle.proveSurvivalSpawnSolvable(ragged, 0, 1, 0, 2, 1, 2));
     }
 
     @Test
@@ -55,10 +62,21 @@ public class VrGlassesStereoAndSurvivalOracleTest {
     }
 
     @Test
-    public void zeroEyeWidthIsRejected() {
+    public void zeroEyeWidthAndNanHfovAreRejected() {
         Assert.assertThrows(
                 IllegalArgumentException.class,
                 () -> VrGlassesStereoAndSurvivalOracle.computeAngularDisparityDeg(10.0, 0, 90.0));
+        Assert.assertThrows(
+                IllegalArgumentException.class,
+                () -> VrGlassesStereoAndSurvivalOracle.computeAngularDisparityDeg(10.0, 1920, Double.NaN));
+    }
+
+    private static double[] strobeSamples(int len) {
+        double[] strobe = new double[len];
+        for (int i = 0; i < strobe.length; i++) {
+            strobe[i] = (i % 2 == 0) ? 0.05 : 0.95;
+        }
+        return strobe;
     }
 
     private static int[][][] flatWorld() {
