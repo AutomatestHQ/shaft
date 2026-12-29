@@ -179,12 +179,29 @@ class SelectUnitTestMatrixTest(unittest.TestCase):
         changes = workflow["jobs"]["changes"]
         self.assertIn("unit_test_matrix", changes["outputs"])
         self.assertIn("has_unit_tests", changes["outputs"])
+        self.assertIn("build_config", changes["outputs"])
         unit_tests = workflow["jobs"]["unit-tests"]
         self.assertIn("needs.changes.outputs.has_unit_tests == 'true'", unit_tests["if"])
+        self.assertIn("needs.changes.outputs.build_config == 'true'", unit_tests["if"])
         self.assertEqual(
             "${{ fromJSON(needs.changes.outputs.unit_test_matrix) }}",
             unit_tests["strategy"]["matrix"]["include"],
         )
+        filter_step = next(
+            step for step in changes["steps"] if step.get("id") == "filter"
+        )
+        filters = yaml.safe_load(filter_step["with"]["filters"])
+        self.assertEqual(["shaft-bom/**", ".mvn/**"], filters["build_config"])
+
+        for bom_or_mvn in (["shaft-bom/pom.xml"], [".mvn/jvm.config"]):
+            entries, mode = selector.select_unit_test_matrix(
+                bom_or_mvn,
+                event_name="pull_request",
+                labels={"skip-release-notes"},
+                root=ROOT,
+            )
+            self.assertEqual("full", mode)
+            self.assertEqual(len(selector.full_matrix_include()), len(entries))
 
 
 if __name__ == "__main__":

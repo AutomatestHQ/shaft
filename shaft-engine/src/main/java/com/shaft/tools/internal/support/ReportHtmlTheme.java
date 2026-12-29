@@ -109,11 +109,13 @@ public final class ReportHtmlTheme {
                   --shaft-muted: #cbd5e1;
                   --shaft-on-dark: #ffffff;
                   --shaft-on-primary: #ffffff;
-                  --shaft-bg: #f7f9fb;
+                  --shaft-bg: #f8fafc;
                   --shaft-surface: #ffffff;
                   --shaft-text: #0f172a;
                   --shaft-text-muted: #475569;
                   --shaft-border: #cbd5e1;
+                  --shaft-control-border: #64748b;
+                  --shaft-focus-ring: #005596;
                   --shaft-pass: #14804a;
                   --shaft-warn: #b7791f;
                   --shaft-fail: #c53030;
@@ -137,6 +139,8 @@ public final class ReportHtmlTheme {
                     --shaft-text: #ffffff;
                     --shaft-text-muted: #cbd5e1;
                     --shaft-border: #334155;
+                    --shaft-control-border: #64748b;
+                    --shaft-focus-ring: #cbd5e1;
                     --shaft-pass: #68d391;
                     --shaft-warn: #f6e05e;
                     --shaft-fail: #feb2b2;
@@ -157,6 +161,8 @@ public final class ReportHtmlTheme {
                   --shaft-text: #ffffff;
                   --shaft-text-muted: #cbd5e1;
                   --shaft-border: #334155;
+                  --shaft-control-border: #64748b;
+                  --shaft-focus-ring: #cbd5e1;
                   --shaft-pass: #68d391;
                   --shaft-warn: #f6e05e;
                   --shaft-fail: #feb2b2;
@@ -181,9 +187,8 @@ public final class ReportHtmlTheme {
                   line-height: 1.5;
                 }
                 a { color: var(--shaft-primary); font-weight: 600; text-decoration: none; }
-                a:hover { text-decoration: underline; }
                 img, video, svg, canvas { max-width: 100%; height: auto; }
-                .report-shell { width: 100%; min-height: 100vh; overflow-x: hidden; }
+                .report-shell { width: 100%; min-height: 100svh; overflow-x: hidden; }
                 .report-header {
                   background: linear-gradient(135deg, var(--shaft-deep), var(--shaft-deep-alt));
                   color: var(--shaft-on-dark);
@@ -226,7 +231,7 @@ public final class ReportHtmlTheme {
                   max-width: 1180px;
                   min-width: 0;
                   margin: 0 auto;
-                  padding: 20px 24px 32px;
+                  padding: 20px 24px max(32px, env(safe-area-inset-bottom));
                 }
                 .panel {
                   margin: 0 0 16px;
@@ -313,25 +318,31 @@ public final class ReportHtmlTheme {
                   color: var(--shaft-text);
                   font: inherit;
                 }
-                input, select, textarea { min-width: 0; background: var(--shaft-surface); }
+                input, select, textarea { min-width: 0; background: var(--shaft-surface); border-color: var(--shaft-control-border); }
                 input, select { min-height: 38px; padding: 8px 10px; }
                 button {
                   min-height: 38px;
                   padding: 8px 12px;
                   background: var(--shaft-primary);
                   color: var(--shaft-on-primary);
+                  border-color: var(--shaft-control-border);
                   font-weight: 700;
                   cursor: pointer;
                 }
                 button.secondary {
                   background: var(--shaft-surface);
                   color: var(--shaft-primary);
+                  border-color: var(--shaft-control-border);
                 }
-                button:hover { filter: brightness(.96); }
+                :where(a, button, input, select, textarea, summary):focus-visible {
+                  outline: 2px solid var(--shaft-focus-ring);
+                  outline-offset: 2px;
+                }
                 .table-wrap {
                   width: 100%;
                   max-width: 100%;
-                  overflow-x: hidden;
+                  overflow-x: auto;
+                  -webkit-overflow-scrolling: touch;
                   overflow-y: visible;
                   border: 1px solid var(--shaft-border);
                   border-radius: 8px;
@@ -358,7 +369,7 @@ public final class ReportHtmlTheme {
                   font-weight: 700;
                   text-transform: uppercase;
                 }
-                tr:hover td { background: rgba(var(--shaft-primary-rgb), .04); }
+                .metric-value, .donut-center, td, code { font-variant-numeric: tabular-nums slashed-zero; }
                 pre, code {
                   font-family: var(--caliber-font-mono);
                 }
@@ -424,7 +435,7 @@ public final class ReportHtmlTheme {
                   min-height: 32px;
                   padding: 4px 12px;
                   border-radius: 999px;
-                  border: 1px solid var(--shaft-border);
+                  border: 1px solid var(--shaft-control-border);
                   background: var(--shaft-surface);
                   color: var(--shaft-text);
                   font-size: 12px;
@@ -432,15 +443,32 @@ public final class ReportHtmlTheme {
                 }
                 .filter-pill.active {
                   background: var(--shaft-primary);
-                  border-color: var(--shaft-primary);
+                  border-color: var(--shaft-control-border);
                   color: var(--shaft-on-primary);
                 }
                 .status-chip.healed { color: #7c4a03; background: rgba(183, 121, 31, .16); border-color: rgba(183, 121, 31, .42); }
                 .copy-btn { min-height: 28px; padding: 4px 10px; font-size: 12px; }
+                @media (hover: hover) and (pointer: fine) {
+                  a:hover { text-decoration: underline; }
+                  button:hover { filter: brightness(.96); }
+                  tr:hover td { background: rgba(var(--shaft-primary-rgb), .04); }
+                }
                 @media (max-width: 760px) {
                   .report-header-inner { align-items: flex-start; }
                   .report-main, .report-header { padding-left: 14px; padding-right: 14px; }
                   .metric-grid { grid-template-columns: 1fr; }
+                }
+                @media (max-width: 480px) {
+                  .toolbar { width: 100%; }
+                  .toolbar > * { max-width: 100%; }
+                  button, input, select { min-height: 40px; }
+                }
+                @media (prefers-reduced-motion: reduce) {
+                  *, *::before, *::after {
+                    animation-duration: 0ms !important;
+                    animation-iteration-count: 1 !important;
+                    transition-duration: 0ms !important;
+                  }
                 }
                 """;
     }

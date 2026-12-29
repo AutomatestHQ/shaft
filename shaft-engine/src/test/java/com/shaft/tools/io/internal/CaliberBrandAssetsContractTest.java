@@ -197,6 +197,20 @@ class CaliberBrandAssetsContractTest {
                 "ReportHtmlTheme must declare --caliber-font-display token");
         Assertions.assertTrue(themeCss.contains("--caliber-font-text:"),
                 "ReportHtmlTheme must declare --caliber-font-text token");
+        Assertions.assertTrue(themeCss.contains("--shaft-bg: #f8fafc;"),
+                "ReportHtmlTheme light canvas must use #F8FAFC");
+        Assertions.assertTrue(themeCss.contains("--shaft-control-border: #64748b;"),
+                "ReportHtmlTheme must declare SC 1.4.11 control border #64748B");
+        Assertions.assertTrue(themeCss.contains("100svh") && !themeCss.contains("100vh"),
+                "ReportHtmlTheme must use 100svh with zero bare 100vh");
+        Assertions.assertTrue(themeCss.contains("tabular-nums slashed-zero"),
+                "ReportHtmlTheme must format numeric metrics with tabular-nums slashed-zero");
+        Assertions.assertTrue(themeCss.contains(":focus-visible"),
+                "ReportHtmlTheme must declare :focus-visible outlines");
+        Assertions.assertTrue(themeCss.contains("0ms !important"),
+                "ReportHtmlTheme must clamp reduced-motion durations to 0ms !important");
+        Assertions.assertTrue(themeCss.contains("env(safe-area-inset-bottom)"),
+                "ReportHtmlTheme must reserve env(safe-area-inset-bottom)");
         Assertions.assertFalse(themeCss.contains("ibm plex"),
                 "ReportHtmlTheme must not reference retired IBM Plex font");
         assertNoForbiddenHexes(themeCss, "ReportHtmlTheme.style()");
@@ -414,6 +428,14 @@ class CaliberBrandAssetsContractTest {
 
         Assertions.assertTrue(lower.contains("#00335c"), "Patched Allure HTML must include #00335C");
         Assertions.assertTrue(lower.contains("#005596"), "Patched Allure HTML must include #005596");
+        Assertions.assertTrue(lower.contains("--color-border-control: #64748b;"),
+                "Patched Allure HTML must declare dark SC 1.4.11 control border #64748B");
+        Assertions.assertTrue(lower.contains("100svh") && !lower.contains("100vh"),
+                "Patched Allure HTML must use 100svh with zero bare 100vh");
+        Assertions.assertTrue(lower.contains("tabular-nums slashed-zero"),
+                "Patched Allure HTML must apply tabular-nums slashed-zero to numeric badges");
+        Assertions.assertTrue(lower.contains("0ms !important"),
+                "Patched Allure HTML must clamp reduced-motion durations to 0ms !important");
         Assertions.assertTrue(lower.contains("src=\"data:image/png;base64,"), "Header brand logo must be inline data URI");
         Assertions.assertFalse(lower.contains("filter: brightness(0) invert(1)"),
                 "Dark theme must preserve #FFFFFF-plated Caliber tile without destructive invert filter");

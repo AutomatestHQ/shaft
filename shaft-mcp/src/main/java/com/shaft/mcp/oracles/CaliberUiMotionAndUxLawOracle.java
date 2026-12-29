@@ -89,7 +89,14 @@ public final class CaliberUiMotionAndUxLawOracle {
             "DohertyFlowBudget");
 
     private static final List<String> LEGACY_FORBIDDEN_TOKENS = List.of(
-            "#f2f7fc", "#ffb547");
+            "#f2f7fc", "#ffb547", "#c4162a", "#526378", "#484848");
+    private static final Pattern FORBIDDEN_RGB_PATTERN = Pattern.compile(
+            "rgba?\\s*\\(\\s*(?:"
+                    + "196(?:\\.0+)?\\s*[,\\s]\\s*22(?:\\.0+)?\\s*[,\\s]\\s*42(?:\\.0+)?"
+                    + "|82(?:\\.0+)?\\s*[,\\s]\\s*99(?:\\.0+)?\\s*[,\\s]\\s*120(?:\\.0+)?"
+                    + "|72(?:\\.0+)?\\s*[,\\s]\\s*72(?:\\.0+)?\\s*[,\\s]\\s*72(?:\\.0+)?"
+                    + ")(?=\\s*[,/)])",
+            Pattern.CASE_INSENSITIVE);
     private static final List<String> PROD_STRIP_TOKENS = List.of(
             "dialkit", "__caliber_tuner__", "impeccable.style");
     private static final List<String> REQUIRED_REPORT_TOKENS = List.of(
@@ -429,6 +436,9 @@ public final class CaliberUiMotionAndUxLawOracle {
             if (lower.contains(legacy)) {
                 violations.add("LEGACY_SURFACE_TOKEN_FORBIDDEN:" + legacy);
             }
+        }
+        if (FORBIDDEN_RGB_PATTERN.matcher(rawCss).find()) {
+            violations.add("LEGACY_SURFACE_TOKEN_FORBIDDEN:rgb");
         }
         for (String strippedToken : PROD_STRIP_TOKENS) {
             if (lower.contains(strippedToken)) {

@@ -34,19 +34,35 @@ import java.util.zip.CRC32;
  * Pure-JDK 17 visual oracle for SHAFT Engine ASCII banners and clean-room
  * Meshic-inspired procedural SVG/PNG artifacts.
  *
- * <p>Palette invariant: {@code shaft-monochrome-v1} ({@code #484848} light / {@code #FFFFFF} dark),
- * strictly 0% {@code #C4162A}. Zero external Maven dependencies.
+ * <p>Palette invariant: {@code caliber-v1} ({@code #00335C} Deep Navy / {@code #005596} Krypton
+ * Sapphire / {@code #FFFFFF} dark foreground / {@code #0F172A} dark canvas / {@code #64748B}
+ * dark border), strictly 0% {@code #C4162A}, {@code #526378}, and {@code #484848}. Zero external
+ * Maven dependencies.
  */
 public final class ShaftAsciiAndMeshicPatternOracle {
 
-    /** Canonical monochrome palette identifier. */
-    public static final String PALETTE_ID = "shaft-monochrome-v1";
-    /** Light-mode monochrome foreground hex color. */
-    public static final String LIGHT_HEX = "#484848";
-    /** Dark-mode monochrome foreground hex color. */
+    /** Canonical Caliber v2.1 two-tone palette identifier. */
+    public static final String PALETTE_ID = "caliber-v1";
+    /** Deep Navy structural steel light-mode foreground hex color. */
+    public static final String LIGHT_HEX = "#00335C";
+    /** Krypton Sapphire primary accent hex color. */
+    public static final String ACCENT_HEX = "#005596";
+    /** Dark-mode primary foreground hex color. */
     public static final String DARK_HEX = "#FFFFFF";
-    /** Forbidden legacy accent hex color. */
+    /** Stealth Obsidian dark canvas hex color. */
+    public static final String DARK_CANVAS_HEX = "#0F172A";
+    /** Interactive border hex color meeting 3.75:1 contrast (SC 1.4.11). */
+    public static final String DARK_BORDER_HEX = "#64748B";
+    /** Forbidden Chaos-only Cyber Garnet hex color. */
     public static final String FORBIDDEN_HEX = "#C4162A";
+    /** Forbidden Chaos-only Anodized Titanium hex color. */
+    public static final String FORBIDDEN_TITANIUM_HEX = "#526378";
+    /** Retired legacy monochrome charcoal hex color. */
+    public static final String FORBIDDEN_LEGACY_CHARCOAL_HEX = "#484848";
+
+    private static final String[] FORBIDDEN_HEX_COLORS = {
+            FORBIDDEN_HEX, FORBIDDEN_TITANIUM_HEX, FORBIDDEN_LEGACY_CHARCOAL_HEX
+    };
 
     private static final String SVG_NAMESPACE = "http://www.w3.org/2000/svg";
     private static final int MOAT_ROWS = 20;
@@ -69,7 +85,12 @@ public final class ShaftAsciiAndMeshicPatternOracle {
     private static final Pattern CSS_COMMENT_PATTERN =
             Pattern.compile("/\\*[\\s\\S]*?\\*/");
     private static final Pattern FORBIDDEN_RGB_PATTERN =
-            Pattern.compile("rgba?\\s*\\(\\s*196(?:\\.0+)?\\s*[,\\s]\\s*22(?:\\.0+)?\\s*[,\\s]\\s*42(?:\\.0+)?\\b",
+            Pattern.compile(
+                    "rgba?\\s*\\(\\s*(?:"
+                            + "196(?:\\.0+)?\\s*[,\\s]\\s*22(?:\\.0+)?\\s*[,\\s]\\s*42(?:\\.0+)?"
+                            + "|82(?:\\.0+)?\\s*[,\\s]\\s*99(?:\\.0+)?\\s*[,\\s]\\s*120(?:\\.0+)?"
+                            + "|72(?:\\.0+)?\\s*[,\\s]\\s*72(?:\\.0+)?\\s*[,\\s]\\s*72(?:\\.0+)?"
+                            + ")(?=\\s*[,/)])",
                     Pattern.CASE_INSENSITIVE);
     private static final Pattern URL_OPEN_PATTERN =
             Pattern.compile("url\\s*\\(", Pattern.CASE_INSENSITIVE);
@@ -134,11 +155,11 @@ public final class ShaftAsciiAndMeshicPatternOracle {
 
     /**
      * Verifies that both colors are valid {@code #RRGGBB}/{@code #RRGGBBAA} hex strings and
-     * neither matches forbidden {@code #C4162A}.
+     * neither matches forbidden {@code #C4162A}, {@code #526378}, or {@code #484848}.
      *
      * @param lightHex light-mode hex color
      * @param darkHex dark-mode hex color
-     * @return {@code true} when both colors are valid hex strings and free of {@code #C4162A}
+     * @return {@code true} when both colors are valid hex strings and free of forbidden colors
      */
     public static boolean isPaletteMonochromeClean(@Nullable String lightHex, @Nullable String darkHex) {
         if (lightHex == null || darkHex == null) {
@@ -148,8 +169,17 @@ public final class ShaftAsciiAndMeshicPatternOracle {
         String dark = darkHex.strip().toUpperCase(Locale.ROOT);
         return HEX_COLOR_PATTERN.matcher(light).matches()
                 && HEX_COLOR_PATTERN.matcher(dark).matches()
-                && !light.startsWith(FORBIDDEN_HEX)
-                && !dark.startsWith(FORBIDDEN_HEX);
+                && !isForbiddenHex(light)
+                && !isForbiddenHex(dark);
+    }
+
+    private static boolean isForbiddenHex(String upperHex) {
+        for (String forbidden : FORBIDDEN_HEX_COLORS) {
+            if (upperHex.startsWith(forbidden)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -261,7 +291,8 @@ public final class ShaftAsciiAndMeshicPatternOracle {
      * Performs a fail-closed XML DOM allowlist SVG check rejecting DOCTYPE/XXE, scripts,
      * foreignObject, stylesheets, animations, event handlers, {@code xml:base}, CSS escapes,
      * external/unclosed URLs, top-level processing instructions, foreign namespaces, non-SVG
-     * roots, and forbidden {@code #C4162A} (including entity-decoded and {@code rgb(196,22,42)}).
+     * roots, and forbidden {@code #C4162A}, {@code #526378}, and {@code #484848}
+     * (including entity-decoded and {@code rgb(...)} forms).
      *
      * @param svg SVG markup text
      * @return {@code true} when SVG parses cleanly and satisfies the strict allowlist
@@ -376,8 +407,13 @@ public final class ShaftAsciiAndMeshicPatternOracle {
             return false;
         }
         String uncommented = CSS_COMMENT_PATTERN.matcher(text).replaceAll("");
-        return uncommented.toUpperCase(Locale.ROOT).contains(FORBIDDEN_HEX)
-                || FORBIDDEN_RGB_PATTERN.matcher(uncommented).find();
+        String upper = uncommented.toUpperCase(Locale.ROOT);
+        for (String forbidden : FORBIDDEN_HEX_COLORS) {
+            if (upper.contains(forbidden)) {
+                return true;
+            }
+        }
+        return FORBIDDEN_RGB_PATTERN.matcher(uncommented).find();
     }
 
     private static boolean isFragmentOnlyRef(String raw) {

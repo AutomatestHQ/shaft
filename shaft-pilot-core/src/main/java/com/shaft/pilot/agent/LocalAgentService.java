@@ -142,7 +142,7 @@ public final class LocalAgentService {
     private static List<String> copilotCommand(LocalAgentMode mode, boolean allowSourceMutation) {
         return switch (mode) {
             case ASK -> COPILOT_READ_ONLY;
-            case PLAN -> List.of("copilot", "--silent", "--mode", "plan");
+            case PLAN -> List.of("copilot", "--silent", "--mode", "plan", "--deny-tool=write", "--deny-tool=shell");
             case AGENT -> allowSourceMutation
                     ? List.of("copilot", "--silent", "--allow-tool=write")
                     : COPILOT_READ_ONLY;

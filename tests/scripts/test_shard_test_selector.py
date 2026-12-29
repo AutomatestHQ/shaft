@@ -216,7 +216,7 @@ class ShardSelectorTest(unittest.TestCase):
         self.assertIn("__glob__", checked_in)
 
     def test_checked_in_timings_keep_shards_balanced_around_driver_factory(self) -> None:
-        from scripts.ci.shard_test_selector import DEFAULT_TIMING_WEIGHT, is_glob, load_timings
+        from scripts.ci.shard_test_selector import is_glob, load_timings, timing_weight
 
         timings = load_timings(ROOT / ".github/shard-timings.json")
         selector = workflow_selector()
@@ -224,14 +224,24 @@ class ShardSelectorTest(unittest.TestCase):
         for idx in range(1, 6):
             chosen = [entry for entry in shard_entries(selector, idx, 5, timings=timings) if not entry.startswith("!")]
             load = sum(
-                timings.get(entry, timings["__glob__"]) if is_glob(entry) else timings.get(entry, DEFAULT_TIMING_WEIGHT)
+                timings.get(entry, timings["__glob__"]) if is_glob(entry) else timing_weight(entry, timings)
                 for entry in chosen
             )
             loads.append(load)
             if "DriverFactoryHelperCoverageUnitTest" in chosen and timings.get("DriverFactoryHelperCoverageUnitTest", 0.0) > 260.0:
                 self.assertEqual(["DriverFactoryHelperCoverageUnitTest"], chosen)
-        self.assertLessEqual(max(loads), 330.0, loads)
-        self.assertLessEqual(max(loads) - min(loads), 95.0, loads)
+        self.assertLessEqual(max(loads), 240.0, loads)
+        self.assertLessEqual(max(loads) - min(loads), 20.0, loads)
+        self.assertEqual(
+            timings["Rfc8259SiblingEscapeJsonTest"],
+            timing_weight("com.shaft.tools.io.internal.Rfc8259SiblingEscapeJsonTest", timings),
+        )
+
+    def test_zero_weight_tests_distribute_evenly_across_shards(self) -> None:
+        selector = "-Dtest=Z1, Z2, Z3, Z4, Z5, Z6"
+        timings = {f"Z{i}": 0.0 for i in range(1, 7)}
+        counts = [len(shard_entries(selector, idx, 3, timings=timings)) for idx in (1, 2, 3)]
+        self.assertEqual([2, 2, 2], counts)
 
     def test_capture_and_template_jobs_use_the_shared_maven_cache(self) -> None:
         jobs = yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]

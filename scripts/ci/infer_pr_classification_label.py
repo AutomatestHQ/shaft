@@ -131,6 +131,22 @@ def apply_labels(repository: str, pr_number: int, labels: tuple[str, ...]) -> bo
     return completed.returncode == 0
 
 
+def _is_eligible_action(event: dict) -> bool:
+    action = str(event.get("action") or "").strip().lower()
+    if action in AUTO_LABEL_ACTIONS:
+        return True
+    if action == "edited":
+        changes = event.get("changes")
+        pull_request = event.get("pull_request")
+        if not isinstance(changes, dict) or not isinstance(pull_request, dict):
+            return False
+        title_change = changes.get("title")
+        if not isinstance(title_change, dict):
+            return False
+        return str(title_change.get("from") or "") != str(pull_request.get("title") or "")
+    return False
+
+
 def maybe_auto_label(
     event: dict,
     *,
@@ -138,9 +154,8 @@ def maybe_auto_label(
     fetcher=fetch_live_labels,
     applier=apply_labels,
 ) -> tuple[str, ...] | None:
-    """Infer and apply classification (+ supplemental) labels on opened/reopened same-repo PRs."""
-    action = str(event.get("action") or "").strip().lower()
-    if action not in AUTO_LABEL_ACTIONS:
+    """Infer and apply classification (+ supplemental) labels on opened/reopened/title-edited same-repo PRs."""
+    if not _is_eligible_action(event):
         return None
     pull_request = event.get("pull_request")
     if not isinstance(pull_request, dict) or _is_bot(pull_request):

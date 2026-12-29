@@ -45,15 +45,30 @@ class ShaftAsciiAndMeshicPatternOracleTest {
     }
 
     @Test
-    void enforcesMonochromePaletteAndRejectsForbiddenRed() {
-        assertTrue(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#484848", "#FFFFFF"));
-        assertTrue(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean(" #484848 ", " #ffffff "));
+    void enforcesCaliberPaletteAndRejectsForbiddenColors() {
+        assertEquals("caliber-v1", ShaftAsciiAndMeshicPatternOracle.PALETTE_ID);
+        assertEquals("#00335C", ShaftAsciiAndMeshicPatternOracle.LIGHT_HEX);
+        assertEquals("#005596", ShaftAsciiAndMeshicPatternOracle.ACCENT_HEX);
+        assertEquals("#FFFFFF", ShaftAsciiAndMeshicPatternOracle.DARK_HEX);
+        assertEquals("#0F172A", ShaftAsciiAndMeshicPatternOracle.DARK_CANVAS_HEX);
+        assertEquals("#64748B", ShaftAsciiAndMeshicPatternOracle.DARK_BORDER_HEX);
+        assertEquals("#C4162A", ShaftAsciiAndMeshicPatternOracle.FORBIDDEN_HEX);
+        assertEquals("#526378", ShaftAsciiAndMeshicPatternOracle.FORBIDDEN_TITANIUM_HEX);
+        assertEquals("#484848", ShaftAsciiAndMeshicPatternOracle.FORBIDDEN_LEGACY_CHARCOAL_HEX);
+
+        assertTrue(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#00335C", "#FFFFFF"));
+        assertTrue(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean(" #005596 ", " #0f172a "));
+        assertTrue(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#64748B", "#FFFFFF"));
         assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#C4162A", "#FFFFFF"));
-        assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#484848", " #c4162aff "));
+        assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#00335C", " #c4162aff "));
+        assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#526378", "#FFFFFF"));
+        assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#00335C", " #526378cc "));
+        assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#484848", "#FFFFFF"));
+        assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#00335C", " #48484880 "));
         assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("", "#FFFFFF"));
-        assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#484848", "rgb(0,0,0)"));
+        assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#00335C", "rgb(0,0,0)"));
         assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean(null, "#FFFFFF"));
-        assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#484848", null));
+        assertFalse(ShaftAsciiAndMeshicPatternOracle.isPaletteMonochromeClean("#00335C", null));
     }
 
     @Test
@@ -109,12 +124,14 @@ class ShaftAsciiAndMeshicPatternOracleTest {
         assertEquals(5, ShaftAsciiAndMeshicPatternOracle.selectBannerTier(100, true, false, false, true));
 
         String b1 = ShaftAsciiAndMeshicPatternOracle.renderBanner(100, true, false, false, false);
-        assertTrue(b1.contains("shaft-monochrome-v1") && b1.contains("tier=1") && b1.contains("#484848"));
+        assertTrue(b1.contains("caliber-v1") && b1.contains("tier=1")
+                && b1.contains("#00335C") && b1.contains("#FFFFFF"));
+        assertFalse(b1.contains("#484848") || b1.contains("shaft-monochrome-v1"));
 
         String b2 = ShaftAsciiAndMeshicPatternOracle.renderBanner(60, true, false, false, false);
         assertTrue(b2.contains("tier=2") && b2.contains("\n---"));
 
-        String b3Compact = ShaftAsciiAndMeshicPatternOracle.renderBanner(43, true, false, false, false);
+        String b3Compact = ShaftAsciiAndMeshicPatternOracle.renderBanner(34, true, false, false, false);
         assertTrue(b3Compact.startsWith("SHAFT | tier=3\n"));
 
         String b3Tiny = ShaftAsciiAndMeshicPatternOracle.renderBanner(10, true, false, false, false);
@@ -133,12 +150,15 @@ class ShaftAsciiAndMeshicPatternOracleTest {
     void sanitizesSvgWithHardenedAllowlistAndCountsNodes() {
         String safeSvg = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">"
                 + "<!-- <path d='ignored'/> -->"
-                + "<defs><linearGradient id=\"g\"><stop offset=\"0\"/></linearGradient></defs>"
-                + "<path fill=\"url(#g)\" d=\"M0,0h4v4z\"/>"
-                + "<rect width=\"2\" height=\"2\"/><circle r=\"1\"/>"
+                + "<defs><linearGradient id=\"g\"><stop offset=\"0\" stop-color=\"#00335C\"/>"
+                + "<stop offset=\"1\" stop-color=\"#005596\"/></linearGradient></defs>"
+                + "<path fill=\"url(#g)\" stroke=\"#64748B\" d=\"M0,0h4v4z\"/>"
+                + "<rect width=\"2\" height=\"2\" fill=\"#0F172A\"/><circle r=\"1\" fill=\"#FFFFFF\"/>"
                 + "<ellipse rx=\"1\" ry=\"2\"/><polygon points=\"0,0 1,1 0,1\"/>"
                 + "<polyline points=\"0,0 1,1\"/><line x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"/></svg>";
         assertTrue(ShaftAsciiAndMeshicPatternOracle.isSvgSafe(safeSvg));
+        assertTrue(ShaftAsciiAndMeshicPatternOracle.isSvgSafe("<svg><path fill=\"rgb(72, 72, 72.5)\"/></svg>"));
+        assertTrue(ShaftAsciiAndMeshicPatternOracle.isSvgSafe("<svg><path fill=\"rgb(72, 72, 72%)\"/></svg>"));
         assertEquals(7, ShaftAsciiAndMeshicPatternOracle.countSvgNodes(safeSvg));
         assertEquals(0, ShaftAsciiAndMeshicPatternOracle.countSvgNodes(null));
         assertEquals(0, ShaftAsciiAndMeshicPatternOracle.countSvgNodes("<svg><!-- open comment <path/>"));
@@ -152,9 +172,22 @@ class ShaftAsciiAndMeshicPatternOracleTest {
                 "<div><img src=\"http://evil\"/></div>",
                 "<svg><path fill=\"#c4162a\"/></svg>",
                 "<svg><path fill=\"&#x23;C4162A\"/></svg>",
+                "<svg><path fill=\"#c4162aff\"/></svg>",
                 "<svg><path fill=\"rgb(196, 22, 42)\"/></svg>",
                 "<svg><path fill=\"rgb(/*c*/196.0, 22.0, 42.0)\"/></svg>",
                 "<svg><text>#C4162A</text></svg>",
+                "<svg><path fill=\"#526378\"/></svg>",
+                "<svg><path fill=\"&#x23;526378\"/></svg>",
+                "<svg><path fill=\"#526378cc\"/></svg>",
+                "<svg><path fill=\"rgb(82, 99, 120)\"/></svg>",
+                "<svg><path fill=\"rgba(/*c*/82.0, 99.0, 120.0, 0.5)\"/></svg>",
+                "<svg><text>#526378</text></svg>",
+                "<svg><path fill=\"#484848\"/></svg>",
+                "<svg><path fill=\"&#x23;484848\"/></svg>",
+                "<svg><path fill=\"#48484880\"/></svg>",
+                "<svg><path fill=\"rgb(72, 72, 72)\"/></svg>",
+                "<svg><path fill=\"rgba(/*c*/72.0, 72.0, 72.0, 0.5)\"/></svg>",
+                "<svg><text>#484848</text></svg>",
                 "<!DOCTYPE svg><svg/>",
                 "<!ENTITY x \"y\"><svg/>",
                 "<?xml-stylesheet type=\"text/xsl\" href=\"evil.xsl\"?><svg/>",

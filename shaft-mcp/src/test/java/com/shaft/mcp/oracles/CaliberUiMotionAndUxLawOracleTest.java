@@ -156,13 +156,17 @@ class CaliberUiMotionAndUxLawOracleTest {
         assertEquals(List.of("CSS_BUDGET_EXCEEDED"),
                 CaliberUiMotionAndUxLawOracle.auditCssAndBundle(huge, false).violations());
 
-        String badCss = "/* \u2014 dialkit __caliber_tuner__ impeccable.style #F2F7FC #FFB547 */\n"
-                + ".btn:hover { height: 100vh; margin-left: 4px; transition: all 0ms/*c*/width 200ms; transform: scaleX(0); }\n";
+        String badCss = "/* \u2014 dialkit __caliber_tuner__ impeccable.style #F2F7FC #FFB547 #C4162A #526378 #484848 */\n"
+                + ".btn:hover { color: rgb(82, 99, 120); height: 100vh; margin-left: 4px; transition: all 0ms/*c*/width 200ms; transform: scaleX(0); }\n";
         AuditResult bad = CaliberUiMotionAndUxLawOracle.auditCssAndBundle(badCss, true);
         assertFalse(bad.passed());
         List<String> v = bad.violations();
         assertTrue(v.contains("LEGACY_SURFACE_TOKEN_FORBIDDEN:#f2f7fc"));
         assertTrue(v.contains("LEGACY_SURFACE_TOKEN_FORBIDDEN:#ffb547"));
+        assertTrue(v.contains("LEGACY_SURFACE_TOKEN_FORBIDDEN:#c4162a"));
+        assertTrue(v.contains("LEGACY_SURFACE_TOKEN_FORBIDDEN:#526378"));
+        assertTrue(v.contains("LEGACY_SURFACE_TOKEN_FORBIDDEN:#484848"));
+        assertTrue(v.contains("LEGACY_SURFACE_TOKEN_FORBIDDEN:rgb"));
         assertTrue(v.contains("DIALKIT_OR_TELEMETRY_PROD_STRIP:dialkit"));
         assertTrue(v.contains("DIALKIT_OR_TELEMETRY_PROD_STRIP:__caliber_tuner__"));
         assertTrue(v.contains("DIALKIT_OR_TELEMETRY_PROD_STRIP:impeccable.style"));

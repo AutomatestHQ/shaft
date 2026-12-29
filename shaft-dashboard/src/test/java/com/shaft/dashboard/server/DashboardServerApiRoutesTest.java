@@ -52,20 +52,37 @@ class DashboardServerApiRoutesTest {
             assertTrue(lightRoot.find());
             assertTrue(lightRoot.group(1).contains("--shaft-hud-border: #005596"));
             assertTrue(lightRoot.group(1).contains("--shaft-interactive-border: var(--shaft-accent)"));
+            assertTrue(lightRoot.group(1).contains("--shaft-bg: #f8fafc"));
+            assertTrue(lightRoot.group(1).contains("--shaft-control-border: #64748b"));
+            assertTrue(lightRoot.group(1).contains("--shaft-focus-ring: #005596"));
+            assertTrue(lightRoot.group(1).contains("--caliber-font-display:"));
+            assertTrue(lightRoot.group(1).contains("--caliber-font-text:"));
             var mediaDark = java.util.regex.Pattern.compile("(?s):root:not\\(\\[data-theme=\"light\"\\]\\)\\s*\\{([^}]*)\\}").matcher(cssNoComments);
             assertTrue(mediaDark.find());
             assertTrue(mediaDark.group(1).contains("--shaft-hud-border: #64748b"));
             assertTrue(mediaDark.group(1).contains("--shaft-interactive-border: #64748b"));
+            assertTrue(mediaDark.group(1).contains("--shaft-control-border: #64748b"));
+            assertTrue(mediaDark.group(1).contains("--shaft-focus-ring: #cbd5e1"));
             var attrDark = java.util.regex.Pattern.compile("(?s):root\\[data-theme=\"dark\"\\]\\s*\\{([^}]*)\\}").matcher(cssNoComments);
             assertTrue(attrDark.find());
             assertTrue(attrDark.group(1).contains("--shaft-hud-border: #64748b"));
             assertTrue(attrDark.group(1).contains("--shaft-interactive-border: #64748b"));
+            assertTrue(attrDark.group(1).contains("--shaft-control-border: #64748b"));
+            assertTrue(attrDark.group(1).contains("--shaft-focus-ring: #cbd5e1"));
             assertFalse(java.util.regex.Pattern.compile("--shaft-hud-border\\s*:\\s*#334155").matcher(cssNoComments).find());
             assertFalse(java.util.regex.Pattern.compile("(?<![-\\w])border(?:-(?:top|right|bottom|left))?(?:-color)?\\s*:[^;]*(?:var\\(--shaft-(?:accent|cyan)\\)|#005596)").matcher(cssNoComments).find());
             for (String sel : new String[]{"input:focus, select:focus", ".modal-tabs .btn.active", ".preset-chip:hover, .day-pill:hover, .filter-pill:hover", ".day-pill.active, .filter-pill.active"}) {
                 assertTrue(java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(sel) + "\\s*\\{[^}]*border-color\\s*:\\s*var\\(--shaft-interactive-border\\)").matcher(cssNoComments).find(), sel);
             }
+            assertTrue(cssNoComments.contains("100svh") && !cssNoComments.contains("100vh"));
+            assertTrue(cssNoComments.contains("tabular-nums slashed-zero"));
+            assertTrue(cssNoComments.contains(":focus-visible"));
+            assertTrue(cssNoComments.contains("0ms !important"));
+            assertTrue(cssNoComments.contains("env(safe-area-inset-bottom)"));
+            assertTrue(cssNoComments.contains("@media (hover: hover) and (pointer: fine)"));
+            assertTrue(cssNoComments.contains("@media (max-width: 480px)"));
             assertFalse(dashboardCss.contains("#c4162a") || dashboardCss.contains("#526378")
+                    || dashboardCss.contains("#484848")
                     || dashboardCss.contains("#0891b2") || dashboardCss.contains("#22d3ee"));
             String dashboardHtml = get(http, port, "/").body();
             assertTrue(dashboardHtml.contains("id=\"dashboard-theme-select\"") && dashboardHtml.contains("src=\"/theme.js\""));
