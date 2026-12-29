@@ -4,6 +4,10 @@ package com.shaft.mcp;
 import com.shaft.mcp.GroundedSpanExtractionAndEvidenceOracle.AlignmentStatus;
 import com.shaft.mcp.GroundedSpanExtractionAndEvidenceOracle.AuditReport;
 import com.shaft.mcp.GroundedSpanExtractionAndEvidenceOracle.CandidateExtraction;
+import com.shaft.mcp.GroundedSpanExtractionAndEvidenceOracle.CharInterval;
+import com.shaft.mcp.GroundedSpanExtractionAndEvidenceOracle.GroundedClaim;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Assertions;
@@ -92,5 +96,35 @@ class GroundedSpanExtractionAndEvidenceOracleTest {
                 () -> GroundedSpanExtractionAndEvidenceOracle.verifyAndGround("a b", List.of(), 0.0, 0.5));
         Assertions.assertThrows(IllegalArgumentException.class,
                 () -> GroundedSpanExtractionAndEvidenceOracle.verifyAndGround("a b", List.of(), 0.75, -0.1));
+    }
+
+    @Test
+    void defensivelyCopiesClaimAndReportCollections() {
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("k", "v");
+        GroundedClaim claim = new GroundedClaim(
+                "cls", "txt", "txt", new CharInterval(0, 3), AlignmentStatus.MATCH_EXACT, attrs);
+        attrs.put("k", "mutated");
+        Assertions.assertEquals("v", claim.attributes().get("k"));
+        Assertions.assertThrows(UnsupportedOperationException.class, () -> claim.attributes().put("x", "y"));
+
+        GroundedClaim nullAttrs = new GroundedClaim(
+                "cls", "txt", "txt", new CharInterval(0, 3), AlignmentStatus.MATCH_EXACT, null);
+        Assertions.assertTrue(nullAttrs.attributes().isEmpty());
+
+        List<GroundedClaim> claims = new ArrayList<>(List.of(claim));
+        List<CandidateExtraction> quarantined = new ArrayList<>(
+                List.of(new CandidateExtraction("q", "missing", Map.of())));
+        AuditReport report = new AuditReport(false, claims, quarantined, "<div/>");
+        claims.clear();
+        quarantined.clear();
+        Assertions.assertEquals(1, report.groundedClaims().size());
+        Assertions.assertEquals(1, report.quarantinedClaims().size());
+        Assertions.assertThrows(UnsupportedOperationException.class, () -> report.groundedClaims().clear());
+        Assertions.assertThrows(UnsupportedOperationException.class, () -> report.quarantinedClaims().clear());
+
+        AuditReport nullLists = new AuditReport(true, null, null, "<div/>");
+        Assertions.assertTrue(nullLists.groundedClaims().isEmpty());
+        Assertions.assertTrue(nullLists.quarantinedClaims().isEmpty());
     }
 }
