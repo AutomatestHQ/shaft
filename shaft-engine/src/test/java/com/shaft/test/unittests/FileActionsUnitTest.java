@@ -94,6 +94,21 @@ public class FileActionsUnitTest {
     }
 
     @Test
+    public void folderWithoutTrailingSlashShouldPointToTheSameFile() {
+        String folder = TEMP_DIR.toString();
+        testFileActions.createFile(folder, "f.txt");
+
+        Assert.assertTrue(testFileActions.doesFileExist(TEMP_DIR.resolve("f.txt").toString()));
+        Assert.assertEquals(testFileActions.getAbsolutePath(folder, "f.txt"),
+                TEMP_DIR.resolve("f.txt").toAbsolutePath().toString());
+        SHAFT.Validations.assertThat().file(folder, "f.txt").exists().perform();
+        SHAFT.Validations.assertThat().file(folder, "f.txt").checksum().isNotNull().perform();
+        SHAFT.Validations.assertThat().file("src/test/resources/testDataFiles", "sample.pdf").content().isNotNull().perform();
+        Assert.assertThrows(AssertionError.class,
+                () -> SHAFT.Validations.assertThat().file(folder, "f.txt").doesNotExist().perform());
+    }
+
+    @Test
     public void deleteFileShouldRejectWorkingDirectoryAndAncestorPaths() {
         String userDirectory = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize().toString();
         testFileActions.deleteFile(".");
