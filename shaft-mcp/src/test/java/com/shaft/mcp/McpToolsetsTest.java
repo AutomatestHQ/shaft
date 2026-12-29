@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -205,6 +206,36 @@ class McpToolsetsTest {
                 });
         assertEquals(List.of(EngineService.class), reflected);
         assertEquals(1, browserOnly.size());
+
+        Function<Object, List<ToolCallback>> record = service -> {
+            reflected.add(service.getClass());
+            return List.of(stubCallback(service instanceof GatewayMcpService
+                    ? "shaft_find_tools"
+                    : "driver_initialize"));
+        };
+        reflected.clear();
+        McpToolsets.exposeCallbacksForServices("engine", false, "   ", false, List.of(engine, gateway), record);
+        assertEquals(List.of(EngineService.class), reflected);
+
+        reflected.clear();
+        McpToolsets.exposeCallbacksForServices(
+                "engine", false, "driver_initialize", false, List.of(engine, gateway), record);
+        assertEquals(List.of(EngineService.class, GatewayMcpService.class), reflected);
+
+        reflected.clear();
+        McpToolsets.exposeCallbacksForServices("", true, null, false, List.of(engine, gateway), record);
+        assertEquals(List.of(EngineService.class, GatewayMcpService.class), reflected);
+
+        reflected.clear();
+        McpToolsets.exposeCallbacksForServices("engine", true, null, false, List.of(engine, gateway), record);
+        assertEquals(List.of(EngineService.class), reflected);
+
+        reflected.clear();
+        McpToolsets.exposeCallbacksForServices("core12", false, null, false, List.of(engine, gateway), record);
+        assertEquals(List.of(EngineService.class, GatewayMcpService.class), reflected);
+
+        assertFalse(McpToolsets.exposeCallbacksForServices("", "false", List.of(gateway)).isEmpty());
+        assertEquals(List.of(), McpToolsets.exposeCallbacksForServices("engine", "true", List.of()));
     }
 
     private static ToolCallback stubCallback(String name) {
