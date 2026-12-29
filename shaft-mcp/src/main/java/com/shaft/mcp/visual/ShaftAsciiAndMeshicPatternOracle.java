@@ -406,7 +406,7 @@ public final class ShaftAsciiAndMeshicPatternOracle {
         if (text == null) {
             return false;
         }
-        String uncommented = CSS_COMMENT_PATTERN.matcher(text).replaceAll("");
+        String uncommented = CSS_COMMENT_PATTERN.matcher(text).replaceAll(" ");
         String upper = uncommented.toUpperCase(Locale.ROOT);
         for (String forbidden : FORBIDDEN_HEX_COLORS) {
             if (upper.contains(forbidden)) {

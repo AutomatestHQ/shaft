@@ -75,9 +75,12 @@ public class TerminalActions implements AutoCloseable {
     private final List<SshShellSession> activeShellSessions = new ArrayList<>();
 
     private static final Pattern TERMINAL_LOG_SECRET_PATTERN = Pattern.compile(
-            "(?i)(?<![A-Za-z0-9_])(password|passwd|token|secret|api[-_]?key|access[-_]?token|authorization)\\s*[=:]\\s*(?!\\*\\*\\*)\\S+");
+            "(?i)(?<![A-Za-z0-9_])(password|passwd|pwd|cookie|set-cookie|(?:client[-_])?secret"
+                    + "|(?:access|refresh|id|auth)[-_]?token|token|api[-_]?key|apikey"
+                    + "|access[-_]?key|accesskey|private[-_]?key|privatekey|session[-_]?id|sessionid"
+                    + "|credential|authorization)\\s*[=:]\\s*(?!\\*\\*\\*)\\S+");
     private static final Pattern TERMINAL_LOG_BEARER_PATTERN = Pattern.compile(
-            "(?i)authorization\\s*:\\s*bearer\\s+\\S+");
+            "(?i)(?:proxy-)?authorization\\s*:\\s*(?:bearer|basic|digest|token)\\s+\\S+");
     private static final Pattern TERMINAL_LOG_URI_CREDENTIALS_PATTERN = Pattern.compile(
             "(?i)(https?://)([^@/\\s]+)@");
 

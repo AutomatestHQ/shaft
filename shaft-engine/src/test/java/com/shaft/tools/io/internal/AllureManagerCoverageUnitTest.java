@@ -264,6 +264,16 @@ public class AllureManagerCoverageUnitTest {
         Assert.assertTrue(html.contains("id=\"shaft-overview-backdrop\""), html);
         Assert.assertTrue(html.contains("id=\"shaft-overview-panel\""), html);
         Assert.assertTrue(html.contains("id=\"shaft-overview-close\""), html);
+        String overviewStyleBlock = html.substring(html.indexOf("id=\"shaft-overview-panel-style\""),
+                html.indexOf("</style>", html.indexOf("id=\"shaft-overview-panel-style\"")));
+        int overviewMobileIdx = overviewStyleBlock.indexOf("@media (max-width: 640px)");
+        Assert.assertTrue(overviewMobileIdx > 0, overviewStyleBlock);
+        String overviewDesktop = overviewStyleBlock.substring(0, overviewMobileIdx);
+        String overviewMobile = overviewStyleBlock.substring(overviewMobileIdx);
+        Assert.assertTrue(overviewDesktop.contains("min-width: 40px;")
+                && overviewDesktop.contains("min-height: 40px;"), overviewDesktop);
+        Assert.assertTrue(overviewMobile.contains("min-width: 44px;")
+                && overviewMobile.contains("min-height: 44px;"), overviewMobile);
         Assert.assertTrue(html.contains("id=\"shaft-overview-frame\""), html);
         Assert.assertTrue(html.contains("id=\"shaft-overview-panel-script\""), html);
         Assert.assertTrue(html.contains("overview-panel-injection-marker"), html);

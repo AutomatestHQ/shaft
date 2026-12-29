@@ -1,7 +1,7 @@
 {
   "__glob__": 165.6,
-  "NewValidationHelperTests": 120.0,
-  "LocatorBuilderTest": 119.8,
+  "NewValidationHelperTests": 22.0,
+  "LocatorBuilderTest": 35.0,
   "ActionsCoverageTests": 85.9,
   "MultipleElementsFailureTest": 78.3,
   "ValidationsHelperNewPatternCoverageUnitTest": 43.4,
@@ -369,5 +369,8 @@
   "WebScrollTest": 0.1,
   "WebTests": 0.1,
   "WindowsTopLevelWindowEnumeratorTest": 0.1,
-  "WizardTestDataTests": 0.1
+  "WizardTestDataTests": 0.1,
+  "SecretRedactionAndLifecycleE2ETest": 3.0,
+  "TestNgLifecycleSoftVerificationTest": 1.0,
+  "SecretRedactionParityUnitTest": 0.5
 }

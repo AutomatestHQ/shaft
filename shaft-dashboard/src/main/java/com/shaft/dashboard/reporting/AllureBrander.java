@@ -178,6 +178,7 @@ public final class AllureBrander {
                 + ":root[data-theme=\"dark\"] #shaft-brand-banner { background:#0F172A; border-bottom-color:#64748B; }\n"
                 + "#shaft-brand-banner img { height:28px; width:auto; border-radius:4px; "
                 + "background:#FFFFFF; padding:2px; }\n"
+                + "#shaft-brand-banner span { min-width:0; overflow-wrap:anywhere; }\n"
                 + "__CUSTOM_CSS__"
                 + "</style>\n";
         return template.replace("__ACCENT__", accent).replace("__CUSTOM_CSS__", customCss);

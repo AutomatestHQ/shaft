@@ -420,8 +420,8 @@ public final class CaliberUiMotionAndUxLawOracle {
             violations.add("CSS_BUDGET_EXCEEDED");
             return new AuditResult(false, violations);
         }
-        checkRawBundleLeaks(css, violations);
         String unquoted = stripCommentsAndBlankStrings(css);
+        checkRawBundleLeaks(css, unquoted, violations);
         CssScanState state = scanCssRulesLinear(unquoted);
         emitScanViolations(state, violations);
         if (requireFullTokens) {
@@ -430,14 +430,14 @@ public final class CaliberUiMotionAndUxLawOracle {
         return new AuditResult(violations.isEmpty(), violations);
     }
 
-    private static void checkRawBundleLeaks(String rawCss, List<String> violations) {
+    private static void checkRawBundleLeaks(String rawCss, String unquotedCss, List<String> violations) {
         String lower = rawCss.toLowerCase(Locale.ROOT);
         for (String legacy : LEGACY_FORBIDDEN_TOKENS) {
             if (lower.contains(legacy)) {
                 violations.add("LEGACY_SURFACE_TOKEN_FORBIDDEN:" + legacy);
             }
         }
-        if (FORBIDDEN_RGB_PATTERN.matcher(rawCss).find()) {
+        if (FORBIDDEN_RGB_PATTERN.matcher(unquotedCss).find()) {
             violations.add("LEGACY_SURFACE_TOKEN_FORBIDDEN:rgb");
         }
         for (String strippedToken : PROD_STRIP_TOKENS) {

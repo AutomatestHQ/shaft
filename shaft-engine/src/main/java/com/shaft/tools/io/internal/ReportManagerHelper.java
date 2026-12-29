@@ -613,7 +613,10 @@ public class ReportManagerHelper {
     }
 
     public static String formatStackTraceToLogEntry(Throwable t) {
-        return formatStackTraceToLogEntry(t, false);
+        if (t == null) {
+            return "";
+        }
+        return FailureTraceReporter.redactThrowableText(t, formatStackTraceToLogEntry(t, false));
     }
 
 
@@ -640,7 +643,7 @@ public class ReportManagerHelper {
     public static void attach(String attachmentType, String attachmentName, String attachmentContent) {
         if (!attachmentContent.trim().isEmpty()) {
             createAttachment(attachmentType, attachmentName,
-                    new ByteArrayInputStream(ReportSecrets.redact(attachmentContent).getBytes(StandardCharsets.UTF_8)));
+                    new ByteArrayInputStream(redactReportText(attachmentContent).getBytes(StandardCharsets.UTF_8)));
         } else {
             createLogEntry("Skipped report attachment '" + attachmentType + " - " + attachmentName + "' because its content was empty.", Level.DEBUG);
         }
@@ -656,7 +659,7 @@ public class ReportManagerHelper {
     public static void attachTestLog(String currentMethodName, String testLog) {
         if (!testLog.isBlank()) {
             createAttachment(SHAFT_ENGINE_LOGS_ATTACHMENT_TYPE, "Current Method log: " + currentMethodName,
-                    new ByteArrayInputStream(testLog.getBytes(StandardCharsets.UTF_8)));
+                    new ByteArrayInputStream(redactReportText(testLog).getBytes(StandardCharsets.UTF_8)));
         }
     }
 
@@ -731,7 +734,7 @@ public class ReportManagerHelper {
             String currentLine;
             while ((currentLine = reader.readLine()) != null) {
                 if (!currentLine.equals(previousLine)) {
-                    writer.write(currentLine);
+                    writer.write(redactReportText(currentLine));
                     writer.newLine();
                     previousLine = currentLine;
                 }
@@ -875,8 +878,12 @@ public class ReportManagerHelper {
         return logBuilder.toString();
     }
 
+    private static String redactReportText(String text) {
+        return text == null ? "" : FailureTraceRedactor.redact(text);
+    }
+
     private static String normalizeLogText(String logText) {
-        return logText == null ? "null" : sanitizeControlCharacters(ReportSecrets.redact(logText.trim()));
+        return logText == null ? "null" : sanitizeControlCharacters(redactReportText(logText.trim()));
     }
 
     /**
@@ -988,7 +995,8 @@ public class ReportManagerHelper {
             default -> ANSI_BOLD_CYAN;
         };
         String reset = noColor ? "" : ANSI_RESET;
-        String rawBody = noColor ? stripAnsi(logText.trim()) : logText.trim();
+        String safeLogText = redactReportText(logText == null ? "" : logText.trim());
+        String rawBody = noColor ? stripAnsi(safeLogText) : safeLogText;
 
         String log = System.lineSeparator() +
                 color +
@@ -1004,8 +1012,8 @@ public class ReportManagerHelper {
             initializeLogger();
         }
         logger.log(loglevel, log);
-        createDebugCompanionLogEntry(logText.trim(), loglevel);
-        writeToDebugLogFileIfEnabled(logText.trim(), loglevel);
+        createDebugCompanionLogEntry(safeLogText, loglevel);
+        writeToDebugLogFileIfEnabled(safeLogText, loglevel);
     }
 
     /**
@@ -1101,7 +1109,7 @@ public class ReportManagerHelper {
         }
         var lifecycle = Allure.getLifecycle();
         var stepKey = AllureExternalKey.of(ReportManagerHelper.class, UUID.randomUUID().toString());
-        lifecycle.startStep(stepKey, new StepResult().setName(logText).setStatus(stepStatus));
+        lifecycle.startStep(stepKey, new StepResult().setName(redactReportText(logText)).setStatus(stepStatus));
         lifecycle.updateStep(stepKey, step -> step.setStart(stepStartMillis));
         lifecycle.stopStep();
     }
@@ -1149,7 +1157,7 @@ public class ReportManagerHelper {
             return;
         }
         var stepKey = AllureExternalKey.of(ReportManagerHelper.class, UUID.randomUUID().toString());
-        lifecycle.startStep(stepKey, new StepResult().setName(logText).setStatus(stepStatus));
+        lifecycle.startStep(stepKey, new StepResult().setName(redactReportText(logText)).setStatus(stepStatus));
         try {
             attach(attachments);
             if (stepStatus == Status.FAILED || stepStatus == Status.BROKEN) {
@@ -1190,9 +1198,56 @@ public class ReportManagerHelper {
             ReportContext.append(error);
             return;
         }
-        String attachmentDescription = attachmentType + " - " + attachmentName;
-        AttachmentReporter.attachBasedOnFileType(attachmentType, attachmentName, byteArrayOutputStream, attachmentDescription);
-        logAttachmentAction(attachmentType, attachmentName, byteArrayOutputStream);
+        String safeAttachmentName = redactReportText(attachmentName);
+        if (isRedactableTextAttachment(attachmentType, safeAttachmentName)) {
+            String redacted = redactReportText(byteArrayOutputStream.toString(StandardCharsets.UTF_8));
+            byteArrayOutputStream = new ByteArrayOutputStream();
+            byteArrayOutputStream.writeBytes(redacted.getBytes(StandardCharsets.UTF_8));
+        }
+        String attachmentDescription = attachmentType + " - " + safeAttachmentName;
+        AttachmentReporter.attachBasedOnFileType(attachmentType, safeAttachmentName, byteArrayOutputStream, attachmentDescription);
+        logAttachmentAction(attachmentType, safeAttachmentName, byteArrayOutputStream);
+    }
+
+    private static boolean isRedactableTextAttachment(String attachmentType, String attachmentName) {
+        String type = (attachmentType == null ? "" : attachmentType).toLowerCase(Locale.ROOT);
+        String name = (attachmentName == null ? "" : attachmentName).toLowerCase(Locale.ROOT);
+        if (isBinaryAttachmentType(type) || hasBinaryExtension(name)) {
+            return false;
+        }
+        return containsAnyToken(type + " " + name,
+                "text", "plain", "json", "xml", "html", "htm", "yaml", "yml",
+                "csv", "markdown", ".md", "log", "properties", "har", "uri", "link", "stacktrace",
+                "exception", "actual value", "expected", "command log", "page source", "dom",
+                "console", "network", "curl", "http", "graphql", "grpc", "soap", "sql",
+                "x-www-form-urlencoded", "form", "payload", "headers", "request", "response",
+                "error", "failure", "trace");
+    }
+
+    private static boolean isBinaryAttachmentType(String lowerType) {
+        return containsAnyToken(lowerType, "screenshot", "image", "png", "jpeg", "jpg", "webp", "gif",
+                "video", "recording", "mp4", "audio", "pdf", "zip", "xlsx", "excel", "docx", "pptx",
+                "octet-stream", "binary", "mhtml", "page snapshot");
+    }
+
+    private static boolean hasBinaryExtension(String lowerName) {
+        for (String ext : List.of(".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".webm",
+                ".avi", ".mov", ".mp3", ".wav", ".pdf", ".zip", ".gz", ".xlsx", ".xls",
+                ".docx", ".pptx", ".bin", ".mhtml")) {
+            if (lowerName.endsWith(ext)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsAnyToken(String value, String... tokens) {
+        for (String token : tokens) {
+            if (value.contains(token)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void logAttachmentAction(String attachmentType, String attachmentName, ByteArrayOutputStream attachmentContent) {
@@ -1209,7 +1264,7 @@ public class ReportManagerHelper {
 
             byte[] contentBytes = attachmentContent.toByteArray();
             int echoedLength = Math.min(contentBytes.length, MAX_ATTACHMENT_DEBUG_ECHO_BYTES);
-            String theString = new String(contentBytes, 0, echoedLength, StandardCharsets.UTF_8);
+            String theString = redactReportText(new String(contentBytes, 0, echoedLength, StandardCharsets.UTF_8));
             if (contentBytes.length > echoedLength) {
                 theString += System.lineSeparator() + "... [truncated attachment debug echo at "
                         + MAX_ATTACHMENT_DEBUG_ECHO_BYTES + " of " + contentBytes.length + " bytes]";
@@ -1311,7 +1366,7 @@ public class ReportManagerHelper {
             CheckpointStatus status, CheckpointType type) {
         String prefix = (type == CheckpointType.VERIFICATION ? "Verification " : "Assertion ")
                 + (status == CheckpointStatus.PASS ? "Passed: " : "Failed: ");
-        String customLogText = prefix + rawCustom;
+        String customLogText = redactReportText(prefix + rawCustom);
         ReportManager.logDiscrete(logText);
         if (attachments != null && !attachments.isEmpty()) {
             writeNestedStepsToReport(customLogText, attachments);
@@ -1379,9 +1434,10 @@ public class ReportManagerHelper {
      */
     public static void log(Throwable throwable) {
         String logText;
-        logText = formatStackTraceToLogEntry(throwable);
+        logText = FailureTraceReporter.redactThrowableText(throwable, formatStackTraceToLogEntry(throwable));
         if (throwable.getMessage() != null) {
-            log("Exception occurred with message: " + throwable.getMessage().split("\n", 2)[0].trim() + ".",
+            String safeMessage = FailureTraceReporter.redactThrowableText(throwable, throwable.getMessage().split("\n", 2)[0].trim());
+            log("Exception occurred with message: " + safeMessage + ".",
                     Collections.singletonList(Arrays.asList("Exception Stack Trace", throwable.getClass().getName(), logText)),
                     CheckpointStatus.FAIL);
         } else {
@@ -1392,11 +1448,11 @@ public class ReportManagerHelper {
     }
 
     public static void logDiscrete(Throwable t) {
-        createLogEntry(formatStackTraceToLogEntry(t), Level.ERROR);
+        createLogEntry(FailureTraceReporter.redactThrowableText(t, formatStackTraceToLogEntry(t)), Level.ERROR);
     }
 
     public static void logDiscrete(Throwable t, org.apache.logging.log4j.Level logLevel) {
-        createLogEntry(formatStackTraceToLogEntry(t), logLevel);
+        createLogEntry(FailureTraceReporter.redactThrowableText(t, formatStackTraceToLogEntry(t)), logLevel);
     }
 
     /**

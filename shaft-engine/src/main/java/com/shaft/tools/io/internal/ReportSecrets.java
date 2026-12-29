@@ -25,8 +25,8 @@ public final class ReportSecrets {
     private static final Pattern JWT = Pattern.compile(
             "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*");
     private static final Pattern SENSITIVE_KEY = Pattern.compile(
-            "(?i).*(password|passwd|secret|token|api[._-]?key|access[._-]?key|private[._-]?key|authorization"
-                    + "|credential|session[._-]?id).*");
+            "(?i)(password|passwd|pwd|secret|token|api[._-]?key|apikey|access[._-]?key|accesskey"
+                    + "|private[._-]?key|privatekey|authorization|cookie|credential|session[._-]?id|sessionid)");
     private static final Set<String> SECRET_KEYS = ConcurrentHashMap.newKeySet();
     private static final Set<String> SECRET_VALUES = ConcurrentHashMap.newKeySet();
     private static volatile List<String> valuesLongestFirst = List.of();
@@ -95,7 +95,7 @@ public final class ReportSecrets {
      * @return {@code true} when the key is registered or its name looks sensitive
      */
     public static boolean isSensitiveKey(String key) {
-        return isSecretKey(key) || (key != null && SENSITIVE_KEY.matcher(key).matches());
+        return isSecretKey(key) || (key != null && SENSITIVE_KEY.matcher(key).find());
     }
 
     /**

@@ -19,6 +19,7 @@ import io.grpc.reflection.v1.ServerReflectionGrpc;
 import io.grpc.reflection.v1.ServerReflectionRequest;
 import io.grpc.reflection.v1.ServerReflectionResponse;
 import io.grpc.stub.ClientCalls;
+import com.shaft.tools.io.internal.FailureTraceReporter;
 import com.shaft.tools.io.internal.ReportManagerHelper;
 import io.qameta.allure.Allure;
 
@@ -104,7 +105,8 @@ public class GrpcActions {
      */
     public Response unary(String fullMethodName, String jsonRequest) {
         return Allure.step("gRPC " + fullMethodName, step -> {
-            ReportManagerHelper.attach("JSON", "gRPC request", jsonRequest);
+            ReportManagerHelper.attach("JSON", "gRPC request",
+                    FailureTraceReporter.redactInvocationText(jsonRequest));
             MethodDescriptor method = method(fullMethodName);
             DynamicMessage.Builder request = DynamicMessage.newBuilder(method.getInputType());
             JsonFormat.parser().merge(jsonRequest, request);
@@ -118,8 +120,9 @@ public class GrpcActions {
                         e.getStatus().getDescription() == null ? "" : e.getStatus().getDescription(), "{}");
             }
             step.parameter("status", response.statusCode());
+            String responseAttachment = response.isOk() ? response.json() : response.statusCode() + ": " + response.description();
             ReportManagerHelper.attach("JSON", "gRPC response " + response.statusCode(),
-                    response.isOk() ? response.json() : response.statusCode() + ": " + response.description());
+                    FailureTraceReporter.redactInvocationText(responseAttachment));
             return response;
         });
     }

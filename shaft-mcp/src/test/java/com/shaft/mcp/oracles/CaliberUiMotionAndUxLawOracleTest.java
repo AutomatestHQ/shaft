@@ -216,6 +216,16 @@ class CaliberUiMotionAndUxLawOracleTest {
         assertTrue(cmV.contains("LAYOUT_THRASH_TRANSITION"));
         assertTrue(cmV.contains("SCALE_ZERO_POP_FORBIDDEN"));
 
+        String commentSplitRgb = ".a:focus-visible { outline: 2px solid #005596; color: rgb(196/*a*/22/*b*/42); }\n"
+                + "@media (prefers-reduced-motion: reduce) { .a { transition-duration: 0ms; } }\n";
+        assertTrue(CaliberUiMotionAndUxLawOracle.auditCssAndBundle(commentSplitRgb, false).violations()
+                .contains("LEGACY_SURFACE_TOKEN_FORBIDDEN:rgb"));
+
+        String commentedOutRgb = "/* rgb(196, 22, 42) rgb(82, 99, 120) rgb(72, 72, 72) */\n"
+                + ".a:focus-visible { outline: 2px solid #005596; }\n"
+                + "@media (prefers-reduced-motion: reduce) { .a { transition-duration: 0ms; } }\n";
+        assertTrue(CaliberUiMotionAndUxLawOracle.auditCssAndBundle(commentedOutRgb, false).passed());
+
         String adversarialAt = "@".repeat(65000) + "{";
         assertTrue(CaliberUiMotionAndUxLawOracle.auditCssAndBundle(adversarialAt, false).violations()
                 .contains("REDUCED_MOTION_MISSING"));

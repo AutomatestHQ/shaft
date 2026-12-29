@@ -19,18 +19,43 @@ import java.util.regex.Pattern;
  * from {@link FailureTraceReporter}.
  */
 final class FailureTraceRedactor {
-    private static final Pattern AUTHORIZATION_PATTERN =
-            Pattern.compile("(?i)(authorization\\s*[:=]\\s*)(bearer\\s+)?[^\\s,;]+");
+    private static final String SECRET_KEY_NAMES =
+            "(?:password|passwd|pwd|client_secret|client-secret|secret"
+                    + "|access_token|access-token|refresh_token|refresh-token|id_token|id-token"
+                    + "|auth_token|auth-token|x-auth-token|x_auth_token|token"
+                    + "|x-api-key|x_api_key|api_key|api-key|apikey"
+                    + "|access_key|access-key|accesskey|private_key|private-key|privatekey"
+                    + "|session_id|session-id|sessionid|credential)";
+    private static final Pattern AUTHORIZATION_JSON_PATTERN =
+            Pattern.compile("(?i)(\"(?:proxy-)?authorization\"\\s*:\\s*\")[^\"]*(\")");
+    private static final Pattern AUTHORIZATION_PATTERN = Pattern.compile(
+            "(?i)((?:proxy-)?authorization\\s*[:=]\\s*)(?:(?:bearer|basic|digest|token|negotiate|ntlm)\\s+)?[^\\s,;&\"'<>]+");
+    private static final Pattern BEARER_BASIC_PATTERN =
+            Pattern.compile("(?i)\\b(bearer|basic|negotiate|ntlm)\\s+[A-Za-z0-9._~+/=-]{4,}");
+    private static final Pattern COOKIE_JSON_PATTERN =
+            Pattern.compile("(?i)(\"(?:set-)?cookie\"\\s*:\\s*\")[^\"]*(\")");
     private static final Pattern COOKIE_PATTERN =
-            Pattern.compile("(?i)(cookie|set-cookie)(\\s*[:=]\\s*)[^\\n\\r]+");
+            Pattern.compile("(?i)((?:set-)?cookie)(\\s*[:=]\\s*)[^\\n\\r]+");
     private static final Pattern URL_CREDENTIAL_PATTERN =
             Pattern.compile("(?i)(://[^:/\\s]+:)[^@/\\s]+(@)");
+    private static final Pattern SECRET_JSON_NUMBER_PATTERN = Pattern.compile(
+            "(?i)(\"" + SECRET_KEY_NAMES + "\"\\s*:\\s*)(?:\\d+\\.\\d+|\\d+)");
+    private static final Pattern SECRET_QUOTED_DOUBLE_PATTERN = Pattern.compile(
+            "(?i)([\"']?" + SECRET_KEY_NAMES + "[\"']?\\s*[:=]\\s*\")[^\"]*(\")");
+    private static final Pattern SECRET_QUOTED_SINGLE_PATTERN = Pattern.compile(
+            "(?i)([\"']?" + SECRET_KEY_NAMES + "[\"']?\\s*[:=]\\s*')[^']*(')");
     private static final Pattern SECRET_ASSIGNMENT_PATTERN = Pattern.compile(
-            "(?i)(password|passwd|pwd|secret|token|access[_-]?key|api[_-]?key)(\\s*[:=]\\s*)[^\\s,;&\"'<>()\\[\\]{}]+");
+            "(?i)(" + SECRET_KEY_NAMES + ")(\\s*[:=]\\s*)[^\\s,;&\"'<>()\\[\\]{}]+");
     private static final Pattern SECRET_ATTRIBUTE_PATTERN = Pattern.compile(
-            "(?i)((?:password|passwd|pwd|secret|token|access[_-]?key|api[_-]?key)\\s*=\\s*[\"'])[^\"']*([\"'])");
-    private static final Pattern SECRET_JSON_PATTERN = Pattern.compile(
-            "(?i)(\"(?:password|passwd|pwd|secret|token|access[_-]?key|api[_-]?key)\"\\s*:\\s*\")[^\"]*(\")");
+            "(?i)(" + SECRET_KEY_NAMES + "\\s*=\\s*[\"'])[^\"']*([\"'])");
+    private static final Pattern SECRET_NAMED_VALUE_ATTRIBUTE_PATTERN = Pattern.compile(
+            "(?i)(name\\s*=\\s*[\"']" + SECRET_KEY_NAMES + "[\"']\\s+value\\s*=\\s*[\"'])[^\"']*([\"'])");
+    private static final Pattern HTML_NAME_ATTRIBUTE_PATTERN = Pattern.compile(
+            "(?i)\\bname\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
+    private static final Pattern HTML_VALUE_ATTRIBUTE_PATTERN = Pattern.compile(
+            "(?i)(\\bvalue\\s*=\\s*[\"'])[^\"']*([\"'])");
+    private static final Pattern SENSITIVE_KEY_PATTERN = Pattern.compile(
+            "(?i)(authorization|cookie|password|passwd|pwd|secret|token|apikey|accesskey|privatekey|sessionid|credential)");
     private static final Pattern NUMERIC_TOKEN_PATTERN = Pattern.compile(
             "(?<![\\d.+\\-])([+\\-]?(?:\\d++(?:\\.\\d*+)?|\\.\\d++)(?:[eE][+\\-]?\\d++)?)"
                     + "(?![\\d.]|[eE][+\\-]?\\d)");
@@ -58,14 +83,91 @@ final class FailureTraceRedactor {
     private FailureTraceRedactor() {
     }
 
+    static boolean isSensitiveKey(String key) {
+        if (key == null || key.isEmpty()) {
+            return false;
+        }
+        String normalized = key.toLowerCase(java.util.Locale.ROOT).replace("-", "").replace("_", "");
+        return SENSITIVE_KEY_PATTERN.matcher(normalized).find();
+    }
+
     static String redact(String value) {
         String redacted = value == null ? "" : value;
+        redacted = AUTHORIZATION_JSON_PATTERN.matcher(redacted).replaceAll("$1********$2");
+        redacted = COOKIE_JSON_PATTERN.matcher(redacted).replaceAll("$1********$2");
         redacted = AUTHORIZATION_PATTERN.matcher(redacted).replaceAll("$1********");
         redacted = COOKIE_PATTERN.matcher(redacted).replaceAll("$1$2********");
         redacted = URL_CREDENTIAL_PATTERN.matcher(redacted).replaceAll("$1********$2");
-        redacted = SECRET_JSON_PATTERN.matcher(redacted).replaceAll("$1********$2");
+        redacted = redactHtmlInputValueAttributes(redacted);
+        redacted = SECRET_QUOTED_DOUBLE_PATTERN.matcher(redacted).replaceAll("$1********$2");
+        redacted = SECRET_QUOTED_SINGLE_PATTERN.matcher(redacted).replaceAll("$1********$2");
+        redacted = SECRET_JSON_NUMBER_PATTERN.matcher(redacted).replaceAll("$1\"********\"");
+        redacted = SECRET_NAMED_VALUE_ATTRIBUTE_PATTERN.matcher(redacted).replaceAll("$1********$2");
         redacted = SECRET_ATTRIBUTE_PATTERN.matcher(redacted).replaceAll("$1********$2");
-        return SECRET_ASSIGNMENT_PATTERN.matcher(redacted).replaceAll("$1$2********");
+        redacted = SECRET_ASSIGNMENT_PATTERN.matcher(redacted).replaceAll("$1$2********");
+        redacted = BEARER_BASIC_PATTERN.matcher(redacted).replaceAll("$1 ********");
+        String result = ReportSecrets.redact(redacted);
+        return result == null ? "" : result;
+    }
+
+    private static String redactHtmlInputValueAttributes(String text) {
+        int inputStart = indexOfIgnoreCase(text, "<input", 0);
+        if (inputStart < 0) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        int cursor = 0;
+        while (inputStart >= 0) {
+            int tagEnd = findHtmlTagEnd(text, inputStart + 6);
+            if (tagEnd < 0) {
+                break;
+            }
+            out.append(text, cursor, inputStart);
+            out.append(redactSingleInputTag(text.substring(inputStart, tagEnd + 1)));
+            cursor = tagEnd + 1;
+            inputStart = indexOfIgnoreCase(text, "<input", cursor);
+        }
+        out.append(text, cursor, text.length());
+        return out.toString();
+    }
+
+    private static String redactSingleInputTag(String tag) {
+        Matcher nameMatcher = HTML_NAME_ATTRIBUTE_PATTERN.matcher(tag);
+        if (!nameMatcher.find()) {
+            return tag;
+        }
+        String nameValue = nameMatcher.group(1) != null ? nameMatcher.group(1) : nameMatcher.group(2);
+        if (!isSensitiveKey(nameValue)) {
+            return tag;
+        }
+        return HTML_VALUE_ATTRIBUTE_PATTERN.matcher(tag).replaceAll("$1********$2");
+    }
+
+    private static int findHtmlTagEnd(String text, int fromIndex) {
+        char quote = 0;
+        for (int i = fromIndex; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (quote != 0) {
+                if (ch == quote) {
+                    quote = 0;
+                }
+            } else if (ch == '"' || ch == '\'') {
+                quote = ch;
+            } else if (ch == '>') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int indexOfIgnoreCase(String text, String needle, int fromIndex) {
+        int max = text.length() - needle.length();
+        for (int i = Math.max(0, fromIndex); i <= max; i++) {
+            if (text.regionMatches(true, i, needle, 0, needle.length())) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     static String redactThrowableText(Throwable throwable, String value) {

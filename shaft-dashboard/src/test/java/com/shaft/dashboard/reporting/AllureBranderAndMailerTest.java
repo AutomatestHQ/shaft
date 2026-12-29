@@ -78,6 +78,7 @@ class AllureBranderAndMailerTest {
         assertTrue(html.contains("border-top: 2px solid #0891B2"));
         assertTrue(html.contains("'Caliber Text'") && html.contains("box-sizing:border-box"));
         assertTrue(html.contains("flex-wrap:wrap") && html.contains("max-width:100%"));
+        assertTrue(html.contains("#shaft-brand-banner span { min-width:0; overflow-wrap:anywhere; }"));
         assertTrue(html.contains("prefers-color-scheme: dark") && html.contains("[data-theme=\"dark\"]"));
         assertTrue(html.contains("background:#0F172A; border-bottom-color:#64748B;"));
         String lowerHtml = html.toLowerCase(java.util.Locale.ROOT);

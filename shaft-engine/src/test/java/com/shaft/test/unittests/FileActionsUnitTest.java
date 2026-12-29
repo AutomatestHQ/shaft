@@ -161,4 +161,32 @@ public class FileActionsUnitTest {
         Assert.assertEquals(testFileActions.readFile(TEMP_DIR.resolve("text-path.txt").toString()), "hello");
     }
 
+    @Test
+    public void pathJoiningNormalizesSlashesAndBlocksTraversal() {
+        String folder = TEMP_DIR.toString();
+        testFileActions.createFile(folder, "norm.txt");
+        String expected = TEMP_DIR.resolve("norm.txt").toAbsolutePath().toString();
+        Assert.assertEquals(testFileActions.getAbsolutePath(folder, "norm.txt"), expected);
+        Assert.assertEquals(testFileActions.getAbsolutePath(folder + "/", "norm.txt"), expected);
+        Assert.assertEquals(testFileActions.getAbsolutePath(folder + "\\", "norm.txt"), expected);
+        Assert.assertTrue(testFileActions.doesFileExist(folder + "\\", "norm.txt", 1));
+
+        String renamedSource = TEMP_DIR.resolve("rename-src.txt").toString();
+        testFileActions.writeToFile(renamedSource, "data");
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> testFileActions.renameFile(renamedSource, "../escaped.txt"));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> testFileActions.createFile(folder, "../escaped.txt"));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> testFileActions.writeToFile(folder, "..\\escaped.txt", "boom"));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> testFileActions.readFile(folder, "sub/../../escaped.txt"));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> testFileActions.doesFileExist(folder, "../escaped.txt", 1));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> testFileActions.readPDF(folder, "../escaped.pdf"));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> testFileActions.getAbsolutePath(folder, "/etc/passwd"));
+    }
+
 }

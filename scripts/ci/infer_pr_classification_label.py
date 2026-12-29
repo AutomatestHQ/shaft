@@ -143,7 +143,7 @@ def _is_eligible_action(event: dict) -> bool:
         title_change = changes.get("title")
         if not isinstance(title_change, dict):
             return False
-        return str(title_change.get("from") or "") != str(pull_request.get("title") or "")
+        return str(title_change.get("from") or "").strip() != str(pull_request.get("title") or "").strip()
     return False
 
 

@@ -51,6 +51,102 @@ class LocalAgentServiceTest {
     }
 
     @Test
+    void claudeModesEnforcePlanReadOnlyExceptApprovedAgent() {
+        List<String> readOnly = List.of("claude", "--print", "--permission-mode", "plan");
+        assertEquals(readOnly, captureCommand(LocalAgentClient.CLAUDE_CODE, LocalAgentMode.ASK, false));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.CLAUDE_CODE, LocalAgentMode.ASK, true));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.CLAUDE_CODE, LocalAgentMode.PLAN, false));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.CLAUDE_CODE, LocalAgentMode.PLAN, true));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.CLAUDE_CODE, LocalAgentMode.AGENT, false));
+        assertEquals(List.of("claude", "--print", "--permission-mode", "acceptEdits"),
+                captureCommand(LocalAgentClient.CLAUDE_CODE, LocalAgentMode.AGENT, true));
+    }
+
+    @Test
+    void geminiModesEnforceSandboxAndReadOnlyDefaultAndParseAliases() {
+        assertEquals(LocalAgentClient.GEMINI, LocalAgentClient.from("gemini"));
+        assertEquals(LocalAgentClient.GEMINI, LocalAgentClient.from("Gemini CLI"));
+        List<String> readOnly = List.of("gemini", "--sandbox", "--approval-mode", "plan");
+        assertEquals(readOnly, captureCommand(LocalAgentClient.GEMINI, LocalAgentMode.ASK, false));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.GEMINI, LocalAgentMode.ASK, true));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.GEMINI, LocalAgentMode.PLAN, false));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.GEMINI, LocalAgentMode.PLAN, true));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.GEMINI, LocalAgentMode.AGENT, false));
+        assertEquals(List.of("gemini", "--sandbox", "--approval-mode", "auto_edit"),
+                captureCommand(LocalAgentClient.GEMINI, LocalAgentMode.AGENT, true));
+    }
+
+    @Test
+    void openCodeModesEnforceReadOnlyDefaultAndDisableFreeModelsEnv() {
+        assertEquals(LocalAgentClient.OPENCODE, LocalAgentClient.from("opencode"));
+        assertEquals(LocalAgentClient.OPENCODE, LocalAgentClient.from("OpenCode CLI"));
+        List<String> readOnly = List.of("opencode", "run", "--agent", "plan");
+        assertEquals(readOnly, captureCommand(LocalAgentClient.OPENCODE, LocalAgentMode.ASK, false));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.OPENCODE, LocalAgentMode.ASK, true));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.OPENCODE, LocalAgentMode.PLAN, false));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.OPENCODE, LocalAgentMode.PLAN, true));
+        assertEquals(readOnly, captureCommand(LocalAgentClient.OPENCODE, LocalAgentMode.AGENT, false));
+        CapturingRunner approvedRunner = new CapturingRunner();
+        LocalAgentResponse response = new LocalAgentService(client -> true, approvedRunner).execute(
+                LocalAgentRequest.builder(LocalAgentClient.OPENCODE, LocalAgentMode.AGENT, "Review the login test")
+                        .allowSourceMutation(true)
+                        .environment(Map.of("CUSTOM_FLAG", "yes"))
+                        .build());
+        assertEquals(List.of("opencode", "run", "--agent", "build"), approvedRunner.command.get());
+        assertEquals("1", approvedRunner.environment.get().get("OPENCODE_DISABLE_FREE_MODELS"));
+        assertEquals("yes", approvedRunner.environment.get().get("CUSTOM_FLAG"));
+        assertFalse(response.toString().contains("OPENCODE_DISABLE_FREE_MODELS"));
+    }
+
+    @Test
+    void unsupportedOptionErrorsProduceStructuredActionableDiagnostics() {
+        for (String errorText : List.of(
+                "Error: Invalid command format",
+                "error: unknown option '--permission-mode'",
+                "Error: unrecognized flag --deny-tool=write",
+                "flag provided but not defined: -sandbox")) {
+            LocalAgentProcessRunner failing = (cmd, wd, env, stdin, timeout) ->
+                    new LocalAgentProcessResult(2, "", errorText, false, Duration.ofMillis(5));
+            LocalAgentResponse response = new LocalAgentService(client -> true, failing).execute(
+                    LocalAgentRequest.builder(LocalAgentClient.COPILOT_CLI, LocalAgentMode.ASK, "Hi").build());
+
+            assertEquals(LocalAgentStatus.FAILED, response.status());
+            assertEquals(2, response.exitCode());
+            assertEquals(1, response.warnings().size());
+            String warning = response.warnings().getFirst();
+            assertTrue(warning.startsWith("[CLI_OPTION_UNSUPPORTED]"), warning);
+            assertTrue(warning.contains("Copilot CLI"), warning);
+            assertTrue(warning.contains("copilot"), warning);
+            assertTrue(warning.contains("--version"), warning);
+        }
+
+        LocalAgentProcessRunner geminiInputErr = (cmd, wd, env, stdin, timeout) ->
+                new LocalAgentProcessResult(42, "", "bad input", false, Duration.ofMillis(5));
+        LocalAgentResponse inputResp = new LocalAgentService(client -> true, geminiInputErr).execute(
+                LocalAgentRequest.builder(LocalAgentClient.GEMINI, LocalAgentMode.ASK, "Hi").build());
+        assertTrue(inputResp.warnings().stream().anyMatch(w -> w.startsWith("[GEMINI_INPUT_ERROR]")),
+                inputResp.warnings().toString());
+
+        LocalAgentProcessRunner geminiTurnLimit = (cmd, wd, env, stdin, timeout) ->
+                new LocalAgentProcessResult(53, "", "max turns reached", false, Duration.ofMillis(5));
+        LocalAgentResponse turnResp = new LocalAgentService(client -> true, geminiTurnLimit).execute(
+                LocalAgentRequest.builder(LocalAgentClient.GEMINI, LocalAgentMode.ASK, "Hi").build());
+        assertTrue(turnResp.warnings().stream().anyMatch(w -> w.startsWith("[GEMINI_TURN_LIMIT_EXCEEDED]")),
+                turnResp.warnings().toString());
+    }
+
+    private static List<String> captureCommand(
+            LocalAgentClient client, LocalAgentMode mode, boolean allowSourceMutation) {
+        CapturingRunner runner = new CapturingRunner();
+        new LocalAgentService(cmd -> true, runner).execute(
+                LocalAgentRequest.builder(client, mode, "Review the login test")
+                        .allowSourceMutation(allowSourceMutation)
+                        .build());
+        assertEquals("Review the login test", runner.stdin.get());
+        return runner.command.get();
+    }
+
+    @Test
     void planModeUsesCodexDefaultWithoutGitRepositoryCheck() {
         CapturingRunner runner = new CapturingRunner();
         LocalAgentService service = new LocalAgentService(client -> true, runner);

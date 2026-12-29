@@ -121,6 +121,16 @@ class InferPrClassificationLabelTest(unittest.TestCase):
                 applier=fail_apply,
             )
         )
+        whitespace_edited = _event("  fix: unchanged title  ", action="edited")
+        whitespace_edited["changes"] = {"title": {"from": "fix: unchanged title"}}
+        self.assertIsNone(
+            infer.maybe_auto_label(
+                whitespace_edited,
+                repository="AutomatestHQ/shaft",
+                fetcher=empty_live,
+                applier=fail_apply,
+            )
+        )
         self.assertIsNone(
             infer.maybe_auto_label(
                 _event("fix: live fetch failed", action="opened"),

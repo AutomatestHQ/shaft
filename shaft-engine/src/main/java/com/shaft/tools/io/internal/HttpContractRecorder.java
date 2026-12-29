@@ -585,6 +585,9 @@ public final class HttpContractRecorder {
         if (isVolatileKey(key) || (node.isTextual() && isVolatileValue(node.asText()))) {
             return MAPPER.getNodeFactory().textNode(NORMALIZED);
         }
+        if (node.isTextual()) {
+            return MAPPER.getNodeFactory().textNode(FailureTraceReporter.redact(node.asText()));
+        }
         return node.deepCopy();
     }
 
@@ -598,6 +601,9 @@ public final class HttpContractRecorder {
      * @return {@code true} when the key matches a configured sensitive fragment
      */
     public static boolean isSensitiveKey(String key) {
+        if (FailureTraceRedactor.isSensitiveKey(key)) {
+            return true;
+        }
         String normalized = normalizeKey(key);
         return configuredKeys(Properties.api.contractSensitiveKeys()).stream()
                 .anyMatch(normalized::contains);

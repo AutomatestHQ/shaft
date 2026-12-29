@@ -531,6 +531,8 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
 
 .status-pill.is-syncing { background: var(--info-bg); color: var(--info-fg); }
 
+.nav-tab, .btn, .exec-mode-btn, .preset-chip, .day-pill, .filter-pill, .stage-node, .pill-btn, .workspace-select { min-height: 40px; }
+
 @media (hover: hover) and (pointer: fine) {
   .nav-tab:hover { background: rgba(255, 255, 255, 0.2); }
   .kpi-card:hover { box-shadow: var(--shadow-md); }
@@ -547,7 +549,7 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
   .card { padding: 14px; }
   .workspace-switcher-wrap { max-width: 100%; flex-wrap: wrap; }
   .workspace-select { max-width: 100%; min-width: 0; }
-  .nav-tab, .btn { min-height: 40px; }
+  .nav-tab, .btn, .exec-mode-btn, .preset-chip, .day-pill, .filter-pill, .stage-node, .pill-btn, .workspace-select { min-width: 44px; min-height: 44px; }
   .hud-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .toast { left: 12px; right: 12px; max-width: calc(100vw - 24px); }
   .floating-hud { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); }

@@ -121,7 +121,7 @@ public class FileActions {
         try {
             var targetFile = new File(filePath);
             String targetDirectory = targetFile.getParentFile().getAbsolutePath();
-            File newFile = new File(targetDirectory + File.separator + newFileName);
+            File newFile = new File(joinFolderAndFile(targetDirectory, newFileName));
             if (!targetFile.getPath().equals(newFile.getPath())) {
                 FileUtils.copyFile(targetFile, newFile);
                 FileUtils.deleteQuietly(targetFile);
@@ -334,7 +334,7 @@ public class FileActions {
             FileActions.getInstance(true).deleteFolder(pathToLocalParentFolder);
             FileActions.getInstance(true).createFolder(pathToLocalParentFolder);
 
-            String destination = Path.of(pathToLocalParentFolder, targetFileName).toString();
+            String destination = joinFolderAndFile(pathToLocalParentFolder, targetFileName);
             targetFilePath = destination;
 
             String command = "scp -v -o StrictHostKeyChecking=no " + sshParameters + " -r " + source + " "
@@ -459,12 +459,54 @@ public class FileActions {
      */
     private static String joinFolderAndFile(String fileFolderName, String fileName) {
         if (fileFolderName == null || fileFolderName.isEmpty()) {
-            return fileName;
+            return fileName == null ? "" : fileName.replace('\\', '/');
         }
-        if (fileFolderName.endsWith("/") || fileFolderName.endsWith("\\")) {
-            return fileFolderName + fileName;
+        String normalizedFolder = fileFolderName.replace('\\', '/');
+        String normalizedFile = fileName == null ? "" : fileName.replace('\\', '/');
+        if (escapesFolderLexically(normalizedFile)) {
+            throw new IllegalArgumentException(
+                    "Path traversal detected: \"" + fileName + "\" escapes target folder \"" + fileFolderName + "\".");
         }
-        return fileFolderName + "/" + fileName;
+        String joined = normalizedFolder.endsWith("/")
+                ? normalizedFolder + normalizedFile
+                : normalizedFolder + "/" + normalizedFile;
+        try {
+            Path base = Path.of(normalizedFolder).toAbsolutePath().normalize();
+            Path resolved = base.resolve(normalizedFile).normalize();
+            if (!resolved.startsWith(base)) {
+                throw new IllegalArgumentException(
+                        "Path traversal detected: \"" + fileName + "\" escapes target folder \"" + fileFolderName + "\".");
+            }
+        } catch (java.nio.file.InvalidPathException ignored) {
+            // Preserve legacy invalid-character handling (for example NUL bytes in tests)
+            // after lexical traversal checks have already passed.
+        }
+        return joined;
+    }
+
+    private static boolean escapesFolderLexically(String normalizedFile) {
+        if (normalizedFile.isEmpty()) {
+            return false;
+        }
+        if (normalizedFile.startsWith("/")
+                || (normalizedFile.length() >= 2 && Character.isLetter(normalizedFile.charAt(0)) && normalizedFile.charAt(1) == ':')) {
+            return true;
+        }
+        int depth = 0;
+        for (String segment : normalizedFile.split("/", -1)) {
+            if (segment.isEmpty() || ".".equals(segment)) {
+                continue;
+            }
+            if ("..".equals(segment)) {
+                depth--;
+                if (depth < 0) {
+                    return true;
+                }
+            } else {
+                depth++;
+            }
+        }
+        return false;
     }
 
     /**
@@ -512,11 +554,12 @@ public class FileActions {
      * @return true if the file exists, false if it doesn't
      */
     public boolean doesFileExist(String fileFolderName, String fileName, int numberOfRetries) {
+        String joinedPath = joinFolderAndFile(fileFolderName, fileName);
         if (numberOfRetries <= 0) {
-            passAction("File Path: \"" + fileFolderName + fileName + "\"");
+            passAction("File Path: \"" + joinedPath + "\"");
             return false;
         }
-        File target = new File(joinFolderAndFile(fileFolderName, fileName)).getAbsoluteFile();
+        File target = new File(joinedPath).getAbsoluteFile();
         Duration pollInterval = Duration.ofMillis(500);
         Duration timeout = pollInterval.multipliedBy(Math.max(0, numberOfRetries - 1));
         boolean doesFileExit = Poller.await(timeout, pollInterval, 1.0, pollInterval, () -> {
@@ -527,7 +570,7 @@ public class FileActions {
                 return false;
             }
         });
-        passAction("File Path: \"" + fileFolderName + fileName + "\"");
+        passAction("File Path: \"" + joinedPath + "\"");
         return doesFileExit;
     }
 
@@ -559,8 +602,11 @@ public class FileActions {
     public String getAbsolutePath(String fileFolderName, String fileName) {
         String filePath = "";
         try {
-            filePath = (new File(joinFolderAndFile(fileFolderName, fileName))).getAbsolutePath();
-            passAction("Relative File Path: \"" + fileFolderName + fileName + "\"", filePath);
+            String joinedPath = joinFolderAndFile(fileFolderName, fileName);
+            filePath = (new File(joinedPath)).getAbsolutePath();
+            passAction("Relative File Path: \"" + joinedPath + "\"", filePath);
+        } catch (IllegalArgumentException traversalException) {
+            throw traversalException;
         } catch (Exception rootCauseException) {
             failAction(rootCauseException);
         }
@@ -626,7 +672,8 @@ public class FileActions {
 
                     String filename = jarEntryName.substring(jarConnectionEntryName.length());
                     File currentFile = new File(destinationFolderPath, filename);
-                    if (!currentFile.toPath().normalize().startsWith(new File(destinationFolderPath).toPath())) {
+                    Path normalizedDestination = new File(destinationFolderPath).toPath().toAbsolutePath().normalize();
+                    if (!currentFile.toPath().toAbsolutePath().normalize().startsWith(normalizedDestination)) {
                         throw new Exception("Bad zip entry");
                     }
                     if (jarEntry.isDirectory()) {
@@ -673,7 +720,8 @@ public class FileActions {
 
                     String filename = jarEntryName.substring(jarConnectionEntryName.length());
                     File currentFile = new File(destinationFolderPath, filename);
-                    if (!currentFile.toPath().normalize().startsWith(new File(destinationFolderPath).toPath())) {
+                    Path normalizedDestination = new File(destinationFolderPath).toPath().toAbsolutePath().normalize();
+                    if (!currentFile.toPath().toAbsolutePath().normalize().startsWith(normalizedDestination)) {
                         throw new Exception("Bad zip entry");
                     }
                     if (jarEntry.isDirectory()) {

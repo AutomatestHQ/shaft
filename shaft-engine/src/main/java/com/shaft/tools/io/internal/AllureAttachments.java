@@ -48,8 +48,9 @@ public final class AllureAttachments {
             closeQuietly(content);
             return;
         }
+        String safeName = name == null ? null : FailureTraceRedactor.redact(name);
         try {
-            Allure.getLifecycle().addAttachment(name, type, content, options(fileExtension));
+            Allure.getLifecycle().addAttachment(safeName, type, content, options(fileExtension));
         } catch (AllureResultsWriteException exception) {
             closeQuietly(content);
             handleAttachmentWriteFailure(exception);

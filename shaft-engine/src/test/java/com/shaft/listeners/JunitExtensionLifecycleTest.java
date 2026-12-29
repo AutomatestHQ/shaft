@@ -5,9 +5,11 @@ import com.shaft.listeners.internal.ExecutionFailureContext;
 import com.shaft.properties.internal.Properties;
 import com.shaft.validation.internal.ValidationsHelper;
 import io.qameta.allure.Issue;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -198,6 +201,130 @@ class JunitExtensionLifecycleTest {
         TestExecutionSummary summary = executeFixture(SoftFailureThenExceptionFixture.class);
 
         assertEquals("test failed", summary.getFailures().get(0).getException().getMessage());
+    }
+
+    @Test
+    void junitLauncherShouldReportSoftVerificationFailureInBeforeAllWithoutLeaking() {
+        SHAFT.Properties.flags.set().retryMaximumNumberOfAttempts(0);
+
+        TestExecutionSummary summary = executeFixture(SoftFailureInBeforeAllFixture.class);
+        TestExecutionSummary followUp = executeFixture(HealthyFollowUpClassFixture.class);
+
+        assertEquals(1, summary.getTestsSucceededCount(), () -> summary.getFailures().toString());
+        assertEquals(1, summary.getContainersFailedCount(), () -> summary.getFailures().toString());
+        assertEquals(0, followUp.getTotalFailureCount(), () -> followUp.getFailures().toString());
+        assertEquals(1, followUp.getTestsSucceededCount());
+    }
+
+    @Test
+    void junitLauncherShouldReportSoftVerificationFailureInAfterAllWithoutLeaking() {
+        SHAFT.Properties.flags.set().retryMaximumNumberOfAttempts(0);
+
+        TestExecutionSummary summary = executeFixture(SoftFailureInAfterAllFixture.class);
+        TestExecutionSummary followUp = executeFixture(HealthyFollowUpClassFixture.class);
+
+        assertEquals(1, summary.getTestsSucceededCount(), () -> summary.getFailures().toString());
+        assertEquals(1, summary.getContainersFailedCount(), () -> summary.getFailures().toString());
+        assertEquals(0, followUp.getTotalFailureCount(), () -> followUp.getFailures().toString());
+        assertEquals(1, followUp.getTestsSucceededCount());
+    }
+
+    @Test
+    void softVerificationFailureInFailedBeforeAllShouldNotLeakToNextClass() {
+        SHAFT.Properties.flags.set().retryMaximumNumberOfAttempts(0);
+
+        TestExecutionSummary summary = executeFixture(SoftFailureInFailedBeforeAllFixture.class);
+        TestExecutionSummary followUp = executeFixture(HealthyFollowUpClassFixture.class);
+
+        assertEquals(1, summary.getFailures().size(), () -> summary.getFailures().toString());
+        assertEquals("beforeAll failed", summary.getFailures().get(0).getException().getMessage());
+        assertEquals(0, followUp.getTotalFailureCount(), () -> followUp.getFailures().toString());
+        assertEquals(1, followUp.getTestsSucceededCount());
+    }
+
+    @Test
+    void interceptBeforeAllMethodCapturesAndIsolatesSoftFailureDirectly() throws Throwable {
+        JunitExtension extension = new JunitExtension();
+        ExtensionContext context = org.mockito.Mockito.mock(ExtensionContext.class);
+        ExtensionContext.Store store = org.mockito.Mockito.mock(ExtensionContext.Store.class);
+        java.util.Map<Object, Object> backing = new java.util.HashMap<>();
+        org.mockito.Mockito.when(context.getStore(org.mockito.Mockito.any())).thenReturn(store);
+        org.mockito.Mockito.doAnswer(inv -> {
+            backing.put(inv.getArgument(0), inv.getArgument(1));
+            return null;
+        }).when(store).put(org.mockito.Mockito.any(), org.mockito.Mockito.any());
+        org.mockito.Mockito.when(store.remove(org.mockito.Mockito.any())).thenAnswer(inv -> backing.remove(inv.getArgument(0)));
+        org.mockito.Mockito.when(store.remove(org.mockito.Mockito.any(), org.mockito.Mockito.any(Class.class)))
+                .thenAnswer(inv -> ((Class<?>) inv.getArgument(1)).cast(backing.remove(inv.getArgument(0))));
+
+        extension.interceptBeforeAllMethod(
+                () -> {
+                    SHAFT.Validations.verifyThat().object("direct-beforeAll-actual")
+                            .isEqualTo("direct-beforeAll-expected").perform();
+                    return null;
+                },
+                null,
+                context);
+
+        assertNull(ValidationsHelper.getVerificationErrorToForceFail());
+        AssertionError thrown = assertThrows(AssertionError.class, () -> {
+            org.mockito.Mockito.when(context.getExecutionException()).thenReturn(Optional.empty());
+            extension.afterAll(context);
+        });
+        assertTrue(thrown.getMessage().contains("direct-beforeAll-actual"));
+    }
+
+    @Test
+    void interceptAfterAllMethodIsolatesAndPreservesSoftFailureAcrossMultipleAfterAllMethods() throws Throwable {
+        JunitExtension extension = new JunitExtension();
+        ExtensionContext context = org.mockito.Mockito.mock(ExtensionContext.class);
+        ExtensionContext.Store store = org.mockito.Mockito.mock(ExtensionContext.Store.class);
+        java.util.Map<Object, Object> backing = new java.util.HashMap<>();
+        org.mockito.Mockito.when(context.getStore(org.mockito.Mockito.any())).thenReturn(store);
+        org.mockito.Mockito.doAnswer(inv -> {
+            backing.put(inv.getArgument(0), inv.getArgument(1));
+            return null;
+        }).when(store).put(org.mockito.Mockito.any(), org.mockito.Mockito.any());
+        org.mockito.Mockito.when(store.get(org.mockito.Mockito.any(), org.mockito.Mockito.any(Class.class)))
+                .thenAnswer(inv -> ((Class<?>) inv.getArgument(1)).cast(backing.get(inv.getArgument(0))));
+        org.mockito.Mockito.when(store.remove(org.mockito.Mockito.any())).thenAnswer(inv -> backing.remove(inv.getArgument(0)));
+        org.mockito.Mockito.when(store.remove(org.mockito.Mockito.any(), org.mockito.Mockito.any(Class.class)))
+                .thenAnswer(inv -> ((Class<?>) inv.getArgument(1)).cast(backing.remove(inv.getArgument(0))));
+
+        extension.interceptAfterAllMethod(
+                () -> {
+                    SHAFT.Validations.verifyThat().object("afterAll-first-actual")
+                            .isEqualTo("afterAll-first-expected").perform();
+                    return null;
+                },
+                null,
+                context);
+        assertNull(ValidationsHelper.getVerificationErrorToForceFail());
+
+        IllegalStateException hardFailure = assertThrows(IllegalStateException.class, () ->
+                extension.interceptAfterAllMethod(
+                        () -> {
+                            assertNull(ValidationsHelper.getVerificationErrorToForceFail());
+                            throw new IllegalStateException("afterAll-second-boom");
+                        },
+                        null,
+                        context));
+        assertEquals("afterAll-second-boom", hardFailure.getMessage());
+        assertEquals(1, hardFailure.getSuppressed().length);
+        assertTrue(hardFailure.getSuppressed()[0].getMessage().contains("afterAll-first-actual"));
+    }
+
+    @Test
+    void junitLauncherShouldReportSoftVerificationFailureInBeforeAllWhenAllTestsAreDisabled() {
+        SHAFT.Properties.flags.set().retryMaximumNumberOfAttempts(0);
+
+        TestExecutionSummary summary = executeFixture(SoftFailureInBeforeAllWithDisabledTestFixture.class);
+        TestExecutionSummary followUp = executeFixture(HealthyFollowUpClassFixture.class);
+
+        assertEquals(1, summary.getContainersFailedCount(), () -> summary.getFailures().toString());
+        assertEquals(1, summary.getTestsSkippedCount(), () -> summary.getFailures().toString());
+        assertEquals(0, followUp.getTotalFailureCount(), () -> followUp.getFailures().toString());
+        assertEquals(1, followUp.getTestsSucceededCount());
     }
 
     private static TestExecutionSummary executeFixture(Class<?> fixtureClass) {
@@ -388,6 +515,61 @@ class JunitExtensionLifecycleTest {
         @Order(2)
         void classSessionStateSurvivesRetryLifecycle() {
             assertEquals("https://class-session.example", SHAFT.Properties.web.baseURL());
+        }
+    }
+
+    static class SoftFailureInBeforeAllFixture {
+        @BeforeAll
+        static void failsSoftly() {
+            SHAFT.Validations.verifyThat().object("beforeAll-actual").isEqualTo("beforeAll-expected").perform();
+        }
+
+        @Test
+        void passesWithoutLeak() {
+            assertNull(ValidationsHelper.getVerificationErrorToForceFail());
+        }
+    }
+
+    static class SoftFailureInAfterAllFixture {
+        @Test
+        void passes() {
+        }
+
+        @AfterAll
+        static void failsSoftly() {
+            SHAFT.Validations.verifyThat().object("afterAll-actual").isEqualTo("afterAll-expected").perform();
+        }
+    }
+
+    static class SoftFailureInFailedBeforeAllFixture {
+        @BeforeAll
+        static void failsSoftlyThenThrows() {
+            SHAFT.Validations.verifyThat().object("beforeAll-actual").isEqualTo("beforeAll-expected").perform();
+            throw new IllegalStateException("beforeAll failed");
+        }
+
+        @Test
+        void neverRuns() {
+        }
+    }
+
+    static class SoftFailureInBeforeAllWithDisabledTestFixture {
+        @BeforeAll
+        static void failsSoftly() {
+            SHAFT.Validations.verifyThat().object("beforeAll-disabled-actual").isEqualTo("beforeAll-disabled-expected").perform();
+        }
+
+        // assert-justified: nested launcher fixture verifying @BeforeAll soft failure surfaces even when all tests are @Disabled.
+        @Disabled("deliberately disabled to prove @BeforeAll failure does not rely on @BeforeEach")
+        @Test
+        void skippedTest() {
+        }
+    }
+
+    static class HealthyFollowUpClassFixture {
+        @Test
+        void passesCleanly() {
+            assertNull(ValidationsHelper.getVerificationErrorToForceFail());
         }
     }
 }

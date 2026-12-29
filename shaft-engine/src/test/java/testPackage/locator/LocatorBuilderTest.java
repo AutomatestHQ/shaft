@@ -5,33 +5,89 @@ import com.shaft.gui.internal.locator.Locator;
 import com.shaft.gui.internal.locator.LocatorBuilder;
 import com.shaft.gui.internal.locator.Role;
 import com.shaft.gui.internal.locator.ShadowLocatorBuilder;
+import com.shaft.properties.internal.Properties;
 import org.openqa.selenium.By;
 import testPackage.TestPageServer;
+import org.testng.annotations.AfterClass;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
 import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Supplier;
 
 public class LocatorBuilderTest {
 
+    private static final double SHORT_ELEMENT_IDENTIFICATION_TIMEOUT_SECONDS = 2.0;
     private static final ThreadLocal<SHAFT.GUI.WebDriver> driver = new ThreadLocal<>();
+    private static final ThreadLocal<Double> previousElementIdentificationTimeout = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> previousWaitForLazyLoading = new ThreadLocal<>();
+    private static final Queue<SHAFT.GUI.WebDriver> driversToQuit = new ConcurrentLinkedQueue<>();
 
     @BeforeMethod
     public void beforeMethod() {
-        driver.set(new SHAFT.GUI.WebDriver());
-        driver.get().browser().navigateToURL(TestPageServer.url("locatorBuilderFixture.html"));
+        previousElementIdentificationTimeout.set(SHAFT.Properties.timeouts.defaultElementIdentificationTimeout());
+        previousWaitForLazyLoading.set(SHAFT.Properties.timeouts.waitForLazyLoading());
+        SHAFT.Properties.timeouts.set()
+                .defaultElementIdentificationTimeout(SHORT_ELEMENT_IDENTIFICATION_TIMEOUT_SECONDS)
+                .waitForLazyLoading(false);
+        if (driver.get() == null) {
+            SHAFT.GUI.WebDriver webDriver = new SHAFT.GUI.WebDriver();
+            driver.set(webDriver);
+            driversToQuit.add(webDriver);
+            webDriver.browser().navigateToURL(TestPageServer.url("locatorBuilderFixture.html"));
+        }
     }
 
     @AfterMethod(alwaysRun = true)
     public void afterMethod() {
-        if (driver.get() != null) {
-            driver.get().quit();
-            driver.remove();
+        try {
+            Double prevTimeout = previousElementIdentificationTimeout.get();
+            Boolean prevLazy = previousWaitForLazyLoading.get();
+            if (prevTimeout != null) {
+                SHAFT.Properties.timeouts.set().defaultElementIdentificationTimeout(prevTimeout);
+            }
+            if (prevLazy != null) {
+                SHAFT.Properties.timeouts.set().waitForLazyLoading(prevLazy);
+            }
+        } finally {
+            previousElementIdentificationTimeout.remove();
+            previousWaitForLazyLoading.remove();
+            LocatorBuilder.cleanup();
+            ShadowLocatorBuilder.cleanup();
+            Properties.clearForCurrentThread();
         }
-        LocatorBuilder.cleanup();
-        ShadowLocatorBuilder.cleanup();
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void afterClass() {
+        RuntimeException firstFailure = null;
+        try {
+            SHAFT.GUI.WebDriver activeDriver;
+            while ((activeDriver = driversToQuit.poll()) != null) {
+                try {
+                    activeDriver.quit();
+                } catch (RuntimeException failure) {
+                    if (firstFailure == null) {
+                        firstFailure = failure;
+                    } else {
+                        firstFailure.addSuppressed(failure);
+                    }
+                }
+            }
+        } finally {
+            driver.remove();
+            previousElementIdentificationTimeout.remove();
+            previousWaitForLazyLoading.remove();
+            LocatorBuilder.cleanup();
+            ShadowLocatorBuilder.cleanup();
+            Properties.clearForCurrentThread();
+        }
+        if (firstFailure != null) {
+            throw firstFailure;
+        }
     }
 
     @Test
