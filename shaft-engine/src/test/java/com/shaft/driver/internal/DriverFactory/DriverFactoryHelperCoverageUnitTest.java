@@ -1010,9 +1010,13 @@ public class DriverFactoryHelperCoverageUnitTest {
     public void createNewRemoteDriverInstanceResolvesLocalAppiumEndpointBeforeLoggingStart() throws Exception {
         String previousAddress = SHAFT.Properties.platform.executionAddress();
         String previousPlatform = SHAFT.Properties.platform.targetPlatform();
+        int previousPingTimeout = SHAFT.Properties.timeouts.timeoutForRemoteServerToBeUp();
+        int previousCreationTimeout = SHAFT.Properties.timeouts.remoteServerInstanceCreationTimeout();
         try {
             SHAFT.Properties.platform.set().executionAddress("local");
             SHAFT.Properties.platform.set().targetPlatform("Android");
+            SHAFT.Properties.timeouts.set().timeoutForRemoteServerToBeUp(0);
+            SHAFT.Properties.timeouts.set().remoteServerInstanceCreationTimeout(0);
             DriverFactoryHelper.initializeSystemProperties();
 
             DriverFactoryHelper helper = new DriverFactoryHelper();
@@ -1031,6 +1035,8 @@ public class DriverFactoryHelperCoverageUnitTest {
                                 msg != null && msg.contains("http://127.0.0.1:4723") && !msg.contains("http://local"))));
             }
         } finally {
+            SHAFT.Properties.timeouts.set().timeoutForRemoteServerToBeUp(previousPingTimeout);
+            SHAFT.Properties.timeouts.set().remoteServerInstanceCreationTimeout(previousCreationTimeout);
             SHAFT.Properties.platform.set().executionAddress(previousAddress);
             SHAFT.Properties.platform.set().targetPlatform(previousPlatform);
             DriverFactoryHelper.initializeSystemProperties();

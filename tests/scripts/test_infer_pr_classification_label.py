@@ -67,10 +67,20 @@ class InferPrClassificationLabelTest(unittest.TestCase):
             applier=fake_apply,
         )
         self.assertEqual(("enhancement", "performance"), perf_result)
+        title_edited_event = _event("feat(dashboard): modernize Caliber v2.1", action="edited")
+        title_edited_event["changes"] = {"title": {"from": "WIP: modernize"}}
+        edited_result = infer.maybe_auto_label(
+            title_edited_event,
+            repository="AutomatestHQ/shaft",
+            fetcher=fake_fetch,
+            applier=fake_apply,
+        )
+        self.assertEqual(("enhancement",), edited_result)
         self.assertEqual(
             [
                 ("AutomatestHQ/shaft", 42, ("bug",)),
                 ("AutomatestHQ/shaft", 42, ("enhancement", "performance")),
+                ("AutomatestHQ/shaft", 42, ("enhancement",)),
             ],
             applied,
         )
@@ -101,6 +111,16 @@ class InferPrClassificationLabelTest(unittest.TestCase):
                         applier=fail_apply,
                     )
                 )
+        noop_edited = _event("fix: unchanged title", action="edited")
+        noop_edited["changes"] = {"title": {"from": "fix: unchanged title"}}
+        self.assertIsNone(
+            infer.maybe_auto_label(
+                noop_edited,
+                repository="AutomatestHQ/shaft",
+                fetcher=empty_live,
+                applier=fail_apply,
+            )
+        )
         self.assertIsNone(
             infer.maybe_auto_label(
                 _event("fix: live fetch failed", action="opened"),

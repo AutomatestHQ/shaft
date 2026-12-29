@@ -89,9 +89,12 @@ class LocalAgentServiceTest {
     @Test
     void copilotModesUseSupportedCliOptionsAndReadPromptFromStdin() {
         List<String> readOnly = List.of("copilot", "--silent", "--deny-tool=write", "--deny-tool=shell");
+        List<String> planReadOnly = List.of(
+                "copilot", "--silent", "--mode", "plan", "--deny-tool=write", "--deny-tool=shell");
 
         assertCopilotCommand(LocalAgentMode.ASK, false, readOnly);
-        assertCopilotCommand(LocalAgentMode.PLAN, false, List.of("copilot", "--silent", "--mode", "plan"));
+        assertCopilotCommand(LocalAgentMode.PLAN, false, planReadOnly);
+        assertCopilotCommand(LocalAgentMode.PLAN, true, planReadOnly);
         assertCopilotCommand(LocalAgentMode.AGENT, false, readOnly);
         assertCopilotCommand(LocalAgentMode.AGENT, true, List.of("copilot", "--silent", "--allow-tool=write"));
     }

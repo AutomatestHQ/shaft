@@ -76,6 +76,12 @@ class AllureBranderAndMailerTest {
         assertTrue(html.contains("data:image/svg+xml;base64,"));
         assertTrue(html.contains("#0EA5E9"));
         assertTrue(html.contains("border-top: 2px solid #0891B2"));
+        assertTrue(html.contains("'Caliber Text'") && html.contains("box-sizing:border-box"));
+        assertTrue(html.contains("flex-wrap:wrap") && html.contains("max-width:100%"));
+        assertTrue(html.contains("prefers-color-scheme: dark") && html.contains("[data-theme=\"dark\"]"));
+        assertTrue(html.contains("background:#0F172A; border-bottom-color:#64748B;"));
+        String lowerHtml = html.toLowerCase(java.util.Locale.ROOT);
+        assertFalse(lowerHtml.contains("#c4162a") || lowerHtml.contains("#526378") || lowerHtml.contains("#484848"));
 
         Path zipPath = brander.zipReport(branded.reportFile(), work.resolve("report.zip"), AllureBrander.MAX_ZIP_BYTES);
         assertTrue(Files.isRegularFile(zipPath));

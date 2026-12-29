@@ -65,6 +65,7 @@ jobs:
       capture: ${{ steps.filter.outputs.capture }}
       templates: ${{ steps.filter.outputs.templates }}
       javacore: ${{ steps.filter.outputs.javacore }}
+      build_config: ${{ steps.filter.outputs.build_config }}
       dependencies: ${{ steps.filter.outputs.dependencies }}
       module_boundary: ${{ steps.filter.outputs.module_boundary }}
       javadoc: ${{ steps.filter.outputs.javadoc }}
@@ -383,6 +384,11 @@ jobs:
               - 'shaft-dashboard-maven-plugin/**'
               - 'shaft-ocr/**'
               - 'pom.xml'
+            # #8801: pure BOM or Maven-wrapper diffs are outside module path filters
+            # but affect every module in the reactor; gate unit-tests on them directly.
+            build_config:
+              - 'shaft-bom/**'
+              - '.mvn/**'
             # Issue #4506: tests/scripts/test_pilot_module_boundary.py pins the
             # shaft-engine -> shaft-pilot-core -> shaft-capture/shaft-ai
             # dependency direction and the AiProvider ServiceLoader
@@ -798,7 +804,7 @@ jobs:
   cli:
     name: shaft-cli (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.same_tree != 'true' && (needs.changes.outputs.cli == 'true' || needs.changes.outputs.infra == 'true' || needs.changes.outputs.coverage_all == 'true')
+    if: needs.changes.outputs.same_tree != 'true' && (needs.changes.outputs.cli == 'true' || needs.changes.outputs.build_config == 'true' || needs.changes.outputs.infra == 'true' || needs.changes.outputs.coverage_all == 'true')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -973,7 +979,7 @@ jobs:
     needs: changes
     if: >-
       needs.changes.outputs.same_tree != 'true' && needs.changes.outputs.has_unit_tests == 'true' && (needs.changes.outputs.javacore == 'true' || needs.changes.outputs.capture == 'true'
-      || needs.changes.outputs.infra == 'true' || needs.changes.outputs.coverage_all == 'true')
+      || needs.changes.outputs.build_config == 'true' || needs.changes.outputs.infra == 'true' || needs.changes.outputs.coverage_all == 'true')
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     strategy:

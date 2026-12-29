@@ -193,8 +193,8 @@ final class AllureManagerThemePatches {
               --color-icon-muted: #64748b;
               --color-border-subtle: rgba(0, 51, 92, 0.10);
               --color-border-default: rgba(0, 51, 92, 0.18);
-              --color-border-medium: rgba(0, 51, 92, 0.28);
-              --color-border-control: rgba(0, 51, 92, 0.28);
+              --color-border-medium: #64748b;
+              --color-border-control: #64748b;
               --color-border-strong: #00335c;
               --color-focus-ring: #005596;
               --color-control-bg: rgba(203, 213, 225, 0.55);
@@ -241,8 +241,8 @@ final class AllureManagerThemePatches {
                 --color-icon-muted: #94a3b8;
                 --color-border-subtle: rgba(203, 213, 225, 0.12);
                 --color-border-default: #334155;
-                --color-border-medium: #334155;
-                --color-border-control: #334155;
+                --color-border-medium: #64748b;
+                --color-border-control: #64748b;
                 --color-border-strong: #cbd5e1;
                 --color-focus-ring: #cbd5e1;
                 --color-control-bg: rgba(203, 213, 225, 0.08);
@@ -289,8 +289,8 @@ final class AllureManagerThemePatches {
               --color-icon-muted: #94a3b8;
               --color-border-subtle: rgba(203, 213, 225, 0.12);
               --color-border-default: #334155;
-              --color-border-medium: #334155;
-              --color-border-control: #334155;
+              --color-border-medium: #64748b;
+              --color-border-control: #64748b;
               --color-border-strong: #cbd5e1;
               --color-focus-ring: #cbd5e1;
               --color-control-bg: rgba(203, 213, 225, 0.08);
@@ -331,7 +331,7 @@ final class AllureManagerThemePatches {
             #shaft-overview-toggle-wrap {
                 position: fixed;
                 right: 20px;
-                bottom: 20px;
+                bottom: max(16px, env(safe-area-inset-bottom));
                 z-index: 2147483000;
             }
 
@@ -341,7 +341,7 @@ final class AllureManagerThemePatches {
                 font-weight: 600;
                 line-height: 1.2;
                 padding: 10px 18px;
-                border: none;
+                border: 1px solid var(--color-border-control, #64748b);
                 border-radius: 999px;
                 cursor: pointer;
                 background: var(--color-intent-primary-bg);
@@ -350,8 +350,14 @@ final class AllureManagerThemePatches {
                 transition: background-color 0.15s ease;
             }
 
-            #shaft-overview-toggle:hover {
-                background: var(--color-intent-primary-bg-hover);
+            @media (hover: hover) and (pointer: fine) {
+                #shaft-overview-toggle:hover {
+                    background: var(--color-intent-primary-bg-hover);
+                }
+
+                #shaft-overview-close:hover {
+                    background: var(--color-control-bg-hover);
+                }
             }
 
             #shaft-overview-toggle:active {
@@ -379,7 +385,7 @@ final class AllureManagerThemePatches {
                 display: flex;
                 flex-direction: column;
                 width: min(1100px, 92vw);
-                height: min(88vh, 900px);
+                height: min(88svh, 900px);
                 border: 1px solid var(--color-border-default);
                 border-radius: 16px;
                 background: var(--color-control-bg-active);
@@ -406,10 +412,6 @@ final class AllureManagerThemePatches {
                 color: var(--color-icon-primary);
             }
 
-            #shaft-overview-close:hover {
-                background: var(--color-control-bg-hover);
-            }
-
             #shaft-overview-close:focus-visible {
                 outline: 2px solid var(--color-focus-ring);
                 outline-offset: 2px;
@@ -421,7 +423,7 @@ final class AllureManagerThemePatches {
                 height: 100%;
                 border: 0;
                 border-radius: 15px;
-                background: #f7f9fb;
+                background: #f8fafc;
             }
 
             @media (prefers-color-scheme: dark) {
@@ -442,7 +444,14 @@ final class AllureManagerThemePatches {
 
                 #shaft-overview-panel {
                     width: 96vw;
-                    height: 92vh;
+                    height: 92svh;
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                #shaft-overview-toggle,
+                #shaft-overview-close {
+                    transition-duration: 0ms !important;
                 }
             }
             </style>
@@ -485,6 +494,23 @@ final class AllureManagerThemePatches {
 
     private static final String ALLURE_HEADER_BUTTONS_STYLE = """
             <style id="shaft-header-buttons-style">
+            html, body {
+              max-width: 100%;
+              overflow-x: clip;
+              min-height: 100svh;
+            }
+
+            .duration,
+            .summary-widget__stats,
+            .statistic__value,
+            .tree__duration,
+            [class*="duration"],
+            [class*="statistic"],
+            [data-testid*="duration"],
+            [data-testid*="count"] {
+              font-variant-numeric: tabular-nums slashed-zero;
+            }
+
             #shaft-header-buttons {
               display: flex;
               justify-content: flex-end;
@@ -545,7 +571,7 @@ final class AllureManagerThemePatches {
               line-height: 1.2;
               background: var(--color-control-bg, rgba(203, 213, 225, 0.55));
               color: var(--color-text-primary, #00335c);
-              border: 1px solid var(--color-border-default, rgba(0, 51, 92, 0.18));
+              border: 1px solid var(--color-border-control, #64748b);
               cursor: pointer;
             }
 
@@ -595,11 +621,7 @@ final class AllureManagerThemePatches {
             .shaft-header-btn--primary {
               background: var(--color-intent-primary-bg, #005596);
               color: var(--color-intent-primary-on-bg, #ffffff);
-              border: 1px solid transparent;
-            }
-
-            .shaft-header-btn--primary:hover {
-              background: var(--color-intent-primary-bg-hover, #00335c);
+              border: 1px solid var(--color-border-control, #64748b);
             }
 
             .shaft-header-btn--primary:active {
@@ -609,15 +631,21 @@ final class AllureManagerThemePatches {
             .shaft-header-btn--secondary {
               background: var(--color-control-bg, rgba(203, 213, 225, 0.55));
               color: var(--color-text-primary, #00335c);
-              border: 1px solid var(--color-border-default, rgba(0, 51, 92, 0.18));
-            }
-
-            .shaft-header-btn--secondary:hover {
-              background: var(--color-control-bg-hover, rgba(203, 213, 225, 0.75));
+              border: 1px solid var(--color-border-control, #64748b);
             }
 
             .shaft-header-btn--secondary:active {
               background: var(--color-control-bg-active, rgba(203, 213, 225, 0.92));
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+              .shaft-header-btn--primary:hover {
+                background: var(--color-intent-primary-bg-hover, #00335c);
+              }
+
+              .shaft-header-btn--secondary:hover {
+                background: var(--color-control-bg-hover, rgba(203, 213, 225, 0.75));
+              }
             }
 
             .shaft-header-btn-star {
@@ -629,11 +657,23 @@ final class AllureManagerThemePatches {
               #shaft-header-buttons {
                 padding: 8px 12px;
                 gap: 6px;
+                max-width: 100%;
               }
 
+              .shaft-theme-select,
               .shaft-header-btn {
+                min-height: 40px;
+                max-width: 100%;
                 padding: 5px 10px;
                 font-size: 12px;
+              }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+              *, *::before, *::after {
+                animation-duration: 0ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0ms !important;
               }
             }
             </style>

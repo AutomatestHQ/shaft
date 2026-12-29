@@ -740,6 +740,23 @@ class OutputAndWorkflowTest(unittest.TestCase):
                 self.assertNotIn("outputs.pr_gate", condition)
                 self.assertIn("outputs.infra", condition)
 
+    def test_build_config_filter_triggers_unit_tests_for_bom_and_mvn_edits(self) -> None:
+        workflow = self.workflow()
+        jobs = workflow["jobs"]
+        filters = self.filters()
+        self.assertIn("build_config", filters)
+        self.assertIn("shaft-bom/**", filters["build_config"])
+        self.assertIn(".mvn/**", filters["build_config"])
+        self.assertIn("build_config", jobs["changes"]["outputs"])
+        self.assertIn(
+            "needs.changes.outputs.build_config == 'true'",
+            jobs["unit-tests"]["if"],
+        )
+        self.assertIn(
+            "needs.changes.outputs.build_config == 'true'",
+            jobs["cli"]["if"],
+        )
+
     def test_live_installer_job_runs_in_parallel_with_agent_guidance_gate(self) -> None:
         # The fresh-installer matrix moved with ChaosEngine. The shim gate and
         # installer-verify still both need only the changes job, so they fan out.

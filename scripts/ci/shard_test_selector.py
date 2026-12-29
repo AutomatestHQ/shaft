@@ -51,6 +51,17 @@ def load_timings(path: Path) -> dict[str, float]:
     return timings
 
 
+def timing_weight(
+    name: str,
+    timings: dict[str, float],
+    default_weight: float = DEFAULT_TIMING_WEIGHT,
+) -> float:
+    if name in timings:
+        return timings[name]
+    simple = name.rsplit(".", 1)[-1]
+    return timings.get(simple, default_weight)
+
+
 def shard_entries(
     selector: str,
     index: int,
@@ -79,11 +90,11 @@ def shard_entries(
     if globs:
         bins[0].extend(globs)
         loads[0] += sum(timings.get(g, timings.get("__glob__", DEFAULT_GLOB_WEIGHT)) for g in globs)
-    ranked = sorted(names, key=lambda n: (-timings.get(n, default_weight), n))
+    ranked = sorted(names, key=lambda n: (-timing_weight(n, timings, default_weight), n))
     for name in ranked:
-        lightest = min(range(total), key=lambda s: (loads[s], s))
+        lightest = min(range(total), key=lambda s: (loads[s], len(bins[s]), s))
         bins[lightest].append(name)
-        loads[lightest] += timings.get(name, default_weight)
+        loads[lightest] += timing_weight(name, timings, default_weight)
     return bins[index - 1] + exclusions
 
 

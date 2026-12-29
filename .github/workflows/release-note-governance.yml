@@ -54,7 +54,7 @@ jobs:
       - name: Validate release-note governance
         run: |
           if [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then exit 0; fi
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && { [ "$PR_ACTION" = "opened" ] || [ "$PR_ACTION" = "reopened" ]; }; then
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && { [ "$PR_ACTION" = "opened" ] || [ "$PR_ACTION" = "reopened" ] || [ "$PR_ACTION" = "edited" ]; }; then
             python3 scripts/ci/infer_pr_classification_label.py --event "$GITHUB_EVENT_PATH"
           fi
           python3 scripts/ci/validate_release_notes.py --event "$GITHUB_EVENT_PATH"

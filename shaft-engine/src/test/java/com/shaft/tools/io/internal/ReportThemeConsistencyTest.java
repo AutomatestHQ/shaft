@@ -64,6 +64,26 @@ public class ReportThemeConsistencyTest {
         Assert.assertTrue(headerPatch.contains("value=\"system\"") && headerPatch.contains("value=\"light\"")
                         && headerPatch.contains("value=\"dark\""),
                 "Allure theme selector must expose system/light/dark modes.");
+        Assert.assertTrue(shaftTheme.contains("--shaft-control-border: #64748b;"),
+                "ReportHtmlTheme must define --shaft-control-border: #64748b.");
+        Assert.assertTrue(allureTheme.contains("--color-border-control: #64748b;")
+                        && allureTheme.contains("--color-border-medium: #64748b;"),
+                "Allure dark theme must define #64748b control/medium borders.");
+        Assert.assertTrue(shaftTheme.contains("100svh") && !shaftTheme.contains("100vh"),
+                "ReportHtmlTheme must use 100svh with zero bare 100vh.");
+        Assert.assertTrue(headerPatch.contains("100svh") && !headerPatch.contains("100vh"),
+                "Allure header patch must use 100svh with zero bare 100vh.");
+        Assert.assertTrue(shaftTheme.contains("tabular-nums slashed-zero")
+                        && headerPatch.contains("tabular-nums slashed-zero"),
+                "Both report surfaces must apply tabular-nums slashed-zero.");
+        Assert.assertTrue(shaftTheme.contains("0ms !important") && headerPatch.contains("0ms !important"),
+                "Both report surfaces must use 0ms !important for prefers-reduced-motion.");
+        Assert.assertTrue(shaftTheme.contains("env(safe-area-inset-bottom)"),
+                "ReportHtmlTheme must reserve env(safe-area-inset-bottom).");
+        for (String banned : new String[]{"#c4162a", "#526378", "#484848"}) {
+            Assert.assertFalse(shaftTheme.contains(banned) || allureTheme.contains(banned) || headerPatch.contains(banned),
+                    "Report surfaces must not contain banned hex " + banned);
+        }
         String summaryHtml = HTMLHelper.EXECUTION_SUMMARY.getValue().toLowerCase(Locale.ROOT);
         Assert.assertTrue(summaryHtml.contains("value=\"system\"") && summaryHtml.contains("prefers-color-scheme: dark"),
                 "Execution summary report must expose 3-state system/light/dark theme tracking.");
