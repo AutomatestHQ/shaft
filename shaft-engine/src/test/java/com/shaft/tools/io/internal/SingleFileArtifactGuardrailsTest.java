@@ -1,6 +1,7 @@
 package com.shaft.tools.io.internal;
 
 import com.shaft.driver.SHAFT;
+import com.shaft.driver.internal.DriverFactory.DriverFactoryHelper;
 import com.shaft.gui.internal.image.AnimatedGifManager;
 import com.shaft.gui.internal.video.RecordManager;
 import com.shaft.listeners.internal.RetryAnalyzer;
@@ -230,7 +231,11 @@ public class SingleFileArtifactGuardrailsTest {
       Assert.assertFalse(saved.isEmpty());
       Assert.assertTrue(Files.isRegularFile(Path.of(saved)));
     } finally {
-      RuntimeGuiBridge.registerDriverAccess(() -> null, () -> false, () -> false, () -> true);
+      RuntimeGuiBridge.registerDriverAccess(
+          DriverFactoryHelper::getActiveDriver,
+          DriverFactoryHelper::isMobileNativeExecution,
+          DriverFactoryHelper::isMobileWebExecution,
+          DriverFactoryHelper::isNotMobileExecution);
     }
   }
 
