@@ -291,7 +291,7 @@ class CaliberUiMotionAndUxLawOracleTest {
         assertTrue(CaliberUiMotionAndUxLawOracle.auditComponentMatrix(complete).passed());
 
         complete.remove("CaliberToastBanner");
-        complete.get("CaliberActionButton").remove("loading");
+        java.util.Objects.requireNonNull(complete.get("CaliberActionButton")).remove("loading");
         AuditResult incomplete = CaliberUiMotionAndUxLawOracle.auditComponentMatrix(complete);
         assertFalse(incomplete.passed());
         assertEquals(List.of(

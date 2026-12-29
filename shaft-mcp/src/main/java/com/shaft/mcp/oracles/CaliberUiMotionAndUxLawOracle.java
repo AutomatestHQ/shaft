@@ -681,7 +681,7 @@ public final class CaliberUiMotionAndUxLawOracle {
     }
 
     private static boolean hasLayoutThrashProperty(String valLow) {
-        for (String token : WS_OR_COMMA.split(valLow)) {
+        for (String token : WS_OR_COMMA.split(valLow, -1)) {
             if (LAYOUT_THRASH_EXACT.contains(token)
                     || token.startsWith("margin-")
                     || token.startsWith("padding-")
@@ -721,7 +721,7 @@ public final class CaliberUiMotionAndUxLawOracle {
                 continue;
             }
             String firstTime = null;
-            for (String token : WS_SPLIT.split(trimmed)) {
+            for (String token : WS_SPLIT.split(trimmed, -1)) {
                 if (CSS_TIME.matcher(token).matches()) {
                     firstTime = token;
                     break;
@@ -758,7 +758,7 @@ public final class CaliberUiMotionAndUxLawOracle {
     }
 
     private static boolean isZeroLeadingOutline(String valLow) {
-        String[] parts = WS_SPLIT.split(valLow);
+        String[] parts = WS_SPLIT.split(valLow, -1);
         return parts.length > 0
                 && parts[0].matches("0+(?:\\.0+)?(?:px|rem|em)?");
     }
