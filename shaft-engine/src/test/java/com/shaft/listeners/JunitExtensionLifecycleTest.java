@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -159,6 +160,46 @@ class JunitExtensionLifecycleTest {
         assertEquals(1, summary.getTestsFailedCount());
     }
 
+    @Test
+    void junitLauncherShouldReportSoftVerificationFailureInAfterEach() {
+        SHAFT.Properties.flags.set().retryMaximumNumberOfAttempts(0);
+
+        TestExecutionSummary summary = executeFixture(SoftFailureInAfterEachFixture.class);
+
+        assertEquals(1, summary.getTestsFailedCount());
+    }
+
+    @Test
+    void softVerificationFailureInFailedSetupShouldNotFailTheNextTest() {
+        SHAFT.Properties.flags.set().retryMaximumNumberOfAttempts(0);
+
+        TestExecutionSummary summary = executeFixture(SoftFailureInFailedSetupFixture.class);
+
+        assertEquals(1, summary.getFailures().size(), () -> summary.getFailures().toString());
+        assertEquals("setup failed", summary.getFailures().get(0).getException().getMessage());
+        assertEquals(1, summary.getTestsSucceededCount());
+    }
+
+    @Test
+    void softVerificationFailureShouldBeRetried() {
+        SHAFT.Properties.flags.set().retryMaximumNumberOfAttempts(1);
+        SoftFailureRetryFixture.attempts.set(0);
+
+        TestExecutionSummary summary = executeFixture(SoftFailureRetryFixture.class);
+
+        assertEquals(2, SoftFailureRetryFixture.attempts.get());
+        assertEquals(1, summary.getTestsFailedCount());
+    }
+
+    @Test
+    void softVerificationFailureShouldNotReplaceTheExceptionOfTheTest() {
+        SHAFT.Properties.flags.set().retryMaximumNumberOfAttempts(0);
+
+        TestExecutionSummary summary = executeFixture(SoftFailureThenExceptionFixture.class);
+
+        assertEquals("test failed", summary.getFailures().get(0).getException().getMessage());
+    }
+
     private static TestExecutionSummary executeFixture(Class<?> fixtureClass) {
         LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()
                 .selectors(DiscoverySelectors.selectClass(fixtureClass))
@@ -196,6 +237,56 @@ class JunitExtensionLifecycleTest {
         @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
         void failsSoftly() {
             SHAFT.Validations.verifyThat().object("actual").isEqualTo("expected").perform();
+        }
+    }
+
+    static class SoftFailureInAfterEachFixture {
+        @AfterEach
+        void failsSoftly() {
+            SHAFT.Validations.verifyThat().object("actual").isEqualTo("expected").perform();
+        }
+
+        @Test
+        void passes() {
+        }
+    }
+
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    static class SoftFailureInFailedSetupFixture {
+        @BeforeEach
+        void setup(TestInfo testInfo) {
+            if (testInfo.getDisplayName().startsWith("first")) {
+                SHAFT.Validations.verifyThat().object("actual").isEqualTo("expected").perform();
+                throw new IllegalStateException("setup failed");
+            }
+        }
+
+        @Test
+        @Order(1)
+        void first() {
+        }
+
+        @Test
+        @Order(2)
+        void second() {
+        }
+    }
+
+    static class SoftFailureRetryFixture {
+        static final AtomicInteger attempts = new AtomicInteger();
+
+        @Test
+        void failsSoftly() {
+            attempts.incrementAndGet();
+            SHAFT.Validations.verifyThat().object("actual").isEqualTo("expected").perform();
+        }
+    }
+
+    static class SoftFailureThenExceptionFixture {
+        @Test
+        void failsSoftlyThenThrows() {
+            SHAFT.Validations.verifyThat().object("actual").isEqualTo("expected").perform();
+            throw new IllegalStateException("test failed");
         }
     }
 
