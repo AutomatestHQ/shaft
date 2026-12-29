@@ -52,8 +52,13 @@
 <ol class="toc-list">
 <li><a href="#PALETTE_ID" tabindex="0">PALETTE_ID</a></li>
 <li><a href="#LIGHT_HEX" tabindex="0">LIGHT_HEX</a></li>
+<li><a href="#ACCENT_HEX" tabindex="0">ACCENT_HEX</a></li>
 <li><a href="#DARK_HEX" tabindex="0">DARK_HEX</a></li>
+<li><a href="#DARK_CANVAS_HEX" tabindex="0">DARK_CANVAS_HEX</a></li>
+<li><a href="#DARK_BORDER_HEX" tabindex="0">DARK_BORDER_HEX</a></li>
 <li><a href="#FORBIDDEN_HEX" tabindex="0">FORBIDDEN_HEX</a></li>
+<li><a href="#FORBIDDEN_TITANIUM_HEX" tabindex="0">FORBIDDEN_TITANIUM_HEX</a></li>
+<li><a href="#FORBIDDEN_LEGACY_CHARCOAL_HEX" tabindex="0">FORBIDDEN_LEGACY_CHARCOAL_HEX</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
@@ -88,8 +93,10 @@
 <div class="block">Pure-JDK 17 visual oracle for SHAFT Engine ASCII banners and clean-room
 Meshic-inspired procedural SVG/PNG artifacts.
 
-<p>Palette invariant: <code>shaft-monochrome-v1</code> (<code>#484848</code> light / <code>#FFFFFF</code> dark),
-strictly 0% <code>#C4162A</code>. Zero external Maven dependencies.</div>
+<p>Palette invariant: <code>caliber-v1</code> (<code>#00335C</code> Deep Navy / <code>#005596</code> Krypton
+Sapphire / <code>#FFFFFF</code> dark foreground / <code>#0F172A</code> dark canvas / <code>#64748B</code>
+dark border), strictly 0% <code>#C4162A</code>, <code>#526378</code>, and <code>#484848</code>. Zero external
+Maven dependencies.</div>
 </div>
 </section>
 <section class="summary">
@@ -104,24 +111,49 @@ strictly 0% <code>#C4162A</code>. Zero external Maven dependencies.</div>
 <div class="table-header col-second">Field</div>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color"><code><a href="#DARK_HEX" class="member-name-link">DARK_HEX</a></code></div>
+<div class="col-second even-row-color"><code><a href="#ACCENT_HEX" class="member-name-link">ACCENT_HEX</a></code></div>
 <div class="col-last even-row-color">
-<div class="block">Dark-mode monochrome foreground hex color.</div>
+<div class="block">Krypton Sapphire primary accent hex color.</div>
 </div>
 <div class="col-first odd-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color"><code><a href="#FORBIDDEN_HEX" class="member-name-link">FORBIDDEN_HEX</a></code></div>
+<div class="col-second odd-row-color"><code><a href="#DARK_BORDER_HEX" class="member-name-link">DARK_BORDER_HEX</a></code></div>
 <div class="col-last odd-row-color">
-<div class="block">Forbidden legacy accent hex color.</div>
+<div class="block">Interactive border hex color meeting 3.75:1 contrast (SC 1.4.11).</div>
 </div>
 <div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color"><code><a href="#LIGHT_HEX" class="member-name-link">LIGHT_HEX</a></code></div>
+<div class="col-second even-row-color"><code><a href="#DARK_CANVAS_HEX" class="member-name-link">DARK_CANVAS_HEX</a></code></div>
 <div class="col-last even-row-color">
-<div class="block">Light-mode monochrome foreground hex color.</div>
+<div class="block">Stealth Obsidian dark canvas hex color.</div>
 </div>
 <div class="col-first odd-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color"><code><a href="#PALETTE_ID" class="member-name-link">PALETTE_ID</a></code></div>
+<div class="col-second odd-row-color"><code><a href="#DARK_HEX" class="member-name-link">DARK_HEX</a></code></div>
 <div class="col-last odd-row-color">
-<div class="block">Canonical monochrome palette identifier.</div>
+<div class="block">Dark-mode primary foreground hex color.</div>
+</div>
+<div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="#FORBIDDEN_HEX" class="member-name-link">FORBIDDEN_HEX</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Forbidden Chaos-only Cyber Garnet hex color.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color"><code><a href="#FORBIDDEN_LEGACY_CHARCOAL_HEX" class="member-name-link">FORBIDDEN_LEGACY_CHARCOAL_HEX</a></code></div>
+<div class="col-last odd-row-color">
+<div class="block">Retired legacy monochrome charcoal hex color.</div>
+</div>
+<div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="#FORBIDDEN_TITANIUM_HEX" class="member-name-link">FORBIDDEN_TITANIUM_HEX</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Forbidden Chaos-only Anodized Titanium hex color.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color"><code><a href="#LIGHT_HEX" class="member-name-link">LIGHT_HEX</a></code></div>
+<div class="col-last odd-row-color">
+<div class="block">Deep Navy structural steel light-mode foreground hex color.</div>
+</div>
+<div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="#PALETTE_ID" class="member-name-link">PALETTE_ID</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Canonical Caliber v2.1 two-tone palette identifier.</div>
 </div>
 </div>
 </section>
@@ -157,7 +189,7 @@ strictly 0% <code>#C4162A</code>. Zero external Maven dependencies.</div>
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;darkHex)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Verifies that both colors are valid <code>#RRGGBB</code>/<code>#RRGGBBAA</code> hex strings and
-neither matches forbidden <code>#C4162A</code>.</div>
+neither matches forbidden <code>#C4162A</code>, <code>#526378</code>, or <code>#484848</code>.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isRgbaPngColorType6(byte%5B%5D)" class="member-name-link">isRgbaPngColorType6</a><wbr>(byte @Nullable []&nbsp;pngBytes)</code></div>
@@ -172,7 +204,8 @@ compression/interlace), and matching chunk CRC-32.</div>
 <div class="block">Performs a fail-closed XML DOM allowlist SVG check rejecting DOCTYPE/XXE, scripts,
 foreignObject, stylesheets, animations, event handlers, <code>xml:base</code>, CSS escapes,
 external/unclosed URLs, top-level processing instructions, foreign namespaces, non-SVG
-roots, and forbidden <code>#C4162A</code> (including entity-decoded and <code>rgb(196,22,42)</code>).</div>
+roots, and forbidden <code>#C4162A</code>, <code>#526378</code>, and <code>#484848</code>
+(including entity-decoded and <code>rgb(...)</code> forms).</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#matchesGoldenDigest(byte%5B%5D,java.lang.String)" class="member-name-link">matchesGoldenDigest</a><wbr>(byte[]&nbsp;payload,
@@ -225,7 +258,7 @@ roots, and forbidden <code>#C4162A</code> (including entity-decoded and <code>rg
 <h3>PALETTE_ID</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">PALETTE_ID</span></div>
-<div class="block">Canonical monochrome palette identifier.</div>
+<div class="block">Canonical Caliber v2.1 two-tone palette identifier.</div>
 <dl class="notes">
 <dt>See Also:</dt>
 <dd>
@@ -242,7 +275,7 @@ roots, and forbidden <code>#C4162A</code> (including entity-decoded and <code>rg
 <h3>LIGHT_HEX</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">LIGHT_HEX</span></div>
-<div class="block">Light-mode monochrome foreground hex color.</div>
+<div class="block">Deep Navy structural steel light-mode foreground hex color.</div>
 <dl class="notes">
 <dt>See Also:</dt>
 <dd>
@@ -255,11 +288,28 @@ roots, and forbidden <code>#C4162A</code> (including entity-decoded and <code>rg
 </section>
 </li>
 <li>
+<section class="detail" id="ACCENT_HEX">
+<h3>ACCENT_HEX</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">ACCENT_HEX</span></div>
+<div class="block">Krypton Sapphire primary accent hex color.</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../constant-values.html#com.shaft.mcp.visual.ShaftAsciiAndMeshicPatternOracle.ACCENT_HEX">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="DARK_HEX">
 <h3>DARK_HEX</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">DARK_HEX</span></div>
-<div class="block">Dark-mode monochrome foreground hex color.</div>
+<div class="block">Dark-mode primary foreground hex color.</div>
 <dl class="notes">
 <dt>See Also:</dt>
 <dd>
@@ -272,16 +322,84 @@ roots, and forbidden <code>#C4162A</code> (including entity-decoded and <code>rg
 </section>
 </li>
 <li>
+<section class="detail" id="DARK_CANVAS_HEX">
+<h3>DARK_CANVAS_HEX</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">DARK_CANVAS_HEX</span></div>
+<div class="block">Stealth Obsidian dark canvas hex color.</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../constant-values.html#com.shaft.mcp.visual.ShaftAsciiAndMeshicPatternOracle.DARK_CANVAS_HEX">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="DARK_BORDER_HEX">
+<h3>DARK_BORDER_HEX</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">DARK_BORDER_HEX</span></div>
+<div class="block">Interactive border hex color meeting 3.75:1 contrast (SC 1.4.11).</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../constant-values.html#com.shaft.mcp.visual.ShaftAsciiAndMeshicPatternOracle.DARK_BORDER_HEX">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="FORBIDDEN_HEX">
 <h3>FORBIDDEN_HEX</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">FORBIDDEN_HEX</span></div>
-<div class="block">Forbidden legacy accent hex color.</div>
+<div class="block">Forbidden Chaos-only Cyber Garnet hex color.</div>
 <dl class="notes">
 <dt>See Also:</dt>
 <dd>
 <ul class="tag-list">
 <li><a href="../../../../constant-values.html#com.shaft.mcp.visual.ShaftAsciiAndMeshicPatternOracle.FORBIDDEN_HEX">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="FORBIDDEN_TITANIUM_HEX">
+<h3>FORBIDDEN_TITANIUM_HEX</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">FORBIDDEN_TITANIUM_HEX</span></div>
+<div class="block">Forbidden Chaos-only Anodized Titanium hex color.</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../constant-values.html#com.shaft.mcp.visual.ShaftAsciiAndMeshicPatternOracle.FORBIDDEN_TITANIUM_HEX">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="FORBIDDEN_LEGACY_CHARCOAL_HEX">
+<h3>FORBIDDEN_LEGACY_CHARCOAL_HEX</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">FORBIDDEN_LEGACY_CHARCOAL_HEX</span></div>
+<div class="block">Retired legacy monochrome charcoal hex color.</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../constant-values.html#com.shaft.mcp.visual.ShaftAsciiAndMeshicPatternOracle.FORBIDDEN_LEGACY_CHARCOAL_HEX">Constant Field Values</a></li>
 </ul>
 </dd>
 </dl>
@@ -316,13 +434,13 @@ roots, and forbidden <code>#C4162A</code> (including entity-decoded and <code>rg
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">isPaletteMonochromeClean</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;lightHex,
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;darkHex)</span></div>
 <div class="block">Verifies that both colors are valid <code>#RRGGBB</code>/<code>#RRGGBBAA</code> hex strings and
-neither matches forbidden <code>#C4162A</code>.</div>
+neither matches forbidden <code>#C4162A</code>, <code>#526378</code>, or <code>#484848</code>.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>lightHex</code> - light-mode hex color</dd>
 <dd><code>darkHex</code> - dark-mode hex color</dd>
 <dt>Returns:</dt>
-<dd><code>true</code> when both colors are valid hex strings and free of <code>#C4162A</code></dd>
+<dd><code>true</code> when both colors are valid hex strings and free of forbidden colors</dd>
 </dl>
 </div>
 </section>
@@ -398,7 +516,8 @@ neither matches forbidden <code>#C4162A</code>.</div>
 <div class="block">Performs a fail-closed XML DOM allowlist SVG check rejecting DOCTYPE/XXE, scripts,
 foreignObject, stylesheets, animations, event handlers, <code>xml:base</code>, CSS escapes,
 external/unclosed URLs, top-level processing instructions, foreign namespaces, non-SVG
-roots, and forbidden <code>#C4162A</code> (including entity-decoded and <code>rgb(196,22,42)</code>).</div>
+roots, and forbidden <code>#C4162A</code>, <code>#526378</code>, and <code>#484848</code>
+(including entity-decoded and <code>rgb(...)</code> forms).</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>svg</code> - SVG markup text</dd>
