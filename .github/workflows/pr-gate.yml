@@ -79,6 +79,9 @@ jobs:
       # #6990 phase 3: heavy legs are post-merge unless the PR opts in by label.
       cli_os: ${{ steps.installer-tier.outputs.cli_os }}
       run_capture_browser: ${{ steps.installer-tier.outputs.run_capture_browser }}
+      # #8748: reverse-dependency module matrix (leaf PRs test changed modules + dependents).
+      unit_test_matrix: ${{ steps.unit-matrix.outputs.unit_test_matrix }}
+      has_unit_tests: ${{ steps.unit-matrix.outputs.has_unit_tests }}
       # Empty on pull_request and push. true only for an already-green merge-queue tree.
       same_tree: ${{ steps.same-tree.outputs.same_tree }}
     permissions:
@@ -515,8 +518,14 @@ jobs:
               - 'shaft-infrastructure/src/main/resources/com/shaft/infrastructure/appium-windows/repair-shell-quote.js'
               - '.github/workflows/pr-time-to-merge.yml'
               - 'scripts/ci/shard_test_selector.py'
+              - 'scripts/ci/select_unit_test_matrix.py'
+              - 'scripts/ci/infer_pr_classification_label.py'
+              - 'scripts/ci/validate_release_notes.py'
               - '.github/shard-timings.json'
               - 'tests/scripts/test_shard_test_selector.py'
+              - 'tests/scripts/test_select_unit_test_matrix.py'
+              - 'tests/scripts/test_infer_pr_classification_label.py'
+              - 'tests/scripts/test_validate_release_notes.py'
               # Issue #6206: the quality-configuration validator ran nowhere in
               # CI, so cd_intellij_verify lost its coverage upload unnoticed.
               - 'scripts/ci/validate_quality_configuration.py'
@@ -544,6 +553,48 @@ jobs:
             labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --jq '[.[].name]') || labels="$EVENT_LABELS"
           fi
           python3 scripts/ci/chaos_installer_tier.py --event-name "$GITHUB_EVENT_NAME" --labels "$labels" >> "$GITHUB_OUTPUT"
+      # #8748 (Owner Decision #6 Option B): scope unit-tests to changed modules
+      # plus transitive reverse dependents on PR/merge_group while keeping full
+      # fan-out on push(main), core/BOM/pom edits, infra edits, ci:full, or errors.
+      - name: Select reverse-dependency unit-test matrix
+        id: unit-matrix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          EVENT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          INFRA_CHANGED: ${{ steps.filter.outputs.infra }}
+        run: |
+          set -euo pipefail
+          labels="$EVENT_LABELS"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            labels=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --jq '.[].name' | jq -R . | jq -s -c '.') || labels="$EVENT_LABELS"
+          fi
+          files_file="$RUNNER_TEMP/pr-changed-files.txt"
+          extra_args=()
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            if [ "${PR_CHANGED_FILES:-0}" -ge 3000 ]; then
+              extra_args+=(--files-failed)
+            elif ! gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)' > "$files_file"; then
+              extra_args+=(--files-failed)
+            elif [ "$(wc -l < "$files_file")" -ge 3000 ]; then
+              extra_args+=(--files-failed)
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then
+            if ! git diff --no-renames --name-only HEAD^1 HEAD > "$files_file"; then
+              extra_args+=(--files-failed)
+            fi
+          else
+            : > "$files_file"
+          fi
+          if [ "$INFRA_CHANGED" = "true" ]; then
+            extra_args+=(--force-full)
+          fi
+          python3 scripts/ci/select_unit_test_matrix.py \
+            --event-name "$GITHUB_EVENT_NAME" \
+            --labels "$labels" \
+            --files-file "$files_file" \
+            "${extra_args[@]}" >> "$GITHUB_OUTPUT"
       # Missing parents make the script print false and exit 0, so this step
       # cannot fail the changes job or stall the merge queue.
       - name: Detect already-green merge-queue tree
@@ -921,30 +972,14 @@ jobs:
     name: Unit Tests (${{ matrix.leg || matrix.module }})
     needs: changes
     if: >-
-      needs.changes.outputs.same_tree != 'true' && (needs.changes.outputs.javacore == 'true' || needs.changes.outputs.capture == 'true'
+      needs.changes.outputs.same_tree != 'true' && needs.changes.outputs.has_unit_tests == 'true' && (needs.changes.outputs.javacore == 'true' || needs.changes.outputs.capture == 'true'
       || needs.changes.outputs.infra == 'true' || needs.changes.outputs.coverage_all == 'true')
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        module: [ shaft-infrastructure, shaft-pilot-core, shaft-doctor, shaft-ai, shaft-heal, shaft-mcp, shaft-dashboard, shaft-dashboard-maven-plugin, shaft-capture, shaft-capture-proxy, shaft-browserstack, shaft-video, shaft-visual, shaft-ui-match, shaft-sikulix, report-aggregate, shaft-ocr ]
-        include:
-          - module: shaft-engine
-            shard: 1
-            leg: shaft-engine-shard-1
-          - module: shaft-engine
-            shard: 2
-            leg: shaft-engine-shard-2
-          - module: shaft-engine
-            shard: 3
-            leg: shaft-engine-shard-3
-          - module: shaft-engine
-            shard: 4
-            leg: shaft-engine-shard-4
-          - module: shaft-engine
-            shard: 5
-            leg: shaft-engine-shard-5
+        include: ${{ fromJSON(needs.changes.outputs.unit_test_matrix) }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1354,6 +1389,8 @@ jobs:
           tests.scripts.test_pr_time_to_merge_report
           tests.scripts.test_quality_layers_6990
           tests.scripts.test_shard_test_selector
+          tests.scripts.test_select_unit_test_matrix
+          tests.scripts.test_infer_pr_classification_label
           tests.scripts.test_validate_quality_configuration
           tests.scripts.test_rerun_pr_gate_on_label
           tests.scripts.test_user_facing_readmes

@@ -60,6 +60,12 @@ class ValidateReleaseNotesTest(unittest.TestCase):
             [],
             validate_release_notes.pull_request_errors(self.event("bug"), live_labels=set()),
         )
+        self.assertEqual(
+            [],
+            validate_release_notes.event_label_errors(
+                self.event("regression"), fetcher=lambda _pull: {"regression", "bug"}
+            ),
+        )
 
     def test_bots_and_non_pull_request_events_are_exempt(self):
         bot = self.event()

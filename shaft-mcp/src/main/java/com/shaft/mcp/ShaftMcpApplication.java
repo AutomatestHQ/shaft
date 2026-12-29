@@ -2,11 +2,19 @@ package com.shaft.mcp;
 
 import com.shaft.capture.cli.CaptureCli;
 import com.shaft.doctor.cli.DoctorCli;
+import io.modelcontextprotocol.modern.server.McpServer;
+import io.modelcontextprotocol.server.McpAsyncServer;
+import io.modelcontextprotocol.server.McpStatelessAsyncServer;
+import io.modelcontextprotocol.server.McpStatelessSyncServer;
+import io.modelcontextprotocol.server.McpSyncServer;
+import io.modelcontextprotocol.spec.McpServerTransportProviderBase;
+import io.modelcontextprotocol.spec.McpStatelessServerTransport;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.LazyInitializationExcludeFilter;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
@@ -389,6 +397,30 @@ public class ShaftMcpApplication {
                         specs);
             }
         };
+    }
+
+    /**
+     * Keeps Spring AI MCP server and transport lifecycle beans eager when
+     * {@code spring.main.lazy-initialization=true} is active (#8792): stdio mode needs
+     * {@link McpSyncServer}/{@link McpAsyncServer} instantiated to start its non-daemon stdin
+     * reader thread, and Streamable/Stateless HTTP transports need the server bean instantiated to
+     * bind their session factory before the first request, while unselected domain {@code @Service}
+     * beans stay lazy (#8754).
+     */
+    @Bean
+    static LazyInitializationExcludeFilter shaftMcpServerEagerInitialization() {
+        LazyInitializationExcludeFilter byType = LazyInitializationExcludeFilter.forBeanTypes(
+                McpSyncServer.class,
+                McpAsyncServer.class,
+                McpStatelessSyncServer.class,
+                McpStatelessAsyncServer.class,
+                McpServer.class,
+                McpServerTransportProviderBase.class,
+                McpStatelessServerTransport.class);
+        return (beanName, beanDefinition, beanType) ->
+                byType.isExcluded(beanName, beanDefinition, beanType)
+                        || "mcpModernStdioTransportLifecycle".equals(beanName)
+                        || "webMvcModernServerTransportLifecycle".equals(beanName);
     }
 
     private static List<String> captureLaunchPrefix() throws IOException {
