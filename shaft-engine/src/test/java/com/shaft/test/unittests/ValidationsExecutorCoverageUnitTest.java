@@ -74,6 +74,19 @@ public class ValidationsExecutorCoverageUnitTest {
         Validations.verifyThat().response(response).matchesSchema(schemaFile.toAbsolutePath().toString()).perform();
     }
 
+    @Test
+    public void listAssertionShouldFailWhenTheJsonPathMatchesNothing() {
+        Response response = new ResponseBuilder()
+                .setBody("{\"users\":[{\"role\":\"guest\"}]}")
+                .setStatusCode(200)
+                .build();
+
+        Assert.assertThrows(AssertionError.class, () -> Validations.assertThat().response(response)
+                .extractedJsonValueAsList("$.users[*].rolee").isEqualTo("guest").perform());
+        Validations.assertThat().response(response)
+                .extractedJsonValueAsList("$.users[?(@.role=='admin')].role").doesNotEqual("admin").perform();
+    }
+
     @Test(description = "Covers condition/default branches and constructor paths not reached through fluent APIs")
     public void shouldCoverConditionDefaultAndConstructors() throws Exception {
         ValidationsBuilder conditionBuilder = new ValidationsBuilder(ValidationEnums.ValidationCategory.SOFT_ASSERT);

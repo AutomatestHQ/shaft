@@ -208,6 +208,7 @@ public class RestValidationsBuilder {
 
     /**
      * Use this to extract a certain value from the provided actual response object as list and check every item against it
+     * (if nothing matches the JSONPath, null is checked instead)
      *
      * @param jsonPath JSONPath of the target value; the JSONPath expression that will be evaluated in order to extract the desired value [without the trailing $.]
      *                 , please refer to these urls for examples:
