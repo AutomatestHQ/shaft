@@ -450,7 +450,7 @@ public class ValidationsExecutor {
 
     private void validateFileContent(ValidationsHelper validationsHelper) {
         String fileContent = fileName.contains(".pdf")
-                ? PdfFileManager.readFileContent(folderRelativePath + fileName)
+                ? PdfFileManager.readFileContent(InternalCliBridge.files().getAbsolutePath(folderRelativePath, fileName))
                 : InternalCliBridge.files().readFile(folderRelativePath, fileName);
         validationsHelper.validateEquals(expectedValue, fileContent, validationComparisonType, validationType);
     }

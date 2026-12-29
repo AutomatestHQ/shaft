@@ -304,7 +304,7 @@ public class FileActions {
      */
     public String copyFileToLocalMachine(TerminalActions terminalSession, String targetFileFolderPath,
                                          String targetFileName, String... pathToTempDirectoryOnRemoteMachine) {
-        String targetFilePath = targetFileFolderPath + targetFileName;
+        String targetFilePath = joinFolderAndFile(targetFileFolderPath, targetFileName);
         TerminalActions terminalSessionForRemoteMachine = new TerminalActions();
         // fetch file from inside docker to the machine itself
         if (terminalSession.hasDockerTarget()) {
@@ -516,7 +516,7 @@ public class FileActions {
             passAction("File Path: \"" + fileFolderName + fileName + "\"");
             return false;
         }
-        File target = new File(fileFolderName + fileName).getAbsoluteFile();
+        File target = new File(joinFolderAndFile(fileFolderName, fileName)).getAbsoluteFile();
         Duration pollInterval = Duration.ofMillis(500);
         Duration timeout = pollInterval.multipliedBy(Math.max(0, numberOfRetries - 1));
         boolean doesFileExit = Poller.await(timeout, pollInterval, 1.0, pollInterval, () -> {
@@ -559,7 +559,7 @@ public class FileActions {
     public String getAbsolutePath(String fileFolderName, String fileName) {
         String filePath = "";
         try {
-            filePath = (new File(fileFolderName + fileName)).getAbsolutePath();
+            filePath = (new File(joinFolderAndFile(fileFolderName, fileName))).getAbsolutePath();
             passAction("Relative File Path: \"" + fileFolderName + fileName + "\"", filePath);
         } catch (Exception rootCauseException) {
             failAction(rootCauseException);
@@ -759,7 +759,7 @@ public class FileActions {
     public void createFile(String folderPath, String fileName) {
         try {
             FileUtils.forceMkdir(new File(folderPath));
-            FileUtils.touch(new File(folderPath + fileName));
+            FileUtils.touch(new File(joinFolderAndFile(folderPath, fileName)));
             passAction("Target Folder: \"" + folderPath + "\", Target File: \"" + fileName + "\"");
         } catch (java.nio.file.FileAlreadyExistsException fileAlreadyExistsException) {
             passAction("Target Folder: \"" + folderPath + "\", Target File: \"" + fileName + "\" already exists.");
