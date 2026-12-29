@@ -76,6 +76,11 @@ class CaliberUiMotionAndUxLawOracleTest {
         assertTrue(CaliberUiMotionAndUxLawOracle.evaluateFittsAndHick(null).passed());
         assertTrue(CaliberUiMotionAndUxLawOracle.evaluateFittsAndHick(List.of()).passed());
 
+        assertEquals(40.0, Platform.WEB.minHitTarget());
+        assertEquals(48.0, Platform.ANDROID.minHitTarget());
+        assertEquals(44.0, Platform.IOS.minHitTarget());
+        assertEquals(36.0, Platform.DESKTOP.minHitTarget());
+
         List<ControlBox> valid = List.of(
                 new ControlBox("save", Platform.WEB, 40.0, 40.0, true, false, 0.0),
                 new ControlBox("delete", Platform.ANDROID, 48.0, 48.0, false, true, 16.0),

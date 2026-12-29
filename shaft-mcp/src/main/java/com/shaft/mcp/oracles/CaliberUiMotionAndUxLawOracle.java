@@ -136,6 +136,8 @@ public final class CaliberUiMotionAndUxLawOracle {
             "^-?(?:0+(?:\\.0+)?|\\.0+)%?$");
     private static final Pattern CSS_TIME = Pattern.compile(
             "^([0-9]*\\.?[0-9]+)(ms|s)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ZERO_CSS_TIME = Pattern.compile(
+            "^(?:0+(?:\\.0+)?|\\.0+)(?:ms|s)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern COMMA_SPLIT = Pattern.compile(",");
     private static final Pattern WS_OR_COMMA = Pattern.compile("[\\s,]+");
     private static final Pattern WS_SPLIT = Pattern.compile("\\s+");
@@ -308,20 +310,7 @@ public final class CaliberUiMotionAndUxLawOracle {
         }
         int primaryCount = 0;
         for (@Nullable ControlBox box : controls) {
-            if (box == null) {
-                violations.add("CONTROL_BOX_NULL");
-                continue;
-            }
-            if (!isHitTargetValid(box, violations)) {
-                continue;
-            }
-            if (box.destructive()) {
-                double gap = box.minDistanceToPrimaryPx();
-                if (Double.isNaN(gap) || gap < MIN_DESTRUCTIVE_SEPARATION_PX) {
-                    violations.add("DESTRUCTIVE_ADJACENCY:" + box.id());
-                }
-            }
-            if (box.primaryCta()) {
+            if (checkSingleControl(box, violations)) {
                 primaryCount++;
             }
         }
@@ -329,6 +318,24 @@ public final class CaliberUiMotionAndUxLawOracle {
             violations.add("HICKS_MULTIPLE_PRIMARY_CTAS");
         }
         return new AuditResult(violations.isEmpty(), violations);
+    }
+
+    private static boolean checkSingleControl(@Nullable ControlBox box, List<String> violations) {
+        if (box == null) {
+            violations.add("CONTROL_BOX_NULL");
+            return false;
+        }
+        if (!isHitTargetValid(box, violations)) {
+            return false;
+        }
+        if (box.destructive() && isDestructiveTooClose(box.minDistanceToPrimaryPx())) {
+            violations.add("DESTRUCTIVE_ADJACENCY:" + box.id());
+        }
+        return box.primaryCta();
+    }
+
+    private static boolean isDestructiveTooClose(double gap) {
+        return Double.isNaN(gap) || gap < MIN_DESTRUCTIVE_SEPARATION_PX;
     }
 
     private static boolean isHitTargetValid(ControlBox box, List<String> violations) {
@@ -463,34 +470,50 @@ public final class CaliberUiMotionAndUxLawOracle {
         int i = 0;
         int len = css.length();
         while (i < len) {
-            char ch = css.charAt(i);
             if (quote != 0) {
-                if (ch == '\\' && i + 1 < len) {
-                    out.append("  ");
-                    i += 2;
-                    continue;
-                }
-                if (ch == quote || ch == '\n' || ch == '\r' || ch == '\f') {
-                    out.append(ch);
+                i = consumeQuotedChar(css, i, len, quote, out);
+                if (i < 0) {
                     quote = 0;
-                } else {
-                    out.append(' ');
+                    i = -i;
                 }
+            } else if (isQuoteChar(css.charAt(i))) {
+                quote = css.charAt(i);
+                out.append(quote);
                 i++;
-            } else if (ch == '\'' || ch == '"') {
-                quote = ch;
-                out.append(ch);
-                i++;
-            } else if (ch == '/' && i + 1 < len && css.charAt(i + 1) == '*') {
-                int end = css.indexOf("*/", i + 2);
-                out.append(' ');
-                i = end < 0 ? len : end + 2;
             } else {
-                out.append(ch);
-                i++;
+                i = consumeNormalOrComment(css, i, len, out);
             }
         }
         return out.toString();
+    }
+
+    private static boolean isQuoteChar(char ch) {
+        return ch == '\'' || ch == '"';
+    }
+
+    private static int consumeQuotedChar(String css, int i, int len, char quote, StringBuilder out) {
+        char ch = css.charAt(i);
+        if (ch == '\\' && i + 1 < len) {
+            out.append("  ");
+            return i + 2;
+        }
+        if (ch == quote || ch == '\n' || ch == '\r' || ch == '\f') {
+            out.append(ch);
+            return -(i + 1);
+        }
+        out.append(' ');
+        return i + 1;
+    }
+
+    private static int consumeNormalOrComment(String css, int i, int len, StringBuilder out) {
+        char ch = css.charAt(i);
+        if (ch == '/' && i + 1 < len && css.charAt(i + 1) == '*') {
+            int end = css.indexOf("*/", i + 2);
+            out.append(' ');
+            return end < 0 ? len : end + 2;
+        }
+        out.append(ch);
+        return i + 1;
     }
 
     private static CssScanState scanCssRulesLinear(String unquoted) {
@@ -555,23 +578,36 @@ public final class CaliberUiMotionAndUxLawOracle {
         boolean parentReduced = parent != null && parent.reducedMotion();
         boolean parentPrint = parent != null && parent.printMedia();
         if (prelude.startsWith("@")) {
-            boolean isMedia = prelude.regionMatches(true, 0, "@media", 0, 6)
-                    && (prelude.length() == 6
-                    || (!Character.isLetterOrDigit(prelude.charAt(6)) && prelude.charAt(6) != '-'));
-            if (!isMedia) {
-                return new BlockFrame(true, parentHover, parentReduced, parentPrint, false);
-            }
-            String header = prelude.substring(6).strip();
-            boolean hover = parentHover || allBranchesMatchPositive(header, HOVER_MEDIA_FEATURE);
-            boolean reduced = parentReduced || allBranchesMatchPositive(header, REDUCED_MOTION_FEATURE);
-            boolean print = parentPrint || PRINT_MEDIA.matcher(header).find();
-            return new BlockFrame(true, hover, reduced, print, false);
+            return openAtRuleFrame(prelude, parentHover, parentReduced, parentPrint);
         }
         if (HOVER_PSEUDO.matcher(prelude).find() && !parentHover) {
             state.unguardedHover = true;
         }
         boolean focusVisible = !parentPrint && hasEnabledFocusVisibleSelector(prelude);
         return new BlockFrame(false, parentHover, parentReduced, parentPrint, focusVisible);
+    }
+
+    private static BlockFrame openAtRuleFrame(
+            String prelude, boolean parentHover, boolean parentReduced, boolean parentPrint) {
+        if (!isMediaPrelude(prelude)) {
+            return new BlockFrame(true, parentHover, parentReduced, parentPrint, false);
+        }
+        String header = prelude.substring(6).strip();
+        boolean hover = parentHover || allBranchesMatchPositive(header, HOVER_MEDIA_FEATURE);
+        boolean reduced = parentReduced || allBranchesMatchPositive(header, REDUCED_MOTION_FEATURE);
+        boolean print = parentPrint || PRINT_MEDIA.matcher(header).find();
+        return new BlockFrame(true, hover, reduced, print, false);
+    }
+
+    private static boolean isMediaPrelude(String prelude) {
+        if (!prelude.regionMatches(true, 0, "@media", 0, 6)) {
+            return false;
+        }
+        if (prelude.length() == 6) {
+            return true;
+        }
+        char next = prelude.charAt(6);
+        return !Character.isLetterOrDigit(next) && next != '-';
     }
 
     private static boolean allBranchesMatchPositive(String mediaQuery, Pattern feature) {
@@ -699,16 +735,12 @@ public final class CaliberUiMotionAndUxLawOracle {
     }
 
     private static boolean isZeroTimeToken(String token) {
-        Matcher m = CSS_TIME.matcher(token);
-        return m.matches() && Double.parseDouble(m.group(1)) == 0.0;
+        return ZERO_CSS_TIME.matcher(token).matches();
     }
 
     private static void updateFocusVisibleState(String prop, String valLow, CssScanState state) {
         if ("outline".equals(prop)) {
-            if ("none".equals(valLow)
-                    || "0".equals(valLow)
-                    || valLow.contains("transparent")
-                    || isZeroLeadingOutline(valLow)) {
+            if (isDisallowedOutline(valLow)) {
                 state.currentRuleFocusDisabled = true;
             } else if (!valLow.isEmpty()) {
                 state.currentRuleHasVisibleFocus = true;
@@ -716,6 +748,13 @@ public final class CaliberUiMotionAndUxLawOracle {
         } else if ("box-shadow".equals(prop) && !"none".equals(valLow) && !valLow.isEmpty()) {
             state.currentRuleHasVisibleFocus = true;
         }
+    }
+
+    private static boolean isDisallowedOutline(String valLow) {
+        return "none".equals(valLow)
+                || "0".equals(valLow)
+                || valLow.contains("transparent")
+                || isZeroLeadingOutline(valLow);
     }
 
     private static boolean isZeroLeadingOutline(String valLow) {
