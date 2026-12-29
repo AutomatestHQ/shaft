@@ -215,5 +215,43 @@ class MergeGroupSameTreeSkipTest(unittest.TestCase):
             self.assertIn("same_tree != 'true'", condition, name)
 
 
+class MacosInstallerScopingTest(unittest.TestCase):
+    """#8748: macos-15 installer verify stays scoped to installer/packaging paths."""
+
+    def test_installer_verify_macos_uses_packaging_filter_only(self) -> None:
+        import re
+
+        jobs = load("pr-gate.yml")["jobs"]
+        changes = jobs["changes"]
+        self.assertIn(
+            "steps.filter.outputs.mcp_installer_packaging",
+            changes["outputs"]["mcp_installer_packaging"],
+        )
+        filter_step = next(step for step in changes["steps"] if step.get("id") == "filter")
+        filters = yaml.safe_load(filter_step["with"]["filters"])
+        packaging = filters["mcp_installer_packaging"]
+        self.assertEqual(
+            [
+                "scripts/mcp/install*.sh",
+                "scripts/mcp/install_shaft_*.py",
+                "scripts/mcp/agent_hosts.json",
+                "scripts/ci/verify_shaft_mcp_installer_release.py",
+                "scripts/ci/validate_installer_contract.py",
+                "tests/scripts/test_install_shaft_mcp.py",
+                "tests/scripts/test_validate_installer_contract.py",
+            ],
+            packaging,
+        )
+        self.assertFalse(any("Dockerfile" in p or p.endswith(".ps1") for p in packaging))
+        macos = jobs["installer-verify-macos"]
+        condition = macos["if"]
+        self.assertIn("needs.changes.outputs.same_tree != 'true'", condition)
+        self.assertIn("needs.changes.outputs.mcp_installer_packaging == 'true'", condition)
+        self.assertIsNone(re.search(r"outputs\.infra\b", condition))
+        self.assertIsNone(re.search(r"outputs\.mcp_installer\b", condition))
+        self.assertLessEqual(macos["timeout-minutes"], 15)
+        self.assertTrue(macos.get("continue-on-error"))
+
+
 if __name__ == "__main__":
     unittest.main()

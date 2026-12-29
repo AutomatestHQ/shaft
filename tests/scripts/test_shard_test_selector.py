@@ -207,6 +207,24 @@ class ShardSelectorTest(unittest.TestCase):
         checked_in = load_timings(ROOT / ".github/shard-timings.json")
         self.assertIn("__glob__", checked_in)
 
+    def test_checked_in_timings_keep_shards_balanced_around_driver_factory(self) -> None:
+        from scripts.ci.shard_test_selector import DEFAULT_TIMING_WEIGHT, is_glob, load_timings
+
+        timings = load_timings(ROOT / ".github/shard-timings.json")
+        selector = workflow_selector()
+        loads = []
+        for idx in range(1, 6):
+            chosen = [entry for entry in shard_entries(selector, idx, 5, timings=timings) if not entry.startswith("!")]
+            load = sum(
+                timings.get(entry, timings["__glob__"]) if is_glob(entry) else timings.get(entry, DEFAULT_TIMING_WEIGHT)
+                for entry in chosen
+            )
+            loads.append(load)
+            if "DriverFactoryHelperCoverageUnitTest" in chosen and timings.get("DriverFactoryHelperCoverageUnitTest", 0.0) > 260.0:
+                self.assertEqual(["DriverFactoryHelperCoverageUnitTest"], chosen)
+        self.assertLessEqual(max(loads), 330.0, loads)
+        self.assertLessEqual(max(loads) - min(loads), 95.0, loads)
+
     def test_capture_and_template_jobs_use_the_shared_maven_cache(self) -> None:
         jobs = yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]
         for name in ("capture-e2e", "template-coupling"):
