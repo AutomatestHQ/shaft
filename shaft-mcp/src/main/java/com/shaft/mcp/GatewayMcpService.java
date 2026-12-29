@@ -14,6 +14,7 @@ import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -59,6 +61,8 @@ public final class GatewayMcpService {
                 }
             });
     private volatile @Nullable Map<String, ToolCallback> cachedCallbacks;
+    private final Map<String, ToolCallback> lazyCallbacks = new ConcurrentHashMap<>();
+    private final Set<Class<?>> resolvedServiceTypes = ConcurrentHashMap.newKeySet();
     private volatile @Nullable CaptureService cachedCaptureService;
     private volatile @Nullable Map<String, JsonNode> cachedIndexByName;
 
@@ -119,7 +123,7 @@ public final class GatewayMcpService {
         out.put("totalDomainTools", byName.values().stream()
                 .filter(n -> !"GatewayMcpService".equals(n.path("service").asText("")))
                 .count());
-        out.put("toolsManifestSha256", computeToolsManifestSha256(byName, activeStage));
+        out.put("toolsManifestSha256", computeToolsManifestSha256(byName));
         out.put("presets", McpToolsets.presetDefinitions());
         out.put("toolsets", toolsets);
         return out;
@@ -188,7 +192,7 @@ public final class GatewayMcpService {
         if ("capture_generate_replay".equals(target)) {
             return applySessionGuards(target, safeArgs, dispatchCaptureReplay(safeArgs));
         }
-        ToolCallback callback = callbackMap().get(target);
+        ToolCallback callback = resolveCallbackForTool(target);
         if (callback == null) {
             throw new IllegalArgumentException("No active handler registered for tool `" + target + "`.");
         }
@@ -303,23 +307,7 @@ public final class GatewayMcpService {
         return Set.copyOf(allowed);
     }
 
-    private String computeToolsManifestSha256(Map<String, JsonNode> byName, Set<String> activeStage) {
-        Map<String, ToolCallback> live = callbackMap();
-        if (!live.isEmpty()) {
-            ComposableMcpToolset liveToolset = ComposableMcpToolset.of(live)
-                    .filtered(name -> activeStage.isEmpty() || activeStage.contains(name.toLowerCase(Locale.ROOT)));
-            List<ToolManifestDigest.ToolEntry> liveEntries = new ArrayList<>();
-            for (String name : liveToolset.names()) {
-                ToolCallback cb = live.get(name);
-                if (cb != null) {
-                    var def = cb.getToolDefinition();
-                    liveEntries.add(new ToolManifestDigest.ToolEntry(def.name(), def.description(), def.inputSchema()));
-                }
-            }
-            if (!liveEntries.isEmpty()) {
-                return ToolManifestDigest.sha256(liveEntries);
-            }
-        }
+    private static String computeToolsManifestSha256(Map<String, JsonNode> byName) {
         ComposableMcpToolset domainToolset = ComposableMcpToolset.of(byName)
                 .filtered(name -> {
                     JsonNode entry = byName.get(name);
@@ -370,8 +358,7 @@ public final class GatewayMcpService {
     }
 
     private Object dispatchCaptureReplay(Map<String, Object> args) {
-        ensureCallbackCache();
-        CaptureService cs = cachedCaptureService;
+        CaptureService cs = resolveCaptureService();
         if (cs == null) {
             throw new IllegalStateException("CaptureService bean is unavailable for `capture_generate_replay`.");
         }
@@ -401,7 +388,7 @@ public final class GatewayMcpService {
     }
 
     private void validateArguments(String toolName, Map<String, Object> safeArgs) {
-        ToolCallback live = callbackMap().get(toolName);
+        ToolCallback live = resolveCallbackForTool(toolName);
         JsonNode meta = toolIndexByName().get(toolName);
         if (meta == null && live == null && !"capture_generate_replay".equals(toolName)) {
             throw new IllegalArgumentException("Unknown SHAFT MCP tool: `" + toolName + "`"
@@ -516,6 +503,86 @@ public final class GatewayMcpService {
         return dp[b.length()];
     }
 
+    private @Nullable ToolCallback resolveCallbackForTool(String target) {
+        if (explicitServices != null) {
+            return callbackMap().get(target);
+        }
+        ToolCallback cached = lazyCallbacks.get(target);
+        if (cached != null) {
+            return cached;
+        }
+        Class<?> targetType = resolveServiceTypeForTool(target);
+        if (targetType != null) {
+            registerLazyService(targetType);
+            return lazyCallbacks.get(target);
+        }
+        return toolIndexByName().isEmpty() ? callbackMap().get(target) : null;
+    }
+
+    private @Nullable Class<?> resolveServiceTypeForTool(String target) {
+        JsonNode meta = toolIndexByName().get(target);
+        if (meta == null) {
+            return null;
+        }
+        String serviceName = meta.path("service").asText("");
+        for (Map.Entry<String, Class<?>> entry : McpToolsets.registeredServiceTypes().entrySet()) {
+            if (!"gateway".equals(entry.getKey()) && entry.getValue().getSimpleName().equals(serviceName)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    private synchronized void registerLazyService(Class<?> serviceType) {
+        if (resolvedServiceTypes.contains(serviceType)) {
+            return;
+        }
+        ApplicationContext ctx = applicationContext;
+        if (ctx == null) {
+            return;
+        }
+        try {
+            Object service = ctx.getBean(serviceType);
+            registerServiceCallbacks(service, lazyCallbacks);
+            resolvedServiceTypes.add(serviceType);
+        } catch (NoSuchBeanDefinitionException ignored) {
+            // Skip optional/unregistered beans in sliced test contexts.
+            resolvedServiceTypes.add(serviceType);
+        }
+    }
+
+    private @Nullable CaptureService resolveCaptureService() {
+        CaptureService current = cachedCaptureService;
+        if (current != null) {
+            return current;
+        }
+        if (explicitServices != null) {
+            ensureCallbackCache();
+            return cachedCaptureService;
+        }
+        registerLazyService(CaptureService.class);
+        return cachedCaptureService;
+    }
+
+    private void registerServiceCallbacks(Object service, Map<String, ToolCallback> target) {
+        if (service instanceof GatewayMcpService) {
+            return;
+        }
+        if (service instanceof CaptureService cs
+                && service.getClass().isAnonymousClass()
+                && java.util.Arrays.stream(service.getClass().getDeclaredMethods())
+                        .noneMatch(m -> m.isAnnotationPresent(Tool.class))) {
+            cachedCaptureService = cs;
+            return;
+        }
+        for (ToolCallback cb : ToolCallbacks.from(service)) {
+            target.put(cb.getToolDefinition().name(), cb);
+        }
+        if (service instanceof CaptureService cs) {
+            cachedCaptureService = cs;
+        }
+    }
+
     private Map<String, ToolCallback> callbackMap() {
         Map<String, ToolCallback> current = cachedCallbacks;
         if (current != null) {
@@ -531,20 +598,7 @@ public final class GatewayMcpService {
         }
         Map<String, ToolCallback> map = new LinkedHashMap<>();
         for (Object service : resolveTargetServices()) {
-            if (service instanceof GatewayMcpService) {
-                continue;
-            }
-            if (service instanceof CaptureService cs) {
-                cachedCaptureService = cs;
-                if (service.getClass().isAnonymousClass()
-                        && java.util.Arrays.stream(service.getClass().getDeclaredMethods())
-                                .noneMatch(m -> m.isAnnotationPresent(Tool.class))) {
-                    continue;
-                }
-            }
-            for (ToolCallback cb : ToolCallbacks.from(service)) {
-                map.put(cb.getToolDefinition().name(), cb);
-            }
+            registerServiceCallbacks(service, map);
         }
         Map<String, ToolCallback> frozen = Collections.unmodifiableMap(map);
         cachedCallbacks = frozen;

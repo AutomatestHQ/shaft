@@ -4,6 +4,7 @@ import com.shaft.capture.cli.CaptureCli;
 import com.shaft.doctor.cli.DoctorCli;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.SpringApplication;
@@ -19,6 +20,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -237,11 +240,12 @@ public class ShaftMcpApplication {
     }
 
     /**
-     * Registers all 23 SHAFT MCP service callbacks (22 domain services + lazy gateway).
+     * Registers all 23 SHAFT MCP service callbacks (22 domain services + lazy gateway),
+     * preserving this direct-instance overload for binary compatibility while Spring wires
+     * the lazy {@link ObjectProvider} {@code @Bean} overload below.
      *
      * @return filtered Spring AI tool callbacks
      */
-    @Bean
     @SuppressWarnings("PMD.ExcessiveParameterList")
     public List<ToolCallback> shaftTools(
             EngineService engineService,
@@ -295,6 +299,69 @@ public class ShaftMcpApplication {
                 visualMcpService,
                 gatewayMcpService));
 	}
+
+    /**
+     * Registers selected SHAFT MCP service callbacks lazily via {@link ObjectProvider},
+     * avoiding eager instantiation of unselected domain {@code @Service} beans in default
+     * {@code gateway} mode while preserving the public direct-instance overloads for {@code japicmp}.
+     *
+     * @return filtered Spring AI tool callbacks
+     */
+    @Bean
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    public List<ToolCallback> shaftTools(
+            ObjectProvider<EngineService> engineService,
+            ObjectProvider<BrowserService> browserService,
+            ObjectProvider<ElementService> elementService,
+            ObjectProvider<MobileService> mobileService,
+            ObjectProvider<CaptureService> captureService,
+            ObjectProvider<DoctorService> doctorService,
+            ObjectProvider<TraceService> traceService,
+            ObjectProvider<HealerService> healerService,
+            ObjectProvider<GuideService> guideService,
+            ObjectProvider<ShaftProjectService> shaftProjectService,
+            ObjectProvider<TestAutomationService> testAutomationService,
+            ObjectProvider<CodingPartnerService> codingPartnerService,
+            ObjectProvider<AutobotService> autobotService,
+            ObjectProvider<PlannerService> plannerService,
+            ObjectProvider<InfrastructureMcpService> infrastructureMcpService,
+            ObjectProvider<DesignService> designService,
+            ObjectProvider<ApiMcpService> apiMcpService,
+            ObjectProvider<DatabaseMcpService> databaseMcpService,
+            ObjectProvider<DesktopMcpService> desktopMcpService,
+            ObjectProvider<TerminalFileMcpService> terminalFileMcpService,
+            ObjectProvider<PropertiesMcpService> propertiesMcpService,
+            ObjectProvider<VisualMcpService> visualMcpService,
+            GatewayMcpService gatewayMcpService) {
+        Map<String, Supplier<?>> suppliers = Map.ofEntries(
+                Map.entry("engine", engineService::getObject),
+                Map.entry("browser", browserService::getObject),
+                Map.entry("element", elementService::getObject),
+                Map.entry("mobile", mobileService::getObject),
+                Map.entry("capture", captureService::getObject),
+                Map.entry("doctor", doctorService::getObject),
+                Map.entry("trace", traceService::getObject),
+                Map.entry("healer", healerService::getObject),
+                Map.entry("guide", guideService::getObject),
+                Map.entry("project", shaftProjectService::getObject),
+                Map.entry("test-automation", testAutomationService::getObject),
+                Map.entry("coding-partner", codingPartnerService::getObject),
+                Map.entry("autobot", autobotService::getObject),
+                Map.entry("planner", plannerService::getObject),
+                Map.entry("infrastructure", infrastructureMcpService::getObject),
+                Map.entry("design", designService::getObject),
+                Map.entry("api", apiMcpService::getObject),
+                Map.entry("db", databaseMcpService::getObject),
+                Map.entry("desktop", desktopMcpService::getObject),
+                Map.entry("cli", terminalFileMcpService::getObject),
+                Map.entry("properties", propertiesMcpService::getObject),
+                Map.entry("visual", visualMcpService::getObject),
+                Map.entry("gateway", () -> gatewayMcpService));
+        return McpToolsets.exposeCallbacksForServiceSuppliers(
+                selectedToolsets(),
+                environment == null ? null : environment.getProperty("shaft.mcp.readOnly"),
+                suppliers);
+    }
 
     private String selectedToolsets() {
         if (environment == null) {
