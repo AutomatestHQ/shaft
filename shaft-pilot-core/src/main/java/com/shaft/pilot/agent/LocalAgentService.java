@@ -24,6 +24,8 @@ public final class LocalAgentService {
             "Agent mode can run without source-mutation approval; custom Agent commands still require it.";
     private static final String CUSTOM_AGENT_APPROVAL_WARNING =
             "Custom Agent commands require source-mutation approval because SHAFT cannot enforce read-only execution.";
+    private static final List<String> COPILOT_READ_ONLY =
+            List.of("copilot", "--silent", "--deny-tool=write", "--deny-tool=shell");
 
     private final Predicate<String> commandAvailable;
     private final LocalAgentProcessRunner runner;
@@ -139,9 +141,11 @@ public final class LocalAgentService {
 
     private static List<String> copilotCommand(LocalAgentMode mode, boolean allowSourceMutation) {
         return switch (mode) {
-            case ASK -> List.of("copilot", "ask");
-            case PLAN -> List.of("copilot", "plan");
-            case AGENT -> List.of("copilot", allowSourceMutation ? "agent" : "ask");
+            case ASK -> COPILOT_READ_ONLY;
+            case PLAN -> List.of("copilot", "--silent", "--mode", "plan");
+            case AGENT -> allowSourceMutation
+                    ? List.of("copilot", "--silent", "--allow-tool=write")
+                    : COPILOT_READ_ONLY;
         };
     }
 
