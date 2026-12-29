@@ -87,6 +87,27 @@ class LocalAgentServiceTest {
     }
 
     @Test
+    void copilotModesUseSupportedCliOptionsAndReadPromptFromStdin() {
+        List<String> readOnly = List.of("copilot", "--silent", "--deny-tool=write", "--deny-tool=shell");
+
+        assertCopilotCommand(LocalAgentMode.ASK, false, readOnly);
+        assertCopilotCommand(LocalAgentMode.PLAN, false, List.of("copilot", "--silent", "--mode", "plan"));
+        assertCopilotCommand(LocalAgentMode.AGENT, false, readOnly);
+        assertCopilotCommand(LocalAgentMode.AGENT, true, List.of("copilot", "--silent", "--allow-tool=write"));
+    }
+
+    private static void assertCopilotCommand(LocalAgentMode mode, boolean allowSourceMutation, List<String> expected) {
+        CapturingRunner runner = new CapturingRunner();
+        new LocalAgentService(client -> true, runner).execute(
+                LocalAgentRequest.builder(LocalAgentClient.COPILOT_CLI, mode, "Review the login test")
+                        .allowSourceMutation(allowSourceMutation)
+                        .build());
+
+        assertEquals(expected, runner.command.get());
+        assertEquals("Review the login test", runner.stdin.get());
+    }
+
+    @Test
     void grokAskIsReadOnlyAndNeverUsesYolo() {
         CapturingRunner runner = new CapturingRunner();
         LocalAgentService service = new LocalAgentService(client -> true, runner);
