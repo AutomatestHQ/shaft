@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * Pure-JDK 17 queryable scene-frame defect oracle for shaft-mcp visual, Canvas, WebGL, and video E2E audits.
@@ -18,6 +19,7 @@ public final class QueryableSceneFrameAndDefectOracle {
     public static final double SHORT_UTTERANCE_GRACE_SEC = 0.10;
     public static final double MIN_READING_CHARS_PER_SEC = 17.0;
     public static final int DEFAULT_STALL_THRESHOLD_FRAMES = 3;
+    private static final Pattern HEX6 = Pattern.compile("[0-9A-Fa-f]{6}");
 
     private QueryableSceneFrameAndDefectOracle() {
     }
@@ -54,6 +56,16 @@ public final class QueryableSceneFrameAndDefectOracle {
         public SceneNodeSnapshot {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(role, "role");
+            requireFinite(x1, "x1");
+            requireFinite(y1, "y1");
+            requireFinite(x2, "x2");
+            requireFinite(y2, "y2");
+            if (x2 < x1 || y2 < y1) {
+                throw new IllegalArgumentException("Inverted node box: [" + x1 + "," + y1 + "," + x2 + "," + y2 + "]");
+            }
+            requireNonNegativeFinite(contentWidth, "contentWidth");
+            requireNonNegativeFinite(contentHeight, "contentHeight");
+            requireNonNegativeFinite(captionDurationSec, "captionDurationSec");
         }
     }
 
@@ -66,7 +78,14 @@ public final class QueryableSceneFrameAndDefectOracle {
             List<SceneNodeSnapshot> nodes
     ) {
         public FrameSnapshot {
+            if (viewportWidth <= 0 || viewportHeight <= 0) {
+                throw new IllegalArgumentException("Viewport dimensions must be positive");
+            }
+            requireNonNegativeFinite(safeInsetPx, "safeInsetPx");
             Objects.requireNonNull(lumaHash, "lumaHash");
+            if (lumaHash.isBlank()) {
+                throw new IllegalArgumentException("lumaHash must not be blank");
+            }
             nodes = List.copyOf(Objects.requireNonNull(nodes, "nodes"));
         }
     }
@@ -80,6 +99,14 @@ public final class QueryableSceneFrameAndDefectOracle {
             String threshold,
             String remediation
     ) {
+        public DefectFinding {
+            Objects.requireNonNull(severity, "severity");
+            Objects.requireNonNull(code, "code");
+            Objects.requireNonNull(targetId, "targetId");
+            Objects.requireNonNull(measured, "measured");
+            Objects.requireNonNull(threshold, "threshold");
+            Objects.requireNonNull(remediation, "remediation");
+        }
     }
 
     public record AuditReport(
@@ -89,9 +116,11 @@ public final class QueryableSceneFrameAndDefectOracle {
             List<DefectFinding> defects
     ) {
         public AuditReport {
-            defects = List.copyOf(defects);
+            Objects.requireNonNull(schema, "schema");
+            defects = List.copyOf(Objects.requireNonNull(defects, "defects"));
         }
 
+        /** Serializes this audit report to RFC 8259 JSON. */
         public String toJson() {
             StringBuilder sb = new StringBuilder(256);
             sb.append("{\"schema\":\"").append(escape(schema))
@@ -118,6 +147,7 @@ public final class QueryableSceneFrameAndDefectOracle {
         }
     }
 
+    /** Computes the WCAG 2.2 relative-luminance contrast ratio for two 6-digit sRGB hex colors. */
     public static double computeWcagContrast(String fgHex, String bgHex) {
         double l1 = relativeLuminance(fgHex);
         double l2 = relativeLuminance(bgHex);
@@ -126,24 +156,28 @@ public final class QueryableSceneFrameAndDefectOracle {
         return (hi + 0.05) / (lo + 0.05);
     }
 
+    /** Audits frame snapshots for overflow, safe-zone breaches, low contrast, short captions, and stalls. */
     public static AuditReport auditFrames(List<FrameSnapshot> frames, int stallThresholdFrames) {
         Objects.requireNonNull(frames, "frames");
-        int maxStall = Math.max(2, stallThresholdFrames);
+        if (stallThresholdFrames < 2) {
+            throw new IllegalArgumentException("stallThresholdFrames must be >= 2, got: " + stallThresholdFrames);
+        }
         List<DefectFinding> findings = new ArrayList<>();
         String prevHash = null;
         int identicalRun = 0;
 
         for (FrameSnapshot frame : frames) {
+            Objects.requireNonNull(frame, "frame");
             if (frame.lumaHash().equals(prevHash)) {
                 identicalRun++;
-                if (identicalRun >= maxStall) {
+                if (identicalRun >= stallThresholdFrames) {
                     findings.add(new DefectFinding(
                             Severity.P1,
                             "FROZEN_FRAME_STALL",
                             frame.frameIndex(),
                             "__frame__",
                             identicalRun + " identical frames",
-                            "< " + maxStall + " frames",
+                            "< " + stallThresholdFrames + " frames",
                             "Verify animation clock reads current frame rather than static state."
                     ));
                 }
@@ -152,7 +186,7 @@ public final class QueryableSceneFrameAndDefectOracle {
                 identicalRun = 1;
             }
 
-            double inset = Math.max(0.0, frame.safeInsetPx());
+            double inset = frame.safeInsetPx();
             for (SceneNodeSnapshot n : frame.nodes()) {
                 auditNode(frame, inset, n, findings);
             }
@@ -244,9 +278,22 @@ public final class QueryableSceneFrameAndDefectOracle {
         }
     }
 
+    private static void requireFinite(double value, String name) {
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException(name + " must be finite, got: " + value);
+        }
+    }
+
+    private static void requireNonNegativeFinite(double value, String name) {
+        if (!Double.isFinite(value) || value < 0.0) {
+            throw new IllegalArgumentException(name + " must be finite and >= 0, got: " + value);
+        }
+    }
+
     private static double relativeLuminance(String hex) {
+        Objects.requireNonNull(hex, "hex");
         String clean = hex.startsWith("#") ? hex.substring(1) : hex;
-        if (clean.length() != 6) {
+        if (!HEX6.matcher(clean).matches()) {
             throw new IllegalArgumentException("Expected 6-digit sRGB hex, got: " + hex);
         }
         int r = Integer.parseInt(clean.substring(0, 2), 16);
@@ -256,11 +303,35 @@ public final class QueryableSceneFrameAndDefectOracle {
     }
 
     private static double channelLin(int c) {
-        double v = Math.max(0, Math.min(255, c)) / 255.0;
+        double v = c / 255.0;
         return v <= 0.04045 ? (v / 12.92) : Math.pow((v + 0.055) / 1.055, 2.4);
     }
 
     private static String escape(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+        StringBuilder out = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            appendEscaped(out, ch);
+        }
+        return out.toString();
+    }
+
+    private static void appendEscaped(StringBuilder out, char ch) {
+        switch (ch) {
+            case '\\' -> out.append("\\\\");
+            case '"' -> out.append("\\\"");
+            case '\b' -> out.append("\\b");
+            case '\f' -> out.append("\\f");
+            case '\n' -> out.append("\\n");
+            case '\r' -> out.append("\\r");
+            case '\t' -> out.append("\\t");
+            default -> {
+                if (ch < 0x20) {
+                    out.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
+                } else {
+                    out.append(ch);
+                }
+            }
+        }
     }
 }
