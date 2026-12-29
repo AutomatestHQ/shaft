@@ -1,0 +1,346 @@
+/* Caliber Design System v2.1 Report Components (data-geometry="caliber-v1")
+ * Shared Execution Summary v2 (latest.html) and Allure 3.34.1 Awesome UI stylesheet.
+ * SPDX-License-Identifier: MIT
+ */
+
+@layer caliber-base {
+  :root {
+    color-scheme: light dark;
+    --caliber-geometry: "caliber-v1";
+    --caliber-primary: #005596;
+    --caliber-deep: #00335C;
+    --caliber-surface-l0: #FFFFFF;
+    --caliber-surface-l1: #F8FAFC;
+    --caliber-surface-l2: #FFFFFF;
+    --caliber-ink: #181D27;
+    --caliber-ink-muted: #475569;
+    --caliber-border: #CBD5E1;
+    --caliber-border-strong: #64748B;
+    --caliber-pass: #14804A;
+    --caliber-warn: #8A5A0A;
+    --caliber-fail: #C53030;
+    --caliber-focus-ring: #005596;
+    --caliber-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.08);
+    --caliber-shadow-md: 0 8px 20px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.06);
+    --caliber-shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.08);
+    --caliber-font-display: 'Caliber Display', 'Roboto Slab', sans-serif;
+    --caliber-font-text: 'Caliber Text', 'Lato', 'Inter', sans-serif;
+    --caliber-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --caliber-card-padding: 16px;
+    --caliber-radius-inner: 8px;
+    --caliber-radius-outer: calc(var(--caliber-radius-inner) + var(--caliber-card-padding));
+    --caliber-duration-feedback: 100ms;
+    --caliber-duration-settle: 220ms;
+    --caliber-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --caliber-min-hit-web: 40px;
+    --caliber-destructive-gap: 16px;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --caliber-surface-l0: #0F172A;
+    --caliber-surface-l1: #162033;
+    --caliber-surface-l2: #1E293B;
+    --caliber-ink: #F8FAFC;
+    --caliber-ink-muted: #CBD5E1;
+    --caliber-border: #334155;
+    --caliber-border-strong: #64748B;
+    --caliber-pass: #68D391;
+    --caliber-warn: #F6E05E;
+    --caliber-fail: #FEB2B2;
+    --caliber-focus-ring: #60A5FA;
+    --caliber-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.35), 0 1px 3px rgba(15, 23, 42, 0.42);
+    --caliber-shadow-md: 0 8px 20px rgba(15, 23, 42, 0.40), 0 2px 6px rgba(15, 23, 42, 0.30);
+    --caliber-shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.52), 0 4px 12px rgba(15, 23, 42, 0.36);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --caliber-surface-l0: #0F172A;
+      --caliber-surface-l1: #162033;
+      --caliber-surface-l2: #1E293B;
+      --caliber-ink: #F8FAFC;
+      --caliber-ink-muted: #CBD5E1;
+      --caliber-border: #334155;
+      --caliber-border-strong: #64748B;
+      --caliber-pass: #68D391;
+      --caliber-warn: #F6E05E;
+      --caliber-fail: #FEB2B2;
+      --caliber-focus-ring: #60A5FA;
+      --caliber-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.35), 0 1px 3px rgba(15, 23, 42, 0.42);
+      --caliber-shadow-md: 0 8px 20px rgba(15, 23, 42, 0.40), 0 2px 6px rgba(15, 23, 42, 0.30);
+      --caliber-shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.52), 0 4px 12px rgba(15, 23, 42, 0.36);
+    }
+  }
+
+  .caliber-app-shell {
+    min-height: 100svh;
+    background: var(--caliber-surface-l0);
+    color: var(--caliber-ink);
+    font-family: var(--caliber-font-text);
+    font-weight: 400;
+    text-align: start;
+    padding-block-end: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .caliber-display-heading {
+    font-family: var(--caliber-font-display);
+    line-height: 1.15;
+    margin: 0;
+  }
+
+  .caliber-numeric,
+  .caliber-metric-value,
+  .caliber-duration-cell,
+  .caliber-passrate-cell {
+    font-family: var(--caliber-font-mono);
+    font-variant-numeric: tabular-nums slashed-zero;
+    text-align: end;
+  }
+
+  .caliber-table-scroll {
+    inline-size: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .caliber-sticky-footer {
+    position: sticky;
+    inset-block-end: 0;
+    padding-block-start: 12px;
+    padding-block-end: calc(12px + env(safe-area-inset-bottom));
+    padding-inline: 16px;
+    background: var(--caliber-surface-l1);
+    border-block-start: 1px solid var(--caliber-border);
+    display: flex;
+    align-items: center;
+    gap: var(--caliber-destructive-gap);
+  }
+
+  .caliber-destructive-action {
+    margin-inline-end: auto;
+    color: var(--caliber-fail);
+  }
+
+  .caliber-form-label {
+    display: block;
+    margin-block-end: 6px;
+    font-weight: 500;
+    text-align: start;
+  }
+
+  .caliber-squircle-badge,
+  .caliber-action-button,
+  .caliber-calm-pill,
+  .caliber-card-surface,
+  .caliber-shared-modal-sheet,
+  .caliber-segmented-switch,
+  .caliber-status-indicator,
+  .caliber-disclosure-panel,
+  .caliber-toast-banner,
+  .caliber-search-command-bar,
+  .caliber-metric-tile,
+  .caliber-empty-error-state {
+    box-sizing: border-box;
+    transition: transform var(--caliber-duration-feedback) var(--caliber-ease-out),
+                opacity var(--caliber-duration-feedback) var(--caliber-ease-out);
+  }
+
+  .caliber-squircle-badge {
+    inline-size: 40px;
+    block-size: 40px;
+    border-radius: 10px;
+    background: var(--caliber-surface-l2);
+    border: 1px solid var(--caliber-border);
+  }
+
+  .caliber-action-button {
+    min-inline-size: var(--caliber-min-hit-web);
+    min-block-size: var(--caliber-min-hit-web);
+    padding-inline: 16px;
+    padding-block: 8px;
+    border-radius: var(--caliber-radius-inner);
+    border: 1px solid var(--caliber-border-strong);
+    background: var(--caliber-surface-l2);
+    color: var(--caliber-ink);
+    cursor: pointer;
+  }
+
+  .caliber-action-button[data-variant="primary"] {
+    background: var(--caliber-primary);
+    border-color: var(--caliber-deep);
+    color: #FFFFFF;
+  }
+
+  .caliber-action-button:active,
+  .caliber-action-button[data-state="active"] {
+    transform: scale(0.97);
+  }
+
+  .caliber-action-button:disabled,
+  .caliber-action-button[data-state="disabled"] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .caliber-action-button[data-state="loading"] {
+    opacity: 0.72;
+  }
+
+  .caliber-calm-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: var(--caliber-min-hit-web);
+    min-block-size: var(--caliber-min-hit-web);
+    padding-inline: 12px;
+    border-radius: 999px;
+    background: var(--caliber-surface-l1);
+    border: 1px solid var(--caliber-border);
+  }
+
+  .caliber-card-surface {
+    padding: var(--caliber-card-padding);
+    border-radius: var(--caliber-radius-outer);
+    background: var(--caliber-surface-l2);
+    border: 1px solid var(--caliber-border);
+    box-shadow: var(--caliber-shadow-sm);
+  }
+
+  .caliber-shared-modal-sheet {
+    border-radius: var(--caliber-radius-outer);
+    background: var(--caliber-surface-l2);
+    border: 1px solid var(--caliber-border-strong);
+    box-shadow: var(--caliber-shadow-lg);
+    padding: var(--caliber-card-padding);
+  }
+
+  .caliber-segmented-switch {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: calc(var(--caliber-radius-inner) + 4px);
+    background: var(--caliber-surface-l1);
+    border: 1px solid var(--caliber-border);
+  }
+
+  .caliber-segmented-switch button {
+    min-inline-size: var(--caliber-min-hit-web);
+    min-block-size: var(--caliber-min-hit-web);
+  }
+
+  .caliber-status-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.875rem;
+  }
+
+  .caliber-disclosure-panel {
+    border-radius: var(--caliber-radius-inner);
+    background: var(--caliber-surface-l1);
+    border: 1px solid var(--caliber-border);
+    padding: 12px;
+  }
+
+  .caliber-disclosure-panel summary {
+    min-block-size: var(--caliber-min-hit-web);
+  }
+
+  .caliber-toast-banner {
+    border-radius: var(--caliber-radius-inner);
+    background: var(--caliber-surface-l2);
+    border: 1px solid var(--caliber-border-strong);
+    box-shadow: var(--caliber-shadow-md);
+    padding: 12px 16px;
+  }
+
+  .caliber-search-command-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-block-size: var(--caliber-min-hit-web);
+    padding-inline: 12px;
+    padding-block: 8px;
+    border-radius: var(--caliber-radius-inner);
+    background: var(--caliber-surface-l1);
+    border: 1px solid var(--caliber-border-strong);
+  }
+
+  .caliber-metric-tile {
+    padding: var(--caliber-card-padding);
+    border-radius: var(--caliber-radius-outer);
+    background: var(--caliber-surface-l1);
+    border: 1px solid var(--caliber-border);
+    font-size: clamp(1rem, 3.2vw, 1.5rem);
+  }
+
+  .caliber-empty-error-state {
+    padding: 24px;
+    border-radius: var(--caliber-radius-outer);
+    background: var(--caliber-surface-l1);
+    border: 1px dashed var(--caliber-border-strong);
+    text-align: start;
+  }
+
+  [data-state="empty"] {
+    opacity: 0.9;
+  }
+
+  [data-state="error"] {
+    border-color: var(--caliber-fail);
+  }
+
+  .caliber-action-button:focus-visible,
+  .caliber-calm-pill:focus-visible,
+  .caliber-search-command-bar:focus-visible,
+  .caliber-segmented-switch button:focus-visible,
+  .caliber-disclosure-panel summary:focus-visible {
+    outline: 2px solid var(--caliber-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .caliber-high-frequency {
+    transition-duration: 0ms;
+    animation-duration: 0ms;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .caliber-action-button:hover,
+    .caliber-calm-pill:hover,
+    .caliber-card-surface:hover {
+      opacity: 0.94;
+      box-shadow: var(--caliber-shadow-md);
+    }
+  }
+
+  @media (max-width: 375px) {
+    .caliber-search-command-bar {
+      inline-size: 100%;
+    }
+    .caliber-sticky-footer {
+      flex-wrap: wrap;
+      gap: var(--caliber-destructive-gap);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .caliber-squircle-badge,
+    .caliber-action-button,
+    .caliber-calm-pill,
+    .caliber-card-surface,
+    .caliber-shared-modal-sheet,
+    .caliber-segmented-switch,
+    .caliber-status-indicator,
+    .caliber-disclosure-panel,
+    .caliber-toast-banner,
+    .caliber-search-command-bar,
+    .caliber-metric-tile,
+    .caliber-empty-error-state {
+      transition-duration: 0ms;
+      animation-duration: 0ms;
+    }
+  }
+}
