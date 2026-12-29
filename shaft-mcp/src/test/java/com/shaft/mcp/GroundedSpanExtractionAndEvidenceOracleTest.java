@@ -39,4 +39,58 @@ class GroundedSpanExtractionAndEvidenceOracleTest {
         Assertions.assertFalse(report.allureHtmlSnippet().contains("<script>"));
         Assertions.assertTrue(report.allureHtmlSnippet().contains("&lt;script&gt;"));
     }
+
+    @Test
+    void handlesArabicTashkeelNfdBidiFormatCharsAndExactIntervals() {
+        String domLog = "Order\u200F #77 at cafe\u0301: رَفْضُ الطَّـلَبِ";
+        AuditReport report = GroundedSpanExtractionAndEvidenceOracle.verifyAndGround(
+                domLog,
+                List.of(
+                        new CandidateExtraction("ord\"<x>", "Order #77", Map.of()),
+                        new CandidateExtraction("venue", "café", Map.of()),
+                        new CandidateExtraction("ar", "رفض الطلب", Map.of())
+                ),
+                0.75,
+                1.0 / 3.0);
+
+        Assertions.assertTrue(report.allGrounded());
+        Assertions.assertEquals(3, report.groundedClaims().size());
+        Assertions.assertEquals(AlignmentStatus.MATCH_EXACT, report.groundedClaims().get(0).status());
+        Assertions.assertEquals(AlignmentStatus.MATCH_EXACT, report.groundedClaims().get(1).status());
+        Assertions.assertEquals(AlignmentStatus.MATCH_EXACT, report.groundedClaims().get(2).status());
+        Assertions.assertEquals("cafe\u0301", report.groundedClaims().get(1).matchedSourceSpan());
+        Assertions.assertTrue(report.allureHtmlSnippet().contains("data-class=\"ord&quot;&lt;x&gt;\""));
+        Assertions.assertEquals("طلب", GroundedSpanExtractionAndEvidenceOracle.foldTokenKey("الطَّـلَبِ".substring(2)));
+        Assertions.assertEquals("order", GroundedSpanExtractionAndEvidenceOracle.foldTokenKey("Orders"));
+    }
+
+    @Test
+    void preventsDoubleGroundingAndEnforcesDensityAndParameterBounds() {
+        AuditReport dup = GroundedSpanExtractionAndEvidenceOracle.verifyAndGround(
+                "Order #42",
+                List.of(
+                        new CandidateExtraction("order_id", "Order #42", Map.of()),
+                        new CandidateExtraction("order_id", "Order #42", Map.of())
+                ),
+                0.75,
+                1.0 / 3.0);
+        Assertions.assertFalse(dup.allGrounded());
+        Assertions.assertEquals(1, dup.groundedClaims().size());
+        Assertions.assertEquals(1, dup.quarantinedClaims().size());
+
+        AuditReport sparse = GroundedSpanExtractionAndEvidenceOracle.verifyAndGround(
+                "alpha one two three four five six seven eight beta",
+                List.of(new CandidateExtraction("pair", "alpha beta", Map.of())),
+                0.75,
+                0.5);
+        Assertions.assertFalse(sparse.allGrounded());
+        Assertions.assertEquals(0, sparse.groundedClaims().size());
+
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> GroundedSpanExtractionAndEvidenceOracle.verifyAndGround("a b", List.of(), Double.NaN, 0.5));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> GroundedSpanExtractionAndEvidenceOracle.verifyAndGround("a b", List.of(), 0.0, 0.5));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> GroundedSpanExtractionAndEvidenceOracle.verifyAndGround("a b", List.of(), 0.75, -0.1));
+    }
 }

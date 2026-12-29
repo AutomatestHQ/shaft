@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -19,10 +20,11 @@ import java.util.regex.Pattern;
  * Grounds AI-extracted assertions and failure fields to exact character intervals in DOM/log/PDF text.
  */
 public final class GroundedSpanExtractionAndEvidenceOracle {
-    private static final Pattern TOKEN_PATTERN =
-            Pattern.compile("[\\p{L}\\p{N}_]+|[^\\p{L}\\p{N}_\\s]", Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern TOKEN_PATTERN = Pattern.compile(
+            "[\\p{L}\\p{M}\\p{N}_]+|[^\\p{L}\\p{M}\\p{N}_\\p{Cf}\\s]", Pattern.UNICODE_CHARACTER_CLASS);
     private static final int MAX_FUZZY_EXTRACTION_TOKENS = 256;
     private static final long MAX_FUZZY_DP_OPS = 25_000_000L;
+    private static final int MAX_EXACT_OCCS_PER_ITEM = 4_096;
 
     private GroundedSpanExtractionAndEvidenceOracle() {}
 
@@ -64,6 +66,11 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
 
     private record IndexedToken(String foldedKey, int startPos, int endPos) {}
 
+    private record QuarantineKey(String extractionClass, List<String> foldedTokens) {}
+
+    private record Chain(int itemIdx, int start, int end, int weight, Chain prev) {}
+
+    /** Normalizes a token via NFKC, NFD mark/tatweel/format stripping, Arabic folding, and ASCII plural trim. */
     public static String foldTokenKey(String raw) {
         if (raw == null || raw.isEmpty()) {
             return "";
@@ -83,12 +90,12 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
     }
 
     private static boolean isIgnorableMark(char ch) {
-        return Character.getType(ch) == Character.NON_SPACING_MARK || ch == '\u0640';
+        int type = Character.getType(ch);
+        return type == Character.NON_SPACING_MARK || type == Character.FORMAT || ch == '\u0640';
     }
 
     private static char foldArabicChar(char ch) {
         return switch (ch) {
-            case '\u0623', '\u0625', '\u0622' -> '\u0627';
             case '\u0649' -> '\u064A';
             case '\u0629' -> '\u0647';
             default -> ch;
@@ -139,20 +146,28 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
     }
 
     private static int[] bestLcsSpan(
-            List<IndexedToken> src, List<String> ext, double threshold, double minDensity) {
+            List<IndexedToken> src, boolean[] claimed, List<String> ext, double threshold, double minDensity) {
         int n = src.size();
         int m = ext.size();
         if (!withinFuzzyBudget(n, m)) {
             return null;
         }
         int[][] dp = newDpRow(m, 0);
+        int[][] next = newDpRow(m, 0);
         int[] bestStart = new int[m + 1];
         int[] bestEnd = new int[m + 1];
         for (int k = 0; k <= m; k++) {
             bestStart[k] = -1;
         }
         for (int i = 0; i < n; i++) {
-            dp = stepLcsRow(dp, src.get(i).foldedKey(), ext, i + 1);
+            if (claimed[i]) {
+                resetDpRow(dp, m, i + 1);
+                continue;
+            }
+            stepLcsRow(dp, next, src.get(i).foldedKey(), ext, i + 1);
+            int[][] swap = dp;
+            dp = next;
+            next = swap;
             updateBestSpans(dp[m], i + 1, m, bestStart, bestEnd);
         }
         return selectDenseSpan(bestStart, bestEnd, m, threshold, minDensity);
@@ -164,18 +179,22 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
 
     private static int[][] newDpRow(int m, int startPos) {
         int[][] row = new int[m + 1][m + 1];
+        resetDpRow(row, m, startPos);
+        return row;
+    }
+
+    private static void resetDpRow(int[][] row, int m, int startPos) {
         for (int j = 0; j <= m; j++) {
             row[j][0] = startPos;
             for (int k = 1; k <= m; k++) {
                 row[j][k] = -1;
             }
         }
-        return row;
     }
 
-    private static int[][] stepLcsRow(int[][] dp, String sk, List<String> ext, int nextStart) {
+    private static void stepLcsRow(int[][] dp, int[][] next, String sk, List<String> ext, int nextStart) {
         int m = ext.size();
-        int[][] next = newDpRow(m, nextStart);
+        resetDpRow(next, m, nextStart);
         for (int j = 1; j <= m; j++) {
             boolean eq = sk.equals(ext.get(j - 1));
             for (int k = 1; k <= j; k++) {
@@ -186,7 +205,6 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
                 next[j][k] = cand;
             }
         }
-        return next;
     }
 
     private static void updateBestSpans(int[] rowM, int end, int m, int[] bestStart, int[] bestEnd) {
@@ -225,7 +243,7 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
     private static List<int[]> findExactOccurrences(List<IndexedToken> srcTokens, List<String> ek) {
         List<int[]> occs = new ArrayList<>();
         int m = ek.size();
-        for (int i = 0; i <= srcTokens.size() - m; i++) {
+        for (int i = 0; i <= srcTokens.size() - m && occs.size() < MAX_EXACT_OCCS_PER_ITEM; i++) {
             if (matchesAt(srcTokens, ek, i)) {
                 occs.add(new int[] {i, i + m});
             }
@@ -242,10 +260,13 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
         return true;
     }
 
+    /** Grounds candidate extractions to exact or fuzzy source spans, quarantining ungrounded claims. */
     public static AuditReport verifyAndGround(
             String evidenceSource, List<CandidateExtraction> candidates, double fuzzyThreshold, double minDensity) {
         Objects.requireNonNull(evidenceSource, "evidenceSource");
         Objects.requireNonNull(candidates, "candidates");
+        requireUnitFraction(fuzzyThreshold, "fuzzyThreshold");
+        requireUnitFraction(minDensity, "minDensity");
         List<IndexedToken> srcTokens = tokenize(evidenceSource);
         List<CandidateExtraction> nonBlank = new ArrayList<>();
         List<List<String>> extKeysList = new ArrayList<>();
@@ -261,11 +282,15 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
         }
 
         Map<Integer, int[]> exactMatches = selectMonotonicExact(collectAllOccurrences(srcTokens, extKeysList));
+        boolean[] claimed = new boolean[srcTokens.size()];
+        for (int[] span : exactMatches.values()) {
+            markClaimed(claimed, span);
+        }
         List<GroundedClaim> grounded = new ArrayList<>();
         List<CandidateExtraction> quarantined = new ArrayList<>();
-        Set<String> seenQuarantined = new LinkedHashSet<>();
+        Set<QuarantineKey> seenQuarantined = new LinkedHashSet<>();
         for (int idx = 0; idx < nonBlank.size(); idx++) {
-            recordCandidate(evidenceSource, srcTokens, nonBlank.get(idx), extKeysList.get(idx),
+            recordCandidate(evidenceSource, srcTokens, claimed, nonBlank.get(idx), extKeysList.get(idx),
                     exactMatches.get(idx), fuzzyThreshold, minDensity, grounded, quarantined, seenQuarantined);
         }
 
@@ -274,9 +299,22 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
                 Collections.unmodifiableList(quarantined), snippet);
     }
 
+    private static void requireUnitFraction(double value, String name) {
+        if (!Double.isFinite(value) || value <= 0.0 || value > 1.0) {
+            throw new IllegalArgumentException(name + " must be finite in (0.0, 1.0], got: " + value);
+        }
+    }
+
+    private static void markClaimed(boolean[] claimed, int[] span) {
+        for (int i = span[0]; i < span[1]; i++) {
+            claimed[i] = true;
+        }
+    }
+
     private static void recordCandidate(
             String evidenceSource,
             List<IndexedToken> srcTokens,
+            boolean[] claimed,
             CandidateExtraction cand,
             List<String> extKeys,
             int[] exactSpan,
@@ -284,14 +322,17 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
             double minDensity,
             List<GroundedClaim> grounded,
             List<CandidateExtraction> quarantined,
-            Set<String> seenQuarantined) {
+            Set<QuarantineKey> seenQuarantined) {
         int[] tokSpan = exactSpan;
         AlignmentStatus status = AlignmentStatus.MATCH_EXACT;
         if (tokSpan == null) {
-            tokSpan = bestLcsSpan(srcTokens, extKeys, fuzzyThreshold, minDensity);
+            tokSpan = bestLcsSpan(srcTokens, claimed, extKeys, fuzzyThreshold, minDensity);
             status = AlignmentStatus.MATCH_FUZZY;
         }
         if (tokSpan != null) {
+            if (status == AlignmentStatus.MATCH_FUZZY) {
+                markClaimed(claimed, tokSpan);
+            }
             int cStart = srcTokens.get(tokSpan[0]).startPos();
             int cEnd = srcTokens.get(tokSpan[1] - 1).endPos();
             grounded.add(new GroundedClaim(
@@ -303,40 +344,43 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
                     cand.attributes()));
             return;
         }
-        String dedupKey = cand.extractionClass() + "::" + String.join(" ", extKeys);
-        if (seenQuarantined.add(dedupKey)) {
+        if (seenQuarantined.add(new QuarantineKey(cand.extractionClass(), List.copyOf(extKeys)))) {
             quarantined.add(cand);
         }
     }
 
     private static Map<Integer, int[]> selectMonotonicExact(List<List<int[]>> occsPerItem) {
-        record Chain(int itemIdx, int start, int end, int weight, Chain prev) {}
-        List<Chain> frontier = new ArrayList<>();
-        frontier.add(new Chain(-1, 0, 0, 0, null));
+        TreeMap<Integer, Chain> skyline = new TreeMap<>();
+        skyline.put(0, new Chain(-1, 0, 0, 0, null));
         for (int idx = 0; idx < occsPerItem.size(); idx++) {
             List<Chain> additions = new ArrayList<>();
             for (int[] occ : occsPerItem.get(idx)) {
-                Chain bestPrev = frontier.get(0);
-                for (Chain f : frontier) {
-                    if (f.end() <= occ[0] && f.weight() >= bestPrev.weight()) {
-                        bestPrev = f;
-                    }
-                }
+                Chain bestPrev = skyline.floorEntry(occ[0]).getValue();
                 additions.add(new Chain(idx, occ[0], occ[1], bestPrev.weight() + (occ[1] - occ[0]), bestPrev));
             }
-            frontier.addAll(additions);
-        }
-        Chain best = frontier.get(0);
-        for (Chain f : frontier) {
-            if (f.weight() > best.weight() || (f.weight() == best.weight() && f.end() < best.end())) {
-                best = f;
+            for (Chain cand : additions) {
+                insertPareto(skyline, cand);
             }
         }
+        Chain best = skyline.lastEntry().getValue();
         Map<Integer, int[]> out = new HashMap<>();
         for (Chain cur = best; cur != null && cur.itemIdx() >= 0; cur = cur.prev()) {
             out.put(cur.itemIdx(), new int[] {cur.start(), cur.end()});
         }
         return out;
+    }
+
+    private static void insertPareto(TreeMap<Integer, Chain> skyline, Chain cand) {
+        Map.Entry<Integer, Chain> floor = skyline.floorEntry(cand.end());
+        if (floor != null && floor.getValue().weight() >= cand.weight()) {
+            return;
+        }
+        skyline.put(cand.end(), cand);
+        Map.Entry<Integer, Chain> next = skyline.higherEntry(cand.end());
+        while (next != null && next.getValue().weight() <= cand.weight()) {
+            skyline.remove(next.getKey());
+            next = skyline.higherEntry(cand.end());
+        }
     }
 
     private static String escapeHtml(String raw) {
@@ -349,7 +393,14 @@ public final class GroundedSpanExtractionAndEvidenceOracle {
 
     private static String renderAllureSnippet(String source, List<GroundedClaim> claims) {
         List<GroundedClaim> ordered = new ArrayList<>(claims);
-        ordered.sort((a, b) -> Integer.compare(a.charInterval().startPos(), b.charInterval().startPos()));
+        ordered.sort((a, b) -> {
+            int cmp = Integer.compare(a.charInterval().startPos(), b.charInterval().startPos());
+            if (cmp != 0) {
+                return cmp;
+            }
+            cmp = Integer.compare(a.charInterval().endPos(), b.charInterval().endPos());
+            return cmp != 0 ? cmp : a.status().compareTo(b.status());
+        });
         StringBuilder sb = new StringBuilder("<div class=\"shaft-grounded-evidence\" dir=\"auto\">");
         int cursor = 0;
         for (GroundedClaim claim : ordered) {
