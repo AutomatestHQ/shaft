@@ -39,7 +39,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
         return ACTIVE_SHUTDOWN_HOOKS.get();
     }
 
-    private record LaunchSpec(List<String> command, boolean useSetsid) {
+    record LaunchSpec(List<String> command, boolean useSetsid) {
     }
 
     @Override
@@ -83,7 +83,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
         }
     }
 
-    private static LaunchSpec prepareLaunch(
+    static LaunchSpec prepareLaunch(
             List<String> command,
             Path workingDirectory,
             @Nullable Map<String, String> environment,
@@ -93,12 +93,10 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
                 : Objects.requireNonNullElse(environment.get("PATH"), System.getenv("PATH"));
         @Nullable String setsidBinary = windows ? null : findPosixBinary("setsid", effectivePath,
                 "/usr/bin/setsid", "/bin/setsid");
-        boolean useSetsid = setsidBinary != null
-                && executableExistsForSetsid(safeCommand, workingDirectory, effectivePath);
-        List<String> launchCommand = (useSetsid && setsidBinary != null)
-                ? wrapWithSetsid(setsidBinary, safeCommand)
-                : safeCommand;
-        return new LaunchSpec(launchCommand, useSetsid);
+        if (setsidBinary != null && executableExistsForSetsid(safeCommand, workingDirectory, effectivePath)) {
+            return new LaunchSpec(wrapWithSetsid(setsidBinary, safeCommand), true);
+        }
+        return new LaunchSpec(safeCommand, false);
     }
 
     private static @Nullable Thread registerShutdownHook(
@@ -298,7 +296,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
         }
     }
 
-    private static void signalProcessGroup(long pgid, boolean force) {
+    static void signalProcessGroup(long pgid, boolean force) {
         if (!isSafeTargetPid(pgid)) {
             return;
         }
@@ -309,7 +307,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
         awaitHelper(builder);
     }
 
-    private static void runWindowsTaskkill(long pid) {
+    static void runWindowsTaskkill(long pid) {
         if (!isSafeTargetPid(pid)) {
             return;
         }
@@ -341,7 +339,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
         return List.copyOf(wrapped);
     }
 
-    private static boolean executableExistsForSetsid(
+    static boolean executableExistsForSetsid(
             List<String> command, Path workingDirectory, @Nullable String pathEnv) {
         if (command.isEmpty()) {
             return false;
@@ -357,7 +355,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
         return LocalAgentService.resolveExecutablePath(executable, false, pathEnv, null) != null;
     }
 
-    private static @Nullable String findPosixBinary(String name, @Nullable String pathEnv, String... fallbacks) {
+    static @Nullable String findPosixBinary(String name, @Nullable String pathEnv, String... fallbacks) {
         @Nullable Path fromPath = LocalAgentService.resolveExecutablePath(name, false, pathEnv, null);
         if (fromPath != null) {
             return fromPath.toString();
@@ -371,7 +369,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
         return null;
     }
 
-    private static boolean isSafeTargetPid(long pid) {
+    static boolean isSafeTargetPid(long pid) {
         return pid > 1L && pid != SELF_PID;
     }
 
@@ -435,7 +433,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
         }
     }
 
-    private static long safeTimeoutNanos(Duration timeout) {
+    static long safeTimeoutNanos(Duration timeout) {
         try {
             return Math.max(1L, timeout.toNanos());
         } catch (ArithmeticException overflow) {
@@ -453,7 +451,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
         });
     }
 
-    private static String readBounded(InputStream in, int maxBytes) throws IOException {
+    static String readBounded(InputStream in, int maxBytes) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int total = 0;
@@ -468,7 +466,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
         return out.toString(StandardCharsets.UTF_8);
     }
 
-    private static String drain(CompletableFuture<String> future, long timeoutMillis) {
+    static String drain(CompletableFuture<String> future, long timeoutMillis) {
         try {
             return future.get(timeoutMillis, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {

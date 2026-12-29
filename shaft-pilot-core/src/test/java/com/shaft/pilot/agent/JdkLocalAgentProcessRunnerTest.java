@@ -267,6 +267,52 @@ class JdkLocalAgentProcessRunnerTest {
                 "Reparented grandchild must never create sentinel file.");
     }
 
+    @Test
+    void helperGuardsCoverPidValidationSetsidDiscoveryTimeoutOverflowAndBoundedDrain() throws Exception {
+        assertFalse(JdkLocalAgentProcessRunner.isSafeTargetPid(-5L));
+        assertFalse(JdkLocalAgentProcessRunner.isSafeTargetPid(0L));
+        assertFalse(JdkLocalAgentProcessRunner.isSafeTargetPid(1L));
+        assertFalse(JdkLocalAgentProcessRunner.isSafeTargetPid(ProcessHandle.current().pid()));
+        assertTrue(JdkLocalAgentProcessRunner.isSafeTargetPid(ProcessHandle.current().pid() + 10_000L));
+
+        // Safe-guard no-ops when PID is invalid/self
+        JdkLocalAgentProcessRunner.signalProcessGroup(1L, false);
+        JdkLocalAgentProcessRunner.signalProcessGroup(ProcessHandle.current().pid(), true);
+        JdkLocalAgentProcessRunner.runWindowsTaskkill(1L);
+        JdkLocalAgentProcessRunner.runWindowsTaskkill(ProcessHandle.current().pid());
+
+        // prepareLaunch on simulated Windows skips setsid; on POSIX checks relative/empty commands
+        JdkLocalAgentProcessRunner.LaunchSpec winSpec = JdkLocalAgentProcessRunner.prepareLaunch(
+                List.of("echo", "hi"), temp, null, true);
+        assertFalse(winSpec.useSetsid());
+        assertEquals(List.of("echo", "hi"), winSpec.command());
+
+        assertFalse(JdkLocalAgentProcessRunner.executableExistsForSetsid(List.of(), temp, null));
+        assertFalse(JdkLocalAgentProcessRunner.executableExistsForSetsid(List.of("./missing-script.sh"), temp, null));
+        Path relExec = temp.resolve("rel-exec.sh");
+        Files.writeString(relExec, "#!/bin/sh\nexit 0\n");
+        assertTrue(relExec.toFile().setExecutable(true));
+        assertTrue(JdkLocalAgentProcessRunner.executableExistsForSetsid(List.of("./rel-exec.sh"), temp, null));
+
+        assertEquals(relExec.toString(),
+                JdkLocalAgentProcessRunner.findPosixBinary("nonexistent-bin-xyz", "", relExec.toString()));
+        assertEquals(null, JdkLocalAgentProcessRunner.findPosixBinary("nonexistent-bin-xyz", "", "/no/such/path"));
+
+        // Timeout overflow and zero clamping
+        assertEquals(1L, JdkLocalAgentProcessRunner.safeTimeoutNanos(Duration.ZERO));
+        assertEquals(Long.MAX_VALUE, JdkLocalAgentProcessRunner.safeTimeoutNanos(Duration.ofDays(365_000L)));
+
+        // Bounded stream truncation drains excess bytes without throwing
+        String bounded = JdkLocalAgentProcessRunner.readBounded(
+                new java.io.ByteArrayInputStream("abcdefghij".getBytes(java.nio.charset.StandardCharsets.UTF_8)), 4);
+        assertEquals("abcd", bounded);
+
+        // Drain handles timeout cleanly and cancels the pending future
+        java.util.concurrent.CompletableFuture<String> stuck = new java.util.concurrent.CompletableFuture<>();
+        assertEquals("", JdkLocalAgentProcessRunner.drain(stuck, 10L));
+        assertTrue(stuck.isCancelled());
+    }
+
     private static boolean awaitSentinelAppears(Path sentinel, Duration window) throws InterruptedException {
         CountDownLatch never = new CountDownLatch(1);
         long deadline = System.nanoTime() + window.toNanos();

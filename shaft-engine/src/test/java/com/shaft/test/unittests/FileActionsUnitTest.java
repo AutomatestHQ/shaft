@@ -187,6 +187,13 @@ public class FileActionsUnitTest {
                 () -> testFileActions.readPDF(folder, "../escaped.pdf"));
         Assert.assertThrows(IllegalArgumentException.class,
                 () -> testFileActions.getAbsolutePath(folder, "/etc/passwd"));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> testFileActions.getAbsolutePath(folder, "C:/Windows/win.ini"));
+        Assert.assertFalse(testFileActions.doesFileExist(folder, "norm.txt", 0));
+        Assert.assertEquals(testFileActions.getAbsolutePath(folder, "a/./b/../norm.txt"),
+                TEMP_DIR.resolve("a/norm.txt").toAbsolutePath().toString());
+        Assert.assertTrue(testFileActions.getAbsolutePath("", "sub\\file.txt").endsWith("sub/file.txt")
+                || testFileActions.getAbsolutePath("", "sub\\file.txt").endsWith("sub\\file.txt"));
     }
 
 }

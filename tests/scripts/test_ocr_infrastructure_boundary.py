@@ -30,13 +30,17 @@ class OcrInfrastructureBoundaryTest(unittest.TestCase):
 
     def test_ocr_provider_is_gated_by_unit_and_mobile_workflows(self):
         pr_gate = (ROOT / ".github/workflows/pr-gate.yml").read_text()
+        matrix_selector = (ROOT / "scripts/ci/select_unit_test_matrix.py").read_text()
         e2e = (ROOT / ".github/workflows/e2eTests.yml").read_text()
 
         self.assertIn("shaft-ocr/**", pr_gate)
-        self.assertIn("module: [ shaft-infrastructure,", pr_gate)
-        self.assertIn("shaft-ocr ]", pr_gate)
+        self.assertIn("scripts/ci/select_unit_test_matrix.py", pr_gate)
+        self.assertIn("fromJSON(needs.changes.outputs.unit_test_matrix)", pr_gate)
+        self.assertIn('"shaft-infrastructure"', matrix_selector)
+        self.assertIn('"shaft-ocr"', matrix_selector)
         # shaft-engine runs as sharded include legs since #6188.
-        self.assertIn("- module: shaft-engine\n            shard: 1", pr_gate)
+        self.assertIn('SHAFT_ENGINE_MODULE = "shaft-engine"', matrix_selector)
+        self.assertIn("SHAFT_ENGINE_SHARDS = 5", matrix_selector)
         self.assertEqual(2, e2e.count("setup plan --profile OCR"))
         self.assertEqual(2, e2e.count("-Dshaft.ocr.downloadEnabled=false"))
 

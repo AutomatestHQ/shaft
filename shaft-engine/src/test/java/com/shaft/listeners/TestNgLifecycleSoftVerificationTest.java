@@ -13,6 +13,7 @@ class TestNgLifecycleSoftVerificationTest {
     @AfterEach
     void cleanup() {
         ValidationsHelper.resetVerificationStateAfterFailing();
+        JunitListener.clearDelegatedCounts();
         Properties.clearForCurrentThread();
     }
 
