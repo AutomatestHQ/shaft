@@ -238,6 +238,34 @@ class McpToolsetsTest {
         assertEquals(List.of(), McpToolsets.exposeCallbacksForServices("engine", "true", List.of()));
     }
 
+    @Test
+    void exposeCallbacksForServiceSuppliersSkipsUnselectedSuppliers() {
+        List<String> invoked = new ArrayList<>();
+        GatewayMcpService gateway = new GatewayMcpService(List.of());
+        Map<String, java.util.function.Supplier<?>> suppliers = Map.of(
+                "engine", () -> {
+                    invoked.add("engine");
+                    return new EngineService();
+                },
+                "db", () -> {
+                    invoked.add("db");
+                    return null;
+                },
+                "gateway", () -> {
+                    invoked.add("gateway");
+                    return gateway;
+                });
+
+        List<ToolCallback> gwTools = McpToolsets.exposeCallbacksForServiceSuppliers("", "false", suppliers);
+        assertEquals(4, gwTools.size());
+        assertEquals(List.of("gateway"), invoked);
+
+        invoked.clear();
+        List<ToolCallback> dbAndMissing = McpToolsets.exposeCallbacksForServiceSuppliers("db,api", "false", suppliers);
+        assertEquals(List.of(), dbAndMissing);
+        assertEquals(List.of("db"), invoked);
+    }
+
     private static ToolCallback stubCallback(String name) {
         return new ToolCallback() {
             @Override

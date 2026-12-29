@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Selects which MCP service beans are exposed and strips the redundant JSON Schema
@@ -137,6 +138,38 @@ final class McpToolsets {
             }
         }
         return grouped;
+    }
+
+    static List<ToolCallback> exposeCallbacksForServiceSuppliers(
+            @Nullable String springProperty,
+            @Nullable String readOnlySpringProperty,
+            Map<String, Supplier<?>> serviceSuppliers) {
+        boolean readOnly = isReadOnlyModeEnabled(readOnlySpringProperty, System.getenv("SHAFT_MCP_READ_ONLY"))
+                || isReadOnlyModeActive();
+        boolean fullAdvertisement = isFullModeEnabled(null, System.getenv("SHAFT_MCP_FULL"));
+        String explicitToolsCsv = System.getenv("SHAFT_MCP_TOOLS");
+        String resolved = resolve(springProperty);
+        Set<String> keys = keysToReflect(resolved, fullAdvertisement, explicitToolsCsv);
+        List<Object> selectedServices = new ArrayList<>(keys.size());
+        for (ServiceGroup group : GROUPS) {
+            if (!keys.contains(group.key())) {
+                continue;
+            }
+            Supplier<?> supplier = serviceSuppliers.get(group.key());
+            if (supplier != null) {
+                Object service = supplier.get();
+                if (service != null) {
+                    selectedServices.add(service);
+                }
+            }
+        }
+        return exposeCallbacksForServices(
+                springProperty,
+                fullAdvertisement,
+                explicitToolsCsv,
+                readOnly,
+                selectedServices,
+                McpToolsets::callbacksOf);
     }
 
     static List<ToolCallback> exposeCallbacksForServices(
