@@ -39,7 +39,7 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
             }
             boolean finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
             if (!finished) {
-                process.destroyForcibly();
+                destroyTree(process);
                 return new LocalAgentProcessResult(-1, stdoutNow(stdout), stdoutNow(stderr), true,
                         Duration.between(started, Instant.now()));
             }
@@ -52,9 +52,15 @@ final class JdkLocalAgentProcessRunner implements LocalAgentProcessRunner {
             return failed(e.getMessage(), started);
         } finally {
             if (process != null && process.isAlive()) {
-                process.destroyForcibly();
+                destroyTree(process);
             }
         }
+    }
+
+    private static void destroyTree(Process process) {
+        List<ProcessHandle> children = process.descendants().toList();
+        process.destroyForcibly();
+        children.forEach(ProcessHandle::destroyForcibly);
     }
 
     private static CompletableFuture<String> readAsync(InputStream stream) {

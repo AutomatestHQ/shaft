@@ -3,10 +3,13 @@ package com.shaft.pilot.agent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -59,6 +62,23 @@ class JdkLocalAgentProcessRunnerTest {
                 Duration.ofMillis(200));
         assertTrue(timedOut.timedOut());
         assertEquals(-1, timedOut.exitCode());
+    }
+
+    @Test
+    void timeoutShouldStopChildProcesses() throws Exception {
+        LocalAgentProcessResult result = new JdkLocalAgentProcessRunner().run(
+                List.of("bash", "-c", "sleep 30 & echo $! > child.pid; wait"),
+                temp,
+                Map.of(),
+                "",
+                Duration.ofSeconds(2));
+
+        assertTrue(result.timedOut());
+        Optional<ProcessHandle> child = ProcessHandle.of(
+                Long.parseLong(Files.readString(temp.resolve("child.pid")).trim()));
+        if (child.isPresent()) {
+            child.get().onExit().get(5, TimeUnit.SECONDS);
+        }
     }
 
     @Test
