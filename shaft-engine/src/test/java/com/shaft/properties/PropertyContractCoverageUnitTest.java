@@ -5,11 +5,19 @@ import com.shaft.properties.internal.API;
 import com.shaft.properties.internal.Allure;
 import com.shaft.properties.internal.BrowserStack;
 import com.shaft.properties.internal.EngineProperties;
+import com.shaft.properties.internal.Internal;
+import org.aeonbits.owner.Config;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Issue #6375: every configuration property getter and setter is exercised by a test.
@@ -252,6 +260,28 @@ public class PropertyContractCoverageUnitTest {
     public void timeoutsPropertiesRoundTrip() {
         roundTrip(SHAFT.Properties.timeouts::dockerCommandTimeoutSeconds, SHAFT.Properties.timeouts.set()::dockerCommandTimeoutSeconds);
         roundTrip(SHAFT.Properties.timeouts::dockerCommandTimeout, SHAFT.Properties.timeouts.set()::dockerCommandTimeout);
+    }
+
+    @Test(description = "Internal.java shaftEngineVersion Javadoc default matches @DefaultValue")
+    public void internalShaftEngineVersionJavadocMatchesDefaultValue() throws IOException, NoSuchMethodException {
+        Path internalSource = Path.of("src/main/java/com/shaft/properties/internal/Internal.java");
+        if (!Files.exists(internalSource)) {
+            internalSource = Path.of("shaft-engine/src/main/java/com/shaft/properties/internal/Internal.java");
+        }
+        String source = Files.readString(internalSource, StandardCharsets.UTF_8);
+        Pattern pattern = Pattern.compile(
+                "<p>Default:\\s*\\{@code\\s+([^}]+)\\}(?:(?!\\*/).)*?\\*/\\s*(?:@\\w+(?:\\([^)]*\\))?\\s*)*@DefaultValue\\(\"([^\"]+)\"\\)\\s+String\\s+shaftEngineVersion\\(\\)",
+                Pattern.DOTALL);
+        Matcher matcher = pattern.matcher(source);
+        Assert.assertTrue(matcher.find(), "Expected shaftEngineVersion Javadoc <p>Default: and @DefaultValue in " + internalSource);
+        String javadocDefault = matcher.group(1).trim();
+        String annotationDefault = matcher.group(2).trim();
+        Config.DefaultValue defaultValue = Internal.class.getMethod("shaftEngineVersion")
+                .getAnnotation(Config.DefaultValue.class);
+        Assert.assertNotNull(defaultValue, "Expected @DefaultValue on Internal.shaftEngineVersion()");
+        String runtimeDefault = defaultValue.value();
+        Assert.assertEquals(javadocDefault, annotationDefault, "Internal.shaftEngineVersion Javadoc <p>Default: drifted from @DefaultValue");
+        Assert.assertEquals(javadocDefault, runtimeDefault, "Internal.shaftEngineVersion Javadoc <p>Default: drifted from runtime @DefaultValue");
     }
 
     @Test(description = "Property SetProperty constructors and EngineProperties update logging work")

@@ -5292,7 +5292,7 @@
     {
       "category": "internal",
       "defaultValue": "10.4.20261227",
-      "description": "Engine version used by update checks, telemetry metadata, and internal tooling. Default: 10.4.20261217. Possible values: version string.",
+      "description": "Engine version used by update checks, telemetry metadata, and internal tooling. Default: 10.4.20261227. Possible values: version string.",
       "enumValues": [],
       "key": "shaftEngineVersion",
       "ownerInterface": "Internal",
