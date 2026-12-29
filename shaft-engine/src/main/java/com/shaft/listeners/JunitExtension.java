@@ -111,27 +111,29 @@ public class JunitExtension implements BeforeAllCallback, AfterAllCallback, Befo
                 throw consoleFailure;
             }
         }
-        AssertionError verificationError = ValidationsHelper.getVerificationErrorToForceFail();
-        if (verificationError != null) {
-            ValidationsHelper.attachVerificationSummary();
-            ValidationsHelper.resetVerificationStateAfterFailing();
-            if (context.getExecutionException().isEmpty()) {
-                if (isActiveRetry(context) || !scheduleRetry(context, verificationError)) {
-                    throw verificationError;
-                }
+        AssertionError verificationError = takeVerificationError();
+        if (verificationError != null && context.getExecutionException().isEmpty()) {
+            if (isActiveRetry(context) || !scheduleRetry(context, verificationError)) {
+                throw verificationError;
             }
         }
     }
 
     @Override
     public void afterEach(ExtensionContext context) throws Exception {
+        // left by @AfterEach, or by @BeforeEach when the test did not run
+        AssertionError verificationError = takeVerificationError();
         if (isActiveRetry(context)) {
             RetryAnalyzer.restoreSupportingEvidenceCaptureForRetryAttempt();
-            return;
+        } else {
+            PendingRetry pendingRetry = context.getStore(RETRY_NAMESPACE).remove(PENDING_RETRY_KEY, PendingRetry.class);
+            if (pendingRetry != null) {
+                executeScheduledRetry(context, pendingRetry);
+                return;
+            }
         }
-        PendingRetry pendingRetry = context.getStore(RETRY_NAMESPACE).remove(PENDING_RETRY_KEY, PendingRetry.class);
-        if (pendingRetry != null) {
-            executeScheduledRetry(context, pendingRetry);
+        if (verificationError != null && context.getExecutionException().isEmpty()) {
+            throw verificationError;
         }
     }
 
@@ -157,6 +159,15 @@ public class JunitExtension implements BeforeAllCallback, AfterAllCallback, Befo
     public void handleAfterAllMethodExecutionException(ExtensionContext context, Throwable throwable) throws Throwable {
         ExecutionFailureContext.setPendingConfigFailure(throwable);
         throw throwable;
+    }
+
+    private static AssertionError takeVerificationError() {
+        AssertionError verificationError = ValidationsHelper.getVerificationErrorToForceFail();
+        if (verificationError != null) {
+            ValidationsHelper.attachVerificationSummary();
+            ValidationsHelper.resetVerificationStateAfterFailing();
+        }
+        return verificationError;
     }
 
     private static void enforceSuiteTimeout() {
