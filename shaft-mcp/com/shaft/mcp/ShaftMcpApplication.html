@@ -60,6 +60,7 @@
 <li><a href="#shaftTools(com.shaft.mcp.EngineService,com.shaft.mcp.BrowserService,com.shaft.mcp.ElementService,com.shaft.mcp.MobileService,com.shaft.mcp.CaptureService,com.shaft.mcp.DoctorService,com.shaft.mcp.TraceService,com.shaft.mcp.HealerService,com.shaft.mcp.GuideService,com.shaft.mcp.ShaftProjectService,com.shaft.mcp.TestAutomationService,com.shaft.mcp.CodingPartnerService,com.shaft.mcp.AutobotService,com.shaft.mcp.PlannerService,com.shaft.mcp.InfrastructureMcpService,com.shaft.mcp.DesignService,com.shaft.mcp.ApiMcpService,com.shaft.mcp.DatabaseMcpService,com.shaft.mcp.DesktopMcpService,com.shaft.mcp.TerminalFileMcpService)" tabindex="0">shaftTools(EngineService, BrowserService, ElementService, MobileService, CaptureService, DoctorService, TraceService, HealerService, GuideService, ShaftProjectService, TestAutomationService, CodingPartnerService, AutobotService, PlannerService, InfrastructureMcpService, DesignService, ApiMcpService, DatabaseMcpService, DesktopMcpService, TerminalFileMcpService)</a></li>
 <li><a href="#shaftTools(com.shaft.mcp.EngineService,com.shaft.mcp.BrowserService,com.shaft.mcp.ElementService,com.shaft.mcp.MobileService,com.shaft.mcp.CaptureService,com.shaft.mcp.DoctorService,com.shaft.mcp.TraceService,com.shaft.mcp.HealerService,com.shaft.mcp.GuideService,com.shaft.mcp.ShaftProjectService,com.shaft.mcp.TestAutomationService,com.shaft.mcp.CodingPartnerService,com.shaft.mcp.AutobotService,com.shaft.mcp.PlannerService,com.shaft.mcp.InfrastructureMcpService,com.shaft.mcp.DesignService,com.shaft.mcp.ApiMcpService,com.shaft.mcp.DatabaseMcpService,com.shaft.mcp.DesktopMcpService,com.shaft.mcp.TerminalFileMcpService,com.shaft.mcp.PropertiesMcpService,com.shaft.mcp.VisualMcpService)" tabindex="0">shaftTools(EngineService, BrowserService, ElementService, MobileService, CaptureService, DoctorService, TraceService, HealerService, GuideService, ShaftProjectService, TestAutomationService, CodingPartnerService, AutobotService, PlannerService, InfrastructureMcpService, DesignService, ApiMcpService, DatabaseMcpService, DesktopMcpService, TerminalFileMcpService, PropertiesMcpService, VisualMcpService)</a></li>
 <li><a href="#shaftTools(com.shaft.mcp.EngineService,com.shaft.mcp.BrowserService,com.shaft.mcp.ElementService,com.shaft.mcp.MobileService,com.shaft.mcp.CaptureService,com.shaft.mcp.DoctorService,com.shaft.mcp.TraceService,com.shaft.mcp.HealerService,com.shaft.mcp.GuideService,com.shaft.mcp.ShaftProjectService,com.shaft.mcp.TestAutomationService,com.shaft.mcp.CodingPartnerService,com.shaft.mcp.AutobotService,com.shaft.mcp.PlannerService,com.shaft.mcp.InfrastructureMcpService,com.shaft.mcp.DesignService,com.shaft.mcp.ApiMcpService,com.shaft.mcp.DatabaseMcpService,com.shaft.mcp.DesktopMcpService,com.shaft.mcp.TerminalFileMcpService,com.shaft.mcp.PropertiesMcpService,com.shaft.mcp.VisualMcpService,com.shaft.mcp.GatewayMcpService)" tabindex="0">shaftTools(EngineService, BrowserService, ElementService, MobileService, CaptureService, DoctorService, TraceService, HealerService, GuideService, ShaftProjectService, TestAutomationService, CodingPartnerService, AutobotService, PlannerService, InfrastructureMcpService, DesignService, ApiMcpService, DatabaseMcpService, DesktopMcpService, TerminalFileMcpService, PropertiesMcpService, VisualMcpService, GatewayMcpService)</a></li>
+<li><a href="#shaftTools(org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,com.shaft.mcp.GatewayMcpService)" tabindex="0">shaftTools(ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, ObjectProvider, GatewayMcpService)</a></li>
 </ol>
 </li>
 </ol>
@@ -207,7 +208,38 @@ for japicmp while Spring injects the full 19-service <code>@Bean</code> overload
  <a href="VisualMcpService.html" title="class in com.shaft.mcp">VisualMcpService</a>&nbsp;visualMcpService,
  <a href="GatewayMcpService.html" title="class in com.shaft.mcp">GatewayMcpService</a>&nbsp;gatewayMcpService)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Registers all 23 SHAFT MCP service callbacks (22 domain services + lazy gateway).</div>
+<div class="block">Registers all 23 SHAFT MCP service callbacks (22 domain services + lazy gateway),
+preserving this direct-instance overload for binary compatibility while Spring wires
+the lazy <code>ObjectProvider</code> <code>@Bean</code> overload below.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;org.springframework.ai.tool.ToolCallback&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#shaftTools(org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,com.shaft.mcp.GatewayMcpService)" class="member-name-link">shaftTools</a><wbr>(org.springframework.beans.factory.ObjectProvider&lt;<a href="EngineService.html" title="class in com.shaft.mcp">EngineService</a>&gt;&nbsp;engineService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="BrowserService.html" title="class in com.shaft.mcp">BrowserService</a>&gt;&nbsp;browserService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="ElementService.html" title="class in com.shaft.mcp">ElementService</a>&gt;&nbsp;elementService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="MobileService.html" title="class in com.shaft.mcp">MobileService</a>&gt;&nbsp;mobileService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="CaptureService.html" title="class in com.shaft.mcp">CaptureService</a>&gt;&nbsp;captureService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="DoctorService.html" title="class in com.shaft.mcp">DoctorService</a>&gt;&nbsp;doctorService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="TraceService.html" title="class in com.shaft.mcp">TraceService</a>&gt;&nbsp;traceService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="HealerService.html" title="class in com.shaft.mcp">HealerService</a>&gt;&nbsp;healerService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="GuideService.html" title="class in com.shaft.mcp">GuideService</a>&gt;&nbsp;guideService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="ShaftProjectService.html" title="class in com.shaft.mcp">ShaftProjectService</a>&gt;&nbsp;shaftProjectService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="TestAutomationService.html" title="class in com.shaft.mcp">TestAutomationService</a>&gt;&nbsp;testAutomationService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="CodingPartnerService.html" title="class in com.shaft.mcp">CodingPartnerService</a>&gt;&nbsp;codingPartnerService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="AutobotService.html" title="class in com.shaft.mcp">AutobotService</a>&gt;&nbsp;autobotService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="PlannerService.html" title="class in com.shaft.mcp">PlannerService</a>&gt;&nbsp;plannerService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="InfrastructureMcpService.html" title="class in com.shaft.mcp">InfrastructureMcpService</a>&gt;&nbsp;infrastructureMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="DesignService.html" title="class in com.shaft.mcp">DesignService</a>&gt;&nbsp;designService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="ApiMcpService.html" title="class in com.shaft.mcp">ApiMcpService</a>&gt;&nbsp;apiMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="DatabaseMcpService.html" title="class in com.shaft.mcp">DatabaseMcpService</a>&gt;&nbsp;databaseMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="DesktopMcpService.html" title="class in com.shaft.mcp">DesktopMcpService</a>&gt;&nbsp;desktopMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="TerminalFileMcpService.html" title="class in com.shaft.mcp">TerminalFileMcpService</a>&gt;&nbsp;terminalFileMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="PropertiesMcpService.html" title="class in com.shaft.mcp">PropertiesMcpService</a>&gt;&nbsp;propertiesMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="VisualMcpService.html" title="class in com.shaft.mcp">VisualMcpService</a>&gt;&nbsp;visualMcpService,
+ <a href="GatewayMcpService.html" title="class in com.shaft.mcp">GatewayMcpService</a>&nbsp;gatewayMcpService)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Registers selected SHAFT MCP service callbacks lazily via <code>ObjectProvider</code>,
+avoiding eager instantiation of unselected domain <code>@Service</code> beans in default
+<code>gateway</code> mode while preserving the public direct-instance overloads for <code>japicmp</code>.</div>
 </div>
 </div>
 </div>
@@ -374,8 +406,7 @@ for japicmp while Spring injects the full 19-service <code>@Bean</code> overload
 <section class="detail" id="shaftTools(com.shaft.mcp.EngineService,com.shaft.mcp.BrowserService,com.shaft.mcp.ElementService,com.shaft.mcp.MobileService,com.shaft.mcp.CaptureService,com.shaft.mcp.DoctorService,com.shaft.mcp.TraceService,com.shaft.mcp.HealerService,com.shaft.mcp.GuideService,com.shaft.mcp.ShaftProjectService,com.shaft.mcp.TestAutomationService,com.shaft.mcp.CodingPartnerService,com.shaft.mcp.AutobotService,com.shaft.mcp.PlannerService,com.shaft.mcp.InfrastructureMcpService,com.shaft.mcp.DesignService,com.shaft.mcp.ApiMcpService,com.shaft.mcp.DatabaseMcpService,com.shaft.mcp.DesktopMcpService,com.shaft.mcp.TerminalFileMcpService,com.shaft.mcp.PropertiesMcpService,com.shaft.mcp.VisualMcpService,com.shaft.mcp.GatewayMcpService)">
 <h3>shaftTools</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="annotations">@Bean
-</span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;org.springframework.ai.tool.ToolCallback&gt;</span>&nbsp;<span class="element-name">shaftTools</span><wbr><span class="parameters">(<a href="EngineService.html" title="class in com.shaft.mcp">EngineService</a>&nbsp;engineService,
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;org.springframework.ai.tool.ToolCallback&gt;</span>&nbsp;<span class="element-name">shaftTools</span><wbr><span class="parameters">(<a href="EngineService.html" title="class in com.shaft.mcp">EngineService</a>&nbsp;engineService,
  <a href="BrowserService.html" title="class in com.shaft.mcp">BrowserService</a>&nbsp;browserService,
  <a href="ElementService.html" title="class in com.shaft.mcp">ElementService</a>&nbsp;elementService,
  <a href="MobileService.html" title="class in com.shaft.mcp">MobileService</a>&nbsp;mobileService,
@@ -398,7 +429,47 @@ for japicmp while Spring injects the full 19-service <code>@Bean</code> overload
  <a href="PropertiesMcpService.html" title="class in com.shaft.mcp">PropertiesMcpService</a>&nbsp;propertiesMcpService,
  <a href="VisualMcpService.html" title="class in com.shaft.mcp">VisualMcpService</a>&nbsp;visualMcpService,
  <a href="GatewayMcpService.html" title="class in com.shaft.mcp">GatewayMcpService</a>&nbsp;gatewayMcpService)</span></div>
-<div class="block">Registers all 23 SHAFT MCP service callbacks (22 domain services + lazy gateway).</div>
+<div class="block">Registers all 23 SHAFT MCP service callbacks (22 domain services + lazy gateway),
+preserving this direct-instance overload for binary compatibility while Spring wires
+the lazy <code>ObjectProvider</code> <code>@Bean</code> overload below.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>filtered Spring AI tool callbacks</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="shaftTools(org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,org.springframework.beans.factory.ObjectProvider,com.shaft.mcp.GatewayMcpService)">
+<h3>shaftTools</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Bean
+</span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;org.springframework.ai.tool.ToolCallback&gt;</span>&nbsp;<span class="element-name">shaftTools</span><wbr><span class="parameters">(org.springframework.beans.factory.ObjectProvider&lt;<a href="EngineService.html" title="class in com.shaft.mcp">EngineService</a>&gt;&nbsp;engineService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="BrowserService.html" title="class in com.shaft.mcp">BrowserService</a>&gt;&nbsp;browserService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="ElementService.html" title="class in com.shaft.mcp">ElementService</a>&gt;&nbsp;elementService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="MobileService.html" title="class in com.shaft.mcp">MobileService</a>&gt;&nbsp;mobileService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="CaptureService.html" title="class in com.shaft.mcp">CaptureService</a>&gt;&nbsp;captureService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="DoctorService.html" title="class in com.shaft.mcp">DoctorService</a>&gt;&nbsp;doctorService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="TraceService.html" title="class in com.shaft.mcp">TraceService</a>&gt;&nbsp;traceService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="HealerService.html" title="class in com.shaft.mcp">HealerService</a>&gt;&nbsp;healerService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="GuideService.html" title="class in com.shaft.mcp">GuideService</a>&gt;&nbsp;guideService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="ShaftProjectService.html" title="class in com.shaft.mcp">ShaftProjectService</a>&gt;&nbsp;shaftProjectService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="TestAutomationService.html" title="class in com.shaft.mcp">TestAutomationService</a>&gt;&nbsp;testAutomationService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="CodingPartnerService.html" title="class in com.shaft.mcp">CodingPartnerService</a>&gt;&nbsp;codingPartnerService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="AutobotService.html" title="class in com.shaft.mcp">AutobotService</a>&gt;&nbsp;autobotService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="PlannerService.html" title="class in com.shaft.mcp">PlannerService</a>&gt;&nbsp;plannerService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="InfrastructureMcpService.html" title="class in com.shaft.mcp">InfrastructureMcpService</a>&gt;&nbsp;infrastructureMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="DesignService.html" title="class in com.shaft.mcp">DesignService</a>&gt;&nbsp;designService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="ApiMcpService.html" title="class in com.shaft.mcp">ApiMcpService</a>&gt;&nbsp;apiMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="DatabaseMcpService.html" title="class in com.shaft.mcp">DatabaseMcpService</a>&gt;&nbsp;databaseMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="DesktopMcpService.html" title="class in com.shaft.mcp">DesktopMcpService</a>&gt;&nbsp;desktopMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="TerminalFileMcpService.html" title="class in com.shaft.mcp">TerminalFileMcpService</a>&gt;&nbsp;terminalFileMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="PropertiesMcpService.html" title="class in com.shaft.mcp">PropertiesMcpService</a>&gt;&nbsp;propertiesMcpService,
+ org.springframework.beans.factory.ObjectProvider&lt;<a href="VisualMcpService.html" title="class in com.shaft.mcp">VisualMcpService</a>&gt;&nbsp;visualMcpService,
+ <a href="GatewayMcpService.html" title="class in com.shaft.mcp">GatewayMcpService</a>&nbsp;gatewayMcpService)</span></div>
+<div class="block">Registers selected SHAFT MCP service callbacks lazily via <code>ObjectProvider</code>,
+avoiding eager instantiation of unselected domain <code>@Service</code> beans in default
+<code>gateway</code> mode while preserving the public direct-instance overloads for <code>japicmp</code>.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>filtered Spring AI tool callbacks</dd>
