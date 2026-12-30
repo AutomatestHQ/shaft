@@ -471,12 +471,14 @@ public class FileActions {
                 ? normalizedFolder + normalizedFile
                 : normalizedFolder + "/" + normalizedFile;
         try {
-            Path base = Path.of(normalizedFolder).toAbsolutePath().normalize();
+            Path folderPath = Path.of(normalizedFolder);
+            Path base = folderPath.toAbsolutePath().normalize();
             Path resolved = base.resolve(normalizedFile).normalize();
             if (!resolved.startsWith(base)) {
                 throw new IllegalArgumentException(
                         "Path traversal detected: \"" + fileName + "\" escapes target folder \"" + fileFolderName + "\".");
             }
+            return folderPath.resolve(normalizedFile).normalize().toString();
         } catch (java.nio.file.InvalidPathException ignored) {
             // Preserve legacy invalid-character handling (for example NUL bytes in tests)
             // after lexical traversal checks have already passed.
