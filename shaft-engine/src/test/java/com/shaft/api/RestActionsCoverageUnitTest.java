@@ -473,6 +473,17 @@ public class RestActionsCoverageUnitTest {
     }
 
     @Test
+    public void getResponseJsonValueShouldReadAResponsePassedAsAnObject() {
+        Response response = Mockito.mock(Response.class);
+        Mockito.when(response.asPrettyString()).thenReturn("{\"items\":[{\"id\":1}]}");
+
+        Assert.assertEquals(RestActions.getResponseJSONValue((Object) response, "$.items[?(@.id==1)].id"), "1");
+        RuntimeException failure = Assert.expectThrows(RuntimeException.class,
+                () -> RestActions.getResponseJSONValue("", "$.id"));
+        Assert.assertTrue(String.valueOf(failure.getMessage()).contains("$.id"), failure.toString());
+    }
+
+    @Test
     public void parseBodyToJsonCoversStringsStreamsJacksonNodesMapsAndMockedResponseBodies() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode objectNode = mapper.createObjectNode().put("name", "shaft");

@@ -466,39 +466,12 @@ public class RestActions {
                 JSONObject obj = new JSONObject(hashMapResponse);
                 searchPool = io.restassured.path.json.JsonPath.from(obj.toString()).getString(jsonPath);
             } else if (response instanceof Response responseObject) {
-                String jsonResponse = responseObject.asPrettyString();
-                try {
-                    if (jsonPath.contains("?")) {
-                        List<String> jsonValueAsList = JsonPath.read(jsonResponse, jsonPath);
-                        searchPool = String.valueOf(jsonValueAsList.getFirst());
-                    } else {
-                        var jsonValue = JsonPath.read(jsonResponse, jsonPath);
-                        searchPool = String.valueOf(jsonValue);
-                    }
-                } catch (PathNotFoundException e) {
-                    String jsonObject = jsonResponse.substring(jsonResponse.indexOf("{"), jsonResponse.lastIndexOf("}") + 1);
-                    Configuration confOrgJsonProvider = Configuration.builder().jsonProvider(new JsonOrgJsonProvider()).build();
-                    try {
-                        if (jsonPath.contains("?")) {
-                            JSONArray jsonValue = JsonPath.compile(jsonPath).read(new JSONObject(jsonObject), confOrgJsonProvider);
-                            searchPool = String.valueOf(jsonValue.get(0));
-                        } else {
-                            Object jsonValue = JsonPath.compile(jsonPath).read(new JSONObject(jsonObject), confOrgJsonProvider);
-                            searchPool = String.valueOf(jsonValue);
-                        }
-                    } catch (JSONException rootCauseException) {
-                        ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
-                        failAction(jsonPath, rootCauseException);
-                    }
-                }
+                return getResponseJSONValue(responseObject, jsonPath);
             }
         } catch (ClassCastException | NoSuchElementException rootCauseException) {
             ReportManager.log(ERROR_INCORRECT_JSONPATH + "\"" + jsonPath + "\"", Level.ERROR);
             failAction(jsonPath, rootCauseException);
-        } catch (JSONException rootCauseException) {
-            ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
-            failAction(jsonPath, rootCauseException);
-        } catch (JsonPathException | IllegalArgumentException rootCauseException) {
+        } catch (JSONException | JsonPathException | IllegalArgumentException rootCauseException) {
             ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
             failAction(jsonPath, rootCauseException);
         }
