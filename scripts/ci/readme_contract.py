@@ -58,6 +58,9 @@ _BUILD_BADGE = re.compile(
     flags=re.IGNORECASE,
 )
 HERO_LOOP = ".github/assets/readme/shaft-hero-loop.gif"
+HERO_LIGHT = ".github/assets/readme/hero-light.gif#gh-light-mode-only"
+HERO_DARK = ".github/assets/readme/hero-dark.gif#gh-dark-mode-only"
+_THEME_FRAGMENTS = ("#gh-light-mode-only", "#gh-dark-mode-only")
 HERO_RELEASE_PREFIX = "https://github.com/AutomatestHQ/shaft/releases/download/"
 UPGRADE_CTA = "Upgrade to SHAFT Engine"
 STAR_DESTINATIONS = (
@@ -238,21 +241,46 @@ def _above_first_section(markup: str) -> str:
     return markup if match is None else markup[: match.start()]
 
 
+def _without_theme_fragment(destination: str) -> str:
+    for fragment in _THEME_FRAGMENTS:
+        if destination.endswith(fragment):
+            return destination[: -len(fragment)]
+    return destination
+
+
 def _hero_errors(link_scan: str, visible: str) -> list[str]:
     errors: list[str] = []
-    loops = [
-        image
-        for image in _IMG_TAG.finditer(link_scan)
-        if _attributes(image.group(1)).get("src", "") == HERO_LOOP
-    ]
-    linked = [
-        anchor
+    imgs = [_attributes(image.group(1)).get("src", "") for image in _IMG_TAG.finditer(link_scan)]
+    anchors = [
+        (_attributes(anchor.group(1)).get("href", ""), anchor.group(2))
         for anchor in _ANCHOR_BLOCK.finditer(link_scan)
-        if HERO_LOOP in anchor.group(2)
-        and _attributes(anchor.group(1)).get("href", "").startswith(HERO_RELEASE_PREFIX)
-        and _attributes(anchor.group(1)).get("href", "").lower().endswith(".mp4")
     ]
-    if len(loops) != 1 or len(linked) != 1:
+    loops = [src for src in imgs if src == HERO_LOOP]
+    linked_legacy = [
+        href
+        for href, body in anchors
+        if HERO_LOOP in body
+        and href.startswith(HERO_RELEASE_PREFIX)
+        and href.lower().endswith(".mp4")
+    ]
+    light_imgs = [src for src in imgs if src == HERO_LIGHT]
+    dark_imgs = [src for src in imgs if src == HERO_DARK]
+    light_linked = [href for href, body in anchors if href == HERO_LIGHT and HERO_LIGHT in body]
+    dark_linked = [href for href, body in anchors if href == HERO_DARK and HERO_DARK in body]
+    legacy_ok = (
+        len(loops) == 1
+        and len(linked_legacy) == 1
+        and not light_imgs
+        and not dark_imgs
+    )
+    dual_ok = (
+        len(light_imgs) == 1
+        and len(dark_imgs) == 1
+        and len(light_linked) == 1
+        and len(dark_linked) == 1
+        and not loops
+    )
+    if not (legacy_ok or dual_ok):
         errors.append("README.md hero loop must appear once and link to the release mp4")
     if UPGRADE_CTA not in visible:
         errors.append(f"README.md is missing the {UPGRADE_CTA} call to action")
@@ -314,9 +342,9 @@ def validate_readme_contract(readme: str) -> list[str]:
         errors.append(f"README.md is missing the user-guide landing page: {USER_GUIDE_ROOT}")
     if any(
         (
-            (urlsplit(destination).hostname or "").lower()
+            (urlsplit(_without_theme_fragment(destination)).hostname or "").lower()
             in {USER_GUIDE_HOST, LEGACY_USER_GUIDE_HOST}
-            and destination not in ALLOWED_PORTAL_ROOTS
+            and _without_theme_fragment(destination) not in ALLOWED_PORTAL_ROOTS
         )
         or destination.lower().startswith(LEGACY_JAVADOCS_PREFIX.lower())
         for destination in readme_destinations
@@ -328,7 +356,7 @@ def validate_readme_contract(readme: str) -> list[str]:
     prominent_logo = False
     for image in _IMG_TAG.finditer(link_scan):
         attributes = _attributes(image.group(1))
-        if not attributes.get("src", "").endswith(
+        if not _without_theme_fragment(attributes.get("src", "")).endswith(
             ("shaft_standard.png", "shaft-lockup-light.svg", "shaft-lockup-dark.svg")
         ):
             continue
