@@ -79,8 +79,24 @@ class CuratedAliasCommandTest {
         assertDispatchesContaining(new MobileCommand(connector), "\"platformName\":\"iOS\"", "toolchain", "mobile_toolchain_status", "--platform", "iOS");
         assertDispatchesContaining(new MobileCommand(connector), "\"platform\":\"iOS\"", "emulator-start", "mobile_emulator_start", "--platform", "iOS", "target=SIM-1");
         assertDispatchesContaining(new MobileCommand(connector), "\"platform\":\"iOS\"", "emulator-stop", "mobile_emulator_stop", "--platform", "iOS", "target=SIM-1");
-        assertDispatchesContaining(new MobileCommand(connector), "\"platform\":\"iOS\"", "install", "mobile_install_app", "--platform", "iOS", "--app", "Demo.app");
+        assertDispatchesContaining(new MobileCommand(connector), "\"appPath\":\"Demo.app\"", "install", "mobile_install_app", "--platform", "iOS", "--app", "Demo.app");
+        assertDispatchesContaining(new MobileCommand(connector), "\"appPath\":\"Alias.ipa\"", "install", "mobile_install_app", "--platform", "iOS", "app=Alias.ipa");
+        assertDispatchesContaining(new MobileCommand(connector), "\"target\":\"00008130-UDID\"", "install", "mobile_install_app", "--platform", "iOS", "--app", "Demo.ipa", "target=00008130-UDID", "udid=IGNORED");
+        assertDispatchesContaining(new MobileCommand(connector), "\"target\":\"00008130-FLAG\"", "install", "mobile_install_app", "--platform", "iOS", "--app", "Demo.ipa", "--target", "00008130-FLAG");
+        assertDispatchesContaining(new MobileCommand(connector), "\"target\":\"00008130-ALIAS\"", "install", "mobile_install_app", "--platform", "iOS", "--app", "Demo.ipa", "udid=00008130-ALIAS", "udid=SECOND");
         assertDispatchesContaining(new MobileCommand(connector), "\"platform\":\"iOS\"", "uninstall", "mobile_uninstall_app", "--platform", "iOS", "appId=com.example.ios");
+        assertDispatches(new MobileCommand(connector), "emulator-list", "mobile_emulator_list");
+
+        java.util.List<Boolean> sessionFlags = new java.util.ArrayList<>();
+        McpConnector recordingConnector = (requiresSession, stdioOk) -> {
+            sessionFlags.add(requiresSession);
+            return connector.connect(requiresSession, stdioOk);
+        };
+        assertEquals(0, new CommandLine(new MobileCommand(recordingConnector)).execute("emulator-list"));
+        assertEquals(0, new CommandLine(new MobileCommand(recordingConnector)).execute("toolchain", "--platform", "iOS"));
+        assertEquals(0, new CommandLine(new MobileCommand(recordingConnector)).execute("install", "--platform", "iOS", "--app", "Demo.ipa"));
+        assertEquals(0, new CommandLine(new MobileCommand(recordingConnector)).execute("uninstall", "--platform", "iOS", "appId=com.example.ios"));
+        assertEquals(java.util.List.of(false, false, false, false), sessionFlags);
         assertDispatchesContaining(new MobileCommand(connector), "\"platform\":\"iOS\"", "reset", "mobile_reset_app", "--platform", "iOS", "appId=com.example.ios");
         assertDispatchesContaining(new MobileCommand(connector), "\"platform\":\"iOS\"", "deeplink", "mobile_open_deep_link", "--platform", "iOS", "url=myapp://home");
         assertDispatchesContaining(new MobileCommand(connector), "\"platform\":\"iOS\"", "geolocation", "mobile_set_geolocation", "--platform", "iOS", "latitude=30.0", "longitude=31.0");

@@ -33,23 +33,51 @@ final class McpMobileLifecycleHelper {
     private final Path workingDirectory;
     private final Map<String, String> environment;
     private final @Nullable Path userHome;
+    private final @Nullable String osNameOverride;
+    private final McpMobileMediaCaptureHelper.BinaryCaptureRunner binaryCaptureRunner;
 
     McpMobileLifecycleHelper(McpProcessRunner processRunner, Path workingDirectory) {
         this(processRunner, workingDirectory, System.getenv(),
-                Path.of(System.getProperty("user.home", ".")));
+                Path.of(System.getProperty("user.home", ".")), null, null);
     }
 
     McpMobileLifecycleHelper(McpProcessRunner processRunner, Path workingDirectory,
                              @Nullable Map<String, String> environment) {
-        this(processRunner, workingDirectory, environment, resolveUserHome(environment));
+        this(processRunner, workingDirectory, environment, resolveUserHome(environment), null, null);
     }
 
     McpMobileLifecycleHelper(McpProcessRunner processRunner, Path workingDirectory,
                              @Nullable Map<String, String> environment, @Nullable Path userHome) {
+        this(processRunner, workingDirectory, environment, userHome, null, null);
+    }
+
+    McpMobileLifecycleHelper(McpProcessRunner processRunner, Path workingDirectory,
+                             @Nullable Map<String, String> environment, @Nullable Path userHome,
+                             @Nullable String osNameOverride) {
+        this(processRunner, workingDirectory, environment, userHome, osNameOverride, null);
+    }
+
+    McpMobileLifecycleHelper(McpProcessRunner processRunner, Path workingDirectory,
+                             @Nullable Map<String, String> environment, @Nullable Path userHome,
+                             @Nullable String osNameOverride,
+                             McpMobileMediaCaptureHelper.@Nullable BinaryCaptureRunner binaryCaptureRunner) {
         this.processRunner = processRunner;
         this.workingDirectory = workingDirectory;
         this.environment = environment == null ? Map.of() : Map.copyOf(environment);
         this.userHome = userHome;
+        this.osNameOverride = osNameOverride;
+        this.binaryCaptureRunner = binaryCaptureRunner == null
+                ? McpMobileMediaCaptureHelper.BinaryCaptureRunner.via(processRunner)
+                : binaryCaptureRunner;
+    }
+
+    static @Nullable String resolveXtoolBinary(
+            @Nullable String osName, @Nullable Map<String, String> env, @Nullable Path userHome) {
+        return McpXtoolIosBridge.resolveXtoolBinary(osName, env, userHome);
+    }
+
+    private String effectiveOsName() {
+        return osNameOverride != null ? osNameOverride : System.getProperty("os.name", "");
     }
 
     static List<String> androidStartCommand(String avdName, boolean headless) {
@@ -364,14 +392,40 @@ final class McpMobileLifecycleHelper {
         List<String> androidAvds = collectAndroidAvds(diagnostics);
         List<String> runningAndroid = collectRunningAndroidDevices();
         List<String> iosSimulators = collectIosSimulators();
+        List<Map<String, String>> connectedIosDevices = collectConnectedIosDevices(diagnostics);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("androidAvds", androidAvds);
         out.put("runningAndroidDevices", runningAndroid);
         out.put("iosSimulators", iosSimulators);
+        out.put("connectedIosDevices", connectedIosDevices);
         out.put("memoryWarnings", McpEmulatorMemoryProbe.currentWarnings());
         out.put("diagnostics", diagnostics);
         return out;
+    }
+
+    List<Map<String, String>> collectConnectedIosDevices() {
+        return collectConnectedIosDevices(new ArrayList<>());
+    }
+
+    private List<Map<String, String>> collectConnectedIosDevices(List<String> diagnostics) {
+        String xtool = resolveXtoolBinary(effectiveOsName(), environment, userHome);
+        if (xtool == null) {
+            return List.of();
+        }
+        McpProcessRunner.ProcessResult res = runSafe(
+                McpXtoolIosBridge.xtoolDevicesCommand(xtool), McpXtoolIosBridge.QUICK_TIMEOUT);
+        String stdout = res.stdout() == null ? "" : res.stdout();
+        String stderr = res.stderr() == null ? "" : res.stderr();
+        if (res.exitCode() == 0 && !res.timedOut() && !stdout.isBlank()) {
+            return McpXtoolIosBridge.parseConnectedIosDevices(stdout);
+        }
+        if (res.timedOut()) {
+            diagnostics.add("xtool devices --no-wait: timed out");
+        } else if (!stderr.isBlank()) {
+            diagnostics.add("xtool devices --no-wait: " + firstLine(stderr));
+        }
+        return List.of();
     }
 
     private List<String> collectAndroidAvds(List<String> diagnostics) {
@@ -398,7 +452,7 @@ final class McpMobileLifecycleHelper {
 
     private List<String> collectIosSimulators() {
         List<String> simulators = new ArrayList<>();
-        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")) {
+        if (!McpXtoolIosBridge.isMacOs(effectiveOsName())) {
             return simulators;
         }
         McpProcessRunner.ProcessResult res = runSafe(List.of("xcrun", "simctl", "list", "devices", "available"), Duration.ofSeconds(10));
@@ -420,7 +474,7 @@ final class McpMobileLifecycleHelper {
             healAvdTargetZeroIfPresent(name);
         }
         List<String> command = "Android".equals(resolvedPlatform)
-                ? androidStartCommand(name, headless, System.getProperty("os.name", ""), environment,
+                ? androidStartCommand(name, headless, effectiveOsName(), environment,
                         userHome, probeSystemdRun(), System.getProperty(MEMORY_CAP_PROPERTY))
                 : iosStartCommand(name, headless);
 
@@ -485,20 +539,139 @@ final class McpMobileLifecycleHelper {
         return resultMap(resolvedPlatform, "stop", command, res);
     }
 
-    Map<String, Object> installApp(String platform, String target, String appPath) {
+    Map<String, Object> installApp(String platform, @Nullable String target, String appPath) {
         String resolvedPlatform = normalizePlatform(platform);
-        List<String> cmd = "Android".equals(resolvedPlatform)
-                ? targetedAdb(target, "install", "-r", appPath)
-                : List.of("xcrun", "simctl", "install", textOrDefault(target, "booted"), appPath);
+        if ("Android".equals(resolvedPlatform)) {
+            List<String> cmd = targetedAdb(target, "install", "-r", appPath);
+            return resultMap(resolvedPlatform, "install", cmd, runSafe(cmd, Duration.ofSeconds(60)));
+        }
+        if (McpXtoolIosBridge.shouldUseXtoolForInstall(effectiveOsName(), appPath)) {
+            return installPhysicalIosApp(target, appPath);
+        }
+        List<String> cmd = List.of("xcrun", "simctl", "install", textOrDefault(target, "booted"), appPath);
         return resultMap(resolvedPlatform, "install", cmd, runSafe(cmd, Duration.ofSeconds(60)));
     }
 
-    Map<String, Object> uninstallApp(String platform, String target, String appId) {
+    Map<String, Object> uninstallApp(String platform, @Nullable String target, String appId) {
         String resolvedPlatform = normalizePlatform(platform);
-        List<String> cmd = "Android".equals(resolvedPlatform)
-                ? targetedAdb(target, "uninstall", appId)
-                : List.of("xcrun", "simctl", "uninstall", textOrDefault(target, "booted"), appId);
+        if ("Android".equals(resolvedPlatform)) {
+            List<String> cmd = targetedAdb(target, "uninstall", appId);
+            return resultMap(resolvedPlatform, "uninstall", cmd, runSafe(cmd, Duration.ofSeconds(30)));
+        }
+        if (!McpXtoolIosBridge.isMacOs(effectiveOsName())) {
+            return uninstallPhysicalIosApp(target, appId);
+        }
+        List<String> cmd = List.of("xcrun", "simctl", "uninstall", textOrDefault(target, "booted"), appId);
         return resultMap(resolvedPlatform, "uninstall", cmd, runSafe(cmd, Duration.ofSeconds(30)));
+    }
+
+    Map<String, Object> installPhysicalIosApp(@Nullable String target, String appPath) {
+        String cleanPath = requireNonBlank(appPath, "appPath");
+        McpXtoolIosBridge.IpaValidationResult validation = validatePhysicalIosArtifact(cleanPath);
+        if (validation != null && !validation.valid()) {
+            return xtoolErrorResult("install", validation.errorMessage());
+        }
+        String xtool = resolveXtoolBinary(effectiveOsName(), environment, userHome);
+        if (xtool == null) {
+            return xtoolErrorResult("install",
+                    "xtool binary was not found on PATH, ~/.local/bin, /usr/local/bin, or /opt/homebrew/bin.");
+        }
+        List<String> cmd = McpXtoolIosBridge.xtoolInstallCommand(xtool, target, cleanPath);
+        Map<String, Object> out = resultMap("iOS", "install", cmd,
+                runSafe(cmd, McpXtoolIosBridge.INSTALL_TIMEOUT));
+        out.put("bridge", "xtool");
+        return out;
+    }
+
+    private static McpXtoolIosBridge.@Nullable IpaValidationResult validatePhysicalIosArtifact(String cleanPath) {
+        boolean isIpa = McpXtoolIosBridge.isIpaPath(cleanPath);
+        boolean isApp = cleanPath.toLowerCase(Locale.ROOT).endsWith(".app");
+        if (!isIpa && !isApp) {
+            return null;
+        }
+        Path artifactPath;
+        try {
+            artifactPath = Path.of(cleanPath);
+        } catch (java.nio.file.InvalidPathException ex) {
+            return new McpXtoolIosBridge.IpaValidationResult(false, "", List.of(),
+                    "Refusing xtool install: invalid artifact path (" + ex.getMessage() + ").");
+        }
+        return isIpa
+                ? McpXtoolIosBridge.validateIpaForDeviceInstall(artifactPath)
+                : McpXtoolIosBridge.validateAppBundleInfoPlist(artifactPath);
+    }
+
+    Map<String, Object> uninstallPhysicalIosApp(@Nullable String target, String appId) {
+        String cleanAppId = requireNonBlank(appId, "appId");
+        String xtool = resolveXtoolBinary(effectiveOsName(), environment, userHome);
+        if (xtool == null) {
+            return xtoolErrorResult("uninstall",
+                    "xtool binary was not found on PATH, ~/.local/bin, /usr/local/bin, or /opt/homebrew/bin.");
+        }
+        List<String> cmd = McpXtoolIosBridge.xtoolUninstallCommand(xtool, target, cleanAppId);
+        Map<String, Object> out = resultMap("iOS", "uninstall", cmd, runSafe(cmd, Duration.ofSeconds(30)));
+        out.put("bridge", "xtool");
+        return out;
+    }
+
+    Map<String, Object> launchPhysicalIosApp(
+            @Nullable String target, String bundleId, @Nullable List<String> args) {
+        String cleanBundleId = requireNonBlank(bundleId, "bundleId");
+        String xtool = resolveXtoolBinary(effectiveOsName(), environment, userHome);
+        if (xtool == null) {
+            return xtoolErrorResult("launch",
+                    "xtool binary was not found on PATH, ~/.local/bin, /usr/local/bin, or /opt/homebrew/bin.");
+        }
+        List<String> cmd = McpXtoolIosBridge.xtoolLaunchCommand(xtool, target, cleanBundleId, args);
+        Map<String, Object> out = resultMap("iOS", "launch", cmd, runSafe(cmd, Duration.ofSeconds(30)));
+        out.put("bridge", "xtool");
+        return out;
+    }
+
+    static List<String> screenshotCommand(String platform, @Nullable String target, @Nullable Path outputPath) {
+        return McpMobileMediaCaptureHelper.screenshotCommand(
+                platform, target, outputPath, System.getProperty("os.name", ""), System.getenv(),
+                Path.of(System.getProperty("user.home", ".")));
+    }
+
+    static List<String> recordVideoCommand(
+            String platform, @Nullable String target, String outputTarget, int durationSeconds) {
+        return McpMobileMediaCaptureHelper.recordVideoCommand(
+                platform, target, outputTarget, durationSeconds, System.getProperty("os.name", ""), System.getenv(),
+                Path.of(System.getProperty("user.home", ".")));
+    }
+
+    Map<String, Object> captureScreenshot(String platform, @Nullable String target, Path outputPath) {
+        return McpMobileMediaCaptureHelper.captureScreenshot(
+                platform, target, outputPath, processRunner, binaryCaptureRunner, workingDirectory,
+                effectiveOsName(), environment, userHome);
+    }
+
+    Map<String, Object> recordVideo(
+            String platform, @Nullable String target, String outputTarget, int durationSeconds) {
+        return McpMobileMediaCaptureHelper.recordVideo(
+                platform, target, outputTarget, durationSeconds, processRunner, workingDirectory,
+                effectiveOsName(), environment, userHome);
+    }
+
+    Map<String, Object> captureAnimatedGif(
+            String platform, @Nullable String target, Path outputPath, int frameCount, int frameDelayMs) {
+        return McpMobileMediaCaptureHelper.captureAnimatedGif(
+                platform, target, outputPath, frameCount, frameDelayMs, processRunner, binaryCaptureRunner,
+                workingDirectory, effectiveOsName(), environment, userHome);
+    }
+
+    private static Map<String, Object> xtoolErrorResult(String action, String errorMessage) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("platform", "iOS");
+        out.put("action", action);
+        out.put("successful", false);
+        out.put("exitCode", -1);
+        out.put("command", List.of());
+        out.put("stdout", "");
+        out.put("stderr", errorMessage);
+        out.put("bridge", "xtool");
+        return out;
     }
 
     Map<String, Object> resetApp(String platform, String target, String appId) {
@@ -580,7 +753,7 @@ final class McpMobileLifecycleHelper {
         }
     }
 
-    private static List<String> targetedAdb(String target, String... args) {
+    private static List<String> targetedAdb(@Nullable String target, String... args) {
         List<String> cmd = new ArrayList<>();
         cmd.add(resolveAndroidBinary("adb"));
         if (target != null && !target.isBlank()) {
@@ -596,7 +769,7 @@ final class McpMobileLifecycleHelper {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("platform", platform);
         out.put("action", action);
-        out.put("successful", res.exitCode() == 0);
+        out.put("successful", res.exitCode() == 0 && !res.timedOut());
         out.put("exitCode", res.exitCode());
         out.put("command", cmd);
         out.put("stdout", res.stdout());
@@ -620,7 +793,7 @@ final class McpMobileLifecycleHelper {
         return value.trim();
     }
 
-    private static String textOrDefault(String value, String fallback) {
+    private static String textOrDefault(@Nullable String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value.trim();
     }
 
