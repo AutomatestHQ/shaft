@@ -244,12 +244,18 @@ class InferPrClassificationLabelTest(unittest.TestCase):
             },
         }
         with tempfile.TemporaryDirectory() as tmp:
-            event_path = Path(tmp) / "event.json"
+            tmp_path = Path(tmp)
+            event_path = tmp_path / "event.json"
             event_path.write_text(json.dumps(payload), encoding="utf-8")
+            ro_bin = tmp_path / "ro-bin"
+            ro_bin.mkdir()
+            ro_gh = ro_bin / "gh"
+            ro_gh.write_text("#!/bin/sh\necho 'HTTP 403' >&2\nexit 1\n", encoding="utf-8")
+            ro_gh.chmod(0o755)
             env = {
                 **os.environ,
                 "GITHUB_REPOSITORY": "AutomatestHQ/shaft",
-                "PATH": str(Path(sys.executable).parent),
+                "PATH": str(ro_bin),
             }
             proc = subprocess.run(
                 [sys.executable, str(ROOT / "scripts/ci/infer_pr_classification_label.py"), "--event", str(event_path)],

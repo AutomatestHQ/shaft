@@ -160,33 +160,46 @@ class ValidateReleaseNotesTest(unittest.TestCase):
 
     def test_cli_end_to_end_fork_pr_with_readonly_token_simulation(self):
         with tempfile.TemporaryDirectory() as tmp:
-            valid_event = Path(tmp) / "fork-valid.json"
+            tmp_path = Path(tmp)
+            valid_event = tmp_path / "fork-valid.json"
             valid_event.write_text(
                 json.dumps(self.fork_event("fix(api): keep redirect config", is_cross_repo=True)),
                 encoding="utf-8",
             )
-            bad_event = Path(tmp) / "fork-bad.json"
+            bad_event = tmp_path / "fork-bad.json"
             bad_event.write_text(
                 json.dumps(self.fork_event("WIP random changes", is_cross_repo=True)),
                 encoding="utf-8",
             )
-            conflict_event = Path(tmp) / "fork-conflict.json"
+            conflict_event = tmp_path / "fork-conflict.json"
             conflict_event.write_text(
                 json.dumps(
                     self.fork_event("fix: conflict", "bug", "enhancement", is_cross_repo=True)
                 ),
                 encoding="utf-8",
             )
-            # Restrict PATH so no gh binary is available (simulating read-only / no-API environment).
-            env = {
+            # Simulate a read-only fork GITHUB_TOKEN: GET pulls/{n} succeeds with 0 labels; POST returns 403.
+            ro_bin = tmp_path / "ro-bin"
+            ro_bin.mkdir()
+            ro_gh = ro_bin / "gh"
+            ro_gh.write_text(
+                "#!/bin/sh\n"
+                "for arg in \"$@\"; do\n"
+                "  if [ \"$arg\" = \"POST\" ]; then echo 'HTTP 403: Resource not accessible by integration' >&2; exit 1; fi\n"
+                "done\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            ro_gh.chmod(0o755)
+            ro_env = {
                 **os.environ,
                 "GITHUB_REPOSITORY": "AutomatestHQ/shaft",
-                "PATH": str(Path(sys.executable).parent),
+                "PATH": str(ro_bin),
             }
             valid_proc = subprocess.run(
                 [sys.executable, str(ROOT / "scripts/ci/validate_release_notes.py"), "--event", str(valid_event)],
                 cwd=ROOT,
-                env=env,
+                env=ro_env,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -197,7 +210,7 @@ class ValidateReleaseNotesTest(unittest.TestCase):
             bad_proc = subprocess.run(
                 [sys.executable, str(ROOT / "scripts/ci/validate_release_notes.py"), "--event", str(bad_event)],
                 cwd=ROOT,
-                env=env,
+                env=ro_env,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -208,12 +221,34 @@ class ValidateReleaseNotesTest(unittest.TestCase):
             conflict_proc = subprocess.run(
                 [sys.executable, str(ROOT / "scripts/ci/validate_release_notes.py"), "--event", str(conflict_event)],
                 cwd=ROOT,
-                env=env,
+                env=ro_env,
                 capture_output=True,
                 text=True,
                 check=False,
             )
             self.assertEqual(1, conflict_proc.returncode, conflict_proc.stdout + conflict_proc.stderr)
+
+            # Simulate GitHub API failure (5xx / rate limit): validator must fail closed.
+            fail_bin = tmp_path / "fail-bin"
+            fail_bin.mkdir()
+            fail_gh = fail_bin / "gh"
+            fail_gh.write_text("#!/bin/sh\necho 'HTTP 502 Bad Gateway' >&2\nexit 1\n", encoding="utf-8")
+            fail_gh.chmod(0o755)
+            fail_env = {
+                **os.environ,
+                "GITHUB_REPOSITORY": "AutomatestHQ/shaft",
+                "PATH": str(fail_bin),
+            }
+            fail_proc = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/ci/validate_release_notes.py"), "--event", str(valid_event)],
+                cwd=ROOT,
+                env=fail_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(1, fail_proc.returncode, fail_proc.stdout + fail_proc.stderr)
+            self.assertIn("failing closed", fail_proc.stdout)
 
     @staticmethod
     def fork_event(title: str, *labels: str, is_cross_repo: bool | None = True) -> dict:
