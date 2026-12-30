@@ -1,8 +1,19 @@
 package com.shaft.test.unittests;
 
+import com.shaft.tools.io.internal.CheckpointStatus;
 import com.shaft.tools.io.internal.FailureReporter;
+import com.shaft.tools.io.internal.ReportManagerHelper;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.testng.Assert;
 import org.testng.annotations.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 
 /**
  * Unit tests for {@link FailureReporter}.
@@ -113,6 +124,21 @@ public class FailureReporterUnitTest {
         } catch (RuntimeException e) {
             Assert.assertNotNull(e.getMessage(), "RuntimeException must carry a message");
         }
+    }
+
+    @Test(description = "fail(class, message, throwable): the attachment is named after the calling method")
+    public void attachmentShouldBeNamedAfterTheCallingMethod() {
+        List<String> titles = new ArrayList<>();
+        try (MockedStatic<ReportManagerHelper> report = Mockito.mockStatic(ReportManagerHelper.class)) {
+            report.when(() -> ReportManagerHelper.log(anyString(), anyList(), eq(CheckpointStatus.FAIL)))
+                    .thenAnswer(call -> titles.add(call.<List<List<Object>>>getArgument(1).getFirst().getFirst().toString()));
+            Assert.assertThrows(RuntimeException.class, FailureReporterUnitTest::openMissingReport);
+        }
+        Assert.assertEquals(titles, List.of("Failure reporter unit test - Open missing report"));
+    }
+
+    private static void openMissingReport() {
+        FailureReporter.fail(FailureReporterUnitTest.class, "missing report", new IllegalStateException("not found"));
     }
 
     @Test(description = "fail(class, message with assert, throwable): throws RuntimeException — kind is explicit, never text-inferred")

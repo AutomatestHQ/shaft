@@ -18,7 +18,7 @@ public class FailureReporter {
             String actionName = "fail";
             for (StackTraceElement stackTraceElement : Arrays.stream(Thread.currentThread().getStackTrace()).toList()) {
                 var methodName = stackTraceElement.getMethodName();
-                if (!methodName.toLowerCase(Locale.ROOT).contains("fail")) {
+                if (!"getStackTrace".equals(methodName) && !methodName.toLowerCase(Locale.ROOT).contains("fail")) {
                     actionName = methodName;
                     break;
                 }
