@@ -337,5 +337,45 @@ final class WaveStrOvmFagSkyOraclesJUnitTest {
                 Map.of(), Map.of(), Map.of(), 2, 2, false);
         assertFalse(deterministicFail.passed());
         assertEquals("DETERMINISTIC-FAIL", deterministicFail.verdict());
+
+        // Exercise text blocks, escaped chars/strings, @TestFactory non-void skip, and unclosed comments/clauses.
+        String advancedSource = "class AdvTest {\n"
+                + "  " + TEST_ANN + "Factory int notVoid() { return 1; }\n"
+                + "  " + TEST_ANN + "\n"
+                + "  void textBlockAndChars() {\n"
+                + "    char q = '\\'';\n"
+                + "    String s = \"escaped \\\" brace }\";\n"
+                + "    String tb = \"\"\"\n      line with \\\" and } brace\n      \"\"\";\n"
+                + "    int ratio = 10 / 2;\n"
+                + "    Assertions.assertEquals(5, ratio);\n"
+                + "  }\n"
+                + "}\n";
+        List<TestMethod> advParsed = AgentTestIntegrityAndAssertionStrengthOracle.parseTestMethods(
+                "AdvTest.java", advancedSource);
+        assertEquals(1, advParsed.size());
+        assertEquals("textBlockAndChars", advParsed.get(0).name());
+        assertTrue(advParsed.get(0).body().contains("assertEquals(5, ratio)"));
+        assertTrue(AgentTestIntegrityAndAssertionStrengthOracle.parseTestMethods(
+                "Unclosed.java", TEST_ANN + " void broken() { /* unclosed").isEmpty());
+        assertTrue(AgentTestIntegrityAndAssertionStrengthOracle.audit(
+                Map.of("AdvTest.java", advancedSource),
+                Map.of("MovedAdvTest.java", advancedSource),
+                Map.of("src/main/java/Clean.java", "class Clean { int div() { return 10 / 2; } /* eof"),
+                2, 0, false).passed());
+
+        // Exercise AtqlClause validation and release-proof cost overflow / malformed repeat/paren branches.
+        assertThrows(IllegalArgumentException.class, () -> new AtqlClause(" ", null, 1, null));
+        assertThrows(IllegalArgumentException.class, () -> new AtqlClause("A", null, 0, null));
+        assertThrows(IllegalArgumentException.class, () -> new AtqlClause("A", null, 1, "=="));
+        assertThrows(IllegalArgumentException.class, () -> AgentTrajectoryOtelAndEvalOracle.parseAtql("A}"));
+        assertThrows(IllegalArgumentException.class, () -> AgentTrajectoryOtelAndEvalOracle.parseAtql("A)"));
+        ReleaseProofVerdict overflowCost = AgentTrajectoryOtelAndEvalOracle.evaluateReleaseProof(
+                List.of(true, true, true, true, true, true, true, true, true, true),
+                List.of(
+                        new Span("1", "LLM", "OK", Double.MAX_VALUE, "known"),
+                        new Span("2", "LLM", "OK", Double.MAX_VALUE, "known")),
+                0.90);
+        assertEquals("unknown", overflowCost.costKind());
+        assertNull(overflowCost.totalCostUsd());
     }
 }

@@ -104,6 +104,9 @@ public final class AgentTrajectoryOtelAndEvalOracle {
         }
     }
 
+    private record CostSummary(String costKind, @Nullable Double totalCostUsd) {
+    }
+
     private static final String[] TOKEN_PREFIXES = {
             "ghp" + "_",
             "github_pat" + "_",
@@ -131,57 +134,78 @@ public final class AgentTrajectoryOtelAndEvalOracle {
         String pendingEdge = null;
         for (int i = 0; i < tokens.length; i++) {
             String raw = tokens[i];
-            String tok = raw;
-            if (tok.equals("->") || tok.equals(">>")) {
+            if (isEdgeToken(raw)) {
                 if (i == 0 || pendingEdge != null) {
-                    throw new IllegalArgumentException("Unexpected edge: " + tok);
+                    throw new IllegalArgumentException("Unexpected edge: " + raw);
                 }
-                pendingEdge = tok;
+                pendingEdge = raw;
                 continue;
             }
-            String actor;
-            String status = null;
-            int minRep = 1;
-            int brace = tok.indexOf('{');
-            if (brace >= 0) {
-                if (!tok.startsWith("{>=", brace) || !tok.endsWith("}")) {
-                    throw new IllegalArgumentException("Malformed ATQL repeat clause: " + raw);
-                }
-                minRep = Integer.parseInt(tok.substring(brace + 3, tok.length() - 1));
-                tok = tok.substring(0, brace);
-            } else if (tok.indexOf('}') >= 0) {
-                throw new IllegalArgumentException("Unexpected '}' in ATQL clause: " + raw);
-            }
-            int lp = tok.indexOf('(');
-            if (lp >= 0) {
-                if (!tok.endsWith(")")) {
-                    throw new IllegalArgumentException("Unclosed '(' in ATQL clause: " + raw);
-                }
-                actor = tok.substring(0, lp);
-                status = tok.substring(lp + 1, tok.length() - 1);
-                if (status.isBlank()) {
-                    throw new IllegalArgumentException("Empty ATQL status predicate: " + raw);
-                }
-            } else {
-                if (tok.indexOf(')') >= 0) {
-                    throw new IllegalArgumentException("Unexpected ')' in ATQL clause: " + raw);
-                }
-                actor = tok;
-            }
-            if (actor.isEmpty() || minRep < 1) {
-                throw new IllegalArgumentException("Invalid ATQL clause: " + raw);
-            }
-            clauses.add(new AtqlClause(
-                    actor.toUpperCase(Locale.ROOT),
-                    status == null ? null : status.toUpperCase(Locale.ROOT),
-                    minRep,
-                    pendingEdge));
+            clauses.add(parseClauseToken(raw, pendingEdge));
             pendingEdge = null;
         }
         if (pendingEdge != null) {
             throw new IllegalArgumentException("ATQL query cannot end with an edge");
         }
         return List.copyOf(clauses);
+    }
+
+    private static boolean isEdgeToken(String tok) {
+        return "->".equals(tok) || ">>".equals(tok);
+    }
+
+    private static AtqlClause parseClauseToken(String raw, @Nullable String edgeBefore) {
+        int minRep = 1;
+        String base = raw;
+        int brace = base.indexOf('{');
+        if (brace >= 0) {
+            minRep = parseRepeatBound(base, brace, raw);
+            base = base.substring(0, brace);
+        } else if (base.indexOf('}') >= 0) {
+            throw new IllegalArgumentException("Unexpected '}' in ATQL clause: " + raw);
+        }
+        return parseActorAndStatus(base, raw, minRep, edgeBefore);
+    }
+
+    private static int parseRepeatBound(String tok, int brace, String raw) {
+        if (!tok.startsWith("{>=", brace) || !tok.endsWith("}")) {
+            throw new IllegalArgumentException("Malformed ATQL repeat clause: " + raw);
+        }
+        int minRep = Integer.parseInt(tok.substring(brace + 3, tok.length() - 1));
+        if (minRep < 1) {
+            throw new IllegalArgumentException("Invalid ATQL repeat count: " + raw);
+        }
+        return minRep;
+    }
+
+    private static AtqlClause parseActorAndStatus(
+            String base, String raw, int minRep, @Nullable String edgeBefore) {
+        int lp = base.indexOf('(');
+        String actor;
+        String status = null;
+        if (lp >= 0) {
+            if (!base.endsWith(")")) {
+                throw new IllegalArgumentException("Unclosed '(' in ATQL clause: " + raw);
+            }
+            actor = base.substring(0, lp);
+            status = base.substring(lp + 1, base.length() - 1);
+            if (status.isBlank()) {
+                throw new IllegalArgumentException("Empty ATQL status predicate: " + raw);
+            }
+        } else {
+            if (base.indexOf(')') >= 0) {
+                throw new IllegalArgumentException("Unexpected ')' in ATQL clause: " + raw);
+            }
+            actor = base;
+        }
+        if (actor.isEmpty()) {
+            throw new IllegalArgumentException("Invalid ATQL clause: " + raw);
+        }
+        return new AtqlClause(
+                actor.toUpperCase(Locale.ROOT),
+                status == null ? null : status.toUpperCase(Locale.ROOT),
+                minRep,
+                edgeBefore);
     }
 
     /**
@@ -262,20 +286,7 @@ public final class AgentTrajectoryOtelAndEvalOracle {
         int i = 0;
         int n = input.length();
         while (i < n) {
-            boolean atWordBoundary = (i == 0) || !isWordChar(input.charAt(i - 1));
-            int matchedLen = 0;
-            if (atWordBoundary) {
-                if (input.regionMatches(true, i, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
-                    matchedLen = BEARER_PREFIX.length();
-                } else {
-                    for (String p : TOKEN_PREFIXES) {
-                        if (input.startsWith(p, i)) {
-                            matchedLen = p.length();
-                            break;
-                        }
-                    }
-                }
-            }
+            int matchedLen = matchSecretPrefixAt(input, i);
             if (matchedLen > 0) {
                 out.append(input, i, i + matchedLen).append("[REDACTED]");
                 i += matchedLen;
@@ -288,6 +299,21 @@ public final class AgentTrajectoryOtelAndEvalOracle {
             }
         }
         return out.toString();
+    }
+
+    private static int matchSecretPrefixAt(String input, int i) {
+        if (i > 0 && isWordChar(input.charAt(i - 1))) {
+            return 0;
+        }
+        if (input.regionMatches(true, i, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
+            return BEARER_PREFIX.length();
+        }
+        for (String prefix : TOKEN_PREFIXES) {
+            if (input.startsWith(prefix, i)) {
+                return prefix.length();
+            }
+        }
+        return 0;
     }
 
     private static boolean isWordChar(char ch) {
@@ -318,31 +344,9 @@ public final class AgentTrajectoryOtelAndEvalOracle {
             throw new IllegalArgumentException("minPassRate must be finite and within [0.0, 1.0]");
         }
         int total = trials.size();
-        int passed = 0;
-        for (Boolean ok : trials) {
-            Objects.requireNonNull(ok, "trial");
-            if (ok) {
-                passed++;
-            }
-        }
+        int passed = countPassedTrials(trials);
         double rate = total == 0 ? 0.0 : ((double) passed) / total;
-        boolean anyUnknown = spans.isEmpty();
-        double sum = 0.0;
-        for (Span s : spans) {
-            Objects.requireNonNull(s, "span");
-            Double costUsd = s.costUsd();
-            if (costUsd == null
-                    || !Double.isFinite(costUsd)
-                    || costUsd < 0.0
-                    || !"known".equalsIgnoreCase(s.costKind())) {
-                anyUnknown = true;
-            } else {
-                sum += costUsd;
-                if (!Double.isFinite(sum)) {
-                    anyUnknown = true;
-                }
-            }
-        }
+        CostSummary cost = summarizeCosts(spans);
         List<String> reasons = new ArrayList<>();
         if (total < 10) {
             reasons.add("insufficient_trials:" + total);
@@ -354,9 +358,43 @@ public final class AgentTrajectoryOtelAndEvalOracle {
                 reasons.isEmpty(),
                 total,
                 rate,
-                anyUnknown ? "unknown" : "known",
-                anyUnknown ? null : sum,
+                cost.costKind(),
+                cost.totalCostUsd(),
                 reasons
         );
+    }
+
+    private static int countPassedTrials(List<Boolean> trials) {
+        int passed = 0;
+        for (Boolean ok : trials) {
+            if (Objects.requireNonNull(ok, "trial")) {
+                passed++;
+            }
+        }
+        return passed;
+    }
+
+    private static CostSummary summarizeCosts(List<Span> spans) {
+        if (spans.isEmpty()) {
+            return new CostSummary("unknown", null);
+        }
+        double sum = 0.0;
+        for (Span span : spans) {
+            Double costUsd = Objects.requireNonNull(span, "span").costUsd();
+            if (costUsd == null || !isValidKnownCost(span, costUsd)) {
+                return new CostSummary("unknown", null);
+            }
+            sum += costUsd;
+            if (!Double.isFinite(sum)) {
+                return new CostSummary("unknown", null);
+            }
+        }
+        return new CostSummary("known", sum);
+    }
+
+    private static boolean isValidKnownCost(Span span, double costUsd) {
+        return Double.isFinite(costUsd)
+                && costUsd >= 0.0
+                && "known".equalsIgnoreCase(span.costKind());
     }
 }

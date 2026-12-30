@@ -170,6 +170,25 @@ public final class AgentCapabilityTraceAndEvalMatrixOracle {
      */
     public static DecisionScore scoreLocatorDecisionProbabilities(
             double[] probabilities, double[] utilities, int observedTierIndex) {
+        validateTierInputs(probabilities, utilities, observedTierIndex);
+        double sum = 0.0;
+        double expectedUtility = 0.0;
+        double brier = 0.0;
+        for (int i = 0; i < 3; i++) {
+            double p = requireValidProbability(probabilities[i]);
+            double u = requireFiniteUtility(utilities[i]);
+            sum += p;
+            expectedUtility += p * u;
+            double diff = p - (i == observedTierIndex ? 1.0 : 0.0);
+            brier += diff * diff;
+        }
+        if (Math.abs(sum - 1.0) > SIMPLEX_TOLERANCE) {
+            throw new IllegalArgumentException("Probability simplex must sum to 1.0 +/- 1e-4");
+        }
+        return new DecisionScore(expectedUtility, brier);
+    }
+
+    private static void validateTierInputs(double[] probabilities, double[] utilities, int observedTierIndex) {
         Objects.requireNonNull(probabilities, "probabilities");
         Objects.requireNonNull(utilities, "utilities");
         if (probabilities.length != 3 || utilities.length != 3) {
@@ -178,28 +197,20 @@ public final class AgentCapabilityTraceAndEvalMatrixOracle {
         if (observedTierIndex < 0 || observedTierIndex >= 3) {
             throw new IllegalArgumentException("observedTierIndex must be in [0, 2]");
         }
-        double sum = 0.0;
-        double expectedUtility = 0.0;
-        double brier = 0.0;
-        for (int i = 0; i < 3; i++) {
-            double p = probabilities[i];
-            double u = utilities[i];
-            if (!Double.isFinite(p) || p < 0.0) {
-                throw new IllegalArgumentException("Probabilities must be finite and >= 0");
-            }
-            if (!Double.isFinite(u)) {
-                throw new IllegalArgumentException("Utilities must be finite");
-            }
-            sum += p;
-            expectedUtility += p * u;
-            double target = (i == observedTierIndex) ? 1.0 : 0.0;
-            double diff = p - target;
-            brier += diff * diff;
+    }
+
+    private static double requireValidProbability(double p) {
+        if (!Double.isFinite(p) || p < 0.0) {
+            throw new IllegalArgumentException("Probabilities must be finite and >= 0");
         }
-        if (Math.abs(sum - 1.0) > SIMPLEX_TOLERANCE) {
-            throw new IllegalArgumentException("Probability simplex must sum to 1.0 +/- 1e-4");
+        return p;
+    }
+
+    private static double requireFiniteUtility(double u) {
+        if (!Double.isFinite(u)) {
+            throw new IllegalArgumentException("Utilities must be finite");
         }
-        return new DecisionScore(expectedUtility, brier);
+        return u;
     }
 
     /**
@@ -213,29 +224,9 @@ public final class AgentCapabilityTraceAndEvalMatrixOracle {
      */
     public static PairedComparison comparePairedEvalRuns(
             List<EvalRow> baseline, List<EvalRow> candidate) {
-        Objects.requireNonNull(baseline, "baseline");
-        Objects.requireNonNull(candidate, "candidate");
-        Map<String, EvalRow> baseMap = new LinkedHashMap<>();
-        for (EvalRow row : baseline) {
-            Objects.requireNonNull(row, "baseline row");
-            if (baseMap.put(row.rowId(), row) != null) {
-                throw new IllegalArgumentException("Duplicate baseline rowId: " + row.rowId());
-            }
-        }
-        Map<String, EvalRow> candMap = new LinkedHashMap<>();
-        for (EvalRow row : candidate) {
-            Objects.requireNonNull(row, "candidate row");
-            if (candMap.put(row.rowId(), row) != null) {
-                throw new IllegalArgumentException("Duplicate candidate rowId: " + row.rowId());
-            }
-        }
-
-        Map<RowState, Integer> breakdown = new LinkedHashMap<>();
-        for (RowState state : RowState.values()) {
-            if (state != RowState.SCORED) {
-                breakdown.put(state, 0);
-            }
-        }
+        Map<String, EvalRow> baseMap = indexUniqueRows(baseline, "baseline");
+        Map<String, EvalRow> candMap = indexUniqueRows(candidate, "candidate");
+        Map<RowState, Integer> breakdown = initDegradedBreakdown();
 
         int pairedCount = 0;
         int degradedCount = 0;
@@ -251,15 +242,39 @@ public final class AgentCapabilityTraceAndEvalMatrixOracle {
                 deltaSum += (cand.score() - base.score());
             } else {
                 degradedCount++;
-                if (base.state() != RowState.SCORED) {
-                    breakdown.merge(base.state(), 1, Integer::sum);
-                }
-                if (cand.state() != RowState.SCORED) {
-                    breakdown.merge(cand.state(), 1, Integer::sum);
-                }
+                recordDegradedState(breakdown, base.state());
+                recordDegradedState(breakdown, cand.state());
             }
         }
         double meanDelta = pairedCount == 0 ? 0.0 : deltaSum / pairedCount;
         return new PairedComparison(pairedCount, meanDelta, degradedCount, breakdown);
+    }
+
+    private static Map<String, EvalRow> indexUniqueRows(List<EvalRow> rows, String label) {
+        Objects.requireNonNull(rows, label);
+        Map<String, EvalRow> map = new LinkedHashMap<>();
+        for (EvalRow row : rows) {
+            Objects.requireNonNull(row, label + " row");
+            if (map.put(row.rowId(), row) != null) {
+                throw new IllegalArgumentException("Duplicate " + label + " rowId: " + row.rowId());
+            }
+        }
+        return map;
+    }
+
+    private static Map<RowState, Integer> initDegradedBreakdown() {
+        Map<RowState, Integer> breakdown = new LinkedHashMap<>();
+        for (RowState state : RowState.values()) {
+            if (state != RowState.SCORED) {
+                breakdown.put(state, 0);
+            }
+        }
+        return breakdown;
+    }
+
+    private static void recordDegradedState(Map<RowState, Integer> breakdown, RowState state) {
+        if (state != RowState.SCORED) {
+            breakdown.merge(state, 1, Integer::sum);
+        }
     }
 }
