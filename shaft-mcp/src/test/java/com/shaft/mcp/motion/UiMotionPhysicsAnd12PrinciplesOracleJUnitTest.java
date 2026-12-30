@@ -342,6 +342,79 @@ final class UiMotionPhysicsAnd12PrinciplesOracleJUnitTest {
         AuditResult tooSlow = UiMotionPhysicsAnd12PrinciplesOracle.auditStaggerSchedule(4, 80.0, true);
         assertFalse(tooSlow.ok());
         assertTrue(tooSlow.violations().contains("STAGGER_STEP_OUT_OF_RANGE"));
+        assertTrue(UiMotionPhysicsAnd12PrinciplesOracle.auditStaggerSchedule(3, -5.0, true)
+                .violations().contains("INVALID_STAGGER_PARAMETERS"));
+    }
+
+    @Test
+    void coversMatrix3dUnitsVendorPrefixesEscapesAndBranchBoundaries() {
+        // Matrix3d zero-scale detection across columns 0, 4, 8 and non-singular pass
+        assertTrue(auditWithCss("transform: matrix3d(0,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1);", false)
+                .violations().contains("FORBIDDEN_SCALE_ZERO"));
+        assertTrue(auditWithCss("transform: matrix3d(1,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,1);", false)
+                .violations().contains("FORBIDDEN_SCALE_ZERO"));
+        assertTrue(auditWithCss("transform: matrix3d(1,0,0,0, 0,1,0,0, 0,0,0,0, 0,0,0,1);", false)
+                .violations().contains("FORBIDDEN_SCALE_ZERO"));
+        assertTrue(auditWithCss("transform: matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1);", false).ok());
+        assertTrue(auditWithCss("transform: matrix(1, 0, 0, 0, 0, 0);", false)
+                .violations().contains("FORBIDDEN_SCALE_ZERO"));
+        assertTrue(auditWithCss("transform: matrix(1, 0);", false).ok());
+
+        // Identity vs non-identity matrix3d and offset-path under reduced-motion
+        assertTrue(auditWithCss("@media (prefers-reduced-motion: reduce) { .c { transform: matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1); } }", false).ok());
+        assertTrue(auditWithCss("@media (prefers-reduced-motion: reduce) { .c { transform: matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,0, 10,0,0,1); } }", false)
+                .violations().contains("REDUCED_MOTION_SPATIAL_TRANSFORM_FORBIDDEN"));
+        assertTrue(auditWithCss("@media (prefers-reduced-motion: reduce) { .c { offset-path: path('M0,0 L10,10'); } }", false)
+                .violations().contains("REDUCED_MOTION_SPATIAL_TRANSFORM_FORBIDDEN"));
+        assertTrue(auditWithCss("@keyframes slide { to { transform: translateX(10px); } } "
+                + "@media (prefers-reduced-motion: reduce) { .c { animation-name: slide; } }", false)
+                .violations().contains("REDUCED_MOTION_SPATIAL_TRANSFORM_FORBIDDEN"));
+
+        // Blur units cm, mm, q, and calc whitespace / overflow handling
+        assertTrue(auditWithCss("filter: blur(1cm);", false).violations().contains("FORBIDDEN_BLUR_OVER_20PX"));
+        assertTrue(auditWithCss("filter: blur(10mm);", false).violations().contains("FORBIDDEN_BLUR_OVER_20PX"));
+        assertTrue(auditWithCss("filter: blur(30q);", false).violations().contains("FORBIDDEN_BLUR_OVER_20PX"));
+        assertTrue(auditWithCss("filter: blur(calc( 4px ));", false).ok());
+        assertTrue(auditWithCss("filter: blur(1e400px);", false).violations().contains("FORBIDDEN_BLUR_OVER_20PX"));
+
+        // Vendor prefixes -moz- and -o-, cubic-bezier(), empty transition layers, and transition-property
+        assertTrue(auditWithCss("-moz-transition: all 200ms;", false).violations().contains("FORBIDDEN_TRANSITION_ALL"));
+        assertTrue(auditWithCss("-o-transition-property: width;", false).violations().contains("FORBIDDEN_LAYOUT_THRASH_PROPERTY"));
+        assertTrue(auditWithCss("transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), ;", false).ok());
+
+        // Non-hex escape, hex escape without space, unclosed string, unmatched brace, unclosed parens
+        assertTrue(auditWithCss("transition: \\width 200ms;", false).violations().contains("FORBIDDEN_LAYOUT_THRASH_PROPERTY"));
+        assertTrue(auditWithCss("transition: \\000077idth 200ms;", false).violations().contains("FORBIDDEN_LAYOUT_THRASH_PROPERTY"));
+        assertTrue(auditWithCss(".a { content: \"unclosed; } }}", false).ok());
+        assertTrue(auditWithCss("transform: scale(1) scale(calc(2 - 1)) scale(+1) scale(abc) scale(1e400) scale(;", false).ok());
+        assertTrue(auditWithCss("filter: blur(4px) blur(;", false).ok());
+
+        // Individual invalid telemetry fields & spring NaN parameter branches
+        assertThrows(IllegalArgumentException.class,
+                () -> UiMotionPhysicsAnd12PrinciplesOracle.evaluateAnalyticSpring(0.1, 100.0, Double.NaN, 1.0, 0.0));
+        assertThrows(IllegalArgumentException.class,
+                () -> UiMotionPhysicsAnd12PrinciplesOracle.evaluateAnalyticSpring(0.1, 100.0, 10.0, Double.NaN, 0.0));
+        assertTrue(UiMotionPhysicsAnd12PrinciplesOracle.auditMotionSpan(new MotionSpanTelemetry(
+                "click", 1, -1.0, 150.0, true, 1.0, 1.0, false, null, false, 0.0, 0.0, 0.0, true, 0.0))
+                .violations().contains("INVALID_TELEMETRY_VALUES"));
+        assertTrue(UiMotionPhysicsAnd12PrinciplesOracle.auditMotionSpan(new MotionSpanTelemetry(
+                "click", 1, 200.0, -1.0, true, 1.0, 1.0, false, null, false, 0.0, 0.0, 0.0, true, 0.0))
+                .violations().contains("INVALID_TELEMETRY_VALUES"));
+        assertTrue(UiMotionPhysicsAnd12PrinciplesOracle.auditMotionSpan(new MotionSpanTelemetry(
+                "click", 1, 200.0, 150.0, true, 1.0, Double.NaN, true, null, false, 0.0, 0.0, 0.0, true, 0.0))
+                .violations().contains("TEXT_NODE_DEFORMATION_FORBIDDEN"));
+        assertTrue(UiMotionPhysicsAnd12PrinciplesOracle.auditMotionSpan(new MotionSpanTelemetry(
+                "click", 1, 200.0, 150.0, true, 1.0, 1.0, false, null, false, -0.1, 0.0, 0.0, true, 0.0))
+                .violations().contains("INVALID_TELEMETRY_VALUES"));
+        assertTrue(UiMotionPhysicsAnd12PrinciplesOracle.auditMotionSpan(new MotionSpanTelemetry(
+                "click", 1, 200.0, 150.0, true, 1.0, 1.0, false, null, false, 0.0, -1.0, 0.0, true, 0.0))
+                .violations().contains("INVALID_TELEMETRY_VALUES"));
+        assertTrue(UiMotionPhysicsAnd12PrinciplesOracle.auditMotionSpan(new MotionSpanTelemetry(
+                "click", 1, 200.0, 150.0, true, 1.0, 1.0, false, null, false, 0.0, 0.0, -0.1, true, 0.0))
+                .violations().contains("INVALID_TELEMETRY_VALUES"));
+        assertTrue(UiMotionPhysicsAnd12PrinciplesOracle.auditMotionSpan(new MotionSpanTelemetry(
+                "click", 1, 200.0, 150.0, true, 1.0, 1.0, false, null, false, 0.0, 0.0, 0.0, true, -0.1))
+                .violations().contains("INVALID_TELEMETRY_VALUES"));
     }
 
     private static AuditResult auditWithCss(String css, boolean mobile) {

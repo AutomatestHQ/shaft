@@ -7,6 +7,7 @@ import java.lang.annotation.Target;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
@@ -79,11 +80,11 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     private static final Pattern BARE_EASE_IN_PATTERN =
             Pattern.compile("(?<![-\\w])ease-in(?![-\\w])", Pattern.CASE_INSENSITIVE);
     private static final Pattern SCALE_CALL_PATTERN =
-            Pattern.compile("(?<![-\\w])scale(?:[xyz]|3d)?\\s*\\(", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("(?<![-\\w])(scale(?:[xyz]|3d)?)\\s*\\(", Pattern.CASE_INSENSITIVE);
     private static final Pattern MATRIX_CALL_PATTERN =
             Pattern.compile("(?<![-\\w])(matrix(?:3d)?)\\s*\\(", Pattern.CASE_INSENSITIVE);
     private static final Pattern BLUR_CALL_PATTERN =
-            Pattern.compile("(?<![-\\w])blur\\s*\\(", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("(?<![-\\w])(blur)\\s*\\(", Pattern.CASE_INSENSITIVE);
     private static final Pattern CSS_LENGTH_TOKEN_PATTERN =
             Pattern.compile("([+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\\s*(px|rem|em|pt|pc|in|cm|mm|q)\\b",
                     Pattern.CASE_INSENSITIVE);
@@ -123,16 +124,13 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     private static final Set<String> RESET_KEYWORDS = Set.of(
             "none", "initial", "unset", "revert", "inherit"
     );
-
     private static final Set<String> TRANSITION_NON_PROPERTY_KEYWORDS = Set.of(
             "ease", "ease-in", "ease-out", "ease-in-out", "linear",
             "step-start", "step-end", "normal", "allow-discrete",
             "none", "initial", "unset", "revert", "inherit"
     );
-
     private static final Set<String> LAYOUT_THRASH_PROPERTIES = Set.of(
-            "width", "min-width", "max-width",
-            "height", "min-height", "max-height",
+            "width", "min-width", "max-width", "height", "min-height", "max-height",
             "inline-size", "min-inline-size", "max-inline-size",
             "block-size", "min-block-size", "max-block-size",
             "top", "right", "bottom", "left",
@@ -149,12 +147,9 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
             "font-size", "line-height", "letter-spacing", "word-spacing",
             "gap", "row-gap", "column-gap", "flex", "flex-basis"
     );
-
     private static final Set<String> TIMING_PROPERTIES = Set.of(
-            "transition", "transition-timing-function",
-            "animation", "animation-timing-function"
+            "transition", "transition-timing-function", "animation", "animation-timing-function"
     );
-
     private static final Set<String> STANDALONE_SPATIAL_PROPERTIES = Set.of(
             "translate", "rotate", "scale", "offset-path"
     );
@@ -167,6 +162,9 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
             @Nullable String keyframeName,
             boolean inPositiveReducedMotion
     ) {
+    }
+
+    private record FuncCall(String name, String args) {
     }
 
     private static final class Frame {
@@ -208,17 +206,12 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
      *     {@code mass <= 0}, {@code damping < 0}, or intermediate math overflows/underflows precision
      */
     public static double evaluateAnalyticSpring(
-            double tSec,
-            double stiffness,
-            double damping,
-            double mass,
-            double initialVelocity
+            double tSec, double stiffness, double damping, double mass, double initialVelocity
     ) {
         validateSpringParameters(tSec, stiffness, damping, mass, initialVelocity);
         if (tSec <= 0.0) {
             return 0.0;
         }
-
         double sqrtK = Math.sqrt(stiffness);
         double sqrtM = Math.sqrt(mass);
         double omega0 = sqrtK / sqrtM;
@@ -227,7 +220,6 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
                 || (damping > 0.0 && zeta == 0.0)) {
             throw new IllegalArgumentException("Spring natural frequency and damping ratio must be finite");
         }
-
         double displacement = evaluateOscillatorRegime(tSec, omega0, zeta, initialVelocity);
         if (!Double.isFinite(displacement)) {
             throw new IllegalArgumentException("Analytic spring evaluation overflowed finite double precision");
@@ -236,17 +228,10 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static void validateSpringParameters(
-            double tSec,
-            double stiffness,
-            double damping,
-            double mass,
-            double initialVelocity
+            double tSec, double stiffness, double damping, double mass, double initialVelocity
     ) {
-        if (!Double.isFinite(tSec)
-                || !Double.isFinite(stiffness)
-                || !Double.isFinite(damping)
-                || !Double.isFinite(mass)
-                || !Double.isFinite(initialVelocity)) {
+        if (!Double.isFinite(tSec) || !Double.isFinite(stiffness) || !Double.isFinite(damping)
+                || !Double.isFinite(mass) || !Double.isFinite(initialVelocity)) {
             throw new IllegalArgumentException("spring parameters must be finite");
         }
         if (stiffness <= 0.0 || mass <= 0.0) {
@@ -258,20 +243,15 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static double evaluateOscillatorRegime(
-            double tSec,
-            double omega0,
-            double zeta,
-            double initialVelocity
+            double tSec, double omega0, double zeta, double initialVelocity
     ) {
         double wt = omega0 * tSec;
         if (initialVelocity == 0.0 && wt < SMALL_T_TAYLOR_LIMIT && zeta * wt < SMALL_T_TAYLOR_LIMIT) {
             return evaluateSmallTimeZeroVelocitySeries(wt, zeta);
         }
-
         if (Math.abs(zeta - 1.0) <= CRITICAL_DAMPING_EPSILON) {
             return -Math.expm1(-wt) + (initialVelocity - omega0) * tSec * Math.exp(-wt);
         }
-
         if (zeta < 1.0) {
             double omegaD = omega0 * Math.sqrt((1.0 - zeta) * (1.0 + zeta));
             double decay = Math.exp(-zeta * wt);
@@ -280,7 +260,6 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
             return -Math.expm1(-zeta * wt)
                     + decay * (2.0 * sinHalf * sinHalf + coeffB * Math.sin(omegaD * tSec));
         }
-
         double sqrtTerm = zeta > LARGE_ZETA_ASYMPTOTIC ? zeta : Math.sqrt((zeta - 1.0) * (zeta + 1.0));
         double alpha = omega0 * sqrtTerm;
         double sumZeta = zeta + sqrtTerm;
@@ -296,10 +275,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         double u2 = wt * wt;
         double zw = zeta * wt;
         double zw2 = zw * zw;
-        double poly = 0.5
-                - (zw / 3.0)
-                + ((4.0 * zw2 - u2) / 24.0)
-                + ((zw * (u2 - 2.0 * zw2)) / 30.0);
+        double poly = 0.5 - (zw / 3.0) + ((4.0 * zw2 - u2) / 24.0) + ((zw * (u2 - 2.0 * zw2)) / 30.0);
         return u2 * poly;
     }
 
@@ -350,8 +326,11 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     public record AuditResult(boolean ok, List<String> violations) {
         /** Enforces a non-null, unmodifiable defensive copy of {@code violations}. */
         public AuditResult {
-            Objects.requireNonNull(violations, "violations");
-            violations = List.copyOf(violations);
+            List<String> copy = new ArrayList<>(Objects.requireNonNull(violations, "violations"));
+            for (String item : copy) {
+                Objects.requireNonNull(item, "violation");
+            }
+            violations = Collections.unmodifiableList(copy);
         }
     }
 
@@ -366,7 +345,6 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     public static AuditResult auditMotionSpan(MotionSpanTelemetry telemetry) {
         Objects.requireNonNull(telemetry, "telemetry");
         List<String> violations = new ArrayList<>();
-
         if (hasInvalidNumericTelemetry(telemetry)) {
             violations.add("INVALID_TELEMETRY_VALUES");
         }
@@ -374,7 +352,6 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         auditTimingAndInertness(telemetry, violations);
         auditCssSnippet(telemetry, violations);
         auditClsAndAccessibility(telemetry, violations);
-
         return new AuditResult(violations.isEmpty(), violations);
     }
 
@@ -387,25 +364,16 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
      * @param hasFillModeBoth whether {@code animation-fill-mode: both} is applied
      * @return immutable {@link AuditResult} containing {@code ok} and ordered violation codes
      */
-    public static AuditResult auditStaggerSchedule(
-            int itemCount,
-            double stepDelayMs,
-            boolean hasFillModeBoth
-    ) {
+    public static AuditResult auditStaggerSchedule(int itemCount, double stepDelayMs, boolean hasFillModeBoth) {
         List<String> violations = new ArrayList<>();
-        if (itemCount < 0 || !Double.isFinite(stepDelayMs) || stepDelayMs < 0.0) {
+        if (itemCount < 0 || !isFiniteNonNegative(stepDelayMs)) {
             violations.add("INVALID_STAGGER_PARAMETERS");
             return new AuditResult(false, violations);
         }
-        if (itemCount > MAX_STAGGER_ITEMS) {
-            violations.add("STAGGER_ITEM_CAP_EXCEEDED");
-        }
-        if (itemCount > 1 && (stepDelayMs < MIN_STAGGER_STEP_MS || stepDelayMs > MAX_STAGGER_STEP_MS)) {
-            violations.add("STAGGER_STEP_OUT_OF_RANGE");
-        }
-        if (itemCount > 1 && !hasFillModeBoth) {
-            violations.add("STAGGER_MISSING_FILL_MODE_BOTH");
-        }
+        addIf(itemCount > MAX_STAGGER_ITEMS, "STAGGER_ITEM_CAP_EXCEEDED", violations);
+        addIf(itemCount > 1 && (stepDelayMs < MIN_STAGGER_STEP_MS || stepDelayMs > MAX_STAGGER_STEP_MS),
+                "STAGGER_STEP_OUT_OF_RANGE", violations);
+        addIf(itemCount > 1 && !hasFillModeBoth, "STAGGER_MISSING_FILL_MODE_BOTH", violations);
         return new AuditResult(violations.isEmpty(), violations);
     }
 
@@ -429,22 +397,15 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         double scaleX = telemetry.scaleX();
         double scaleY = telemetry.scaleY();
         boolean scalesFinite = Double.isFinite(scaleX) && Double.isFinite(scaleY);
-
-        if (telemetry.containsTextNode() && isDeformedTextScale(scalesFinite, scaleX, scaleY)) {
+        if (telemetry.containsTextNode()
+                && (!scalesFinite || Math.abs(scaleX - 1.0) > TEXT_SCALE_EPSILON
+                || Math.abs(scaleY - 1.0) > TEXT_SCALE_EPSILON)) {
             violations.add("TEXT_NODE_DEFORMATION_FORBIDDEN");
         }
-        if (!scalesFinite
-                || scaleX <= 0.0
-                || scaleY <= 0.0
+        if (!scalesFinite || scaleX <= 0.0 || scaleY <= 0.0
                 || Math.abs(scaleX * scaleY - 1.0) > VOLUME_CONSERVATION_TOLERANCE + VOLUME_EPSILON) {
             violations.add("VOLUME_CONSERVATION_VIOLATION");
         }
-    }
-
-    private static boolean isDeformedTextScale(boolean scalesFinite, double scaleX, double scaleY) {
-        return !scalesFinite
-                || Math.abs(scaleX - 1.0) > TEXT_SCALE_EPSILON
-                || Math.abs(scaleY - 1.0) > TEXT_SCALE_EPSILON;
     }
 
     private static void auditTimingAndInertness(MotionSpanTelemetry telemetry, List<String> violations) {
@@ -453,17 +414,13 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         boolean requiresInstant = "keyboard".equalsIgnoreCase(normalizedTrigger)
                 || telemetry.actionsPerHour() >= HIGH_FREQUENCY_ACTIONS_PER_HOUR;
         if (requiresInstant) {
-            if (telemetry.enterMs() != 0.0 || telemetry.exitMs() != 0.0) {
-                violations.add("ZERO_MS_REQUIRED_FOR_KEYBOARD_OR_HIGH_FREQ");
-            }
+            addIf(telemetry.enterMs() != 0.0 || telemetry.exitMs() != 0.0,
+                    "ZERO_MS_REQUIRED_FOR_KEYBOARD_OR_HIGH_FREQ", violations);
             return;
         }
-        if (hasExitRatioViolation(telemetry.enterMs(), telemetry.exitMs())) {
-            violations.add("EXIT_RATIO_OUT_OF_RANGE");
-        }
-        if (!telemetry.exitInert()) {
-            violations.add("EXIT_INERT_REQUIRED");
-        }
+        addIf(hasExitRatioViolation(telemetry.enterMs(), telemetry.exitMs()),
+                "EXIT_RATIO_OUT_OF_RANGE", violations);
+        addIf(!telemetry.exitInert(), "EXIT_INERT_REQUIRED", violations);
     }
 
     private static boolean hasExitRatioViolation(double enterMs, double exitMs) {
@@ -488,14 +445,11 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
             violations.add("CSS_SNIPPET_TOO_LARGE");
             return;
         }
-
         String sanitizedCss = decodeCssHexEscapes(sanitizeCssCommentsAndStrings(rawCss));
         List<CssBlock> blocks = parseCssBlocksIteratively(sanitizedCss);
-
         Set<String> allKeyframes = new HashSet<>();
         Set<String> spatialKeyframes = new HashSet<>();
         indexParsedKeyframes(blocks, allKeyframes, spatialKeyframes);
-
         CssAuditFlags flags = evaluateCssBlocks(blocks, allKeyframes, spatialKeyframes, telemetry.isMobileViewport());
         appendCssViolations(flags, rawCss, violations);
     }
@@ -526,7 +480,6 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         stack.push(new Frame(null, false));
         StringBuilder preludeBuf = new StringBuilder();
         int len = css.length();
-
         for (int i = 0; i < len; i++) {
             char c = css.charAt(i);
             if (c == '{') {
@@ -544,7 +497,6 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
                 preludeBuf.append(c);
             }
         }
-
         stack.peek().directDecls.append(preludeBuf);
         while (!stack.isEmpty()) {
             emitFrame(stack.pop(), blocks);
@@ -564,11 +516,9 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static Frame createChildFrame(String prelude, Frame parent) {
-        String keyframeName = parent.keyframeName != null
-                ? parent.keyframeName
-                : extractKeyframeName(prelude);
+        String kfName = parent.keyframeName != null ? parent.keyframeName : extractKeyframeName(prelude);
         boolean reducedMotion = parent.inPositiveReducedMotion || isPositiveReducedMotionPrelude(prelude);
-        return new Frame(keyframeName, reducedMotion);
+        return new Frame(kfName, reducedMotion);
     }
 
     private static void emitFrame(Frame frame, List<CssBlock> blocks) {
@@ -597,7 +547,8 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
             return;
         }
         String prop = stripVendorPrefix(src.substring(start, colon).trim().toLowerCase(Locale.ROOT));
-        String val = stripImportant(src.substring(colon + 1, end).trim());
+        String val = IMPORTANT_SUFFIX_PATTERN.matcher(src.substring(colon + 1, end).trim())
+                .replaceFirst("").trim();
         if (!prop.isEmpty() && !val.isEmpty()) {
             decls.add(new CssDeclaration(prop, val));
         }
@@ -616,14 +567,8 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         return prop;
     }
 
-    private static String stripImportant(String value) {
-        return IMPORTANT_SUFFIX_PATTERN.matcher(value).replaceFirst("").trim();
-    }
-
     private static void indexParsedKeyframes(
-            List<CssBlock> blocks,
-            Set<String> allKeyframes,
-            Set<String> spatialKeyframes
+            List<CssBlock> blocks, Set<String> allKeyframes, Set<String> spatialKeyframes
     ) {
         for (CssBlock block : blocks) {
             String kfName = block.keyframeName();
@@ -641,10 +586,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static CssAuditFlags evaluateCssBlocks(
-            List<CssBlock> blocks,
-            Set<String> allKeyframes,
-            Set<String> spatialKeyframes,
-            boolean isMobileViewport
+            List<CssBlock> blocks, Set<String> allKeyframes, Set<String> spatialKeyframes, boolean isMobileViewport
     ) {
         CssAuditFlags flags = new CssAuditFlags();
         boolean hasBothKeyframe = allKeyframes.contains("both");
@@ -658,30 +600,16 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static void auditSingleBlockDeclarations(
-            CssBlock block,
-            Set<String> spatialKeyframes,
-            boolean isMobileViewport,
-            CssAuditFlags flags
+            CssBlock block, Set<String> spatialKeyframes, boolean isMobileViewport, CssAuditFlags flags
     ) {
         boolean inKeyframes = block.keyframeName() != null;
         for (CssDeclaration decl : block.declarations()) {
-            auditDeclarationCore(decl, inKeyframes, isMobileViewport, flags);
+            auditDeclarationTransitionAndScale(decl.property(), decl.value(), flags);
+            auditDeclarationEffectsAndLayout(decl.property(), decl.value(), inKeyframes, isMobileViewport, flags);
             if (block.inPositiveReducedMotion() && !inKeyframes) {
                 auditReducedMotionDeclaration(decl, spatialKeyframes, flags);
             }
         }
-    }
-
-    private static void auditDeclarationCore(
-            CssDeclaration decl,
-            boolean inKeyframes,
-            boolean isMobileViewport,
-            CssAuditFlags flags
-    ) {
-        String prop = decl.property();
-        String val = decl.value();
-        auditDeclarationTransitionAndScale(prop, val, flags);
-        auditDeclarationEffectsAndLayout(prop, val, inKeyframes, isMobileViewport, flags);
     }
 
     private static void auditDeclarationTransitionAndScale(String prop, String val, CssAuditFlags flags) {
@@ -697,11 +625,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static void auditDeclarationEffectsAndLayout(
-            String prop,
-            String val,
-            boolean inKeyframes,
-            boolean isMobileViewport,
-            CssAuditFlags flags
+            String prop, String val, boolean inKeyframes, boolean isMobileViewport, CssAuditFlags flags
     ) {
         if (exceedsBlurLimit(val)) {
             flags.blurOver20Px = true;
@@ -715,9 +639,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static void auditReducedMotionDeclaration(
-            CssDeclaration decl,
-            Set<String> spatialKeyframes,
-            CssAuditFlags flags
+            CssDeclaration decl, Set<String> spatialKeyframes, CssAuditFlags flags
     ) {
         if (isNonIdentitySpatialDeclaration(decl)) {
             flags.reducedMotionSpatial = true;
@@ -744,7 +666,6 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         String strippedFuncs = stripFunctionCalls(layer);
         boolean hasExplicitProp = false;
         boolean hasTimingOrEasing = false;
-
         for (String rawToken : strippedFuncs.split("\\s+", -1)) {
             String token = rawToken.trim().toLowerCase(Locale.ROOT);
             if (token.isEmpty()) {
@@ -777,47 +698,17 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
                 }
             }
         }
-        return containsZeroScaleFunc(val) || containsZeroScaleMatrix(val);
-    }
-
-    private static boolean containsZeroScaleFunc(String val) {
-        int[] parenMatch = buildParenMatchTable(val);
-        Matcher callMatcher = SCALE_CALL_PATTERN.matcher(val);
-        int cursor = 0;
-        while (callMatcher.find(cursor)) {
-            int open = callMatcher.end() - 1;
-            int close = parenMatch[open];
-            if (close < 0) {
-                cursor = open + 1;
-                continue;
-            }
-            String args = val.substring(open + 1, close);
-            for (String part : splitTopLevel(args, ',')) {
+        for (FuncCall call : extractFunctionCalls(val, SCALE_CALL_PATTERN)) {
+            for (String part : splitTopLevel(call.args(), ',')) {
                 if (isZeroNumericExpr(part.trim())) {
                     return true;
                 }
             }
-            cursor = close + 1;
         }
-        return false;
-    }
-
-    private static boolean containsZeroScaleMatrix(String val) {
-        int[] parenMatch = buildParenMatchTable(val);
-        Matcher m = MATRIX_CALL_PATTERN.matcher(val);
-        int cursor = 0;
-        while (m.find(cursor)) {
-            int open = m.end() - 1;
-            int close = parenMatch[open];
-            if (close < 0) {
-                cursor = open + 1;
-                continue;
-            }
-            boolean is3d = "matrix3d".equalsIgnoreCase(m.group(1));
-            if (isZeroScaleMatrixArgs(val.substring(open + 1, close), is3d)) {
+        for (FuncCall call : extractFunctionCalls(val, MATRIX_CALL_PATTERN)) {
+            if (isZeroScaleMatrixArgs(call.args(), "matrix3d".equalsIgnoreCase(call.name()))) {
                 return true;
             }
-            cursor = close + 1;
         }
         return false;
     }
@@ -851,7 +742,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
 
     private static boolean isZeroSimpleSubtraction(String expr) {
         int split = findBinaryMinusIndex(expr);
-        if (split <= 0 || split >= expr.length() - 1) {
+        if (split <= 0) {
             return false;
         }
         Double left = parseNumericValue(expr.substring(0, split).trim());
@@ -872,20 +763,10 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static boolean exceedsBlurLimit(String val) {
-        int[] parenMatch = buildParenMatchTable(val);
-        Matcher blurMatcher = BLUR_CALL_PATTERN.matcher(val);
-        int cursor = 0;
-        while (blurMatcher.find(cursor)) {
-            int open = blurMatcher.end() - 1;
-            int close = parenMatch[open];
-            if (close < 0) {
-                cursor = open + 1;
-                continue;
-            }
-            if (blurExprExceedsLimit(val.substring(open + 1, close).trim())) {
+        for (FuncCall call : extractFunctionCalls(val, BLUR_CALL_PATTERN)) {
+            if (blurExprExceedsLimit(call.args().trim())) {
                 return true;
             }
-            cursor = close + 1;
         }
         return false;
     }
@@ -897,24 +778,22 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         double sumPx = 0.0;
         int count = 0;
         while (lenMatcher.find()) {
-            double px = toCssPixels(Double.parseDouble(lenMatcher.group(1)), lenMatcher.group(2));
-            if (px > maxPx) {
-                maxPx = px;
+            double parsed = parseDoubleOrNaN(lenMatcher.group(1));
+            if (!Double.isFinite(parsed)) {
+                return true;
             }
+            double px = toCssPixels(parsed, lenMatcher.group(2));
+            maxPx = Math.max(maxPx, px);
             if (px > 0.0) {
                 sumPx += px;
             }
             count++;
         }
-        if (maxPx > MAX_BLUR_PX) {
-            return true;
-        }
-        return count > 1 && unwrapped.indexOf('+') >= 0 && sumPx > MAX_BLUR_PX;
+        return maxPx > MAX_BLUR_PX || (count > 1 && unwrapped.indexOf('+') >= 0 && sumPx > MAX_BLUR_PX);
     }
 
     private static double toCssPixels(double value, String unit) {
         return switch (unit.toLowerCase(Locale.ROOT)) {
-            case "px" -> value;
             case "rem", "em", "pc" -> value * 16.0;
             case "pt" -> value * (96.0 / 72.0);
             case "in" -> value * 96.0;
@@ -928,8 +807,8 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     private static boolean contains100Vh(String val) {
         Matcher m = VH_VALUE_PATTERN.matcher(val);
         while (m.find()) {
-            double parsed = Double.parseDouble(m.group(1));
-            if (Math.abs(parsed - 100.0) <= 1e-6) {
+            double parsed = parseDoubleOrNaN(m.group(1));
+            if (Double.isFinite(parsed) && Math.abs(parsed - 100.0) <= 1e-6) {
                 return true;
             }
         }
@@ -940,7 +819,6 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         boolean hasNonZeroDelay = false;
         boolean hasFillModeBoth = false;
         boolean shorthandLayerMissingBoth = false;
-
         for (CssDeclaration decl : decls) {
             String prop = decl.property();
             String val = decl.value();
@@ -961,11 +839,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static boolean allLayersHaveBothFillMode(String val) {
-        List<String> layers = splitTopLevel(val, ',');
-        if (layers.isEmpty()) {
-            return false;
-        }
-        for (String layer : layers) {
+        for (String layer : splitTopLevel(val, ',')) {
             if (!"both".equalsIgnoreCase(layer.trim())) {
                 return false;
             }
@@ -983,11 +857,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static boolean shorthandAllLayersHaveBoth(String shorthandValue, boolean hasBothKeyframe) {
-        List<String> layers = splitTopLevel(shorthandValue, ',');
-        if (layers.isEmpty()) {
-            return false;
-        }
-        for (String layer : layers) {
+        for (String layer : splitTopLevel(shorthandValue, ',')) {
             if (!layerHasFillModeBoth(layer.trim(), hasBothKeyframe)) {
                 return false;
             }
@@ -1023,7 +893,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
             return true;
         }
         return DYNAMIC_MATH_FUNC_PATTERN.matcher(token).find()
-                && (token.toLowerCase(Locale.ROOT).contains("ms") || token.toLowerCase(Locale.ROOT).contains("s"));
+                && token.toLowerCase(Locale.ROOT).contains("s");
     }
 
     private static boolean layerHasFillModeBoth(String layer, boolean hasBothKeyframe) {
@@ -1065,8 +935,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         if (!m.find()) {
             return false;
         }
-        String mediaHeader = m.group(1);
-        for (String branch : splitTopLevel(mediaHeader, ',')) {
+        for (String branch : splitTopLevel(m.group(1), ',')) {
             if (isPositiveReducedMotionBranch(branch)) {
                 return true;
             }
@@ -1075,13 +944,9 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static boolean isPositiveReducedMotionBranch(String branch) {
-        if (!REDUCED_MOTION_FEATURE_PATTERN.matcher(branch).find()) {
-            return false;
-        }
-        if (BRANCH_STARTS_NOT_PATTERN.matcher(branch).find()) {
-            return false;
-        }
-        return !DIRECT_NOT_REDUCED_PATTERN.matcher(branch).find();
+        return REDUCED_MOTION_FEATURE_PATTERN.matcher(branch).find()
+                && !BRANCH_STARTS_NOT_PATTERN.matcher(branch).find()
+                && !DIRECT_NOT_REDUCED_PATTERN.matcher(branch).find();
     }
 
     private static boolean isNonIdentitySpatialDeclaration(CssDeclaration decl) {
@@ -1090,35 +955,16 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         if (STANDALONE_SPATIAL_PROPERTIES.contains(prop)) {
             return !isIdentityStandaloneSpatialProperty(prop, val.toLowerCase(Locale.ROOT));
         }
-        return containsNonIdentitySpatialFunc(val);
-    }
-
-    private static boolean containsNonIdentitySpatialFunc(String val) {
-        int[] parenMatch = buildParenMatchTable(val);
-        Matcher funcMatcher = SPATIAL_FUNC_CALL_PATTERN.matcher(val);
-        int cursor = 0;
-        while (funcMatcher.find(cursor)) {
-            int open = funcMatcher.end() - 1;
-            int close = parenMatch[open];
-            if (close < 0) {
-                cursor = open + 1;
-                continue;
-            }
-            String fnName = funcMatcher.group(1).toLowerCase(Locale.ROOT);
-            String args = val.substring(open + 1, close);
-            if (!isIdentityTransformCall(fnName, args)) {
+        for (FuncCall call : extractFunctionCalls(val, SPATIAL_FUNC_CALL_PATTERN)) {
+            if (!isIdentityTransformCall(call.name().toLowerCase(Locale.ROOT), call.args())) {
                 return true;
             }
-            cursor = close + 1;
         }
         return false;
     }
 
     private static boolean isIdentityTransformCall(String fnName, String rawArgs) {
         List<String> parts = splitTopLevel(rawArgs, ',');
-        if (parts.isEmpty()) {
-            return false;
-        }
         if (fnName.startsWith("scale")) {
             return allPartsMatchOne(parts);
         }
@@ -1152,9 +998,6 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     private static boolean isIdentityStandaloneSpatialProperty(String prop, String val) {
         if (RESET_KEYWORDS.contains(val)) {
             return true;
-        }
-        if (val.isEmpty()) {
-            return false;
         }
         List<String> tokens = Arrays.asList(val.split("\\s+", -1));
         if ("scale".equals(prop)) {
@@ -1198,11 +1041,27 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         if (!isDecimalLiteral(numPart)) {
             return null;
         }
-        double val = Double.parseDouble(numPart);
+        double val = parseDoubleOrNaN(numPart);
         if (!Double.isFinite(val)) {
             return null;
         }
         return isPercent ? val / 100.0 : val;
+    }
+
+    private static double parseDoubleOrNaN(String raw) {
+        try {
+            return Double.parseDouble(raw);
+        } catch (NumberFormatException ignored) {
+            return Double.NaN;
+        }
+    }
+
+    private static int parseHexOrInvalid(String hex) {
+        try {
+            return Integer.parseInt(hex, 16);
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     private static boolean isDecimalLiteral(String s) {
@@ -1271,6 +1130,27 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
         return false;
     }
 
+    private static List<FuncCall> extractFunctionCalls(String val, Pattern callPattern) {
+        List<FuncCall> calls = new ArrayList<>();
+        Matcher matcher = callPattern.matcher(val);
+        if (!matcher.find()) {
+            return calls;
+        }
+        int[] parenMatch = buildParenMatchTable(val);
+        int cursor = 0;
+        while (matcher.find(cursor)) {
+            int open = matcher.end() - 1;
+            int close = parenMatch[open];
+            if (close < 0) {
+                cursor = open + 1;
+                continue;
+            }
+            calls.add(new FuncCall(matcher.group(1), val.substring(open + 1, close)));
+            cursor = close + 1;
+        }
+        return calls;
+    }
+
     private static int[] buildParenMatchTable(String s) {
         int len = s.length();
         int[] match = new int[len];
@@ -1280,12 +1160,8 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
             char c = s.charAt(i);
             if (c == '(') {
                 stack.push(i);
-            } else if (c == ')') {
-                if (!stack.isEmpty()) {
-                    match[stack.pop()] = i;
-                }
-            } else if (c == ';' || c == '{' || c == '}') {
-                stack.clear();
+            } else if (c == ')' && !stack.isEmpty()) {
+                match[stack.pop()] = i;
             }
         }
         return match;
@@ -1375,7 +1251,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
 
     private static boolean isIdentChar(char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-                || (c >= '0' && c <= '9') || c == '-' || c == '_';
+                || isAsciiDigit(c) || c == '-' || c == '_';
     }
 
     private static String unwrapCalc(String expr) {
@@ -1474,11 +1350,7 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static int consumeCssStringLiteral(
-            String css,
-            int startIndex,
-            char quote,
-            boolean preserveSafeIdent,
-            StringBuilder out
+            String css, int startIndex, char quote, boolean preserveSafeIdent, StringBuilder out
     ) {
         out.append(quote);
         StringBuilder inner = preserveSafeIdent ? new StringBuilder() : null;
@@ -1538,14 +1410,11 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
             hexEnd++;
         }
         if (hexEnd > j) {
-            int cp = Integer.parseInt(css.substring(j, hexEnd), 16);
+            int cp = parseHexOrInvalid(css.substring(j, hexEnd));
             if (isSafeDecodedCssChar(cp)) {
                 out.appendCodePoint(cp);
             }
-            if (hexEnd < len && isCssEscapeSpace(css.charAt(hexEnd))) {
-                return hexEnd + 1;
-            }
-            return hexEnd;
+            return (hexEnd < len && isCssEscapeSpace(css.charAt(hexEnd))) ? hexEnd + 1 : hexEnd;
         }
         char escaped = css.charAt(j);
         if (isSafeDecodedCssChar(escaped)) {
@@ -1555,14 +1424,12 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static boolean isSafeDecodedCssChar(int cp) {
-        return (cp >= 'a' && cp <= 'z')
-                || (cp >= 'A' && cp <= 'Z')
-                || (cp >= '0' && cp <= '9')
-                || cp == '-' || cp == '_' || cp == '%';
+        return (cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z')
+                || (cp >= '0' && cp <= '9') || cp == '-' || cp == '_' || cp == '%';
     }
 
     private static boolean isHexDigit(char c) {
-        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        return isAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
     }
 
     private static boolean isCssEscapeSpace(char c) {
@@ -1570,19 +1437,13 @@ public final class UiMotionPhysicsAnd12PrinciplesOracle {
     }
 
     private static void auditClsAndAccessibility(MotionSpanTelemetry telemetry, List<String> violations) {
-        if (!Double.isFinite(telemetry.clsDuringScroll()) || telemetry.clsDuringScroll() != 0.0) {
-            violations.add("CLS_DURING_SCROLL_FORBIDDEN");
-        }
-        if (!Double.isFinite(telemetry.clsAfterTap())
-                || !Double.isFinite(telemetry.tapToShiftMs())
-                || (telemetry.clsAfterTap() > 0.0 && telemetry.tapToShiftMs() > TAP_CLS_WINDOW_MS)) {
-            violations.add("CLS_OUTSIDE_500MS_TAP_WINDOW");
-        }
-        if (!telemetry.reducedMotionUserRespected()) {
-            violations.add("REDUCED_MOTION_NOT_RESPECTED");
-        }
-        if (!Double.isFinite(telemetry.flashHz()) || telemetry.flashHz() > WCAG_MAX_FLASH_HZ) {
-            violations.add("WCAG_2_3_1_FLASH_HZ_EXCEEDED");
-        }
+        addIf(!Double.isFinite(telemetry.clsDuringScroll()) || telemetry.clsDuringScroll() != 0.0,
+                "CLS_DURING_SCROLL_FORBIDDEN", violations);
+        addIf(!Double.isFinite(telemetry.clsAfterTap()) || !Double.isFinite(telemetry.tapToShiftMs())
+                || (telemetry.clsAfterTap() > 0.0 && telemetry.tapToShiftMs() > TAP_CLS_WINDOW_MS),
+                "CLS_OUTSIDE_500MS_TAP_WINDOW", violations);
+        addIf(!telemetry.reducedMotionUserRespected(), "REDUCED_MOTION_NOT_RESPECTED", violations);
+        addIf(!Double.isFinite(telemetry.flashHz()) || telemetry.flashHz() > WCAG_MAX_FLASH_HZ,
+                "WCAG_2_3_1_FLASH_HZ_EXCEEDED", violations);
     }
 }
