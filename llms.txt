@@ -1,0 +1,35 @@
+# SHAFT Engine
+
+> Unified Java 25 LTS and agentic E2E test automation engine across web, mobile, API, database, CLI, and desktop with built-in Allure 3 evidence (`AutomatestHQ/shaft`).
+
+## Core facts
+
+- **Maven coordinate:** `io.github.shafthq:shaft-engine`
+- **Runtime & runners:** Java 25 LTS (`JDK 25+`), TestNG, JUnit 6, and Cucumber 8
+- **Execution surfaces (6):** Web (Selenium BiDi, Playwright), Mobile (Appium `11.1.0`), API (REST, GraphQL, SSE, gRPC), Database, CLI/SSH & file, and native desktop
+- **Reporting:** Allure `3.34.1` and `ExecutionSummaryReport` v2
+- **Agentic tooling:** AppCDS-accelerated `shaft-cli`, `shaft-mcp` (219 tools in 23 services across all 6 surfaces), `shaft-skills`, `shaft-doctor`, `shaft-heal`, `@eN` inspector refs, hybrid `capture`/`replay`, and AST `codegen`
+- **License:** MIT
+
+## Quickstart
+
+- **Linux/macOS installer:** `curl -fsSL "https://github.com/AutomatestHQ/shaft/releases/latest/download/install.sh" | bash`
+- **Windows PowerShell installer:** `irm "https://github.com/AutomatestHQ/shaft/releases/latest/download/install.ps1" | iex`
+- **Repository Maven safety:** run Maven headless with `-Dallure.automaticallyOpen=false -DheadlessExecution=true`
+
+## Repository entrypoints
+
+- [README.md](README.md): Overview, quickstart, Maven dependency snippet, and ecosystem links
+- [AGENTS.md](AGENTS.md): Repository facts, safety rules, and agent policy contract
+- [shaft-skills/shaft-developer/SKILL.md](shaft-skills/shaft-developer/SKILL.md): Primary product skill (`$shaft-developer`)
+- [shaft-skills/shaft-developer/references/shaft-mcp-tools.md](shaft-skills/shaft-developer/references/shaft-mcp-tools.md): Generated MCP tool catalog (219 tools in 23 services)
+- [shaft-skills/shaft-developer/references/shaft-cli-commands.md](shaft-skills/shaft-developer/references/shaft-cli-commands.md): `shaft-cli` command reference
+
+## Documentation
+
+- [User Guide](https://docs.automatest.org/shaft/): Guides, project generator, and API overview
+- [Docs llms.txt](https://docs.automatest.org/shaft/llms.txt): Documentation page index for AI agents
+- [Docs llms-full.txt](https://docs.automatest.org/shaft/llms-full.txt): Combined documentation bundle
+- [JavaDocs](https://automatesthq.github.io/shaft/): Published API reference
+- [Automatest Docs Portal](https://docs.automatest.org/): Ecosystem documentation portal
+- [GitHub Repository](https://github.com/AutomatestHQ/shaft): Source code, releases, and issue tracker

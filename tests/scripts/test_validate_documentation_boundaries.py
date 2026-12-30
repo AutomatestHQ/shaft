@@ -540,6 +540,23 @@ flowchart LR
             validate_repository(self.root),
         )
 
+    def test_accepts_html_pr_gate_build_badge(self):
+        badge_md = (
+            "[![Build](https://img.shields.io/github/actions/workflow/status/"
+            "AutomatestHQ/shaft/pr-gate.yml?branch=main&style=for-the-badge)]"
+            "(https://github.com/AutomatestHQ/shaft/actions/workflows/pr-gate.yml)"
+        )
+        badge_html = (
+            '<a href="https://github.com/AutomatestHQ/shaft/actions/workflows/pr-gate.yml">'
+            '<img src="https://img.shields.io/github/actions/workflow/status/'
+            'AutomatestHQ/shaft/pr-gate.yml?branch=main&style=flat-square&labelColor=0F172A&label=build" '
+            'alt="Build"></a>'
+        )
+        self.assertIn(badge_md, self.valid_readme)
+        self.write("README.md", self.valid_readme.replace(badge_md, badge_html, 1))
+
+        self.assertEqual(validate_repository(self.root), [])
+
     def test_rejects_bare_guide_and_sponsor_urls_that_are_not_links(self):
         self.write(
             "README.md",
@@ -578,7 +595,7 @@ flowchart LR
         )
 
         self.assertIn(
-            "README.md hero loop must appear once and link to the release mp4",
+            "README.md must embed either the legacy hero loop or paired dual-theme hero-{light,dark}.gif anchors",
             validate_repository(self.root),
         )
 
@@ -590,7 +607,7 @@ flowchart LR
         )
 
         self.assertIn(
-            "README.md hero loop must appear once and link to the release mp4",
+            "README.md must embed either the legacy hero loop or paired dual-theme hero-{light,dark}.gif anchors",
             validate_repository(self.root),
         )
 
@@ -698,6 +715,32 @@ flowchart LR
 
         self.assertIn(
             "README.md images need a non-empty alt text of at most 160 characters",
+            validate_repository(self.root),
+        )
+
+    def test_rejects_uppercase_html_status_badge_overflow(self):
+        extra = "\n".join(
+            f'<img src="HTTPS://img.shields.io/codecov/c/github/AutomatestHQ/shaft?id={i}" alt="Cov {i}">'
+            for i in range(5)
+        )
+        self.write(
+            "README.md",
+            self.valid_readme.replace("## Quickstart", f"{extra}\n\n## Quickstart"),
+        )
+        self.assertIn(
+            "README.md exceeds the 5-badge budget above the first section",
+            validate_repository(self.root),
+        )
+
+    def test_rejects_whitespace_between_dual_theme_hero_anchors(self):
+        dual_bad = self.valid_readme.replace(
+            f'<a href="{HERO_MP4}">\n  <img src="{HERO_LOOP}" alt="SHAFT in action: a 3-line test and its green Allure report." width="820">\n</a>',
+            '<a href=".github/assets/readme/hero-light.gif#gh-light-mode-only"><img src=".github/assets/readme/hero-light.gif#gh-light-mode-only" alt="Hero light" width="820"></a> '
+            '<a href=".github/assets/readme/hero-dark.gif#gh-dark-mode-only"><img src=".github/assets/readme/hero-dark.gif#gh-dark-mode-only" alt="Hero dark" width="820"></a>',
+        )
+        self.write("README.md", dual_bad)
+        self.assertIn(
+            "README.md must not place whitespace between paired dual-theme hero anchors",
             validate_repository(self.root),
         )
 

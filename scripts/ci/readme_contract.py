@@ -18,6 +18,9 @@ ALLOWED_PORTAL_ROOTS = frozenset(
         USER_GUIDE_ROOT,
         "https://docs.automatest.org/",
         "https://docs.automatest.org/chaos/",
+        "https://docs.automatest.org/shaft/llms.txt",
+        "https://docs.automatest.org/shaft/start/overview",
+        "https://docs.automatest.org/shaft/start/quick-start",
     }
 )
 BUILD_BADGE_SOURCE = (
@@ -263,10 +266,16 @@ def _hero_errors(link_scan: str, visible: str) -> list[str]:
         and href.startswith(HERO_RELEASE_PREFIX)
         and href.lower().endswith(".mp4")
     ]
+    def _has_img_src(body: str, expected: str) -> bool:
+        return any(
+            _attributes(img.group(1)).get("src", "") == expected
+            for img in _IMG_TAG.finditer(body)
+        )
+
     light_imgs = [src for src in imgs if src == HERO_LIGHT]
     dark_imgs = [src for src in imgs if src == HERO_DARK]
-    light_linked = [href for href, body in anchors if href == HERO_LIGHT and HERO_LIGHT in body]
-    dark_linked = [href for href, body in anchors if href == HERO_DARK and HERO_DARK in body]
+    light_linked = [href for href, body in anchors if href == HERO_LIGHT and _has_img_src(body, HERO_LIGHT)]
+    dark_linked = [href for href, body in anchors if href == HERO_DARK and _has_img_src(body, HERO_DARK)]
     legacy_ok = (
         len(loops) == 1
         and len(linked_legacy) == 1
@@ -281,7 +290,13 @@ def _hero_errors(link_scan: str, visible: str) -> list[str]:
         and not loops
     )
     if not (legacy_ok or dual_ok):
-        errors.append("README.md hero loop must appear once and link to the release mp4")
+        errors.append(
+            "README.md must embed either the legacy hero loop or paired dual-theme hero-{light,dark}.gif anchors"
+        )
+    elif dual_ok and re.search(
+        r"</a>\s+<a\b[^>]*#gh-(?:light|dark)-mode-only", link_scan, flags=re.IGNORECASE
+    ):
+        errors.append("README.md must not place whitespace between paired dual-theme hero anchors")
     if UPGRADE_CTA not in visible:
         errors.append(f"README.md is missing the {UPGRADE_CTA} call to action")
     return errors
@@ -304,13 +319,33 @@ def _call_to_action_errors(link_scan: str) -> list[str]:
     ]
 
 
+def _has_build_badge(link_scan: str) -> bool:
+    if _BUILD_BADGE.search(link_scan) is not None:
+        return True
+    for anchor in _ANCHOR_BLOCK.finditer(link_scan):
+        href = _attributes(anchor.group(1)).get("href", "")
+        if href.lower() != BUILD_WORKFLOW_URL.lower():
+            continue
+        for image in _IMG_TAG.finditer(anchor.group(2)):
+            src = _attributes(image.group(1)).get("src", "")
+            base = src.split("?", 1)[0]
+            if base.lower() == BUILD_BADGE_SOURCE.lower():
+                return True
+    return False
+
+
 def _badge_errors(link_scan: str) -> list[str]:
     errors: list[str] = []
     fold = _above_first_section(link_scan)
+    sources = [source for _, source in _MARKDOWN_IMAGE.findall(fold)]
+    sources.extend(
+        _attributes(image.group(1)).get("src", "")
+        for image in _IMG_TAG.finditer(fold)
+    )
     status = [
         source
-        for _, source in _MARKDOWN_IMAGE.findall(fold)
-        if source.startswith(_SHIELDS) and not source.startswith(_SHIELDS + "badge/")
+        for source in sources
+        if source.lower().startswith(_SHIELDS) and not source.lower().startswith(_SHIELDS + "badge/")
     ]
     if len(status) > STATUS_BADGE_BUDGET:
         errors.append(
@@ -385,7 +420,7 @@ def validate_readme_contract(readme: str) -> list[str]:
         errors.append("README.md is missing the accessible Mermaid evidence workflow")
     if "io.github.shafthq:shaft-engine" not in visible:
         errors.append("README.md is missing the canonical Maven coordinate")
-    if _BUILD_BADGE.search(link_scan) is None:
+    if not _has_build_badge(link_scan):
         errors.append("README.md is missing the pr-gate.yml build badge")
 
     errors.extend(_hero_errors(link_scan, visible))
