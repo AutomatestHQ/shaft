@@ -47,9 +47,9 @@ final class McpXtoolIosBridge {
             List<String> supportedPlatforms,
             String errorMessage) {
         IpaValidationResult {
-            platformName = platformName == null ? "" : platformName.trim();
-            supportedPlatforms = supportedPlatforms == null ? List.of() : List.copyOf(supportedPlatforms);
-            errorMessage = errorMessage == null ? "" : errorMessage.trim();
+            platformName = platformName.trim();
+            supportedPlatforms = List.copyOf(supportedPlatforms);
+            errorMessage = errorMessage.trim();
         }
     }
 

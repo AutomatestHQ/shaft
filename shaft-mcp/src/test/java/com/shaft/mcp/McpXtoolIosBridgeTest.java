@@ -783,6 +783,417 @@ class McpXtoolIosBridgeTest {
         assertEquals(false, hungRecHelper.recordVideo("iOS", "booted", temp.resolve("hung.mp4").toString(), 1).get("successful"));
     }
 
+    @Test
+    void xtoolBridgeFullBranchAndMalformedPlistCoverage() throws Exception {
+        // Record normalization & OS/path helpers
+        McpXtoolIosBridge.IpaValidationResult trimmedRes =
+                new McpXtoolIosBridge.IpaValidationResult(false, " iphoneos ", List.of("iPhoneOS"), " err ");
+        assertEquals("iphoneos", trimmedRes.platformName());
+        assertEquals(List.of("iPhoneOS"), trimmedRes.supportedPlatforms());
+        assertEquals("err", trimmedRes.errorMessage());
+
+        assertFalse(McpXtoolIosBridge.isMacOs(null));
+        assertTrue(McpXtoolIosBridge.isMacOs("Darwin"));
+        assertFalse(McpXtoolIosBridge.isLinuxOs(null));
+        assertFalse(McpXtoolIosBridge.isWindowsOs(null));
+        assertFalse(McpXtoolIosBridge.isIpaPath(null));
+        assertFalse(McpXtoolIosBridge.isXtoolAuthenticatedOutput(null));
+
+        // Command builder null/blank/arg branches
+        assertEquals(List.of("xtool", "launch", "com.a"),
+                McpXtoolIosBridge.xtoolLaunchCommand("xtool", "", "com.a", null));
+        List<String> mixedArgs = new ArrayList<>();
+        mixedArgs.add("a");
+        mixedArgs.add(null);
+        mixedArgs.add("  ");
+        assertEquals(List.of("xtool", "launch", "com.a", "a"),
+                McpXtoolIosBridge.xtoolLaunchCommand("xtool", " ", "com.a", mixedArgs));
+        assertThrows(IllegalArgumentException.class,
+                () -> McpXtoolIosBridge.xtoolInstallCommand("xtool", "", " "));
+        assertThrows(IllegalArgumentException.class,
+                () -> McpXtoolIosBridge.xtoolUninstallCommand("xtool", "", ""));
+
+        // probeToolchain error, timeout, long-version, blank-version, null env/home, missing Linux deps
+        Path xtoolOnlyBin = Files.createDirectories(temp.resolve("xtool-only-bin"));
+        Files.writeString(xtoolOnlyBin.resolve("xtool"), "#!/bin/sh\n");
+        McpProcessRunner throwingProbe = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                throw new IllegalStateException("boom");
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        McpXtoolIosBridge.XtoolToolchainProbe errProbe =
+                McpXtoolIosBridge.probeToolchain(throwingProbe, "Linux", Map.of("PATH", xtoolOnlyBin.toString()), null);
+        assertTrue(errProbe.xtoolAvailable());
+        assertEquals("", errProbe.xtoolVersion());
+        assertFalse(errProbe.xtoolAuthenticated());
+        assertFalse(McpXtoolIosBridge.buildDiagnostics(errProbe, true).isEmpty());
+
+        McpProcessRunner longAndTimeoutProbe = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                if (c.contains("--version")) {
+                    return new ProcessResult(0, "\n" + "1".repeat(120) + "\n", "", false);
+                }
+                return new ProcessResult(0, "Logged in.", "", true);
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        McpXtoolIosBridge.XtoolToolchainProbe longProbe = McpXtoolIosBridge.probeToolchain(
+                longAndTimeoutProbe, "Mac OS X", Map.of("PATH", xtoolOnlyBin.toString()), temp);
+        assertEquals(80, longProbe.xtoolVersion().length());
+        assertFalse(longProbe.xtoolAuthenticated());
+
+        McpProcessRunner blankVersionProbe = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                return new ProcessResult(0, "   \n  ", "", false);
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        McpXtoolIosBridge.XtoolToolchainProbe blankProbe = McpXtoolIosBridge.probeToolchain(
+                blankVersionProbe, "Mac OS X", Map.of("PATH", xtoolOnlyBin.toString()), temp.resolve("no-such-home"));
+        assertEquals("", blankProbe.xtoolVersion());
+        assertFalse(McpXtoolIosBridge.probeToolchain(blankVersionProbe, "Windows 11", null, null).xtoolAvailable());
+        assertFalse(McpXtoolIosBridge.resolveSystemBinary("missing-bin", "Windows 11", Map.of("OTHER", "1"), List.of()).isPresent());
+
+        // .app bundle edge cases & empty stem IPA entry
+        assertFalse(McpXtoolIosBridge.validateAppBundleInfoPlist(null).valid());
+        assertFalse(McpXtoolIosBridge.validateAppBundleInfoPlist(temp.resolve("no-dir.app")).valid());
+        Path emptyAppDir = Files.createDirectories(temp.resolve("NoPlistDir.app"));
+        assertFalse(McpXtoolIosBridge.validateAppBundleInfoPlist(emptyAppDir).valid());
+
+        Path emptyStemIpa = temp.resolve("EmptyStem.ipa");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(emptyStemIpa))) {
+            zos.putNextEntry(new ZipEntry("Payload/"));
+            zos.closeEntry();
+            zos.putNextEntry(new ZipEntry("Payload/.app/Info.plist"));
+            zos.write(xmlPlist("iphoneos", List.of("iPhoneOS")));
+            zos.closeEntry();
+            zos.putNextEntry(new ZipEntry("Other/App.app/Info.plist"));
+            zos.write(xmlPlist("iphoneos", List.of("iPhoneOS")));
+            zos.closeEntry();
+        }
+        assertFalse(McpXtoolIosBridge.validateIpaForDeviceInstall(emptyStemIpa).valid());
+
+        // XML edge cases: both iPhoneOS+iPhoneSimulator, unterminated key, CDATA/DOCTYPE/comment/array edges
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(
+                xmlPlist(null, List.of("iPhoneOS", "iPhoneSimulator"))).valid());
+        assertTrue(McpXtoolIosBridge.evaluateInfoPlistBytes(
+                xmlPlist("iphoneos", List.of("iPhoneOS", "iPhoneSimulator"))).valid());
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(
+                "<plist>\n<dict>\n<key>unterminated".getBytes(StandardCharsets.UTF_8)).valid());
+        String xmlEdges = """
+                <?xml version="1.0"?>
+                <!DOCTYPE plist [ <!ENTITY a "b"> ]>
+                <plist version="1.0">
+                <![CDATA[top-level-ignored]]>
+                <dict>
+                  <key>EmptyDict</key>
+                  <dict/>
+                  <key>Data</key>
+                  <data>AAAA</data>
+                  <key>DTPlatformName</key>
+                  <string>ip<!--mid-->honeos</string>
+                  <key>CFBundleSupportedPlatforms</key>
+                  <array>
+                    <string/>
+                    <string>iPhoneOS</string>
+                  </array>
+                </dict>
+                </plist>
+                """;
+        assertTrue(McpXtoolIosBridge.evaluateInfoPlistBytes(xmlEdges.getBytes(StandardCharsets.UTF_8)).valid());
+        String xmlUnclosed = """
+                <plist>
+                <dict>
+                  <key>DTPlatformName</key>
+                  <string>iphoneos</string>
+                  <key>CFBundleSupportedPlatforms</key>
+                  <array>
+                    <string>unclosed
+                """;
+        assertTrue(McpXtoolIosBridge.evaluateInfoPlistBytes(xmlUnclosed.getBytes(StandardCharsets.UTF_8)).valid());
+        String xmlUnclosedCdata = """
+                <plist>
+                <dict>
+                  <key>DTPlatformName</key>
+                  <string><![CDATA[unclosed
+                """;
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(xmlUnclosedCdata.getBytes(StandardCharsets.UTF_8)).valid());
+        String xmlUnclosedComment = """
+                <plist>
+                <dict>
+                  <key>DTPlatformName</key>
+                  <string>iphoneos<!--unclosed
+                """;
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(xmlUnclosedComment.getBytes(StandardCharsets.UTF_8)).valid());
+        String xmlUnclosedDoctype = """
+                <!DOCTYPE plist [
+                <plist>
+                <dict>
+                  <key>DTPlatformName</key>
+                  <string>iphoneos</string>
+                </dict>
+                </plist>
+                """;
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(xmlUnclosedDoctype.getBytes(StandardCharsets.UTF_8)).valid());
+
+        // Binary plist malformed/edge branches: UTF-16BE string, non-dict root, OOB offset/ref/len, non-array/non-string
+        assertTrue(McpXtoolIosBridge.evaluateInfoPlistBytes(buildUtf16BinaryPlist("iphoneos")).valid());
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(buildCustomBplist(new byte[]{0x50}, 1, 0)).valid());
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(buildCustomBplist(new byte[]{(byte) 0xD1, 0, 99}, 1, 0)).valid());
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(buildCustomBplist(new byte[]{(byte) 0xD5, 0}, 1, 0)).valid());
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(buildCustomBplist(new byte[]{(byte) 0xDF}, 1, 0)).valid());
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(buildCustomBplist(new byte[]{(byte) 0xDF, 0x20}, 1, 0)).valid());
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(buildCustomBplist(new byte[]{(byte) 0xDF, 0x13, 0}, 1, 0)).valid());
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(buildCustomBplist(new byte[]{0x50}, 0, 0)).valid());
+        assertFalse(McpXtoolIosBridge.evaluateInfoPlistBytes(buildCustomBplistWithNonStringAndBadArray()).valid());
+    }
+
+    @Test
+    void mediaCaptureFullBranchCoverage() throws Exception {
+        McpMobileMediaCaptureHelper.BinaryProcessResult emptyBin =
+                new McpMobileMediaCaptureHelper.BinaryProcessResult(0, null, null, false);
+        assertEquals(0, emptyBin.stdout().length);
+        assertEquals("", emptyBin.stderr());
+
+        assertEquals(List.of("xcrun", "simctl", "io", "SIM", "screenshot", "screenshot.png"),
+                McpMobileLifecycleHelper.screenshotCommand("iOS", "SIM", null));
+        assertTrue(McpMobileLifecycleHelper.screenshotCommand(null, null, null).contains("screencap"));
+
+        // Android screenshot failures: timedOut, blank stderr non-PNG
+        McpProcessRunner noopRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                return new ProcessResult(1, "", "", true);
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        McpMobileLifecycleHelper timedOutBin = new McpMobileLifecycleHelper(
+                noopRunner, temp, Map.of("PATH", ""), temp, "Linux",
+                (cmd, wd, env, timeout) -> new McpMobileMediaCaptureHelper.BinaryProcessResult(0, pngBytesUnchecked(), "", true));
+        assertEquals(false, timedOutBin.captureScreenshot("Android", "", temp.resolve("to.png")).get("successful"));
+
+        McpMobileLifecycleHelper nonPngBlankErr = new McpMobileLifecycleHelper(
+                noopRunner, temp, Map.of("PATH", ""), temp, "Linux",
+                (cmd, wd, env, timeout) -> new McpMobileMediaCaptureHelper.BinaryProcessResult(0, new byte[]{1, 2}, "", false));
+        assertEquals(false, nonPngBlankErr.captureScreenshot("Android", "", temp.resolve("np.png")).get("successful"));
+        assertEquals(false, nonPngBlankErr.captureAnimatedGif("Android", "", temp.resolve("np.gif"), 1, 100).get("successful"));
+
+        // Corrupt PNG (valid 8-byte header + invalid payload) causes ImageIO.read == null in captureAnimatedGif
+        byte[] fakeHeader = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3};
+        McpMobileLifecycleHelper corruptPngHelper = new McpMobileLifecycleHelper(
+                noopRunner, temp, Map.of("PATH", ""), temp, "Linux",
+                (cmd, wd, env, timeout) -> new McpMobileMediaCaptureHelper.BinaryProcessResult(0, fakeHeader, "", false));
+        assertEquals(false, corruptPngHelper.captureAnimatedGif("Android", "", temp.resolve("corrupt.gif"), 1, 100).get("successful"));
+
+        // iOS screenshot failure cases: non-zero exit, missing file, short <8 byte file
+        assertEquals(false, timedOutBin.captureScreenshot("iOS", "booted", temp.resolve("ios-fail.png")).get("successful"));
+        McpProcessRunner shortFileRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                try {
+                    Files.write(Path.of(c.get(c.size() - 1)), new byte[]{1, 2});
+                } catch (IOException ex) {
+                    throw new RuntimeException(ex);
+                }
+                return new ProcessResult(0, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        McpMobileLifecycleHelper shortIos = new McpMobileLifecycleHelper(
+                shortFileRunner, temp, Map.of("PATH", ""), temp, "Mac OS X",
+                (cmd, wd, env, timeout) -> emptyBin);
+        assertEquals(false, shortIos.captureScreenshot("iOS", "booted", temp.resolve("short.png")).get("successful"));
+
+        // Android recordVideo failure / default duration / timeout
+        assertEquals(false, timedOutBin.recordVideo("Android", "", "/sdcard/v.mp4", 0).get("successful"));
+
+        // iOS recordVideo early exit (0), SIGINT exit (130), kill-throws fallback, interrupted waitFor
+        Process earlyProc = org.mockito.Mockito.mock(Process.class);
+        org.mockito.Mockito.when(earlyProc.getOutputStream()).thenReturn(new ByteArrayOutputStream());
+        org.mockito.Mockito.when(earlyProc.getInputStream()).thenReturn(new java.io.ByteArrayInputStream(new byte[0]));
+        org.mockito.Mockito.when(earlyProc.getErrorStream()).thenReturn(new java.io.ByteArrayInputStream(new byte[0]));
+        org.mockito.Mockito.when(earlyProc.waitFor(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(true);
+        org.mockito.Mockito.when(earlyProc.exitValue()).thenReturn(0);
+        McpProcessRunner earlyRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                throw new IllegalStateException("kill failed");
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                return earlyProc;
+            }
+        };
+        McpMobileLifecycleHelper earlyIos = new McpMobileLifecycleHelper(
+                earlyRunner, temp, Map.of("PATH", ""), temp, "Mac OS X", (c, w, e, t) -> emptyBin);
+        assertEquals(true, earlyIos.recordVideo("iOS", "booted", temp.resolve("early.mp4").toString(), 1).get("successful"));
+
+        Process sigint130Proc = org.mockito.Mockito.mock(Process.class);
+        org.mockito.Mockito.when(sigint130Proc.getInputStream()).thenReturn(null);
+        org.mockito.Mockito.when(sigint130Proc.getErrorStream()).thenReturn(null);
+        org.mockito.Mockito.when(sigint130Proc.pid()).thenReturn(999L);
+        org.mockito.Mockito.when(sigint130Proc.waitFor(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(false, true);
+        org.mockito.Mockito.when(sigint130Proc.exitValue()).thenReturn(130);
+        McpProcessRunner fallbackDestroyRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                throw new IllegalStateException("kill unavailable");
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                return sigint130Proc;
+            }
+        };
+        McpMobileLifecycleHelper sigint130Helper = new McpMobileLifecycleHelper(
+                fallbackDestroyRunner, temp, Map.of("PATH", ""), temp, "Mac OS X", (c, w, e, t) -> emptyBin);
+        assertEquals(true, sigint130Helper.recordVideo("iOS", "booted", temp.resolve("s130.mp4").toString(), 1).get("successful"));
+
+        // drainBounded truncation & null stream + writeAnimatedGif null guards + InterruptedException
+        McpMobileMediaCaptureHelper.DrainOutcome nullDrain = McpMobileMediaCaptureHelper.drainBounded(null, 16);
+        assertFalse(nullDrain.truncated());
+        assertEquals(0, nullDrain.bytes().length);
+        McpMobileMediaCaptureHelper.DrainOutcome truncDrain = McpMobileMediaCaptureHelper.drainBounded(
+                new java.io.ByteArrayInputStream(new byte[64]), 10);
+        assertTrue(truncDrain.truncated());
+        assertEquals(10, truncDrain.bytes().length);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> McpMobileMediaCaptureHelper.writeAnimatedGif(null, 100, temp.resolve("n.gif")));
+        assertThrows(IllegalArgumentException.class,
+                () -> McpMobileMediaCaptureHelper.writeAnimatedGif(List.of(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB)), 100, null));
+
+        Process intProc = org.mockito.Mockito.mock(Process.class);
+        org.mockito.Mockito.when(intProc.getInputStream()).thenReturn(null);
+        org.mockito.Mockito.when(intProc.getErrorStream()).thenReturn(null);
+        org.mockito.Mockito.when(intProc.waitFor(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new InterruptedException("stop"));
+        McpProcessRunner intRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                return new ProcessResult(0, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                return intProc;
+            }
+        };
+        assertTrue(McpMobileMediaCaptureHelper.runBinaryViaProcessRunner(
+                intRunner, List.of("adb"), temp, Map.of(), Duration.ofSeconds(1)).timedOut());
+        assertTrue(Thread.interrupted());
+    }
+
+    private static byte[] pngBytesUnchecked() {
+        try {
+            return pngBytes(Color.WHITE);
+        } catch (IOException ex) {
+            throw new RuntimeException(ex);
+        }
+    }
+
+    private static byte[] buildUtf16BinaryPlist(String dtPlatformName) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write("bplist00".getBytes(StandardCharsets.US_ASCII));
+        List<Integer> offsets = new ArrayList<>();
+        offsets.add(out.size());
+        out.write(0xD1);
+        out.write(1);
+        out.write(2);
+        offsets.add(out.size());
+        writeBplistAscii(out, "DTPlatformName");
+        offsets.add(out.size());
+        byte[] utf16 = dtPlatformName.getBytes(StandardCharsets.UTF_16BE);
+        out.write(0x60 | dtPlatformName.length());
+        out.write(utf16);
+        int tableOffset = out.size();
+        for (int off : offsets) {
+            out.write(off);
+        }
+        out.write(new byte[6]);
+        out.write(1);
+        out.write(1);
+        writeBeLong(out, offsets.size());
+        writeBeLong(out, 0L);
+        writeBeLong(out, tableOffset);
+        return out.toByteArray();
+    }
+
+    private static byte[] buildCustomBplist(byte[] rootObjBytes, long numObjects, long topObject) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write("bplist00".getBytes(StandardCharsets.US_ASCII));
+        int rootOffset = out.size();
+        out.write(rootObjBytes);
+        int tableOffset = out.size();
+        out.write(rootOffset);
+        out.write(new byte[6]);
+        out.write(1);
+        out.write(1);
+        writeBeLong(out, numObjects);
+        writeBeLong(out, topObject);
+        writeBeLong(out, tableOffset);
+        return out.toByteArray();
+    }
+
+    private static byte[] buildCustomBplistWithNonStringAndBadArray() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write("bplist00".getBytes(StandardCharsets.US_ASCII));
+        List<Integer> offsets = new ArrayList<>();
+        offsets.add(out.size());
+        out.write(0xD2);
+        out.write(1);
+        out.write(3);
+        out.write(2);
+        out.write(4);
+        offsets.add(out.size());
+        writeBplistAscii(out, "DTPlatformName");
+        offsets.add(out.size());
+        out.write(0x10);
+        out.write(42);
+        offsets.add(out.size());
+        writeBplistAscii(out, "CFBundleSupportedPlatforms");
+        offsets.add(out.size());
+        out.write(0x50); // string instead of array
+        int tableOffset = out.size();
+        for (int off : offsets) {
+            out.write(off);
+        }
+        out.write(new byte[6]);
+        out.write(1);
+        out.write(1);
+        writeBeLong(out, offsets.size());
+        writeBeLong(out, 0L);
+        writeBeLong(out, tableOffset);
+        return out.toByteArray();
+    }
+
     private static byte[] xmlPlist(@Nullable String dtPlatformName, List<String> supportedPlatforms) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");

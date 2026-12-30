@@ -97,7 +97,7 @@ final class McpMobileMediaCaptureHelper {
     }
 
     static List<String> screenshotCommand(
-            String platform,
+            @Nullable String platform,
             @Nullable String target,
             @Nullable Path outputPath,
             @Nullable String osName,
@@ -388,7 +388,8 @@ final class McpMobileMediaCaptureHelper {
      * @return written file size in bytes
      * @throws IOException if writing fails or no GIF ImageWriter is available
      */
-    static long writeAnimatedGif(List<BufferedImage> frames, int frameDelayMs, Path outputPath) throws IOException {
+    static long writeAnimatedGif(
+            @Nullable List<BufferedImage> frames, int frameDelayMs, @Nullable Path outputPath) throws IOException {
         if (frames == null || frames.isEmpty()) {
             throw new IllegalArgumentException("frames must not be empty.");
         }
@@ -460,7 +461,7 @@ final class McpMobileMediaCaptureHelper {
         return node;
     }
 
-    private static final class DrainOutcome {
+    static final class DrainOutcome {
         private static final DrainOutcome EMPTY = new DrainOutcome(new byte[0], false);
         private final byte[] bytes;
         private final boolean truncated;
@@ -468,6 +469,14 @@ final class McpMobileMediaCaptureHelper {
         private DrainOutcome(byte[] bytes, boolean truncated) {
             this.bytes = bytes;
             this.truncated = truncated;
+        }
+
+        boolean truncated() {
+            return truncated;
+        }
+
+        byte[] bytes() {
+            return bytes.clone();
         }
 
         private String asUtf8() {
@@ -570,7 +579,7 @@ final class McpMobileMediaCaptureHelper {
         return thread;
     }
 
-    private static DrainOutcome drainBounded(@Nullable InputStream in, int maxBytes) {
+    static DrainOutcome drainBounded(@Nullable InputStream in, int maxBytes) {
         if (in == null) {
             return DrainOutcome.EMPTY;
         }

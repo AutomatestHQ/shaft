@@ -628,7 +628,7 @@ final class McpMobileLifecycleHelper {
         return out;
     }
 
-    static List<String> screenshotCommand(String platform, @Nullable String target, @Nullable Path outputPath) {
+    static List<String> screenshotCommand(@Nullable String platform, @Nullable String target, @Nullable Path outputPath) {
         return McpMobileMediaCaptureHelper.screenshotCommand(
                 platform, target, outputPath, System.getProperty("os.name", ""), System.getenv(),
                 Path.of(System.getProperty("user.home", ".")));
