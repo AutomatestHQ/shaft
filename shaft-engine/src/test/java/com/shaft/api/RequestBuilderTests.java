@@ -89,6 +89,16 @@ public class RequestBuilderTests {
     }
 
     @Test
+    public void useRelaxedHTTPSValidationShouldKeepTheRedirectConfig() {
+        RequestBuilder builder = new RequestBuilder(createSessionMock(), "old", RestActions.RequestType.GET)
+                .setFollowRedirects(false)
+                .useRelaxedHTTPSValidation();
+
+        Assert.assertFalse(builder.getSessionConfig().getRedirectConfig().followsRedirects(),
+                "Redirect following should stay disabled after useRelaxedHTTPSValidation()");
+    }
+
+    @Test
     public void setPathParametersShouldReplaceMapAndOrderedPlaceholders() {
         RequestBuilder fromMap = new RequestBuilder(createSessionMock(), "users/{id}/orders/{orderId}", RestActions.RequestType.GET)
                 .setPathParameters(Map.of("id", 7, "orderId", "A1"));
