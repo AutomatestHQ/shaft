@@ -312,12 +312,14 @@ public class FileActions {
                     terminalSession.getSshPortNumber(), terminalSession.getSshUsername(),
                     terminalSession.getSshKeyFileFolderName(), terminalSession.getSshKeyFileName());
             // copy from docker to machine
+            String remoteFolderPath = targetFileFolderPath == null ? "" : targetFileFolderPath.replace('\\', '/');
+            String remoteTargetFilePath = targetFilePath.replace('\\', '/');
             terminalSessionForRemoteMachine.performTerminalCommand("rm -r " + pathToTempDirectoryOnRemoteMachine[0]);
             terminalSessionForRemoteMachine
-                    .performTerminalCommand("mkdir -p " + pathToTempDirectoryOnRemoteMachine[0] + targetFileFolderPath);
+                    .performTerminalCommand("mkdir -p " + pathToTempDirectoryOnRemoteMachine[0] + remoteFolderPath);
             terminalSessionForRemoteMachine.performTerminalCommand("docker cp " + terminalSession.getDockerName() + ":"
-                    + targetFilePath + " " + pathToTempDirectoryOnRemoteMachine[0] + targetFilePath);
-            targetFilePath = pathToTempDirectoryOnRemoteMachine[0] + targetFilePath;
+                    + remoteTargetFilePath + " " + pathToTempDirectoryOnRemoteMachine[0] + remoteTargetFilePath);
+            targetFilePath = pathToTempDirectoryOnRemoteMachine[0] + remoteTargetFilePath;
         }
         // fetch file from terminal session to local machine
         if (terminalSession.isRemoteTerminal()) {
@@ -325,7 +327,7 @@ public class FileActions {
             String sshParameters = "-i " + FileActions.getInstance(true).getAbsolutePath(terminalSession.getSshKeyFileFolderName(),
                     terminalSession.getSshKeyFileName()) + " -P " + terminalSession.getSshPortNumber();
 
-            String pathToRemoteFileThatWillBeCopied = targetFilePath;
+            String pathToRemoteFileThatWillBeCopied = targetFilePath.replace('\\', '/');
             String source = terminalSession.getSshUsername() + "@" + terminalSession.getSshHostName() + ":"
                     + pathToRemoteFileThatWillBeCopied;
 
