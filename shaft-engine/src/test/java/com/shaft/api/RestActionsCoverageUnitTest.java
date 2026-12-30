@@ -457,6 +457,41 @@ public class RestActionsCoverageUnitTest {
     }
 
     @Test
+    public void getResponseJsonValueShouldNameTheFilterThatFindsNothing() {
+        String json = "{\"items\":[{\"id\":1}]}";
+        Response response = Mockito.mock(Response.class);
+        Mockito.when(response.asPrettyString()).thenReturn(json);
+
+        String filter = "$.items[?(@.id==9)].id";
+        RuntimeException responseFailure = Assert.expectThrows(RuntimeException.class,
+                () -> RestActions.getResponseJSONValue(response, filter));
+        RuntimeException textFailure = Assert.expectThrows(RuntimeException.class,
+                () -> RestActions.getResponseJSONValue(json, filter));
+
+        Assert.assertTrue(String.valueOf(responseFailure.getMessage()).contains(filter), responseFailure.toString());
+        Assert.assertTrue(String.valueOf(textFailure.getMessage()).contains(filter), textFailure.toString());
+    }
+
+    @Test
+    public void getResponseJsonValueShouldReadAResponsePassedAsAnObject() {
+        Response response = Mockito.mock(Response.class);
+        Mockito.when(response.asPrettyString()).thenReturn("{\"items\":[{\"id\":1}]}");
+
+        Assert.assertEquals(RestActions.getResponseJSONValue((Object) response, "$.items[?(@.id==1)].id"), "1");
+        RuntimeException failure = Assert.expectThrows(RuntimeException.class,
+                () -> RestActions.getResponseJSONValue((Object) response, "$.missing"));
+        Assert.assertTrue(String.valueOf(failure.getMessage()).contains("$.missing"), failure.toString());
+    }
+
+    @Test
+    public void getResponseJsonValueShouldReadAnArrayWithAndWithoutTheRootPrefix() {
+        org.json.JSONArray users = new org.json.JSONArray("[{\"name\":\"ali\"}]");
+
+        Assert.assertEquals(RestActions.getResponseJSONValue(users, "$[0].name"), "ali");
+        Assert.assertEquals(RestActions.getResponseJSONValue(users, "name"), "[ali]");
+    }
+
+    @Test
     public void parseBodyToJsonCoversStringsStreamsJacksonNodesMapsAndMockedResponseBodies() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode objectNode = mapper.createObjectNode().put("name", "shaft");
