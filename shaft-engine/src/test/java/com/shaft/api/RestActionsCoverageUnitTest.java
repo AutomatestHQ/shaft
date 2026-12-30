@@ -14,6 +14,8 @@ import com.shaft.validation.Validations;
 import com.sun.net.httpserver.HttpServer;
 import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.builder.ResponseBuilder;
+import io.restassured.config.EncoderConfig;
+import io.restassured.config.HttpClientConfig;
 import io.restassured.config.RestAssuredConfig;
 import io.restassured.http.ContentType;
 import io.restassured.http.Cookie;
@@ -173,6 +175,23 @@ public class RestActionsCoverageUnitTest {
         Validations.assertThat().object(wireBody).contains("\"dial_code\":966").perform();
         Validations.assertThat().object(wireBody).doesNotContain("dialCode").perform();
         Validations.assertThat().object(wireBody).doesNotContain("optional_field").perform();
+    }
+
+    @Test
+    public void prepareRequestSpecsShouldKeepTheEncoderAndHttpClientSettingsOfTheSession() {
+        RestAssuredConfig sessionConfig = RestAssuredConfig.config()
+                .encoderConfig(EncoderConfig.encoderConfig().encodeContentTypeAs("application/x-orders", ContentType.TEXT))
+                .httpClient(HttpClientConfig.httpClientConfig().setParam("http.useragent", "orders-tests"));
+
+        RequestSpecification spec = new RestActions("http://localhost/").prepareRequestSpecs(
+                null, null, null, ContentType.JSON, Map.of(), Map.of(), sessionConfig, true, true);
+
+        RestAssuredConfig requestConfig = ((FilterableRequestSpecification) spec).getConfig();
+        Assert.assertEquals(requestConfig.getEncoderConfig().contentEncoders(), Map.of("application/x-orders", ContentType.TEXT));
+        Assert.assertEquals(requestConfig.getEncoderConfig().defaultContentCharset(), StandardCharsets.UTF_8.toString());
+        Assert.assertEquals(requestConfig.getHttpClientConfig().params().get("http.useragent"), "orders-tests");
+        Assert.assertEquals(requestConfig.getHttpClientConfig().params().get("http.socket.timeout"),
+                SHAFT.Properties.timeouts.apiSocketTimeout() * 1000);
     }
 
     @Test

@@ -24,8 +24,6 @@ import com.shaft.tools.io.internal.FailureReporter;
 import com.shaft.tools.io.internal.FailureTraceReporter;
 import com.shaft.tools.io.internal.ReportManagerHelper;
 import io.restassured.builder.RequestSpecBuilder;
-import io.restassured.config.EncoderConfig;
-import io.restassured.config.HttpClientConfig;
 import io.restassured.config.RestAssuredConfig;
 import io.restassured.http.ContentType;
 import io.restassured.http.Cookie;
@@ -1099,9 +1097,9 @@ public class RestActions {
         builder.addCookies(sessionCookies);
         builder.addHeaders(sessionHeaders);
         //Add configs
-        RestAssuredConfig userConfigs = sessionConfig.and().encoderConfig((new EncoderConfig()).defaultContentCharset(StandardCharsets.UTF_8)
+        RestAssuredConfig userConfigs = sessionConfig.and().encoderConfig(sessionConfig.getEncoderConfig().defaultContentCharset(StandardCharsets.UTF_8)
                         .appendDefaultContentCharsetToContentTypeIfUndefined(appendDefaultContentCharsetToContentTypeIfUndefined)).and()
-                .httpClient(HttpClientConfig.httpClientConfig()
+                .httpClient(sessionConfig.getHttpClientConfig()
                         .setParam("http.connection.timeout", ApiSettings.apiConnectionTimeoutSeconds() * 1000)
                         .setParam("http.socket.timeout", ApiSettings.apiSocketTimeoutSeconds() * 1000)
                         .setParam("http.connection-manager.timeout", ApiSettings.apiConnectionManagerTimeoutSeconds() * 1000));
