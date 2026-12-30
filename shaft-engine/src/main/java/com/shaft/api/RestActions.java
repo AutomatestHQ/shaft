@@ -13,9 +13,11 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParser;
 import com.jayway.jsonpath.Configuration;
+import com.jayway.jsonpath.InvalidPathException;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.PathNotFoundException;
 import com.jayway.jsonpath.spi.json.JsonOrgJsonProvider;
+import com.jayway.jsonpath.spi.json.JsonProvider;
 import com.shaft.driver.DriverFactory;
 import com.shaft.driver.SHAFT;
 import com.shaft.tools.internal.support.JavaHelper;
@@ -42,6 +44,7 @@ import org.apache.logging.log4j.Level;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.jspecify.annotations.Nullable;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 
 import java.io.*;
@@ -390,47 +393,64 @@ public class RestActions {
         String searchPool = "";
         String jsonResponse = response.asPrettyString();
         try {
-            if (jsonPath.contains("?")) {
-                List<String> jsonValueAsList = JsonPath.read(jsonResponse, jsonPath);
-                searchPool = String.valueOf(jsonValueAsList.getFirst());
-            } else {
-                var jsonValue = JsonPath.read(jsonResponse, jsonPath);
-                searchPool = String.valueOf(jsonValue);
-            }
-            // This implementation is to handle the *PathNotFoundException* that happens when we have json object but inside html or xml tags, so it's not represented as json object
-        } catch (PathNotFoundException e) {
-            String jsonObject = jsonResponse.substring(jsonResponse.indexOf("{"), jsonResponse.lastIndexOf("}") + 1);
-            Configuration confOrgJsonProvider = Configuration.builder().jsonProvider(new JsonOrgJsonProvider()).build();
-            try {
-                if (jsonPath.contains("?")) {
-                    JSONArray jsonValue = JsonPath.compile(jsonPath).read(new JSONObject(jsonObject), confOrgJsonProvider);
-                    searchPool = String.valueOf(jsonValue.get(0));
-                } else {
-                    Object jsonValue = JsonPath.compile(jsonPath).read(new JSONObject(jsonObject), confOrgJsonProvider);
-                    searchPool = String.valueOf(jsonValue);
-                }
-            } catch (JSONException rootCauseException) {
-                ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
-                failAction(jsonPath, rootCauseException);
-            } catch (PathNotFoundException rootCauseException) {
-                ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
-                failAction(jsonPath, rootCauseException);
-            }
-        } catch (ClassCastException | NoSuchElementException rootCauseException) {
-            ReportManager.log(ERROR_INCORRECT_JSONPATH + "\"" + jsonPath + "\"", Level.ERROR);
-            failAction(jsonPath, rootCauseException);
-        } catch (JsonPathException | IllegalArgumentException rootCauseException) {
-            ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
+            searchPool = String.valueOf(readResponseBody(jsonResponse, jsonPath));
+        } catch (com.jayway.jsonpath.JsonPathException | IllegalArgumentException | NoSuchElementException rootCauseException) {
+            logJsonPathError(jsonPath, rootCauseException);
             failAction(jsonPath, rootCauseException);
         }
         ReportManager.logDiscrete("Read response JSON value: " + jsonPath + ".", Level.DEBUG);
         return searchPool;
     }
 
+    private static Object readResponseBody(String body, String jsonPath) {
+        try {
+            return readJsonPath(body, jsonPath, Configuration.defaultConfiguration());
+        } catch (PathNotFoundException pathNotFound) {
+            return readJsonPath(getEmbeddedJsonObject(body, pathNotFound), jsonPath,
+                    Configuration.builder().jsonProvider(new JsonOrgJsonProvider()).build());
+        }
+    }
+
+    // the JSON object may be inside HTML or XML tags
+    private static String getEmbeddedJsonObject(String body, PathNotFoundException pathNotFound) {
+        int start = body.indexOf('{');
+        int end = body.lastIndexOf('}');
+        if (start < 0 || end < start) {
+            throw pathNotFound;
+        }
+        return body.substring(start, end + 1);
+    }
+
+    // a filter returns its first match; any other path returns everything it finds
+    private static Object readJsonPath(String json, String jsonPath, Configuration configuration) {
+        boolean isFilter = jsonPath.contains("?");
+        JsonPath path = JsonPath.compile(jsonPath);
+        Object value = JsonPath.using(configuration).parse(json).read(path);
+        JsonProvider provider = configuration.jsonProvider();
+        if (path.isDefinite() || !provider.isArray(value)) {
+            return value;
+        }
+        if (provider.length(value) == 0) {
+            throw new NoSuchElementException("No results for path: " + jsonPath);
+        }
+        return isFilter ? provider.getArrayIndex(value, 0) : value;
+    }
+
+    private static void logJsonPathError(String jsonPath, RuntimeException rootCauseException) {
+        boolean isIncorrectPath = rootCauseException instanceof InvalidPathException
+                || rootCauseException instanceof NoSuchElementException
+                || rootCauseException instanceof ClassCastException;
+        ReportManager.log(isIncorrectPath ? ERROR_INCORRECT_JSONPATH + "\"" + jsonPath + "\"" : ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
+    }
+
     /**
      * Extracts a string value from an arbitrary response object by evaluating a JSONPath expression.
      * Supports REST-Assured {@link Response}, {@link String}, {@link org.json.JSONObject},
-     * {@link org.json.JSONArray}, {@link java.util.List}, and {@link java.util.HashMap} inputs.
+     * {@link org.json.JSONArray}, {@link java.util.List}, and {@link java.util.Map} inputs.
+     *
+     * <p>A path that starts with {@code $.} or {@code $[} is a JSONPath for every input. Any other path is a
+     * REST-Assured GPath for a {@code JSONObject}, {@code JSONArray}, {@code List}, or {@code Map}. A path that
+     * finds nothing returns {@code null} for these four, and fails for a {@code Response} or {@code String}.</p>
      *
      * @param response the response object to parse — not limited to REST-Assured {@link Response}
      * @param jsonPath the JSONPath expression (e.g. {@code "$.id"} or {@code "id"})
@@ -438,42 +458,20 @@ public class RestActions {
      * @see #getResponseJSONValue(Response, String) for the typed REST-Assured overload
      */
     public static String getResponseJSONValue(Object response, String jsonPath) {
+        if (response instanceof Response responseObject) {
+            return getResponseJSONValue(responseObject, jsonPath);
+        }
         String searchPool = null;
         try {
-            if (response instanceof String responseString) {
-                if (jsonPath.contains("?")) {
-                    List<String> jsonValueAsList = JsonPath.read(responseString, jsonPath);
-                    searchPool = String.valueOf(jsonValueAsList.getFirst());
-                } else {
-                    var jsonValue = JsonPath.read(responseString, jsonPath);
-                    searchPool = String.valueOf(jsonValue);
-                }
-            } else if (response instanceof JSONArray jsonArray) {
-                JSONObject obj = new JSONObject();
-                obj.put("array", jsonArray);
-                jsonPath = arrayJsonPath(jsonPath);
-                searchPool = io.restassured.path.json.JsonPath.from(obj.toString()).getString(jsonPath);
-            } else if (response instanceof JSONObject obj) {
-                searchPool = io.restassured.path.json.JsonPath.from(obj.toString()).getString(jsonPath);
-            } else if (response instanceof List<?> objectsList) {
-                JSONObject obj = new JSONObject();
-                obj.put("array", new JSONArray(objectsList));
-                jsonPath = arrayJsonPath(jsonPath);
-                searchPool = io.restassured.path.json.JsonPath.from(obj.toString()).getString(jsonPath);
-            } else if (response instanceof HashMap<?, ?> hashMapResponse) {
-                JSONObject obj = new JSONObject(hashMapResponse);
-                searchPool = io.restassured.path.json.JsonPath.from(obj.toString()).getString(jsonPath);
-            } else if (response instanceof Response responseObject) {
-                return getResponseJSONValue(responseObject, jsonPath);
-            }
-        } catch (ClassCastException | NoSuchElementException rootCauseException) {
-            ReportManager.log(ERROR_INCORRECT_JSONPATH + "\"" + jsonPath + "\"", Level.ERROR);
-            failAction(jsonPath, rootCauseException);
+            searchPool = response instanceof String responseString
+                    ? String.valueOf(readJsonPath(responseString, jsonPath, Configuration.defaultConfiguration()))
+                    : readParsedJson(response, jsonPath);
         } catch (JSONException rootCauseException) {
             ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
             failAction(jsonPath, rootCauseException);
-        } catch (JsonPathException | IllegalArgumentException rootCauseException) {
-            ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
+        } catch (com.jayway.jsonpath.JsonPathException | JsonPathException | IllegalArgumentException
+                 | ClassCastException | NoSuchElementException rootCauseException) {
+            logJsonPathError(jsonPath, rootCauseException);
             failAction(jsonPath, rootCauseException);
         }
         if (searchPool != null) {
@@ -486,9 +484,38 @@ public class RestActions {
         }
     }
 
-    private static String arrayJsonPath(String jsonPath) {
-        String path = jsonPath.startsWith("$[") ? jsonPath.substring(1) : jsonPath;
-        return path.startsWith("[") ? "array" + path : "array." + path;
+    private static @Nullable String readParsedJson(Object response, String jsonPath) {
+        Object json = switch (response) {
+            case Map<?, ?> map -> new JSONObject(map);
+            case List<?> list -> new JSONArray(list);
+            case null, default -> response;
+        };
+        if (!(json instanceof JSONObject) && !(json instanceof JSONArray)) {
+            return null;
+        }
+        if (jsonPath == null) {
+            throw new InvalidPathException("The jsonPath is null");
+        }
+        if (jsonPath.startsWith("$.") || jsonPath.startsWith("$[")) {
+            return readRootJsonPath(json.toString(), jsonPath);
+        }
+        return readGPath(json, jsonPath);
+    }
+
+    private static @Nullable String readGPath(Object json, String jsonPath) {
+        if (json instanceof JSONObject) {
+            return io.restassured.path.json.JsonPath.from(json.toString()).getString(jsonPath);
+        }
+        return io.restassured.path.json.JsonPath.from(new JSONObject().put("array", json).toString())
+                .getString(jsonPath.startsWith("[") ? "array" + jsonPath : "array." + jsonPath);
+    }
+
+    private static @Nullable String readRootJsonPath(String json, String jsonPath) {
+        try {
+            return Objects.toString(readJsonPath(json, jsonPath, Configuration.defaultConfiguration()), null);
+        } catch (PathNotFoundException | NoSuchElementException nothingFound) {
+            return null;
+        }
     }
 
     /**
@@ -503,28 +530,9 @@ public class RestActions {
         List<Object> searchPool = null;
         String jsonResponse = response.asPrettyString();
         try {
-            searchPool = JsonPath.read(jsonResponse, jsonPath);
-        } catch (PathNotFoundException e) {
-            String jsonObject = jsonResponse.substring(jsonResponse.indexOf("{"), jsonResponse.lastIndexOf("}") + 1);
-            Configuration confOrgJsonProvider = Configuration.builder().jsonProvider(new JsonOrgJsonProvider()).build();
-            List<Object> jsonList = null;
-            try {
-                JSONArray jsonArray = JsonPath.compile(jsonPath).read(new JSONObject(jsonObject), confOrgJsonProvider);
-                JavaType listType = JACKSON_MAPPER.getTypeFactory().constructCollectionType(List.class, Object.class);
-                jsonList = JACKSON_MAPPER.readValue(Objects.requireNonNull(jsonArray).toString(), listType);
-            } catch (JSONException rootCauseException) {
-                ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
-                failAction(jsonPath, rootCauseException);
-            } catch (JacksonException rootCauseException) {
-                ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
-                failAction(jsonPath, rootCauseException);
-            }
-            searchPool = jsonList;
-        } catch (ClassCastException rootCauseException) {
-            ReportManager.log(ERROR_INCORRECT_JSONPATH + "\"" + jsonPath + "\"", Level.ERROR);
-            failAction(jsonPath, rootCauseException);
-        } catch (JsonPathException | IllegalArgumentException rootCauseException) {
-            ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
+            searchPool = readResponseBodyAsList(jsonResponse, jsonPath);
+        } catch (com.jayway.jsonpath.JsonPathException | IllegalArgumentException | ClassCastException rootCauseException) {
+            logJsonPathError(jsonPath, rootCauseException);
             failAction(jsonPath, rootCauseException);
         }
 
@@ -535,6 +543,14 @@ public class RestActions {
             ReportManager.logDiscrete(ERROR_NOT_FOUND + "jsonPath \"" + jsonPath + "\"");
             ReportManager.logDiscrete("Read response JSON list value: " + jsonPath + ".", Level.DEBUG);
             return null;
+        }
+    }
+
+    private static List<Object> readResponseBodyAsList(String body, String jsonPath) {
+        try {
+            return JsonPath.read(body, jsonPath);
+        } catch (PathNotFoundException pathNotFound) {
+            return JsonPath.read(getEmbeddedJsonObject(body, pathNotFound), jsonPath);
         }
     }
 
