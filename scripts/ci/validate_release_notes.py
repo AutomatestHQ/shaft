@@ -9,7 +9,16 @@ import os
 import re
 import shutil
 import subprocess  # nosec B603 - absolute gh from shutil.which, fixed API argv.
+import sys
 from pathlib import Path
+
+if __name__ == "__main__" and __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts.ci.infer_pr_classification_label import (
+    infer_classification_label,
+    is_cross_repository_pr,
+)
 
 
 CLASSIFICATION_LABELS = frozenset(
@@ -114,12 +123,17 @@ def _label_names(pull_request: dict) -> set[str]:
     }
 
 
-def fetch_live_labels(pull_request: dict) -> set[str]:
-    """Label names currently on the pull request. Empty when GitHub cannot be read."""
+def fetch_live_labels(pull_request: dict) -> set[str] | None:
+    """Label names currently on the pull request.
+
+    Returns ``set()`` when ``gh`` is not installed or no PR number/repository is available,
+    and ``None`` when ``gh api`` fails so fork validation can fail closed instead of
+    bypassing conflicting live labels.
+    """
     number = pull_request.get("number")
     repository = os.environ.get("GITHUB_REPOSITORY", "").strip()
     executable = shutil.which("gh")
-    if not isinstance(number, int) or not repository or executable is None:
+    if isinstance(number, bool) or not isinstance(number, int) or number <= 0 or not repository or executable is None:
         return set()
     completed = subprocess.run(  # nosec B603 - absolute gh, fixed API argv.
         [
@@ -134,34 +148,100 @@ def fetch_live_labels(pull_request: dict) -> set[str]:
         check=False,
     )
     if completed.returncode != 0:
-        return set()
+        return None
     return {line.strip() for line in completed.stdout.splitlines() if line.strip()}
 
 
-def event_label_errors(event: dict, *, fetcher=fetch_live_labels) -> list[str]:
-    """Use live labels when the event payload lacks a classification label (#6284, #8748)."""
+def event_label_errors(
+    event: dict,
+    *,
+    fetcher=fetch_live_labels,
+    repository: str | None = None,
+) -> list[str]:
+    """Use live labels when the event payload lacks a classification label (#6284, #8748, #8827)."""
     pull_request = event.get("pull_request")
-    live = None
+    live: set[str] | None = None
+    live_fetch_failed = False
     if (
         isinstance(pull_request, dict)
         and not _is_bot(pull_request)
         and not (_label_names(pull_request) & CLASSIFICATION_LABELS)
     ):
         live = fetcher(pull_request)
-    return pull_request_errors(event, live_labels=live)
+        if live is None:
+            live_fetch_failed = True
+    return pull_request_errors(
+        event,
+        live_labels=live,
+        repository=repository,
+        live_fetch_failed=live_fetch_failed,
+    )
 
 
-def pull_request_errors(event: dict, *, live_labels: set[str] | None = None) -> list[str]:
-    """Human pull requests need exactly one release-note classification label."""
-    pull_request = event.get("pull_request")
-    if not isinstance(pull_request, dict) or _is_bot(pull_request):
-        return []
+def _effective_classification_labels(
+    pull_request: dict, *, live_labels: set[str] | None = None
+) -> list[str]:
     names = _label_names(pull_request)
     if not (names & CLASSIFICATION_LABELS) and live_labels is not None:
         names = set(live_labels)
-    selected = sorted(names & CLASSIFICATION_LABELS)
+    return sorted(names & CLASSIFICATION_LABELS)
+
+
+def fork_classification_advisory(
+    event: dict,
+    *,
+    live_labels: set[str] | None = None,
+    repository: str | None = None,
+) -> str | None:
+    """Return a non-mutating advisory when a fork PR passes via conventional-title inference (#8827)."""
+    pull_request = event.get("pull_request")
+    if not isinstance(pull_request, dict) or _is_bot(pull_request):
+        return None
+    if _effective_classification_labels(pull_request, live_labels=live_labels):
+        return None
+    repo = repository if repository is not None else os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not is_cross_repository_pr(event, repository=repo):
+        return None
+    inferred = infer_classification_label(str(pull_request.get("title") or ""))
+    if inferred is None:
+        return None
+    return (
+        "Fork PR release-note classification validated in-memory from conventional title "
+        f"(inferred '{inferred}'); maintainer may apply label '{inferred}' before merge."
+    )
+
+
+def pull_request_errors(
+    event: dict,
+    *,
+    live_labels: set[str] | None = None,
+    repository: str | None = None,
+    live_fetch_failed: bool = False,
+) -> list[str]:
+    """Human pull requests need one classification label, or an unambiguous fork conventional title (#8827)."""
+    pull_request = event.get("pull_request")
+    if not isinstance(pull_request, dict) or _is_bot(pull_request):
+        return []
+    selected = _effective_classification_labels(pull_request, live_labels=live_labels)
     if len(selected) == 1:
         return []
+    if not selected:
+        repo = repository if repository is not None else os.environ.get("GITHUB_REPOSITORY", "").strip()
+        if is_cross_repository_pr(event, repository=repo):
+            if live_fetch_failed:
+                return [
+                    "unable to verify live pull request labels from GitHub API; "
+                    "failing closed instead of bypassing release-note label checks"
+                ]
+            inferred = infer_classification_label(str(pull_request.get("title") or ""))
+            if inferred is not None:
+                return []
+            return [
+                "cross-repository fork pull requests without a classification label "
+                "require an unambiguous conventional title (e.g. fix:, feat:, feat!:, docs:, chore:) "
+                "or exactly one release-note label applied by a maintainer: "
+                + ", ".join(sorted(CLASSIFICATION_LABELS))
+            ]
     return [
         "human pull requests require exactly one release-note classification: "
         + ", ".join(sorted(CLASSIFICATION_LABELS))
@@ -181,15 +261,36 @@ def main() -> int:
     arguments = parser.parse_args()
     errors = release_config_errors(arguments.config)
     errors.extend(release_template_errors(arguments.template))
+    advisory: str | None = None
     if arguments.event is not None:
         try:
             event = json.loads(arguments.event.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError, ValueError) as error:
             errors.append(f"cannot read GitHub event: {error}")
         else:
-            errors.extend(event_label_errors(event))
+            pull_request = event.get("pull_request")
+            live: set[str] | None = None
+            live_fetch_failed = False
+            if (
+                isinstance(pull_request, dict)
+                and not _is_bot(pull_request)
+                and not (_label_names(pull_request) & CLASSIFICATION_LABELS)
+            ):
+                live = fetch_live_labels(pull_request)
+                if live is None:
+                    live_fetch_failed = True
+            pr_errors = pull_request_errors(
+                event,
+                live_labels=live,
+                live_fetch_failed=live_fetch_failed,
+            )
+            errors.extend(pr_errors)
+            if not pr_errors:
+                advisory = fork_classification_advisory(event, live_labels=live)
     for error in errors:
         print(f"release-note validation failed: {error}")
+    if not errors and advisory:
+        print(advisory)
     return 1 if errors else 0
 
 

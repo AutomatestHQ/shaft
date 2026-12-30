@@ -24,7 +24,7 @@ MIN_SHELL_QUOTE = (1, 11, 0)
 # Resolved package nodes only. Parent specs such as `"glob": "13.0.6"` are not
 # copies Dependabot alerts on; inBundle nodes are.
 NESTED_FLOORS = {
-    "minimatch": ((11, 0, 10), ">=11.0.10"),
+    "minimatch": ((11, 0, 25), ">=11.0.25"),
     "glob": ((14, 0, 6), ">=14.0.6"),
     "dompurify": ((3, 5, 0), ">=3.5.0"),
     "follow-redirects": ((1, 16, 2), ">=1.16.2"),
@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(
         "npm lock advisory check: shell-quote >=1.11.0; "
-        "minimatch >=11.0.10; glob >=14.0.6; dompurify >=3.5.0; follow-redirects >=1.16.2; "
+        "minimatch >=11.0.25; glob >=14.0.6; dompurify >=3.5.0; follow-redirects >=1.16.2; "
         "ws >=8.23.0; fast-xml-parser >=5.12.1; semver >=7.8.6; axios >=1.22.0"
     )
     return 0

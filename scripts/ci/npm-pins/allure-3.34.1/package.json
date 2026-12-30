@@ -7,7 +7,7 @@
   "overrides": {
     "adm-zip": "0.6.1",
     "dompurify": "3.5.1",
-    "minimatch": "11.0.13",
+    "minimatch": "11.0.31",
     "glob": "15.0.5",
     "shell-quote": "1.12.0"
   }

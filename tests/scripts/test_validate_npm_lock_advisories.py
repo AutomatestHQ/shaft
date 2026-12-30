@@ -23,9 +23,10 @@ NPM = shutil.which("npm")
 BUNDLES = ("appium", "appium-ios", "appium-windows")
 INSTALLED_FLOORS = {
     "glob": (14, 0, 6),
-    "minimatch": (11, 0, 10),
+    "minimatch": (11, 0, 25),
     "follow-redirects": (1, 16, 2),
     "shell-quote": (1, 11, 0),
+    "ws": (8, 23, 0),
     "semver": (7, 8, 6),
     "axios": (1, 22, 0),
 }
@@ -182,7 +183,7 @@ class ValidateNpmLockAdvisoriesTest(unittest.TestCase):
             hoisted = root / "node_modules/minimatch"
             hoisted.mkdir(parents=True)
             (hoisted / "package.json").write_text(
-                json.dumps({"name": "minimatch", "version": "11.0.12"}),
+                json.dumps({"name": "minimatch", "version": "11.0.31"}),
                 encoding="utf-8",
             )
             nested = root / "node_modules/appium-uiautomator2-driver/node_modules/minimatch"
@@ -200,7 +201,34 @@ class ValidateNpmLockAdvisoriesTest(unittest.TestCase):
             )
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             repaired = json.loads((nested / "package.json").read_text(encoding="utf-8"))
-            self.assertEqual("11.0.12", repaired["version"])
+            self.assertEqual("11.0.31", repaired["version"])
+
+    def test_minimatch_below_11_0_25_fails_validator_for_ghsa_p9q2_3w37_w9wr(self):
+        """GHSA-p9q2-3w37-w9wr requires minimatch >=11.0.25 across all pinned locks (#8826)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lock_path = root / "package-lock.json"
+            lock_path.write_text(
+                json.dumps(
+                    {
+                        "packages": {
+                            "node_modules/minimatch": {"version": "11.0.13"},
+                            "node_modules/nested/node_modules/minimatch": {"version": "11.0.24"},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            errors = advisories.audit_lock(lock_path, root)
+            self.assertEqual(2, len(errors), errors)
+            self.assertTrue(any("minimatch@11.0.13" in err and ">=11.0.25" in err for err in errors), errors)
+            self.assertTrue(any("minimatch@11.0.24" in err and ">=11.0.25" in err for err in errors), errors)
+
+            lock_path.write_text(
+                json.dumps({"packages": {"node_modules/minimatch": {"version": "11.0.25"}}}),
+                encoding="utf-8",
+            )
+            self.assertEqual([], advisories.audit_lock(lock_path, root))
 
     def test_three_appium_locks_clear_nested_advisory_floors(self):
         names = {"appium", "appium-ios", "appium-windows"}
@@ -312,13 +340,13 @@ class ValidateNpmLockAdvisoriesTest(unittest.TestCase):
         from scripts.ci import rewrite_npm_lock_advisories as rewrite
 
         hoisted_minimatch = {
-            "version": "11.0.12",
-            "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.5.tgz",
+            "version": "11.0.31",
+            "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.31.tgz",
             "integrity": "sha512-hoisted",
             "license": "BlueOak-1.0.0",
             "dependencies": {
-                "@isaacs/nonrecursive-glob-match": "^1.1.0",
-                "brace-expansion": "^5.0.12",
+                "@isaacs/nonrecursive-glob-match": "^1.1.14",
+                "brace-expansion": "^5.1.6",
             },
             "engines": {"node": "20 || >=22"},
         }
@@ -360,7 +388,7 @@ class ValidateNpmLockAdvisoriesTest(unittest.TestCase):
             lock_path = lock_dir / "package-lock.json"
             lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
             (lock_dir / "package.json").write_text(
-                json.dumps({"overrides": {"shell-quote": "1.11.0", "minimatch": "11.0.12"}}),
+                json.dumps({"overrides": {"shell-quote": "1.11.0", "minimatch": "11.0.31"}}),
                 encoding="utf-8",
             )
             self.assertEqual(1, rewrite.main(["--root", str(root), "--check"]))

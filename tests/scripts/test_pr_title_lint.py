@@ -1,9 +1,14 @@
 import os
 import unittest
 import unittest.mock
+from pathlib import Path
+
+import yaml
 
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from scripts.ci import pr_title_lint as lint
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class PrTitleLintTest(unittest.TestCase):
@@ -27,6 +32,19 @@ class PrTitleLintTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"PR_TITLE": "Keep it"}), unittest.mock.patch("builtins.print") as printed:
             self.assertEqual(0, lint.main())
         self.assertTrue(printed.call_args[0][0].startswith("::warning"))
+
+    def test_main_escapes_workflow_command_newlines_and_percent(self):
+        with unittest.mock.patch.dict(os.environ, {"PR_TITLE": "Bad 100%\n::error::spoof"}), unittest.mock.patch("builtins.print") as printed:
+            self.assertEqual(0, lint.main())
+        emitted = printed.call_args[0][0]
+        self.assertNotIn("\n", emitted)
+        self.assertIn("%25", emitted)
+        self.assertIn("%0A", emitted)
+
+    def test_workflow_avoids_cancel_race_on_burst_events(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/pr-title-lint.yml").read_text(encoding="utf-8"))
+        self.assertFalse(workflow["concurrency"]["cancel-in-progress"])
+        self.assertIn("github.run_id", workflow["concurrency"]["group"])
 
 
 if __name__ == "__main__":

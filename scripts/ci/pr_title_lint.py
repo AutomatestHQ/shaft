@@ -38,11 +38,16 @@ def suggestion(title: str) -> str:
     return f"fix: {title.strip()}" if title.strip().lower().startswith(("fix", "keep", "do not", "retry")) else f"chore: {title.strip()}"
 
 
+def _escape_workflow_command(value: str) -> str:
+    return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
 def main() -> int:
     title = os.environ.get("PR_TITLE", "")
     found = problems(title)
     if found:
-        print(f"::warning title=PR title lint (#7010)::{'; '.join(found)}. Suggested: {suggestion(title)}")
+        message = _escape_workflow_command(f"{'; '.join(found)}. Suggested: {suggestion(title)}")
+        print(f"::warning title=PR title lint (#7010)::{message}")
     else:
         print("PR title is conventional.")
     return 0

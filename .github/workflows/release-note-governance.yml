@@ -16,6 +16,12 @@ name: Release-note governance
 # enhancement, skip-release-notes) must start a new run. Label events do not
 # cancel an in-progress governance run, so a corrected label is not dropped
 # when a second label edit arrives before the first correction finishes.
+#
+# Issue #8827: cross-repo fork PRs run under a read-only GITHUB_TOKEN, so
+# infer_pr_classification_label.py skips mutating label writes and
+# validate_release_notes.py validates unambiguous conventional titles in-memory
+# with a non-mutating maintainer advisory while still failing closed on
+# ambiguous titles or conflicting release-note labels.
 
 on:
   pull_request:

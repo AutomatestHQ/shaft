@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from scripts.ci import infer_pr_classification_label as infer
+
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def _event(
@@ -42,6 +51,8 @@ class InferPrClassificationLabelTest(unittest.TestCase):
         self.assertEqual("skip-release-notes", infer.infer_classification_label("ci: scope unit-test matrix"))
         self.assertEqual("skip-release-notes", infer.infer_classification_label("docs: update README"))
         self.assertIsNone(infer.infer_classification_label("Update some files"))
+        self.assertEqual((), infer.infer_labels("wip!: experimental title"))
+        self.assertIsNone(infer.infer_classification_label("foo!: unknown type"))
 
     def test_auto_label_applies_once_on_same_repo_unlabeled_pr(self) -> None:
         applied: list[tuple[str, int, tuple[str, ...]]] = []
@@ -172,6 +183,91 @@ class InferPrClassificationLabelTest(unittest.TestCase):
             )
         )
         self.assertEqual([], applied)
+
+    def test_cross_repository_detection_and_fork_advisory(self) -> None:
+        fork_by_flag = {
+            "action": "opened",
+            "pull_request": {
+                "number": 8822,
+                "title": "fix(api): keep redirect config",
+                "isCrossRepository": True,
+                "user": {"login": "community", "type": "User"},
+                "labels": [],
+            },
+        }
+        self.assertTrue(infer.is_cross_repository_pr(fork_by_flag, repository="AutomatestHQ/shaft"))
+        advisory = infer.infer_fork_advisory(fork_by_flag, repository="AutomatestHQ/shaft")
+        self.assertIsNotNone(advisory)
+        self.assertIn("bug", advisory)
+
+        applied: list[tuple[str, ...]] = []
+        self.assertIsNone(
+            infer.maybe_auto_label(
+                fork_by_flag,
+                repository="AutomatestHQ/shaft",
+                fetcher=lambda _r, _n: set(),
+                applier=lambda _r, _n, labels: (applied.append(labels), True)[1],
+            )
+        )
+        self.assertEqual([], applied)
+
+        deleted_fork = {
+            "action": "opened",
+            "pull_request": {
+                "number": 8823,
+                "title": "feat!: drop old hook",
+                "user": {"login": "community", "type": "User"},
+                "labels": [],
+                "head": {"repo": None},
+                "base": {"repo": {"full_name": "AutomatestHQ/shaft"}},
+            },
+        }
+        self.assertTrue(infer.is_cross_repository_pr(deleted_fork))
+        self.assertIn("breaking-change", infer.infer_fork_advisory(deleted_fork) or "")
+
+        same_repo = _event("fix: local branch", repo="AutomatestHQ/shaft")
+        same_repo["pull_request"]["base"] = {"repo": {"full_name": "AutomatestHQ/shaft"}}
+        self.assertFalse(infer.is_cross_repository_pr(same_repo, repository="AutomatestHQ/shaft"))
+        self.assertIsNone(infer.infer_fork_advisory(same_repo, repository="AutomatestHQ/shaft"))
+
+    def test_cli_fork_pr_emits_advisory_without_mutating_labels(self) -> None:
+        payload = {
+            "action": "opened",
+            "pull_request": {
+                "number": 8824,
+                "title": "feat(cli): improve terminal streaming",
+                "isCrossRepository": True,
+                "user": {"login": "community", "type": "User"},
+                "labels": [],
+                "head": {"repo": {"full_name": "community/shaft"}},
+                "base": {"repo": {"full_name": "AutomatestHQ/shaft"}},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            event_path = tmp_path / "event.json"
+            event_path.write_text(json.dumps(payload), encoding="utf-8")
+            ro_bin = tmp_path / "ro-bin"
+            ro_bin.mkdir()
+            ro_gh = ro_bin / "gh"
+            ro_gh.write_text("#!/bin/sh\necho 'HTTP 403' >&2\nexit 1\n", encoding="utf-8")
+            ro_gh.chmod(0o755)
+            env = {
+                **os.environ,
+                "GITHUB_REPOSITORY": "AutomatestHQ/shaft",
+                "PATH": str(ro_bin),
+            }
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/ci/infer_pr_classification_label.py"), "--event", str(event_path)],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, proc.returncode, proc.stderr)
+            self.assertIn("Fork PR advisory", proc.stdout)
+            self.assertIn("enhancement", proc.stdout)
 
 
 if __name__ == "__main__":
