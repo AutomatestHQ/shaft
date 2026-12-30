@@ -15,6 +15,7 @@ import com.shaft.driver.SHAFT;
 import org.apache.commons.lang3.SystemUtils;
 import org.mockito.MockedConstruction;
 import org.testng.Assert;
+import org.testng.SkipException;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -482,6 +483,15 @@ public class TerminalActionsUnitTest {
         } finally {
             SHAFT.Properties.timeouts.set().shellSessionTimeout(originalTimeout);
         }
+    }
+
+    @Test(description = "local command output should be returned while a background process is still running")
+    public void performTerminalCommandShouldReturnOutputWhileBackgroundProcessIsRunning() {
+        if (SystemUtils.IS_OS_WINDOWS) {
+            throw new SkipException("Uses a POSIX shell background process");
+        }
+        String log = new TerminalActions().performTerminalCommand("sleep 3 & echo started");
+        Assert.assertEquals(log, "started");
     }
 
     @Test(description = "asynchronous execution should force shutdownNow when timeout is zero")
