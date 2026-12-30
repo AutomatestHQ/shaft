@@ -1125,7 +1125,11 @@ public class TerminalActions implements AutoCloseable {
                 failAction(longCommand, new TimeoutException("Terminal command timed out after "
                         + com.shaft.properties.internal.Properties.timeouts.shellSessionTimeout() + " minute(s): " + command));
             }
-            logs.append(getCompletedOutput(output, receivedOutput));
+            String commandOutput = getCompletedOutput(output, receivedOutput);
+            if (!logs.isEmpty() && !commandOutput.isEmpty()) {
+                logs.append(System.lineSeparator());
+            }
+            logs.append(commandOutput);
             exitStatuses.append(localProcess.exitValue());
         } finally {
             streamReader.shutdownNow();

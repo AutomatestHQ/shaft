@@ -384,6 +384,12 @@ public class TerminalActionsUnitTest {
         Assert.assertTrue(log.contains("second"), "Expected second command output in logs.");
     }
 
+    @Test(description = "performTerminalCommands should put the output of each command on its own line")
+    public void performTerminalCommandsShouldSeparateTheOutputOfEachCommand() {
+        String log = new TerminalActions().performTerminalCommands(List.of("echo one", "exit 0", "echo two"));
+        Assert.assertEquals(log, "one" + System.lineSeparator() + "two");
+    }
+
     @Test(description = "performTerminalCommands should execute from cd-prefixed directory")
     public void performTerminalCommandsShouldRunFromChangedDirectory() throws Exception {
         Path tempDir = createTempDir("cwd");
