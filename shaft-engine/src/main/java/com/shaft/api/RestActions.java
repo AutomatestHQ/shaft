@@ -416,7 +416,7 @@ public class RestActions {
                 ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
                 failAction(jsonPath, rootCauseException);
             }
-        } catch (ClassCastException rootCauseException) {
+        } catch (ClassCastException | NoSuchElementException rootCauseException) {
             ReportManager.log(ERROR_INCORRECT_JSONPATH + "\"" + jsonPath + "\"", Level.ERROR);
             failAction(jsonPath, rootCauseException);
         } catch (JsonPathException | IllegalArgumentException rootCauseException) {
@@ -492,7 +492,7 @@ public class RestActions {
                     }
                 }
             }
-        } catch (ClassCastException rootCauseException) {
+        } catch (ClassCastException | NoSuchElementException rootCauseException) {
             ReportManager.log(ERROR_INCORRECT_JSONPATH + "\"" + jsonPath + "\"", Level.ERROR);
             failAction(jsonPath, rootCauseException);
         } catch (JSONException rootCauseException) {

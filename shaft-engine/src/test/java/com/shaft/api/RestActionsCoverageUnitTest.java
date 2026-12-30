@@ -457,6 +457,22 @@ public class RestActionsCoverageUnitTest {
     }
 
     @Test
+    public void getResponseJsonValueShouldNameTheFilterThatFindsNothing() {
+        String json = "{\"items\":[{\"id\":1}]}";
+        Response response = Mockito.mock(Response.class);
+        Mockito.when(response.asPrettyString()).thenReturn(json);
+
+        String filter = "$.items[?(@.id==9)].id";
+        RuntimeException responseFailure = Assert.expectThrows(RuntimeException.class,
+                () -> RestActions.getResponseJSONValue(response, filter));
+        RuntimeException textFailure = Assert.expectThrows(RuntimeException.class,
+                () -> RestActions.getResponseJSONValue(json, filter));
+
+        Assert.assertTrue(String.valueOf(responseFailure.getMessage()).contains(filter), responseFailure.toString());
+        Assert.assertTrue(String.valueOf(textFailure.getMessage()).contains(filter), textFailure.toString());
+    }
+
+    @Test
     public void parseBodyToJsonCoversStringsStreamsJacksonNodesMapsAndMockedResponseBodies() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode objectNode = mapper.createObjectNode().put("name", "shaft");
