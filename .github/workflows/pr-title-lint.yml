@@ -10,9 +10,12 @@ on:
 permissions:
   contents: read
 
+# Issue #8827: give each run its own concurrency group so burst PR events
+# (opened + edited/synchronize on fork PRs) do not cancel in-progress title lint
+# runs and leave a stale cancelled check.
 concurrency:
-  group: pr-title-lint-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: pr-title-lint-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   lint:

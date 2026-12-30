@@ -2,8 +2,10 @@ package com.shaft.api;
 
 import com.shaft.driver.SHAFT;
 import com.shaft.properties.internal.Properties;
+import io.restassured.config.HttpClientConfig;
 import io.restassured.config.RedirectConfig;
 import io.restassured.config.RestAssuredConfig;
+import io.restassured.config.SSLConfig;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
@@ -112,6 +114,58 @@ public class RequestBuilderTests {
 
         Assert.assertFalse(builder.getSessionConfig().getRedirectConfig().followsRedirects(),
                 "Redirect following should stay disabled after useRelaxedHTTPSValidation()");
+    }
+
+    @Test
+    public void chainedSessionConfigSettersShouldPreserveSiblingSettingsRegardlessOfOrder() {
+        RestAssuredConfig baseConfig = RestAssuredConfig.config()
+                .sslConfig(SSLConfig.sslConfig().port(8443).keystoreType("PKCS12"))
+                .redirect(RedirectConfig.redirectConfig().maxRedirects(3))
+                .httpClient(HttpClientConfig.httpClientConfig().setParam("http.socket.timeout", 4321));
+
+        RestActions sessionA = createSessionMock();
+        Mockito.when(sessionA.getSessionConfig()).thenReturn(baseConfig);
+        RequestBuilder orderA = new RequestBuilder(sessionA, "orders", RestActions.RequestType.GET)
+                .useRelaxedHTTPSValidation("TLSv1.2")
+                .setFollowRedirects(false);
+
+        RestActions sessionB = createSessionMock();
+        Mockito.when(sessionB.getSessionConfig()).thenReturn(baseConfig);
+        RequestBuilder orderB = new RequestBuilder(sessionB, "orders", RestActions.RequestType.GET)
+                .setFollowRedirects(false)
+                .useRelaxedHTTPSValidation("TLSv1.2");
+
+        for (RequestBuilder builder : List.of(orderA, orderB)) {
+            RestAssuredConfig cfg = builder.getSessionConfig();
+            Assert.assertFalse(cfg.getRedirectConfig().followsRedirects(),
+                    "Redirect following should be disabled");
+            Assert.assertEquals(cfg.getRedirectConfig().maxRedirects(), 3,
+                    "Pre-existing maxRedirects should be preserved");
+            Assert.assertTrue(cfg.getSSLConfig().isUserConfigured(),
+                    "Relaxed HTTPS validation should configure SSLConfig");
+            Assert.assertNotNull(cfg.getSSLConfig().getSSLSocketFactory(),
+                    "Relaxed HTTPS validation should install relaxed SSLSocketFactory");
+            Assert.assertEquals(cfg.getSSLConfig().getPort(), 8443,
+                    "Pre-existing SSLConfig port should be preserved");
+            Assert.assertEquals(cfg.getSSLConfig().getKeyStoreType(), "PKCS12",
+                    "Pre-existing SSLConfig keystoreType should be preserved");
+            Assert.assertEquals(cfg.getHttpClientConfig().params().get("http.socket.timeout"), 4321,
+                    "Pre-existing HttpClientConfig socket timeout should be preserved");
+        }
+    }
+
+    @Test
+    public void constructorShouldHandleNullSessionConfigSafely() {
+        RestActions mockSession = createSessionMock();
+        Mockito.when(mockSession.getSessionConfig()).thenReturn(null);
+
+        RequestBuilder builder = new RequestBuilder(mockSession, "orders", RestActions.RequestType.GET)
+                .setFollowRedirects(false)
+                .useRelaxedHTTPSValidation();
+
+        Assert.assertFalse(builder.getSessionConfig().getRedirectConfig().followsRedirects());
+        Assert.assertTrue(builder.getSessionConfig().getSSLConfig().isUserConfigured());
+        Assert.assertNotNull(builder.getSessionConfig().getSSLConfig().getSSLSocketFactory());
     }
 
     @Test

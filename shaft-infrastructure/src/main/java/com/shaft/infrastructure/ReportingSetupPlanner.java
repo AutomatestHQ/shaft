@@ -10,7 +10,7 @@ public final class ReportingSetupPlanner {
     public static final String NODE_VERSION = "26.15.0";
     public static final String ALLURE_VERSION = "3.34.1";
     private static final String ALLURE_SHA256 = "7097fff5aa5bada845932726c576b1d90734c3bb2dded3de3c8f73f0b2f494f6";
-    public static final String ALLURE_LOCK_SHA256 = "753303afbeed61250970403069bb44040cbf5015ce6edd585da0bfa2a95050fc";
+    public static final String ALLURE_LOCK_SHA256 = "9180386752f1a48d390d75231a9e6b8d8fda84f2205583608c2afa192fe21527";
     private static final Map<String, String> NODE_SHA256 = Map.of(
             "darwin-arm64.tar.gz", "6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406",
             "darwin-x64.tar.gz", "4cb7bb2d4757f21159359588d340a77df31c6055af4948e0891de910474f7f06",

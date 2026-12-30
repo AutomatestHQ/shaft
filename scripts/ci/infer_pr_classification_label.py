@@ -80,13 +80,62 @@ def _label_names(pull_request: dict) -> set[str]:
 
 
 def _is_same_repo(pull_request: dict, repository: str) -> bool:
+    if pull_request.get("isCrossRepository") is True:
+        return False
     head = pull_request.get("head")
     if not isinstance(head, dict):
         return False
     head_repo = head.get("repo")
     if not isinstance(head_repo, dict):
         return False
-    return str(head_repo.get("full_name") or "").strip() == repository
+    head_name = str(head_repo.get("full_name") or "").strip()
+    return bool(head_name) and head_name.casefold() == repository.strip().casefold()
+
+
+def is_cross_repository_pr(event: dict, *, repository: str = "") -> bool:
+    """Return True when the PR originates from a fork / cross-repository head."""
+    pull_request = event.get("pull_request")
+    if not isinstance(pull_request, dict):
+        return False
+    explicit = pull_request.get("isCrossRepository")
+    if explicit is True:
+        return True
+    if explicit is False:
+        return False
+    head = pull_request.get("head")
+    base = pull_request.get("base")
+    base_repo = ""
+    if isinstance(base, dict) and isinstance(base.get("repo"), dict):
+        base_repo = str(base["repo"].get("full_name") or "").strip()
+    if not base_repo:
+        base_repo = repository.strip()
+    if not base_repo or not isinstance(head, dict):
+        return False
+    head_repo = head.get("repo")
+    if head_repo is None:
+        return "repo" in head
+    if not isinstance(head_repo, dict):
+        return False
+    head_name = str(head_repo.get("full_name") or "").strip()
+    return bool(head_name) and head_name.casefold() != base_repo.casefold()
+
+
+def infer_fork_advisory(event: dict, *, repository: str = "") -> str | None:
+    """Return a non-mutating advisory for an unlabeled cross-repo fork PR (#8827)."""
+    pull_request = event.get("pull_request")
+    if not isinstance(pull_request, dict) or _is_bot(pull_request):
+        return None
+    if not is_cross_repository_pr(event, repository=repository):
+        return None
+    if _label_names(pull_request) & CLASSIFICATION_LABELS:
+        return None
+    inferred = infer_labels(str(pull_request.get("title") or ""))
+    if not inferred:
+        return None
+    return (
+        "Fork PR advisory (read-only token; no label write attempted): "
+        f"inferred {', '.join(inferred)} from conventional title"
+    )
 
 
 AUTO_LABEL_ACTIONS = frozenset({"opened", "reopened"})
@@ -198,6 +247,10 @@ def main(argv: list[str] | None = None) -> int:
     applied = maybe_auto_label(event, repository=repository)
     if applied:
         print(f"Auto-applied release-note labels: {', '.join(applied)}")
+    else:
+        advisory = infer_fork_advisory(event, repository=repository)
+        if advisory:
+            print(advisory)
     return 0
 
 

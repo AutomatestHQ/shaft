@@ -9,7 +9,6 @@ import com.shaft.tools.io.ReportManager;
 import com.shaft.tools.io.internal.FailureTraceReporter;
 import io.qameta.allure.Step;
 import io.restassured.config.RestAssuredConfig;
-import io.restassured.config.SSLConfig;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
@@ -63,7 +62,8 @@ public class RequestBuilder {
         this.serviceURI = session.getServiceURI();
         this.sessionCookies = session.getSessionCookies();
         this.sessionHeaders = session.getSessionHeaders();
-        this.sessionConfig = session.getSessionConfig();
+        RestAssuredConfig existingConfig = session.getSessionConfig();
+        this.sessionConfig = existingConfig != null ? existingConfig : RestAssuredConfig.config();
         this.requestType = requestType;
         this.serviceName = serviceName;
         this.targetStatusCode = 0;
@@ -93,7 +93,8 @@ public class RequestBuilder {
      */
     @SuppressWarnings("UnusedReturnValue")
     public RequestBuilder useRelaxedHTTPSValidation(String protocol) {
-        this.sessionConfig = this.sessionConfig.sslConfig(SSLConfig.sslConfig().relaxedHTTPSValidation(protocol));
+        this.sessionConfig = this.sessionConfig.sslConfig(
+                this.sessionConfig.getSSLConfig().relaxedHTTPSValidation(protocol));
         return this;
     }
 

@@ -132,8 +132,9 @@ class BundledAppiumSecurityOverridesTest {
     }
 
     /**
-     * Dependabot alerts #422, #420, #419, #418 (minimatch below 11.0.1) and #414, #411,
-     * #408, #405 (glob below 14.0.2). glob 14 depends on minimatch ^11. An {@code inBundle}
+     * Dependabot alerts #422, #420, #419, #418 (minimatch below 11.0.1), #476-#478
+     * (minimatch below 11.0.25 / GHSA-p9q2-3w37-w9wr), and #414, #411, #408, #405
+     * (glob below 14.0.2). glob 14 depends on minimatch ^11. An {@code inBundle}
      * or shrinkwrapped driver copy stays on the published driver.
      */
     @ParameterizedTest
@@ -141,12 +142,12 @@ class BundledAppiumSecurityOverridesTest {
     void bundledTreesPinGlobAndMinimatchAboveTheVulnerableFloor(String bundle) throws Exception {
         String root = "/com/shaft/infrastructure/" + bundle + "/";
         JsonNode ov = JSON.readTree(read(root + "package.json")).path("overrides");
-        assertTrue(compareVersions(ov.path("minimatch").asText("0.0.0"), "11.0.10") >= 0, bundle + " minimatch override");
+        assertTrue(compareVersions(ov.path("minimatch").asText("0.0.0"), "11.0.25") >= 0, bundle + " minimatch override");
         assertTrue(compareVersions(ov.path("glob").asText("0.0.0"), "14.0.6") >= 0, bundle + " glob override");
 
         JsonNode packages = JSON.readTree(read(root + "package-lock.json")).path("packages");
         List<String> below = copiesBelowFloor(packages, "glob", "14.0.6");
-        below.addAll(copiesBelowFloor(packages, "minimatch", "11.0.10"));
+        below.addAll(copiesBelowFloor(packages, "minimatch", "11.0.25"));
         if ("reporting".equals(bundle)) {
             assertTrue(compareVersions(ov.path("dompurify").asText("0.0.0"), "3.5.0") >= 0, "reporting dompurify override");
             below.addAll(copiesBelowFloor(packages, "dompurify", "3.5.0"));

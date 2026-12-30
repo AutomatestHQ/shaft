@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -72,6 +77,134 @@ class ValidateReleaseNotesTest(unittest.TestCase):
         bot["pull_request"]["user"] = {"login": "dependabot[bot]", "type": "Bot"}
         self.assertEqual([], validate_release_notes.pull_request_errors(bot))
         self.assertEqual([], validate_release_notes.pull_request_errors({"ref": "refs/heads/main"}))
+
+    def test_fork_pr_with_zero_labels_validates_conventional_titles_in_memory(self):
+        cases = (
+            ("fix: close local process stream on timeout", "bug"),
+            ("feat(cli): add streaming telemetry", "enhancement"),
+            ("feat!: drop deprecated legacy api", "breaking-change"),
+            ("docs: update installation guide", "skip-release-notes"),
+            ("chore(ci): refresh lockfile pins", "skip-release-notes"),
+        )
+        for title, expected_label in cases:
+            with self.subTest(title=title):
+                fork_event = self.fork_event(title, is_cross_repo=True)
+                self.assertEqual(
+                    [],
+                    validate_release_notes.event_label_errors(
+                        fork_event,
+                        fetcher=lambda _pull: set(),
+                        repository="AutomatestHQ/shaft",
+                    ),
+                )
+                advisory = validate_release_notes.fork_classification_advisory(
+                    fork_event,
+                    live_labels=set(),
+                    repository="AutomatestHQ/shaft",
+                )
+                self.assertIsNotNone(advisory)
+                self.assertIn(expected_label, advisory)
+
+    def test_fork_pr_via_head_base_repos_fails_closed_on_ambiguous_title_or_conflicting_labels(self):
+        bad_title_event = self.fork_event("Update some files", is_cross_repo=None)
+        errors = validate_release_notes.event_label_errors(
+            bad_title_event,
+            fetcher=lambda _pull: set(),
+            repository="AutomatestHQ/shaft",
+        )
+        self.assertEqual(1, len(errors), errors)
+        self.assertIn("conventional title", errors[0])
+
+        conflicting_payload = self.fork_event("fix: valid title", "bug", "enhancement", is_cross_repo=True)
+        self.assertEqual(1, len(validate_release_notes.pull_request_errors(conflicting_payload)))
+
+        conflicting_live = self.fork_event("fix: valid title", is_cross_repo=True)
+        self.assertEqual(
+            1,
+            len(
+                validate_release_notes.event_label_errors(
+                    conflicting_live,
+                    fetcher=lambda _pull: {"bug", "enhancement"},
+                    repository="AutomatestHQ/shaft",
+                )
+            ),
+        )
+
+        # Maintainer-applied single label takes precedence even with a non-conventional title.
+        labeled_fork = self.fork_event("Update docs", "skip-release-notes", is_cross_repo=True)
+        self.assertEqual([], validate_release_notes.pull_request_errors(labeled_fork))
+        self.assertIsNone(validate_release_notes.fork_classification_advisory(labeled_fork))
+
+    def test_cli_end_to_end_fork_pr_with_readonly_token_simulation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            valid_event = Path(tmp) / "fork-valid.json"
+            valid_event.write_text(
+                json.dumps(self.fork_event("fix(api): keep redirect config", is_cross_repo=True)),
+                encoding="utf-8",
+            )
+            bad_event = Path(tmp) / "fork-bad.json"
+            bad_event.write_text(
+                json.dumps(self.fork_event("WIP random changes", is_cross_repo=True)),
+                encoding="utf-8",
+            )
+            conflict_event = Path(tmp) / "fork-conflict.json"
+            conflict_event.write_text(
+                json.dumps(
+                    self.fork_event("fix: conflict", "bug", "enhancement", is_cross_repo=True)
+                ),
+                encoding="utf-8",
+            )
+            # Restrict PATH so no gh binary is available (simulating read-only / no-API environment).
+            env = {
+                **os.environ,
+                "GITHUB_REPOSITORY": "AutomatestHQ/shaft",
+                "PATH": str(Path(sys.executable).parent),
+            }
+            valid_proc = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/ci/validate_release_notes.py"), "--event", str(valid_event)],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, valid_proc.returncode, valid_proc.stdout + valid_proc.stderr)
+            self.assertIn("inferred 'bug'", valid_proc.stdout)
+
+            bad_proc = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/ci/validate_release_notes.py"), "--event", str(bad_event)],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(1, bad_proc.returncode, bad_proc.stdout + bad_proc.stderr)
+            self.assertIn("release-note validation failed", bad_proc.stdout)
+
+            conflict_proc = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/ci/validate_release_notes.py"), "--event", str(conflict_event)],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(1, conflict_proc.returncode, conflict_proc.stdout + conflict_proc.stderr)
+
+    @staticmethod
+    def fork_event(title: str, *labels: str, is_cross_repo: bool | None = True) -> dict:
+        pr: dict = {
+            "number": 8825,
+            "title": title,
+            "user": {"login": "external-contributor", "type": "User"},
+            "labels": [{"name": label} for label in labels],
+            "head": {"repo": {"full_name": "ExternalUser/SHAFT_ENGINE"}},
+            "base": {"repo": {"full_name": "AutomatestHQ/shaft"}},
+        }
+        if is_cross_repo is not None:
+            pr["isCrossRepository"] = is_cross_repo
+        return {"action": "opened", "pull_request": pr}
 
     @staticmethod
     def event(*labels: str) -> dict:
