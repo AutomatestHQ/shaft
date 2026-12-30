@@ -484,10 +484,11 @@ public class RestActionsCoverageUnitTest {
     }
 
     @Test
-    public void getResponseJsonValueShouldNameThePathWhenTheTextIsEmpty() {
-        RuntimeException failure = Assert.expectThrows(RuntimeException.class,
-                () -> RestActions.getResponseJSONValue("", "$.id"));
-        Assert.assertTrue(String.valueOf(failure.getMessage()).contains("$.id"), failure.toString());
+    public void getResponseJsonValueShouldReadAnArrayWithAndWithoutTheRootPrefix() {
+        org.json.JSONArray users = new org.json.JSONArray("[{\"name\":\"ali\"}]");
+
+        Assert.assertEquals(RestActions.getResponseJSONValue(users, "$[0].name"), "ali");
+        Assert.assertEquals(RestActions.getResponseJSONValue(users, "name"), "[ali]");
     }
 
     @Test

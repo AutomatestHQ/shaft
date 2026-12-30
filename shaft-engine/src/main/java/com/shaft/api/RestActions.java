@@ -451,16 +451,14 @@ public class RestActions {
             } else if (response instanceof JSONArray jsonArray) {
                 JSONObject obj = new JSONObject();
                 obj.put("array", jsonArray);
-                jsonPath = jsonPath.startsWith("$[") ? jsonPath.substring(1) : jsonPath;
-                jsonPath = jsonPath.startsWith("[") ? "array" + jsonPath : "array." + jsonPath;
+                jsonPath = arrayJsonPath(jsonPath);
                 searchPool = io.restassured.path.json.JsonPath.from(obj.toString()).getString(jsonPath);
             } else if (response instanceof JSONObject obj) {
                 searchPool = io.restassured.path.json.JsonPath.from(obj.toString()).getString(jsonPath);
             } else if (response instanceof List<?> objectsList) {
                 JSONObject obj = new JSONObject();
                 obj.put("array", new JSONArray(objectsList));
-                jsonPath = jsonPath.startsWith("$[") ? jsonPath.substring(1) : jsonPath;
-                jsonPath = jsonPath.startsWith("[") ? "array" + jsonPath : "array." + jsonPath;
+                jsonPath = arrayJsonPath(jsonPath);
                 searchPool = io.restassured.path.json.JsonPath.from(obj.toString()).getString(jsonPath);
             } else if (response instanceof HashMap<?, ?> hashMapResponse) {
                 JSONObject obj = new JSONObject(hashMapResponse);
@@ -471,7 +469,10 @@ public class RestActions {
         } catch (ClassCastException | NoSuchElementException rootCauseException) {
             ReportManager.log(ERROR_INCORRECT_JSONPATH + "\"" + jsonPath + "\"", Level.ERROR);
             failAction(jsonPath, rootCauseException);
-        } catch (JSONException | JsonPathException | IllegalArgumentException rootCauseException) {
+        } catch (JSONException rootCauseException) {
+            ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
+            failAction(jsonPath, rootCauseException);
+        } catch (JsonPathException | IllegalArgumentException rootCauseException) {
             ReportManager.log(ERROR_FAILED_TO_PARSE_JSON, Level.ERROR);
             failAction(jsonPath, rootCauseException);
         }
@@ -483,6 +484,11 @@ public class RestActions {
             ReportManager.logDiscrete("Read response JSON value: " + jsonPath + ".", Level.DEBUG);
             return null;
         }
+    }
+
+    private static String arrayJsonPath(String jsonPath) {
+        String path = jsonPath.startsWith("$[") ? jsonPath.substring(1) : jsonPath;
+        return path.startsWith("[") ? "array" + path : "array." + path;
     }
 
     /**
