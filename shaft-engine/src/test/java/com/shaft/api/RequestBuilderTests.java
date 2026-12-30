@@ -2,6 +2,7 @@ package com.shaft.api;
 
 import com.shaft.driver.SHAFT;
 import com.shaft.properties.internal.Properties;
+import io.restassured.config.RedirectConfig;
 import io.restassured.config.RestAssuredConfig;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
@@ -86,6 +87,21 @@ public class RequestBuilderTests {
         builder.setFollowRedirects(true);
         Assert.assertTrue(builder.getSessionConfig().getRedirectConfig().followsRedirects(),
                 "Redirect following should be re-enabled after setFollowRedirects(true)");
+    }
+
+    @Test
+    public void setFollowRedirectsShouldKeepTheOtherRedirectSettings() {
+        RestActions mockSession = createSessionMock();
+        Mockito.when(mockSession.getSessionConfig()).thenReturn(RestAssuredConfig.config()
+                .redirect(RedirectConfig.redirectConfig().maxRedirects(3)));
+
+        RequestBuilder builder = new RequestBuilder(mockSession, "old", RestActions.RequestType.GET)
+                .setFollowRedirects(false);
+
+        Assert.assertEquals(builder.getSessionConfig().getRedirectConfig().maxRedirects(), 3,
+                "setFollowRedirects should keep the configured redirect limit");
+        Assert.assertFalse(builder.getSessionConfig().getRedirectConfig().followsRedirects(),
+                "Redirect following should be disabled after setFollowRedirects(false)");
     }
 
     @Test

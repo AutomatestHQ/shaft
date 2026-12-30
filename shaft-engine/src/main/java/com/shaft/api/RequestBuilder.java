@@ -8,7 +8,6 @@ import com.shaft.tools.internal.support.Poller;
 import com.shaft.tools.io.ReportManager;
 import com.shaft.tools.io.internal.FailureTraceReporter;
 import io.qameta.allure.Step;
-import io.restassured.config.RedirectConfig;
 import io.restassured.config.RestAssuredConfig;
 import io.restassured.config.SSLConfig;
 import io.restassured.http.ContentType;
@@ -318,7 +317,7 @@ public class RequestBuilder {
      */
     public RequestBuilder setFollowRedirects(boolean followRedirects) {
         this.sessionConfig = this.sessionConfig.redirect(
-                RedirectConfig.redirectConfig().followRedirects(followRedirects));
+                this.sessionConfig.getRedirectConfig().followRedirects(followRedirects));
         return this;
     }
 
