@@ -82,7 +82,6 @@ class CuratedAliasCommandTest {
         assertDispatchesContaining(new MobileCommand(connector), "\"appPath\":\"Demo.app\"", "install", "mobile_install_app", "--platform", "iOS", "--app", "Demo.app");
         assertDispatchesContaining(new MobileCommand(connector), "\"appPath\":\"Alias.ipa\"", "install", "mobile_install_app", "--platform", "iOS", "app=Alias.ipa");
         assertDispatchesContaining(new MobileCommand(connector), "\"target\":\"00008130-UDID\"", "install", "mobile_install_app", "--platform", "iOS", "--app", "Demo.ipa", "target=00008130-UDID", "udid=IGNORED");
-        assertDispatchesContaining(new MobileCommand(connector), "\"target\":\"00008130-FLAG\"", "install", "mobile_install_app", "--platform", "iOS", "--app", "Demo.ipa", "--target", "00008130-FLAG");
         assertDispatchesContaining(new MobileCommand(connector), "\"target\":\"00008130-ALIAS\"", "install", "mobile_install_app", "--platform", "iOS", "--app", "Demo.ipa", "udid=00008130-ALIAS", "udid=SECOND");
         assertDispatchesContaining(new MobileCommand(connector), "\"platform\":\"iOS\"", "uninstall", "mobile_uninstall_app", "--platform", "iOS", "appId=com.example.ios");
         assertDispatches(new MobileCommand(connector), "emulator-list", "mobile_emulator_list");

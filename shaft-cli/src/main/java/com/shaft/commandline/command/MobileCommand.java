@@ -75,9 +75,6 @@ public final class MobileCommand implements Callable<Integer> {
     @Option(names = "--app", description = "Optional mobile app binary path or URL (.apk, .aab, .app, or physical iOS .ipa via xtool).")
     private String app = "";
 
-    @Option(names = "--target", description = "Optional target ADB serial, iOS Simulator UDID, or physical iOS device UDID (xtool).")
-    private String target = "";
-
     @Option(names = "--package", description = "Generated test Java package for inspector-record.")
     private String packageName = "";
 
@@ -123,7 +120,7 @@ public final class MobileCommand implements Callable<Integer> {
             forwardPlatformArgument(resolved, "platformName", "platform", platform);
         } else if (PLATFORM_ACTIONS.contains(normalized)) {
             forwardPlatformArgument(resolved, "platform", "platformName", platform);
-            forwardTargetArgument(resolved, target);
+            forwardTargetArgument(resolved);
         }
         if ("inspector-start".equals(normalized) && !app.isBlank() && !hasKey(resolved, "app")) {
             resolved.add("app=" + app);
@@ -150,7 +147,7 @@ public final class MobileCommand implements Callable<Integer> {
         }
     }
 
-    private static void forwardTargetArgument(List<String> resolved, String explicitTarget) {
+    private static void forwardTargetArgument(List<String> resolved) {
         if (hasKey(resolved, "target")) {
             resolved.removeIf(entry -> entry.startsWith("udid="));
             return;
@@ -169,9 +166,6 @@ public final class MobileCommand implements Callable<Integer> {
             } else {
                 i++;
             }
-        }
-        if (!replaced && explicitTarget != null && !explicitTarget.isBlank()) {
-            resolved.add("target=" + explicitTarget.trim());
         }
     }
 
