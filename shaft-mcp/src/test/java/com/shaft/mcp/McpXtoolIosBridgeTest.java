@@ -691,7 +691,7 @@ class McpXtoolIosBridgeTest {
                         .runBinary(List.of("adb"), temp, Map.of(), Duration.ofSeconds(1));
         assertEquals(-1, viaFail.exitCode());
 
-        // Exercise 20-arg McpMobileToolchainStatus compatibility constructor
+        // Exercise 20-arg and 19-arg McpMobileToolchainStatus compatibility constructors
         McpMobileToolchainStatus compat20 = new McpMobileToolchainStatus(
                 "iOS", true, true, true, false, false, false, false, false,
                 temp, temp, temp, temp, "3.8.0", "1.0.0",
@@ -699,6 +699,88 @@ class McpXtoolIosBridgeTest {
         assertFalse(compat20.xtoolAvailable());
         assertFalse(compat20.xtoolAuthenticated());
         assertEquals("", compat20.xtoolVersion());
+        McpMobileToolchainStatus compat19 = new McpMobileToolchainStatus(
+                "iOS", true, true, true, false, false, false, false, false,
+                temp, temp, temp, temp, "3.8.0", "1.0.0",
+                List.of(), List.of(), List.of(), List.of());
+        assertFalse(compat19.xtoolAvailable());
+
+        // Exercise remaining error/validation branches in McpMobileMediaCaptureHelper for >90% coverage
+        assertThrows(IllegalArgumentException.class,
+                () -> helper.captureScreenshot("Android", "", null));
+        assertThrows(IllegalArgumentException.class,
+                () -> helper.captureScreenshot("WindowsPhone", "", temp.resolve("bad.png")));
+        assertThrows(IllegalArgumentException.class,
+                () -> helper.captureAnimatedGif("Android", "", null, 2, 100));
+        assertThrows(IllegalArgumentException.class,
+                () -> McpMobileLifecycleHelper.recordVideoCommand("Android", "", " ", 5));
+
+        McpMobileLifecycleHelper throwingBinary = new McpMobileLifecycleHelper(
+                processRunner, temp, Map.of("PATH", ""), temp, "Linux",
+                (cmd, wd, env, timeout) -> {
+                    throw new IllegalStateException("binary boom");
+                });
+        assertEquals(false, throwingBinary.captureScreenshot("Android", "", temp.resolve("throw.png")).get("successful"));
+
+        McpProcessRunner throwingRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                throw new IllegalStateException("runner boom");
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                throw new IllegalStateException("start boom");
+            }
+        };
+        McpMobileLifecycleHelper throwingIos = new McpMobileLifecycleHelper(
+                throwingRunner, temp, Map.of("PATH", ""), temp, "Mac OS X", binaryRunner);
+        assertEquals(false, throwingIos.captureScreenshot("iOS", "booted", temp.resolve("ios-err.png")).get("successful"));
+        assertEquals(false, throwingIos.recordVideo("Android", "", "/sdcard/a.mp4", 5).get("successful"));
+        assertEquals(false, throwingIos.recordVideo("iOS", "booted", temp.resolve("ios-err.mp4").toString(), 5).get("successful"));
+
+        // iOS screenshot writing non-PNG bytes fails closed
+        McpProcessRunner nonPngIosRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                try {
+                    Files.writeString(Path.of(c.get(c.size() - 1)), "not-a-png");
+                } catch (IOException ex) {
+                    throw new RuntimeException(ex);
+                }
+                return new ProcessResult(0, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        McpMobileLifecycleHelper badPngIos = new McpMobileLifecycleHelper(
+                nonPngIosRunner, temp, Map.of("PATH", ""), temp, "Mac OS X", binaryRunner);
+        assertEquals(false, badPngIos.captureScreenshot("iOS", "booted", temp.resolve("bad-ios.png")).get("successful"));
+
+        // iOS recordVideo hanging past SIGINT reaps and returns failure cleanly
+        Process hungRecProc = org.mockito.Mockito.mock(Process.class);
+        org.mockito.Mockito.when(hungRecProc.getInputStream()).thenReturn(new java.io.ByteArrayInputStream(new byte[0]));
+        org.mockito.Mockito.when(hungRecProc.getErrorStream()).thenReturn(new java.io.ByteArrayInputStream(new byte[0]));
+        org.mockito.Mockito.when(hungRecProc.pid()).thenReturn(0L);
+        org.mockito.Mockito.when(hungRecProc.waitFor(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(false, false);
+        McpProcessRunner hungRecRunner = new McpProcessRunner() {
+            @Override
+            public ProcessResult run(List<String> c, Path wd, Map<String, String> env, Duration t) {
+                return new ProcessResult(0, "", "", false);
+            }
+
+            @Override
+            public Process start(List<String> c, Path wd, Map<String, String> env) {
+                return hungRecProc;
+            }
+        };
+        McpMobileLifecycleHelper hungRecHelper = new McpMobileLifecycleHelper(
+                hungRecRunner, temp, Map.of("PATH", ""), temp, "Mac OS X", binaryRunner);
+        assertEquals(false, hungRecHelper.recordVideo("iOS", "booted", temp.resolve("hung.mp4").toString(), 1).get("successful"));
     }
 
     private static byte[] xmlPlist(@Nullable String dtPlatformName, List<String> supportedPlatforms) {

@@ -138,7 +138,7 @@ final class McpMobileMediaCaptureHelper {
     static Map<String, Object> captureScreenshot(
             String platform,
             @Nullable String target,
-            Path outputPath,
+            @Nullable Path outputPath,
             McpProcessRunner processRunner,
             BinaryCaptureRunner binaryRunner,
             Path workingDirectory,
@@ -326,7 +326,7 @@ final class McpMobileMediaCaptureHelper {
     static Map<String, Object> captureAnimatedGif(
             String platform,
             @Nullable String target,
-            Path outputPath,
+            @Nullable Path outputPath,
             int frameCount,
             int frameDelayMs,
             McpProcessRunner processRunner,

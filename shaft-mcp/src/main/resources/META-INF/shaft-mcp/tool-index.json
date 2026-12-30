@@ -7233,7 +7233,7 @@
           "type": "string",
           "required": false,
           "default": null,
-          "description": "optional ADB serial, simulator UDID, or physical iOS UDID"
+          "description": "optional ADB serial or simulator UDID"
         }
       ],
       "mutation": true,
@@ -7756,7 +7756,7 @@
           "type": "string",
           "required": false,
           "default": null,
-          "description": "optional ADB serial, simulator UDID, or physical iOS UDID"
+          "description": "optional ADB serial or simulator UDID"
         }
       ],
       "mutation": true,

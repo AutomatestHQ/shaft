@@ -1044,7 +1044,7 @@ public class MobileService {
     @Tool(name = "mobile_install_app", description = "installs an APK, AAB, iOS simulator .app, or physical iOS .ipa (via xtool) onto the target emulator or device")
     public Map<String, Object> installApp(
             String platform,
-            @ToolParam(required = false, description = "optional ADB serial, simulator UDID, or physical iOS UDID") String target,
+            @ToolParam(required = false, description = "optional ADB serial or simulator UDID") String target,
             String appPath) {
         return lifecycleHelper().installApp(platform, target, appPath);
     }
@@ -1053,7 +1053,7 @@ public class MobileService {
     @Tool(name = "mobile_uninstall_app", description = "uninstalls an Android package or iOS bundle ID from the target simulator or physical device (via xtool)")
     public Map<String, Object> uninstallApp(
             String platform,
-            @ToolParam(required = false, description = "optional ADB serial, simulator UDID, or physical iOS UDID") String target,
+            @ToolParam(required = false, description = "optional ADB serial or simulator UDID") String target,
             String appId) {
         return lifecycleHelper().uninstallApp(platform, target, appId);
     }

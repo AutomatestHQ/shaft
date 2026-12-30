@@ -641,7 +641,7 @@ final class McpMobileLifecycleHelper {
                 Path.of(System.getProperty("user.home", ".")));
     }
 
-    Map<String, Object> captureScreenshot(String platform, @Nullable String target, Path outputPath) {
+    Map<String, Object> captureScreenshot(String platform, @Nullable String target, @Nullable Path outputPath) {
         return McpMobileMediaCaptureHelper.captureScreenshot(
                 platform, target, outputPath, processRunner, binaryCaptureRunner, workingDirectory,
                 effectiveOsName(), environment, userHome);
@@ -655,7 +655,7 @@ final class McpMobileLifecycleHelper {
     }
 
     Map<String, Object> captureAnimatedGif(
-            String platform, @Nullable String target, Path outputPath, int frameCount, int frameDelayMs) {
+            String platform, @Nullable String target, @Nullable Path outputPath, int frameCount, int frameDelayMs) {
         return McpMobileMediaCaptureHelper.captureAnimatedGif(
                 platform, target, outputPath, frameCount, frameDelayMs, processRunner, binaryCaptureRunner,
                 workingDirectory, effectiveOsName(), environment, userHome);
