@@ -23,8 +23,6 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
-import static io.restassured.RestAssured.config;
-
 @Getter(AccessLevel.PACKAGE) //for unit tests
 @SuppressWarnings("unused")
 public class RequestBuilder {
@@ -96,7 +94,7 @@ public class RequestBuilder {
      */
     @SuppressWarnings("UnusedReturnValue")
     public RequestBuilder useRelaxedHTTPSValidation(String protocol) {
-        this.sessionConfig = config().and().sslConfig(SSLConfig.sslConfig().relaxedHTTPSValidation(protocol));
+        this.sessionConfig = this.sessionConfig.sslConfig(SSLConfig.sslConfig().relaxedHTTPSValidation(protocol));
         return this;
     }
 
