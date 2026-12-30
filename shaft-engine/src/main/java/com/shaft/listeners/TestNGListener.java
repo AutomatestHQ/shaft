@@ -543,33 +543,37 @@ public class TestNGListener implements IAlterSuiteListener, IAnnotationTransform
     @Override
     public void afterInvocation(IInvokedMethod iInvokedMethod, ITestResult iTestResult, ITestContext iTestContext) {
         if (RuntimeBehavior.isDryRun()) return;
-        if (iInvokedMethod.isTestMethod() && iTestResult.getStatus() == ITestResult.SUCCESS) {
-            AssertionError consoleFailure = BrowserConsoleErrorGate.checkCurrentTest();
-            if (consoleFailure != null) {
-                iTestResult.setStatus(ITestResult.FAILURE);
-                iTestResult.setThrowable(consoleFailure);
+        try {
+            if (iInvokedMethod.isTestMethod() && iTestResult.getStatus() == ITestResult.SUCCESS) {
+                AssertionError consoleFailure = BrowserConsoleErrorGate.checkCurrentTest();
+                if (consoleFailure != null) {
+                    iTestResult.setStatus(ITestResult.FAILURE);
+                    iTestResult.setThrowable(consoleFailure);
+                }
             }
-        }
-        ReportContext.setStatus(toAllureStatus(iTestResult));
-        IssueReporter.updateTestStatusInCaseOfVerificationFailure(iTestResult);
-        ReportContext.setStatus(toAllureStatus(iTestResult));
-        IssueReporter.updateIssuesLog(iTestResult);
-        TestNGListenerHelper.updateTestMethods(iTestResult);
+            ReportContext.setStatus(toAllureStatus(iTestResult));
+            IssueReporter.updateTestStatusInCaseOfVerificationFailure(iTestResult);
+            ReportContext.setStatus(toAllureStatus(iTestResult));
+            IssueReporter.updateIssuesLog(iTestResult);
+            TestNGListenerHelper.updateTestMethods(iTestResult);
 //            TestNGListenerHelper.updateConfigurationMethodLogs(iTestResult);
-        TestNGListenerHelper.logFinishedTestInformation(iTestResult);
-        ReportManagerHelper.setDiscreteLogging(Properties.reporting.alwaysLogDiscreetly());
-        if (iInvokedMethod.isTestMethod()) {
-            if (iTestResult.getStatus() == ITestResult.SUCCESS) {
-                SameCauseCircuitBreaker.onTestSuccess();
-            } else if (iTestResult.getStatus() == ITestResult.FAILURE) {
-                SameCauseCircuitBreaker.onTestFailure(iTestResult.getThrowable());
+            TestNGListenerHelper.logFinishedTestInformation(iTestResult);
+            ReportManagerHelper.setDiscreteLogging(Properties.reporting.alwaysLogDiscreetly());
+            if (iInvokedMethod.isTestMethod()) {
+                if (iTestResult.getStatus() == ITestResult.SUCCESS) {
+                    SameCauseCircuitBreaker.onTestSuccess();
+                } else if (iTestResult.getStatus() == ITestResult.FAILURE) {
+                    SameCauseCircuitBreaker.onTestFailure(iTestResult.getThrowable());
+                }
+                RetryAnalyzer.restoreSupportingEvidenceCaptureForRetryAttempt();
             }
-            RetryAnalyzer.restoreSupportingEvidenceCaptureForRetryAttempt();
-        }
-        // Clean up thread-local state when the last after-class config method finishes
-        if (iInvokedMethod.isConfigurationMethod() && iInvokedMethod.getTestMethod().isAfterClassConfiguration()) {
-            activeTestClass.remove();
-            TestNGListenerHelper.cleanup();
+        } finally {
+            ValidationsHelper.resetVerificationStateAfterFailing();
+            // Clean up thread-local state when the last after-class config method finishes
+            if (iInvokedMethod.isConfigurationMethod() && iInvokedMethod.getTestMethod().isAfterClassConfiguration()) {
+                activeTestClass.remove();
+                TestNGListenerHelper.cleanup();
+            }
         }
     }
 

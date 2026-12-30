@@ -554,6 +554,7 @@ public class JunitListener implements LauncherSessionListener {
                     }
                 }
             } finally {
+                ValidationsHelper.resetVerificationStateAfterFailing();
                 com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepFinished(testIdentifier.getUniqueId());
                 JunitListenerHelper.clearTestName();
                 ReportContext.clearPreservingSensitiveEvidence();

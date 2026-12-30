@@ -96,15 +96,22 @@ public class RestActions {
     private SHAFT.API driver;
 
     private static String maskSensitiveHeaderValue(String headerKey, String headerValue) {
-        String normalizedHeaderKey = headerKey == null ? "" : headerKey.toLowerCase(Locale.ROOT);
+        String normalizedHeaderKey = headerKey == null ? "" : headerKey.toLowerCase(Locale.ROOT).replace("-", "").replace("_", "");
         if (normalizedHeaderKey.contains("authorization")
+                || normalizedHeaderKey.contains("cookie")
+                || normalizedHeaderKey.contains("password")
+                || normalizedHeaderKey.contains("passwd")
+                || normalizedHeaderKey.contains("pwd")
                 || normalizedHeaderKey.contains("token")
                 || normalizedHeaderKey.contains("secret")
                 || normalizedHeaderKey.contains("apikey")
-                || normalizedHeaderKey.contains("api-key")) {
+                || normalizedHeaderKey.contains("accesskey")
+                || normalizedHeaderKey.contains("privatekey")
+                || normalizedHeaderKey.contains("sessionid")
+                || normalizedHeaderKey.contains("credential")) {
             return "********";
         }
-        return headerValue;
+        return FailureTraceReporter.redactInvocationText(headerValue);
     }
 
     /**
@@ -132,7 +139,8 @@ public class RestActions {
      */
     private static Response graphQlRequestHelper(String base_URI_forHelperMethod, Map<String, Object> requestBody_forHelperMethod) {
         ReportManager.logDiscrete("Sending GraphQL request. Service URL: "
-                + base_URI_forHelperMethod + "graphql, request body: " + requestBody_forHelperMethod + ".");
+                + FailureTraceReporter.redactInvocationText(base_URI_forHelperMethod + "graphql")
+                + ", request body: " + FailureTraceReporter.redactInvocationText(String.valueOf(requestBody_forHelperMethod)) + ".");
         return new SHAFT.API(base_URI_forHelperMethod)
                 .post(GRAPHQL_END_POINT)
                 .setRequestBody(requestBody_forHelperMethod)
@@ -170,7 +178,8 @@ public class RestActions {
      */
     private static Response graphQlRequestHelperWithHeader(String base_URI_forHelperMethod, Map<String, Object> requestBody_forHelperMethod, String headerKey_forHelperMethod, String headerValue_forHelperMethod) {
         ReportManager.logDiscrete("Sending GraphQL request. Service URL: "
-                + base_URI_forHelperMethod + "graphql | Request Body: " + requestBody_forHelperMethod
+                + FailureTraceReporter.redactInvocationText(base_URI_forHelperMethod + "graphql")
+                + " | Request Body: " + FailureTraceReporter.redactInvocationText(String.valueOf(requestBody_forHelperMethod))
                 + " | Header: \"" + headerKey_forHelperMethod + "\":\"" + maskSensitiveHeaderValue(headerKey_forHelperMethod, headerValue_forHelperMethod) + "\".");
         return new SHAFT.API(base_URI_forHelperMethod)
                 .post(GRAPHQL_END_POINT)
@@ -790,41 +799,48 @@ public class RestActions {
 
     private static String reportActionResult(String actionName, String testData, Object requestBody, RequestSpecification specs, Response response,
                                              Boolean isDiscrete, List<Object> expectedFileBodyAttachment, Boolean passFailStatus, Throwable... rootCauseException) {
-        actionName = JavaHelper.convertToSentenceCase(actionName);
-        actionName = actionName.equals("Perform request") ? "Request performed" : actionName;
-        String message;
-        if (Boolean.TRUE.equals(passFailStatus)) {
-            message = actionName;
-        } else {
-            message = actionName + " failed";
-        }
+        String normalizedAction = normalizeActionName(actionName);
+        String message = Boolean.TRUE.equals(passFailStatus) ? normalizedAction : normalizedAction + " failed";
 
         List<List<Object>> attachments = new ArrayList<>();
-        if (testData != null && testData.length() >= 500) {
-            List<Object> actualValueAttachment = Arrays.asList("API Action Test Data - " + actionName, "Actual Value",
-                    testData);
-            attachments.add(actualValueAttachment);
-        } else if (testData != null && !testData.isEmpty()) {
-            message = message + "; " + testData.trim();
-        }
-        message = message + ".";
-
-        Boolean initialLoggingState = ReportManagerHelper.getDiscreteLogging();
+        message = appendRedactedTestData(normalizedAction, message, testData, attachments) + ".";
         attachments.add(expectedFileBodyAttachment);
+        appendExceptionAttachment(normalizedAction, attachments, rootCauseException);
 
-        if (rootCauseException != null && rootCauseException.length >= 1) {
-            List<Object> actualValueAttachment = Arrays.asList("API Action Exception - " + actionName,
-                    "Stacktrace", ReportManagerHelper.formatStackTraceToLogEntry(rootCauseException[0]));
-            attachments.add(actualValueAttachment);
-        }
-
-        if (Boolean.FALSE.equals(initialLoggingState)) {
+        if (Boolean.FALSE.equals(ReportManagerHelper.getDiscreteLogging())) {
             ReportManagerHelper.log(message, attachments,
                     Boolean.TRUE.equals(passFailStatus) ? CheckpointStatus.PASS : CheckpointStatus.FAIL);
         } else {
             ReportManager.logDiscrete(message);
         }
         return message;
+    }
+
+    private static String normalizeActionName(String actionName) {
+        String sentenceCase = JavaHelper.convertToSentenceCase(actionName);
+        return "Perform request".equals(sentenceCase) ? "Request performed" : sentenceCase;
+    }
+
+    private static String appendRedactedTestData(String actionName, String message, String testData,
+                                                 List<List<Object>> attachments) {
+        if (testData == null) {
+            return message;
+        }
+        String safeTestData = FailureTraceReporter.redactInvocationText(testData);
+        if (safeTestData.length() >= 500) {
+            attachments.add(Arrays.asList("API Action Test Data - " + actionName, "Actual Value", safeTestData));
+            return message;
+        }
+        return safeTestData.isEmpty() ? message : message + "; " + safeTestData.trim();
+    }
+
+    private static void appendExceptionAttachment(String actionName, List<List<Object>> attachments,
+                                                  Throwable... rootCauseException) {
+        if (rootCauseException != null && rootCauseException.length >= 1) {
+            Throwable cause = rootCauseException[0];
+            attachments.add(Arrays.asList("API Action Exception - " + actionName,
+                    "Stacktrace", ReportManagerHelper.formatStackTraceToLogEntry(cause)));
+        }
     }
 
     private static InputStream parseJsonBody(Object body) throws IOException {

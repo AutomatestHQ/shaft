@@ -398,8 +398,10 @@ final class AllureManagerThemePatches {
                 top: 8px;
                 right: 8px;
                 z-index: 1;
-                width: 34px;
-                height: 34px;
+                width: 40px;
+                height: 40px;
+                min-width: 40px;
+                min-height: 40px;
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -440,6 +442,13 @@ final class AllureManagerThemePatches {
                 #shaft-overview-toggle {
                     padding: 8px 14px;
                     font-size: 13px;
+                }
+
+                #shaft-overview-close {
+                    width: 44px;
+                    height: 44px;
+                    min-width: 44px;
+                    min-height: 44px;
                 }
 
                 #shaft-overview-panel {

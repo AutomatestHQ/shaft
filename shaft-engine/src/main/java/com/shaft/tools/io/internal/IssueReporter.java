@@ -25,11 +25,21 @@ public class IssueReporter {
 
     public static void updateTestStatusInCaseOfVerificationFailure(ITestResult testResult) {
         TestFrameworkBridge.VerificationFailureHook hook = TestFrameworkBridge.verificationHook();
-        if (testResult != null && hook != null && hook.pendingFailure() != null) {
-            testResult.setStatus(ITestResult.FAILURE);
-            testResult.setThrowable(hook.pendingFailure());
+        if (hook == null) {
+            return;
+        }
+        Throwable pendingFailure = hook.pendingFailure();
+        if (pendingFailure == null) {
+            return;
+        }
+        try {
+            if (testResult != null && (testResult.getStatus() != ITestResult.FAILURE || testResult.getThrowable() == null)) {
+                testResult.setStatus(ITestResult.FAILURE);
+                testResult.setThrowable(pendingFailure);
+            }
             // list every soft failure in one end-of-test step before clearing the accumulated state
             hook.attachSummary();
+        } finally {
             hook.resetAfterFail();
         }
     }

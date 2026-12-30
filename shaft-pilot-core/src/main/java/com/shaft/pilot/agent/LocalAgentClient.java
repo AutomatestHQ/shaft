@@ -9,7 +9,9 @@ public enum LocalAgentClient {
     CODEX("codex", "Codex CLI"),
     CLAUDE_CODE("claude", "Claude Code"),
     COPILOT_CLI("copilot", "Copilot CLI"),
-    GROK("grok", "Grok CLI");
+    GROK("grok", "Grok CLI"),
+    GEMINI("gemini", "Gemini CLI"),
+    OPENCODE("opencode", "OpenCode CLI");
 
     private final String executableName;
     private final String displayName;

@@ -31,14 +31,21 @@ import java.util.zip.ZipOutputStream;
  * Builds the agent-readable failure diagnostics bundle attached to failed tests.
  */
 public final class FailureDiagnosticsReporter {
+    private static final String SECRET_KEY_NAMES =
+            "(?:password|passwd|pwd|client_secret|client-secret|secret"
+                    + "|access_token|access-token|refresh_token|refresh-token|id_token|id-token"
+                    + "|auth_token|auth-token|x-auth-token|x_auth_token|token"
+                    + "|x-api-key|x_api_key|api_key|api-key|apikey"
+                    + "|access_key|access-key|accesskey|private_key|private-key|privatekey"
+                    + "|session_id|session-id|sessionid|credential)";
     private static final Pattern AUTHORIZATION_PATTERN = Pattern.compile(
-            "(?i)(authorization|proxy-authorization)(\\s*[:=]\\s*)[^\\r\\n]+");
+            "(?i)((?:proxy-)?authorization)(\\s*[:=]\\s*)[^\\r\\n]+");
     private static final Pattern COOKIE_PATTERN = Pattern.compile(
-            "(?i)(cookie|set-cookie)(\\s*[:=]\\s*)[^\\r\\n]+");
+            "(?i)((?:set-)?cookie)(\\s*[:=]\\s*)[^\\r\\n]+");
     private static final Pattern SECRET_ASSIGNMENT_PATTERN = Pattern.compile(
-            "(?i)(password|passwd|pwd|secret|token|access[_-]?key|api[_-]?key)(\\s*[:=]\\s*)[^\\s,;&\"'<>]+");
+            "(?i)(" + SECRET_KEY_NAMES + ")(\\s*[:=]\\s*)[^\\s,;&\"'<>]+");
     private static final Pattern SECRET_QUERY_PATTERN = Pattern.compile(
-            "(?i)([?&](?:password|passwd|pwd|secret|token|access[_-]?key|api[_-]?key)=)[^&#\\s]+");
+            "(?i)([?&]" + SECRET_KEY_NAMES + "=)[^&#\\s]+");
     // ponytail: bounded log list. Ceiling: the latest 200 lines only. Upgrade trigger: an agent
     // handoff needs older evidence that the bounded report demonstrably omits.
     private static final int MAX_LOG_LINES = 200;
@@ -605,8 +612,13 @@ public final class FailureDiagnosticsReporter {
             String redacted = value(value);
             redacted = replace(redacted, AUTHORIZATION_PATTERN, "$1$2********", "authorization-header");
             redacted = replace(redacted, COOKIE_PATTERN, "$1$2********", "cookie-header");
+            redacted = replace(redacted, SECRET_QUERY_PATTERN, "$1********", "secret-url-query");
             redacted = replace(redacted, SECRET_ASSIGNMENT_PATTERN, "$1$2********", "secret-assignment");
-            return replace(redacted, SECRET_QUERY_PATTERN, "$1********", "secret-url-query");
+            String parityRedacted = FailureTraceRedactor.redact(redacted);
+            if (!parityRedacted.equals(redacted)) {
+                rulesApplied.add("trace-redactor-parity");
+            }
+            return parityRedacted;
         }
 
         private String replace(String input, Pattern pattern, String replacement, String rule) {

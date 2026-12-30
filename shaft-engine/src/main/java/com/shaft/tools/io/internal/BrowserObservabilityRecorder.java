@@ -776,17 +776,7 @@ public final class BrowserObservabilityRecorder {
     }
 
     private static boolean isSensitiveKey(String key) {
-        String normalized = value(key).toLowerCase(Locale.ROOT);
-        return normalized.contains("authorization")
-                || normalized.contains("cookie")
-                || normalized.contains("password")
-                || normalized.contains("passwd")
-                || normalized.contains("secret")
-                || normalized.contains("token")
-                || normalized.contains("api-key")
-                || normalized.contains("apikey")
-                || normalized.contains("access-key")
-                || normalized.contains("accesskey");
+        return FailureTraceRedactor.isSensitiveKey(key);
     }
 
     /**

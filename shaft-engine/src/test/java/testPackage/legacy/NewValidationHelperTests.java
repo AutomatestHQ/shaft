@@ -4,13 +4,23 @@ import com.shaft.driver.SHAFT;
 import com.shaft.properties.internal.Properties;
 import com.shaft.validation.Validations;
 import org.openqa.selenium.By;
+import org.testng.annotations.AfterClass;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
 @SuppressWarnings({"EqualsBetweenInconvertibleTypes", "ResultOfMethodCallIgnored"})
 public class NewValidationHelperTests {
+    private static final double SHORT_ELEMENT_IDENTIFICATION_TIMEOUT_SECONDS = 1.0;
+    private static final String TEST_PAGE_URL =
+            "data:text/html;charset=utf-8,<html><body><h1>Welcome to the-internet</h1><div></div></body></html>";
     private static final ThreadLocal<SHAFT.GUI.WebDriver> driver = new ThreadLocal<>();
+    private static final ThreadLocal<Double> previousElementIdentificationTimeout = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> previousWaitForLazyLoading = new ThreadLocal<>();
+    private static final Queue<SHAFT.GUI.WebDriver> driversToQuit = new ConcurrentLinkedQueue<>();
 
     @Test(expectedExceptions = AssertionError.class)
     public void forceFail() {
@@ -219,18 +229,62 @@ public class NewValidationHelperTests {
 
     @BeforeMethod(onlyForGroups = {"browserBasedTests"})
     public void openBrowser() {
-        driver.set(new SHAFT.GUI.WebDriver());
-        driver.get().browser().navigateToURL(
-                "data:text/html;charset=utf-8,<html><body><h1>Welcome to the-internet</h1><div></div></body></html>");
+        previousElementIdentificationTimeout.set(SHAFT.Properties.timeouts.defaultElementIdentificationTimeout());
+        previousWaitForLazyLoading.set(SHAFT.Properties.timeouts.waitForLazyLoading());
+        SHAFT.Properties.timeouts.set()
+                .defaultElementIdentificationTimeout(SHORT_ELEMENT_IDENTIFICATION_TIMEOUT_SECONDS)
+                .waitForLazyLoading(false);
+        if (driver.get() == null) {
+            SHAFT.GUI.WebDriver webDriver = new SHAFT.GUI.WebDriver();
+            driver.set(webDriver);
+            driversToQuit.add(webDriver);
+            webDriver.browser().navigateToURL(TEST_PAGE_URL);
+        }
     }
 
     @AfterMethod(onlyForGroups = {"browserBasedTests"}, alwaysRun = true)
-    public void closeBrowser() {
-        if (driver.get() != null) {
-            driver.get().quit();
+    public void restoreTimeouts() {
+        try {
+            Double prevTimeout = previousElementIdentificationTimeout.get();
+            Boolean prevLazy = previousWaitForLazyLoading.get();
+            if (prevTimeout != null) {
+                SHAFT.Properties.timeouts.set().defaultElementIdentificationTimeout(prevTimeout);
+            }
+            if (prevLazy != null) {
+                SHAFT.Properties.timeouts.set().waitForLazyLoading(prevLazy);
+            }
+        } finally {
+            previousElementIdentificationTimeout.remove();
+            previousWaitForLazyLoading.remove();
+            Properties.clearForCurrentThread();
         }
-        driver.remove();
-        Properties.clearForCurrentThread();
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void closeBrowser() {
+        RuntimeException firstFailure = null;
+        try {
+            SHAFT.GUI.WebDriver activeDriver;
+            while ((activeDriver = driversToQuit.poll()) != null) {
+                try {
+                    activeDriver.quit();
+                } catch (RuntimeException failure) {
+                    if (firstFailure == null) {
+                        firstFailure = failure;
+                    } else {
+                        firstFailure.addSuppressed(failure);
+                    }
+                }
+            }
+        } finally {
+            driver.remove();
+            previousElementIdentificationTimeout.remove();
+            previousWaitForLazyLoading.remove();
+            Properties.clearForCurrentThread();
+        }
+        if (firstFailure != null) {
+            throw firstFailure;
+        }
     }
 }
 

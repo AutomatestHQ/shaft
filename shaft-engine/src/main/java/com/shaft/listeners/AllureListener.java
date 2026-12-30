@@ -99,8 +99,9 @@ public class AllureListener implements StepLifecycleListener, FixtureLifecycleLi
     @Override
     public void afterStepStart(StepResult result) {
         sourceCodeAttachment.started(result, this::getLifecycle);
-        com.shaft.tools.io.internal.OpenTelemetryTracing.start("step", result.getName());
-        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepStarted(result.getName());
+        String safeName = redactStepText(result.getName());
+        com.shaft.tools.io.internal.OpenTelemetryTracing.start("step", safeName);
+        com.shaft.tools.io.internal.agui.ChaosHubAguiEmitter.stepStarted(safeName);
         StepLifecycleListener.super.afterStepStart(result);
     }
 
@@ -121,18 +122,29 @@ public class AllureListener implements StepLifecycleListener, FixtureLifecycleLi
     public void beforeStepStop(StepResult result) {
         sourceCodeAttachment.stopping(result);
         // #7173: no step name or parameter may carry a secret value into allure-results.
-        result.setName(ReportSecrets.redact(result.getName()));
+        result.setName(redactStepText(result.getName()));
         redactParameters(result.getParameters());
         if (result.getStatusDetails() != null) {
-            result.getStatusDetails().setMessage(ReportSecrets.redact(result.getStatusDetails().getMessage()));
-            result.getStatusDetails().setTrace(ReportSecrets.redact(result.getStatusDetails().getTrace()));
+            result.getStatusDetails().setMessage(redactStepText(result.getStatusDetails().getMessage()));
+            result.getStatusDetails().setTrace(redactStepText(result.getStatusDetails().getTrace()));
         }
         StepLifecycleListener.super.beforeStepStop(result);
     }
 
+    @Nullable
+    private static String redactStepText(@Nullable String text) {
+        if (text == null || text.isEmpty()) {
+            return text;
+        }
+        return ReportSecrets.redact(FailureTraceReporter.redactInvocationText(text));
+    }
+
     private static void redactParameters(java.util.List<io.qameta.allure.model.Parameter> parameters) {
         if (parameters != null) {
-            parameters.forEach(parameter -> parameter.setValue(ReportSecrets.redact(parameter.getValue())));
+            parameters.forEach(parameter -> parameter.setValue(
+                    ReportSecrets.isSensitiveKey(parameter.getName())
+                            ? ReportSecrets.MASK
+                            : redactStepText(parameter.getValue())));
         }
     }
 
@@ -236,6 +248,7 @@ public class AllureListener implements StepLifecycleListener, FixtureLifecycleLi
     public void beforeFixtureStop(FixtureResult result) {
         sourceCodeAttachment.clear(result.getSteps());
         redactStatusDetails(result);
+        redactParameters(result.getParameters());
         TestNGListenerHelper.attachConfigurationMethods();
     }
 

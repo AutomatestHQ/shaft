@@ -81,6 +81,12 @@ class DashboardServerApiRoutesTest {
             assertTrue(cssNoComments.contains("env(safe-area-inset-bottom)"));
             assertTrue(cssNoComments.contains("@media (hover: hover) and (pointer: fine)"));
             assertTrue(cssNoComments.contains("@media (max-width: 480px)"));
+            int mobileIdx = cssNoComments.indexOf("@media (max-width: 480px)");
+            String desktopCss = cssNoComments.substring(0, mobileIdx);
+            String mobileCss = cssNoComments.substring(mobileIdx);
+            String fittsSelectors = ".nav-tab, .btn, .exec-mode-btn, .preset-chip, .day-pill, .filter-pill, .stage-node, .pill-btn, .workspace-select";
+            assertTrue(desktopCss.contains(fittsSelectors + " { min-height: 40px; }"));
+            assertTrue(mobileCss.contains(fittsSelectors + " { min-width: 44px; min-height: 44px; }"));
             assertFalse(dashboardCss.contains("#c4162a") || dashboardCss.contains("#526378")
                     || dashboardCss.contains("#484848")
                     || dashboardCss.contains("#0891b2") || dashboardCss.contains("#22d3ee"));

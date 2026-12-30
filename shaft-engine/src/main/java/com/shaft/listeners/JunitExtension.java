@@ -16,7 +16,9 @@ import org.junit.jupiter.api.extension.AfterTestExecutionCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.InvocationInterceptor;
 import org.junit.jupiter.api.extension.LifecycleMethodExecutionExceptionHandler;
+import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
 import org.junit.jupiter.api.extension.TestExecutionExceptionHandler;
 import org.junit.platform.engine.DiscoverySelector;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
@@ -49,11 +51,17 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class JunitExtension implements BeforeAllCallback, AfterAllCallback, BeforeEachCallback,
         AfterEachCallback, AfterTestExecutionCallback, TestExecutionExceptionHandler,
-        LifecycleMethodExecutionExceptionHandler {
+        LifecycleMethodExecutionExceptionHandler, InvocationInterceptor {
     private static final AtomicLong suiteStartTime = new AtomicLong(0);
     private static final ExtensionContext.Namespace RETRY_NAMESPACE =
             ExtensionContext.Namespace.create(JunitExtension.class, "retry");
+    private static final ExtensionContext.Namespace LIFECYCLE_NAMESPACE =
+            ExtensionContext.Namespace.create(JunitExtension.class, "lifecycle");
     private static final String PENDING_RETRY_KEY = "pendingRetry";
+    private static final String BEFORE_ALL_PENDING_KEY = "beforeAllSoftVerificationPending";
+    private static final String BEFORE_ALL_FAILURE_KEY = "beforeAllSoftVerificationFailure";
+    private static final String AFTER_ALL_FAILURE_KEY = "afterAllSoftVerificationFailure";
+    private static final String BEFORE_ALL_THREAD_KEY = "beforeAllThreadId";
     private static final ConcurrentMap<String, ActiveRetryAttempt> activeRetryAttempts = new ConcurrentHashMap<>();
     // Bounds every retry re-execution (#4074): same shape as #4066/PR #4073's
     // CaptureManager.invoke() -- an unbounded executor.submit(...).get() turned a wedged retried
@@ -71,6 +79,11 @@ public class JunitExtension implements BeforeAllCallback, AfterAllCallback, Befo
     @Override
     public void beforeAll(ExtensionContext context) {
         ValidationsHelper.isolateSoftFailures();
+        ExtensionContext.Store store = context.getStore(LIFECYCLE_NAMESPACE);
+        store.put(BEFORE_ALL_PENDING_KEY, true);
+        store.put(BEFORE_ALL_THREAD_KEY, Thread.currentThread().threadId());
+        store.remove(BEFORE_ALL_FAILURE_KEY);
+        store.remove(AFTER_ALL_FAILURE_KEY);
         suiteStartTime.compareAndSet(0, System.currentTimeMillis());
         Properties.clearForCurrentThread();
         DriverFactoryHelper.preflightRemoteGridIfConfigured();
@@ -78,11 +91,27 @@ public class JunitExtension implements BeforeAllCallback, AfterAllCallback, Befo
 
     @Override
     public void afterAll(ExtensionContext context) {
-        Properties.clearForCurrentThread();
+        ExtensionContext.Store store = context.getStore(LIFECYCLE_NAMESPACE);
+        store.remove(BEFORE_ALL_PENDING_KEY);
+        store.remove(BEFORE_ALL_THREAD_KEY);
+        AssertionError beforeAllFailure = store.remove(BEFORE_ALL_FAILURE_KEY, AssertionError.class);
+        AssertionError accumulatedAfterAll = store.remove(AFTER_ALL_FAILURE_KEY, AssertionError.class);
+        AssertionError trailingAfterAll = takeVerificationError();
+        try {
+            Properties.clearForCurrentThread();
+        } finally {
+            ValidationsHelper.resetVerificationStateAfterFailing();
+        }
+        AssertionError afterAllFailure = combineVerificationErrors(accumulatedAfterAll, trailingAfterAll);
+        AssertionError combined = combineVerificationErrors(beforeAllFailure, afterAllFailure);
+        if (combined != null && context.getExecutionException().isEmpty()) {
+            throw combined;
+        }
     }
 
     @Override
     public void beforeEach(ExtensionContext context) {
+        captureBeforeAllSoftVerificationIfPending(context);
         ValidationsHelper.isolateSoftFailures();
         ActiveRetryAttempt retryAttempt = activeRetryAttempt(context);
         if (retryAttempt != null) {
@@ -120,6 +149,53 @@ public class JunitExtension implements BeforeAllCallback, AfterAllCallback, Befo
     }
 
     @Override
+    public void interceptBeforeAllMethod(Invocation<Void> invocation,
+                                         ReflectiveInvocationContext<Method> invocationContext,
+                                         ExtensionContext extensionContext) throws Throwable {
+        ValidationsHelper.isolateSoftFailures();
+        ExtensionContext.Store store = extensionContext.getStore(LIFECYCLE_NAMESPACE);
+        try {
+            invocation.proceed();
+        } catch (Throwable throwable) {
+            takeVerificationError();
+            store.remove(BEFORE_ALL_PENDING_KEY);
+            store.remove(BEFORE_ALL_THREAD_KEY);
+            throw throwable;
+        }
+        AssertionError beforeAllFailure = takeVerificationError();
+        store.remove(BEFORE_ALL_PENDING_KEY);
+        store.remove(BEFORE_ALL_THREAD_KEY);
+        if (beforeAllFailure != null) {
+            AssertionError previous = store.get(BEFORE_ALL_FAILURE_KEY, AssertionError.class);
+            store.put(BEFORE_ALL_FAILURE_KEY, combineVerificationErrors(previous, beforeAllFailure));
+        }
+    }
+
+    @Override
+    public void interceptAfterAllMethod(Invocation<Void> invocation,
+                                        ReflectiveInvocationContext<Method> invocationContext,
+                                        ExtensionContext extensionContext) throws Throwable {
+        ValidationsHelper.isolateSoftFailures();
+        ExtensionContext.Store store = extensionContext.getStore(LIFECYCLE_NAMESPACE);
+        try {
+            invocation.proceed();
+        } catch (Throwable throwable) {
+            AssertionError priorAfterAll = store.remove(AFTER_ALL_FAILURE_KEY, AssertionError.class);
+            AssertionError currentSoft = takeVerificationError();
+            AssertionError combinedSoft = combineVerificationErrors(priorAfterAll, currentSoft);
+            if (combinedSoft != null) {
+                throwable.addSuppressed(combinedSoft);
+            }
+            throw throwable;
+        }
+        AssertionError afterAllFailure = takeVerificationError();
+        if (afterAllFailure != null) {
+            AssertionError previous = store.get(AFTER_ALL_FAILURE_KEY, AssertionError.class);
+            store.put(AFTER_ALL_FAILURE_KEY, combineVerificationErrors(previous, afterAllFailure));
+        }
+    }
+
+    @Override
     public void afterEach(ExtensionContext context) throws Exception {
         // left by @AfterEach, or by @BeforeEach when the test did not run
         AssertionError verificationError = takeVerificationError();
@@ -129,6 +205,9 @@ public class JunitExtension implements BeforeAllCallback, AfterAllCallback, Befo
             PendingRetry pendingRetry = context.getStore(RETRY_NAMESPACE).remove(PENDING_RETRY_KEY, PendingRetry.class);
             if (pendingRetry != null) {
                 executeScheduledRetry(context, pendingRetry);
+                if (verificationError != null && context.getExecutionException().isEmpty()) {
+                    throw verificationError;
+                }
                 return;
             }
         }
@@ -139,29 +218,68 @@ public class JunitExtension implements BeforeAllCallback, AfterAllCallback, Befo
 
     @Override
     public void handleBeforeAllMethodExecutionException(ExtensionContext context, Throwable throwable) throws Throwable {
+        takeVerificationError();
+        ExtensionContext.Store store = context.getStore(LIFECYCLE_NAMESPACE);
+        store.remove(BEFORE_ALL_PENDING_KEY);
+        store.remove(BEFORE_ALL_THREAD_KEY);
         ExecutionFailureContext.setPendingConfigFailure(throwable);
         throw throwable;
     }
 
     @Override
     public void handleBeforeEachMethodExecutionException(ExtensionContext context, Throwable throwable) throws Throwable {
+        takeVerificationError();
         ExecutionFailureContext.setPendingConfigFailure(throwable);
         throw throwable;
     }
 
     @Override
     public void handleAfterEachMethodExecutionException(ExtensionContext context, Throwable throwable) throws Throwable {
+        takeVerificationError();
         ExecutionFailureContext.setPendingConfigFailure(throwable);
         throw throwable;
     }
 
     @Override
     public void handleAfterAllMethodExecutionException(ExtensionContext context, Throwable throwable) throws Throwable {
+        takeVerificationError();
         ExecutionFailureContext.setPendingConfigFailure(throwable);
         throw throwable;
     }
 
-    private static AssertionError takeVerificationError() {
+    private static void captureBeforeAllSoftVerificationIfPending(ExtensionContext context) {
+        if (context == null) {
+            return;
+        }
+        ExtensionContext parent = context.getParent().orElse(null);
+        if (parent == null) {
+            return;
+        }
+        ExtensionContext.Store store = parent.getStore(LIFECYCLE_NAMESPACE);
+        Long beforeAllThreadId = store.get(BEFORE_ALL_THREAD_KEY, Long.class);
+        if (beforeAllThreadId != null
+                && beforeAllThreadId == Thread.currentThread().threadId()
+                && Boolean.TRUE.equals(store.remove(BEFORE_ALL_PENDING_KEY, Boolean.class))) {
+            AssertionError beforeAllFailure = takeVerificationError();
+            if (beforeAllFailure != null) {
+                store.put(BEFORE_ALL_FAILURE_KEY, beforeAllFailure);
+            }
+        }
+    }
+
+    private static @org.jspecify.annotations.Nullable AssertionError combineVerificationErrors(
+            @org.jspecify.annotations.Nullable AssertionError first,
+            @org.jspecify.annotations.Nullable AssertionError second) {
+        if (first == null) {
+            return second;
+        }
+        if (second != null) {
+            first.addSuppressed(second);
+        }
+        return first;
+    }
+
+    private static @org.jspecify.annotations.Nullable AssertionError takeVerificationError() {
         AssertionError verificationError = ValidationsHelper.getVerificationErrorToForceFail();
         if (verificationError != null) {
             ValidationsHelper.attachVerificationSummary();

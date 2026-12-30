@@ -294,6 +294,140 @@ jobs:
         run: |
           npm ci --prefix scripts/ci/npm-pins/native-clients-2.1.251
           echo "$PWD/scripts/ci/npm-pins/native-clients-2.1.251/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: CLI version and capability preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          import re
+          import shutil
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          UNSUPPORTED_RE = re.compile(
+              r"(?i)(invalid command format|unknown option|unknown flag|unrecognized flag|"
+              r"unrecognized option|unexpected argument|invalid option|unknown command|"
+              r"flag provided but not defined|is not a recognized|unknown argument)"
+          )
+          PROBES = (
+              ("claude", True, ["--help"], ["--print", "--permission-mode"]),
+              ("codex", True, ["exec", "--help"], ["--sandbox", "--skip-git-repo-check", "-c"]),
+              ("copilot", False, ["--help"], ["--silent", "--deny-tool", "--allow-tool", "--mode"]),
+              ("gemini", False, ["--help"], ["--sandbox", "--approval-mode"]),
+              ("grok", False, ["--help"], ["-p", "--permission-mode", "--tools"]),
+              ("opencode", False, ["run", "--help"], ["--agent"]),
+          )
+
+          def run_probe(cmd: list[str]) -> tuple[int, str, str]:
+              try:
+                  proc = subprocess.run(
+                      cmd,
+                      capture_output=True,
+                      text=True,
+                      timeout=10,
+                      check=False,
+                  )
+                  return proc.returncode, (proc.stdout or "").strip(), (proc.stderr or "").strip()
+              except subprocess.TimeoutExpired:
+                  return 124, "", "timed out after 10s"
+              except OSError as exc:
+                  return 127, "", str(exc)
+
+          entries = []
+          required_failures = []
+          for binary, required, help_args, required_flags in PROBES:
+              resolved = shutil.which(binary)
+              if not resolved:
+                  status = "missing_required" if required else "unavailable"
+                  entry = {
+                      "binary": binary,
+                      "required": required,
+                      "available": False,
+                      "path": None,
+                      "version_exit_code": None,
+                      "version": "",
+                      "help_exit_code": None,
+                      "required_flags": required_flags,
+                      "missing_flags": required_flags,
+                      "unsupported_option_error": False,
+                      "status": status,
+                  }
+                  entries.append(entry)
+                  if required:
+                      required_failures.append(f"{binary}: binary not found on PATH")
+                  else:
+                      print(f"::warning::Optional CLI '{binary}' is not installed on runner PATH.")
+                  continue
+
+              v_rc, v_out, v_err = run_probe([resolved, "--version"])
+              version_text = (v_out or v_err).splitlines()[0][:160] if (v_out or v_err) else ""
+              h_rc, h_out, h_err = run_probe([resolved, *help_args])
+              help_combined = f"{h_out}\n{h_err}"
+              unsupported = bool(UNSUPPORTED_RE.search(f"{v_err}\n{h_out}\n{h_err}"))
+              missing = [
+                  flag for flag in required_flags
+                  if not re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", help_combined)
+              ]
+              if unsupported or (h_rc != 0 and missing):
+                  status = "unsupported_cli_version"
+              elif h_rc != 0:
+                  status = "help_probe_failed"
+              elif missing:
+                  status = "missing_capabilities"
+              else:
+                  status = "ok"
+              entry = {
+                  "binary": binary,
+                  "required": required,
+                  "available": True,
+                  "path": resolved,
+                  "version_exit_code": v_rc,
+                  "version": version_text,
+                  "help_exit_code": h_rc,
+                  "required_flags": required_flags,
+                  "missing_flags": missing,
+                  "unsupported_option_error": unsupported,
+                  "status": status,
+              }
+              entries.append(entry)
+              if status != "ok":
+                  detail = f"{binary} ({resolved}, version={version_text!r}): status={status}, missing_flags={missing}"
+                  if required:
+                      required_failures.append(detail)
+                      print(f"::error::{detail}")
+                  else:
+                      print(f"::warning::{detail}")
+
+          report = {"schema_version": 1, "clients": entries, "required_failures": required_failures}
+          Path("cli-preflight-diagnostics.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              lines = [
+                  "### Local Agent CLI Preflight Diagnostics",
+                  "",
+                  "| CLI | Required | Status | Path | Version | Missing Flags |",
+                  "| --- | --- | --- | --- | --- | --- |",
+              ]
+              for item in entries:
+                  missing_str = ", ".join(item["missing_flags"]) if item["missing_flags"] else "-"
+                  path_str = (item["path"] or "-").replace("|", "\\|").replace("`", "'")
+                  version_str = (item["version"] or "-").replace("|", "\\|").replace("`", "'")
+                  lines.append(
+                      f"| `{item['binary']}` | {item['required']} | `{item['status']}` | "
+                      f"`{path_str}` | {version_str} | `{missing_str}` |"
+                  )
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n\n")
+
+          if required_failures:
+              for failure in required_failures:
+                  print(f"::error::CLI preflight failed: {failure}", file=sys.stderr)
+              sys.exit(1)
+          PY
       - name: Collect live compatibility evidence
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -311,6 +445,14 @@ jobs:
           name: agent-plugin-live-acceptance-evidence
           path: agent-plugin-client-evidence.json
           if-no-files-found: error
+          retention-days: 4
+      - name: Upload CLI preflight diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-plugin-cli-preflight-diagnostics
+          path: cli-preflight-diagnostics.json
+          if-no-files-found: warn
           retention-days: 4
 
   notify:

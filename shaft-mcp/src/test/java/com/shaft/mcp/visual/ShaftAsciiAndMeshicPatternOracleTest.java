@@ -159,6 +159,8 @@ class ShaftAsciiAndMeshicPatternOracleTest {
         assertTrue(ShaftAsciiAndMeshicPatternOracle.isSvgSafe(safeSvg));
         assertTrue(ShaftAsciiAndMeshicPatternOracle.isSvgSafe("<svg><path fill=\"rgb(72, 72, 72.5)\"/></svg>"));
         assertTrue(ShaftAsciiAndMeshicPatternOracle.isSvgSafe("<svg><path fill=\"rgb(72, 72, 72%)\"/></svg>"));
+        assertTrue(ShaftAsciiAndMeshicPatternOracle.isSvgSafe(
+                "<svg><path fill=\"#005596\" style=\"/* rgb(72, 72, 72) */\"/></svg>"));
         assertEquals(7, ShaftAsciiAndMeshicPatternOracle.countSvgNodes(safeSvg));
         assertEquals(0, ShaftAsciiAndMeshicPatternOracle.countSvgNodes(null));
         assertEquals(0, ShaftAsciiAndMeshicPatternOracle.countSvgNodes("<svg><!-- open comment <path/>"));
@@ -186,6 +188,9 @@ class ShaftAsciiAndMeshicPatternOracleTest {
                 "<svg><path fill=\"&#x23;484848\"/></svg>",
                 "<svg><path fill=\"#48484880\"/></svg>",
                 "<svg><path fill=\"rgb(72, 72, 72)\"/></svg>",
+                "<svg><path fill=\"rgb(72/*a*/72/*b*/72)\"/></svg>",
+                "<svg><path fill=\"rgb(196/*a*/22/*b*/42)\"/></svg>",
+                "<svg><path fill=\"rgb(82/*a*/99/*b*/120)\"/></svg>",
                 "<svg><path fill=\"rgba(/*c*/72.0, 72.0, 72.0, 0.5)\"/></svg>",
                 "<svg><text>#484848</text></svg>",
                 "<!DOCTYPE svg><svg/>",

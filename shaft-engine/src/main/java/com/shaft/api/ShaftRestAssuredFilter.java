@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.shaft.tools.io.internal.FailureTraceReporter;
 import com.shaft.tools.io.internal.HttpContractRecorder;
 import com.shaft.tools.io.internal.ReportContext;
 import io.qameta.allure.Allure;
@@ -64,10 +65,13 @@ import java.util.regex.Pattern;
 public class ShaftRestAssuredFilter implements Filter {
     private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String MASKED_VALUE = "********";
+    private static final String SENSITIVE_KEY_FRAGMENT =
+            "(?:authorization|cookie|password|passwd|pwd|secret|token|api[_-]?key|apikey"
+                    + "|access[_-]?key|accesskey|private[_-]?key|privatekey|session[_-]?id|sessionid|credential)";
     private static final Pattern SENSITIVE_KEY_VALUE_PATTERN = Pattern.compile(
-            "(?i)(\\b[\\w-]*(?:authorization|cookie|password|passwd|secret|token|apikey|api-key)[\\w-]*\\b\\s*[:=]\\s*)(\"[^\"]*\"|'[^']*'|[^&\\s,;]+)");
+            "(?i)(\\b[\\w-]*" + SENSITIVE_KEY_FRAGMENT + "[\\w-]*\\b\\s*[:=]\\s*)(\"[^\"]*\"|'[^']*'|[^&\\s,;]+)");
     private static final Pattern SENSITIVE_XML_ELEMENT_PATTERN = Pattern.compile(
-            "(?is)(<([\\w:-]*(?:authorization|cookie|password|passwd|secret|token|apikey|api-key)[\\w:-]*)\\b[^>]*>)(.*?)(</\\2>)");
+            "(?is)(<([\\w:-]*" + SENSITIVE_KEY_FRAGMENT + "[\\w:-]*)\\b[^>]*>)(.*?)(</\\2>)");
 
     /**
      * Intercepts every REST Assured request, attaches the request and response
@@ -177,7 +181,7 @@ public class ShaftRestAssuredFilter implements Filter {
      */
     private void attachResponse(Response response, ApiEvidenceLabels labels) {
         StringBuilder info = new StringBuilder();
-        info.append("Status: ").append(response.getStatusLine()).append("\n");
+        info.append("Status: ").append(FailureTraceReporter.redactInvocationText(response.getStatusLine())).append("\n");
         info.append("Time: ").append(response.getTime()).append("ms\n");
 
         if (response.getHeaders().size() > 0) {
@@ -218,24 +222,28 @@ public class ShaftRestAssuredFilter implements Filter {
     // ─── helpers ──────────────────────────────────────────────────────────────
 
     private static String redactForReport(String key, Object value) {
-        return isSensitiveKey(key) ? MASKED_VALUE : String.valueOf(value);
+        return isSensitiveKey(key) ? MASKED_VALUE : FailureTraceReporter.redactInvocationText(String.valueOf(value));
     }
 
     private static boolean isSensitiveKey(String key) {
-        String normalizedKey = key == null ? "" : key.toLowerCase(Locale.ROOT);
+        String normalizedKey = key == null ? "" : key.toLowerCase(Locale.ROOT).replace("-", "").replace("_", "");
         return normalizedKey.contains("authorization")
                 || normalizedKey.contains("cookie")
                 || normalizedKey.contains("password")
                 || normalizedKey.contains("passwd")
+                || normalizedKey.contains("pwd")
                 || normalizedKey.contains("secret")
                 || normalizedKey.contains("token")
                 || normalizedKey.contains("apikey")
-                || normalizedKey.contains("api-key");
+                || normalizedKey.contains("accesskey")
+                || normalizedKey.contains("privatekey")
+                || normalizedKey.contains("sessionid")
+                || normalizedKey.contains("credential");
     }
 
     private static ApiEvidenceLabels labels(FilterableRequestSpecification requestSpec) {
         String method = requestSpec.getMethod() == null ? "REQUEST" : requestSpec.getMethod();
-        String path = sanitizedPath(requestSpec.getURI());
+        String path = FailureTraceReporter.redactInvocationText(sanitizedPath(requestSpec.getURI()));
         return new ApiEvidenceLabels(method, path);
     }
 
@@ -271,7 +279,8 @@ public class ShaftRestAssuredFilter implements Filter {
             }
         }
         String redacted = SENSITIVE_KEY_VALUE_PATTERN.matcher(body).replaceAll("$1" + MASKED_VALUE);
-        return SENSITIVE_XML_ELEMENT_PATTERN.matcher(redacted).replaceAll("$1" + MASKED_VALUE + "$4");
+        redacted = SENSITIVE_XML_ELEMENT_PATTERN.matcher(redacted).replaceAll("$1" + MASKED_VALUE + "$4");
+        return FailureTraceReporter.redactInvocationText(redacted);
     }
 
     private static JsonElement redactJson(JsonElement element) {
@@ -293,6 +302,9 @@ public class ShaftRestAssuredFilter implements Filter {
                 redacted.add(redactJson(child));
             }
             return redacted;
+        }
+        if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+            return new JsonPrimitive(FailureTraceReporter.redactInvocationText(element.getAsString()));
         }
         return element.deepCopy();
     }
