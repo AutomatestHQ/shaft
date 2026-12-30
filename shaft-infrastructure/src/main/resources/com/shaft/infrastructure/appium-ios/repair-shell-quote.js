@@ -3,7 +3,7 @@
  * Replace nested bundled copies that npm overrides cannot rewrite.
  *
  * bundleDependencies (appium drivers) ignore overrides. shell-quote below
- * 1.11.0, glob below 14.0.2, minimatch below 11.0.1, and follow-redirects
+ * 1.11.0, glob below 14.0.6, minimatch below 11.0.25, and follow-redirects
  * below 1.16.2 are copied from the hoisted patched install at postinstall.
  * Glob is repaired before minimatch so replacing a nested glob tree cannot
  * leave a vulnerable minimatch behind inside it. See #7451 and the appium

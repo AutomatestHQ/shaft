@@ -47,12 +47,12 @@ def infer_labels(title: str) -> tuple[str, ...]:
     match = _CONVENTIONAL_TITLE.match(title.strip())
     if not match:
         return ()
-    if match.group("bang") == "!":
-        return ("breaking-change",)
     kind = match.group("type")
     classification = _TYPE_TO_LABEL.get(kind)
     if classification is None:
         return ()
+    if match.group("bang") == "!":
+        return ("breaking-change",)
     if kind == "perf":
         return (classification, "performance")
     return (classification,)
@@ -212,7 +212,7 @@ def maybe_auto_label(
     if not repository or not _is_same_repo(pull_request, repository):
         return None
     number = pull_request.get("number")
-    if not isinstance(number, int) or number <= 0:
+    if isinstance(number, bool) or not isinstance(number, int) or number <= 0:
         return None
 
     existing = _label_names(pull_request)

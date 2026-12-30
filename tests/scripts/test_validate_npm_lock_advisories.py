@@ -26,6 +26,7 @@ INSTALLED_FLOORS = {
     "minimatch": (11, 0, 25),
     "follow-redirects": (1, 16, 2),
     "shell-quote": (1, 11, 0),
+    "ws": (8, 23, 0),
     "semver": (7, 8, 6),
     "axios": (1, 22, 0),
 }

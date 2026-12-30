@@ -135,6 +135,29 @@ class ValidateReleaseNotesTest(unittest.TestCase):
         self.assertEqual([], validate_release_notes.pull_request_errors(labeled_fork))
         self.assertIsNone(validate_release_notes.fork_classification_advisory(labeled_fork))
 
+        # Unknown type with `!` must not bypass as breaking-change.
+        unknown_bang = self.fork_event("wip!: experiment", is_cross_repo=True)
+        self.assertEqual(
+            1,
+            len(
+                validate_release_notes.event_label_errors(
+                    unknown_bang,
+                    fetcher=lambda _pull: set(),
+                    repository="AutomatestHQ/shaft",
+                )
+            ),
+        )
+
+        # GitHub API failure when checking live labels must fail closed on unlabeled fork PRs.
+        api_error_fork = self.fork_event("fix: valid title", is_cross_repo=True)
+        api_errors = validate_release_notes.event_label_errors(
+            api_error_fork,
+            fetcher=lambda _pull: None,
+            repository="AutomatestHQ/shaft",
+        )
+        self.assertEqual(1, len(api_errors), api_errors)
+        self.assertIn("failing closed", api_errors[0])
+
     def test_cli_end_to_end_fork_pr_with_readonly_token_simulation(self):
         with tempfile.TemporaryDirectory() as tmp:
             valid_event = Path(tmp) / "fork-valid.json"

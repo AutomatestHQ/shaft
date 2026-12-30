@@ -69,17 +69,16 @@ public class TerminalActionsStreamUnitTest {
             long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
 
             String captured = logs.toString();
-            Assert.assertTrue(captured.contains("started"), "Expected foreground output; got: " + captured);
-            Assert.assertTrue(elapsedMillis < 8_000L,
-                    "Command should not wait for 20s background sleeper; elapsedMs=" + elapsedMillis);
-            Assert.assertTrue(streamReader.awaitTermination(2, TimeUnit.SECONDS),
-                    "Stream reader executor must terminate promptly after closing process stream");
-
             for (String line : captured.split("\\R")) {
                 if (line.startsWith("BG_PID=")) {
                     bgPid = Long.parseLong(line.substring("BG_PID=".length()).trim());
                 }
             }
+            Assert.assertTrue(captured.contains("started"), "Expected foreground output; got: " + captured);
+            Assert.assertTrue(elapsedMillis < 8_000L,
+                    "Command should not wait for 20s background sleeper; elapsedMs=" + elapsedMillis);
+            Assert.assertTrue(streamReader.awaitTermination(2, TimeUnit.SECONDS),
+                    "Stream reader executor must terminate promptly after closing process stream");
         } finally {
             streamReader.shutdownNow();
             if (bgPid != null) {
@@ -164,10 +163,62 @@ public class TerminalActionsStreamUnitTest {
             String result = terminal.getCompletedOutput(pending, receivedOutput);
             Assert.assertTrue(Thread.currentThread().isInterrupted(),
                     "Interrupt flag must remain set after InterruptedException");
+            Assert.assertTrue(pending.isCancelled(),
+                    "Pending stream reader future should be cancelled after InterruptedException");
             Assert.assertEquals(result, expectedPartial,
                     "Partial output captured before interruption must be preserved");
         } finally {
             Thread.interrupted();
+        }
+    }
+
+    @Test(description = "LocalStreamLineDecoder should handle split multi-byte UTF-8, malformed bytes, CR/CRLF/LF, and unterminated trailing lines")
+    public void localStreamLineDecoderShouldHandleUtf8SplitChunksMalformedBytesAndLineEndings() {
+        TerminalActions terminal = TerminalActions.getInstance(false, false, true);
+        StringWriter logs = new StringWriter();
+        TerminalActions.LocalStreamLineDecoder decoder = terminal.new LocalStreamLineDecoder(logs);
+
+        String multiByte = "مرحبا🚀";
+        byte[] utf8 = ("first\r\nsecond\r" + multiByte + "\n" + "tail-no-newline").getBytes(StandardCharsets.UTF_8);
+        // Feed 1 byte at a time to force every multi-byte UTF-8 character and CRLF across chunk boundaries.
+        for (byte b : utf8) {
+            decoder.accept(new byte[]{b}, 1);
+        }
+        // Feed an invalid UTF-8 lead byte followed by finish() to verify replacement instead of throwing.
+        decoder.accept(new byte[]{(byte) 0xFF}, 1);
+        decoder.finish();
+
+        String expected = String.join(System.lineSeparator(),
+                "first",
+                "second",
+                multiByte,
+                "tail-no-newline\uFFFD");
+        Assert.assertEquals(TerminalActions.snapshotOutput(logs), expected);
+    }
+
+    @Test(description = "interrupted waitFor in executeSynchronousLocalCommand should terminate process and reader cleanly")
+    public void executeSynchronousLocalCommandShouldDestroyProcessAndTerminateReaderWhenInterrupted() throws Exception {
+        if (SystemUtils.IS_OS_WINDOWS) {
+            throw new SkipException("Uses a POSIX shell sleeper");
+        }
+        TerminalActions terminal = TerminalActions.getInstance(false, false, true);
+        ExecutorService streamReader = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "test-interrupted-reader");
+            t.setDaemon(true);
+            return t;
+        });
+        StringBuilder logs = new StringBuilder();
+        StringBuilder exitStatuses = new StringBuilder();
+        ProcessBuilder pb = new ProcessBuilder("sh", "-c", "sleep 20");
+        try {
+            Thread.currentThread().interrupt();
+            Assert.expectThrows(InterruptedException.class,
+                    () -> terminal.executeSynchronousLocalCommand("sleep 20", "sleep 20", logs, exitStatuses, pb, streamReader));
+            Assert.assertTrue(streamReader.awaitTermination(2, TimeUnit.SECONDS),
+                    "Stream reader executor must terminate promptly after InterruptedException");
+        } finally {
+            Thread.interrupted();
+            streamReader.shutdownNow();
         }
     }
 

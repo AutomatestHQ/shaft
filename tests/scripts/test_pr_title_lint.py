@@ -33,6 +33,14 @@ class PrTitleLintTest(unittest.TestCase):
             self.assertEqual(0, lint.main())
         self.assertTrue(printed.call_args[0][0].startswith("::warning"))
 
+    def test_main_escapes_workflow_command_newlines_and_percent(self):
+        with unittest.mock.patch.dict(os.environ, {"PR_TITLE": "Bad 100%\n::error::spoof"}), unittest.mock.patch("builtins.print") as printed:
+            self.assertEqual(0, lint.main())
+        emitted = printed.call_args[0][0]
+        self.assertNotIn("\n", emitted)
+        self.assertIn("%25", emitted)
+        self.assertIn("%0A", emitted)
+
     def test_workflow_avoids_cancel_race_on_burst_events(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/pr-title-lint.yml").read_text(encoding="utf-8"))
         self.assertFalse(workflow["concurrency"]["cancel-in-progress"])

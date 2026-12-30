@@ -1138,6 +1138,7 @@ public class TerminalActions implements AutoCloseable {
         StringWriter receivedOutput = new StringWriter();
         AtomicBoolean stopReading = new AtomicBoolean(false);
         Process localProcess = null;
+        boolean completed = false;
         try {
             localProcess = pb.start();
             Process startedProcess = localProcess;
@@ -1151,23 +1152,23 @@ public class TerminalActions implements AutoCloseable {
                     throw streamClosed;
                 }
             });
-            boolean completed = localProcess.waitFor(com.shaft.properties.internal.Properties.timeouts.shellSessionTimeout(), TimeUnit.MINUTES);
+            completed = localProcess.waitFor(com.shaft.properties.internal.Properties.timeouts.shellSessionTimeout(), TimeUnit.MINUTES);
             if (!completed) {
-                localProcess.destroyForcibly();
+                destroyProcessTree(localProcess);
                 stopReading.set(true);
-                logs.append(getCompletedOutput(output, receivedOutput));
+                appendCommandOutput(logs, getCompletedOutput(output, receivedOutput));
                 failAction(longCommand, new TimeoutException("Terminal command timed out after "
                         + com.shaft.properties.internal.Properties.timeouts.shellSessionTimeout() + " minute(s): " + command));
+                return;
             }
-            String commandOutput = getCompletedOutput(output, receivedOutput);
-            if (!logs.isEmpty() && !commandOutput.isEmpty()) {
-                logs.append(System.lineSeparator());
-            }
-            logs.append(commandOutput);
+            appendCommandOutput(logs, getCompletedOutput(output, receivedOutput));
             exitStatuses.append(localProcess.exitValue());
         } finally {
             stopReading.set(true);
             if (localProcess != null) {
+                if (!completed) {
+                    destroyProcessTree(localProcess);
+                }
                 closeQuietly(localProcess.getInputStream());
                 closeQuietly(localProcess.getErrorStream());
                 closeQuietly(localProcess.getOutputStream());
@@ -1176,30 +1177,58 @@ public class TerminalActions implements AutoCloseable {
         }
     }
 
+    private static void appendCommandOutput(StringBuilder logs, String commandOutput) {
+        if (commandOutput == null || commandOutput.isEmpty()) {
+            return;
+        }
+        if (!logs.isEmpty()) {
+            logs.append(System.lineSeparator());
+        }
+        logs.append(commandOutput);
+    }
+
+    private static void destroyProcessTree(Process process) {
+        try {
+            process.descendants().forEach(ProcessHandle::destroyForcibly);
+        } catch (UnsupportedOperationException ignored) {
+            // Fall back to destroying the direct process handle.
+        }
+        process.destroyForcibly();
+    }
+
+    /**
+     * Reads stdout/stderr from a local process using {@link InputStream#available()}-gated polling
+     * so the reader thread never blocks indefinitely in native pipe {@code read()} when a background
+     * child process inherits stdout/stderr past shell exit or command timeout (JDK 25
+     * {@code ProcessPipeInputStream.close()} cannot unblock a thread already inside native read).
+     */
     private String readLocalProcessStream(Process process, InputStream stream, StringWriter logs,
                                           AtomicBoolean stopReading) throws IOException {
         LocalStreamLineDecoder lineDecoder = new LocalStreamLineDecoder(logs);
         byte[] raw = new byte[4096];
         boolean postExitDrained = false;
 
-        while (true) {
-            int status = drainAvailableBytes(stream, raw, lineDecoder);
-            if (status < 0) {
-                break;
+        try {
+            while (true) {
+                int status = drainAvailableBytes(stream, raw, lineDecoder);
+                if (status < 0) {
+                    break;
+                }
+                if (status > 0) {
+                    postExitDrained = false;
+                    continue;
+                }
+                if (shouldStopPolling(process, stopReading, postExitDrained)) {
+                    break;
+                }
+                postExitDrained = !process.isAlive();
+                if (!sleepPollInterval(postExitDrained ? 25L : 10L)) {
+                    break;
+                }
             }
-            if (status > 0) {
-                postExitDrained = false;
-                continue;
-            }
-            if (shouldStopPolling(process, stopReading, postExitDrained)) {
-                break;
-            }
-            postExitDrained = !process.isAlive();
-            if (!sleepPollInterval(postExitDrained ? 25L : 10L)) {
-                break;
-            }
+        } finally {
+            lineDecoder.finish();
         }
-        lineDecoder.finish();
         return snapshotOutput(logs);
     }
 
@@ -1232,7 +1261,7 @@ public class TerminalActions implements AutoCloseable {
         }
     }
 
-    private final class LocalStreamLineDecoder {
+    final class LocalStreamLineDecoder {
         private final CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPLACE)
                 .onUnmappableCharacter(CodingErrorAction.REPLACE);
@@ -1242,16 +1271,16 @@ public class TerminalActions implements AutoCloseable {
         private final StringWriter logs;
         private boolean skipNextLineFeed;
 
-        private LocalStreamLineDecoder(StringWriter logs) {
+        LocalStreamLineDecoder(StringWriter logs) {
             this.logs = logs;
         }
 
-        private void accept(byte[] raw, int length) {
+        void accept(byte[] raw, int length) {
             pendingBytes.put(raw, 0, length);
             decodePending(false);
         }
 
-        private void finish() {
+        void finish() {
             decodePending(true);
             flushDecoder();
             if (!currentLine.isEmpty()) {
@@ -1350,9 +1379,14 @@ public class TerminalActions implements AutoCloseable {
             return output.get(1, TimeUnit.SECONDS);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+            output.cancel(true);
             return snapshotOutput(receivedOutput);
-        } catch (ExecutionException | TimeoutException exception) {
+        } catch (TimeoutException exception) {
             // a background process can keep the stream open after the command has finished
+            output.cancel(true);
+            return snapshotOutput(receivedOutput);
+        } catch (ExecutionException exception) {
+            ReportManager.logDiscrete("Local terminal stream reader failed: " + exception.getCause());
             return snapshotOutput(receivedOutput);
         }
     }

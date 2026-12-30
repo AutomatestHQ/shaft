@@ -123,12 +123,17 @@ def _label_names(pull_request: dict) -> set[str]:
     }
 
 
-def fetch_live_labels(pull_request: dict) -> set[str]:
-    """Label names currently on the pull request. Empty when GitHub cannot be read."""
+def fetch_live_labels(pull_request: dict) -> set[str] | None:
+    """Label names currently on the pull request.
+
+    Returns ``set()`` when ``gh`` is not installed or no PR number/repository is available,
+    and ``None`` when ``gh api`` fails so fork validation can fail closed instead of
+    bypassing conflicting live labels.
+    """
     number = pull_request.get("number")
     repository = os.environ.get("GITHUB_REPOSITORY", "").strip()
     executable = shutil.which("gh")
-    if not isinstance(number, int) or not repository or executable is None:
+    if isinstance(number, bool) or not isinstance(number, int) or number <= 0 or not repository or executable is None:
         return set()
     completed = subprocess.run(  # nosec B603 - absolute gh, fixed API argv.
         [
@@ -143,7 +148,7 @@ def fetch_live_labels(pull_request: dict) -> set[str]:
         check=False,
     )
     if completed.returncode != 0:
-        return set()
+        return None
     return {line.strip() for line in completed.stdout.splitlines() if line.strip()}
 
 
@@ -155,14 +160,22 @@ def event_label_errors(
 ) -> list[str]:
     """Use live labels when the event payload lacks a classification label (#6284, #8748, #8827)."""
     pull_request = event.get("pull_request")
-    live = None
+    live: set[str] | None = None
+    live_fetch_failed = False
     if (
         isinstance(pull_request, dict)
         and not _is_bot(pull_request)
         and not (_label_names(pull_request) & CLASSIFICATION_LABELS)
     ):
         live = fetcher(pull_request)
-    return pull_request_errors(event, live_labels=live, repository=repository)
+        if live is None:
+            live_fetch_failed = True
+    return pull_request_errors(
+        event,
+        live_labels=live,
+        repository=repository,
+        live_fetch_failed=live_fetch_failed,
+    )
 
 
 def _effective_classification_labels(
@@ -203,6 +216,7 @@ def pull_request_errors(
     *,
     live_labels: set[str] | None = None,
     repository: str | None = None,
+    live_fetch_failed: bool = False,
 ) -> list[str]:
     """Human pull requests need one classification label, or an unambiguous fork conventional title (#8827)."""
     pull_request = event.get("pull_request")
@@ -214,6 +228,11 @@ def pull_request_errors(
     if not selected:
         repo = repository if repository is not None else os.environ.get("GITHUB_REPOSITORY", "").strip()
         if is_cross_repository_pr(event, repository=repo):
+            if live_fetch_failed:
+                return [
+                    "unable to verify live pull request labels from GitHub API; "
+                    "failing closed instead of bypassing release-note label checks"
+                ]
             inferred = infer_classification_label(str(pull_request.get("title") or ""))
             if inferred is not None:
                 return []
@@ -250,14 +269,21 @@ def main() -> int:
             errors.append(f"cannot read GitHub event: {error}")
         else:
             pull_request = event.get("pull_request")
-            live = None
+            live: set[str] | None = None
+            live_fetch_failed = False
             if (
                 isinstance(pull_request, dict)
                 and not _is_bot(pull_request)
                 and not (_label_names(pull_request) & CLASSIFICATION_LABELS)
             ):
                 live = fetch_live_labels(pull_request)
-            pr_errors = pull_request_errors(event, live_labels=live)
+                if live is None:
+                    live_fetch_failed = True
+            pr_errors = pull_request_errors(
+                event,
+                live_labels=live,
+                live_fetch_failed=live_fetch_failed,
+            )
             errors.extend(pr_errors)
             if not pr_errors:
                 advisory = fork_classification_advisory(event, live_labels=live)

@@ -51,6 +51,8 @@ class InferPrClassificationLabelTest(unittest.TestCase):
         self.assertEqual("skip-release-notes", infer.infer_classification_label("ci: scope unit-test matrix"))
         self.assertEqual("skip-release-notes", infer.infer_classification_label("docs: update README"))
         self.assertIsNone(infer.infer_classification_label("Update some files"))
+        self.assertEqual((), infer.infer_labels("wip!: experimental title"))
+        self.assertIsNone(infer.infer_classification_label("foo!: unknown type"))
 
     def test_auto_label_applies_once_on_same_repo_unlabeled_pr(self) -> None:
         applied: list[tuple[str, int, tuple[str, ...]]] = []
