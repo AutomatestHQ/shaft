@@ -15,6 +15,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.io.StringWriter;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -1110,48 +1111,47 @@ public class TerminalActions implements AutoCloseable {
             throws IOException, InterruptedException {
         pb.redirectErrorStream(true);
         StringWriter receivedOutput = new StringWriter();
-        ExecutorService streamReader = Executors.newSingleThreadExecutor();
+        StringBuilder unreadOutput = new StringBuilder();
         Process localProcess = pb.start();
-        try {
-            Future<String> output = streamReader.submit(() -> {
-                try (BufferedReader reader = localProcess.inputReader(StandardCharsets.UTF_8)) {
-                    return readConsoleLogs(reader, receivedOutput);
+        long timeout = TimeUnit.MINUTES.toNanos(com.shaft.properties.internal.Properties.timeouts.shellSessionTimeout());
+        long startTime = System.nanoTime();
+        try (BufferedReader reader = localProcess.inputReader(StandardCharsets.UTF_8)) {
+            char[] buffer = new char[8192];
+            boolean completed = false;
+            // a background process can keep the stream open after the command has finished, so only read what is already there
+            while (!completed && System.nanoTime() - startTime < timeout) {
+                if (reader.ready()) {
+                    unreadOutput.append(buffer, 0, reader.read(buffer));
+                    readLines(unreadOutput, unreadOutput.lastIndexOf("\n") + 1, receivedOutput);
+                } else {
+                    completed = localProcess.waitFor(5, TimeUnit.MILLISECONDS) && !reader.ready();
                 }
-            });
-            boolean completed = localProcess.waitFor(com.shaft.properties.internal.Properties.timeouts.shellSessionTimeout(), TimeUnit.MINUTES);
+            }
+            readLines(unreadOutput, unreadOutput.length(), receivedOutput);
             if (!completed) {
                 localProcess.destroyForcibly();
-                logs.append(getCompletedOutput(output, receivedOutput));
+                logs.append(receivedOutput);
                 failAction(longCommand, new TimeoutException("Terminal command timed out after "
                         + com.shaft.properties.internal.Properties.timeouts.shellSessionTimeout() + " minute(s): " + command));
             }
-            String commandOutput = getCompletedOutput(output, receivedOutput);
+            String commandOutput = receivedOutput.toString();
             if (!logs.isEmpty() && !commandOutput.isEmpty()) {
                 logs.append(System.lineSeparator());
             }
             logs.append(commandOutput);
             exitStatuses.append(localProcess.exitValue());
-        } finally {
-            streamReader.shutdownNow();
         }
+    }
+
+    private void readLines(StringBuilder unreadOutput, int end, StringWriter receivedOutput) throws IOException {
+        readConsoleLogs(new BufferedReader(new StringReader(unreadOutput.substring(0, end))), receivedOutput);
+        unreadOutput.delete(0, end);
     }
 
     private String readProcessStream(InputStream stream) throws IOException {
         try (InputStreamReader isr = new InputStreamReader(stream, StandardCharsets.UTF_8);
              BufferedReader reader = new BufferedReader(isr)) {
             return readConsoleLogs(reader);
-        }
-    }
-
-    private String getCompletedOutput(Future<String> output, StringWriter receivedOutput) {
-        try {
-            return output.get(1, TimeUnit.SECONDS);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            return "";
-        } catch (ExecutionException | TimeoutException exception) {
-            // a background process can keep the stream open after the command has finished
-            return receivedOutput.toString();
         }
     }
 
@@ -1318,10 +1318,12 @@ public class TerminalActions implements AutoCloseable {
     }
 
     private String readConsoleLogs(BufferedReader reader) throws IOException {
-        return readConsoleLogs(reader, new StringWriter());
+        StringWriter logs = new StringWriter();
+        readConsoleLogs(reader, logs);
+        return logs.toString();
     }
 
-    private String readConsoleLogs(BufferedReader reader, StringWriter logs) throws IOException {
+    private void readConsoleLogs(BufferedReader reader, StringWriter logs) throws IOException {
         if (reader != null) {
             String logLine;
             while ((logLine = reader.readLine()) != null) {
@@ -1335,6 +1337,5 @@ public class TerminalActions implements AutoCloseable {
                 }
             }
         }
-        return logs.toString();
     }
 }

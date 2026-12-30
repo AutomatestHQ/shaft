@@ -44,6 +44,7 @@ import java.lang.reflect.Method;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -498,6 +499,27 @@ public class TerminalActionsUnitTest {
         }
         String log = new TerminalActions().performTerminalCommand("sleep 3 & echo started");
         Assert.assertEquals(log, "started");
+    }
+
+    @Test(description = "no thread should be left reading the output of a background process")
+    public void performTerminalCommandShouldNotLeaveAThreadReadingABackgroundProcess() {
+        if (SystemUtils.IS_OS_WINDOWS) {
+            throw new SkipException("Uses a POSIX shell background process");
+        }
+        new TerminalActions().performTerminalCommand("sleep 3 & echo started");
+
+        boolean stillReading = Thread.getAllStackTraces().values().stream().flatMap(Arrays::stream)
+                .anyMatch(frame -> "readConsoleLogs".equals(frame.getMethodName()));
+        Assert.assertFalse(stillReading, "A thread is still reading the output of the finished command");
+    }
+
+    @Test(description = "a line that arrives in pieces should be returned as one line")
+    public void performTerminalCommandShouldJoinALineThatArrivesInPieces() {
+        if (SystemUtils.IS_OS_WINDOWS) {
+            throw new SkipException("Uses POSIX shell commands");
+        }
+        String log = new TerminalActions().performTerminalCommand("printf 'one\\ntw'; sleep 0.2; printf 'o\\nthree\\n'");
+        Assert.assertEquals(log, String.join(System.lineSeparator(), "one", "two", "three"));
     }
 
     @Test(description = "asynchronous execution should force shutdownNow when timeout is zero")
