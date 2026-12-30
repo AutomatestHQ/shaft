@@ -71,6 +71,11 @@ public class JSONFileManagerUnitTest {
         Validations.assertThat().object(title).isEqualTo("JSONFileManager Unit Test Data").perform();
     }
 
+    @Test(description = "getTestData: only the leading x. prefix is removed")
+    public void getTestDataShouldRemoveOnlyTheLeadingXDotPrefix() {
+        Assert.assertEquals(jsonData.getTestData("x.box.name"), "toolbox");
+    }
+
     @Test(description = "getTestData: missing key returns null")
     public void getTestDataMissingKeyReturnsNull() {
         String missingValue = jsonData.getTestData("missingKey");

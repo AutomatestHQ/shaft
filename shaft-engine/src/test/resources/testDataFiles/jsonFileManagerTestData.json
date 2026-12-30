@@ -13,5 +13,6 @@
     {"id": 2, "name": "Bob"}
   ],
   "emptyList": [],
+  "box": {"name": "toolbox"},
   "scores": [10, 20, 30]
 }

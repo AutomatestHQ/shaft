@@ -74,7 +74,7 @@ public class JSONFileManager {
      */
     private String cleanJsonPath(String jsonPath) {
         if (jsonPath.startsWith("x.")) {
-            return jsonPath.replace("x.", "");
+            return jsonPath.substring(2);
         } else {
             return jsonPath;
         }
