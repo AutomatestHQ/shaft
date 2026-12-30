@@ -1,8 +1,19 @@
 package com.shaft.test.unittests;
 
+import com.shaft.tools.io.internal.CheckpointStatus;
 import com.shaft.tools.io.internal.FailureReporter;
+import com.shaft.tools.io.internal.ReportManagerHelper;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.testng.Assert;
 import org.testng.annotations.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 
 /**
  * Unit tests for {@link FailureReporter}.
@@ -112,6 +123,37 @@ public class FailureReporterUnitTest {
             Assert.fail("Expected RuntimeException to be thrown");
         } catch (RuntimeException e) {
             Assert.assertNotNull(e.getMessage(), "RuntimeException must carry a message");
+        }
+    }
+
+    @Test(description = "fail(class, message, throwable): the attachment is named after the calling method")
+    public void attachmentShouldBeNamedAfterTheCallingMethod() {
+        Assert.assertEquals(attachmentTitles(FailureReporterUnitTest::openMissingReport),
+                List.of("Failure reporter unit test - Open missing report"));
+    }
+
+    @Test(description = "fail(class, message, throwable): a failure inside a constructor is reported")
+    public void failureInsideAConstructorShouldBeReported() {
+        Assert.assertEquals(attachmentTitles(MissingReport::new), List.of("Failure reporter unit test - init"));
+    }
+
+    private static List<String> attachmentTitles(Assert.ThrowingRunnable failingAction) {
+        List<String> titles = new ArrayList<>();
+        try (MockedStatic<ReportManagerHelper> report = Mockito.mockStatic(ReportManagerHelper.class)) {
+            report.when(() -> ReportManagerHelper.log(anyString(), anyList(), eq(CheckpointStatus.FAIL)))
+                    .thenAnswer(call -> titles.add(call.<List<List<Object>>>getArgument(1).getFirst().getFirst().toString()));
+            Assert.assertThrows(RuntimeException.class, failingAction);
+        }
+        return titles;
+    }
+
+    private static void openMissingReport() {
+        FailureReporter.fail(FailureReporterUnitTest.class, "missing report", new IllegalStateException("not found"));
+    }
+
+    private static class MissingReport {
+        MissingReport() {
+            FailureReporter.fail(FailureReporterUnitTest.class, "missing report", new IllegalStateException("not found"));
         }
     }
 
