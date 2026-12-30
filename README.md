@@ -22,7 +22,7 @@
   <a href=".github/assets/readme/hero-light.gif#gh-light-mode-only"><img src=".github/assets/readme/hero-light.gif#gh-light-mode-only" alt="SHAFT Engine live workflow demo" width="820" height="461"></a><a href=".github/assets/readme/hero-dark.gif#gh-dark-mode-only"><img src=".github/assets/readme/hero-dark.gif#gh-dark-mode-only" alt="SHAFT Engine live workflow demo" width="820" height="461"></a>
 </p>
 
-**Upgrade to SHAFT Engine** · ▶ [Watch 100-second overview](https://docs.automatest.org/shaft/start/overview) · [3-minute walkthrough](https://docs.automatest.org/shaft/start/quick-start) · [Star on GitHub](https://github.com/AutomatestHQ/shaft)
+**Upgrade to SHAFT Engine** · ▶ [Watch 100-second overview](https://docs.automatest.org/shaft/start/overview) · [3.5-minute walkthrough](https://docs.automatest.org/shaft/start/quick-start) · [Star on GitHub](https://github.com/AutomatestHQ/shaft)
 
 </div>
 

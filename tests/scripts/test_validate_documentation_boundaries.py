@@ -718,6 +718,32 @@ flowchart LR
             validate_repository(self.root),
         )
 
+    def test_rejects_uppercase_html_status_badge_overflow(self):
+        extra = "\n".join(
+            f'<img src="HTTPS://img.shields.io/codecov/c/github/AutomatestHQ/shaft?id={i}" alt="Cov {i}">'
+            for i in range(5)
+        )
+        self.write(
+            "README.md",
+            self.valid_readme.replace("## Quickstart", f"{extra}\n\n## Quickstart"),
+        )
+        self.assertIn(
+            "README.md exceeds the 5-badge budget above the first section",
+            validate_repository(self.root),
+        )
+
+    def test_rejects_whitespace_between_dual_theme_hero_anchors(self):
+        dual_bad = self.valid_readme.replace(
+            f'<a href="{HERO_MP4}">\n  <img src="{HERO_LOOP}" alt="SHAFT in action: a 3-line test and its green Allure report." width="820">\n</a>',
+            '<a href=".github/assets/readme/hero-light.gif#gh-light-mode-only"><img src=".github/assets/readme/hero-light.gif#gh-light-mode-only" alt="Hero light" width="820"></a> '
+            '<a href=".github/assets/readme/hero-dark.gif#gh-dark-mode-only"><img src=".github/assets/readme/hero-dark.gif#gh-dark-mode-only" alt="Hero dark" width="820"></a>',
+        )
+        self.write("README.md", dual_bad)
+        self.assertIn(
+            "README.md must not place whitespace between paired dual-theme hero anchors",
+            validate_repository(self.root),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

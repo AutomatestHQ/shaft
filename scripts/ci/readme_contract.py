@@ -266,10 +266,16 @@ def _hero_errors(link_scan: str, visible: str) -> list[str]:
         and href.startswith(HERO_RELEASE_PREFIX)
         and href.lower().endswith(".mp4")
     ]
+    def _has_img_src(body: str, expected: str) -> bool:
+        return any(
+            _attributes(img.group(1)).get("src", "") == expected
+            for img in _IMG_TAG.finditer(body)
+        )
+
     light_imgs = [src for src in imgs if src == HERO_LIGHT]
     dark_imgs = [src for src in imgs if src == HERO_DARK]
-    light_linked = [href for href, body in anchors if href == HERO_LIGHT and HERO_LIGHT in body]
-    dark_linked = [href for href, body in anchors if href == HERO_DARK and HERO_DARK in body]
+    light_linked = [href for href, body in anchors if href == HERO_LIGHT and _has_img_src(body, HERO_LIGHT)]
+    dark_linked = [href for href, body in anchors if href == HERO_DARK and _has_img_src(body, HERO_DARK)]
     legacy_ok = (
         len(loops) == 1
         and len(linked_legacy) == 1
@@ -287,6 +293,10 @@ def _hero_errors(link_scan: str, visible: str) -> list[str]:
         errors.append(
             "README.md must embed either the legacy hero loop or paired dual-theme hero-{light,dark}.gif anchors"
         )
+    elif dual_ok and re.search(
+        r"</a>\s+<a\b[^>]*#gh-(?:light|dark)-mode-only", link_scan, flags=re.IGNORECASE
+    ):
+        errors.append("README.md must not place whitespace between paired dual-theme hero anchors")
     if UPGRADE_CTA not in visible:
         errors.append(f"README.md is missing the {UPGRADE_CTA} call to action")
     return errors
@@ -335,7 +345,7 @@ def _badge_errors(link_scan: str) -> list[str]:
     status = [
         source
         for source in sources
-        if source.startswith(_SHIELDS) and not source.startswith(_SHIELDS + "badge/")
+        if source.lower().startswith(_SHIELDS) and not source.lower().startswith(_SHIELDS + "badge/")
     ]
     if len(status) > STATUS_BADGE_BUDGET:
         errors.append(
