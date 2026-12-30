@@ -268,7 +268,7 @@ public class JavaHelper {
         List<String> capitalized = new ArrayList<>();
         for (int i = 0; i < words.size(); i++) {
             String currentWord = words.get(i);
-            if (i == 0) {
+            if (i == 0 && !currentWord.isEmpty()) {
                 capitalized.add(capitalizeFirst(currentWord));
             } else {
                 capitalized.add(currentWord.toLowerCase(Locale.ROOT));

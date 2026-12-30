@@ -128,17 +128,33 @@ public class FailureReporterUnitTest {
 
     @Test(description = "fail(class, message, throwable): the attachment is named after the calling method")
     public void attachmentShouldBeNamedAfterTheCallingMethod() {
+        Assert.assertEquals(attachmentTitles(FailureReporterUnitTest::openMissingReport),
+                List.of("Failure reporter unit test - Open missing report"));
+    }
+
+    @Test(description = "fail(class, message, throwable): a failure inside a constructor is reported")
+    public void failureInsideAConstructorShouldBeReported() {
+        Assert.assertEquals(attachmentTitles(MissingReport::new), List.of("Failure reporter unit test - init"));
+    }
+
+    private static List<String> attachmentTitles(Assert.ThrowingRunnable failingAction) {
         List<String> titles = new ArrayList<>();
         try (MockedStatic<ReportManagerHelper> report = Mockito.mockStatic(ReportManagerHelper.class)) {
             report.when(() -> ReportManagerHelper.log(anyString(), anyList(), eq(CheckpointStatus.FAIL)))
                     .thenAnswer(call -> titles.add(call.<List<List<Object>>>getArgument(1).getFirst().getFirst().toString()));
-            Assert.assertThrows(RuntimeException.class, FailureReporterUnitTest::openMissingReport);
+            Assert.assertThrows(RuntimeException.class, failingAction);
         }
-        Assert.assertEquals(titles, List.of("Failure reporter unit test - Open missing report"));
+        return titles;
     }
 
     private static void openMissingReport() {
         FailureReporter.fail(FailureReporterUnitTest.class, "missing report", new IllegalStateException("not found"));
+    }
+
+    private static class MissingReport {
+        MissingReport() {
+            FailureReporter.fail(FailureReporterUnitTest.class, "missing report", new IllegalStateException("not found"));
+        }
     }
 
     @Test(description = "fail(class, message with assert, throwable): throws RuntimeException — kind is explicit, never text-inferred")
