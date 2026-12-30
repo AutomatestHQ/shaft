@@ -289,7 +289,7 @@
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;target,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appPath)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Installs an APK, AAB, or iOS simulator app bundle onto the target emulator or device.</div>
+<div class="block">Installs an APK, AAB, iOS simulator .app, or physical iOS .ipa (via optional xtool) onto the target emulator or device.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="McpMobileActionResult.html" title="class in com.shaft.mcp">McpMobileActionResult</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#keyboardKey(java.lang.String)" class="member-name-link">keyboardKey</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;key)</code></div>
@@ -299,7 +299,7 @@
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#listEmulators()" class="member-name-link">listEmulators</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Lists available Android AVDs, connected ADB devices, and available iOS simulators.</div>
+<div class="block">Lists available Android AVDs, connected ADB devices, available iOS simulators, and physical iOS devices via xtool.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#logStream(java.lang.String,java.lang.String,java.lang.Integer)" class="member-name-link">logStream</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;platform,
@@ -527,7 +527,7 @@ coordinates (last-resort escape hatch, same as <code>mobile_tap_coordinates</cod
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;target,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appId)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Uninstalls an Android package or iOS bundle ID from the target device.</div>
+<div class="block">Uninstalls an Android package or iOS bundle ID from the target simulator or physical device (via xtool).</div>
 </div>
 </div>
 </div>
@@ -715,7 +715,7 @@ sensitive headers, so a pure-API session view can list rows live as they arrive.
 <h3>toolchainStatus</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="annotations">@Tool(name="mobile_toolchain_status",
-      description="checks local Appium, Inspector, adb, emulator, and SDK tooling status with repair diagnostics")
+      description="checks local Appium, Inspector, adb, emulator, SDK, and optional xtool physical iOS tooling status with redacted auth and repair diagnostics")
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="McpMobileToolchainStatus.html" title="class in com.shaft.mcp">McpMobileToolchainStatus</a></span>&nbsp;<span class="element-name">toolchainStatus</span><wbr><span class="parameters">(@ToolParam(required=false)
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;platformName)</span></div>
 <div class="block">Returns local Appium/Android/iOS toolchain discovery status and repair diagnostics.</div>
@@ -1121,9 +1121,9 @@ coordinates (last-resort escape hatch, same as <code>mobile_tap_coordinates</cod
 <h3>listEmulators</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="annotations">@Tool(name="mobile_emulator_list",
-      description="lists available Android AVDs, connected ADB devices, and available iOS simulators with memory warnings")
+      description="lists available Android AVDs, connected ADB devices, available iOS simulators, and physical iOS devices (xtool) with memory warnings")
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">listEmulators</span>()</div>
-<div class="block">Lists available Android AVDs, connected ADB devices, and available iOS simulators.</div>
+<div class="block">Lists available Android AVDs, connected ADB devices, available iOS simulators, and physical iOS devices via xtool.</div>
 </div>
 </section>
 </li>
@@ -1158,12 +1158,12 @@ coordinates (last-resort escape hatch, same as <code>mobile_tap_coordinates</cod
 <h3>installApp</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="annotations">@Tool(name="mobile_install_app",
-      description="installs an APK, AAB, or iOS simulator .app onto the target emulator or device")
+      description="installs an APK, AAB, iOS simulator .app, or physical iOS .ipa (via xtool) onto the target emulator or device")
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">installApp</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;platform,
  @ToolParam(required=false,description="optional ADB serial or simulator UDID")
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;target,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appPath)</span></div>
-<div class="block">Installs an APK, AAB, or iOS simulator app bundle onto the target emulator or device.</div>
+<div class="block">Installs an APK, AAB, iOS simulator .app, or physical iOS .ipa (via optional xtool) onto the target emulator or device.</div>
 </div>
 </section>
 </li>
@@ -1172,12 +1172,12 @@ coordinates (last-resort escape hatch, same as <code>mobile_tap_coordinates</cod
 <h3>uninstallApp</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="annotations">@Tool(name="mobile_uninstall_app",
-      description="uninstalls an Android package or iOS bundle ID from the target device")
+      description="uninstalls an Android package or iOS bundle ID from the target simulator or physical device (via xtool)")
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">uninstallApp</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;platform,
  @ToolParam(required=false,description="optional ADB serial or simulator UDID")
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;target,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appId)</span></div>
-<div class="block">Uninstalls an Android package or iOS bundle ID from the target device.</div>
+<div class="block">Uninstalls an Android package or iOS bundle ID from the target simulator or physical device (via xtool).</div>
 </div>
 </section>
 </li>

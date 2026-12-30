@@ -50,6 +50,7 @@
 <li><a href="#method-summary" tabindex="0">Method Summary</a></li>
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
 <ol class="toc-list">
+<li><a href="#%3Cinit%3E(java.lang.String,boolean,boolean,boolean,boolean,boolean,boolean,boolean,boolean,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.lang.String,java.lang.String,java.util.List,java.util.List,java.util.List,java.util.List,java.util.List,boolean,java.lang.String,boolean,boolean,boolean,boolean)" tabindex="0">McpMobileToolchainStatus(String, boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean, Path, Path, Path, Path, String, String, List, List, List, List, List, boolean, String, boolean, boolean, boolean, boolean)</a></li>
 <li><a href="#%3Cinit%3E(java.lang.String,boolean,boolean,boolean,boolean,boolean,boolean,boolean,boolean,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.lang.String,java.lang.String,java.util.List,java.util.List,java.util.List,java.util.List,java.util.List)" tabindex="0">McpMobileToolchainStatus(String, boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean, Path, Path, Path, Path, String, String, List, List, List, List, List)</a></li>
 <li><a href="#%3Cinit%3E(java.lang.String,boolean,boolean,boolean,boolean,boolean,boolean,boolean,boolean,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.lang.String,java.lang.String,java.util.List,java.util.List,java.util.List,java.util.List)" tabindex="0">McpMobileToolchainStatus(String, boolean, boolean, boolean, boolean, boolean, boolean, boolean, boolean, Path, Path, Path, Path, String, String, List, List, List, List)</a></li>
 </ol>
@@ -79,6 +80,12 @@
 <li><a href="#missingDependencies()" tabindex="0">missingDependencies()</a></li>
 <li><a href="#warnings()" tabindex="0">warnings()</a></li>
 <li><a href="#diagnostics()" tabindex="0">diagnostics()</a></li>
+<li><a href="#xtoolAvailable()" tabindex="0">xtoolAvailable()</a></li>
+<li><a href="#xtoolVersion()" tabindex="0">xtoolVersion()</a></li>
+<li><a href="#xtoolAuthenticated()" tabindex="0">xtoolAuthenticated()</a></li>
+<li><a href="#usbmuxdAvailable()" tabindex="0">usbmuxdAvailable()</a></li>
+<li><a href="#zipAvailable()" tabindex="0">zipAvailable()</a></li>
+<li><a href="#unzipAvailable()" tabindex="0">unzipAvailable()</a></li>
 </ol>
 </li>
 </ol>
@@ -94,9 +101,38 @@
 </div>
 </div>
 <section class="class-description" id="class-description">
+<dl class="notes">
+<dt>Record Components:</dt>
+<dd><code><span id="param-platformName">platformName</span></code> - normalized mobile platform name</dd>
+<dd><code><span id="param-nodeAvailable">nodeAvailable</span></code> - whether Node.js was found</dd>
+<dd><code><span id="param-npmAvailable">npmAvailable</span></code> - whether npm was found</dd>
+<dd><code><span id="param-appiumAvailable">appiumAvailable</span></code> - whether Appium was found</dd>
+<dd><code><span id="param-appiumInspectorAvailable">appiumInspectorAvailable</span></code> - whether the Appium Inspector plugin was found</dd>
+<dd><code><span id="param-adbAvailable">adbAvailable</span></code> - whether adb was found</dd>
+<dd><code><span id="param-emulatorAvailable">emulatorAvailable</span></code> - whether the Android emulator binary was found</dd>
+<dd><code><span id="param-sdkManagerAvailable">sdkManagerAvailable</span></code> - whether sdkmanager was found</dd>
+<dd><code><span id="param-avdManagerAvailable">avdManagerAvailable</span></code> - whether avdmanager was found</dd>
+<dd><code><span id="param-toolRoot">toolRoot</span></code> - SHAFT-managed tool cache root</dd>
+<dd><code><span id="param-androidSdkRoot">androidSdkRoot</span></code> - Android SDK root</dd>
+<dd><code><span id="param-androidAvdHome">androidAvdHome</span></code> - Android AVD home</dd>
+<dd><code><span id="param-appiumRoot">appiumRoot</span></code> - SHAFT-managed Appium root</dd>
+<dd><code><span id="param-appiumVersion">appiumVersion</span></code> - detected Appium version</dd>
+<dd><code><span id="param-appiumInspectorPluginVersion">appiumInspectorPluginVersion</span></code> - configured Appium Inspector plugin version</dd>
+<dd><code><span id="param-androidDevices">androidDevices</span></code> - detected Android devices</dd>
+<dd><code><span id="param-cachedAndroidEmulators">cachedAndroidEmulators</span></code> - cached Android AVD names</dd>
+<dd><code><span id="param-missingDependencies">missingDependencies</span></code> - missing dependency labels</dd>
+<dd><code><span id="param-warnings">warnings</span></code> - readiness warnings</dd>
+<dd><code><span id="param-diagnostics">diagnostics</span></code> - structured dependency diagnostics</dd>
+<dd><code><span id="param-xtoolAvailable">xtoolAvailable</span></code> - whether the optional cross-platform <code>xtool</code> iOS bridge was found</dd>
+<dd><code><span id="param-xtoolVersion">xtoolVersion</span></code> - detected <code>xtool --version</code> string when available</dd>
+<dd><code><span id="param-xtoolAuthenticated">xtoolAuthenticated</span></code> - redacted boolean authentication state from <code>xtool auth status</code> (zero PII)</dd>
+<dd><code><span id="param-usbmuxdAvailable">usbmuxdAvailable</span></code> - whether Linux <code>usbmuxd</code> was found for physical iOS USB access</dd>
+<dd><code><span id="param-zipAvailable">zipAvailable</span></code> - whether Linux <code>zip</code> was found for <code>xtool</code> IPA repackaging</dd>
+<dd><code><span id="param-unzipAvailable">unzipAvailable</span></code> - whether Linux <code>unzip</code> was found for <code>xtool</code> IPA inspection</dd>
+</dl>
 <hr>
 <div class="horizontal-scroll">
-<div class="type-signature"><span class="modifiers">public record </span><span class="element-name type-name-label">McpMobileToolchainStatus</span>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;platformName, boolean&nbsp;nodeAvailable, boolean&nbsp;npmAvailable, boolean&nbsp;appiumAvailable, boolean&nbsp;appiumInspectorAvailable, boolean&nbsp;adbAvailable, boolean&nbsp;emulatorAvailable, boolean&nbsp;sdkManagerAvailable, boolean&nbsp;avdManagerAvailable, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;toolRoot, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;androidSdkRoot, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;androidAvdHome, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;appiumRoot, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appiumVersion, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appiumInspectorPluginVersion, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileDevice.html" title="class in com.shaft.mcp">McpMobileDevice</a>&gt;&nbsp;androidDevices, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;cachedAndroidEmulators, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;missingDependencies, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;warnings, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileToolchainDiagnostic.html" title="class in com.shaft.mcp">McpMobileToolchainDiagnostic</a>&gt;&nbsp;diagnostics)
+<div class="type-signature"><span class="modifiers">public record </span><span class="element-name type-name-label">McpMobileToolchainStatus</span>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;platformName, boolean&nbsp;nodeAvailable, boolean&nbsp;npmAvailable, boolean&nbsp;appiumAvailable, boolean&nbsp;appiumInspectorAvailable, boolean&nbsp;adbAvailable, boolean&nbsp;emulatorAvailable, boolean&nbsp;sdkManagerAvailable, boolean&nbsp;avdManagerAvailable, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;toolRoot, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;androidSdkRoot, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;androidAvdHome, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;appiumRoot, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appiumVersion, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appiumInspectorPluginVersion, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileDevice.html" title="class in com.shaft.mcp">McpMobileDevice</a>&gt;&nbsp;androidDevices, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;cachedAndroidEmulators, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;missingDependencies, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;warnings, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileToolchainDiagnostic.html" title="class in com.shaft.mcp">McpMobileToolchainDiagnostic</a>&gt;&nbsp;diagnostics, boolean&nbsp;xtoolAvailable, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;xtoolVersion, boolean&nbsp;xtoolAuthenticated, boolean&nbsp;usbmuxdAvailable, boolean&nbsp;zipAvailable, boolean&nbsp;unzipAvailable)
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Record.html" title="class or interface in java.lang" class="external-link">Record</a></span></div>
 <div class="block">Local mobile toolchain discovery status.</div>
 </div>
@@ -154,6 +190,36 @@
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;warnings,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileToolchainDiagnostic.html" title="class in com.shaft.mcp">McpMobileToolchainDiagnostic</a>&gt;&nbsp;diagnostics)</code></div>
 <div class="col-last odd-row-color">
+<div class="block">Creates an immutable toolchain status with structured dependency diagnostics and default
+optional <code>xtool</code> fields.</div>
+</div>
+<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(java.lang.String,boolean,boolean,boolean,boolean,boolean,boolean,boolean,boolean,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.lang.String,java.lang.String,java.util.List,java.util.List,java.util.List,java.util.List,java.util.List,boolean,java.lang.String,boolean,boolean,boolean,boolean)" class="member-name-link">McpMobileToolchainStatus</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;platformName,
+ boolean&nbsp;nodeAvailable,
+ boolean&nbsp;npmAvailable,
+ boolean&nbsp;appiumAvailable,
+ boolean&nbsp;appiumInspectorAvailable,
+ boolean&nbsp;adbAvailable,
+ boolean&nbsp;emulatorAvailable,
+ boolean&nbsp;sdkManagerAvailable,
+ boolean&nbsp;avdManagerAvailable,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;toolRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;androidSdkRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;androidAvdHome,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;appiumRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appiumVersion,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appiumInspectorPluginVersion,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileDevice.html" title="class in com.shaft.mcp">McpMobileDevice</a>&gt;&nbsp;androidDevices,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;cachedAndroidEmulators,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;missingDependencies,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;warnings,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileToolchainDiagnostic.html" title="class in com.shaft.mcp">McpMobileToolchainDiagnostic</a>&gt;&nbsp;diagnostics,
+ boolean&nbsp;xtoolAvailable,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;xtoolVersion,
+ boolean&nbsp;xtoolAuthenticated,
+ boolean&nbsp;usbmuxdAvailable,
+ boolean&nbsp;zipAvailable,
+ boolean&nbsp;unzipAvailable)</code></div>
+<div class="col-last even-row-color">
 <div class="block">Creates an immutable toolchain status.</div>
 </div>
 </div>
@@ -173,67 +239,67 @@
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#adbAvailable()" class="member-name-link">adbAvailable</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>adbAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-adbAvailable"><code>adbAvailable</code></a> record component.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#androidAvdHome()" class="member-name-link">androidAvdHome</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>androidAvdHome</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-androidAvdHome"><code>androidAvdHome</code></a> record component.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="McpMobileDevice.html" title="class in com.shaft.mcp">McpMobileDevice</a>&gt;</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#androidDevices()" class="member-name-link">androidDevices</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>androidDevices</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-androidDevices"><code>androidDevices</code></a> record component.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#androidSdkRoot()" class="member-name-link">androidSdkRoot</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>androidSdkRoot</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-androidSdkRoot"><code>androidSdkRoot</code></a> record component.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#appiumAvailable()" class="member-name-link">appiumAvailable</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>appiumAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-appiumAvailable"><code>appiumAvailable</code></a> record component.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#appiumInspectorAvailable()" class="member-name-link">appiumInspectorAvailable</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>appiumInspectorAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-appiumInspectorAvailable"><code>appiumInspectorAvailable</code></a> record component.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#appiumInspectorPluginVersion()" class="member-name-link">appiumInspectorPluginVersion</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>appiumInspectorPluginVersion</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-appiumInspectorPluginVersion"><code>appiumInspectorPluginVersion</code></a> record component.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#appiumRoot()" class="member-name-link">appiumRoot</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>appiumRoot</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-appiumRoot"><code>appiumRoot</code></a> record component.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#appiumVersion()" class="member-name-link">appiumVersion</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>appiumVersion</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-appiumVersion"><code>appiumVersion</code></a> record component.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#avdManagerAvailable()" class="member-name-link">avdManagerAvailable</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>avdManagerAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-avdManagerAvailable"><code>avdManagerAvailable</code></a> record component.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#cachedAndroidEmulators()" class="member-name-link">cachedAndroidEmulators</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>cachedAndroidEmulators</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-cachedAndroidEmulators"><code>cachedAndroidEmulators</code></a> record component.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="McpMobileToolchainDiagnostic.html" title="class in com.shaft.mcp">McpMobileToolchainDiagnostic</a>&gt;</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#diagnostics()" class="member-name-link">diagnostics</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>diagnostics</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-diagnostics"><code>diagnostics</code></a> record component.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#emulatorAvailable()" class="member-name-link">emulatorAvailable</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>emulatorAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-emulatorAvailable"><code>emulatorAvailable</code></a> record component.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final boolean</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#equals(java.lang.Object)" class="member-name-link">equals</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&nbsp;o)</code></div>
@@ -248,42 +314,72 @@
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#missingDependencies()" class="member-name-link">missingDependencies</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>missingDependencies</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-missingDependencies"><code>missingDependencies</code></a> record component.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#nodeAvailable()" class="member-name-link">nodeAvailable</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>nodeAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-nodeAvailable"><code>nodeAvailable</code></a> record component.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#npmAvailable()" class="member-name-link">npmAvailable</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>npmAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-npmAvailable"><code>npmAvailable</code></a> record component.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#platformName()" class="member-name-link">platformName</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>platformName</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-platformName"><code>platformName</code></a> record component.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#sdkManagerAvailable()" class="member-name-link">sdkManagerAvailable</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>sdkManagerAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-sdkManagerAvailable"><code>sdkManagerAvailable</code></a> record component.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toolRoot()" class="member-name-link">toolRoot</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>toolRoot</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-toolRoot"><code>toolRoot</code></a> record component.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toString()" class="member-name-link">toString</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns a string representation of this record class.</div>
 </div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#unzipAvailable()" class="member-name-link">unzipAvailable</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the value of the <a href="#param-unzipAvailable"><code>unzipAvailable</code></a> record component.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#usbmuxdAvailable()" class="member-name-link">usbmuxdAvailable</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the value of the <a href="#param-usbmuxdAvailable"><code>usbmuxdAvailable</code></a> record component.</div>
+</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#warnings()" class="member-name-link">warnings</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Returns the value of the <code>warnings</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-warnings"><code>warnings</code></a> record component.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#xtoolAuthenticated()" class="member-name-link">xtoolAuthenticated</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the value of the <a href="#param-xtoolAuthenticated"><code>xtoolAuthenticated</code></a> record component.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#xtoolAvailable()" class="member-name-link">xtoolAvailable</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the value of the <a href="#param-xtoolAvailable"><code>xtoolAvailable</code></a> record component.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#xtoolVersion()" class="member-name-link">xtoolVersion</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the value of the <a href="#param-xtoolVersion"><code>xtoolVersion</code></a> record component.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#zipAvailable()" class="member-name-link">zipAvailable</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the value of the <a href="#param-zipAvailable"><code>zipAvailable</code></a> record component.</div>
 </div>
 </div>
 </div>
@@ -302,6 +398,40 @@
 <section class="constructor-details" id="constructor-detail">
 <h2>Constructor Details</h2>
 <ul class="member-list">
+<li>
+<section class="detail" id="&lt;init&gt;(java.lang.String,boolean,boolean,boolean,boolean,boolean,boolean,boolean,boolean,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.lang.String,java.lang.String,java.util.List,java.util.List,java.util.List,java.util.List,java.util.List,boolean,java.lang.String,boolean,boolean,boolean,boolean)">
+<h3>McpMobileToolchainStatus</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">McpMobileToolchainStatus</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;platformName,
+ boolean&nbsp;nodeAvailable,
+ boolean&nbsp;npmAvailable,
+ boolean&nbsp;appiumAvailable,
+ boolean&nbsp;appiumInspectorAvailable,
+ boolean&nbsp;adbAvailable,
+ boolean&nbsp;emulatorAvailable,
+ boolean&nbsp;sdkManagerAvailable,
+ boolean&nbsp;avdManagerAvailable,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;toolRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;androidSdkRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;androidAvdHome,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;appiumRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appiumVersion,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;appiumInspectorPluginVersion,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileDevice.html" title="class in com.shaft.mcp">McpMobileDevice</a>&gt;&nbsp;androidDevices,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;cachedAndroidEmulators,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;missingDependencies,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;warnings,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileToolchainDiagnostic.html" title="class in com.shaft.mcp">McpMobileToolchainDiagnostic</a>&gt;&nbsp;diagnostics,
+ boolean&nbsp;xtoolAvailable,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;xtoolVersion,
+ boolean&nbsp;xtoolAuthenticated,
+ boolean&nbsp;usbmuxdAvailable,
+ boolean&nbsp;zipAvailable,
+ boolean&nbsp;unzipAvailable)</span></div>
+<div class="block">Creates an immutable toolchain status.</div>
+</div>
+</section>
+</li>
 <li>
 <section class="detail" id="&lt;init&gt;(java.lang.String,boolean,boolean,boolean,boolean,boolean,boolean,boolean,boolean,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.nio.file.Path,java.lang.String,java.lang.String,java.util.List,java.util.List,java.util.List,java.util.List,java.util.List)">
 <h3>McpMobileToolchainStatus</h3>
@@ -326,7 +456,31 @@
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;missingDependencies,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;warnings,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileToolchainDiagnostic.html" title="class in com.shaft.mcp">McpMobileToolchainDiagnostic</a>&gt;&nbsp;diagnostics)</span></div>
-<div class="block">Creates an immutable toolchain status.</div>
+<div class="block">Creates an immutable toolchain status with structured dependency diagnostics and default
+optional <code>xtool</code> fields.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>platformName</code> - normalized mobile platform name</dd>
+<dd><code>nodeAvailable</code> - whether Node.js was found</dd>
+<dd><code>npmAvailable</code> - whether npm was found</dd>
+<dd><code>appiumAvailable</code> - whether Appium was found</dd>
+<dd><code>appiumInspectorAvailable</code> - whether the Appium Inspector plugin was found</dd>
+<dd><code>adbAvailable</code> - whether adb was found</dd>
+<dd><code>emulatorAvailable</code> - whether the Android emulator binary was found</dd>
+<dd><code>sdkManagerAvailable</code> - whether sdkmanager was found</dd>
+<dd><code>avdManagerAvailable</code> - whether avdmanager was found</dd>
+<dd><code>toolRoot</code> - SHAFT-managed tool cache root</dd>
+<dd><code>androidSdkRoot</code> - Android SDK root</dd>
+<dd><code>androidAvdHome</code> - Android AVD home</dd>
+<dd><code>appiumRoot</code> - SHAFT-managed Appium root</dd>
+<dd><code>appiumVersion</code> - detected Appium version</dd>
+<dd><code>appiumInspectorPluginVersion</code> - configured Appium Inspector plugin version</dd>
+<dd><code>androidDevices</code> - detected Android devices</dd>
+<dd><code>cachedAndroidEmulators</code> - cached Android AVD names</dd>
+<dd><code>missingDependencies</code> - missing dependency labels</dd>
+<dd><code>warnings</code> - readiness warnings</dd>
+<dd><code>diagnostics</code> - structured dependency diagnostics</dd>
+</dl>
 </div>
 </section>
 </li>
@@ -439,10 +593,10 @@
 <h3>platformName</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">platformName</span>()</div>
-<div class="block">Returns the value of the <code>platformName</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-platformName"><code>platformName</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>platformName</code> record component</dd>
+<dd>the value of the <a href="#param-platformName"><code>platformName</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -452,10 +606,10 @@
 <h3>nodeAvailable</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">nodeAvailable</span>()</div>
-<div class="block">Returns the value of the <code>nodeAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-nodeAvailable"><code>nodeAvailable</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>nodeAvailable</code> record component</dd>
+<dd>the value of the <a href="#param-nodeAvailable"><code>nodeAvailable</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -465,10 +619,10 @@
 <h3>npmAvailable</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">npmAvailable</span>()</div>
-<div class="block">Returns the value of the <code>npmAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-npmAvailable"><code>npmAvailable</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>npmAvailable</code> record component</dd>
+<dd>the value of the <a href="#param-npmAvailable"><code>npmAvailable</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -478,10 +632,10 @@
 <h3>appiumAvailable</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">appiumAvailable</span>()</div>
-<div class="block">Returns the value of the <code>appiumAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-appiumAvailable"><code>appiumAvailable</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>appiumAvailable</code> record component</dd>
+<dd>the value of the <a href="#param-appiumAvailable"><code>appiumAvailable</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -491,10 +645,10 @@
 <h3>appiumInspectorAvailable</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">appiumInspectorAvailable</span>()</div>
-<div class="block">Returns the value of the <code>appiumInspectorAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-appiumInspectorAvailable"><code>appiumInspectorAvailable</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>appiumInspectorAvailable</code> record component</dd>
+<dd>the value of the <a href="#param-appiumInspectorAvailable"><code>appiumInspectorAvailable</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -504,10 +658,10 @@
 <h3>adbAvailable</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">adbAvailable</span>()</div>
-<div class="block">Returns the value of the <code>adbAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-adbAvailable"><code>adbAvailable</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>adbAvailable</code> record component</dd>
+<dd>the value of the <a href="#param-adbAvailable"><code>adbAvailable</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -517,10 +671,10 @@
 <h3>emulatorAvailable</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">emulatorAvailable</span>()</div>
-<div class="block">Returns the value of the <code>emulatorAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-emulatorAvailable"><code>emulatorAvailable</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>emulatorAvailable</code> record component</dd>
+<dd>the value of the <a href="#param-emulatorAvailable"><code>emulatorAvailable</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -530,10 +684,10 @@
 <h3>sdkManagerAvailable</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">sdkManagerAvailable</span>()</div>
-<div class="block">Returns the value of the <code>sdkManagerAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-sdkManagerAvailable"><code>sdkManagerAvailable</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>sdkManagerAvailable</code> record component</dd>
+<dd>the value of the <a href="#param-sdkManagerAvailable"><code>sdkManagerAvailable</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -543,10 +697,10 @@
 <h3>avdManagerAvailable</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">avdManagerAvailable</span>()</div>
-<div class="block">Returns the value of the <code>avdManagerAvailable</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-avdManagerAvailable"><code>avdManagerAvailable</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>avdManagerAvailable</code> record component</dd>
+<dd>the value of the <a href="#param-avdManagerAvailable"><code>avdManagerAvailable</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -556,10 +710,10 @@
 <h3>toolRoot</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></span>&nbsp;<span class="element-name">toolRoot</span>()</div>
-<div class="block">Returns the value of the <code>toolRoot</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-toolRoot"><code>toolRoot</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>toolRoot</code> record component</dd>
+<dd>the value of the <a href="#param-toolRoot"><code>toolRoot</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -569,10 +723,10 @@
 <h3>androidSdkRoot</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></span>&nbsp;<span class="element-name">androidSdkRoot</span>()</div>
-<div class="block">Returns the value of the <code>androidSdkRoot</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-androidSdkRoot"><code>androidSdkRoot</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>androidSdkRoot</code> record component</dd>
+<dd>the value of the <a href="#param-androidSdkRoot"><code>androidSdkRoot</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -582,10 +736,10 @@
 <h3>androidAvdHome</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></span>&nbsp;<span class="element-name">androidAvdHome</span>()</div>
-<div class="block">Returns the value of the <code>androidAvdHome</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-androidAvdHome"><code>androidAvdHome</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>androidAvdHome</code> record component</dd>
+<dd>the value of the <a href="#param-androidAvdHome"><code>androidAvdHome</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -595,10 +749,10 @@
 <h3>appiumRoot</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></span>&nbsp;<span class="element-name">appiumRoot</span>()</div>
-<div class="block">Returns the value of the <code>appiumRoot</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-appiumRoot"><code>appiumRoot</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>appiumRoot</code> record component</dd>
+<dd>the value of the <a href="#param-appiumRoot"><code>appiumRoot</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -608,10 +762,10 @@
 <h3>appiumVersion</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">appiumVersion</span>()</div>
-<div class="block">Returns the value of the <code>appiumVersion</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-appiumVersion"><code>appiumVersion</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>appiumVersion</code> record component</dd>
+<dd>the value of the <a href="#param-appiumVersion"><code>appiumVersion</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -621,10 +775,10 @@
 <h3>appiumInspectorPluginVersion</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">appiumInspectorPluginVersion</span>()</div>
-<div class="block">Returns the value of the <code>appiumInspectorPluginVersion</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-appiumInspectorPluginVersion"><code>appiumInspectorPluginVersion</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>appiumInspectorPluginVersion</code> record component</dd>
+<dd>the value of the <a href="#param-appiumInspectorPluginVersion"><code>appiumInspectorPluginVersion</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -634,10 +788,10 @@
 <h3>androidDevices</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileDevice.html" title="class in com.shaft.mcp">McpMobileDevice</a>&gt;</span>&nbsp;<span class="element-name">androidDevices</span>()</div>
-<div class="block">Returns the value of the <code>androidDevices</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-androidDevices"><code>androidDevices</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>androidDevices</code> record component</dd>
+<dd>the value of the <a href="#param-androidDevices"><code>androidDevices</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -647,10 +801,10 @@
 <h3>cachedAndroidEmulators</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">cachedAndroidEmulators</span>()</div>
-<div class="block">Returns the value of the <code>cachedAndroidEmulators</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-cachedAndroidEmulators"><code>cachedAndroidEmulators</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>cachedAndroidEmulators</code> record component</dd>
+<dd>the value of the <a href="#param-cachedAndroidEmulators"><code>cachedAndroidEmulators</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -660,10 +814,10 @@
 <h3>missingDependencies</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">missingDependencies</span>()</div>
-<div class="block">Returns the value of the <code>missingDependencies</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-missingDependencies"><code>missingDependencies</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>missingDependencies</code> record component</dd>
+<dd>the value of the <a href="#param-missingDependencies"><code>missingDependencies</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -673,10 +827,10 @@
 <h3>warnings</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">warnings</span>()</div>
-<div class="block">Returns the value of the <code>warnings</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-warnings"><code>warnings</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>warnings</code> record component</dd>
+<dd>the value of the <a href="#param-warnings"><code>warnings</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -686,10 +840,88 @@
 <h3>diagnostics</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="McpMobileToolchainDiagnostic.html" title="class in com.shaft.mcp">McpMobileToolchainDiagnostic</a>&gt;</span>&nbsp;<span class="element-name">diagnostics</span>()</div>
-<div class="block">Returns the value of the <code>diagnostics</code> record component.</div>
+<div class="block">Returns the value of the <a href="#param-diagnostics"><code>diagnostics</code></a> record component.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>the value of the <code>diagnostics</code> record component</dd>
+<dd>the value of the <a href="#param-diagnostics"><code>diagnostics</code></a> record component</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="xtoolAvailable()">
+<h3>xtoolAvailable</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">xtoolAvailable</span>()</div>
+<div class="block">Returns the value of the <a href="#param-xtoolAvailable"><code>xtoolAvailable</code></a> record component.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the value of the <a href="#param-xtoolAvailable"><code>xtoolAvailable</code></a> record component</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="xtoolVersion()">
+<h3>xtoolVersion</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">xtoolVersion</span>()</div>
+<div class="block">Returns the value of the <a href="#param-xtoolVersion"><code>xtoolVersion</code></a> record component.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the value of the <a href="#param-xtoolVersion"><code>xtoolVersion</code></a> record component</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="xtoolAuthenticated()">
+<h3>xtoolAuthenticated</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">xtoolAuthenticated</span>()</div>
+<div class="block">Returns the value of the <a href="#param-xtoolAuthenticated"><code>xtoolAuthenticated</code></a> record component.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the value of the <a href="#param-xtoolAuthenticated"><code>xtoolAuthenticated</code></a> record component</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="usbmuxdAvailable()">
+<h3>usbmuxdAvailable</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">usbmuxdAvailable</span>()</div>
+<div class="block">Returns the value of the <a href="#param-usbmuxdAvailable"><code>usbmuxdAvailable</code></a> record component.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the value of the <a href="#param-usbmuxdAvailable"><code>usbmuxdAvailable</code></a> record component</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="zipAvailable()">
+<h3>zipAvailable</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">zipAvailable</span>()</div>
+<div class="block">Returns the value of the <a href="#param-zipAvailable"><code>zipAvailable</code></a> record component.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the value of the <a href="#param-zipAvailable"><code>zipAvailable</code></a> record component</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="unzipAvailable()">
+<h3>unzipAvailable</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">unzipAvailable</span>()</div>
+<div class="block">Returns the value of the <a href="#param-unzipAvailable"><code>unzipAvailable</code></a> record component.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the value of the <a href="#param-unzipAvailable"><code>unzipAvailable</code></a> record component</dd>
 </dl>
 </div>
 </section>
