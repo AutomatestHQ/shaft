@@ -72,7 +72,7 @@ public final class MobileCommand implements Callable<Integer> {
     @Option(names = "--platform", description = "Target mobile platform: Android or iOS.")
     private String platform = "Android";
 
-    @Option(names = "--app", description = "Optional mobile app binary path or URL.")
+    @Option(names = "--app", description = "Optional mobile app binary path or URL (.apk, .aab, .app, or physical iOS .ipa via xtool).")
     private String app = "";
 
     @Option(names = "--package", description = "Generated test Java package for inspector-record.")
@@ -104,6 +104,7 @@ public final class MobileCommand implements Callable<Integer> {
     }
 
     private static final Set<String> PLATFORM_NAME_ACTIONS = Set.of("toolchain", "inspector-start");
+    private static final Set<String> STATELESS_ACTIONS = Set.of("emulator-list", "toolchain", "install", "uninstall");
     private static final Set<String> PLATFORM_ACTIONS = Set.of(
             "emulator-start", "emulator-stop", "install", "uninstall", "reset",
             "deeplink", "geolocation", "permissions", "biometrics", "logs", "file");
@@ -119,14 +120,53 @@ public final class MobileCommand implements Callable<Integer> {
             forwardPlatformArgument(resolved, "platformName", "platform", platform);
         } else if (PLATFORM_ACTIONS.contains(normalized)) {
             forwardPlatformArgument(resolved, "platform", "platformName", platform);
+            forwardTargetArgument(resolved);
         }
         if ("inspector-start".equals(normalized) && !app.isBlank() && !hasKey(resolved, "app")) {
             resolved.add("app=" + app);
-        } else if ("install".equals(normalized) && !app.isBlank() && !hasKey(resolved, "appPath")) {
-            resolved.add("appPath=" + app);
+        } else if ("install".equals(normalized)) {
+            forwardInstallAppArgument(resolved, app);
         }
-        boolean stateless = "emulator-list".equals(normalized) || "toolchain".equals(normalized);
-        return AliasSupport.invokeAction(ACTIONS, action, "mobile", factory, options, resolved, !stateless, spec);
+        boolean stateless = STATELESS_ACTIONS.contains(normalized);
+        return AliasSupport.invokeAction(ACTIONS, normalized, "mobile", factory, options, resolved, !stateless, spec);
+    }
+
+    private static void forwardInstallAppArgument(List<String> resolved, String explicitApp) {
+        if (hasKey(resolved, "appPath")) {
+            return;
+        }
+        for (int i = 0; i < resolved.size(); i++) {
+            String entry = resolved.get(i);
+            if (entry.startsWith("app=")) {
+                resolved.set(i, "appPath=" + entry.substring("app=".length()));
+                return;
+            }
+        }
+        if (explicitApp != null && !explicitApp.isBlank()) {
+            resolved.add("appPath=" + explicitApp);
+        }
+    }
+
+    private static void forwardTargetArgument(List<String> resolved) {
+        if (hasKey(resolved, "target")) {
+            resolved.removeIf(entry -> entry.startsWith("udid="));
+            return;
+        }
+        boolean replaced = false;
+        for (int i = 0; i < resolved.size(); ) {
+            String entry = resolved.get(i);
+            if (entry.startsWith("udid=")) {
+                if (!replaced) {
+                    resolved.set(i, "target=" + entry.substring("udid=".length()));
+                    replaced = true;
+                    i++;
+                } else {
+                    resolved.remove(i);
+                }
+            } else {
+                i++;
+            }
+        }
     }
 
     private static void forwardPlatformArgument(

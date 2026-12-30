@@ -211,10 +211,13 @@ final class McpMobileToolchainService {
         boolean inspector = hasInspectorAvailable(appium, statusAppiumRoot, androidSdkRoot, androidAvdHome, inspectorPluginPath);
         String detectedAppiumVersion = appiumVersion(appium.orElse(null), statusAppiumRoot,
                 androidSdkRoot, androidAvdHome);
+        McpXtoolIosBridge.XtoolToolchainProbe xtoolProbe = "iOS".equals(platform)
+                ? McpXtoolIosBridge.probeToolchain(runner, osName, environment, userHome)
+                : McpXtoolIosBridge.XtoolToolchainProbe.EMPTY;
         List<McpMobileToolchainDiagnostic> diagnostics = diagnostics(platform, androidSdkRoot, statusAppiumRoot,
                 node, npm, appium, inspector, inspectorPluginPath,
                 androidTools.adb(), androidTools.emulator(), androidTools.sdkManager(), androidTools.avdManager(),
-                detectedAppiumVersion);
+                detectedAppiumVersion, xtoolProbe);
         List<String> missing = missingTools(platform, node, npm, appium, inspector,
                 androidTools.adb(), androidTools.emulator(), androidTools.sdkManager(), androidTools.avdManager());
 
@@ -238,7 +241,13 @@ final class McpMobileToolchainService {
                 avds,
                 missing,
                 warnings,
-                diagnostics);
+                diagnostics,
+                xtoolProbe.xtoolAvailable(),
+                xtoolProbe.xtoolVersion(),
+                xtoolProbe.xtoolAuthenticated(),
+                xtoolProbe.usbmuxdAvailable(),
+                xtoolProbe.zipAvailable(),
+                xtoolProbe.unzipAvailable());
     }
 
     private record AndroidToolBinaries(
@@ -314,7 +323,8 @@ final class McpMobileToolchainService {
             Optional<Path> emulator,
             Optional<Path> sdkManager,
             Optional<Path> avdManager,
-            String detectedAppiumVersion) {
+            String detectedAppiumVersion,
+            McpXtoolIosBridge.XtoolToolchainProbe xtoolProbe) {
         List<McpMobileToolchainDiagnostic> diagnostics = new ArrayList<>();
         diagnostics.add(dependency("node", node, "",
                 "node was not found on PATH or in the SHAFT-managed Node.js cache.",
@@ -341,36 +351,52 @@ final class McpMobileToolchainService {
                 inspector ? "" : "Run `appium plugin install --source=npm appium-inspector-plugin@"
                         + appiumInspectorPluginVersion() + "`."));
         if ("Android".equals(platform)) {
-            diagnostics.add(dependency("adb", adb, "",
-                    "adb was not found on PATH or under " + androidSdkRoot.resolve("platform-tools") + ".",
-                    "Install Android platform-tools with `sdkmanager --sdk_root=" + androidSdkRoot
-                            + " platform-tools`."));
-            diagnostics.add(dependency("android-emulator", emulator, "",
-                    "Android emulator was not found on PATH or under " + androidSdkRoot.resolve("emulator") + ".",
-                    "Install Android Emulator with `sdkmanager --sdk_root=" + androidSdkRoot + " emulator`."));
-            diagnostics.add(dependency("android-sdkmanager", sdkManager, "",
-                    "Android sdkmanager was not found on PATH or under "
-                            + androidSdkRoot.resolve("cmdline-tools").resolve("latest").resolve("bin") + ".",
-                    "Install Android command-line tools under " + androidSdkRoot.resolve("cmdline-tools")
-                            .resolve("latest") + " so sdkmanager is available."));
-            diagnostics.add(dependency("android-avdmanager", avdManager, "",
-                    "Android avdmanager was not found on PATH or under "
-                            + androidSdkRoot.resolve("cmdline-tools").resolve("latest").resolve("bin") + ".",
-                    "Install Android command-line tools under " + androidSdkRoot.resolve("cmdline-tools")
-                            .resolve("latest") + " so avdmanager is available."));
-        }
-        if ("iOS".equals(platform)) {
-            boolean mac = isMac();
-            diagnostics.add(new McpMobileToolchainDiagnostic(
-                    "ios-host",
-                    mac,
-                    "",
-                    mac ? text(osName) : "",
-                    mac ? "" : "iOS Appium recording requires macOS; current OS is " + text(osName) + ".",
-                    mac ? "" : "Run iOS Inspector recording on macOS with Xcode command-line tools and a reachable "
-                            + "iOS simulator or device."));
+            appendAndroidDiagnostics(diagnostics, androidSdkRoot, adb, emulator, sdkManager, avdManager);
+        } else if ("iOS".equals(platform)) {
+            appendIosDiagnostics(diagnostics, xtoolProbe);
         }
         return List.copyOf(diagnostics);
+    }
+
+    private void appendAndroidDiagnostics(
+            List<McpMobileToolchainDiagnostic> diagnostics,
+            Path androidSdkRoot,
+            Optional<Path> adb,
+            Optional<Path> emulator,
+            Optional<Path> sdkManager,
+            Optional<Path> avdManager) {
+        diagnostics.add(dependency("adb", adb, "",
+                "adb was not found on PATH or under " + androidSdkRoot.resolve("platform-tools") + ".",
+                "Install Android platform-tools with `sdkmanager --sdk_root=" + androidSdkRoot
+                        + " platform-tools`."));
+        diagnostics.add(dependency("android-emulator", emulator, "",
+                "Android emulator was not found on PATH or under " + androidSdkRoot.resolve("emulator") + ".",
+                "Install Android Emulator with `sdkmanager --sdk_root=" + androidSdkRoot + " emulator`."));
+        diagnostics.add(dependency("android-sdkmanager", sdkManager, "",
+                "Android sdkmanager was not found on PATH or under "
+                        + androidSdkRoot.resolve("cmdline-tools").resolve("latest").resolve("bin") + ".",
+                "Install Android command-line tools under " + androidSdkRoot.resolve("cmdline-tools")
+                        .resolve("latest") + " so sdkmanager is available."));
+        diagnostics.add(dependency("android-avdmanager", avdManager, "",
+                "Android avdmanager was not found on PATH or under "
+                        + androidSdkRoot.resolve("cmdline-tools").resolve("latest").resolve("bin") + ".",
+                "Install Android command-line tools under " + androidSdkRoot.resolve("cmdline-tools")
+                        .resolve("latest") + " so avdmanager is available."));
+    }
+
+    private void appendIosDiagnostics(
+            List<McpMobileToolchainDiagnostic> diagnostics,
+            McpXtoolIosBridge.XtoolToolchainProbe xtoolProbe) {
+        boolean mac = isMac();
+        diagnostics.add(new McpMobileToolchainDiagnostic(
+                "ios-host",
+                mac,
+                "",
+                mac ? text(osName) : "",
+                mac ? "" : "iOS Appium recording requires macOS; current OS is " + text(osName) + ".",
+                mac ? "" : "Run iOS Inspector recording on macOS with Xcode command-line tools and a reachable "
+                        + "iOS simulator or device."));
+        diagnostics.addAll(McpXtoolIosBridge.buildDiagnostics(xtoolProbe, McpXtoolIosBridge.isLinuxOs(osName)));
     }
 
     /** Audits the 6 cross-OS Appium drivers and OS-specific prerequisites for this toolchain instance. */

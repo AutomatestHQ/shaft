@@ -367,7 +367,7 @@ public class MobileService {
      * @return local mobile toolchain status
      */
     @Tool(name = "mobile_toolchain_status",
-            description = "checks local Appium, Inspector, adb, emulator, and SDK tooling status with repair diagnostics")
+            description = "checks local Appium, Inspector, adb, emulator, SDK, and optional xtool physical iOS tooling status with redacted auth and repair diagnostics")
     /**
      * Reports which mobile tools (Appium, drivers, SDKs) are installed for the platform.
      */
@@ -1019,8 +1019,8 @@ public class MobileService {
         return actionResult("activateApp", null, "", Map.of("appId", text(appId)), code, code, false);
     }
 
-    /** Lists available Android AVDs, connected ADB devices, and available iOS simulators. */
-    @Tool(name = "mobile_emulator_list", description = "lists available Android AVDs, connected ADB devices, and available iOS simulators with memory warnings")
+    /** Lists available Android AVDs, connected ADB devices, available iOS simulators, and physical iOS devices via xtool. */
+    @Tool(name = "mobile_emulator_list", description = "lists available Android AVDs, connected ADB devices, available iOS simulators, and physical iOS devices (xtool) with memory warnings")
     public Map<String, Object> listEmulators() {
         return lifecycleHelper().listEmulators();
     }
@@ -1040,8 +1040,8 @@ public class MobileService {
         return lifecycleHelper().stopEmulator(platform, target);
     }
 
-    /** Installs an APK, AAB, or iOS simulator app bundle onto the target emulator or device. */
-    @Tool(name = "mobile_install_app", description = "installs an APK, AAB, or iOS simulator .app onto the target emulator or device")
+    /** Installs an APK, AAB, iOS simulator .app, or physical iOS .ipa (via optional xtool) onto the target emulator or device. */
+    @Tool(name = "mobile_install_app", description = "installs an APK, AAB, iOS simulator .app, or physical iOS .ipa (via xtool) onto the target emulator or device")
     public Map<String, Object> installApp(
             String platform,
             @ToolParam(required = false, description = "optional ADB serial or simulator UDID") String target,
@@ -1049,8 +1049,8 @@ public class MobileService {
         return lifecycleHelper().installApp(platform, target, appPath);
     }
 
-    /** Uninstalls an Android package or iOS bundle ID from the target device. */
-    @Tool(name = "mobile_uninstall_app", description = "uninstalls an Android package or iOS bundle ID from the target device")
+    /** Uninstalls an Android package or iOS bundle ID from the target simulator or physical device (via xtool). */
+    @Tool(name = "mobile_uninstall_app", description = "uninstalls an Android package or iOS bundle ID from the target simulator or physical device (via xtool)")
     public Map<String, Object> uninstallApp(
             String platform,
             @ToolParam(required = false, description = "optional ADB serial or simulator UDID") String target,

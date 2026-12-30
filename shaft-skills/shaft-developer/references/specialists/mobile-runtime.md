@@ -29,6 +29,13 @@ python3 scripts/mobile/android_apk_select.py --abi x86_64 --apk app-universal.ap
 5. Local macOS Simulator builds: `xcodebuild -sdk iphonesimulator ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES AD_HOC_CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=`. Do NOT hardcode `ARCHS=arm64 EXCLUDED_ARCHS=x86_64` (breaks Intel Macs). Cold-start defaults: `wdaLaunchTimeout=120000`, `wdaStartupRetries=4`, `wdaStartupRetryInterval=15000`, `simulatorStartupTimeout=180000`.
 6. Keep bounded `mobile: dragFromToForDuration` fallbacks on tall SwiftUI/UIKit forms (#8337); see [mobile retest hygiene](mobile-retest-hygiene.md).
 
+## Optional `xtool` Physical iOS Bridge (Linux / WSL2 / macOS) (#8819)
+- Strictly optional MIT-licensed CLI (`+0` Maven deps; never bundled); complements `xcrun simctl` and `adb`.
+- **Discover devices:** `shaft-cli mobile emulator-list` (`mobile_emulator_list`) runs `xtool devices --no-wait` (always `--no-wait` so it never blocks) and surfaces `connectedIosDevices` across Linux, WSL2, and macOS.
+- **Check readiness:** `shaft-cli mobile toolchain --platform iOS` (`mobile_toolchain_status`) reports `xtoolAvailable`, `xtoolVersion`, redacted boolean `xtoolAuthenticated` (`"Logged in."` prefix only — zero Apple ID / Team ID / key leakage), plus Linux `usbmuxd`/`zip`/`unzip` availability.
+- **Install / Uninstall:** `shaft-cli mobile install --platform iOS --app path/to/app.ipa target=<udid>` routes `.ipa` (and non-macOS iOS targets) to `xtool install [--udid <udid>] <path.ipa>` after a pure-JDK fail-closed `Payload/*.app/Info.plist` check rejecting simulator builds (`DTPlatformName != iphoneos` or `iPhoneSimulator`-only). `uninstall` routes non-macOS iOS targets to `xtool uninstall`, while macOS Simulator `.app` install/uninstall keeps `xcrun simctl`.
+- **Linux / WSL2 prerequisites:** Install `usbmuxd`, `zip`, and `unzip`; on Windows WSL2 forward USB via `usbipd-win` or expose `USBMUXD_SOCKET_ADDRESS`, then run `xtool auth login` locally.
+
 ## BrowserStack App Automate
 - **Keys only in docs/examples:** `browserStack.userName`, `browserStack.accessKey`, `browserStack.appUrl`, optional `browserStack.local`. Secret-scan every commit; keep keys out of Allure HTML and `browserstack.yml`.
 - **Device & app pins:** Validate exact `deviceName`+`platformVersion` against `/app-automate/devices.json` (never invent from memory). Prefer immutable `bs://` ids; re-check `/app-automate/recent_apps` before reruns.

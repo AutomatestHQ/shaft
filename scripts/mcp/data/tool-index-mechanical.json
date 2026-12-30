@@ -3373,7 +3373,7 @@
   }, {
     "name" : "mobile_emulator_list",
     "service" : "MobileService",
-    "description" : "lists available Android AVDs, connected ADB devices, and available iOS simulators with memory warnings",
+    "description" : "lists available Android AVDs, connected ADB devices, available iOS simulators, and physical iOS devices (xtool) with memory warnings",
     "params" : [ ]
   }, {
     "name" : "mobile_emulator_start",
@@ -3593,7 +3593,7 @@
   }, {
     "name" : "mobile_install_app",
     "service" : "MobileService",
-    "description" : "installs an APK, AAB, or iOS simulator .app onto the target emulator or device",
+    "description" : "installs an APK, AAB, iOS simulator .app, or physical iOS .ipa (via xtool) onto the target emulator or device",
     "params" : [ {
       "name" : "appPath",
       "type" : "string",
@@ -3838,7 +3838,7 @@
   }, {
     "name" : "mobile_toolchain_status",
     "service" : "MobileService",
-    "description" : "checks local Appium, Inspector, adb, emulator, and SDK tooling status with repair diagnostics",
+    "description" : "checks local Appium, Inspector, adb, emulator, SDK, and optional xtool physical iOS tooling status with redacted auth and repair diagnostics",
     "params" : [ {
       "name" : "platformName",
       "type" : "string",
@@ -3848,7 +3848,7 @@
   }, {
     "name" : "mobile_uninstall_app",
     "service" : "MobileService",
-    "description" : "uninstalls an Android package or iOS bundle ID from the target device",
+    "description" : "uninstalls an Android package or iOS bundle ID from the target simulator or physical device (via xtool)",
     "params" : [ {
       "name" : "appId",
       "type" : "string",

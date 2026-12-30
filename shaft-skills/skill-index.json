@@ -447,7 +447,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 6586,
+      "bytes": 7945,
       "hopDistance": 2,
       "keywords": [
         "mobile",
@@ -459,7 +459,7 @@
         "apk"
       ],
       "path": "shaft-developer/references/specialists/mobile-runtime.md",
-      "sha256": "b63ac4440653dd84f1505d82d9497e41956694abaa3ed694f8b054fd9b9b5dee",
+      "sha256": "2c2c5b0bd9f3c85e21924125559c168b846e0ba35f1137b0997a10c192b46b7c",
       "tier": "L2"
     },
     {
@@ -794,7 +794,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 9981,
+      "bytes": 10123,
       "hopDistance": 2,
       "keywords": [
         "tools",
@@ -806,7 +806,7 @@
         "trace"
       ],
       "path": "shaft-developer/references/tools/tools-mobile.md",
-      "sha256": "844fef8b2f193611bba215fea6b5ed4fb80ef104933a3ed6a570d34c035180bb",
+      "sha256": "de8d123107631fb5c877af5e516258b17bebc12671454dde6d23a0b9f29ad75d",
       "tier": "L2"
     },
     {
