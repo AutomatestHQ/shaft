@@ -404,6 +404,21 @@ public class JavaHelperUnitTest {
         Assert.assertEquals(result, "Word", "Single lowercase word should be capitalized");
     }
 
+    @Test(description = "convertToSentenceCase: separators are dropped, digits are kept and the first word is capitalized")
+    public void convertToSentenceCaseShouldKeepDigitsAndCapitalizeTheFirstWord() {
+        Assert.assertEquals(JavaHelper.convertToSentenceCase("_foo_bar"), "Foo bar");
+        Assert.assertEquals(JavaHelper.convertToSentenceCase("123abc"), "123abc");
+        Assert.assertEquals(JavaHelper.convertToSentenceCase("http2Client"), "Http2 client");
+        Assert.assertEquals(JavaHelper.convertToSentenceCase("<init>"), "Init");
+        Assert.assertEquals(JavaHelper.convertToSentenceCase("<clinit>"), "Clinit");
+    }
+
+    @Test(description = "convertToSentenceCase: null and text without words produce an empty sentence")
+    public void convertToSentenceCaseWithoutWordsShouldProduceAnEmptySentence() {
+        Assert.assertEquals(JavaHelper.convertToSentenceCase(null), "");
+        Assert.assertEquals(JavaHelper.convertToSentenceCase("_"), "");
+    }
+
     // ─── formatLocatorToString ─────────────────────────────────────────────────
 
     @Test(description = "formatLocatorToString: By.id should produce non-null description")

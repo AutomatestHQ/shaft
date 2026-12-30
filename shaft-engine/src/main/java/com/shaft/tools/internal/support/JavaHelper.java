@@ -24,7 +24,7 @@ public class JavaHelper {
     // Matches any non-alphanumeric character; compiled once and reused in removeSpecialCharacters()
     private static final Pattern NON_ALPHANUMERIC_PATTERN = Pattern.compile("[^a-z0-9]", Pattern.CASE_INSENSITIVE);
     // Tokenises camelCase/PascalCase text into words; compiled once and reused in convertToSentenceCase()
-    private static final Pattern WORD_FINDER_PATTERN = Pattern.compile("(([A-Z]*[a-z]*)|([A-Z]))");
+    private static final Pattern WORD_FINDER_PATTERN = Pattern.compile("[A-Z]*[a-z0-9]+|[A-Z]+");
     private static final MathContext DOUBLE_PRECISION = new MathContext(15);
     private static volatile Function<By, String> locatorFormatter = locator -> null;
 
@@ -260,21 +260,16 @@ public class JavaHelper {
     }
 
     public static String convertToSentenceCase(String text) {
+        if (text == null) {
+            return "";
+        }
         Matcher matcher = WORD_FINDER_PATTERN.matcher(text);
         List<String> words = new ArrayList<>();
         while (matcher.find()) {
-            words.add(matcher.group(0));
+            words.add(matcher.group());
         }
-        List<String> capitalized = new ArrayList<>();
-        for (int i = 0; i < words.size(); i++) {
-            String currentWord = words.get(i);
-            if (i == 0 && !currentWord.isEmpty()) {
-                capitalized.add(capitalizeFirst(currentWord));
-            } else {
-                capitalized.add(currentWord.toLowerCase(Locale.ROOT));
-            }
-        }
-        return String.join(" ", capitalized).trim();
+        String sentence = String.join(" ", words);
+        return sentence.isEmpty() ? sentence : capitalizeFirst(sentence);
     }
 
     private static String capitalizeFirst(String word) {
