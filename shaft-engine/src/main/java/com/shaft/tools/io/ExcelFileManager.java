@@ -194,7 +194,7 @@ public class ExcelFileManager {
         String columnName;
         for (int i = 1; i <= getLastColumnNumber(sheetName); i++) {
             columnName = testDataColumnNamePrefix + i;
-            if (cellData.equals(getCellData(rowName, columnName))) {
+            if (cellData.equals(getCellData(sheetName, rowName, columnName))) {
                 return columnName;
             }
         }

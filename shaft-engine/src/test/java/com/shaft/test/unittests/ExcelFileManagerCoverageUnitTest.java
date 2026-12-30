@@ -97,10 +97,24 @@ public class ExcelFileManagerCoverageUnitTest {
                 () -> excelFileManager.get().getColumnNameUsingRowNameAndCellData("Sheet1", "numericRow", "missingValue"));
     }
 
+    @Test
+    public void getColumnNameUsingRowNameAndCellDataShouldSearchTheGivenSheet() {
+        Assert.assertEquals(excelFileManager.get().getColumnNameUsingRowNameAndCellData("Sheet2", "numericRow", "42"), "Data2");
+    }
+
     private static void createWorkbook(Path path) throws IOException {
         try (XSSFWorkbook workbook = new XSSFWorkbook();
              OutputStream outputStream = Files.newOutputStream(path)) {
             XSSFSheet sheet = workbook.createSheet("Sheet1");
+            XSSFSheet secondSheet = workbook.createSheet("Sheet2");
+            Row secondHeader = secondSheet.createRow(0);
+            secondHeader.createCell(0).setCellValue("key");
+            secondHeader.createCell(1).setCellValue("Data1");
+            secondHeader.createCell(2).setCellValue("Data2");
+            Row secondRow = secondSheet.createRow(1);
+            secondRow.createCell(0).setCellValue("numericRow");
+            secondRow.createCell(1).setCellValue(7);
+            secondRow.createCell(2).setCellValue(42);
 
             Row header = sheet.createRow(0);
             header.createCell(0).setCellValue("key");
