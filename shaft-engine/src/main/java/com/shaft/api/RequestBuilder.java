@@ -475,6 +475,10 @@ public class RequestBuilder {
         if (response == null) {
             return List.of();
         }
+        if (!session.evaluateResponseStatusCode(response, targetStatusCode)) {
+            throw new AssertionError("Invalid stream response status code; Expected "
+                    + expectedStatus() + " but found " + response.getStatusCode() + ".");
+        }
         try (var stream = response.getBody().asInputStream();
              var reader = new java.io.BufferedReader(
                      new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8))) {
@@ -493,12 +497,7 @@ public class RequestBuilder {
         if (authenticationType != null) {
             setupAuthentication(specs);
         }
-        Response response = sendRequestWithRetry(request, specs, RetryState.forPolicy(retryPolicy));
-        if (response != null && targetStatusCode > 0 && response.getStatusCode() != targetStatusCode) {
-            throw new AssertionError("Invalid stream response status code; Expected "
-                    + targetStatusCode + " but found " + response.getStatusCode() + ".");
-        }
-        return response;
+        return sendRequestWithRetry(request, specs, RetryState.forPolicy(retryPolicy));
     }
 
     static List<SseEvent> parseSseStream(java.io.BufferedReader reader, int maxEvents) throws java.io.IOException {
@@ -628,8 +627,7 @@ public class RequestBuilder {
         boolean responseStatus = session.evaluateResponseStatusCode(Objects.requireNonNull(response), targetStatusCode);
         String reportMessage = appendRetryDetails(session.prepareReportMessage(response, targetStatusCode, requestType, serviceName, contentType, urlArguments), retryState);
         if (!Boolean.TRUE.equals(responseStatus)) {
-            String expected = targetStatusCode == 0 ? "a 2xx status" : String.valueOf(targetStatusCode);
-            throw new AssertionError("Invalid response status code; Expected " + expected + " but found " + response.getStatusCode() + "." + retryState.reportSuffix());
+            throw new AssertionError("Invalid response status code; Expected " + expectedStatus() + " but found " + response.getStatusCode() + "." + retryState.reportSuffix());
         }
 
         if (!reportMessage.isEmpty()) {
@@ -637,6 +635,10 @@ public class RequestBuilder {
         } else {
             RestActions.failAction(reportMessage, requestBody, specs, response);
         }
+    }
+
+    private String expectedStatus() {
+        return targetStatusCode == 0 ? "a 2xx status" : String.valueOf(targetStatusCode);
     }
 
     private String appendRetryDetails(String reportMessage, RetryState retryState) {

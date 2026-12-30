@@ -140,6 +140,20 @@ class ModernApiFluencyUnitTest {
     }
 
     @Test
+    void performStreamShouldFailWhenTheServerReturnsAnError() {
+        server.createContext("/brokenEvents", exchange -> {
+            exchange.sendResponseHeaders(500, -1);
+            exchange.close();
+        });
+        SHAFT.API api = new SHAFT.API(baseUrl);
+
+        AssertionError error = Assertions.assertThrows(AssertionError.class,
+                () -> api.get("/brokenEvents").performStream());
+        Assertions.assertEquals("Invalid stream response status code; Expected a 2xx status but found 500.", error.getMessage());
+        Assertions.assertTrue(api.get("/brokenEvents").setTargetStatusCode(500).performStream().isEmpty());
+    }
+
+    @Test
     void retryPolicyHandlesInvalidAndNegativeRetryAfterAndJitteredBackoff() {
         RetryPolicy policy = RetryPolicy.transientFailures()
                 .maxAttempts(3)
