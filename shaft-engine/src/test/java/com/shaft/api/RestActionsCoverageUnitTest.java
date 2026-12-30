@@ -479,6 +479,13 @@ public class RestActionsCoverageUnitTest {
 
         Assert.assertEquals(RestActions.getResponseJSONValue((Object) response, "$.items[?(@.id==1)].id"), "1");
         RuntimeException failure = Assert.expectThrows(RuntimeException.class,
+                () -> RestActions.getResponseJSONValue((Object) response, "$.missing"));
+        Assert.assertTrue(String.valueOf(failure.getMessage()).contains("$.missing"), failure.toString());
+    }
+
+    @Test
+    public void getResponseJsonValueShouldNameThePathWhenTheTextIsEmpty() {
+        RuntimeException failure = Assert.expectThrows(RuntimeException.class,
                 () -> RestActions.getResponseJSONValue("", "$.id"));
         Assert.assertTrue(String.valueOf(failure.getMessage()).contains("$.id"), failure.toString());
     }
