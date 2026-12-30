@@ -11,17 +11,12 @@ import lombok.Getter;
 import org.apache.commons.lang3.SystemUtils;
 
 import java.io.BufferedReader;
-import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.StringWriter;
 import java.net.URI;
-import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
-import java.nio.charset.CharsetDecoder;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1144,17 +1139,22 @@ public class TerminalActions implements AutoCloseable {
             Process startedProcess = localProcess;
             Future<String> output = streamReader.submit(() -> {
                 try (InputStream stream = startedProcess.getInputStream()) {
-                    return readLocalProcessStream(startedProcess, stream, receivedOutput, stopReading);
+                    return LocalProcessStreamReader.read(
+                            startedProcess,
+                            stream,
+                            receivedOutput,
+                            stopReading,
+                            line -> appendConsoleLine(receivedOutput, line));
                 } catch (IOException streamClosed) {
                     if (stopReading.get()) {
-                        return snapshotOutput(receivedOutput);
+                        return LocalProcessStreamReader.snapshotOutput(receivedOutput);
                     }
                     throw streamClosed;
                 }
             });
             completed = localProcess.waitFor(com.shaft.properties.internal.Properties.timeouts.shellSessionTimeout(), TimeUnit.MINUTES);
             if (!completed) {
-                destroyProcessTree(localProcess);
+                LocalProcessStreamReader.destroyProcessTree(localProcess);
                 stopReading.set(true);
                 appendCommandOutput(logs, getCompletedOutput(output, receivedOutput));
                 failAction(longCommand, new TimeoutException("Terminal command timed out after "
@@ -1167,11 +1167,11 @@ public class TerminalActions implements AutoCloseable {
             stopReading.set(true);
             if (localProcess != null) {
                 if (!completed) {
-                    destroyProcessTree(localProcess);
+                    LocalProcessStreamReader.destroyProcessTree(localProcess);
                 }
-                closeQuietly(localProcess.getInputStream());
-                closeQuietly(localProcess.getErrorStream());
-                closeQuietly(localProcess.getOutputStream());
+                LocalProcessStreamReader.closeQuietly(localProcess.getInputStream());
+                LocalProcessStreamReader.closeQuietly(localProcess.getErrorStream());
+                LocalProcessStreamReader.closeQuietly(localProcess.getOutputStream());
             }
             streamReader.shutdownNow();
         }
@@ -1187,164 +1187,7 @@ public class TerminalActions implements AutoCloseable {
         logs.append(commandOutput);
     }
 
-    private static void destroyProcessTree(Process process) {
-        try {
-            process.descendants().forEach(ProcessHandle::destroyForcibly);
-        } catch (UnsupportedOperationException ignored) {
-            // Fall back to destroying the direct process handle.
-        }
-        process.destroyForcibly();
-    }
-
-    /**
-     * Reads stdout/stderr from a local process using {@link InputStream#available()}-gated polling
-     * so the reader thread never blocks indefinitely in native pipe {@code read()} when a background
-     * child process inherits stdout/stderr past shell exit or command timeout (JDK 25
-     * {@code ProcessPipeInputStream.close()} cannot unblock a thread already inside native read).
-     */
-    private String readLocalProcessStream(Process process, InputStream stream, StringWriter logs,
-                                          AtomicBoolean stopReading) throws IOException {
-        LocalStreamLineDecoder lineDecoder = new LocalStreamLineDecoder(logs);
-        byte[] raw = new byte[4096];
-        boolean postExitDrained = false;
-
-        try {
-            while (true) {
-                int status = drainAvailableBytes(stream, raw, lineDecoder);
-                if (status < 0) {
-                    break;
-                }
-                if (status > 0) {
-                    postExitDrained = false;
-                    continue;
-                }
-                if (shouldStopPolling(process, stopReading, postExitDrained)) {
-                    break;
-                }
-                postExitDrained = !process.isAlive();
-                if (!sleepPollInterval(postExitDrained ? 25L : 10L)) {
-                    break;
-                }
-            }
-        } finally {
-            lineDecoder.finish();
-        }
-        return snapshotOutput(logs);
-    }
-
-    private int drainAvailableBytes(InputStream stream, byte[] raw, LocalStreamLineDecoder lineDecoder)
-            throws IOException {
-        int available = stream.available();
-        if (available <= 0) {
-            return 0;
-        }
-        int bytesRead = stream.read(raw, 0, Math.min(raw.length, available));
-        if (bytesRead > 0) {
-            lineDecoder.accept(raw, bytesRead);
-        }
-        return bytesRead;
-    }
-
-    private static boolean shouldStopPolling(Process process, AtomicBoolean stopReading, boolean postExitDrained) {
-        return stopReading.get()
-                || Thread.currentThread().isInterrupted()
-                || (!process.isAlive() && postExitDrained);
-    }
-
-    private static boolean sleepPollInterval(long millis) {
-        try {
-            TimeUnit.MILLISECONDS.sleep(millis);
-            return true;
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-    }
-
-    final class LocalStreamLineDecoder {
-        private final CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPLACE)
-                .onUnmappableCharacter(CodingErrorAction.REPLACE);
-        private final ByteBuffer pendingBytes = ByteBuffer.allocate(4096 + 16);
-        private final CharBuffer decodedChars = CharBuffer.allocate(4096 + 16);
-        private final StringBuilder currentLine = new StringBuilder();
-        private final StringWriter logs;
-        private boolean skipNextLineFeed;
-
-        LocalStreamLineDecoder(StringWriter logs) {
-            this.logs = logs;
-        }
-
-        void accept(byte[] raw, int length) {
-            pendingBytes.put(raw, 0, length);
-            decodePending(false);
-        }
-
-        void finish() {
-            decodePending(true);
-            flushDecoder();
-            if (!currentLine.isEmpty()) {
-                appendConsoleLine(logs, currentLine.toString());
-                currentLine.setLength(0);
-            }
-        }
-
-        private void decodePending(boolean endOfInput) {
-            pendingBytes.flip();
-            while (true) {
-                decodedChars.clear();
-                var result = decoder.decode(pendingBytes, decodedChars, endOfInput);
-                decodedChars.flip();
-                consumeDecodedChars();
-                if (!result.isOverflow()) {
-                    break;
-                }
-            }
-            pendingBytes.compact();
-        }
-
-        private void flushDecoder() {
-            while (true) {
-                decodedChars.clear();
-                var flushResult = decoder.flush(decodedChars);
-                decodedChars.flip();
-                consumeDecodedChars();
-                if (!flushResult.isOverflow()) {
-                    break;
-                }
-            }
-        }
-
-        private void consumeDecodedChars() {
-            while (decodedChars.hasRemaining()) {
-                consumeChar(decodedChars.get());
-            }
-        }
-
-        private void consumeChar(char ch) {
-            if (skipNextLineFeed) {
-                skipNextLineFeed = false;
-                if (ch == '\n') {
-                    return;
-                }
-            }
-            if (ch == '\r') {
-                flushLine();
-                skipNextLineFeed = true;
-            } else if (ch == '\n') {
-                flushLine();
-            } else {
-                currentLine.append(ch);
-            }
-        }
-
-        private void flushLine() {
-            appendConsoleLine(logs, currentLine.toString());
-            currentLine.setLength(0);
-        }
-    }
-
-    private void appendConsoleLine(StringWriter logs, String logLine) {
+    void appendConsoleLine(StringWriter logs, String logLine) {
         if (verbose) {
             ReportManager.logDiscrete(redactTerminalLogForReporting(logLine));
         }
@@ -1353,16 +1196,6 @@ public class TerminalActions implements AutoCloseable {
                 logs.append(logLine);
             } else {
                 logs.append(System.lineSeparator()).append(logLine);
-            }
-        }
-    }
-
-    private static void closeQuietly(Closeable stream) {
-        if (stream != null) {
-            try {
-                stream.close();
-            } catch (IOException ignored) {
-                // Best-effort cleanup so blocked stream readers exit promptly.
             }
         }
     }
@@ -1380,21 +1213,19 @@ public class TerminalActions implements AutoCloseable {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             output.cancel(true);
-            return snapshotOutput(receivedOutput);
+            return LocalProcessStreamReader.snapshotOutput(receivedOutput);
         } catch (TimeoutException exception) {
             // a background process can keep the stream open after the command has finished
             output.cancel(true);
-            return snapshotOutput(receivedOutput);
+            return LocalProcessStreamReader.snapshotOutput(receivedOutput);
         } catch (ExecutionException exception) {
             ReportManager.logDiscrete("Local terminal stream reader failed: " + exception.getCause());
-            return snapshotOutput(receivedOutput);
+            return LocalProcessStreamReader.snapshotOutput(receivedOutput);
         }
     }
 
     static String snapshotOutput(StringWriter receivedOutput) {
-        synchronized (receivedOutput.getBuffer()) {
-            return receivedOutput.toString();
-        }
+        return LocalProcessStreamReader.snapshotOutput(receivedOutput);
     }
 
     private ProcessBuilder getProcessBuilder(String command, String finalDirectory, boolean isWindows) {

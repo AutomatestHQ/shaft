@@ -172,11 +172,12 @@ public class TerminalActionsStreamUnitTest {
         }
     }
 
-    @Test(description = "LocalStreamLineDecoder should handle split multi-byte UTF-8, malformed bytes, CR/CRLF/LF, and unterminated trailing lines")
+    @Test(description = "LocalProcessStreamReader.LineDecoder should handle split multi-byte UTF-8, malformed bytes, CR/CRLF/LF, and unterminated trailing lines")
     public void localStreamLineDecoderShouldHandleUtf8SplitChunksMalformedBytesAndLineEndings() {
         TerminalActions terminal = TerminalActions.getInstance(false, false, true);
         StringWriter logs = new StringWriter();
-        TerminalActions.LocalStreamLineDecoder decoder = terminal.new LocalStreamLineDecoder(logs);
+        LocalProcessStreamReader.LineDecoder decoder = new LocalProcessStreamReader.LineDecoder(
+                line -> terminal.appendConsoleLine(logs, line));
 
         String multiByte = "مرحبا🚀";
         byte[] utf8 = ("first\r\nsecond\r" + multiByte + "\n" + "tail-no-newline").getBytes(StandardCharsets.UTF_8);
