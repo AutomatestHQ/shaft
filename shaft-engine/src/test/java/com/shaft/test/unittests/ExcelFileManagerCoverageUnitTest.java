@@ -57,6 +57,12 @@ public class ExcelFileManagerCoverageUnitTest {
     }
 
     @Test
+    public void getCellDataShouldNotUseScientificNotation() {
+        Assert.assertEquals(excelFileManager.get().getCellData("phoneNumberRow", "testData1"), "201001234567");
+        Assert.assertEquals(excelFileManager.get().getCellData("smallDecimalRow", "testData1"), "0.0005");
+    }
+
+    @Test
     public void getCellDataShouldReturnTheCalculatedValueOfFormulaCells() {
         Assert.assertEquals(excelFileManager.get().getCellData("textFormulaRow", "testData1"), "abcd");
         Assert.assertEquals(excelFileManager.get().getCellData("booleanFormulaRow", "testData1"), "true");
@@ -146,6 +152,14 @@ public class ExcelFileManagerCoverageUnitTest {
             Row numericFormulaRow = sheet.createRow(10);
             numericFormulaRow.createCell(0).setCellValue("numericFormulaRow");
             numericFormulaRow.createCell(1).setCellFormula("40+2");
+
+            Row phoneNumberRow = sheet.createRow(11);
+            phoneNumberRow.createCell(0).setCellValue("phoneNumberRow");
+            phoneNumberRow.createCell(1).setCellValue(201001234567d);
+
+            Row smallDecimalRow = sheet.createRow(12);
+            smallDecimalRow.createCell(0).setCellValue("smallDecimalRow");
+            smallDecimalRow.createCell(1).setCellValue(0.0005);
             creationHelper.createFormulaEvaluator().evaluateAll();
 
             workbook.write(outputStream);

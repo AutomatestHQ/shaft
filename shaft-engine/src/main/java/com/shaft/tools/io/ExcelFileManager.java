@@ -18,6 +18,7 @@ import org.apache.logging.log4j.Level;
 import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.time.ZoneId;
@@ -296,11 +297,8 @@ public class ExcelFileManager {
             if (cellType == CellType.STRING) {
                 return cell.getStringCellValue();
             } else if (cellType == CellType.NUMERIC) {
-                String cellValue = String.valueOf(cell.getNumericCellValue());
-                if (cellValue.endsWith(".0")) {
-                    // only strip the trailing ".0" of whole numbers, so 10.05 is not truncated to 10
-                    cellValue = cellValue.substring(0, cellValue.length() - 2);
-                }
+                // plain digits, so 201001234567 is not read as 2.01001234567E11 and 42 is not read as 42.0
+                String cellValue = BigDecimal.valueOf(cell.getNumericCellValue()).stripTrailingZeros().toPlainString();
                 if (DateUtil.isCellDateFormatted(cell)) {
                     DateTimeFormatter df = DateTimeFormatter.ofPattern("dd/MM/yy");
                     cellValue = df.format(cell.getDateCellValue().toInstant().atZone(ZoneId.systemDefault()).toLocalDate());
