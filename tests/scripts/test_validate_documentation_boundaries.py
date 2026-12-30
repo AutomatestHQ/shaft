@@ -540,6 +540,23 @@ flowchart LR
             validate_repository(self.root),
         )
 
+    def test_accepts_html_pr_gate_build_badge(self):
+        badge_md = (
+            "[![Build](https://img.shields.io/github/actions/workflow/status/"
+            "AutomatestHQ/shaft/pr-gate.yml?branch=main&style=for-the-badge)]"
+            "(https://github.com/AutomatestHQ/shaft/actions/workflows/pr-gate.yml)"
+        )
+        badge_html = (
+            '<a href="https://github.com/AutomatestHQ/shaft/actions/workflows/pr-gate.yml">'
+            '<img src="https://img.shields.io/github/actions/workflow/status/'
+            'AutomatestHQ/shaft/pr-gate.yml?branch=main&style=flat-square&labelColor=0F172A&label=build" '
+            'alt="Build"></a>'
+        )
+        self.assertIn(badge_md, self.valid_readme)
+        self.write("README.md", self.valid_readme.replace(badge_md, badge_html, 1))
+
+        self.assertEqual(validate_repository(self.root), [])
+
     def test_rejects_bare_guide_and_sponsor_urls_that_are_not_links(self):
         self.write(
             "README.md",
@@ -578,7 +595,7 @@ flowchart LR
         )
 
         self.assertIn(
-            "README.md hero loop must appear once and link to the release mp4",
+            "README.md must embed either the legacy hero loop or paired dual-theme hero-{light,dark}.gif anchors",
             validate_repository(self.root),
         )
 
@@ -590,7 +607,7 @@ flowchart LR
         )
 
         self.assertIn(
-            "README.md hero loop must appear once and link to the release mp4",
+            "README.md must embed either the legacy hero loop or paired dual-theme hero-{light,dark}.gif anchors",
             validate_repository(self.root),
         )
 

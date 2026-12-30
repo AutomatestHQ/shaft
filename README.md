@@ -11,10 +11,12 @@
   One Java 25 engine for web, mobile, API, CLI, database, and desktop with built-in Allure 3 evidence.
 </p>
 
-[![Build](https://img.shields.io/github/actions/workflow/status/AutomatestHQ/shaft/pr-gate.yml?branch=main&style=flat-square&labelColor=0F172A&label=build)](https://github.com/AutomatestHQ/shaft/actions/workflows/pr-gate.yml)
-[![Maven Central](https://img.shields.io/maven-central/v/io.github.shafthq/shaft-engine?style=flat-square&labelColor=0F172A&color=005596&label=maven)](https://central.sonatype.com/artifact/io.github.shafthq/shaft-engine)
-[![Docs](https://img.shields.io/badge/docs-docs.automatest.org%2Fshaft-005596?style=flat-square&labelColor=0F172A)](https://docs.automatest.org/shaft/)
-[![License](https://img.shields.io/badge/license-MIT-00335C?style=flat-square&labelColor=0F172A)](LICENSE)
+<p align="center">
+  <a href="https://github.com/AutomatestHQ/shaft/actions/workflows/pr-gate.yml"><img src="https://img.shields.io/github/actions/workflow/status/AutomatestHQ/shaft/pr-gate.yml?branch=main&style=flat-square&labelColor=0F172A&label=build" alt="Build"></a>
+  <a href="https://central.sonatype.com/artifact/io.github.shafthq/shaft-engine"><img src="https://img.shields.io/maven-central/v/io.github.shafthq/shaft-engine?style=flat-square&labelColor=0F172A&color=005596&label=maven" alt="Maven Central"></a>
+  <a href="https://docs.automatest.org/shaft/"><img src="https://img.shields.io/badge/docs-docs.automatest.org%2Fshaft-005596?style=flat-square&labelColor=0F172A" alt="Docs"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-00335C?style=flat-square&labelColor=0F172A" alt="License"></a>
+</p>
 
 <p align="center">
   <a href=".github/assets/readme/hero-light.gif#gh-light-mode-only"><img src=".github/assets/readme/hero-light.gif#gh-light-mode-only" alt="SHAFT Engine live workflow demo" width="820" height="461"></a><a href=".github/assets/readme/hero-dark.gif#gh-dark-mode-only"><img src=".github/assets/readme/hero-dark.gif#gh-dark-mode-only" alt="SHAFT Engine live workflow demo" width="820" height="461"></a>
@@ -112,5 +114,7 @@ Run `mvn test`. The Allure report opens with every step, screenshot, and log.
 - **Docs & API:** [User Guide](https://docs.automatest.org/shaft/) · [JavaDocs](https://automatesthq.github.io/shaft/) · [Docs Portal](https://docs.automatest.org/)
 - **AI agents:** [AGENTS.md](AGENTS.md) · start with `$shaft-developer`, then [MCP tools](shaft-skills/shaft-developer/references/shaft-mcp-tools.md) or [CLI commands](shaft-skills/shaft-developer/references/shaft-cli-commands.md)
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Open an issue](https://github.com/AutomatestHQ/shaft/issues) · [Sponsor](https://github.com/sponsors/MohabMohie)
+
+**For AI Agents:** [llms.txt](llms.txt) · [AGENTS.md](AGENTS.md) · [docs llms.txt](https://docs.automatest.org/shaft/llms.txt)
 
 <sub>BrowserStack, LambdaTest, Applitools, and JetBrains have provided tooling or open-source program support. This is support for the project, not a claim of financial sponsorship, customer status, or endorsement.</sub>
