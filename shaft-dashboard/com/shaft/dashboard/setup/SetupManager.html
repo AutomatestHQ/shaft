@@ -51,12 +51,14 @@
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
 <ol class="toc-list">
 <li><a href="#%3Cinit%3E(java.nio.file.Path,com.shaft.dashboard.internal.DashboardProcessStreamer,com.shaft.dashboard.probe.SystemProbe)" tabindex="0">SetupManager(Path, DashboardProcessStreamer, SystemProbe)</a></li>
+<li><a href="#%3Cinit%3E(java.nio.file.Path,com.shaft.dashboard.internal.DashboardProcessStreamer,com.shaft.dashboard.probe.SystemProbe,com.shaft.dashboard.secrets.SecretsStore)" tabindex="0">SetupManager(Path, DashboardProcessStreamer, SystemProbe, SecretsStore)</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#register(com.shaft.dashboard.setup.SetupAction)" tabindex="0">register(SetupAction)</a></li>
 <li><a href="#getSetupGuide()" tabindex="0">getSetupGuide()</a></li>
+<li><a href="#getServicesStatus()" tabindex="0">getServicesStatus()</a></li>
 <li><a href="#executeAction(java.util.Map)" tabindex="0">executeAction(Map)</a></li>
 </ol>
 </li>
@@ -95,6 +97,13 @@ streamed asynchronously over <a href="../internal/DashboardProcessStreamer.html"
 <div class="col-last even-row-color">
 <div class="block">Creates a setup manager with built-in cross-OS remediation actions.</div>
 </div>
+<div class="col-constructor-name odd-row-color"><code><a href="#%3Cinit%3E(java.nio.file.Path,com.shaft.dashboard.internal.DashboardProcessStreamer,com.shaft.dashboard.probe.SystemProbe,com.shaft.dashboard.secrets.SecretsStore)" class="member-name-link">SetupManager</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ <a href="../internal/DashboardProcessStreamer.html" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer</a>&nbsp;streamer,
+ <a href="../probe/SystemProbe.html" title="class in com.shaft.dashboard.probe">SystemProbe</a>&nbsp;systemProbe,
+ <a href="../secrets/SecretsStore.html" title="class in com.shaft.dashboard.secrets">SecretsStore</a>&nbsp;secretsStore)</code></div>
+<div class="col-last odd-row-color">
+<div class="block">Creates a setup manager with built-in remediation, service, hook, and mobile build actions.</div>
+</div>
 </div>
 </section>
 </li>
@@ -115,13 +124,19 @@ streamed asynchronously over <a href="../internal/DashboardProcessStreamer.html"
 <div class="block">Validates and launches an allowlisted setup action asynchronously via SSE.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getSetupGuide()" class="member-name-link">getSetupGuide</a>()</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getServicesStatus()" class="member-name-link">getServicesStatus</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Probes TCP loopback status (<code>127.0.0.1:&lt;tcpPort&gt;</code>, 400ms timeout) for every
+declarative service configured in <code>shaft-dashboard.yaml</code>.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getSetupGuide()" class="member-name-link">getSetupGuide</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns OS-tailored remediation steps and AI setup prompt.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#register(com.shaft.dashboard.setup.SetupAction)" class="member-name-link">register</a><wbr>(<a href="SetupAction.html" title="interface in com.shaft.dashboard.setup">SetupAction</a>&nbsp;action)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#register(com.shaft.dashboard.setup.SetupAction)" class="member-name-link">register</a><wbr>(<a href="SetupAction.html" title="interface in com.shaft.dashboard.setup">SetupAction</a>&nbsp;action)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Registers a <a href="SetupAction.html" title="interface in com.shaft.dashboard.setup"><code>SetupAction</code></a> SPI implementation.</div>
 </div>
 </div>
@@ -152,6 +167,18 @@ streamed asynchronously over <a href="../internal/DashboardProcessStreamer.html"
 </div>
 </section>
 </li>
+<li>
+<section class="detail" id="&lt;init&gt;(java.nio.file.Path,com.shaft.dashboard.internal.DashboardProcessStreamer,com.shaft.dashboard.probe.SystemProbe,com.shaft.dashboard.secrets.SecretsStore)">
+<h3>SetupManager</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">SetupManager</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ <a href="../internal/DashboardProcessStreamer.html" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer</a>&nbsp;streamer,
+ <a href="../probe/SystemProbe.html" title="class in com.shaft.dashboard.probe">SystemProbe</a>&nbsp;systemProbe,
+ <a href="../secrets/SecretsStore.html" title="class in com.shaft.dashboard.secrets">SecretsStore</a>&nbsp;secretsStore)</span></div>
+<div class="block">Creates a setup manager with built-in remediation, service, hook, and mobile build actions.</div>
+</div>
+</section>
+</li>
 </ul>
 </section>
 </li>
@@ -175,6 +202,16 @@ streamed asynchronously over <a href="../internal/DashboardProcessStreamer.html"
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">getSetupGuide</span>()</div>
 <div class="block">Returns OS-tailored remediation steps and AI setup prompt.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="getServicesStatus()">
+<h3>getServicesStatus</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">getServicesStatus</span>()</div>
+<div class="block">Probes TCP loopback status (<code>127.0.0.1:&lt;tcpPort&gt;</code>, 400ms timeout) for every
+declarative service configured in <code>shaft-dashboard.yaml</code>.</div>
 </div>
 </section>
 </li>

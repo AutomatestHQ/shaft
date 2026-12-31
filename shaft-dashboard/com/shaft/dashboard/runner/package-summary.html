@@ -81,19 +81,26 @@
 <div class="col-last even-row-color class-summary class-summary-tab1">
 <div class="block">Public SPI for building validated Maven/Gradle execution plans, decoupled from <a href="TargetProvider.html" title="interface in com.shaft.dashboard.runner"><code>TargetProvider</code></a>.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="MatrixRunner.html" title="class in com.shaft.dashboard.runner">MatrixRunner</a></div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="LocalMobileLifecycle.html" title="class in com.shaft.dashboard.runner">LocalMobileLifecycle</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Local mobile runtime lifecycle helpers for waiting on active <code>Auto-Prepare</code> tasks,
+cleaning orphan Appium sessions, terminating stale macOS WebDriverAgent listeners on <code>:8100</code>,
+validating SDK-matched prebuilt WDA artifacts, reusing booted iOS Simulators, and safely restoring
+configured repository paths after test execution.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="MatrixRunner.html" title="class in com.shaft.dashboard.runner">MatrixRunner</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Executes multi-leg matrix runs (e.g., <code>chrome,firefox x staging</code> or
 <code>android,ios x mock,live</code>), archives each leg independently under <code>target/run-archive/</code>,
 and merges Allure results into a single consolidated report.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab1"><a href="TargetProvider.html" title="interface in com.shaft.dashboard.runner">TargetProvider</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab1">
+<div class="col-first odd-row-color class-summary class-summary-tab1"><a href="TargetProvider.html" title="interface in com.shaft.dashboard.runner">TargetProvider</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab1">
 <div class="block">Public SPI resolving target execution metadata (local vs cloud providers) and provider-specific
 JVM system properties, decoupled from <a href="ExecutionPlanBuilder.html" title="interface in com.shaft.dashboard.runner"><code>ExecutionPlanBuilder</code></a>.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="TestRunner.html" title="class in com.shaft.dashboard.runner">TestRunner</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="TestRunner.html" title="class in com.shaft.dashboard.runner">TestRunner</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Builds validated Maven/Gradle execution plans via <a href="ExecutionPlanBuilder.html" title="interface in com.shaft.dashboard.runner"><code>ExecutionPlanBuilder</code></a> and
 <a href="TargetProvider.html" title="interface in com.shaft.dashboard.runner"><code>TargetProvider</code></a>, enforces the single-run atomic lock, streams secret-redacted logs,
 supports failed-test reruns, and archives completed results into <code>target/run-archive/</code>.</div>

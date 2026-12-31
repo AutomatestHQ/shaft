@@ -56,6 +56,7 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#runAll(java.util.Map)" tabindex="0">runAll(Map)</a></li>
+<li><a href="#runHookById(java.lang.String,java.util.Map)" tabindex="0">runHookById(String, Map)</a></li>
 </ol>
 </li>
 </ol>
@@ -110,6 +111,12 @@
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Runs built-in and YAML-configured hooks for the given run context.</div>
 </div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="HookResult.html" title="class in com.shaft.dashboard.hooks">HookResult</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#runHookById(java.lang.String,java.util.Map)" class="member-name-link">runHookById</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;hookId,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;context)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Executes a single YAML-configured preflight hook by <code>hookId</code>.</div>
+</div>
 </div>
 </div>
 </div>
@@ -151,6 +158,25 @@
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="HookResult.html" title="class in com.shaft.dashboard.hooks">HookResult</a>&gt;</span>&nbsp;<span class="element-name">runAll</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;context)</span></div>
 <div class="block">Runs built-in and YAML-configured hooks for the given run context.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="runHookById(java.lang.String,java.util.Map)">
+<h3>runHookById</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="HookResult.html" title="class in com.shaft.dashboard.hooks">HookResult</a></span>&nbsp;<span class="element-name">runHookById</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;hookId,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;context)</span></div>
+<div class="block">Executes a single YAML-configured preflight hook by <code>hookId</code>.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>hookId</code> - declared hook identifier from <code>shaft-dashboard.yaml</code></dd>
+<dd><code>context</code> - execution context map</dd>
+<dt>Returns:</dt>
+<dd>structured <a href="HookResult.html" title="class in com.shaft.dashboard.hooks"><code>HookResult</code></a></dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IllegalArgumentException.html" title="class or interface in java.lang" class="external-link">IllegalArgumentException</a></code> - if <code>hookId</code> is blank or not configured</dd>
+</dl>
 </div>
 </section>
 </li>

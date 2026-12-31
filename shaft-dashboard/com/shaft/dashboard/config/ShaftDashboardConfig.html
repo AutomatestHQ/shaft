@@ -66,8 +66,19 @@
 <li><a href="#customTagPatternStrings()" tabindex="0">customTagPatternStrings()</a></li>
 <li><a href="#hooks()" tabindex="0">hooks()</a></li>
 <li><a href="#configWarnings()" tabindex="0">configWarnings()</a></li>
+<li><a href="#mobile()" tabindex="0">mobile()</a></li>
+<li><a href="#services()" tabindex="0">services()</a></li>
+<li><a href="#presets()" tabindex="0">presets()</a></li>
+<li><a href="#overviewDocs()" tabindex="0">overviewDocs()</a></li>
+<li><a href="#secrets()" tabindex="0">secrets()</a></li>
+<li><a href="#runner()" tabindex="0">runner()</a></li>
+<li><a href="#targets()" tabindex="0">targets()</a></li>
 <li><a href="#resolveParameterSystemProperties(java.util.Map)" tabindex="0">resolveParameterSystemProperties(Map)</a></li>
 <li><a href="#resolveSuiteParameters(java.util.Map)" tabindex="0">resolveSuiteParameters(Map)</a></li>
+<li><a href="#resolveTestParameters(java.util.Map)" tabindex="0">resolveTestParameters(Map)</a></li>
+<li><a href="#resolveTestFilters(java.util.Map)" tabindex="0">resolveTestFilters(Map)</a></li>
+<li><a href="#resolveIncludeGroups(java.util.Map)" tabindex="0">resolveIncludeGroups(Map)</a></li>
+<li><a href="#resolveExcludeGroups(java.util.Map)" tabindex="0">resolveExcludeGroups(Map)</a></li>
 <li><a href="#toPublicConfigMap()" tabindex="0">toPublicConfigMap()</a></li>
 </ol>
 </li>
@@ -106,13 +117,58 @@
 <div class="block">Configured preflight hook definition from YAML.</div>
 </div>
 <div class="col-first odd-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="ShaftDashboardConfig.MobileConfig.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.MobileConfig</a></code></div>
+<div class="col-last odd-row-color">
+<div class="block">Declarative mobile app discovery and local build configuration.</div>
+</div>
+<div class="col-first even-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="ShaftDashboardConfig.OverviewDocConfig.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.OverviewDocConfig</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Declarative overview documentation card sourced from a repo-contained markdown file.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final record&nbsp;</code></div>
 <div class="col-second odd-row-color"><code><a href="ShaftDashboardConfig.ParameterDef.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.ParameterDef</a></code></div>
 <div class="col-last odd-row-color">
 <div class="block">Parameterized execution input schema entry.</div>
 </div>
 <div class="col-first even-row-color"><code>static final record&nbsp;</code></div>
-<div class="col-second even-row-color"><code><a href="ShaftDashboardConfig.TaxonomyEntry.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.TaxonomyEntry</a></code></div>
+<div class="col-second even-row-color"><code><a href="ShaftDashboardConfig.PresetConfig.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.PresetConfig</a></code></div>
 <div class="col-last even-row-color">
+<div class="block">Declarative one-click run preset definition.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="ShaftDashboardConfig.RunnerConfig.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.RunnerConfig</a></code></div>
+<div class="col-last odd-row-color">
+<div class="block">Declarative test runner behavior options.</div>
+</div>
+<div class="col-first even-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="ShaftDashboardConfig.SecretKeyConfig.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.SecretKeyConfig</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Declarative secret key metadata entry (never stores values).</div>
+</div>
+<div class="col-first odd-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="ShaftDashboardConfig.SecretsConfig.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.SecretsConfig</a></code></div>
+<div class="col-last odd-row-color">
+<div class="block">Declarative secrets schema overlay combining session files and key metadata.</div>
+</div>
+<div class="col-first even-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="ShaftDashboardConfig.ServiceConfig.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.ServiceConfig</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Declarative local service entry monitored on loopback TCP and controlled via allowlisted commands.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="ShaftDashboardConfig.SessionFileConfig.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.SessionFileConfig</a></code></div>
+<div class="col-last odd-row-color">
+<div class="block">Declarative session JSON file entry tracked by <code>SecretsStore</code>.</div>
+</div>
+<div class="col-first even-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="ShaftDashboardConfig.TargetOverrideConfig.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.TargetOverrideConfig</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Declarative target override defining optional Maven profile and system properties.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="ShaftDashboardConfig.TaxonomyEntry.html" class="type-name-link" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.TaxonomyEntry</a></code></div>
+<div class="col-last odd-row-color">
 <div class="block">Custom taxonomy scope definition.</div>
 </div>
 </div>
@@ -169,6 +225,16 @@
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns configured YAML preflight hook definitions.</div>
 </div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="ShaftDashboardConfig.MobileConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.MobileConfig</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#mobile()" class="member-name-link">mobile</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns declarative mobile discovery and build configuration.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="ShaftDashboardConfig.OverviewDocConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.OverviewDocConfig</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#overviewDocs()" class="member-name-link">overviewDocs</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns declared overview markdown documentation entries.</div>
+</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="ShaftDashboardConfig.ParameterDef.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.ParameterDef</a>&gt;</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#parameters()" class="member-name-link">parameters</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
@@ -184,45 +250,90 @@
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns <code>true</code> when <code>shaft-dashboard.yaml</code> was found on disk.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#projectName()" class="member-name-link">projectName</a>()</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="ShaftDashboardConfig.PresetConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.PresetConfig</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#presets()" class="member-name-link">presets</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns declared one-click run presets.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#projectName()" class="member-name-link">projectName</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the configured or inferred project display name.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#resolveParameterSystemProperties(java.util.Map)" class="member-name-link">resolveParameterSystemProperties</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#resolveExcludeGroups(java.util.Map)" class="member-name-link">resolveExcludeGroups</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Validates and builds excluded group tokens from declared <code>parameters</code> (<code>injectAs: excludeGroups</code>).</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#resolveIncludeGroups(java.util.Map)" class="member-name-link">resolveIncludeGroups</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Validates and builds CLI <code>-Dprop=val</code> arguments from declared <code>parameters</code>.</div>
+<div class="block">Validates and builds included group tokens from declared <code>parameters</code> (<code>injectAs: includeGroups</code>).</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#resolveSuiteParameters(java.util.Map)" class="member-name-link">resolveSuiteParameters</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#resolveParameterSystemProperties(java.util.Map)" class="member-name-link">resolveParameterSystemProperties</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Validates and builds CLI <code>-Dprop=val</code> arguments from declared <code>parameters</code>.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#resolveSuiteParameters(java.util.Map)" class="member-name-link">resolveSuiteParameters</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Validates and builds TestNG suite parameter map from declared <code>parameters</code>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#resolveTestFilters(java.util.Map)" class="member-name-link">resolveTestFilters</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Validates and builds test filter map from declared <code>parameters</code> (<code>injectAs: testFilter</code>).</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#resolveTestParameters(java.util.Map)" class="member-name-link">resolveTestParameters</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Validates and builds test parameter map from declared <code>parameters</code> (<code>injectAs: testParameter</code>).</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="ShaftDashboardConfig.RunnerConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.RunnerConfig</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#runner()" class="member-name-link">runner</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns declared runner options.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="ShaftDashboardConfig.SecretsConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.SecretsConfig</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#secrets()" class="member-name-link">secrets</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns declared secrets schema overlay (session files and secret key metadata).</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="ShaftDashboardConfig.ServiceConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.ServiceConfig</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#services()" class="member-name-link">services</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns declared local managed services.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#siblingRepos()" class="member-name-link">siblingRepos</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns optional repo-relative or sibling repo paths for branch discovery.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="ShaftDashboardConfig.TaxonomyEntry.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.TaxonomyEntry</a>&gt;</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#taxonomy()" class="member-name-link">taxonomy</a>()</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>, <a href="ShaftDashboardConfig.TargetOverrideConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.TargetOverrideConfig</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#targets()" class="member-name-link">targets</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns declared target execution overrides keyed by target ID.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="ShaftDashboardConfig.TaxonomyEntry.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.TaxonomyEntry</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#taxonomy()" class="member-name-link">taxonomy</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns declared custom taxonomy scope entries.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toPublicConfigMap()" class="member-name-link">toPublicConfigMap</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toPublicConfigMap()" class="member-name-link">toPublicConfigMap</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns sanitized non-secret metadata for <code>GET /api/config</code>.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#version()" class="member-name-link">version</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#version()" class="member-name-link">version</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the configuration schema version.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#withBrand(com.shaft.dashboard.config.BrandPack,java.util.List)" class="member-name-link">withBrand</a><wbr>(<a href="BrandPack.html" title="class in com.shaft.dashboard.config">BrandPack</a>&nbsp;updatedBrand,
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#withBrand(com.shaft.dashboard.config.BrandPack,java.util.List)" class="member-name-link">withBrand</a><wbr>(<a href="BrandPack.html" title="class in com.shaft.dashboard.config">BrandPack</a>&nbsp;updatedBrand,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;extraWarnings)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns a copy of this configuration with an updated <a href="BrandPack.html" title="class in com.shaft.dashboard.config"><code>BrandPack</code></a> and optional extra warnings.</div>
 </div>
 </div>
@@ -388,6 +499,69 @@
 </section>
 </li>
 <li>
+<section class="detail" id="mobile()">
+<h3>mobile</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="ShaftDashboardConfig.MobileConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.MobileConfig</a></span>&nbsp;<span class="element-name">mobile</span>()</div>
+<div class="block">Returns declarative mobile discovery and build configuration.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="services()">
+<h3>services</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="ShaftDashboardConfig.ServiceConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.ServiceConfig</a>&gt;</span>&nbsp;<span class="element-name">services</span>()</div>
+<div class="block">Returns declared local managed services.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="presets()">
+<h3>presets</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="ShaftDashboardConfig.PresetConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.PresetConfig</a>&gt;</span>&nbsp;<span class="element-name">presets</span>()</div>
+<div class="block">Returns declared one-click run presets.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="overviewDocs()">
+<h3>overviewDocs</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="ShaftDashboardConfig.OverviewDocConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.OverviewDocConfig</a>&gt;</span>&nbsp;<span class="element-name">overviewDocs</span>()</div>
+<div class="block">Returns declared overview markdown documentation entries.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="secrets()">
+<h3>secrets</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="ShaftDashboardConfig.SecretsConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.SecretsConfig</a></span>&nbsp;<span class="element-name">secrets</span>()</div>
+<div class="block">Returns declared secrets schema overlay (session files and secret key metadata).</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="runner()">
+<h3>runner</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="ShaftDashboardConfig.RunnerConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.RunnerConfig</a></span>&nbsp;<span class="element-name">runner</span>()</div>
+<div class="block">Returns declared runner options.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="targets()">
+<h3>targets</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>, <a href="ShaftDashboardConfig.TargetOverrideConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig.TargetOverrideConfig</a>&gt;</span>&nbsp;<span class="element-name">targets</span>()</div>
+<div class="block">Returns declared target execution overrides keyed by target ID.</div>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="resolveParameterSystemProperties(java.util.Map)">
 <h3>resolveParameterSystemProperties</h3>
 <div class="horizontal-scroll">
@@ -402,6 +576,42 @@
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">resolveSuiteParameters</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</span></div>
 <div class="block">Validates and builds TestNG suite parameter map from declared <code>parameters</code>.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="resolveTestParameters(java.util.Map)">
+<h3>resolveTestParameters</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">resolveTestParameters</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</span></div>
+<div class="block">Validates and builds test parameter map from declared <code>parameters</code> (<code>injectAs: testParameter</code>).</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="resolveTestFilters(java.util.Map)">
+<h3>resolveTestFilters</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">resolveTestFilters</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</span></div>
+<div class="block">Validates and builds test filter map from declared <code>parameters</code> (<code>injectAs: testFilter</code>).</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="resolveIncludeGroups(java.util.Map)">
+<h3>resolveIncludeGroups</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">resolveIncludeGroups</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</span></div>
+<div class="block">Validates and builds included group tokens from declared <code>parameters</code> (<code>injectAs: includeGroups</code>).</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="resolveExcludeGroups(java.util.Map)">
+<h3>resolveExcludeGroups</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">resolveExcludeGroups</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;suppliedValues)</span></div>
+<div class="block">Validates and builds excluded group tokens from declared <code>parameters</code> (<code>injectAs: excludeGroups</code>).</div>
 </div>
 </section>
 </li>

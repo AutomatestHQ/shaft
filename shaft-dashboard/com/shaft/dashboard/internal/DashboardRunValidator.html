@@ -209,7 +209,9 @@ without parent-directory traversal or shell metacharacters.</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#normalizeScope(java.lang.String)" class="member-name-link">normalizeScope</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;rawScope)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Validates and normalizes an execution scope.</div>
+<div class="block">Validates and normalizes an execution scope, supporting built-in scopes
+(<code>all</code>, <code>suite</code>, <code>class</code>, <code>group</code>, <code>feature</code>, <code>failed</code>)
+and custom YAML taxonomy scopes (<code>tax:&lt;id&gt;</code>).</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#normalizeTarget(java.lang.String)" class="member-name-link">normalizeTarget</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;rawTarget)</code></div>
@@ -375,7 +377,9 @@ with <a href="#SAFE_CLI_ARG"><code>SAFE_CLI_ARG</code></a>.</div>
 <h3>normalizeScope</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">normalizeScope</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;rawScope)</span></div>
-<div class="block">Validates and normalizes an execution scope.</div>
+<div class="block">Validates and normalizes an execution scope, supporting built-in scopes
+(<code>all</code>, <code>suite</code>, <code>class</code>, <code>group</code>, <code>feature</code>, <code>failed</code>)
+and custom YAML taxonomy scopes (<code>tax:&lt;id&gt;</code>).</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>rawScope</code> - raw scope parameter</dd>

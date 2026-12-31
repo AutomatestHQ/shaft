@@ -58,6 +58,8 @@
 <li><a href="#loadOrDefault(java.nio.file.Path)" tabindex="0">loadOrDefault(Path)</a></li>
 <li><a href="#loadOrDefault(java.nio.file.Path,java.nio.file.Path)" tabindex="0">loadOrDefault(Path, Path)</a></li>
 <li><a href="#parseStrict(java.nio.file.Path,java.lang.String)" tabindex="0">parseStrict(Path, String)</a></li>
+<li><a href="#resolveCanonicalRepoOrSiblingPath(java.nio.file.Path,java.lang.String)" tabindex="0">resolveCanonicalRepoOrSiblingPath(Path, String)</a></li>
+<li><a href="#isSafeRepoOrSiblingPath(java.nio.file.Path,java.lang.String)" tabindex="0">isSafeRepoOrSiblingPath(Path, String)</a></li>
 </ol>
 </li>
 </ol>
@@ -108,25 +110,40 @@
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#loadOrDefault(java.nio.file.Path)" class="member-name-link">loadOrDefault</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot)</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#isSafeRepoOrSiblingPath(java.nio.file.Path,java.lang.String)" class="member-name-link">isSafeRepoOrSiblingPath</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;rawPath)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Validates either a repo-contained relative path or an immediate sibling path (<code>../&lt;sibling&gt;/...</code>)
+staying within <code>repoRoot.getParent()</code>, rejecting absolute paths, backslashes, NUL bytes,
+multi-level parent traversal, and shell metacharacters.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#loadOrDefault(java.nio.file.Path)" class="member-name-link">loadOrDefault</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Loads <code>&lt;repoRoot&gt;/shaft-dashboard.yaml</code> if present, or returns zero-config defaults,
 applying optional JVM system property brand overrides.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#loadOrDefault(java.nio.file.Path,java.nio.file.Path)" class="member-name-link">loadOrDefault</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#loadOrDefault(java.nio.file.Path,java.nio.file.Path)" class="member-name-link">loadOrDefault</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Loads <code>&lt;repoRoot&gt;/shaft-dashboard.yaml</code> if present, overlays an optional external
 theme JSON file (<code>--theme-config</code>), and applies JVM system property brand overrides.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseStrict(java.nio.file.Path,java.lang.String)" class="member-name-link">parseStrict</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseStrict(java.nio.file.Path,java.lang.String)" class="member-name-link">parseStrict</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;yamlText)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Strictly parses and validates a <code>shaft-dashboard.yaml</code> string, throwing on any
 security or schema violation.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#resolveCanonicalRepoOrSiblingPath(java.nio.file.Path,java.lang.String)" class="member-name-link">resolveCanonicalRepoOrSiblingPath</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;rawPath)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Resolves an existing repo-contained or immediate-sibling path (<code>../&lt;sibling&gt;/...</code>),
+canonicalizing via <code>toRealPath()</code> to prevent symlink-ancestor escapes.</div>
 </div>
 </div>
 </div>
@@ -222,6 +239,29 @@ security or schema violation.</div>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code> - if asset canonicalization fails</dd>
 </dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="resolveCanonicalRepoOrSiblingPath(java.nio.file.Path,java.lang.String)">
+<h3>resolveCanonicalRepoOrSiblingPath</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></span>&nbsp;<span class="element-name">resolveCanonicalRepoOrSiblingPath</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;rawPath)</span></div>
+<div class="block">Resolves an existing repo-contained or immediate-sibling path (<code>../&lt;sibling&gt;/...</code>),
+canonicalizing via <code>toRealPath()</code> to prevent symlink-ancestor escapes.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="isSafeRepoOrSiblingPath(java.nio.file.Path,java.lang.String)">
+<h3>isSafeRepoOrSiblingPath</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">isSafeRepoOrSiblingPath</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;rawPath)</span></div>
+<div class="block">Validates either a repo-contained relative path or an immediate sibling path (<code>../&lt;sibling&gt;/...</code>)
+staying within <code>repoRoot.getParent()</code>, rejecting absolute paths, backslashes, NUL bytes,
+multi-level parent traversal, and shell metacharacters.</div>
 </div>
 </section>
 </li>
