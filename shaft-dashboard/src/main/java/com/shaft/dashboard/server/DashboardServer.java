@@ -1,6 +1,7 @@
 package com.shaft.dashboard.server;
 
 import com.shaft.dashboard.ci.CiExporters;
+import com.shaft.dashboard.config.BrandPack;
 import com.shaft.dashboard.config.ShaftDashboardConfig;
 import com.shaft.dashboard.config.WorkspaceRegistry;
 import com.shaft.dashboard.config.YamlConfigLoader;
@@ -45,6 +46,7 @@ public final class DashboardServer {
     private final SecurityGuard guard;
     private final WorkspaceRegistry workspaceRegistry;
     private final AuditLogger auditLogger;
+    private final @Nullable Path themeConfigPath;
     private final Map<Path, WorkspaceContext> workspaceContexts = new ConcurrentHashMap<>();
     private final Object workspaceLock = new Object();
 
@@ -76,6 +78,18 @@ public final class DashboardServer {
     }
 
     /**
+     * Creates a dashboard server validating bind address, auth mode, auth config, and optional theme JSON fail-closed.
+     */
+    public DashboardServer(
+            Path repoRoot,
+            @Nullable String bindAddress,
+            @Nullable String authMode,
+            @Nullable Path authConfigPath,
+            @Nullable Path themeConfigPath) {
+        this(repoRoot, bindAddress, authMode, authConfigPath, themeConfigPath, new WorkspaceRegistry());
+    }
+
+    /**
      * Creates a dashboard server with explicit bind/auth validation and {@link WorkspaceRegistry}.
      */
     public DashboardServer(
@@ -84,9 +98,23 @@ public final class DashboardServer {
             @Nullable String authMode,
             @Nullable Path authConfigPath,
             WorkspaceRegistry workspaceRegistry) {
+        this(repoRoot, bindAddress, authMode, authConfigPath, null, workspaceRegistry);
+    }
+
+    /**
+     * Creates a dashboard server with explicit bind/auth validation, optional theme JSON, and {@link WorkspaceRegistry}.
+     */
+    public DashboardServer(
+            Path repoRoot,
+            @Nullable String bindAddress,
+            @Nullable String authMode,
+            @Nullable Path authConfigPath,
+            @Nullable Path themeConfigPath,
+            WorkspaceRegistry workspaceRegistry) {
         this(repoRoot,
                 AuthProviderFactory.validateAndBuild(bindAddress, authMode, authConfigPath),
                 authConfigPath,
+                themeConfigPath,
                 workspaceRegistry);
     }
 
@@ -98,16 +126,18 @@ public final class DashboardServer {
             @Nullable String rawBindAddress,
             AuthProvider authProvider,
             WorkspaceRegistry workspaceRegistry) {
-        this(repoRoot, validateExplicitProvider(rawBindAddress, authProvider), authProvider, workspaceRegistry);
+        this(repoRoot, validateExplicitProvider(rawBindAddress, authProvider), authProvider, null, workspaceRegistry);
     }
 
     private DashboardServer(
             Path repoRoot,
             ValidatedServerConfig validated,
             @Nullable Path authConfigPath,
+            @Nullable Path themeConfigPath,
             WorkspaceRegistry workspaceRegistry) {
         this(repoRoot, validated,
                 AuthProviderFactory.createAuthProvider(validated.authMode(), authConfigPath),
+                themeConfigPath,
                 workspaceRegistry);
     }
 
@@ -115,6 +145,7 @@ public final class DashboardServer {
             Path repoRoot,
             ValidatedServerConfig validated,
             AuthProvider authProvider,
+            @Nullable Path themeConfigPath,
             WorkspaceRegistry workspaceRegistry) {
         Path normalizedRoot = repoRoot.toAbsolutePath().normalize();
         try {
@@ -124,12 +155,14 @@ public final class DashboardServer {
         } catch (IOException ignored) {
             // Keep normalized path if canonicalization is unavailable.
         }
+        validateStartupThemeConfig(normalizedRoot, themeConfigPath);
         this.bindAddress = validated.resolveInetAddress();
         this.bindHost = validated.bindHost();
         this.authProvider = authProvider;
         this.guard = new SecurityGuard();
         this.workspaceRegistry = workspaceRegistry;
         this.auditLogger = new AuditLogger(normalizedRoot);
+        this.themeConfigPath = themeConfigPath;
         WorkspaceContext initial = new WorkspaceContext(normalizedRoot);
         this.workspaceContexts.put(initial.repoRoot, initial);
         this.activeContext = initial;
@@ -138,6 +171,28 @@ public final class DashboardServer {
         } catch (IOException ignored) {
             // Best-effort initial registration; explicit workspace APIs surface IO errors.
         }
+    }
+
+    private static void validateStartupThemeConfig(Path normalizedRoot, @Nullable Path explicitThemeConfig) {
+        BrandPack base = BrandPack.defaults();
+        if (explicitThemeConfig != null) {
+            try {
+                base = BrandPack.fromJsonFile(normalizedRoot, explicitThemeConfig);
+            } catch (IOException e) {
+                throw new IllegalArgumentException(
+                        "FAIL-CLOSED: Invalid --theme-config '" + explicitThemeConfig + "': " + e.getMessage(), e);
+            }
+        }
+        try {
+            BrandPack.applySystemPropertyOverrides(normalizedRoot, base);
+        } catch (IOException e) {
+            throw new IllegalArgumentException(
+                    "FAIL-CLOSED: Invalid shaft.dashboard.* brand property: " + e.getMessage(), e);
+        }
+    }
+
+    private ShaftDashboardConfig loadLiveConfig(Path repoRoot) {
+        return YamlConfigLoader.loadOrDefault(repoRoot, themeConfigPath);
     }
 
     private static ValidatedServerConfig validateExplicitProvider(
@@ -303,7 +358,7 @@ public final class DashboardServer {
             ApiRouteSupport.sendText(ex, 400, "text/plain", "Bad path");
             return;
         }
-        ShaftDashboardConfig liveConfig = YamlConfigLoader.loadOrDefault(activeContext.repoRoot);
+        ShaftDashboardConfig liveConfig = loadLiveConfig(activeContext.repoRoot);
         ApiRouteSupport.serveStaticResource(ex, path, guard.token(), authProvider.mode(), liveConfig.brand());
     }
 
@@ -499,7 +554,7 @@ public final class DashboardServer {
         Map<String, String> qp = ApiRouteSupport.parseQueryParams(query);
         return switch (path) {
             case "/api/config" -> {
-                ShaftDashboardConfig liveConfig = YamlConfigLoader.loadOrDefault(ctx.repoRoot);
+                ShaftDashboardConfig liveConfig = loadLiveConfig(ctx.repoRoot);
                 Map<String, Object> out = new LinkedHashMap<>(liveConfig.toPublicConfigMap());
                 out.put("providers", ctx.cloudResolver.listProviders());
                 out.put("ciProviders", CiExporters.listProviders());
@@ -507,8 +562,13 @@ public final class DashboardServer {
                 yield true;
             }
             case "/api/brand/logo" -> {
-                ShaftDashboardConfig liveConfig = YamlConfigLoader.loadOrDefault(ctx.repoRoot);
-                ApiRouteSupport.serveBrandLogo(ex, liveConfig.brand());
+                ShaftDashboardConfig liveConfig = loadLiveConfig(ctx.repoRoot);
+                ApiRouteSupport.serveBrandLogo(ex, liveConfig.brand(), qp.get("mode"));
+                yield true;
+            }
+            case "/api/brand/favicon" -> {
+                ShaftDashboardConfig liveConfig = loadLiveConfig(ctx.repoRoot);
+                ApiRouteSupport.serveBrandFavicon(ex, liveConfig.brand());
                 yield true;
             }
             case "/api/setup/guide" -> {
@@ -631,6 +691,10 @@ public final class DashboardServer {
             }
             case "/api/results/allure-report" -> {
                 ApiRouteSupport.serveAllureReportHtml(ex, ctx.repoRoot, ctx.resultInspector);
+                yield true;
+            }
+            case "/api/results/allure-export" -> {
+                ApiRouteSupport.serveAllureReportZip(ex, ctx.repoRoot, qp.get("archive"), themeConfigPath);
                 yield true;
             }
             default -> false;
@@ -907,8 +971,11 @@ public final class DashboardServer {
             return 1;
         }
         try {
-            ShaftDashboardConfig cfg = YamlConfigLoader.loadOrDefault(ctx.repoRoot);
-            ctx.allureBrander.applyBranding(report, cfg.brand(), cfg.projectName() + " — Allure Report");
+            ShaftDashboardConfig cfg = loadLiveConfig(ctx.repoRoot);
+            String title = cfg.brand().title() != null
+                    ? cfg.brand().title() + " — Allure Report"
+                    : cfg.projectName() + " — Allure Report";
+            ctx.allureBrander.applyBranding(report, cfg.brand(), title);
         } catch (IOException e) {
             log.accept("[allure] Branding warning: " + e.getMessage());
         }

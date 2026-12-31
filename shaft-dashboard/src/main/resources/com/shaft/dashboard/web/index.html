@@ -6,6 +6,7 @@
   <meta name="shaft-token" content="{{SHAFT_TOKEN}}">
   <meta name="shaft-auth-mode" content="{{SHAFT_AUTH_MODE}}">
   <title>SHAFT Local Execution Dashboard</title>
+  <link id="brand-favicon" rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/styles.css">
   <script src="/theme.js"></script>
 </head>
@@ -15,7 +16,7 @@
       <div class="brand-cluster">
         <div class="brand-logo-wrap" aria-hidden="true">
           <img id="brand-logo-img" class="brand-logo-custom hidden" alt="Project Brand Logo">
-          <svg id="brand-logo-default" viewBox="0 0 1024 1024" width="32" height="32" data-geometry="caliber-v1" data-product="shaft" role="img" aria-label="SHAFT Engine" xmlns="http://www.w3.org/2000/svg">
+          <svg id="brand-logo-default" viewBox="0 0 1024 1024" width="32" height="32" data-geometry="caliber-v1" data-product="shaft" role="img" aria-label="SHAFT Engine">
             <rect width="1024" height="1024" rx="220" fill="#FFFFFF"/>
             <path fill="#00335C" d="M 288 256 L 368 176 H 748 L 840 268 V 356 H 696 V 316 H 392 Z"/>
             <path fill="#00335C" d="M 736 768 L 656 848 H 276 L 184 756 V 668 H 328 V 708 H 632 Z"/>
@@ -584,6 +585,7 @@
             <button type="button" id="btn-rerun-failed" class="btn btn-secondary btn-sm">Re-Run Failed</button>
             <button type="button" id="btn-build-allure" class="btn btn-primary btn-sm">Generate Allure Report</button>
             <button type="button" id="btn-open-allure" class="btn btn-secondary btn-sm">Open Allure HTML</button>
+            <button type="button" id="btn-export-allure-zip" class="btn btn-secondary btn-sm">Export Allure (.zip)</button>
             <button type="button" id="btn-clear-console" class="btn btn-secondary btn-sm">Clear View</button>
           </div>
         </div>
@@ -716,7 +718,7 @@
     <div class="modal-card">
       <div class="modal-head">
         <h3 id="modal-title">Details</h3>
-        <button type="button" id="modal-close" class="btn btn-secondary btn-xs">Close</button>
+        <button type="button" id="modal-close" class="btn btn-secondary btn-xs modal-close-btn">Close</button>
       </div>
       <div id="modal-body" class="modal-body"></div>
     </div>

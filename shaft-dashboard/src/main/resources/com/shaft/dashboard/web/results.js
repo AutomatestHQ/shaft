@@ -377,7 +377,7 @@
               <td><span class="badge ${stCls}">${e.status || '-'}</span></td>
               <td style="word-break:break-all;"><code>${esc(e.url)}</code></td>
               <td>${Math.round(e.durationMs || 0)}ms</td>
-              <td style="min-width:140px;"><div class="waterfall-track"><div class="waterfall-bar" style="margin-left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;"></div></div></td>
+              <td style="min-width:140px;"><div class="waterfall-track"><div class="waterfall-bar" style="margin-inline-start:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;"></div></div></td>
             </tr>`;
           }).join('')}</tbody>
         </table></div>
@@ -465,6 +465,45 @@
       await apiPost('/api/results/open-allure', {});
       showToast('Opening Allure HTML report');
     } catch (e) { showToast(e.message); }
+  });
+
+  document.getElementById('btn-export-allure-zip')?.addEventListener('click', ev => {
+    const btn = ev.currentTarget;
+    const arch = state.selectedArchive || '';
+    const url = arch
+      ? `/api/results/allure-export?archive=${encodeURIComponent(arch)}`
+      : '/api/results/allure-export';
+    D.runCaliberAsyncAction(btn, {
+      pendingLabel: 'Exporting ZIP...',
+      successLabel: 'Exported ZIP',
+      action: async () => {
+        const res = await fetch(url, { headers: D.authHeaders() });
+        if (res.status === 401) {
+          window.ShaftDash?.openAuthModal?.();
+          throw new Error('Unauthorized (HTTP 401)');
+        }
+        if (!res.ok) {
+          let msg = `Allure export failed (HTTP ${res.status})`;
+          try { const d = await res.json(); if (d.error) msg = d.error; } catch (_) {}
+          throw new Error(msg);
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get('Content-Disposition') || '';
+        const match = cd.match(/filename="([^"]+)"/);
+        const fileName = match ? match[1] : `allure-report-${arch || 'current'}.zip`;
+        const objUrl = URL.createObjectURL(blob);
+        try {
+          const a = document.createElement('a');
+          a.href = objUrl;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        } finally {
+          setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+        }
+      }
+    });
   });
 
   document.getElementById('btn-clear-console')?.addEventListener('click', () => {

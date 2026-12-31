@@ -52,6 +52,7 @@ shaft-developer
 └── Tool caches (load only when selected)
     ├── shaft-mcp — service-group index; names in shaft-developer/references/shaft-mcp-tools.md; defer JSON schemas
     ├── shaft-cli — curated command forms; do not use --help for discovery
+    ├── shaft-dashboard-delivery — brand, theme, verify, and deliver the SHAFT dashboard
     └── shaft-execution-modes — decide MCP vs CLI, stateless vs named session, and headed vs headless display mode
 ```
 

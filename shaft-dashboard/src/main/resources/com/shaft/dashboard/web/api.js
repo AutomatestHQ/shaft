@@ -187,6 +187,57 @@
     }
   }
 
+  async function runCaliberAsyncAction(btn, { pendingLabel = 'Working...', successLabel = 'Done', action } = {}) {
+    if (typeof action !== 'function') return undefined;
+    if (!btn) return action();
+    if (btn.dataset.caliberPending === '1') return undefined;
+
+    const origLabel = btn.dataset.caliberOrigLabel || btn.textContent;
+    btn.dataset.caliberOrigLabel = origLabel;
+    btn.dataset.caliberPending = '1';
+    if (btn._caliberResetTimer) {
+      clearTimeout(btn._caliberResetTimer);
+      btn._caliberResetTimer = null;
+    }
+
+    // Phase 1: Tap feedback (scale 0.97) -> Phase 2: Pending lock + OpticalIconSwap (180ms)
+    btn.classList.remove('is-confirmed', 'caliber-confirm-pulse');
+    btn.style.transform = 'scale(0.97)';
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.classList.add('is-pending', 'caliber-optical-icon-swap');
+    btn.textContent = pendingLabel;
+    requestAnimationFrame(() => { btn.style.transform = ''; });
+
+    try {
+      const result = await action();
+      // Phase 3: Settled ConfirmPulse (220ms)
+      btn.classList.remove('is-pending', 'caliber-optical-icon-swap');
+      btn.removeAttribute('aria-busy');
+      btn.textContent = successLabel;
+      btn.classList.add('is-confirmed', 'caliber-confirm-pulse');
+      // Phase 4: Reset after 1.2s
+      btn._caliberResetTimer = setTimeout(() => {
+        btn.classList.remove('is-confirmed', 'caliber-confirm-pulse');
+        btn.textContent = origLabel;
+        btn.disabled = false;
+        delete btn.dataset.caliberPending;
+        delete btn.dataset.caliberOrigLabel;
+        btn._caliberResetTimer = null;
+      }, 1200);
+      return result;
+    } catch (err) {
+      btn.classList.remove('is-pending', 'caliber-optical-icon-swap', 'is-confirmed', 'caliber-confirm-pulse');
+      btn.removeAttribute('aria-busy');
+      btn.textContent = origLabel;
+      btn.disabled = false;
+      delete btn.dataset.caliberPending;
+      delete btn.dataset.caliberOrigLabel;
+      showToast(err?.message || 'Action failed');
+      return undefined;
+    }
+  }
+
   document.getElementById('modal-close')?.addEventListener('click', closeModal);
   document.getElementById('modal-backdrop')?.addEventListener('click', e => {
     if (e.target.id === 'modal-backdrop') closeModal();
@@ -206,6 +257,7 @@
     token,
     authMode,
     state,
+    authHeaders,
     apiGet,
     apiPost,
     esc,
@@ -217,6 +269,7 @@
     beginActivity,
     endActivity,
     withActivity,
-    setButtonBusy
+    setButtonBusy,
+    runCaliberAsyncAction
   };
 })();

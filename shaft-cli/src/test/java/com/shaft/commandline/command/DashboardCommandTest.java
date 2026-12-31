@@ -36,6 +36,7 @@ class DashboardCommandTest {
         assertTrue(help.contains("--bind"));
         assertTrue(help.contains("--auth-mode"));
         assertTrue(help.contains("--auth-config"));
+        assertTrue(help.contains("--theme-config"));
         assertTrue(help.contains("--no-open"));
         assertTrue(help.contains("--repo"));
         assertTrue(help.contains("--self-test"));
@@ -181,6 +182,13 @@ class DashboardCommandTest {
         assertEquals(2, new CommandLine(new DashboardCommand())
                 .setErr(new PrintWriter(new StringWriter(), true))
                 .execute("--bind", "0.0.0.0", "--repo", repo.toString()));
+        Path badTheme = repo.resolve("bad-theme.json");
+        Files.writeString(badTheme, "{\"accentColor\":\"not-a-hex\"}", StandardCharsets.UTF_8);
+        StringWriter badThemeErr = new StringWriter();
+        assertEquals(2, new CommandLine(new DashboardCommand())
+                .setErr(new PrintWriter(badThemeErr, true))
+                .execute("--port", "0", "--no-open", "--repo", repo.toString(), "--theme-config", badTheme.toString()));
+        assertTrue(badThemeErr.toString().contains("FAIL-CLOSED") || badThemeErr.toString().contains("Invalid"));
 
         StringWriter missingRepoOut = new StringWriter();
         assertEquals(0, new CommandLine(new DashboardCommand())

@@ -48,6 +48,11 @@ class DashboardServerApiRoutesTest {
             assertDashboardCaliberV21Css(dashboardCss);
             String dashboardHtml = get(http, port, "/").body();
             assertTrue(dashboardHtml.contains("id=\"dashboard-theme-select\"") && dashboardHtml.contains("src=\"/theme.js\""));
+            assertTrue(dashboardHtml.contains("id=\"btn-export-allure-zip\""));
+            assertTrue(dashboardHtml.contains("id=\"brand-favicon\""));
+            assertFalse(dashboardHtml.contains("xmlns=\"http://www.w3.org/2000/svg\""));
+            String apiJs = get(http, port, "/api.js").body();
+            assertTrue(apiJs.contains("runCaliberAsyncAction"));
             assertEquals(404, get(http, port, "/does-not-exist.js").statusCode());
             assertEquals(400, get(http, port, "/..%2Fsecret.txt").statusCode());
             assertEquals(404, get(http, port, "/api/results/allure-report").statusCode());
@@ -231,6 +236,249 @@ class DashboardServerApiRoutesTest {
         }
     }
 
+    @Test
+    void servesAllureExportZipCustomThemeJsonDarkLogoAndFaviconOverHttp(@TempDir Path repo) throws Exception {
+        createFakeMavenWrapper(repo);
+
+        // 1. Empty workspace returns 404 JSON on /api/results/allure-export and 403 on path traversal
+        DashboardServer emptySrv = new DashboardServer(repo);
+        int emptyPort = emptySrv.start(0);
+        HttpClient http = HttpClient.newHttpClient();
+        try {
+            HttpResponse<String> missingZip = get(http, emptyPort, "/api/results/allure-export");
+            assertEquals(404, missingZip.statusCode());
+            assertTrue(missingZip.body().contains("error"));
+
+            HttpResponse<String> traversalZip = get(http, emptyPort, "/api/results/allure-export?archive=..%2F..%2Fetc");
+            assertEquals(403, traversalZip.statusCode());
+            assertTrue(traversalZip.body().contains("error"));
+
+            assertEquals(404, get(http, emptyPort, "/api/brand/favicon").statusCode());
+        } finally {
+            emptySrv.stop();
+        }
+
+        // 2. Populate multi-file report, archive report, and custom theme JSON (light logo, dark logo, favicon)
+        Path reportData = Files.createDirectories(repo.resolve("target/allure-report/data"));
+        Files.writeString(repo.resolve("target/allure-report/index.html"), "<html>report</html>", StandardCharsets.UTF_8);
+        Files.writeString(reportData.resolve("summary.json"), "{\"total\":3}", StandardCharsets.UTF_8);
+
+        Path archReport = Files.createDirectories(repo.resolve("target/run-archive/20261219-nightly/allure-report"));
+        Files.writeString(archReport.resolve("index.html"), "<html>nightly</html>", StandardCharsets.UTF_8);
+
+        Path assets = Files.createDirectories(repo.resolve("assets"));
+        byte[] lightPng = new byte[]{(byte) 0x89, 'P', 'N', 'G', 1};
+        byte[] darkSvg = "<svg viewBox='0 0 16 16'><rect width='16' height='16'/></svg>".getBytes(StandardCharsets.UTF_8);
+        byte[] favIco = new byte[]{0, 0, 1, 0, 1, 0};
+        Files.write(assets.resolve("light.png"), lightPng);
+        Files.write(assets.resolve("dark.svg"), darkSvg);
+        Files.write(assets.resolve("site.ico"), favIco);
+
+        Path themeJson = repo.resolve("theme.json");
+        Files.writeString(themeJson, """
+                {
+                  "accentColor": "#15803D",
+                  "accentHoverColor": "#166534",
+                  "accentDarkColor": "#4ADE80",
+                  "headerStartColor": "#14532D",
+                  "headerEndColor": "#15803D",
+                  "highlightColor": "#86EFAC",
+                  "logo": "assets/light.png",
+                  "darkLogo": "assets/dark.svg",
+                  "favicon": "assets/site.ico",
+                  "title": "Portal QA Dashboard",
+                  "subtitle": "Release Engineering",
+                  "direction": "rtl",
+                  "defaultTheme": "dark"
+                }
+                """, StandardCharsets.UTF_8);
+
+        // Fail-closed on bad theme JSON
+        Path badTheme = repo.resolve("bad-theme.json");
+        Files.writeString(badTheme, "{\"accentColor\":\"invalid\"}", StandardCharsets.UTF_8);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new DashboardServer(repo, "127.0.0.1", "loopback", null, badTheme));
+
+        DashboardServer srv = new DashboardServer(repo, "127.0.0.1", "loopback", null, themeJson);
+        int port = srv.start(0);
+        try {
+            // /api/config exposes full sanitized brand map
+            HttpResponse<String> cfgRes = get(http, port, "/api/config");
+            assertEquals(200, cfgRes.statusCode());
+            @SuppressWarnings("unchecked")
+            var brandMap = (java.util.Map<String, Object>) DashboardJson.parseObject(cfgRes.body()).get("brand");
+            assertEquals("#15803D", brandMap.get("accentColor"));
+            assertEquals("#4ADE80", brandMap.get("accentDarkColor"));
+            assertEquals("Portal QA Dashboard", brandMap.get("title"));
+            assertEquals("Release Engineering", brandMap.get("subtitle"));
+            assertEquals("rtl", brandMap.get("direction"));
+            assertEquals("dark", brandMap.get("defaultTheme"));
+            assertEquals(Boolean.TRUE, brandMap.get("hasLogo"));
+            assertEquals(Boolean.TRUE, brandMap.get("hasDarkLogo"));
+            assertEquals(Boolean.TRUE, brandMap.get("hasFavicon"));
+            assertEquals("/api/brand/logo?mode=dark", brandMap.get("darkLogoUrl"));
+            assertEquals("/api/brand/favicon", brandMap.get("faviconUrl"));
+
+            // Light logo, dark logo (?mode=dark), /api/brand/favicon, and /favicon.ico
+            HttpResponse<byte[]> lightLogo = getBytes(http, port, "/api/brand/logo");
+            assertEquals(200, lightLogo.statusCode());
+            assertEquals("image/png", lightLogo.headers().firstValue("Content-Type").orElse(""));
+            org.junit.jupiter.api.Assertions.assertArrayEquals(lightPng, lightLogo.body());
+
+            HttpResponse<byte[]> darkLogo = getBytes(http, port, "/api/brand/logo?mode=dark");
+            assertEquals(200, darkLogo.statusCode());
+            assertEquals("image/svg+xml", darkLogo.headers().firstValue("Content-Type").orElse(""));
+            org.junit.jupiter.api.Assertions.assertArrayEquals(darkSvg, darkLogo.body());
+
+            HttpResponse<byte[]> apiFav = getBytes(http, port, "/api/brand/favicon");
+            assertEquals(200, apiFav.statusCode());
+            assertEquals("image/x-icon", apiFav.headers().firstValue("Content-Type").orElse(""));
+            org.junit.jupiter.api.Assertions.assertArrayEquals(favIco, apiFav.body());
+
+            HttpResponse<byte[]> rootFav = getBytes(http, port, "/favicon.ico");
+            assertEquals(200, rootFav.statusCode());
+            assertEquals("image/x-icon", rootFav.headers().firstValue("Content-Type").orElse(""));
+            org.junit.jupiter.api.Assertions.assertArrayEquals(favIco, rootFav.body());
+
+            // Valid readable ZIP export for current workspace
+            HttpResponse<byte[]> zipRes = getBytes(http, port, "/api/results/allure-export");
+            assertEquals(200, zipRes.statusCode());
+            assertEquals("application/zip", zipRes.headers().firstValue("Content-Type").orElse(""));
+            assertTrue(zipRes.headers().firstValue("Content-Disposition").orElse("")
+                    .contains("allure-report-current.zip"));
+            java.util.List<String> entries = new java.util.ArrayList<>();
+            try (java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(
+                    new java.io.ByteArrayInputStream(zipRes.body()))) {
+                java.util.zip.ZipEntry ze;
+                while ((ze = zis.getNextEntry()) != null) {
+                    entries.add(ze.getName());
+                }
+            }
+            assertTrue(entries.contains("index.html"));
+            assertTrue(entries.contains("data/summary.json"));
+
+            // Valid readable ZIP export for specific archive folder
+            HttpResponse<byte[]> archZipRes = getBytes(http, port, "/api/results/allure-export?archive=20261219-nightly");
+            assertEquals(200, archZipRes.statusCode());
+            assertTrue(archZipRes.headers().firstValue("Content-Disposition").orElse("")
+                    .contains("allure-report-20261219-nightly.zip"));
+        } finally {
+            srv.stop();
+        }
+
+        assertTeamViewerAllureExport(http, repo);
+        assertLightLogoFallback(http, repo, lightPng);
+        assertFailClosedInvalidBrandProperties(repo);
+        assertDefaultMissingBrandAssetsAndAllureGenerate(http, repo, themeJson);
+    }
+
+    private static void assertDefaultMissingBrandAssetsAndAllureGenerate(
+            HttpClient http, Path repo, Path themeJson) throws Exception {
+        Path emptyRepo = Files.createDirectories(repo.resolve("empty-sub-repo"));
+        DashboardServer emptySrv = new DashboardServer(emptyRepo, "127.0.0.1", "loopback", (Path) null);
+        int emptyPort = emptySrv.start(0);
+        try {
+            assertEquals(404, getBytes(http, emptyPort, "/api/brand/logo?mode=dark").statusCode());
+            assertEquals(404, getBytes(http, emptyPort, "/api/brand/favicon").statusCode());
+            assertEquals(404, getBytes(http, emptyPort, "/favicon.ico").statusCode());
+            assertEquals(404, getBytes(http, emptyPort, "/api/results/allure-export").statusCode());
+            assertEquals(403, getBytes(http, emptyPort, "/api/results/allure-export?archive=../bad").statusCode());
+        } finally {
+            emptySrv.stop();
+        }
+
+        // Exercise POST /api/results/allure-build with custom brand.title
+        Path resDir = Files.createDirectories(repo.resolve("allure-results"));
+        Files.writeString(resDir.resolve("g1-result.json"),
+                "{\"uuid\":\"g1\",\"name\":\"genTest\",\"status\":\"passed\"}", StandardCharsets.UTF_8);
+        DashboardServer genSrv = new DashboardServer(repo, "127.0.0.1", "loopback", null, themeJson);
+        int genPort = genSrv.start(0);
+        try {
+            HttpResponse<String> genRes = post(http, genPort, genSrv.getSessionToken(), "/api/results/allure-build", "{}");
+            assertEquals(200, genRes.statusCode());
+            Object taskId = DashboardJson.parseObject(genRes.body()).get("taskId");
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+            while (taskId != null && System.nanoTime() < deadline) {
+                HttpResponse<String> st = get(http, genPort, "/api/tasks/" + taskId);
+                if (st.body().contains("\"passed\"") || st.body().contains("\"failed\"")) {
+                    break;
+                }
+                java.util.concurrent.locks.LockSupport.parkNanos(50_000_000L);
+            }
+        } finally {
+            genSrv.stop();
+        }
+    }
+
+    private static void assertTeamViewerAllureExport(HttpClient http, Path repo) throws Exception {
+        AuthProvider viewerAuth = BearerTokenAuthProvider.fromConfig(java.util.Map.of(
+                "tokens", java.util.List.of(java.util.Map.of(
+                        "token", "viewer-tok-1", "actor", "qa-viewer", "role", "VIEWER"))));
+        DashboardServer teamSrv = new DashboardServer(
+                repo, "127.0.0.1", viewerAuth, new com.shaft.dashboard.config.WorkspaceRegistry());
+        int teamPort = teamSrv.start(0);
+        try {
+            HttpResponse<byte[]> unauthZip = getBytes(http, teamPort, "/api/results/allure-export");
+            assertEquals(401, unauthZip.statusCode());
+
+            HttpResponse<byte[]> viewerZip = http.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + teamPort + "/api/results/allure-export"))
+                            .header("Authorization", "Bearer viewer-tok-1").GET().build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, viewerZip.statusCode());
+            assertEquals("application/zip", viewerZip.headers().firstValue("Content-Type").orElse(""));
+        } finally {
+            teamSrv.stop();
+        }
+    }
+
+    private static void assertLightLogoFallback(HttpClient http, Path repo, byte[] lightPng) throws Exception {
+        Path fallbackTheme = repo.resolve("fallback-theme.json");
+        Files.writeString(fallbackTheme, "{\"logo\":\"assets/light.png\"}", StandardCharsets.UTF_8);
+        DashboardServer fbSrv = new DashboardServer(repo, "127.0.0.1", "loopback", null, fallbackTheme);
+        int fbPort = fbSrv.start(0);
+        try {
+            HttpResponse<byte[]> darkFallback = getBytes(http, fbPort, "/api/brand/logo?mode=dark");
+            assertEquals(200, darkFallback.statusCode());
+            org.junit.jupiter.api.Assertions.assertArrayEquals(lightPng, darkFallback.body());
+
+            HttpResponse<byte[]> favFallback = getBytes(http, fbPort, "/api/brand/favicon");
+            assertEquals(200, favFallback.statusCode());
+            org.junit.jupiter.api.Assertions.assertArrayEquals(lightPng, favFallback.body());
+        } finally {
+            fbSrv.stop();
+        }
+    }
+
+    private static void assertFailClosedInvalidBrandProperties(Path repo) {
+        withSystemProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_ACCENT, "not-a-hex", () ->
+                org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                        new DashboardServer(repo, "127.0.0.1", "loopback", (Path) null)));
+        withSystemProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_LOGO, "../../etc/passwd", () ->
+                org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, () ->
+                        new DashboardServer(repo, "127.0.0.1", "loopback", (Path) null)));
+    }
+
+    private static void withSystemProperty(String key, String value, Runnable action) {
+        String prev = System.getProperty(key);
+        try {
+            System.setProperty(key, value);
+            action.run();
+        } finally {
+            if (prev == null) {
+                System.clearProperty(key);
+            } else {
+                System.setProperty(key, prev);
+            }
+        }
+    }
+
+    private static HttpResponse<byte[]> getBytes(HttpClient http, int port, String path) throws Exception {
+        return http.send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+    }
+
     private static void assertDashboardCaliberV21Css(String dashboardCss) {
         assertTrue(dashboardCss.contains("#00335c"));
         assertTrue(dashboardCss.contains("#005596"));
@@ -241,6 +489,7 @@ class DashboardServerApiRoutesTest {
         assertTrue(lightRoot.find());
         String lightTokens = lightRoot.group(1);
         for (String cssVar : new String[]{
+                "--shaft-chrome-bg: #00335c",
                 "--shaft-hud-border: #005596",
                 "--shaft-interactive-border: var(--shaft-accent)",
                 "--shaft-bg: #f8fafc",
@@ -265,6 +514,7 @@ class DashboardServerApiRoutesTest {
         assertTrue(matcher.find(), blockRegex);
         String block = matcher.group(1);
         for (String cssVar : new String[]{
+                "--shaft-chrome-bg: #0f172a",
                 "--shaft-hud-border: #64748b",
                 "--shaft-interactive-border: #64748b",
                 "--shaft-control-border: #64748b",
@@ -288,6 +538,10 @@ class DashboardServerApiRoutesTest {
                 "220ms",
                 "caliberopticaliconswap",
                 "180ms",
+                "calibersharedelementmorph",
+                "320ms",
+                ".btn.is-pending",
+                ".btn.is-confirmed",
                 "ibm plex sans",
                 "ibm plex mono",
                 "scale(0.97)"}) {

@@ -263,4 +263,163 @@ class YamlConfigAndBrandPackTest {
         assertThrows(IllegalArgumentException.class, () -> YamlConfigLoader.parseStrict(repo,
                 "classification:\n  customTagPatterns:\n    - \"[unclosed\"\n"));
     }
+
+    @Test
+    void loadsExtendedThemeJsonYamlAndSystemPropertyOverridesFailClosed(@TempDir Path repo, @TempDir Path outside)
+            throws Exception {
+        Path assets = Files.createDirectories(repo.resolve("assets"));
+        Files.write(assets.resolve("light.png"), new byte[]{(byte) 0x89, 'P', 'N', 'G'});
+        Files.writeString(assets.resolve("dark.svg"), "<svg/>", StandardCharsets.UTF_8);
+        Files.write(assets.resolve("brand.ico"), new byte[]{0, 0, 1, 0});
+        Files.writeString(assets.resolve("override.png"), "override-png", StandardCharsets.UTF_8);
+
+        Path themeJson = repo.resolve("custom-theme.json");
+        Files.writeString(themeJson, """
+                {
+                  "accentColor": "#1D4ED8",
+                  "accentHoverColor": "#1E40AF",
+                  "accentDarkColor": "#60A5FA",
+                  "headerStartColor": "#1E293B",
+                  "headerEndColor": "#1D4ED8",
+                  "highlightColor": "#93C5FD",
+                  "logo": "assets/light.png",
+                  "darkLogo": "assets/dark.svg",
+                  "favicon": "assets/brand.ico",
+                  "title": "Acme Quality Hub",
+                  "subtitle": "Platform QA Suite",
+                  "direction": "rtl",
+                  "defaultTheme": "dark"
+                }
+                """, StandardCharsets.UTF_8);
+
+        BrandPack loaded = BrandPack.fromJsonFile(repo, themeJson);
+        assertEquals("#1D4ED8", loaded.accentColor());
+        assertEquals("#1E40AF", loaded.accentHoverColor());
+        assertEquals("#60A5FA", loaded.accentDarkColor());
+        assertEquals("#1E293B", loaded.headerStartColor());
+        assertEquals("#1D4ED8", loaded.headerEndColor());
+        assertEquals("#93C5FD", loaded.highlightColor());
+        assertEquals("image/png", loaded.logoMimeType());
+        assertEquals("image/svg+xml", loaded.darkLogoMimeType());
+        assertEquals("image/x-icon", loaded.faviconMimeType());
+        assertEquals("Acme Quality Hub", loaded.title());
+        assertEquals("Platform QA Suite", loaded.subtitle());
+        assertEquals("rtl", loaded.direction());
+        assertEquals("dark", loaded.defaultTheme());
+
+        Map<String, Object> pub = loaded.toPublicMap();
+        assertEquals(true, pub.get("hasLogo"));
+        assertEquals(true, pub.get("hasDarkLogo"));
+        assertEquals("/api/brand/logo?mode=dark", pub.get("darkLogoUrl"));
+        assertEquals(true, pub.get("hasFavicon"));
+        assertEquals("/api/brand/favicon", pub.get("faviconUrl"));
+        assertEquals("Acme Quality Hub", pub.get("title"));
+        assertEquals("Platform QA Suite", pub.get("subtitle"));
+        assertEquals("rtl", pub.get("direction"));
+        assertEquals("dark", pub.get("defaultTheme"));
+        assertFalse(pub.toString().contains(repo.toString()));
+
+        // System property overrides overlay cleanly and reject invalid hex / traversal fail-closed
+        try {
+            System.setProperty(BrandPack.PROP_THEME_CONFIG, themeJson.toString());
+            System.setProperty(BrandPack.PROP_BRAND_TITLE, "Overridden Portal");
+            System.setProperty(BrandPack.PROP_BRAND_ACCENT, "#16A34A");
+            System.setProperty(BrandPack.PROP_BRAND_LOGO, "assets/override.png");
+            ShaftDashboardConfig viaProps = YamlConfigLoader.loadOrDefault(repo);
+            assertEquals("Overridden Portal", viaProps.brand().title());
+            assertEquals("#16A34A", viaProps.brand().accentColor());
+            assertEquals(assets.resolve("override.png").toRealPath(), viaProps.brand().logoPath());
+            assertEquals("rtl", viaProps.brand().direction());
+
+            System.setProperty(BrandPack.PROP_BRAND_ACCENT, "not-a-hex");
+            assertThrows(IllegalArgumentException.class,
+                    () -> BrandPack.applySystemPropertyOverrides(repo, BrandPack.defaults()));
+        } finally {
+            System.clearProperty(BrandPack.PROP_THEME_CONFIG);
+            System.clearProperty(BrandPack.PROP_BRAND_TITLE);
+            System.clearProperty(BrandPack.PROP_BRAND_ACCENT);
+            System.clearProperty(BrandPack.PROP_BRAND_LOGO);
+        }
+
+        // Fail-closed validation: bad hex, bad direction, bad theme, path traversal, symlink escape
+        Path badHexJson = repo.resolve("bad-hex.json");
+        Files.writeString(badHexJson, "{\"accentDarkColor\":\"xyz\"}", StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> BrandPack.fromJsonFile(repo, badHexJson));
+
+        Path badDirJson = repo.resolve("bad-dir.json");
+        Files.writeString(badDirJson, "{\"direction\":\"upwards\"}", StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> BrandPack.fromJsonFile(repo, badDirJson));
+
+        Path badThemeJson = repo.resolve("bad-theme.json");
+        Files.writeString(badThemeJson, "{\"defaultTheme\":\"neon\"}", StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> BrandPack.fromJsonFile(repo, badThemeJson));
+
+        assertThrows(SecurityException.class,
+                () -> BrandPack.fromJsonFile(repo, Path.of("../outside.json")));
+
+        Path outsideTheme = outside.resolve("ext-theme.json");
+        Files.writeString(outsideTheme, "{\"accentColor\":\"#1D4ED8\"}", StandardCharsets.UTF_8);
+        try {
+            Path link = repo.resolve("linked-theme.json");
+            Files.createSymbolicLink(link, outsideTheme);
+            assertThrows(SecurityException.class, () -> BrandPack.fromJsonFile(repo, link));
+        } catch (UnsupportedOperationException | SecurityException ignored) {
+            // Symlink creation restricted on some filesystems.
+        }
+    }
+
+    @Test
+    void coversBrandPackNestedJsonLenientWarningsAndMimeDetection(@TempDir Path repo) throws Exception {
+        Path assets = Files.createDirectories(repo.resolve("assets"));
+        Files.writeString(assets.resolve("photo.jpg"), "jpg", StandardCharsets.UTF_8);
+        Files.writeString(assets.resolve("photo2.jpeg"), "jpeg", StandardCharsets.UTF_8);
+        Files.writeString(assets.resolve("banner.webp"), "webp", StandardCharsets.UTF_8);
+        Files.writeString(assets.resolve("icon.ico"), "ico", StandardCharsets.UTF_8);
+
+        assertEquals("image/jpeg", BrandPack.detectLogoMimeType(assets.resolve("photo.jpg")));
+        assertEquals("image/jpeg", BrandPack.detectLogoMimeType(assets.resolve("photo2.jpeg")));
+        assertEquals("image/webp", BrandPack.detectLogoMimeType(assets.resolve("banner.webp")));
+        assertEquals("image/x-icon", BrandPack.detectLogoMimeType(assets.resolve("icon.ico")));
+        assertEquals(assets.resolve("icon.ico").toRealPath(), BrandPack.resolveContainedFavicon(repo, "assets/icon.ico"));
+
+        // Nested "brand" wrapper in theme JSON
+        Path nestedJson = repo.resolve("nested-theme.json");
+        Files.writeString(nestedJson, "{\"brand\":{\"accentColor\":\"#15803D\",\"logo\":\"assets/photo.jpg\",\"title\":\"Nested\"}}", StandardCharsets.UTF_8);
+        BrandPack nested = BrandPack.fromJsonFile(repo, nestedJson);
+        assertEquals("Nested", nested.title());
+        assertEquals("image/jpeg", nested.logoMimeType());
+
+        // Missing file, directory path, blank path, oversized >256KB JSON
+        assertThrows(java.nio.file.NoSuchFileException.class, () -> BrandPack.fromJsonFile(repo, repo.resolve("missing.json")));
+        assertThrows(IllegalArgumentException.class, () -> BrandPack.fromJsonFile(repo, assets));
+        assertThrows(SecurityException.class, () -> BrandPack.fromJsonFile(repo, Path.of("   ")));
+        Path hugeJson = repo.resolve("huge.json");
+        Files.writeString(hugeJson, "{\"title\":\"" + "a".repeat(270_000) + "\"}", StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> BrandPack.fromJsonFile(repo, hugeJson));
+
+        // Lenient YAML loading records warnings for bad optional brand fields & bad themeConfig
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                brand:
+                  accentHoverColor: bad-hex
+                  logo: ../../escape.png
+                  direction: sideways
+                  defaultTheme: rainbow
+                  title: "%s"
+                  subtitle: "bad\\u0007bell"
+                """.formatted("T".repeat(140)), StandardCharsets.UTF_8);
+        ShaftDashboardConfig lenient = YamlConfigLoader.loadOrDefault(repo, repo.resolve("missing-theme.json"));
+        assertTrue(lenient.configWarnings().size() >= 6);
+
+        // Invalid PROP_THEME_CONFIG triggers strict failure vs lenient warning
+        try {
+            System.setProperty(BrandPack.PROP_THEME_CONFIG, repo.resolve("missing-prop.json").toString());
+            assertThrows(java.nio.file.NoSuchFileException.class,
+                    () -> BrandPack.applySystemPropertyOverrides(repo, BrandPack.defaults()));
+            ShaftDashboardConfig propLenient = YamlConfigLoader.loadOrDefault(repo);
+            assertTrue(propLenient.configWarnings().stream().anyMatch(w -> w.contains(BrandPack.PROP_THEME_CONFIG)));
+        } finally {
+            System.clearProperty(BrandPack.PROP_THEME_CONFIG);
+        }
+    }
 }

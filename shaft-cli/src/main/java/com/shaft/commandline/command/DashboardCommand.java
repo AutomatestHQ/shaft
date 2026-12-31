@@ -40,6 +40,10 @@ public final class DashboardCommand implements Callable<Integer> {
             description = "Path to JSON auth configuration file for token, basic, or oidc modes.")
     private @Nullable String authConfig;
 
+    @Option(names = "--theme-config",
+            description = "Path to JSON custom brand/theme configuration file.")
+    private @Nullable String themeConfig;
+
     @Option(names = "--no-open",
             description = "Start without opening the default web browser.")
     private boolean noOpen;
@@ -85,6 +89,16 @@ public final class DashboardCommand implements Callable<Integer> {
             return 2;
         }
         Path repoRoot = resolveRepoRoot(repo);
+        Integer oneShotExit = executeOneShotMode(repoRoot, out, err);
+        if (oneShotExit != null) {
+            return oneShotExit;
+        }
+        return DashboardFacade.startServerAndBlock(
+                repoRoot, port, noOpen, false, bind, authMode,
+                optionalPath(authConfig), optionalPath(themeConfig), out, err);
+    }
+
+    private @Nullable Integer executeOneShotMode(Path repoRoot, PrintWriter out, PrintWriter err) {
         if (selfTest) {
             return DashboardFacade.runSelfCheck(repoRoot, json, out, err);
         }
@@ -97,9 +111,11 @@ public final class DashboardCommand implements Callable<Integer> {
         if (runScheduleId != null) {
             return DashboardFacade.executeRunSchedule(repoRoot, runScheduleId, json, out, err);
         }
-        Path authCfgPath = (authConfig == null || authConfig.isBlank()) ? null : Path.of(authConfig.trim());
-        return DashboardFacade.startServerAndBlock(
-                repoRoot, port, noOpen, false, bind, authMode, authCfgPath, out, err);
+        return null;
+    }
+
+    private static @Nullable Path optionalPath(@Nullable String raw) {
+        return (raw == null || raw.isBlank()) ? null : Path.of(raw.trim());
     }
 
     static Path resolveRepoRoot(String rawRepo) {

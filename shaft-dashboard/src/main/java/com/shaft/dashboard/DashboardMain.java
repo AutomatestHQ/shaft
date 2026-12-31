@@ -84,9 +84,10 @@ public final class DashboardMain {
             return DashboardFacade.executeRunSchedule(repoRoot, parsed.runScheduleId, parsed.json, out, err);
         }
         Path authConfigPath = parsed.authConfig != null ? Path.of(parsed.authConfig) : null;
+        Path themeConfigPath = parsed.themeConfig != null ? Path.of(parsed.themeConfig) : null;
         return DashboardFacade.startServerAndBlock(
                 repoRoot, parsed.port, parsed.noOpen, allowSwingMiniWindow,
-                parsed.bind, parsed.authMode, authConfigPath, out, err);
+                parsed.bind, parsed.authMode, authConfigPath, themeConfigPath, out, err);
     }
 
     private static final Map<String, Consumer<ParsedArgs>> BOOLEAN_FLAGS = Map.of(
@@ -106,7 +107,8 @@ public final class DashboardMain {
             "--run-schedule", (opts, val) -> opts.runScheduleId = val,
             "--bind", (opts, val) -> opts.bind = val,
             "--auth-mode", (opts, val) -> opts.authMode = val,
-            "--auth-config", (opts, val) -> opts.authConfig = val);
+            "--auth-config", (opts, val) -> opts.authConfig = val,
+            "--theme-config", (opts, val) -> opts.themeConfig = val);
 
     private static ParsedArgs parseArgs(String[] args) {
         ParsedArgs opts = new ParsedArgs();
@@ -155,6 +157,7 @@ public final class DashboardMain {
         out.println("  --bind <addr>           Bind address (default: 127.0.0.1; non-loopback requires --auth-mode)");
         out.println("  --auth-mode <mode>      Authentication mode: loopback|token|basic|oidc (default: loopback)");
         out.println("  --auth-config <path>    Path to JSON auth config file for token|basic|oidc modes");
+        out.println("  --theme-config <path>   Path to JSON custom brand/theme config file");
         out.println("  --no-open               Start without opening browser or mini control window");
         out.println("  --repo <path>           Target Maven/Gradle repository root (default: .)");
         out.println("  --self-test             Run isolated security, config, secrets, scheduler, and diff self-tests");
@@ -172,6 +175,7 @@ public final class DashboardMain {
         String bind = AuthProviderFactory.DEFAULT_BIND_ADDRESS;
         String authMode = AuthProviderFactory.DEFAULT_AUTH_MODE;
         @Nullable String authConfig;
+        @Nullable String themeConfig;
         boolean noOpen;
         String repo = ".";
         boolean selfTest;

@@ -92,6 +92,24 @@ class PublicApiReferenceCoverageTest {
 
         BrandPack brand = BrandPack.defaults();
         assertTrue(brand.toPublicMap().containsKey("accentColor"));
+        assertTrue(brand.toPublicMap().containsKey("direction"));
+        assertTrue(brand.toPublicMap().containsKey("defaultTheme"));
+
+        Path themeFile = tempDir.resolve("brand-theme.json");
+        Files.writeString(themeFile, "{\"accentColor\":\"#1D4ED8\",\"title\":\"Public API Brand\"}", StandardCharsets.UTF_8);
+        BrandPack fromJson = BrandPack.fromJsonFile(tempDir, themeFile);
+        assertEquals("Public API Brand", fromJson.title());
+        assertEquals(fromJson, defaults.withBrand(fromJson, List.of()).brand());
+        assertEquals(fromJson.title(), com.shaft.dashboard.config.YamlConfigLoader.loadOrDefault(tempDir, themeFile).brand().title());
+        assertNull(BrandPack.resolveContainedFavicon(tempDir, "assets/missing.ico"));
+        assertEquals(fromJson, BrandPack.applySystemPropertyOverrides(tempDir, fromJson));
+
+        int badThemeExit = DashboardMain.run(
+                new String[]{"--repo", tempDir.toString(), "--theme-config", tempDir.resolve("missing-theme.json").toString(), "--no-open"},
+                new PrintWriter(new StringWriter(), true),
+                new PrintWriter(new StringWriter(), true),
+                false);
+        assertEquals(2, badThemeExit);
 
         WorkspaceRegistry registry = new WorkspaceRegistry(tempDir.resolve("workspaces.json"));
         assertNotNull(WorkspaceRegistry.defaultRegistryPath());
