@@ -75,6 +75,30 @@ class TestNgLifecycleSoftVerificationTest {
         Assert.assertNull(ValidationsHelper.getVerificationErrorToForceFail());
     }
 
+    @Test
+    void standaloneFixtureDiscoveryOutsideProgrammaticRunDoesNotPoisonSuite() {
+        TestNG testng = new TestNG();
+        testng.setUseDefaultListeners(false);
+        testng.setVerbose(0);
+        TestListenerAdapter adapter = new TestListenerAdapter();
+        testng.addListener(adapter);
+        testng.addListener(new TestNGListener(() -> { }, () -> { }));
+        testng.setTestClasses(new Class<?>[]{
+                TestNgLifecycleFixtures.BeforeSuiteSoftFailureFixture.class,
+                TestNgLifecycleFixtures.BeforeClassSoftFailureFixture.class,
+                TestNgLifecycleFixtures.BeforeMethodSoftFailureAndThrowFixture.class,
+                TestNgLifecycleFixtures.AfterMethodSoftFailureFixture.class,
+                TestNgLifecycleFixtures.SuiteAndClassAfterSoftFailureFixture.class
+        });
+        testng.run();
+
+        Assert.assertTrue(adapter.getConfigurationFailures().isEmpty(),
+                "Standalone discovery must not fail configurations: " + adapter.getConfigurationFailures());
+        Assert.assertTrue(adapter.getFailedTests().isEmpty(),
+                "Standalone discovery must not fail tests: " + adapter.getFailedTests());
+        Assert.assertNull(ValidationsHelper.getVerificationErrorToForceFail());
+    }
+
     private static TestListenerAdapter runSuite(Class<?> fixtureClass) {
         TestNG testng = new TestNG();
         testng.setUseDefaultListeners(false);
@@ -83,7 +107,7 @@ class TestNgLifecycleSoftVerificationTest {
         testng.addListener(adapter);
         testng.addListener(new TestNGListener(() -> { }, () -> { }));
         testng.setTestClasses(new Class<?>[]{fixtureClass});
-        testng.run();
+        TestNgLifecycleFixtures.runProgrammatically(testng::run);
         return adapter;
     }
 }

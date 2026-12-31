@@ -15,7 +15,11 @@ import os
 import re
 import shutil
 import subprocess  # nosec B404 - invokes absolute gh with fixed REST argv.
+import sys
+import urllib.parse
 from pathlib import Path
+
+_HEX_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 CLASSIFICATION_LABELS = frozenset(
     {"breaking-change", "enhancement", "bug", "skip-release-notes"}
@@ -177,7 +181,14 @@ def apply_labels(repository: str, pr_number: int, labels: tuple[str, ...]) -> bo
         text=True,
         check=False,
     )
-    return completed.returncode == 0
+    if completed.returncode != 0:
+        print(
+            f"Warning: failed to apply release-note labels to {repository}#{pr_number} "
+            f"(gh exit {completed.returncode})",
+            file=sys.stderr,
+        )
+        return False
+    return True
 
 
 def _is_eligible_action(event: dict) -> bool:
@@ -231,19 +242,249 @@ def maybe_auto_label(
     return to_apply if applier(repository, number, to_apply) else None
 
 
+def fetch_pull_request(repository: str, pr_number: int) -> dict | None:
+    """Fetch live pull request metadata via GitHub REST API; return None on failure."""
+    executable = shutil.which("gh")
+    if executable is None or not repository or isinstance(pr_number, bool) or pr_number <= 0:
+        return None
+    completed = subprocess.run(  # nosec B603 - absolute gh, fixed REST API argv.
+        [executable, "api", f"repos/{repository}/pulls/{pr_number}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        print(
+            f"Warning: failed to fetch pull request {repository}#{pr_number} "
+            f"(gh exit {completed.returncode})",
+            file=sys.stderr,
+        )
+        return None
+    try:
+        payload = json.loads(completed.stdout)
+    except ValueError:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def has_unlabeled_classification_event(repository: str, pr_number: int) -> bool | None:
+    """Return True if a classification label was ever removed from the PR; None on API failure (fail closed)."""
+    executable = shutil.which("gh")
+    if executable is None or not repository or isinstance(pr_number, bool) or pr_number <= 0:
+        return None
+    query = urllib.parse.urlencode({"per_page": 100})
+    completed = subprocess.run(  # nosec B603 - absolute gh, fixed REST API argv.
+        [executable, "api", "--paginate", "--slurp", f"repos/{repository}/issues/{pr_number}/events?{query}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        print(
+            f"Warning: failed to inspect label history for {repository}#{pr_number} "
+            f"(gh exit {completed.returncode})",
+            file=sys.stderr,
+        )
+        return None
+    try:
+        pages = json.loads(completed.stdout)
+    except ValueError:
+        return None
+    if not isinstance(pages, list):
+        return None
+    for page in pages:
+        items = page if isinstance(page, list) else [page]
+        for item in items:
+            if not isinstance(item, dict) or item.get("event") != "unlabeled":
+                continue
+            label = item.get("label")
+            if isinstance(label, dict) and str(label.get("name") or "") in CLASSIFICATION_LABELS:
+                return True
+    return False
+
+
+def find_fork_pull_request_number(
+    repository: str,
+    head_sha: str,
+    head_branch: str,
+    *,
+    head_owner: str = "",
+) -> int | None:
+    """Resolve the single open cross-repo PR matching ``head_sha`` and ``head_branch``."""
+    executable = shutil.which("gh")
+    normalized_sha = head_sha.strip().lower()
+    if executable is None or not repository or not _HEX_SHA.fullmatch(normalized_sha) or not head_branch:
+        return None
+    params: dict[str, object] = {"state": "open", "per_page": 100}
+    if head_owner.strip():
+        params["head"] = f"{head_owner.strip()}:{head_branch}"
+    query = urllib.parse.urlencode(params)
+    completed = subprocess.run(  # nosec B603 - absolute gh, fixed REST API argv.
+        [executable, "api", "--paginate", "--slurp", f"repos/{repository}/pulls?{query}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        print(
+            f"Warning: failed to list open pull requests for {repository} "
+            f"(gh exit {completed.returncode})",
+            file=sys.stderr,
+        )
+        return None
+    try:
+        pages = json.loads(completed.stdout)
+    except ValueError:
+        return None
+    if not isinstance(pages, list):
+        return None
+    matches: list[int] = []
+    for page in pages:
+        items = page if isinstance(page, list) else [page]
+        for item in items:
+            if not isinstance(item, dict) or item.get("state") != "open":
+                continue
+            head = item.get("head")
+            if not isinstance(head, dict):
+                continue
+            if str(head.get("sha") or "").strip().lower() != normalized_sha or str(head.get("ref") or "") != head_branch:
+                continue
+            if not is_cross_repository_pr({"pull_request": item}, repository=repository):
+                continue
+            number = item.get("number")
+            if isinstance(number, int) and not isinstance(number, bool) and number > 0:
+                matches.append(number)
+    return matches[0] if len(matches) == 1 else None
+
+
+def _workflow_run_head_owner(workflow_run: dict) -> str:
+    head_repo = workflow_run.get("head_repository")
+    if not isinstance(head_repo, dict):
+        return ""
+    owner = head_repo.get("owner")
+    if isinstance(owner, dict) and str(owner.get("login") or "").strip():
+        return str(owner["login"]).strip()
+    full_name = str(head_repo.get("full_name") or "").strip()
+    if "/" in full_name:
+        return full_name.split("/", 1)[0].strip()
+    return ""
+
+
+def _workflow_run_is_cross_repo(workflow_run: dict, repository: str) -> bool:
+    head_repo = workflow_run.get("head_repository")
+    if head_repo is None:
+        return "head_repository" in workflow_run
+    if not isinstance(head_repo, dict):
+        return False
+    head_name = str(head_repo.get("full_name") or "").strip()
+    return bool(head_name) and head_name.casefold() != repository.strip().casefold()
+
+
+def _resolve_workflow_run_pr_number(
+    workflow_run: dict,
+    *,
+    repository: str,
+    head_sha: str,
+    head_branch: str,
+    pr_finder,
+) -> int | None:
+    prs = workflow_run.get("pull_requests")
+    if isinstance(prs, list) and len(prs) == 1 and isinstance(prs[0], dict):
+        number = prs[0].get("number")
+        if isinstance(number, int) and not isinstance(number, bool) and number > 0:
+            return number
+        return None
+    if isinstance(prs, list) and len(prs) > 1:
+        return None
+    head_owner = _workflow_run_head_owner(workflow_run)
+    try:
+        return pr_finder(repository, head_sha, head_branch, head_owner=head_owner)
+    except TypeError:
+        return pr_finder(repository, head_sha, head_branch)
+
+
+def maybe_auto_label_workflow_run(
+    event: dict,
+    *,
+    repository: str,
+    pr_finder=find_fork_pull_request_number,
+    pr_fetcher=fetch_pull_request,
+    unlabeled_checker=has_unlabeled_classification_event,
+    applier=apply_labels,
+) -> tuple[str, ...] | None:
+    """Safely infer and apply classification labels on a cross-repo fork PR from workflow_run metadata (#8831)."""
+    workflow_run = event.get("workflow_run")
+    if not isinstance(workflow_run, dict) or not repository:
+        return None
+    if str(workflow_run.get("event") or "").strip().lower() != "pull_request":
+        return None
+    if not _workflow_run_is_cross_repo(workflow_run, repository):
+        return None
+    head_sha = str(workflow_run.get("head_sha") or "").strip().lower()
+    head_branch = str(workflow_run.get("head_branch") or "").strip()
+    if not _HEX_SHA.fullmatch(head_sha) or not head_branch:
+        return None
+
+    pr_number = _resolve_workflow_run_pr_number(
+        workflow_run,
+        repository=repository,
+        head_sha=head_sha,
+        head_branch=head_branch,
+        pr_finder=pr_finder,
+    )
+    if pr_number is None:
+        return None
+
+    live_pr = pr_fetcher(repository, pr_number)
+    if not isinstance(live_pr, dict) or _is_bot(live_pr):
+        return None
+    if str(live_pr.get("state") or "").strip().lower() != "open":
+        return None
+    live_head = live_pr.get("head")
+    if not isinstance(live_head, dict) or str(live_head.get("sha") or "").strip().lower() != head_sha:
+        return None
+    if not is_cross_repository_pr({"pull_request": live_pr}, repository=repository):
+        return None
+
+    live_labels = _label_names(live_pr)
+    if live_labels & CLASSIFICATION_LABELS:
+        return None
+
+    was_unlabeled = unlabeled_checker(repository, pr_number)
+    if was_unlabeled is None or was_unlabeled:
+        return None
+
+    inferred = infer_labels(str(live_pr.get("title") or ""))
+    if not inferred:
+        return None
+    to_apply = tuple(label for label in inferred if label not in live_labels)
+    if not to_apply:
+        return None
+    return to_apply if applier(repository, pr_number, to_apply) else None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--event", type=Path, required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--event", type=Path)
+    group.add_argument("--workflow-run-event", type=Path)
     args = parser.parse_args(argv)
 
-    if not args.event.is_file():
+    event_path = args.workflow_run_event if args.workflow_run_event is not None else args.event
+    if not event_path.is_file():
         return 0
     try:
-        event = json.loads(args.event.read_text(encoding="utf-8"))
+        event = json.loads(event_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, ValueError):
         return 0
 
     repository = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if args.workflow_run_event is not None:
+        applied = maybe_auto_label_workflow_run(event, repository=repository)
+        if applied:
+            print(f"Auto-applied fork PR release-note labels: {', '.join(applied)}")
+        return 0
+
     applied = maybe_auto_label(event, repository=repository)
     if applied:
         print(f"Auto-applied release-note labels: {', '.join(applied)}")

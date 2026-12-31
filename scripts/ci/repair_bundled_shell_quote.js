@@ -22,7 +22,7 @@ const TARGETS = [
   { name: "minimatch", min: [11, 0, 25], label: ">=11.0.25" },
   { name: "follow-redirects", min: [1, 16, 2], label: ">=1.16.2" },
   { name: "shell-quote", min: [1, 11, 0], label: ">=1.11.0" },
-  { name: "ws", min: [8, 23, 0], label: ">=8.23.0" },
+  { name: "ws", min: [8, 23, 4], label: ">=8.23.4" },
   { name: "semver", min: [7, 8, 6], label: ">=7.8.6" },
   { name: "axios", min: [1, 22, 0], label: ">=1.22.0" },
 ];
