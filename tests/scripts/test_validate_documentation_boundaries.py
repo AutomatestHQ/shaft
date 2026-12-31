@@ -732,11 +732,57 @@ flowchart LR
             validate_repository(self.root),
         )
 
+    def test_accepts_immutable_central_dual_theme_hero_anchors(self):
+        sha = "81038a2463cdfbf7af0df011f43d6778f7169019"
+        base = f"https://raw.githubusercontent.com/AutomatestHQ/.github/{sha}/profile/assets/heroes/shaft"
+        dual = self.valid_readme.replace(
+            f'<a href="{HERO_MP4}">\n  <img src="{HERO_LOOP}" alt="SHAFT in action: a 3-line test and its green Allure report." width="820">\n</a>',
+            f'<a href="{base}/hero-light.gif#gh-light-mode-only"><img src="{base}/hero-light.gif#gh-light-mode-only" alt="Hero light" width="820"></a>'
+            f'<a href="{base}/hero-dark.gif#gh-dark-mode-only"><img src="{base}/hero-dark.gif#gh-dark-mode-only" alt="Hero dark" width="820"></a>',
+        )
+        self.write("README.md", dual)
+        self.assertEqual(validate_repository(self.root), [])
+
+    def test_rejects_mutable_branch_or_mismatched_central_hero_urls(self):
+        sha_a = "81038a2463cdfbf7af0df011f43d6778f7169019"
+        sha_b = "0123456789abcdef0123456789abcdef01234567"
+        hero_msg = "README.md must embed either the legacy hero loop or paired dual-theme hero-{light,dark}.gif anchors"
+        legacy = f'<a href="{HERO_MP4}">\n  <img src="{HERO_LOOP}" alt="SHAFT in action: a 3-line test and its green Allure report." width="820">\n</a>'
+        for label, light_ref, dark_ref in (
+            (
+                "mutable branch",
+                "https://raw.githubusercontent.com/AutomatestHQ/.github/main/profile/assets/heroes/shaft/hero-light.gif#gh-light-mode-only",
+                "https://raw.githubusercontent.com/AutomatestHQ/.github/main/profile/assets/heroes/shaft/hero-dark.gif#gh-dark-mode-only",
+            ),
+            (
+                "mismatched sha",
+                f"https://raw.githubusercontent.com/AutomatestHQ/.github/{sha_a}/profile/assets/heroes/shaft/hero-light.gif#gh-light-mode-only",
+                f"https://raw.githubusercontent.com/AutomatestHQ/.github/{sha_b}/profile/assets/heroes/shaft/hero-dark.gif#gh-dark-mode-only",
+            ),
+            (
+                "local deleted hero",
+                ".github/assets/readme/hero-light.gif#gh-light-mode-only",
+                ".github/assets/readme/hero-dark.gif#gh-dark-mode-only",
+            ),
+        ):
+            with self.subTest(label=label):
+                self.write(
+                    "README.md",
+                    self.valid_readme.replace(
+                        legacy,
+                        f'<a href="{light_ref}"><img src="{light_ref}" alt="Hero light" width="820"></a>'
+                        f'<a href="{dark_ref}"><img src="{dark_ref}" alt="Hero dark" width="820"></a>',
+                    ),
+                )
+                self.assertIn(hero_msg, validate_repository(self.root))
+
     def test_rejects_whitespace_between_dual_theme_hero_anchors(self):
+        sha = "81038a2463cdfbf7af0df011f43d6778f7169019"
+        base = f"https://raw.githubusercontent.com/AutomatestHQ/.github/{sha}/profile/assets/heroes/shaft"
         dual_bad = self.valid_readme.replace(
             f'<a href="{HERO_MP4}">\n  <img src="{HERO_LOOP}" alt="SHAFT in action: a 3-line test and its green Allure report." width="820">\n</a>',
-            '<a href=".github/assets/readme/hero-light.gif#gh-light-mode-only"><img src=".github/assets/readme/hero-light.gif#gh-light-mode-only" alt="Hero light" width="820"></a> '
-            '<a href=".github/assets/readme/hero-dark.gif#gh-dark-mode-only"><img src=".github/assets/readme/hero-dark.gif#gh-dark-mode-only" alt="Hero dark" width="820"></a>',
+            f'<a href="{base}/hero-light.gif#gh-light-mode-only"><img src="{base}/hero-light.gif#gh-light-mode-only" alt="Hero light" width="820"></a> '
+            f'<a href="{base}/hero-dark.gif#gh-dark-mode-only"><img src="{base}/hero-dark.gif#gh-dark-mode-only" alt="Hero dark" width="820"></a>',
         )
         self.write("README.md", dual_bad)
         self.assertIn(

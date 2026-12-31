@@ -61,8 +61,11 @@ _BUILD_BADGE = re.compile(
     flags=re.IGNORECASE,
 )
 HERO_LOOP = ".github/assets/readme/shaft-hero-loop.gif"
-HERO_LIGHT = ".github/assets/readme/hero-light.gif#gh-light-mode-only"
-HERO_DARK = ".github/assets/readme/hero-dark.gif#gh-dark-mode-only"
+HERO_CENTRAL_URL = re.compile(
+    r"^https://raw\.githubusercontent\.com/AutomatestHQ/\.github/"
+    r"(?P<sha>[0-9a-f]{40})/profile/assets/heroes/shaft/"
+    r"hero-(?P<theme>light|dark)\.gif#gh-(?P=theme)-mode-only$"
+)
 _THEME_FRAGMENTS = ("#gh-light-mode-only", "#gh-dark-mode-only")
 HERO_RELEASE_PREFIX = "https://github.com/AutomatestHQ/shaft/releases/download/"
 UPGRADE_CTA = "Upgrade to SHAFT Engine"
@@ -266,16 +269,28 @@ def _hero_errors(link_scan: str, visible: str) -> list[str]:
         and href.startswith(HERO_RELEASE_PREFIX)
         and href.lower().endswith(".mp4")
     ]
+    def _central_sha(value: str, theme: str) -> str | None:
+        match = HERO_CENTRAL_URL.fullmatch(value)
+        return match.group("sha") if match and match.group("theme") == theme else None
+
     def _has_img_src(body: str, expected: str) -> bool:
         return any(
             _attributes(img.group(1)).get("src", "") == expected
             for img in _IMG_TAG.finditer(body)
         )
 
-    light_imgs = [src for src in imgs if src == HERO_LIGHT]
-    dark_imgs = [src for src in imgs if src == HERO_DARK]
-    light_linked = [href for href, body in anchors if href == HERO_LIGHT and _has_img_src(body, HERO_LIGHT)]
-    dark_linked = [href for href, body in anchors if href == HERO_DARK and _has_img_src(body, HERO_DARK)]
+    light_imgs = [src for src in imgs if _central_sha(src, "light") is not None]
+    dark_imgs = [src for src in imgs if _central_sha(src, "dark") is not None]
+    light_linked = [
+        href
+        for href, body in anchors
+        if _central_sha(href, "light") is not None and _has_img_src(body, href)
+    ]
+    dark_linked = [
+        href
+        for href, body in anchors
+        if _central_sha(href, "dark") is not None and _has_img_src(body, href)
+    ]
     legacy_ok = (
         len(loops) == 1
         and len(linked_legacy) == 1
@@ -287,6 +302,7 @@ def _hero_errors(link_scan: str, visible: str) -> list[str]:
         and len(dark_imgs) == 1
         and len(light_linked) == 1
         and len(dark_linked) == 1
+        and _central_sha(light_linked[0], "light") == _central_sha(dark_linked[0], "dark")
         and not loops
     )
     if not (legacy_ok or dual_ok):
