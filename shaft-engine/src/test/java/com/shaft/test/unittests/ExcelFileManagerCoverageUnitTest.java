@@ -102,6 +102,15 @@ public class ExcelFileManagerCoverageUnitTest {
         Assert.assertEquals(excelFileManager.get().getColumnNameUsingRowNameAndCellData("Sheet2", "numericRow", "42"), "Data2");
     }
 
+    @Test
+    public void getCellDataShouldFindRowsAndColumnsPastNumericOrMissingNames() {
+        ExcelFileManager excel = excelFileManager.get();
+        Assert.assertEquals(excel.getCellData("Sheet1", "1001", "testData1"), "numeric row name");
+        Assert.assertEquals(excel.getCellData("Sheet1", "lastRow", "testData1"), "last row");
+        Assert.assertEquals(excel.getCellData("Sheet1", "lastRow", "99"), "numeric column name");
+        Assert.assertEquals(excel.getCellData("Sheet1", "lastRow", "testData5"), "last column");
+    }
+
     private static void createWorkbook(Path path) throws IOException {
         try (XSSFWorkbook workbook = new XSSFWorkbook();
              OutputStream outputStream = Files.newOutputStream(path)) {
@@ -121,6 +130,7 @@ public class ExcelFileManagerCoverageUnitTest {
             header.createCell(1).setCellValue("testData1");
             header.createCell(2).setCellValue("testData2");
             header.createCell(3).setCellValue(99);
+            header.createCell(5).setCellValue("testData5");
 
             Row numericRow = sheet.createRow(1);
             numericRow.createCell(0).setCellValue("numericRow");
@@ -174,6 +184,19 @@ public class ExcelFileManagerCoverageUnitTest {
             Row smallDecimalRow = sheet.createRow(12);
             smallDecimalRow.createCell(0).setCellValue("smallDecimalRow");
             smallDecimalRow.createCell(1).setCellValue(0.0005);
+
+            Row numericNameRow = sheet.createRow(13);
+            numericNameRow.createCell(0).setCellValue(1001);
+            numericNameRow.createCell(1).setCellValue("numeric row name");
+
+            Row missingNameRow = sheet.createRow(14);
+            missingNameRow.createCell(1).setCellValue("no row name");
+
+            Row lastRow = sheet.createRow(15);
+            lastRow.createCell(0).setCellValue("lastRow");
+            lastRow.createCell(1).setCellValue("last row");
+            lastRow.createCell(3).setCellValue("numeric column name");
+            lastRow.createCell(5).setCellValue("last column");
             creationHelper.createFormulaEvaluator().evaluateAll();
 
             workbook.write(outputStream);
