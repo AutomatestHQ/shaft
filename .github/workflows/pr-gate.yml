@@ -1002,7 +1002,7 @@ jobs:
           bash scripts/ci/build_retry.sh 2 60
           mvn --batch-mode
           -pl ${{ matrix.module }}
-          -am install -DskipTests -Djacoco.skip=true '-DheadlessExecution=true' '-Dallure.automaticallyOpen=false' -Dgpg.skip
+          -am install -DskipTests -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dcyclonedx.skip=true '-DheadlessExecution=true' '-Dallure.automaticallyOpen=false' -Dgpg.skip
       - name: Run shaft-engine unit tests
         if: matrix.module == 'shaft-engine'
         env:
@@ -1679,7 +1679,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: python3 scripts/ci/codecov_status_gate.py --sha "$HEAD_SHA" --pr "$PR_NUMBER" --timeout 360
+        run: python3 scripts/ci/codecov_status_gate.py --sha "$HEAD_SHA" --pr "$PR_NUMBER" --timeout 360 --settle 60 --stale-pass-grace 90
 
   summary:
     name: PR Gate Summary

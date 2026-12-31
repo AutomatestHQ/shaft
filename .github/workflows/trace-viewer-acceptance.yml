@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "shaft-engine/src/main/java/com/shaft/tools/io/internal/**"
+      - "shaft-engine/src/main/java/com/shaft/tools/internal/support/ReportHtmlTheme.java"
+      - "shaft-engine/src/main/resources/report-templates/**"
       - "shaft-engine/src/main/java/com/shaft/gui/browser/internal/**"
       - "shaft-engine/src/test/java/com/shaft/gui/browser/internal/BrowserNetworkUploadAcceptanceTest.java"
       - "shaft-engine/src/test/java/com/shaft/gui/browser/internal/BidiRequestBodyAcceptanceTest.java"
@@ -21,6 +23,8 @@ on:
     branches: [ main ]
     paths:
       - "shaft-engine/src/main/java/com/shaft/tools/io/internal/**"
+      - "shaft-engine/src/main/java/com/shaft/tools/internal/support/ReportHtmlTheme.java"
+      - "shaft-engine/src/main/resources/report-templates/**"
       - "shaft-engine/src/main/java/com/shaft/gui/browser/internal/**"
       - "shaft-engine/src/test/java/com/shaft/gui/browser/internal/BrowserNetworkUploadAcceptanceTest.java"
       - "shaft-engine/src/test/java/com/shaft/gui/browser/internal/BidiRequestBodyAcceptanceTest.java"
@@ -66,6 +70,7 @@ jobs:
         # io.qameta.allure artifact from allure-bom, not a sibling module.
         run: >-
           mvn -pl shaft-engine -am install -DskipTests -Dgpg.skip
+          -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dcyclonedx.skip=true
           -Dallure.automaticallyOpen=false
       - name: Install Playwright browser
         run: >-
@@ -108,6 +113,7 @@ jobs:
       - name: Install reactor modules locally
         run: >-
           mvn -pl shaft-engine -am install -DskipTests -Dgpg.skip
+          -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dcyclonedx.skip=true
           -Dallure.automaticallyOpen=false
       - name: Provision the Allure 2 and Allure 3 CLIs
         run: |

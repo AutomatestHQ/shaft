@@ -1475,6 +1475,183 @@ public class TraceViewerBrowserAcceptanceTest {
         Files.deleteIfExists(Path.of("target", "trace-viewer-browser-acceptance-v1.html"));
     }
 
+    @Test(groups = "trace-viewer-browser-acceptance")
+    public void caliberV21ObsidianLightDarkAndReducedMotionShouldPassContrastAndZeroBannedHexes() throws Exception {
+        Path chrome = chromeExecutable();
+        ViewerFixture fixture = generateViewerFixture();
+        List<String> consoleErrors = new ArrayList<>();
+        List<String> pageErrors = new ArrayList<>();
+        List<String> externalRequests = new ArrayList<>();
+        try (Playwright playwright = Playwright.create();
+             Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
+                     .setExecutablePath(chrome).setHeadless(true))) {
+            assertCaliberViewerMode(browser, fixture.html(), ColorScheme.LIGHT, ReducedMotion.NO_PREFERENCE,
+                    consoleErrors, pageErrors, externalRequests);
+            assertCaliberViewerMode(browser, fixture.html(), ColorScheme.DARK, ReducedMotion.NO_PREFERENCE,
+                    consoleErrors, pageErrors, externalRequests);
+            assertCaliberViewerMode(browser, fixture.html(), ColorScheme.DARK, ReducedMotion.REDUCE,
+                    consoleErrors, pageErrors, externalRequests);
+            Assert.assertTrue(consoleErrors.isEmpty(), "Console errors: " + consoleErrors);
+            Assert.assertTrue(pageErrors.isEmpty(), "Page errors: " + pageErrors);
+            Assert.assertTrue(externalRequests.isEmpty(), "External requests: " + externalRequests);
+        } finally {
+            deleteTraceFixture();
+        }
+    }
+
+    private static void assertCaliberViewerMode(
+            Browser browser, Path html, ColorScheme scheme, ReducedMotion motion,
+            List<String> consoleErrors, List<String> pageErrors, List<String> externalRequests) {
+        try (BrowserContext context = browser.newContext(new Browser.NewContextOptions()
+                .setViewportSize(1440, 960).setColorScheme(scheme).setReducedMotion(motion))) {
+            context.setOffline(true);
+            context.onRequest(request -> {
+                String url = request.url();
+                if (!url.startsWith("file:") && !url.startsWith("data:") && !url.startsWith("blob:")) {
+                    externalRequests.add(url);
+                }
+            });
+            Page page = context.newPage();
+            page.onPageError(pageErrors::add);
+            page.onConsoleMessage(msg -> {
+                if ("error".equalsIgnoreCase(msg.type())) {
+                    consoleErrors.add(msg.text());
+                }
+            });
+            openViewer(page, html.toUri().toString());
+            assertViewerNoBannedHexes(page);
+            assertViewerThemeAndContrast(page, scheme);
+            assertViewerReadableFailureTrace(page);
+            if (motion == ReducedMotion.REDUCE) {
+                assertViewerReducedMotionClamped(page);
+            }
+        }
+    }
+
+    private static void assertViewerNoBannedHexes(Page page) {
+        @SuppressWarnings("unchecked")
+        List<String> violations = (List<String>) page.evaluate("""
+                () => {
+                  const banned = [
+                    '#c4162a','#526378','#e11d48','#06080d','#10141c','#161c28','#f2f7ff',
+                    '#ff3b4d','#2f7dff','#61d4ff','#1b5fd6','#0a6fbf','#0060a8','#006ec0',
+                    '#0162ab','#00e5ff','#474747','#484848','#083344','#06b6d4','#0b1220',
+                    '#07111f','#102a31','#00263f','#af0505','#ffb547','#ffc46b','#7fd8c4',
+                    '#4cc2ff','#8cc8ff','#7cc4fa','#f5fdff','#dff5f4','#0ea5e9','#14b8a6',
+                    '#00447a','#b3dcff','#d9eeff'
+                  ];
+                  const css = Array.from(document.querySelectorAll('style'))
+                    .map(s => (s.textContent || '').toLowerCase()).join('\\n');
+                  return banned.filter(hex => css.includes(hex));
+                }""");
+        Assert.assertTrue(violations.isEmpty(), "Rendered viewer CSS contains banned hexes: " + violations);
+    }
+
+    private static void assertViewerThemeAndContrast(Page page, ColorScheme scheme) {
+        String bodyBg = String.valueOf(page.locator("body").evaluate("e => getComputedStyle(e).backgroundColor"));
+        String panelBg = String.valueOf(page.locator(".panel").first().evaluate("e => getComputedStyle(e).backgroundColor"));
+        if (scheme == ColorScheme.DARK) {
+            Assert.assertEquals(bodyBg, "rgb(15, 23, 42)", "Dark body canvas must be Obsidian #0F172A");
+            Assert.assertEquals(panelBg, "rgb(22, 32, 51)", "Dark card surface must be Obsidian #162033");
+        } else {
+            Assert.assertEquals(bodyBg, "rgb(248, 250, 252)", "Light body canvas must be #F8FAFC");
+            Assert.assertEquals(panelBg, "rgb(255, 255, 255)", "Light card surface must be #FFFFFF");
+        }
+        String searchBorder = String.valueOf(page.locator("#action-search")
+                .evaluate("e => getComputedStyle(e).borderTopColor"));
+        double searchBorderContrast = rgbContrastRatio(searchBorder, panelBg);
+        Assert.assertTrue(searchBorderContrast >= 3.0,
+                "SC 1.4.11 control border contrast must be >= 3.0:1 (" + searchBorder + " on " + panelBg + "): "
+                        + searchBorderContrast);
+        page.locator("#action-tabs button").first().click();
+        page.keyboard().press("Tab");
+        var focusedTab = page.locator("#action-tabs button").nth(1);
+        Assert.assertEquals(focusedTab.evaluate(
+                        "e => e === document.activeElement && e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none' && parseFloat(getComputedStyle(e).outlineWidth) >= 1"),
+                true, "Tab focus must render a visible non-none focus outline on the active tab");
+        String focusOutline = String.valueOf(focusedTab.evaluate("e => getComputedStyle(e).outlineColor"));
+        double focusContrast = rgbContrastRatio(focusOutline, panelBg);
+        Assert.assertTrue(focusContrast >= 3.0,
+                "SC 1.4.11 focus outline contrast must be >= 3.0:1 (" + focusOutline + " on " + panelBg + "): "
+                        + focusContrast);
+    }
+
+    private static void assertViewerReadableFailureTrace(Page page) {
+        page.locator("button[data-tab=errors]").click();
+        Assert.assertTrue(page.locator("#error-list").textContent().contains("expected receipt"),
+                "Errors tab must render failure message");
+        String errorColor = String.valueOf(page.locator("#error-list li").first()
+                .evaluate("e => getComputedStyle(e).color"));
+        String errorBg = String.valueOf(page.locator("#error-list li").first()
+                .evaluate("e => getComputedStyle(e).backgroundColor"));
+        double errorContrast = rgbContrastRatio(errorColor, errorBg);
+        Assert.assertTrue(errorContrast >= 4.5,
+                "Failure error text contrast must be >= 4.5:1 (" + errorColor + " on " + errorBg + "): "
+                        + errorContrast);
+        page.locator("button[data-tab=exception]").click();
+        String exceptionText = page.locator("#tab-content").textContent();
+        Assert.assertTrue(exceptionText.contains("expected receipt") && exceptionText.contains("AssertionError"),
+                "Exception tab must render failure stack trace: " + exceptionText);
+        String traceColor = String.valueOf(page.locator("#tab-content").evaluate("e => getComputedStyle(e).color"));
+        String traceBg = String.valueOf(page.locator("#tab-content").evaluate("e => getComputedStyle(e).backgroundColor"));
+        double traceContrast = rgbContrastRatio(traceColor, traceBg);
+        Assert.assertTrue(traceContrast >= 4.5,
+                "Failure stack trace contrast must be >= 4.5:1 (" + traceColor + " on " + traceBg + "): "
+                        + traceContrast);
+    }
+
+    private static void assertViewerReducedMotionClamped(Page page) {
+        Assert.assertEquals(page.locator(".action").first()
+                .evaluate("e => getComputedStyle(e).transitionDuration"), "0s");
+        String motionDurations = String.valueOf(page.evaluate("""
+                () => {
+                  const a = document.createElement('span');
+                  a.className = 'caliber-confirm-pulse';
+                  const b = document.createElement('span');
+                  b.className = 'caliber-optical-icon-swap';
+                  document.body.append(a, b);
+                  const res = getComputedStyle(a).animationDuration + '|' + getComputedStyle(b).animationDuration;
+                  a.remove();
+                  b.remove();
+                  return res;
+                }"""));
+        Assert.assertEquals(motionDurations, "0s|0s",
+                "ConfirmPulse and OpticalIconSwap must clamp to 0s under prefers-reduced-motion: reduce");
+    }
+
+    static double rgbContrastRatio(String fgRgb, String bgRgb) {
+        double l1 = relativeLuminance(parseRgb(fgRgb));
+        double l2 = relativeLuminance(parseRgb(bgRgb));
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }
+
+    private static int[] parseRgb(String cssColor) {
+        var matcher = java.util.regex.Pattern.compile(
+                        "rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)(?:\\s*,\\s*([0-9.]+))?\\s*\\)")
+                .matcher(cssColor);
+        Assert.assertTrue(matcher.matches(), "Expected opaque rgb()/rgba() color, got: " + cssColor);
+        if (matcher.group(4) != null) {
+            double alpha = Double.parseDouble(matcher.group(4));
+            Assert.assertTrue(alpha >= 1.0, "Contrast check requires opaque color, got: " + cssColor);
+        }
+        return new int[]{
+                Integer.parseInt(matcher.group(1)),
+                Integer.parseInt(matcher.group(2)),
+                Integer.parseInt(matcher.group(3))
+        };
+    }
+
+    private static double relativeLuminance(int[] rgb) {
+        double r = linearizeChannel(rgb[0] / 255.0);
+        double g = linearizeChannel(rgb[1] / 255.0);
+        double b = linearizeChannel(rgb[2] / 255.0);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    private static double linearizeChannel(double c) {
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+
     @SuppressWarnings("unused")
     private static void marker() {
         // Reflection-only fixture marker used as the synthetic TestNG source method.

@@ -45,51 +45,7 @@ class DashboardServerApiRoutesTest {
                 assertEquals(200, get(http, port, p).statusCode(), p);
             }
             String dashboardCss = get(http, port, "/styles.css").body().toLowerCase(Locale.ROOT);
-            assertTrue(dashboardCss.contains("#00335c") && dashboardCss.contains("#005596"));
-            assertTrue(dashboardCss.contains("prefers-color-scheme: dark") && dashboardCss.contains(":root[data-theme=\"dark\"]"));
-            String cssNoComments = dashboardCss.replaceAll("(?s)/\\*.*?\\*/", "");
-            var lightRoot = java.util.regex.Pattern.compile("(?s)(?:^|\\n):root\\s*\\{([^}]*)\\}").matcher(cssNoComments);
-            assertTrue(lightRoot.find());
-            assertTrue(lightRoot.group(1).contains("--shaft-hud-border: #005596"));
-            assertTrue(lightRoot.group(1).contains("--shaft-interactive-border: var(--shaft-accent)"));
-            assertTrue(lightRoot.group(1).contains("--shaft-bg: #f8fafc"));
-            assertTrue(lightRoot.group(1).contains("--shaft-control-border: #64748b"));
-            assertTrue(lightRoot.group(1).contains("--shaft-focus-ring: #005596"));
-            assertTrue(lightRoot.group(1).contains("--caliber-font-display:"));
-            assertTrue(lightRoot.group(1).contains("--caliber-font-text:"));
-            var mediaDark = java.util.regex.Pattern.compile("(?s):root:not\\(\\[data-theme=\"light\"\\]\\)\\s*\\{([^}]*)\\}").matcher(cssNoComments);
-            assertTrue(mediaDark.find());
-            assertTrue(mediaDark.group(1).contains("--shaft-hud-border: #64748b"));
-            assertTrue(mediaDark.group(1).contains("--shaft-interactive-border: #64748b"));
-            assertTrue(mediaDark.group(1).contains("--shaft-control-border: #64748b"));
-            assertTrue(mediaDark.group(1).contains("--shaft-focus-ring: #cbd5e1"));
-            var attrDark = java.util.regex.Pattern.compile("(?s):root\\[data-theme=\"dark\"\\]\\s*\\{([^}]*)\\}").matcher(cssNoComments);
-            assertTrue(attrDark.find());
-            assertTrue(attrDark.group(1).contains("--shaft-hud-border: #64748b"));
-            assertTrue(attrDark.group(1).contains("--shaft-interactive-border: #64748b"));
-            assertTrue(attrDark.group(1).contains("--shaft-control-border: #64748b"));
-            assertTrue(attrDark.group(1).contains("--shaft-focus-ring: #cbd5e1"));
-            assertFalse(java.util.regex.Pattern.compile("--shaft-hud-border\\s*:\\s*#334155").matcher(cssNoComments).find());
-            assertFalse(java.util.regex.Pattern.compile("(?<![-\\w])border(?:-(?:top|right|bottom|left))?(?:-color)?\\s*:[^;]*(?:var\\(--shaft-(?:accent|cyan)\\)|#005596)").matcher(cssNoComments).find());
-            for (String sel : new String[]{"input:focus, select:focus", ".modal-tabs .btn.active", ".preset-chip:hover, .day-pill:hover, .filter-pill:hover", ".day-pill.active, .filter-pill.active"}) {
-                assertTrue(java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(sel) + "\\s*\\{[^}]*border-color\\s*:\\s*var\\(--shaft-interactive-border\\)").matcher(cssNoComments).find(), sel);
-            }
-            assertTrue(cssNoComments.contains("100svh") && !cssNoComments.contains("100vh"));
-            assertTrue(cssNoComments.contains("tabular-nums slashed-zero"));
-            assertTrue(cssNoComments.contains(":focus-visible"));
-            assertTrue(cssNoComments.contains("0ms !important"));
-            assertTrue(cssNoComments.contains("env(safe-area-inset-bottom)"));
-            assertTrue(cssNoComments.contains("@media (hover: hover) and (pointer: fine)"));
-            assertTrue(cssNoComments.contains("@media (max-width: 480px)"));
-            int mobileIdx = cssNoComments.indexOf("@media (max-width: 480px)");
-            String desktopCss = cssNoComments.substring(0, mobileIdx);
-            String mobileCss = cssNoComments.substring(mobileIdx);
-            String fittsSelectors = ".nav-tab, .btn, .exec-mode-btn, .preset-chip, .day-pill, .filter-pill, .stage-node, .pill-btn, .workspace-select";
-            assertTrue(desktopCss.contains(fittsSelectors + " { min-height: 40px; }"));
-            assertTrue(mobileCss.contains(fittsSelectors + " { min-width: 44px; min-height: 44px; }"));
-            assertFalse(dashboardCss.contains("#c4162a") || dashboardCss.contains("#526378")
-                    || dashboardCss.contains("#484848")
-                    || dashboardCss.contains("#0891b2") || dashboardCss.contains("#22d3ee"));
+            assertDashboardCaliberV21Css(dashboardCss);
             String dashboardHtml = get(http, port, "/").body();
             assertTrue(dashboardHtml.contains("id=\"dashboard-theme-select\"") && dashboardHtml.contains("src=\"/theme.js\""));
             assertEquals(404, get(http, port, "/does-not-exist.js").statusCode());
@@ -272,6 +228,83 @@ class DashboardServerApiRoutesTest {
             assertEquals(400, post(http, port, token, "/api/schedules", "{not-json").statusCode());
         } finally {
             server.stop();
+        }
+    }
+
+    private static void assertDashboardCaliberV21Css(String dashboardCss) {
+        assertTrue(dashboardCss.contains("#00335c"));
+        assertTrue(dashboardCss.contains("#005596"));
+        assertTrue(dashboardCss.contains("prefers-color-scheme: dark"));
+        assertTrue(dashboardCss.contains(":root[data-theme=\"dark\"]"));
+        String cssNoComments = dashboardCss.replaceAll("(?s)/\\*.*?\\*/", "");
+        var lightRoot = java.util.regex.Pattern.compile("(?s)(?:^|\\n):root\\s*\\{([^}]*)\\}").matcher(cssNoComments);
+        assertTrue(lightRoot.find());
+        String lightTokens = lightRoot.group(1);
+        for (String cssVar : new String[]{
+                "--shaft-hud-border: #005596",
+                "--shaft-interactive-border: var(--shaft-accent)",
+                "--shaft-bg: #f8fafc",
+                "--shaft-control-border: #64748b",
+                "--shaft-focus-ring: #005596",
+                "--caliber-font-display:",
+                "--caliber-font-text:"}) {
+            assertTrue(lightTokens.contains(cssVar), cssVar);
+        }
+        assertDarkBlockTokens(cssNoComments, "(?s):root:not\\(\\[data-theme=\"light\"\\]\\)\\s*\\{([^}]*)\\}");
+        assertDarkBlockTokens(cssNoComments, "(?s):root\\[data-theme=\"dark\"\\]\\s*\\{([^}]*)\\}");
+        assertFalse(java.util.regex.Pattern.compile("--shaft-hud-border\\s*:\\s*#334155").matcher(cssNoComments).find());
+        assertFalse(java.util.regex.Pattern.compile("(?<![-\\w])border(?:-(?:top|right|bottom|left))?(?:-color)?\\s*:[^;]*(?:var\\(--shaft-(?:accent|cyan)\\)|#005596)").matcher(cssNoComments).find());
+        for (String sel : new String[]{"input:focus, select:focus", ".modal-tabs .btn.active", ".preset-chip:hover, .day-pill:hover, .filter-pill:hover", ".day-pill.active, .filter-pill.active"}) {
+            assertTrue(java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(sel) + "\\s*\\{[^}]*border-color\\s*:\\s*var\\(--shaft-interactive-border\\)").matcher(cssNoComments).find(), sel);
+        }
+        assertDashboardMotionAndPartition(dashboardCss, cssNoComments);
+    }
+
+    private static void assertDarkBlockTokens(String cssNoComments, String blockRegex) {
+        var matcher = java.util.regex.Pattern.compile(blockRegex).matcher(cssNoComments);
+        assertTrue(matcher.find(), blockRegex);
+        String block = matcher.group(1);
+        for (String cssVar : new String[]{
+                "--shaft-hud-border: #64748b",
+                "--shaft-interactive-border: #64748b",
+                "--shaft-control-border: #64748b",
+                "--shaft-focus-ring: #cbd5e1",
+                "--shaft-link: #38bdf8"}) {
+            assertTrue(block.contains(cssVar), cssVar);
+        }
+    }
+
+    private static void assertDashboardMotionAndPartition(String dashboardCss, String cssNoComments) {
+        assertTrue(cssNoComments.contains("100svh"));
+        assertFalse(cssNoComments.contains("100vh"));
+        for (String required : new String[]{
+                "tabular-nums slashed-zero",
+                ":focus-visible",
+                "0ms !important",
+                "env(safe-area-inset-bottom)",
+                "@media (hover: hover) and (pointer: fine)",
+                "@media (max-width: 480px)",
+                "caliberconfirmpulse",
+                "220ms",
+                "caliberopticaliconswap",
+                "180ms",
+                "ibm plex sans",
+                "ibm plex mono",
+                "scale(0.97)"}) {
+            assertTrue(cssNoComments.contains(required), required);
+        }
+        int mobileIdx = cssNoComments.indexOf("@media (max-width: 480px)");
+        String fittsSelectors = ".nav-tab, .btn, .exec-mode-btn, .preset-chip, .day-pill, .filter-pill, .stage-node, .pill-btn, .workspace-select";
+        assertTrue(cssNoComments.substring(0, mobileIdx).contains(fittsSelectors + " { min-height: 40px; }"));
+        assertTrue(cssNoComments.substring(mobileIdx).contains(fittsSelectors + " { min-width: 44px; min-height: 44px; }"));
+        for (String banned : new String[]{
+                "#c4162a", "#526378", "#e11d48", "#06080d", "#10141c", "#161c28", "#f2f7ff",
+                "#ff3b4d", "#2f7dff", "#61d4ff", "#1b5fd6", "#0a6fbf", "#0060a8", "#006ec0",
+                "#0162ab", "#00e5ff", "#474747", "#484848", "#083344", "#06b6d4", "#0b1220",
+                "#07111f", "#102a31", "#00263f", "#af0505", "#ffb547", "#ffc46b", "#7fd8c4",
+                "#4cc2ff", "#8cc8ff", "#7cc4fa", "#f5fdff", "#dff5f4", "#0ea5e9", "#14b8a6",
+                "#00447a", "#b3dcff", "#d9eeff", "#0891b2", "#22d3ee"}) {
+            assertFalse(dashboardCss.contains(banned), banned);
         }
     }
 

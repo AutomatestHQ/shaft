@@ -37,7 +37,9 @@ class CaliberUiMotionAndUxLawOracleTest {
         String css = Files.readString(resolveReportCssPath(), StandardCharsets.UTF_8);
         AuditResult result = CaliberUiMotionAndUxLawOracle.auditCssAndBundle(css, true);
         assertTrue(result.passed(), () -> "Unexpected CSS violations: " + result.violations());
-        assertTrue(css.contains("--caliber-focus-ring: #60A5FA;"));
+        assertTrue(css.contains("--caliber-focus-ring: #38BDF8;"));
+        assertTrue(css.contains("--caliber-link: #38BDF8;"));
+        assertFalse(css.contains("#60A5FA"));
         int mobileIdx = css.indexOf("@media (max-width: 375px)");
         assertTrue(mobileIdx >= 0);
         String mobileBlock = css.substring(mobileIdx, css.indexOf("@media (prefers-reduced-motion: reduce)", mobileIdx));

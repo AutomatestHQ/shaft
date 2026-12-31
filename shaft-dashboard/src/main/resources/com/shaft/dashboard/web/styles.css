@@ -9,8 +9,12 @@
 :root {
   color-scheme: light dark;
   --caliber-font-display: 'Caliber Display', 'Roboto Slab', -apple-system, BlinkMacSystemFont, sans-serif;
-  --caliber-font-text: 'Caliber Text', 'Lato', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --caliber-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --caliber-font-text: 'Caliber Text', 'IBM Plex Sans', 'Lato', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --caliber-font-mono: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --caliber-duration-confirm: 220ms;
+  --caliber-duration-icon-swap: 180ms;
+  --caliber-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --shaft-link: #005596;
   --shaft-navy: #00335C;
   --shaft-slate: #0F172A;
   --shaft-accent: #005596;
@@ -74,6 +78,7 @@
     --shaft-accent-hover: #00335C;
     --shaft-accent-glow: rgba(0, 85, 150, 0.45);
     --shaft-on-accent: #FFFFFF;
+    --shaft-link: #38BDF8;
     --shaft-bg: #0F172A;
     --shaft-surface: #162033;
     --shaft-surface-alt: #1E293B;
@@ -118,6 +123,7 @@
   --shaft-accent-hover: #00335C;
   --shaft-accent-glow: rgba(0, 85, 150, 0.45);
   --shaft-on-accent: #FFFFFF;
+  --shaft-link: #38BDF8;
   --shaft-bg: #0F172A;
   --shaft-surface: #162033;
   --shaft-surface-alt: #1E293B;
@@ -173,6 +179,22 @@ html, body {
 body { min-height: 100svh; }
 
 h1, h2, h3, .brand-title { font-family: var(--caliber-font-display); }
+
+a { color: var(--shaft-link); }
+
+@keyframes caliberConfirmPulse {
+  0% { transform: scale(0.97); opacity: 0.85; }
+  60% { transform: scale(1.02); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes caliberOpticalIconSwap {
+  0% { opacity: 0; transform: scale(0.9); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.caliber-confirm-pulse { animation: caliberConfirmPulse var(--caliber-duration-confirm) var(--caliber-ease-out) both; }
+.caliber-optical-icon-swap { animation: caliberOpticalIconSwap var(--caliber-duration-icon-swap) var(--caliber-ease-out) both; }
 
 code {
   font-family: var(--caliber-font-mono);
@@ -326,7 +348,7 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
   cursor: pointer;
   transition: background var(--ease-fast), transform var(--ease-fast), box-shadow var(--ease-fast);
 }
-.btn:active { transform: translateY(1px); }
+.btn:active { transform: scale(0.97); }
 .btn-primary { background: var(--shaft-accent); color: var(--shaft-on-accent); border-color: var(--shaft-control-border); }
 .btn-secondary { background: var(--shaft-surface); color: var(--shaft-heading); border-color: var(--shaft-control-border); }
 .btn-danger { background: #B91C1C; color: #FFFFFF; }
@@ -357,8 +379,8 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
 
 .info-banner { background: var(--info-bg); color: var(--info-fg); border: 1px solid var(--shaft-border); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
 .warn-box { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--shaft-border); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 12.5px; }
-.code-box { background: var(--shaft-console-bg); color: var(--shaft-console-fg); border: 1px solid var(--shaft-border); border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 0; }
-.console-box { background: var(--shaft-console-bg); color: var(--shaft-console-fg); border: 1px solid var(--shaft-border); border-radius: 8px; padding: 12px; height: 280px; overflow-y: auto; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-box { background: var(--shaft-console-bg); color: var(--shaft-console-fg); border: 1px solid var(--shaft-border); border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 12px; font-family: var(--caliber-font-mono); margin: 0; }
+.console-box { background: var(--shaft-console-bg); color: var(--shaft-console-fg); border: 1px solid var(--shaft-border); border-radius: 8px; padding: 12px; height: 280px; overflow-y: auto; font-size: 12px; font-family: var(--caliber-font-mono); margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .batch-toggle-card { background: var(--shaft-surface-alt); border: 1px solid var(--shaft-border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
 .batch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; margin-top: 8px; max-height: 180px; overflow-y: auto; }
@@ -523,7 +545,7 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
 .hud-kpi-cell { background: var(--shaft-hud-cell-bg); border-radius: 6px; padding: 5px 7px; text-align: center; }
 .hud-kpi-lbl { font-size: 10px; color: var(--shaft-hud-muted); text-transform: uppercase; }
 .hud-kpi-val { font-size: 13px; font-weight: 700; color: var(--shaft-hud-fg); }
-.hud-log-tail { background: var(--shaft-hud-log-bg); color: var(--shaft-hud-log-fg); border-radius: 6px; padding: 6px 8px; font-size: 11px; max-height: 110px; overflow-y: auto; margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+.hud-log-tail { background: var(--shaft-hud-log-bg); color: var(--shaft-hud-log-fg); border-radius: 6px; padding: 6px 8px; font-size: 11px; max-height: 110px; overflow-y: auto; margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--caliber-font-mono); }
 
 .diff-section { margin-top: 8px; }
 .diff-list { margin: 4px 0 0 18px; padding: 0; font-size: 12px; }

@@ -99,6 +99,7 @@ class CaliberBrandAssetsContractTest {
             "#dff5f4",
             "#0ea5e9",
             "#14b8a6",
+            "#e11d48",
             "#00447a",
             "#b3dcff",
             "#d9eeff");
@@ -211,8 +212,8 @@ class CaliberBrandAssetsContractTest {
                 "ReportHtmlTheme must clamp reduced-motion durations to 0ms !important");
         Assertions.assertTrue(themeCss.contains("env(safe-area-inset-bottom)"),
                 "ReportHtmlTheme must reserve env(safe-area-inset-bottom)");
-        Assertions.assertFalse(themeCss.contains("ibm plex"),
-                "ReportHtmlTheme must not reference retired IBM Plex font");
+        Assertions.assertTrue(themeCss.contains("'ibm plex sans'") && themeCss.contains("'ibm plex mono'"),
+                "ReportHtmlTheme must include Caliber v2.1 IBM Plex Sans / IBM Plex Mono fallback stacks");
         assertNoForbiddenHexes(themeCss, "ReportHtmlTheme.style()");
 
         Path engineRoot = resolveShaftEngineRoot();
@@ -232,7 +233,30 @@ class CaliberBrandAssetsContractTest {
         Assertions.assertTrue(viewerCss.contains("--shaft-primary:#005596"), "viewer.css must use Caliber #005596");
         Assertions.assertTrue(viewerCss.contains("--shaft-deep:#00335c"), "viewer.css must use Caliber #00335C");
         Assertions.assertTrue(viewerCss.contains("--shaft-surface:#162033"), "viewer.css dark theme must use #162033");
+        Assertions.assertTrue(viewerCss.contains("--shaft-control-border:#64748b"),
+                "viewer.css must define WCAG SC 1.4.11 #64748B control border");
+        Assertions.assertTrue(viewerCss.contains("--shaft-link:#38bdf8"),
+                "viewer.css dark theme must define Caliber v2.1 #38BDF8 link accent");
+        Assertions.assertTrue(viewerCss.contains("caliberconfirmpulse") && viewerCss.contains("220ms"),
+                "viewer.css must declare Caliber v2.1 ConfirmPulse (220ms)");
+        Assertions.assertTrue(viewerCss.contains("caliberopticaliconswap") && viewerCss.contains("180ms"),
+                "viewer.css must declare Caliber v2.1 OpticalIconSwap (180ms)");
+        Assertions.assertTrue(viewerCss.contains("ibm plex sans") && viewerCss.contains("ibm plex mono"),
+                "viewer.css must include IBM Plex Sans and IBM Plex Mono typography stacks");
         assertNoForbiddenHexes(viewerCss, "viewer.css");
+
+        String reportComponentsCss = Files.readString(
+                engineRoot.resolve("src/main/resources/report-templates/caliber-v21-report-components.css"),
+                StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+        Assertions.assertTrue(reportComponentsCss.contains("--caliber-link: #38bdf8"),
+                "caliber-v21-report-components.css dark mode must use #38BDF8 link token");
+        Assertions.assertTrue(reportComponentsCss.contains("caliberconfirmpulse")
+                && reportComponentsCss.contains("caliberopticaliconswap"),
+                "caliber-v21-report-components.css must define ConfirmPulse and OpticalIconSwap");
+        Assertions.assertTrue(reportComponentsCss.contains("ibm plex sans")
+                && reportComponentsCss.contains("ibm plex mono"),
+                "caliber-v21-report-components.css must include IBM Plex Sans and IBM Plex Mono");
+        assertNoForbiddenHexes(reportComponentsCss, "caliber-v21-report-components.css");
 
         String log4jJava = Files.readString(
                 engineRoot.resolve("src/main/java/com/shaft/properties/internal/Log4j.java"), StandardCharsets.UTF_8)
@@ -430,6 +454,15 @@ class CaliberBrandAssetsContractTest {
         Assertions.assertTrue(lower.contains("#005596"), "Patched Allure HTML must include #005596");
         Assertions.assertTrue(lower.contains("--color-border-control: #64748b;"),
                 "Patched Allure HTML must declare dark SC 1.4.11 control border #64748B");
+        Assertions.assertTrue(lower.contains("--color-link-text: #38bdf8;"),
+                "Patched Allure HTML dark theme must declare #38BDF8 link accent");
+        Assertions.assertTrue(lower.contains("--caliber-surface-l0: #0f172a;")
+                && lower.contains("--caliber-surface-l1: #162033;"),
+                "Patched Allure HTML dark theme must enforce Obsidian #0F172A canvas and #162033 cards");
+        Assertions.assertTrue(lower.contains("caliberconfirmpulse") && lower.contains("caliberopticaliconswap"),
+                "Patched Allure HTML must define ConfirmPulse and OpticalIconSwap transitions");
+        Assertions.assertTrue(lower.contains("ibm plex sans") && lower.contains("ibm plex mono"),
+                "Patched Allure HTML must include IBM Plex Sans and IBM Plex Mono stacks");
         Assertions.assertTrue(lower.contains("100svh") && !lower.contains("100vh"),
                 "Patched Allure HTML must use 100svh with zero bare 100vh");
         Assertions.assertTrue(lower.contains("tabular-nums slashed-zero"),

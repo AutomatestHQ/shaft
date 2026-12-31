@@ -19,23 +19,25 @@ from typing import Iterable
 ROOT = Path(__file__).resolve().parents[2]
 NS = {"m": "http://maven.apache.org/POM/4.0.0"}
 
+# Heaviest modules first after shaft-engine shards so LPT scheduling avoids
+# starving slow legs behind 2-minute modules when runner concurrency saturates (#8748).
 UNIT_TEST_MODULES: tuple[str, ...] = (
+    "shaft-dashboard",
+    "shaft-mcp",
+    "shaft-dashboard-maven-plugin",
+    "shaft-capture",
+    "report-aggregate",
     "shaft-infrastructure",
     "shaft-pilot-core",
     "shaft-doctor",
     "shaft-ai",
     "shaft-heal",
-    "shaft-mcp",
-    "shaft-dashboard",
-    "shaft-dashboard-maven-plugin",
-    "shaft-capture",
     "shaft-capture-proxy",
     "shaft-browserstack",
     "shaft-video",
     "shaft-visual",
     "shaft-ui-match",
     "shaft-sikulix",
-    "report-aggregate",
     "shaft-ocr",
 )
 SHAFT_ENGINE_MODULE = "shaft-engine"
@@ -155,10 +157,13 @@ def requires_full_fanout(
 
 
 def build_matrix_include(selected_modules: set[str]) -> list[dict[str, object]]:
-    """Build deterministic GitHub Actions `strategy.matrix.include` entries."""
-    entries: list[dict[str, object]] = [
-        {"module": mod} for mod in UNIT_TEST_MODULES if mod in selected_modules
-    ]
+    """Build deterministic GitHub Actions `strategy.matrix.include` entries.
+
+    Schedules the 5 critical-path `shaft-engine` shards first (LPT order) so
+    they acquire runners immediately instead of queuing behind short leaf
+    modules (#8748).
+    """
+    entries: list[dict[str, object]] = []
     if SHAFT_ENGINE_MODULE in selected_modules:
         for shard in range(1, SHAFT_ENGINE_SHARDS + 1):
             entries.append(
@@ -168,6 +173,7 @@ def build_matrix_include(selected_modules: set[str]) -> list[dict[str, object]]:
                     "leg": f"shaft-engine-shard-{shard}",
                 }
             )
+    entries.extend({"module": mod} for mod in UNIT_TEST_MODULES if mod in selected_modules)
     return entries
 
 

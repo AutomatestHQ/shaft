@@ -19,17 +19,19 @@
     --caliber-pass: #14804A;
     --caliber-warn: #8A5A0A;
     --caliber-fail: #C53030;
+    --caliber-link: #005596;
     --caliber-focus-ring: #005596;
     --caliber-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.08);
     --caliber-shadow-md: 0 8px 20px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.06);
     --caliber-shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.08);
     --caliber-font-display: 'Caliber Display', 'Roboto Slab', sans-serif;
-    --caliber-font-text: 'Caliber Text', 'Lato', 'Inter', sans-serif;
-    --caliber-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --caliber-font-text: 'Caliber Text', 'IBM Plex Sans', 'Lato', 'Inter', sans-serif;
+    --caliber-font-mono: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     --caliber-card-padding: 16px;
     --caliber-radius-inner: 8px;
     --caliber-radius-outer: calc(var(--caliber-radius-inner) + var(--caliber-card-padding));
     --caliber-duration-feedback: 100ms;
+    --caliber-duration-icon-swap: 180ms;
     --caliber-duration-settle: 220ms;
     --caliber-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --caliber-min-hit-web: 40px;
@@ -48,7 +50,8 @@
     --caliber-pass: #68D391;
     --caliber-warn: #F6E05E;
     --caliber-fail: #FEB2B2;
-    --caliber-focus-ring: #60A5FA;
+    --caliber-link: #38BDF8;
+    --caliber-focus-ring: #38BDF8;
     --caliber-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.35), 0 1px 3px rgba(15, 23, 42, 0.42);
     --caliber-shadow-md: 0 8px 20px rgba(15, 23, 42, 0.40), 0 2px 6px rgba(15, 23, 42, 0.30);
     --caliber-shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.52), 0 4px 12px rgba(15, 23, 42, 0.36);
@@ -67,7 +70,8 @@
       --caliber-pass: #68D391;
       --caliber-warn: #F6E05E;
       --caliber-fail: #FEB2B2;
-      --caliber-focus-ring: #60A5FA;
+      --caliber-link: #38BDF8;
+      --caliber-focus-ring: #38BDF8;
       --caliber-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.35), 0 1px 3px rgba(15, 23, 42, 0.42);
       --caliber-shadow-md: 0 8px 20px rgba(15, 23, 42, 0.40), 0 2px 6px rgba(15, 23, 42, 0.30);
       --caliber-shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.52), 0 4px 12px rgba(15, 23, 42, 0.36);
@@ -307,6 +311,25 @@
     animation-duration: 0ms;
   }
 
+  @keyframes caliberConfirmPulse {
+    0% { transform: scale(0.97); opacity: 0.85; }
+    60% { transform: scale(1.02); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  @keyframes caliberOpticalIconSwap {
+    0% { opacity: 0; transform: scale(0.9); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+
+  .caliber-confirm-pulse {
+    animation: caliberConfirmPulse var(--caliber-duration-settle) var(--caliber-ease-out) both;
+  }
+
+  .caliber-optical-icon-swap {
+    animation: caliberOpticalIconSwap var(--caliber-duration-icon-swap) var(--caliber-ease-out) both;
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .caliber-action-button:hover,
     .caliber-calm-pill:hover,
@@ -338,9 +361,11 @@
     .caliber-toast-banner,
     .caliber-search-command-bar,
     .caliber-metric-tile,
-    .caliber-empty-error-state {
-      transition-duration: 0ms;
-      animation-duration: 0ms;
+    .caliber-empty-error-state,
+    .caliber-confirm-pulse,
+    .caliber-optical-icon-swap {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
     }
   }
 }
