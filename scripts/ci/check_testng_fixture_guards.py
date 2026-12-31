@@ -41,10 +41,13 @@ ALL_TESTNG_ANNOTATIONS = (
     "AfterSuite",
     "BeforeTest",
     "AfterTest",
+    "BeforeGroups",
+    "AfterGroups",
     "BeforeClass",
     "AfterClass",
     "BeforeMethod",
     "AfterMethod",
+    "Factory",
     "Test",
 )
 STANDARD_TEST_SUFFIXES = ("Test", "Tests", "TestCase", "IT")
@@ -73,10 +76,14 @@ PROGRAMMATIC_GUARD_PATTERN = re.compile(
     r"\b(?:isProgrammaticRun\s*\(|PROGRAMMATIC_RUN\b|requireProgrammaticRun\s*\()"
 )
 TESTNG_IMPORT_PATTERN = re.compile(r"\bimport\s+org\.testng\.annotations\.")
-ANNOTATION_PATTERN = re.compile(r"@(" + "|".join(ALL_TESTNG_ANNOTATIONS) + r")\b")
-CLASS_DECL_PATTERN = re.compile(
-    r"\b(?:public|protected|private|static|final|sealed|non-sealed|strictfp|\s)*"
-    r"(abstract\s+)?class\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+TESTNG_FQN_PATTERN = re.compile(r"@org\.testng\.annotations\.")
+ANNOTATION_PATTERN = re.compile(
+    r"@(org\.testng\.annotations\.)?(" + "|".join(ALL_TESTNG_ANNOTATIONS) + r")\b"
+)
+STACKED_ANNOTATION_PATTERN = re.compile(r"@[A-Za-z_][A-Za-z0-9_.$]*")
+CLASS_HEADER_PATTERN = re.compile(
+    r"((?:\b(?:public|protected|private|static|final|abstract|sealed|non-sealed|strictfp)\b\s*)*)"
+    r"\bclass\s+([A-Za-z_][A-Za-z0-9_]*)\b"
 )
 GLOBAL_SCOPE_PATTERN = re.compile(r'^\s*GLOBAL_TESTING_SCOPE:\s*"([^"]*)"\s*$', re.MULTILINE)
 JAVA_TOKEN_PATTERN = re.compile(
@@ -110,6 +117,21 @@ def _skip_annotation_args(text: str, pos: int) -> int:
     return pos
 
 
+def _skip_stacked_annotations(text: str, pos: int) -> int:
+    """Advance past any subsequent annotations (including array initializers inside parens)."""
+    n = len(text)
+    while pos < n:
+        while pos < n and text[pos].isspace():
+            pos += 1
+        if pos >= n or text[pos] != "@":
+            break
+        match = STACKED_ANNOTATION_PATTERN.match(text, pos)
+        if not match:
+            break
+        pos = _skip_annotation_args(text, match.end())
+    return pos
+
+
 def _find_matching_brace(text: str, open_idx: int) -> int:
     depth = 0
     for idx in range(open_idx, len(text)):
@@ -122,40 +144,73 @@ def _find_matching_brace(text: str, open_idx: int) -> int:
     return -1
 
 
-def _find_annotated_methods(cleaned: str) -> list[tuple[str, int, str]]:
-    """Return (annotation_name, line_number, method_body) for TestNG-annotated methods."""
-    results: list[tuple[str, int, str]] = []
+def _scan_testng_annotations(
+    cleaned: str,
+    has_testng_import: bool,
+) -> tuple[list[tuple[str, int, str]], list[tuple[str, int]]]:
+    """Return `(method_annotations, class_level_annotations)` for TestNG annotations."""
+    methods: list[tuple[str, int, str]] = []
+    class_level: list[tuple[str, int]] = []
     for match in ANNOTATION_PATTERN.finditer(cleaned):
+        is_fqn = bool(match.group(1))
+        if not is_fqn and not has_testng_import:
+            continue
+        ann = match.group(2)
+        line_no = cleaned.count("\n", 0, match.start()) + 1
         pos = _skip_annotation_args(cleaned, match.end())
+        pos = _skip_stacked_annotations(cleaned, pos)
         brace_idx = cleaned.find("{", pos)
         semi_idx = cleaned.find(";", pos)
         if brace_idx == -1 or (semi_idx != -1 and semi_idx < brace_idx):
             continue
         if re.search(r"\b(?:class|interface|enum|record)\b", cleaned[pos:brace_idx]):
+            class_level.append((ann, line_no))
             continue
         close_idx = _find_matching_brace(cleaned, brace_idx)
         body = cleaned[brace_idx + 1 : close_idx] if close_idx != -1 else cleaned[brace_idx + 1 :]
-        results.append((match.group(1), cleaned.count("\n", 0, match.start()) + 1, body))
-    return results
+        methods.append((ann, line_no, body))
+    return methods, class_level
 
 
 def _is_abstract_only_file(cleaned: str) -> bool:
-    decls = list(CLASS_DECL_PATTERN.finditer(cleaned))
-    return bool(decls) and all(bool(m.group(1)) for m in decls)
+    decls = list(CLASS_HEADER_PATTERN.finditer(cleaned))
+    return bool(decls) and all(bool(re.search(r"\babstract\b", m.group(1))) for m in decls)
 
 
-def _e2e_scopes(root: Path) -> dict[str, str]:
+def _e2e_scopes(root: Path) -> tuple[dict[str, str], list[dict[str, str]]]:
     scopes: dict[str, str] = {}
+    errors: list[dict[str, str]] = []
     for rel in E2E_WORKFLOWS:
         wf_path = root / rel
-        if wf_path.is_file():
-            match = GLOBAL_SCOPE_PATTERN.search(wf_path.read_text(encoding="utf-8"))
-            scopes[rel.as_posix()] = match.group(1) if match else ""
-    return scopes
+        if not wf_path.is_file():
+            errors.append(
+                issue(
+                    "missing-e2e-workflow",
+                    rel.as_posix(),
+                    f"Required E2E workflow is missing: {rel.as_posix()}",
+                )
+            )
+            continue
+        match = GLOBAL_SCOPE_PATTERN.search(wf_path.read_text(encoding="utf-8"))
+        if not match or not match.group(1).strip():
+            errors.append(
+                issue(
+                    "missing-global-testing-scope",
+                    rel.as_posix(),
+                    f"GLOBAL_TESTING_SCOPE is missing or empty in {rel.as_posix()}",
+                )
+            )
+            continue
+        scopes[rel.as_posix()] = match.group(1)
+    return scopes, errors
 
 
 def _is_excluded_in_scope(scope: str, class_stem: str) -> bool:
-    return any(tok.strip().startswith("!") and class_stem in tok for tok in scope.split(","))
+    boundary = re.compile(rf"(?<![A-Za-z0-9_$]){re.escape(class_stem)}(?![A-Za-z0-9_$])")
+    return any(
+        tok.strip().startswith("!") and bool(boundary.search(tok))
+        for tok in scope.split(",")
+    )
 
 
 def issue(code: str, path: str, message: str) -> dict[str, str]:
@@ -172,21 +227,32 @@ def _validate_java_file(
     if stem.endswith(STANDARD_TEST_SUFFIXES):
         return []
     cleaned = strip_java_comments_and_strings(java_file.read_text(encoding="utf-8", errors="replace"))
-    if not TESTNG_IMPORT_PATTERN.search(cleaned):
+    has_import = bool(TESTNG_IMPORT_PATTERN.search(cleaned))
+    if not has_import and not TESTNG_FQN_PATTERN.search(cleaned):
         return []
-    annotated_methods = _find_annotated_methods(cleaned)
-    if not annotated_methods:
+    annotated_methods, class_annotations = _scan_testng_annotations(cleaned, has_import)
+    if not annotated_methods and not class_annotations:
         return []
 
     has_suite_hook = any(ann in SUITE_ANNOTATIONS for ann, _, _ in annotated_methods)
-    if _is_abstract_only_file(cleaned) and not has_suite_hook:
+    if _is_abstract_only_file(cleaned) and not has_suite_hook and not class_annotations:
         return []
     rel_from_test_root = java_file.relative_to(test_root).as_posix()
-    if rel_from_test_root in LEGACY_STANDALONE_TEST_CLASSES and not has_suite_hook:
+    if rel_from_test_root in LEGACY_STANDALONE_TEST_CLASSES and not has_suite_hook and not class_annotations:
         return []
 
     rel_from_repo = java_file.relative_to(root).as_posix()
     errors: list[dict[str, str]] = []
+    if class_annotations:
+        formatted = ", ".join(f"@{ann} (line {line_no})" for ann, line_no in class_annotations)
+        errors.append(
+            issue(
+                "class-level-testng-annotation",
+                rel_from_repo,
+                f"Non-*Test class carries class-level TestNG annotation(s): {formatted}. "
+                "Rename to *Test.java if it is a standalone test, or move to guarded method-level fixtures.",
+            )
+        )
     unguarded = [
         f"@{ann} (line {line_no})"
         for ann, line_no, body in annotated_methods
@@ -204,7 +270,7 @@ def _validate_java_file(
             )
         )
     for wf_rel, scope in scopes.items():
-        if scope and not _is_excluded_in_scope(scope, stem):
+        if not _is_excluded_in_scope(scope, stem):
             errors.append(
                 issue(
                     "unexcluded-testng-fixture",
@@ -220,8 +286,7 @@ def validate_repository(root: Path = ROOT) -> list[dict[str, str]]:
     test_root = root / TEST_ROOT
     if not test_root.is_dir():
         return []
-    scopes = _e2e_scopes(root)
-    errors: list[dict[str, str]] = []
+    scopes, errors = _e2e_scopes(root)
     for java_file in sorted(test_root.rglob("*.java")):
         if java_file.is_file():
             errors.extend(_validate_java_file(java_file, test_root, root, scopes))

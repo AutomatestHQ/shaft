@@ -142,13 +142,114 @@ class CheckTestNgFixtureGuardsTest(unittest.TestCase):
                 """
                 package testPackage;
                 import org.testng.annotations.BeforeClass;
-                public abstract class AbstractBase {
+                abstract public class AbstractBase {
                     @BeforeClass
                     public void setup() {}
                 }
                 """,
             )
             self.assertEqual([], guard.validate_repository(root))
+
+    def test_flags_fqn_annotations_without_import(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_workflows(root, "!%regex[.*FqnFixture.*]")
+            _write_java(
+                root,
+                "com/shaft/listeners/FqnFixture.java",
+                """
+                package com.shaft.listeners;
+                public class FqnFixture {
+                    @org.testng.annotations.BeforeSuite
+                    public void poison() {
+                        throw new IllegalStateException("fqn boom");
+                    }
+                }
+                """,
+            )
+            errors = guard.validate_repository(root)
+            self.assertEqual(["unguarded-testng-fixture-annotation"], [e["code"] for e in errors])
+            self.assertIn("@BeforeSuite", errors[0]["message"])
+
+    def test_handles_stacked_annotations_with_brace_array_initializers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_workflows(root, "!%regex[.*StackedFixture.*]")
+            _write_java(
+                root,
+                "com/shaft/listeners/StackedFixture.java",
+                """
+                package com.shaft.listeners;
+                import org.testng.annotations.BeforeSuite;
+                import org.testng.annotations.Test;
+                public class StackedFixture {
+                    private static boolean isProgrammaticRun() { return false; }
+                    @BeforeSuite
+                    @SuppressWarnings({"unchecked", "rawtypes"})
+                    public void guardedSuite() {
+                        if (!isProgrammaticRun()) { return; }
+                        System.out.println("ok");
+                    }
+                    @Test
+                    @SuppressWarnings({"unchecked"})
+                    public void unguardedEvil() {
+                        throw new RuntimeException("boom");
+                    }
+                }
+                """,
+            )
+            errors = guard.validate_repository(root)
+            self.assertEqual(["unguarded-testng-fixture-annotation"], [e["code"] for e in errors])
+            self.assertIn("@Test", errors[0]["message"])
+            self.assertNotIn("@BeforeSuite", errors[0]["message"])
+
+    def test_flags_class_level_test_annotation_on_non_test_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_workflows(root, "!%regex[.*ClassAnnotatedHelper.*]")
+            _write_java(
+                root,
+                "com/shaft/listeners/ClassAnnotatedHelper.java",
+                """
+                package com.shaft.listeners;
+                import org.testng.annotations.Test;
+                @Test
+                public class ClassAnnotatedHelper {
+                    public void runsImplicitly() {
+                        System.out.println("poison");
+                    }
+                }
+                """,
+            )
+            errors = guard.validate_repository(root)
+            self.assertEqual(["class-level-testng-annotation"], [e["code"] for e in errors])
+
+    def test_exclusion_matching_is_boundary_aware_and_fails_closed_on_missing_workflows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Scope excludes TestNgLifecycleFixtures, NOT short stem "Fixtures"
+            _seed_workflows(root, "!%regex[.*TestNgLifecycleFixtures.*]")
+            _write_java(
+                root,
+                "com/shaft/listeners/Fixtures.java",
+                """
+                package com.shaft.listeners;
+                import org.testng.annotations.BeforeSuite;
+                public class Fixtures {
+                    private static boolean isProgrammaticRun() { return false; }
+                    @BeforeSuite
+                    public void guarded() { if (!isProgrammaticRun()) { return; } }
+                }
+                """,
+            )
+            errors = guard.validate_repository(root)
+            self.assertEqual(["unexcluded-testng-fixture", "unexcluded-testng-fixture"], [e["code"] for e in errors])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "shaft-engine/src/test/java").mkdir(parents=True)
+            errors = guard.validate_repository(root)
+            self.assertEqual(["missing-e2e-workflow", "missing-e2e-workflow"], [e["code"] for e in errors])
 
     def test_standard_test_suffix_files_are_exempt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

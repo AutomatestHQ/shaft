@@ -107,9 +107,10 @@ def build_dependency_graphs(root: Path = ROOT) -> tuple[dict[str, set[str]], dic
             group = (dep.findtext("m:groupId", namespaces=NS) or "").strip()
             aid = (dep.findtext("m:artifactId", namespaces=NS) or "").strip()
             dep_type = (dep.findtext("m:type", namespaces=NS) or "").strip()
+            classifier = (dep.findtext("m:classifier", namespaces=NS) or "").strip()
             if group in ("io.github.shafthq", "${project.groupId}") and aid:
                 deps.add(aid)
-                if dep_type == "test-jar":
+                if dep_type == "test-jar" or classifier == "tests":
                     test_jar_deps.add(aid)
         direct_deps[module] = deps
         direct_test_jar_deps[module] = test_jar_deps
@@ -242,10 +243,15 @@ def select_unit_test_matrix(
 
     affected = transitive_dependents(main_changed_modules, reverse_deps)
     # Test-only edits (`<module>/src/test/**`) are not packaged into main JARs;
-    # run the module itself plus any explicit `<type>test-jar</type>` consumers (#8856).
+    # run the module itself plus transitive `<type>test-jar</type>` / `<classifier>tests</classifier>`
+    # consumers and their downstream dependents (#8856).
+    combined_reverse = {
+        mod: set(reverse_deps.get(mod, ())) | set(test_jar_reverse_deps.get(mod, ()))
+        for mod in set(reverse_deps) | set(test_jar_reverse_deps)
+    }
     for mod in test_only_changed_modules:
         affected.add(mod)
-        affected.update(transitive_dependents(test_jar_reverse_deps.get(mod, ()), reverse_deps))
+        affected.update(transitive_dependents(test_jar_reverse_deps.get(mod, ()), combined_reverse))
     unit_targets = set(UNIT_TEST_MODULES) | {SHAFT_ENGINE_MODULE}
     selected = affected & unit_targets
     if not selected:
