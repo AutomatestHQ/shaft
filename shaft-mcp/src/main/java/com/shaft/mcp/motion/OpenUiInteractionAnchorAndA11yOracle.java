@@ -29,11 +29,12 @@ public final class OpenUiInteractionAnchorAndA11yOracle {
     private static final double MAX_ASYMMETRIC_EXIT_RATIO = 0.80;
     private static final double RATIO_EPSILON = 1e-9;
 
+    private static final Pattern CSS_BLOCK_COMMENT = Pattern.compile("/\\*[\\s\\S]*?(?:\\*/|$)");
     private static final Pattern HEX_COLOR_TOKEN = Pattern.compile("#([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?(?![0-9a-fA-F])");
     private static final Pattern TRANSITION_ALL_PATTERN = Pattern.compile(
-            "(?i)\\btransition(?:-property)?\\s*:[^;]*(?<![-\\w])all(?![-\\w])");
+            "(?i)\\btransition(?:-property)?\\s*:[^;{}]*(?<![-\\w])all(?![-\\w])");
     private static final Pattern SCALE_ZERO_PATTERN = Pattern.compile(
-            "(?i)\\bscale(?:[xyz]|3d)?\\s*\\([^()]*?(?<![\\w.-])(?:0+(?:\\.0+)?|\\.0+)(?![\\w.])");
+            "(?i)\\bscale(?:[xyz]|3d)?\\s*\\([^()]*?(?<![\\w.+-])[+-]?(?:0+(?:\\.0+)?|\\.0+)(?![\\w.])");
 
     /**
      * Banned legacy-blue and non-Caliber v2.1 6-digit hex payloads (without leading '#').
@@ -292,13 +293,14 @@ public final class OpenUiInteractionAnchorAndA11yOracle {
         if (cssTransitionSpec == null || cssTransitionSpec.isBlank()) {
             return;
         }
-        if (TRANSITION_ALL_PATTERN.matcher(cssTransitionSpec).find()) {
+        String sanitizedCss = CSS_BLOCK_COMMENT.matcher(cssTransitionSpec).replaceAll(" ");
+        if (TRANSITION_ALL_PATTERN.matcher(sanitizedCss).find()) {
             violations.add("FORBIDDEN_TRANSITION_ALL");
         }
-        if (SCALE_ZERO_PATTERN.matcher(cssTransitionSpec).find()) {
+        if (SCALE_ZERO_PATTERN.matcher(sanitizedCss).find()) {
             violations.add("FORBIDDEN_SCALE_ZERO");
         }
-        if (containsForbiddenLegacyHex(cssTransitionSpec)) {
+        if (containsForbiddenLegacyHex(sanitizedCss)) {
             violations.add("FORBIDDEN_LEGACY_BLUE_HEX");
         }
     }

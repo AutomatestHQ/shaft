@@ -482,16 +482,20 @@ public class DatabaseActions {
      */
     public ResultSet executeSelectQuery(String sql) {
         CachedRowSet crs = null;
-        try (var connection = createConnection()) {
-            ResultSet resultSet = createStatement(connection).executeQuery(sql);
-            if (resultSet != null) {
-                crs = RowSetProvider.newFactory().createCachedRowSet();
-                crs.populate(resultSet);
-                resultSetThreadLocal.set(crs);
-                setRowCountForSelectStatement(crs);
-                passAction(getReportMessage("SELECT", sql), getResultStringValue(crs, true));
-            } else {
-                failAction("Null or no resultSet was returned from executing this query \"" + sql + "\"");
+        // SELECT results are copied to a scrollable CachedRowSet, so the statement itself only reads forward (SQLite supports nothing else)
+        try (var connection = createConnection();
+             var statement = connection.createStatement()) {
+            setQueryTimeout(statement);
+            try (var resultSet = statement.executeQuery(sql)) {
+                if (resultSet != null) {
+                    crs = RowSetProvider.newFactory().createCachedRowSet();
+                    crs.populate(resultSet);
+                    resultSetThreadLocal.set(crs);
+                    setRowCountForSelectStatement(crs);
+                    passAction(getReportMessage("SELECT", sql), getResultStringValue(crs, true));
+                } else {
+                    failAction("Null or no resultSet was returned from executing this query \"" + sql + "\"");
+                }
             }
         } catch (SQLException | NullPointerException rootCauseException) {
             failAction(getReportMessage("SELECT", sql), rootCauseException);
@@ -511,8 +515,10 @@ public class DatabaseActions {
      */
     private int executeDataManipulationQueries(String sql, String queryType) {
         var affectedRows = 0;
-        try (var connection = createConnection()) {
-            affectedRows = createStatement(connection).executeUpdate(sql);
+        try (var connection = createConnection();
+             var statement = connection.createStatement()) {
+            setQueryTimeout(statement);
+            affectedRows = statement.executeUpdate(sql);
             passAction(sql);
         } catch (SQLException | NullPointerException rootCauseException) {
             failAction(getReportMessage(queryType, sql), rootCauseException);
@@ -692,11 +698,7 @@ public class DatabaseActions {
     private PreparedStatement prepareStatement(Connection connection, String sql, Object... params) throws SQLException {
         PreparedStatement statement = connection.prepareStatement(sql);
         try {
-            try {
-                statement.setQueryTimeout(RuntimeGuiBridge.databaseQueryTimeout());
-            } catch (SQLFeatureNotSupportedException ignored) {
-                // Some embedded/mock JDBC drivers omit query timeouts.
-            }
+            setQueryTimeout(statement);
             if (params != null) {
                 for (int i = 0; i < params.length; i++) {
                     statement.setObject(i + 1, params[i]);
@@ -799,28 +801,12 @@ public class DatabaseActions {
         return null;
     }
 
-    private Statement createStatement(Connection connection) {
-        Statement statement = null;
+    private static void setQueryTimeout(Statement statement) throws SQLException {
         try {
-            // SELECT results are copied to a scrollable CachedRowSet, so the statement itself only reads forward (SQLite supports nothing else)
-            statement = connection.createStatement();
             statement.setQueryTimeout(RuntimeGuiBridge.databaseQueryTimeout());
-        } catch (SQLFeatureNotSupportedException rootCauseException) {
-            if (!rootCauseException.getMessage().contains("org.postgresql.jdbc4.Jdbc4Statement.setQueryTimeout")) {
-                failAction(connection.toString(), rootCauseException);
-            }
-        } catch (SQLException rootCauseException) {
-            failAction(connection.toString(), rootCauseException);
+        } catch (SQLFeatureNotSupportedException ignored) {
+            // Some JDBC drivers do not support query timeouts; execute without one.
         }
-
-        if (statement != null) {
-            ReportManager.logDiscrete("Database statement created.");
-        } else {
-            failAction("Could not create a database statement with this connection \"" + connection
-                    + "\" due to an unhandled exception.");
-        }
-
-        return statement;
     }
 
     private String getReportMessage(String queryType, String query) {

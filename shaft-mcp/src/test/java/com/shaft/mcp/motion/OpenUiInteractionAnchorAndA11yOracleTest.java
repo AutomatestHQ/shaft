@@ -16,6 +16,11 @@ import org.junit.jupiter.api.Test;
  */
 class OpenUiInteractionAnchorAndA11yOracleTest {
 
+    private static final String BRACE_SCOPED_CSS =
+            ".card \u007B transition: opacity 200ms \u007D .overlay \u007B pointer-events: all \u007D";
+    private static final String INLINE_COMMENT_ALL_CSS =
+            ".card \u007B transition: /* comment */ all 200ms \u007D";
+
     private static final List<BoundingBox> FIXED_NAV = List.of(
             new BoundingBox(0, 0, 1280, 64),
             new BoundingBox(0, 0, 1280, 64),
@@ -188,6 +193,40 @@ class OpenUiInteractionAnchorAndA11yOracleTest {
         Assertions.assertThrows(IllegalArgumentException.class, () -> new BoundingBox(0, 0, -1, 10));
         Assertions.assertThrows(IllegalArgumentException.class, () -> new BoundingBox(0, 0, 10, -1));
         assertNullArgumentGuards();
+    }
+
+    @Test
+    void cssParserEdgeCasesBraceBoundarySignedZeroAndBlockCommentsHandled() {
+        OracleVerdict braceScoped = OpenUiInteractionAnchorAndA11yOracle.evaluate(new InteractionObservation(
+                "web", "tap", Map.of("header.nav", FIXED_NAV), MOVING_SHEET,
+                200.0, 150.0, 40.0, true, 0.0, true, true, BRACE_SCOPED_CSS));
+        Assertions.assertTrue(braceScoped.passed(), () -> "Expected brace-scoped transition to pass: " + braceScoped.violations());
+
+        String commentedForbidden = "/* transition: all 200ms; transform: scale(0); color: #" + "0060A8; */ "
+                + "transition: transform 200ms ease-out; transform: scale(-0.5) scale(var(--scale-0)); "
+                + "/* unclosed comment transition: all";
+        OracleVerdict commentStripped = OpenUiInteractionAnchorAndA11yOracle.evaluate(new InteractionObservation(
+                "web", "tap", Map.of("header.nav", FIXED_NAV), MOVING_SHEET,
+                200.0, 150.0, 40.0, true, 0.0, true, true, commentedForbidden));
+        Assertions.assertTrue(commentStripped.passed(), () -> "Expected commented violations to be ignored: " + commentStripped.violations());
+
+        OracleVerdict inlineCommentAll = OpenUiInteractionAnchorAndA11yOracle.evaluate(new InteractionObservation(
+                "web", "tap", Map.of("header.nav", FIXED_NAV), MOVING_SHEET,
+                200.0, 150.0, 40.0, true, 0.0, true, true, INLINE_COMMENT_ALL_CSS));
+        Assertions.assertFalse(inlineCommentAll.passed());
+        Assertions.assertTrue(inlineCommentAll.violations().contains("FORBIDDEN_TRANSITION_ALL"));
+
+        for (String signedZeroCss : List.of(
+                "transform: scale(-0);",
+                "transform: scale(-0.0);",
+                "transform: scaleY(-.0);",
+                "transform: scale3d(1, +0.0, 1);")) {
+            OracleVerdict bad = OpenUiInteractionAnchorAndA11yOracle.evaluate(new InteractionObservation(
+                    "web", "tap", Map.of("header.nav", FIXED_NAV), MOVING_SHEET,
+                    200.0, 150.0, 40.0, true, 0.0, true, true, signedZeroCss));
+            Assertions.assertFalse(bad.passed(), () -> "Expected failure for CSS: " + signedZeroCss);
+            Assertions.assertTrue(bad.violations().contains("FORBIDDEN_SCALE_ZERO"), signedZeroCss);
+        }
     }
 
     @SuppressWarnings("NullAway")
