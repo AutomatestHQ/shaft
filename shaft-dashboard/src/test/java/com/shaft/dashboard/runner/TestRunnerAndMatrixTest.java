@@ -695,7 +695,8 @@ class TestRunnerAndMatrixTest {
         SecretsStore passSecrets = new SecretsStore(passRepo);
         TestRunner passRunner = new TestRunner(
                 passRepo, passStreamer, passInspector, readyTargets,
-                new DefaultExecutionPlanBuilder(passInspector), new PreflightHookRunner(passRepo, passSecrets));
+                new DefaultExecutionPlanBuilder(passInspector), new PreflightHookRunner(passRepo, passSecrets),
+                "linux");
 
         // startRun(null) + warn-level preflight log
         CountDownLatch nullDone = latchForTaskEnd(passStreamer);
@@ -728,7 +729,8 @@ class TestRunnerAndMatrixTest {
         TestRunner failRunner = new TestRunner(
                 failRepo, failStreamer, failInspector, readyTargets,
                 new DefaultExecutionPlanBuilder(failInspector),
-                new PreflightHookRunner(failRepo, new SecretsStore(failRepo)));
+                new PreflightHookRunner(failRepo, new SecretsStore(failRepo)),
+                "linux");
 
         for (String plat : List.of("android", "ios")) {
             CountDownLatch failDone = latchForTaskEnd(failStreamer);
