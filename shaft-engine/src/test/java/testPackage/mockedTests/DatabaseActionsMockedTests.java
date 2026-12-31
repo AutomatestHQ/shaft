@@ -59,7 +59,7 @@ public class DatabaseActionsMockedTests {
         driverManagerMock.when(() -> DriverManager.getConnection(anyString())).thenReturn(mockConnection);
         driverManagerMock.when(() -> DriverManager.getConnection(anyString(), anyString(), anyString()))
                 .thenReturn(mockConnection);
-        when(mockConnection.createStatement(anyInt(), anyInt())).thenReturn(mockStatement);
+        when(mockConnection.createStatement()).thenReturn(mockStatement);
         when(mockStatement.executeQuery(anyString())).thenReturn(mockResultSet);
         when(mockStatement.executeUpdate(anyString())).thenReturn(1);
         when(mockResultSet.getMetaData()).thenReturn(mockMetaData);

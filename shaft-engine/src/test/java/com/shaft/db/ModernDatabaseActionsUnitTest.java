@@ -15,6 +15,7 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
+import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Properties;
@@ -140,7 +141,7 @@ class ModernDatabaseActionsUnitTest {
         Connection connection = Mockito.mock(Connection.class, Mockito.RETURNS_DEEP_STUBS);
         ResultSet driverResult = Mockito.mock(ResultSet.class, Mockito.RETURNS_DEEP_STUBS);
         Mockito.when(dataSource.getConnection()).thenReturn(connection);
-        Mockito.when(connection.createStatement(Mockito.anyInt(), Mockito.anyInt()).executeQuery("SELECT name FROM users"))
+        Mockito.when(connection.createStatement().executeQuery("SELECT name FROM users"))
                 .thenReturn(driverResult);
         Mockito.when(connection.prepareStatement("SELECT name FROM users").executeQuery()).thenReturn(driverResult);
         Mockito.when(driverResult.getMetaData().getColumnCount()).thenReturn(1);
@@ -155,6 +156,31 @@ class ModernDatabaseActionsUnitTest {
         Assertions.assertEquals("Ada\nLin", db.getColumn("name"));
         Assertions.assertEquals("Lin", db.getRow("name", "Lin"));
         Assertions.assertEquals(List.of("Ada", "Lin"), readNames(selected));
+    }
+
+    @Test
+    void queriesShouldRunOnADriverWithoutScrollableResults() throws Exception {
+        DataSource dataSource = Mockito.mock(DataSource.class);
+        Connection connection = Mockito.mock(Connection.class);
+        Statement statement = Mockito.mock(Statement.class);
+        ResultSet driverResult = Mockito.mock(ResultSet.class, Mockito.RETURNS_DEEP_STUBS);
+        Mockito.when(dataSource.getConnection()).thenReturn(connection);
+        Mockito.when(connection.createStatement()).thenReturn(statement);
+        Mockito.when(connection.createStatement(Mockito.anyInt(), Mockito.anyInt()))
+                .thenThrow(new SQLException("SQLite only supports TYPE_FORWARD_ONLY cursors"));
+        Mockito.when(statement.executeUpdate(Mockito.anyString())).thenReturn(2);
+        Mockito.when(statement.executeQuery("SELECT name FROM users")).thenReturn(driverResult);
+        Mockito.when(driverResult.getMetaData().getColumnCount()).thenReturn(1);
+        Mockito.when(driverResult.getMetaData().getColumnName(1)).thenReturn("name");
+        Mockito.when(driverResult.getMetaData().getColumnType(1)).thenReturn(Types.VARCHAR);
+        Mockito.when(driverResult.getObject(1)).thenReturn("Ada", "Lin");
+        Mockito.when(driverResult.next()).thenReturn(true, true, false);
+        SHAFT.DB db = SHAFT.DB.fromDataSource(dataSource);
+
+        db.executeDDLStatement("CREATE TABLE users(name TEXT)");
+        Assertions.assertEquals(2, db.executeInsertQuery("INSERT INTO users VALUES ('Ada'), ('Lin')"));
+        Assertions.assertEquals(List.of("Ada", "Lin"), readNames(db.executeSelectQuery("SELECT name FROM users")));
+        Assertions.assertEquals("Ada\nLin", db.getColumn("name"));
     }
 
     private static List<String> readNames(ResultSet result) throws SQLException {
