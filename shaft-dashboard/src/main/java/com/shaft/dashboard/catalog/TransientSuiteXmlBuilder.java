@@ -1,8 +1,10 @@
 package com.shaft.dashboard.catalog;
 
 import com.shaft.dashboard.internal.DashboardRunValidator;
+import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
@@ -24,9 +26,13 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -82,6 +88,125 @@ public final class TransientSuiteXmlBuilder {
     }
 
     /**
+     * Writes an already-rendered transient TestNG XML document under {@code target/shaft-dashboard/suites/}
+     * and returns its repository-relative path.
+     *
+     * @param repoRoot    repository root
+     * @param renderedXml serialized TestNG suite XML
+     * @return relative path under {@code target/shaft-dashboard/suites/}
+     * @throws IOException if writing fails
+     */
+    public static String writeRenderedSuite(Path repoRoot, String renderedXml) throws IOException {
+        Path normRoot = repoRoot.toAbsolutePath().normalize();
+        Path target = allocateTransientFile(normRoot);
+        Files.writeString(target, renderedXml, StandardCharsets.UTF_8);
+        return normRoot.relativize(target).toString().replace('\\', '/');
+    }
+
+    /**
+     * Pure in-memory transformation of an existing TestNG suite XML using an XXE-hardened DOM parser.
+     * Writes zero files to disk.
+     *
+     * @param repoRoot        repository root
+     * @param sourceSuiteRel  repository-relative path to source TestNG suite XML
+     * @param suiteParameters optional {@code <parameter>} entries upserted on {@code <suite>}
+     * @param testParameters  optional {@code <parameter>} entries upserted on every kept {@code <test>}
+     * @param testFilters     optional filters keeping only matching {@code <test>} nodes
+     * @param includeGroups   optional TestNG groups upserted as {@code <include>} inside kept {@code <test>} nodes
+     * @param excludeGroups   optional TestNG groups upserted as {@code <exclude>} inside kept {@code <test>} nodes
+     * @return transformed TestNG suite XML string
+     * @throws IOException if reading the source suite fails
+     */
+    public static String renderTransformedSuite(
+            Path repoRoot,
+            String sourceSuiteRel,
+            @Nullable Map<String, String> suiteParameters,
+            @Nullable Map<String, String> testParameters,
+            @Nullable Map<String, String> testFilters,
+            @Nullable List<String> includeGroups,
+            @Nullable List<String> excludeGroups) throws IOException {
+        Path realSource = resolveSafeSourceSuite(repoRoot, sourceSuiteRel);
+        Map<String, String> safeSuiteParams = nonNullMap(suiteParameters);
+        Map<String, String> safeTestParams = nonNullMap(testParameters);
+        Map<String, String> safeFilters = nonNullMap(testFilters);
+        List<String> safeIncludes = nonNullList(includeGroups);
+        List<String> safeExcludes = nonNullList(excludeGroups);
+        validateGroupNames(safeIncludes);
+        validateGroupNames(safeExcludes);
+        try {
+            Document doc = parseHardenedXml(realSource);
+            Element root = requireSuiteRoot(doc, sourceSuiteRel);
+            upsertParameters(doc, root, safeSuiteParams);
+            List<Element> keptTests = filterTestNodes(root, safeFilters);
+            applyTestTransforms(doc, keptTests, safeTestParams, safeIncludes, safeExcludes);
+            return serializeXml(doc);
+        } catch (ParserConfigurationException | SAXException | TransformerException e) {
+            throw new IllegalArgumentException("Failed to transform suite XML: " + e.getMessage(), e);
+        }
+    }
+
+    private static Path resolveSafeSourceSuite(Path repoRoot, @Nullable String sourceSuiteRel) throws IOException {
+        if (sourceSuiteRel == null || isUnsafeSourceSuiteRel(sourceSuiteRel)) {
+            throw new SecurityException("Invalid source suite XML: " + sourceSuiteRel);
+        }
+        Path normRoot = repoRoot.toAbsolutePath().normalize();
+        Path realRoot = normRoot.toRealPath();
+        Path source = normRoot.resolve(sourceSuiteRel).normalize();
+        if (!isValidSourceSuiteFile(normRoot, source)) {
+            throw new SecurityException("Invalid source suite XML: " + sourceSuiteRel);
+        }
+        Path realSource = source.toRealPath();
+        if (!realSource.startsWith(realRoot) || !Files.isRegularFile(realSource)) {
+            throw new SecurityException("Source suite XML escapes repository root: " + sourceSuiteRel);
+        }
+        return realSource;
+    }
+
+    private static boolean isUnsafeSourceSuiteRel(String sourceSuiteRel) {
+        return sourceSuiteRel.isBlank()
+                || sourceSuiteRel.contains("..")
+                || sourceSuiteRel.contains("\\")
+                || sourceSuiteRel.indexOf('\0') >= 0;
+    }
+
+    private static boolean isValidSourceSuiteFile(Path normRoot, Path source) {
+        return source.startsWith(normRoot)
+                && !Files.isSymbolicLink(source)
+                && Files.isRegularFile(source);
+    }
+
+    private static Element requireSuiteRoot(Document doc, String sourceSuiteRel) {
+        Element root = doc.getDocumentElement();
+        if (root == null || !"suite".equalsIgnoreCase(root.getTagName())) {
+            throw new IllegalArgumentException("Suite XML root element must be <suite>: " + sourceSuiteRel);
+        }
+        return root;
+    }
+
+    private static void applyTestTransforms(
+            Document doc,
+            List<Element> keptTests,
+            Map<String, String> testParams,
+            List<String> includeGroups,
+            List<String> excludeGroups) {
+        boolean hasGroupChanges = !includeGroups.isEmpty() || !excludeGroups.isEmpty();
+        for (Element testEl : keptTests) {
+            upsertParameters(doc, testEl, testParams);
+            if (hasGroupChanges) {
+                upsertTestGroups(doc, testEl, includeGroups, excludeGroups);
+            }
+        }
+    }
+
+    private static Map<String, String> nonNullMap(@Nullable Map<String, String> map) {
+        return map != null ? map : Map.of();
+    }
+
+    private static List<String> nonNullList(@Nullable List<String> list) {
+        return list != null ? list : List.of();
+    }
+
+    /**
      * Non-destructively clones an existing TestNG suite XML into {@code target/shaft-dashboard/suites/}
      * with injected or overridden {@code <parameter>} entries using an XXE-hardened DOM parser.
      */
@@ -89,31 +214,38 @@ public final class TransientSuiteXmlBuilder {
             Path repoRoot,
             String sourceSuiteRel,
             Map<String, String> parameters) throws IOException {
-        Path normRoot = repoRoot.toAbsolutePath().normalize();
-        Path source = normRoot.resolve(sourceSuiteRel).normalize();
-        if (!source.startsWith(normRoot) || Files.isSymbolicLink(source) || !Files.isRegularFile(source)) {
-            throw new SecurityException("Invalid source suite XML: " + sourceSuiteRel);
-        }
-        try {
-            Document doc = parseHardenedXml(source);
-            Element root = doc.getDocumentElement();
-            if (root == null || !"suite".equalsIgnoreCase(root.getTagName())) {
-                throw new IllegalArgumentException("Suite XML root element must be <suite>: " + sourceSuiteRel);
-            }
-            upsertSuiteParameters(doc, root, parameters);
-            Path target = allocateTransientFile(normRoot);
-            String rendered = serializeXml(doc);
-            Files.writeString(target, rendered, StandardCharsets.UTF_8);
-            return normRoot.relativize(target).toString().replace('\\', '/');
-        } catch (ParserConfigurationException | SAXException | TransformerException e) {
-            throw new IllegalArgumentException("Failed to transform suite XML: " + e.getMessage(), e);
-        }
+        return transformExistingSuite(repoRoot, sourceSuiteRel, parameters, Map.of(), Map.of(), List.of(), List.of());
+    }
+
+    /**
+     * Non-destructively clones and transforms an existing TestNG suite XML into
+     * {@code target/shaft-dashboard/suites/} with suite parameters, test parameters, test filters,
+     * and include/exclude groups.
+     */
+    public static String transformExistingSuite(
+            Path repoRoot,
+            String sourceSuiteRel,
+            @Nullable Map<String, String> suiteParameters,
+            @Nullable Map<String, String> testParameters,
+            @Nullable Map<String, String> testFilters,
+            @Nullable List<String> includeGroups,
+            @Nullable List<String> excludeGroups) throws IOException {
+        String rendered = renderTransformedSuite(
+                repoRoot, sourceSuiteRel, suiteParameters, testParameters, testFilters, includeGroups, excludeGroups);
+        return writeRenderedSuite(repoRoot, rendered);
     }
 
     private static Path allocateTransientFile(Path normRoot) throws IOException {
-        Path suitesDir = normRoot.resolve(TRANSIENT_SUITES_REL).normalize();
+        Path realRoot = normRoot.toRealPath();
+        Path suitesDir = realRoot.resolve(TRANSIENT_SUITES_REL).normalize();
+        if (!suitesDir.startsWith(realRoot)) {
+            throw new SecurityException("Transient suites directory escapes repository root");
+        }
         Files.createDirectories(suitesDir);
         Path realSuitesDir = suitesDir.toRealPath();
+        if (!realSuitesDir.startsWith(realRoot)) {
+            throw new SecurityException("Transient suites directory escapes repository root via symlink");
+        }
         String fileName = "suite-" + UUID.randomUUID().toString().substring(0, 8) + ".xml";
         Path target = realSuitesDir.resolve(fileName).normalize();
         if (!target.startsWith(realSuitesDir) || !realSuitesDir.equals(target.getParent())) {
@@ -136,27 +268,163 @@ public final class TransientSuiteXmlBuilder {
         return builder.parse(source.toFile());
     }
 
-    private static void upsertSuiteParameters(Document doc, Element suite, Map<String, String> parameters) {
-        Map<String, Element> existing = new LinkedHashMap<>();
+    private static void validateGroupNames(List<String> groups) {
+        for (String g : groups) {
+            if (g == null || !DashboardRunValidator.SAFE_TOKEN.matcher(g).matches()) {
+                throw new IllegalArgumentException("Invalid TestNG group name: " + g);
+            }
+        }
+    }
+
+    private static List<Element> filterTestNodes(Element suite, Map<String, String> testFilters) {
+        List<Element> tests = new ArrayList<>();
         NodeList children = suite.getChildNodes();
         for (int i = 0; i < children.getLength(); i++) {
-            if (children.item(i) instanceof Element el && "parameter".equals(el.getTagName())) {
+            if (children.item(i) instanceof Element el && "test".equalsIgnoreCase(el.getTagName())) {
+                tests.add(el);
+            }
+        }
+        for (String key : testFilters.keySet()) {
+            if (key != null && !key.isBlank() && !DashboardRunValidator.SAFE_TOKEN.matcher(key).matches()) {
+                throw new IllegalArgumentException("Invalid testFilter parameter name: " + key);
+            }
+        }
+        List<Element> kept = new ArrayList<>(tests.size());
+        for (Element testEl : tests) {
+            if (matchesAllTestFilters(testEl, testFilters)) {
+                kept.add(testEl);
+            } else {
+                suite.removeChild(testEl);
+            }
+        }
+        return kept;
+    }
+
+    private static boolean matchesAllTestFilters(Element testEl, Map<String, String> testFilters) {
+        if (testFilters.isEmpty()) {
+            return true;
+        }
+        String testNameLower = testEl.getAttribute("name").toLowerCase(Locale.ROOT);
+        for (Map.Entry<String, String> filter : testFilters.entrySet()) {
+            String rawVal = filter.getValue();
+            if (rawVal == null || rawVal.isBlank()) {
+                continue;
+            }
+            String trimmedVal = rawVal.trim();
+            if ("both".equalsIgnoreCase(trimmedVal) || "all".equalsIgnoreCase(trimmedVal)) {
+                continue;
+            }
+            String paramName = filter.getKey() == null ? "" : filter.getKey().trim();
+            boolean matched = hasMatchingChildParameter(testEl, paramName, trimmedVal)
+                    || testNameLower.contains(trimmedVal.toLowerCase(Locale.ROOT));
+            if (!matched) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasMatchingChildParameter(Element testEl, String paramName, String expectedVal) {
+        NodeList children = testEl.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            if (children.item(i) instanceof Element el && "parameter".equalsIgnoreCase(el.getTagName())) {
+                if (paramName.equalsIgnoreCase(el.getAttribute("name"))
+                        && expectedVal.equalsIgnoreCase(el.getAttribute("value").trim())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void upsertParameters(Document doc, Element parent, Map<String, String> parameters) {
+        if (parameters.isEmpty()) {
+            return;
+        }
+        Map<String, Element> existing = new LinkedHashMap<>();
+        NodeList children = parent.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            if (children.item(i) instanceof Element el && "parameter".equalsIgnoreCase(el.getTagName())) {
                 existing.put(el.getAttribute("name"), el);
             }
         }
         for (Map.Entry<String, String> entry : parameters.entrySet()) {
             String key = entry.getKey();
-            if (!DashboardRunValidator.SAFE_TOKEN.matcher(key).matches()) {
+            if (key == null || !DashboardRunValidator.SAFE_TOKEN.matcher(key).matches()) {
                 throw new IllegalArgumentException("Invalid parameter name: " + key);
             }
             Element paramEl = existing.get(key);
             if (paramEl == null) {
                 paramEl = doc.createElement("parameter");
                 paramEl.setAttribute("name", key);
-                suite.insertBefore(paramEl, suite.getFirstChild());
+                parent.insertBefore(paramEl, parent.getFirstChild());
+                existing.put(key, paramEl);
             }
-            paramEl.setAttribute("value", entry.getValue());
+            paramEl.setAttribute("value", entry.getValue() == null ? "" : entry.getValue());
         }
+    }
+
+    private static void upsertTestGroups(
+            Document doc, Element testEl, List<String> includeGroups, List<String> excludeGroups) {
+        Element groupsEl = findDirectChild(testEl, "groups");
+        if (groupsEl == null) {
+            groupsEl = doc.createElement("groups");
+            Node insertBefore = findFirstOf(testEl, "packages", "classes");
+            if (insertBefore != null) {
+                testEl.insertBefore(groupsEl, insertBefore);
+            } else {
+                testEl.appendChild(groupsEl);
+            }
+        }
+        Element runEl = findDirectChild(groupsEl, "run");
+        if (runEl == null) {
+            runEl = doc.createElement("run");
+            groupsEl.appendChild(runEl);
+        }
+        upsertGroupDirectives(doc, runEl, "include", includeGroups);
+        upsertGroupDirectives(doc, runEl, "exclude", excludeGroups);
+    }
+
+    private static void upsertGroupDirectives(
+            Document doc, Element runEl, String tagName, List<String> groupNames) {
+        Set<String> existing = new LinkedHashSet<>();
+        NodeList children = runEl.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            if (children.item(i) instanceof Element el && tagName.equalsIgnoreCase(el.getTagName())) {
+                existing.add(el.getAttribute("name"));
+            }
+        }
+        for (String g : groupNames) {
+            if (existing.add(g)) {
+                Element node = doc.createElement(tagName);
+                node.setAttribute("name", g);
+                runEl.appendChild(node);
+            }
+        }
+    }
+
+    private static @Nullable Element findDirectChild(Element parent, String tagName) {
+        NodeList children = parent.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            if (children.item(i) instanceof Element el && tagName.equalsIgnoreCase(el.getTagName())) {
+                return el;
+            }
+        }
+        return null;
+    }
+
+    private static @Nullable Node findFirstOf(Element parent, String... tagNames) {
+        NodeList children = parent.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            if (children.item(i) instanceof Element el) {
+                for (String t : tagNames) {
+                    if (t.equalsIgnoreCase(el.getTagName())) {
+                        return el;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private static String serializeXml(Document doc) throws TransformerException {
@@ -180,7 +448,7 @@ public final class TransientSuiteXmlBuilder {
             List<String> groups,
             List<String> classes,
             Map<String, String> parameters) {
-        return renderXml(suiteName, groups, classes, List.of(), parameters);
+        return renderXml(suiteName, groups, List.of(), classes, List.of(), parameters, Map.of());
     }
 
     /**
@@ -192,6 +460,21 @@ public final class TransientSuiteXmlBuilder {
             List<String> classes,
             List<String> methods,
             Map<String, String> parameters) {
+        return renderXml(suiteName, groups, List.of(), classes, methods, parameters, Map.of());
+    }
+
+    /**
+     * Renders a TestNG XML suite document with include/exclude groups, classes, methods,
+     * suite-level parameters, and test-level parameters.
+     */
+    public static String renderXml(
+            String suiteName,
+            List<String> includeGroups,
+            List<String> excludeGroups,
+            List<String> classes,
+            List<String> methods,
+            Map<String, String> suiteParameters,
+            Map<String, String> testParameters) {
         String safeName = suiteName.isBlank() ? "SHAFT Transient Suite" : suiteName.trim();
         StringWriter sw = new StringWriter();
         try {
@@ -205,24 +488,16 @@ public final class TransientSuiteXmlBuilder {
             xw.writeAttribute("name", safeName);
             xw.writeCharacters("\n");
 
-            for (Map.Entry<String, String> p : parameters.entrySet()) {
-                if (!DashboardRunValidator.SAFE_TOKEN.matcher(p.getKey()).matches()) {
-                    throw new IllegalArgumentException("Invalid parameter name: " + p.getKey());
-                }
-                xw.writeCharacters("  ");
-                xw.writeEmptyElement("parameter");
-                xw.writeAttribute("name", p.getKey());
-                xw.writeAttribute("value", p.getValue());
-                xw.writeCharacters("\n");
-            }
+            writeStreamParameters(xw, suiteParameters, "  ");
 
             xw.writeCharacters("  ");
             xw.writeStartElement("test");
             xw.writeAttribute("name", "DashboardSelection");
             xw.writeCharacters("\n");
 
-            if (!groups.isEmpty()) {
-                writeGroupsBlock(xw, groups);
+            writeStreamParameters(xw, testParameters, "    ");
+            if (!includeGroups.isEmpty() || !excludeGroups.isEmpty()) {
+                writeGroupsBlock(xw, includeGroups, excludeGroups);
             }
             writeClassesOrPackages(xw, classes, methods);
 
@@ -240,17 +515,41 @@ public final class TransientSuiteXmlBuilder {
         }
     }
 
-    private static void writeGroupsBlock(XMLStreamWriter xw, List<String> groups) throws XMLStreamException {
+    private static void writeStreamParameters(
+            XMLStreamWriter xw, Map<String, String> parameters, String indent) throws XMLStreamException {
+        for (Map.Entry<String, String> p : parameters.entrySet()) {
+            if (!DashboardRunValidator.SAFE_TOKEN.matcher(p.getKey()).matches()) {
+                throw new IllegalArgumentException("Invalid parameter name: " + p.getKey());
+            }
+            xw.writeCharacters(indent);
+            xw.writeEmptyElement("parameter");
+            xw.writeAttribute("name", p.getKey());
+            xw.writeAttribute("value", p.getValue());
+            xw.writeCharacters("\n");
+        }
+    }
+
+    private static void writeGroupsBlock(
+            XMLStreamWriter xw, List<String> includeGroups, List<String> excludeGroups) throws XMLStreamException {
         xw.writeCharacters("    ");
         xw.writeStartElement("groups");
         xw.writeStartElement("run");
         xw.writeCharacters("\n");
-        for (String g : groups) {
+        for (String g : includeGroups) {
             if (!DashboardRunValidator.SAFE_TOKEN.matcher(g).matches()) {
                 throw new IllegalArgumentException("Invalid TestNG group name: " + g);
             }
             xw.writeCharacters("      ");
             xw.writeEmptyElement("include");
+            xw.writeAttribute("name", g);
+            xw.writeCharacters("\n");
+        }
+        for (String g : excludeGroups) {
+            if (!DashboardRunValidator.SAFE_TOKEN.matcher(g).matches()) {
+                throw new IllegalArgumentException("Invalid TestNG group name: " + g);
+            }
+            xw.writeCharacters("      ");
+            xw.writeEmptyElement("exclude");
             xw.writeAttribute("name", g);
             xw.writeCharacters("\n");
         }

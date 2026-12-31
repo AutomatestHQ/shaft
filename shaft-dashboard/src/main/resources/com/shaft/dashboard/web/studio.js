@@ -85,7 +85,7 @@
     openModal('Email Branded Allure Report', `
       <div style="margin-bottom:10px;"><span class="badge ${pillClass}">${esc(pillText)}</span></div>
       <div class="form-row-2">
-        <label class="field"><span>Recipient Email (To)</span><input id="email-to" type="text" placeholder="qa-team@example.com"></label>
+        <label class="field"><span>Recipient Email (To)</span><input id="email-to" type="text" placeholder="qa-team@example.com" value="${esc(status.defaultTo || '')}"></label>
         <label class="field"><span>Subject</span><input id="email-subject" type="text" value="SHAFT Test Execution Report"></label>
       </div>
       <label class="field"><span>Note (Optional)</span><input id="email-note" type="text" placeholder="Nightly regression summary attached."></label>
@@ -175,6 +175,195 @@
     document.getElementById('btn-wh-send')?.addEventListener('click', () => runWh(false));
   }
 
+  async function refreshServicesStatus() {
+    try {
+      const res = await D.getServicesStatus?.();
+      if (res && Array.isArray(res.services)) {
+        state.services = res.services;
+      }
+      renderServicesPanel();
+      D.renderRunnerReadiness?.();
+    } catch (e) {
+      showToast('Services status: ' + e.message);
+    }
+  }
+
+  function renderServicesPanel() {
+    const card = document.getElementById('services-card');
+    const list = document.getElementById('services-status-list');
+    if (!card || !list) return;
+    const services = Array.isArray(state.services) && state.services.length > 0
+      ? state.services
+      : (state.config?.services || []);
+    if (services.length === 0) {
+      card.classList.add('hidden');
+      list.innerHTML = '';
+      return;
+    }
+    card.classList.remove('hidden');
+    list.innerHTML = services.map(s => {
+      const running = Boolean(s.running);
+      const portText = s.tcpPort ? `Port :${esc(s.tcpPort)}` : 'Process';
+      const canStart = s.hasStartCommand !== false;
+      const canStop = s.hasStopCommand !== false;
+      return `<div class="check-item" data-service-row="${esc(s.id)}">
+        <div>
+          <div class="check-item-title">${esc(s.label || s.id)}</div>
+          <div class="check-item-detail"><code>${esc(s.id)}</code> · ${portText}</div>
+        </div>
+        <div class="btn-group">
+          <span class="badge ${running ? 'badge-ok' : 'badge-warn'}">${running ? 'Running' : 'Stopped'}</span>
+          ${canStart ? `<button type="button" class="btn btn-primary btn-xs" data-svc-start="${esc(s.id)}" ${running ? 'disabled' : ''}>Start</button>` : ''}
+          ${canStop ? `<button type="button" class="btn btn-secondary btn-xs" data-svc-stop="${esc(s.id)}" ${!running ? 'disabled' : ''}>Stop</button>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+    list.querySelectorAll('[data-svc-start]').forEach(btn => {
+      btn.addEventListener('click', () => triggerStudioSetupAction({ action: 'service-start', serviceId: btn.dataset.svcStart }, btn));
+    });
+    list.querySelectorAll('[data-svc-stop]').forEach(btn => {
+      btn.addEventListener('click', () => triggerStudioSetupAction({ action: 'service-stop', serviceId: btn.dataset.svcStop }, btn));
+    });
+  }
+
+  function renderStudioQuickActions() {
+    const wrap = document.getElementById('studio-quick-actions');
+    if (!wrap) return;
+    const cfg = state.config || {};
+    const hostOs = (state.system?.host?.osFamily || '').toLowerCase();
+    const hooks = Array.isArray(cfg.hooks) ? cfg.hooks : [];
+    const mobile = cfg.mobile || null;
+    const buttons = [];
+
+    hooks.forEach(h => {
+      const id = h.id || '';
+      if (!id) return;
+      buttons.push(`<button type="button" class="btn btn-secondary btn-xs" data-run-hook="${esc(id)}">Run Hook: ${esc(h.label || id)}</button>`);
+    });
+
+    if (mobile && typeof mobile === 'object') {
+      if (mobile.canBuildAndroid || mobile.android || mobile.androidBuild) {
+        buttons.push('<button type="button" class="btn btn-secondary btn-xs" data-build-mobile="android">Build Android App</button>');
+      }
+      if (mobile.canBuildIos || mobile.ios || mobile.iosBuild || (Array.isArray(mobile.iosBuildSchemes) && mobile.iosBuildSchemes.length > 0)) {
+        const schemes = Array.isArray(mobile.iosBuildSchemes) ? mobile.iosBuildSchemes : [];
+        const scheme = schemes[0] || mobile.scheme || '';
+        const label = scheme ? `Build iOS App (${scheme})` : 'Build iOS App';
+        buttons.push(`<button type="button" class="btn btn-secondary btn-xs" data-build-mobile="ios" data-mobile-scheme="${esc(scheme)}">${esc(label)}</button>`);
+      }
+    }
+
+    if (hostOs === 'macos') {
+      buttons.push('<button type="button" class="btn btn-danger btn-xs" id="btn-reset-host-proxy">Reset macOS Host Proxy</button>');
+    }
+
+    if (buttons.length === 0) {
+      wrap.classList.add('hidden');
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = buttons.join('');
+
+    wrap.querySelectorAll('[data-run-hook]').forEach(btn => {
+      btn.addEventListener('click', () => triggerStudioSetupAction({ action: 'run-hook', hookId: btn.dataset.runHook }, btn));
+    });
+    wrap.querySelectorAll('[data-build-mobile]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const payload = { action: 'build-mobile-app', platform: btn.dataset.buildMobile };
+        if (btn.dataset.mobileScheme) payload.scheme = btn.dataset.mobileScheme;
+        triggerStudioSetupAction(payload, btn);
+      });
+    });
+    document.getElementById('btn-reset-host-proxy')?.addEventListener('click', btnEv => {
+      const confirmation = window.prompt(
+        'This will reset macOS network proxy settings on active interfaces. Type RESET to confirm:',
+        ''
+      );
+      if (confirmation !== 'RESET') {
+        showToast('Host proxy reset cancelled (exact RESET required).');
+        return;
+      }
+      triggerStudioSetupAction({ action: 'reset-host-proxy', confirm: 'RESET' }, btnEv.currentTarget);
+    });
+  }
+
+  async function triggerStudioSetupAction(payload, btn) {
+    await D.runCaliberAsyncAction?.(btn, {
+      pendingLabel: 'Running...',
+      successLabel: 'Started',
+      action: async () => {
+        const res = await apiPost('/api/setup/action', payload);
+        showToast(res.message || `Started ${payload.action}`);
+        D.pollLiveProgress?.();
+        if (payload.action === 'service-start' || payload.action === 'service-stop') {
+          setTimeout(() => refreshServicesStatus(), 1200);
+        }
+        return res;
+      }
+    });
+  }
+
+  function renderSecretPickers() {
+    const sec = state.secrets || { keys: [], sessionTokens: [] };
+    const keySel = document.getElementById('secret-key-select');
+    if (keySel) {
+      const prev = keySel.value;
+      const grouped = new Map();
+      (sec.keys || []).forEach(k => {
+        const cat = k.category || 'General';
+        if (!grouped.has(cat)) grouped.set(cat, []);
+        grouped.get(cat).push(k);
+      });
+      const parts = ['<option value="">Custom key (type below)</option>'];
+      grouped.forEach((items, cat) => {
+        const opts = items.map(k => {
+          const lbl = k.label ? `${k.label} (${k.key})` : k.key;
+          const status = k.configured ? ' [configured]' : ' [unset]';
+          return `<option value="${esc(k.key)}">${esc(lbl + status)}</option>`;
+        }).join('');
+        parts.push(`<optgroup label="${esc(cat)}">${opts}</optgroup>`);
+      });
+      keySel.innerHTML = parts.join('');
+      if (prev) keySel.value = prev;
+    }
+
+    const sessSel = document.getElementById('session-file-select');
+    if (sessSel) {
+      const prev = sessSel.value;
+      const tokens = sec.sessionTokens || [];
+      sessSel.innerHTML = ['<option value="">Custom session JSON path (type below)</option>',
+        ...tokens.map(t => {
+          const fld = t.field || t.key || 'token';
+          const st = t.expired ? 'Expired' : `${t.remainingMinutes}m left`;
+          return `<option value="${esc(t.file)}" data-field="${esc(fld)}">${esc(t.file)} (${esc(fld)} · ${esc(st)})</option>`;
+        })].join('');
+      if (prev) sessSel.value = prev;
+    }
+  }
+
+  function renderStudioEnvironment() {
+    renderServicesPanel();
+    renderStudioQuickActions();
+    renderSecretPickers();
+  }
+
+  document.getElementById('btn-refresh-services')?.addEventListener('click', () => refreshServicesStatus());
+  document.getElementById('secret-key-select')?.addEventListener('change', e => {
+    const keyInput = document.getElementById('secret-key-input');
+    if (keyInput && e.target.value) {
+      keyInput.value = e.target.value;
+    }
+  });
+  document.getElementById('session-file-select')?.addEventListener('change', e => {
+    const fileInput = document.getElementById('session-file-input');
+    const opt = e.target.selectedOptions?.[0];
+    if (fileInput && e.target.value) {
+      fileInput.value = e.target.value;
+      fileInput.dataset.field = opt?.dataset?.field || '';
+    }
+  });
+
   document.getElementById('prop-studio-file')?.addEventListener('change', e => {
     selectedPropFile = e.target.value;
     renderPropertiesStudio();
@@ -193,5 +382,14 @@
   document.getElementById('btn-open-email-modal')?.addEventListener('click', openEmailReportModal);
   document.getElementById('btn-open-webhook-modal')?.addEventListener('click', openWebhookModal);
 
-  Object.assign(D, { refreshPropertiesStudio, renderPropertiesStudio, openEmailReportModal, openWebhookModal });
+  Object.assign(D, {
+    refreshPropertiesStudio,
+    renderPropertiesStudio,
+    openEmailReportModal,
+    openWebhookModal,
+    refreshServicesStatus,
+    renderServicesPanel,
+    renderSecretPickers,
+    renderStudioEnvironment
+  });
 })();

@@ -36,6 +36,7 @@ class DashboardFacadeAndMainTest {
         assertEquals(0, DashboardMain.run(
                 new String[]{"-h"}, new PrintWriter(new StringWriter(), true), new PrintWriter(new StringWriter(), true), false));
         assertTrue(helpOut.toString().contains("--self-test"));
+        assertTrue(helpOut.toString().contains("--brand-allure"));
 
         StringWriter verOut = new StringWriter();
         assertEquals(0, DashboardMain.run(
@@ -121,6 +122,12 @@ class DashboardFacadeAndMainTest {
                 new String[]{"--generate-allure", "--repo", repo.toString()},
                 new PrintWriter(genText, true), new PrintWriter(new StringWriter(), true), false));
         assertTrue(!genText.toString().isBlank() && genText.toString().contains(".html"));
+
+        StringWriter brandAliasJson = new StringWriter();
+        assertEquals(0, DashboardMain.run(
+                new String[]{"--brand-allure", "--json", "--repo", repo.toString()},
+                new PrintWriter(brandAliasJson, true), new PrintWriter(new StringWriter(), true), false));
+        assertTrue(brandAliasJson.toString().contains("\"reportPath\""));
 
         // Interactive server startServerAndBlock interrupted cleanly
         java.util.concurrent.CountDownLatch startedLatch = new java.util.concurrent.CountDownLatch(1);

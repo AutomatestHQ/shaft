@@ -37,7 +37,13 @@ public record BrandPack(
         @Nullable String title,
         @Nullable String subtitle,
         @Nullable String direction,
-        @Nullable String defaultTheme) {
+        @Nullable String defaultTheme,
+        @Nullable String darkHeaderStartColor,
+        @Nullable String darkHeaderEndColor,
+        @Nullable String heroEyebrow,
+        @Nullable String heroTitle,
+        @Nullable String heroSubtitle,
+        @Nullable String allureLogoFilePattern) {
 
     /** Default SHAFT Krypton Sapphire accent color (Caliber v2.1). */
     public static final String DEFAULT_ACCENT_COLOR = "#005596";
@@ -60,6 +66,7 @@ public record BrandPack(
     private static final long MAX_THEME_JSON_BYTES = 256L * 1024L;
     private static final int MAX_TITLE_LEN = 120;
     private static final int MAX_SUBTITLE_LEN = 200;
+    private static final int MAX_PATTERN_LEN = 160;
     private static final Set<String> ALLOWED_LOGO_EXTS = Set.of(".png", ".jpg", ".jpeg", ".webp", ".svg");
     private static final Set<String> ALLOWED_FAVICON_EXTS = Set.of(".ico", ".png", ".jpg", ".jpeg", ".webp", ".svg");
     private static final Set<String> ALLOWED_DIRECTIONS = Set.of("ltr", "rtl", "auto");
@@ -74,7 +81,34 @@ public record BrandPack(
         this(accentColor, logoPath, logoMimeType, allureCssPath,
                 null, null, null, null, null,
                 null, null, null, null,
-                null, null, null, null);
+                null, null, null, null,
+                null, null, null, null, null, null);
+    }
+
+    /** Backward-compatible 17-arg constructor forwarding to the 23-arg canonical constructor. */
+    public BrandPack(
+            String accentColor,
+            @Nullable Path logoPath,
+            @Nullable String logoMimeType,
+            @Nullable Path allureCssPath,
+            @Nullable String accentHoverColor,
+            @Nullable String accentDarkColor,
+            @Nullable String headerStartColor,
+            @Nullable String headerEndColor,
+            @Nullable String highlightColor,
+            @Nullable Path darkLogoPath,
+            @Nullable String darkLogoMimeType,
+            @Nullable Path faviconPath,
+            @Nullable String faviconMimeType,
+            @Nullable String title,
+            @Nullable String subtitle,
+            @Nullable String direction,
+            @Nullable String defaultTheme) {
+        this(accentColor, logoPath, logoMimeType, allureCssPath,
+                accentHoverColor, accentDarkColor, headerStartColor, headerEndColor, highlightColor,
+                darkLogoPath, darkLogoMimeType, faviconPath, faviconMimeType,
+                title, subtitle, direction, defaultTheme,
+                null, null, null, null, null, null);
     }
 
     /** Validates colors, direction, theme mode, and text fields in the canonical constructor. */
@@ -93,6 +127,12 @@ public record BrandPack(
         subtitle = sanitizeText(subtitle, "brand.subtitle", MAX_SUBTITLE_LEN);
         direction = validateDirection(direction);
         defaultTheme = validateDefaultTheme(defaultTheme);
+        darkHeaderStartColor = validateOptionalHexColor(darkHeaderStartColor, "brand.darkHeaderStartColor");
+        darkHeaderEndColor = validateOptionalHexColor(darkHeaderEndColor, "brand.darkHeaderEndColor");
+        heroEyebrow = sanitizeText(heroEyebrow, "brand.heroEyebrow", MAX_TITLE_LEN);
+        heroTitle = sanitizeText(heroTitle, "brand.heroTitle", MAX_TITLE_LEN);
+        heroSubtitle = sanitizeText(heroSubtitle, "brand.heroSubtitle", MAX_SUBTITLE_LEN);
+        allureLogoFilePattern = sanitizeText(allureLogoFilePattern, "brand.allureLogoFilePattern", MAX_PATTERN_LEN);
     }
 
     /** Returns the default zero-config brand pack. */
@@ -276,6 +316,15 @@ public record BrandPack(
         String subtitle = parseTextField(map, "subtitle", base.subtitle(), MAX_SUBTITLE_LEN, strict, warnings);
         String direction = parseEnumField(map, "direction", base.direction(), BrandPack::validateDirection, strict, warnings);
         String defaultTheme = parseEnumField(map, "defaultTheme", base.defaultTheme(), BrandPack::validateDefaultTheme, strict, warnings);
+        String darkHeaderStart = parseOptionalHexField(
+                map, "darkHeaderStartColor", "darkHeaderStart", base.darkHeaderStartColor(), strict, warnings);
+        String darkHeaderEnd = parseOptionalHexField(
+                map, "darkHeaderEndColor", "darkHeaderEnd", base.darkHeaderEndColor(), strict, warnings);
+        String heroEyebrow = parseTextField(map, "heroEyebrow", base.heroEyebrow(), MAX_TITLE_LEN, strict, warnings);
+        String heroTitle = parseTextField(map, "heroTitle", base.heroTitle(), MAX_TITLE_LEN, strict, warnings);
+        String heroSubtitle = parseTextField(map, "heroSubtitle", base.heroSubtitle(), MAX_SUBTITLE_LEN, strict, warnings);
+        String allureLogoFilePattern = parseTextField(
+                map, "allureLogoFilePattern", base.allureLogoFilePattern(), MAX_PATTERN_LEN, strict, warnings);
 
         return new BrandPack(
                 accent,
@@ -294,7 +343,13 @@ public record BrandPack(
                 title,
                 subtitle,
                 direction,
-                defaultTheme);
+                defaultTheme,
+                darkHeaderStart,
+                darkHeaderEnd,
+                heroEyebrow,
+                heroTitle,
+                heroSubtitle,
+                allureLogoFilePattern);
     }
 
     private static String parseAccentField(
@@ -504,6 +559,12 @@ public record BrandPack(
         m.put("subtitle", subtitle);
         m.put("direction", direction != null ? direction : "ltr");
         m.put("defaultTheme", defaultTheme != null ? defaultTheme : "system");
+        m.put("darkHeaderStartColor", darkHeaderStartColor);
+        m.put("darkHeaderEndColor", darkHeaderEndColor);
+        m.put("heroEyebrow", heroEyebrow);
+        m.put("heroTitle", heroTitle);
+        m.put("heroSubtitle", heroSubtitle);
+        m.put("allureLogoFilePattern", allureLogoFilePattern);
         return m;
     }
 

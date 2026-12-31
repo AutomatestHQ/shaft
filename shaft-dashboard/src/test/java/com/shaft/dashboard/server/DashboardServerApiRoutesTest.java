@@ -237,6 +237,79 @@ class DashboardServerApiRoutesTest {
     }
 
     @Test
+    void servesServicesStatusCatalogPresetsOverviewPanelsAndRunnerPreviewGeneratedXml(@TempDir Path repo)
+            throws Exception {
+        createFakeMavenWrapper(repo);
+        Path suitesDir = Files.createDirectories(repo.resolve("src/test/resources/suites"));
+        Files.writeString(suitesDir.resolve("smoke.xml"), """
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="ApiSmoke">
+                  <test name="WebFlow">
+                    <parameter name="channel" value="web"/>
+                    <classes><class name="com.example.WebFlowTest"/></classes>
+                  </test>
+                </suite>
+                """, StandardCharsets.UTF_8);
+        Path docsDir = Files.createDirectories(repo.resolve("docs"));
+        Files.writeString(docsDir.resolve("matrix.md"),
+                "| Suite | Owner |\n| --- | --- |\n| ApiSmoke | Core |\n", StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                services:
+                  - id: mock-api
+                    label: Mock API
+                    tcpPort: 59999
+                presets:
+                  - id: api-smoke
+                    label: API Smoke
+                    scope: suite
+                    scopeId: src/test/resources/suites/smoke.xml
+                    runType: immediate
+                overview:
+                  docs:
+                    - id: suite-matrix
+                      title: Suite Matrix
+                      path: docs/matrix.md
+                      type: markdown-table
+                parameters:
+                  - key: locale
+                    label: Locale
+                    type: text
+                    default: en
+                    injectAs: testParameter
+                    propertyName: locale
+                """, StandardCharsets.UTF_8);
+
+        DashboardServer server = new DashboardServer(repo);
+        int port = server.start(0);
+        String token = server.getSessionToken();
+        HttpClient http = HttpClient.newHttpClient();
+        try {
+            HttpResponse<String> svcRes = get(http, port, "/api/services/status");
+            assertEquals(200, svcRes.statusCode());
+            assertTrue(svcRes.body().contains("\"services\""));
+            assertTrue(svcRes.body().contains("mock-api"));
+
+            HttpResponse<String> catRes = get(http, port, "/api/catalog");
+            assertEquals(200, catRes.statusCode());
+            assertTrue(catRes.body().contains("\"presets\""));
+            assertTrue(catRes.body().contains("api-smoke"));
+            assertTrue(catRes.body().contains("\"overviewPanels\""));
+            assertTrue(catRes.body().contains("Suite Matrix"));
+
+            HttpResponse<String> prevRes = post(http, port, token, "/api/runner/preview",
+                    "{\"testScope\":\"suite\",\"scopeId\":\"src/test/resources/suites/smoke.xml\",\"parameters\":{\"locale\":\"ar\"}}");
+            assertEquals(200, prevRes.statusCode());
+            var prevMap = DashboardJson.parseObject(prevRes.body());
+            assertTrue(String.valueOf(prevMap.get("generatedXml")).contains("name=\\\"locale\\\"")
+                    || String.valueOf(prevMap.get("generatedXml")).contains("name=\"locale\" value=\"ar\""));
+            assertFalse(Files.exists(repo.resolve("target/shaft-dashboard/suites")));
+        } finally {
+            server.stop();
+        }
+    }
+
+    @Test
     void servesAllureExportZipCustomThemeJsonDarkLogoAndFaviconOverHttp(@TempDir Path repo) throws Exception {
         createFakeMavenWrapper(repo);
 

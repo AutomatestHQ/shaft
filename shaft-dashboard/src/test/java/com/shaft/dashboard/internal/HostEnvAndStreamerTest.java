@@ -271,4 +271,57 @@ class HostEnvAndStreamerTest {
             streamer.stopAllRunningTasks();
         }
     }
+
+    @Test
+    void redirectsNullInputFixesStopTaskRaceAndCountsBothAllureDirs(@TempDir Path temp) throws Exception {
+        ProcessBuilder.Redirect nullIn = DashboardProcessStreamer.nullInputRedirect();
+        assertEquals(ProcessBuilder.Redirect.Type.READ, nullIn.type());
+        new ProcessBuilder("echo", "ok").redirectInput(nullIn);
+
+        // Live Allure counter checks both allure-results and target/allure-results and deduplicates by filename
+        Path rootAllure = Files.createDirectories(temp.resolve("allure-results"));
+        Path targetAllure = Files.createDirectories(temp.resolve("target/allure-results"));
+        Files.writeString(rootAllure.resolve("a-result.json"), "{\"status\":\"passed\"}", StandardCharsets.UTF_8);
+        Files.writeString(targetAllure.resolve("a-result.json"), "{\"status\":\"passed\"}", StandardCharsets.UTF_8);
+        Files.writeString(targetAllure.resolve("b-result.json"), "{\"status\":\"failed\"}", StandardCharsets.UTF_8);
+        Files.writeString(targetAllure.resolve("c-result.json"), "{\"status\":\"skipped\"}", StandardCharsets.UTF_8);
+        int[] counts = DashboardProcessStreamer.countLiveAllureResultsInDirs(
+                List.of(rootAllure, targetAllure), 0L);
+        assertEquals(3, counts[0]);
+        assertEquals(1, counts[1]);
+        assertEquals(1, counts[2]);
+        assertEquals(1, counts[3]);
+
+        // stopTask marks cleanupInProgress before setting status="stopped" so hasRunningTestTask stays true until cleanup ends
+        DashboardProcessStreamer streamer = new DashboardProcessStreamer(temp);
+        CountDownLatch inBody = new CountDownLatch(1);
+        CountDownLatch allowExit = new CountDownLatch(1);
+        CountDownLatch ended = new CountDownLatch(1);
+        streamer.addListener(e -> {
+            if ("end".equals(e.eventType()) && "test-run".equals(e.taskKind())) {
+                ended.countDown();
+            }
+        });
+        assertTrue(streamer.tryReserveTestRun());
+        DashboardProcessStreamer.TaskInfo runTask = streamer.startReservedTestTask("StopRaceRun", (info, log) -> {
+            inBody.countDown();
+            try {
+                allowExit.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+                // Keep thread alive briefly until allowExit releases to verify cleanupInProgress lock window.
+                allowExit.await(5, TimeUnit.SECONDS);
+            }
+            return 130;
+        }, null);
+        assertTrue(inBody.await(5, TimeUnit.SECONDS));
+        assertTrue(streamer.stopTask(runTask.id));
+        assertEquals("stopped", runTask.status);
+        assertTrue(runTask.cleanupInProgress);
+        assertTrue(streamer.hasRunningTestTask());
+
+        allowExit.countDown();
+        assertTrue(ended.await(5, TimeUnit.SECONDS));
+        assertFalse(runTask.cleanupInProgress);
+        assertFalse(streamer.hasRunningTestTask());
+    }
 }

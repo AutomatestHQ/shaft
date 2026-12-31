@@ -105,16 +105,30 @@ public final class DashboardRunValidator {
     }
 
     /**
-     * Validates and normalizes an execution scope.
+     * Validates and normalizes an execution scope, supporting built-in scopes
+     * ({@code all}, {@code suite}, {@code class}, {@code group}, {@code feature}, {@code failed})
+     * and custom YAML taxonomy scopes ({@code tax:<id>}).
      *
      * @param rawScope raw scope parameter
      * @return normalized scope name
      */
     public static String normalizeScope(@Nullable String rawScope) {
-        String s = rawScope == null ? "all" : rawScope.trim().toLowerCase(Locale.ROOT);
+        if (rawScope == null) {
+            return "all";
+        }
+        String trimmed = rawScope.trim();
+        if (trimmed.regionMatches(true, 0, "tax:", 0, 4)) {
+            String taxId = trimmed.substring(4).trim();
+            if (taxId.isEmpty() || !SAFE_TOKEN.matcher(taxId).matches()) {
+                throw new IllegalArgumentException(
+                        "Invalid taxonomy scope: " + trimmed + " (expected tax:<safe-id>)");
+            }
+            return "tax:" + taxId;
+        }
+        String s = trimmed.toLowerCase(Locale.ROOT);
         if (!VALID_SCOPES.contains(s)) {
             throw new IllegalArgumentException(
-                    "Invalid testScope: " + s + " (expected all, suite, class, group, feature, or failed)");
+                    "Invalid testScope: " + s + " (expected all, suite, class, group, feature, failed, or tax:<id>)");
         }
         return s;
     }

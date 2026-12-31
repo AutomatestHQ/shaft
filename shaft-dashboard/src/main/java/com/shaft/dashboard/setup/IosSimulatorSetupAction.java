@@ -122,7 +122,7 @@ final class IosSimulatorSetupAction implements SetupAction {
             return 1;
         }
         DashboardProcessStreamer.CommandResult statusRes = DashboardProcessStreamer.execCapture(
-                repoRoot, List.of("xcrun", "simctl", "bootstatus", target, "-b"), 60);
+                repoRoot, List.of("xcrun", "simctl", "bootstatus", target, "-b"), 120);
         log.accept("iOS Simulator bootstatus (" + target + ") exit=" + statusRes.exitCode());
         return statusRes.exitCode() == 0 ? 0 : 1;
     }

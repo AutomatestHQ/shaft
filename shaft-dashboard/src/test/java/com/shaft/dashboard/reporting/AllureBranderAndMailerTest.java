@@ -457,6 +457,122 @@ class AllureBranderAndMailerTest {
         assertSymlinkGuardsInZipExport(repo, outside);
     }
 
+    @Test
+    void appliesDarkHeaderColorReplacesAllureLogoPatternAndFallsBackToMailProperties(@TempDir Path repo)
+            throws Exception {
+        Path assets = Files.createDirectories(repo.resolve("assets"));
+        Files.writeString(assets.resolve("brand-mark.svg"), "<svg><rect width='4' height='4'/></svg>", StandardCharsets.UTF_8);
+
+        Path html = repo.resolve("custom-allure.html");
+        String fixtureWithLogos = loadFixtureHtml().replace("</body>",
+                "<img src=\"plugins/custom-logo/legacy-logo.png\">"
+                        + "<div style=\"background:url('assets/legacy-logo.png')\"></div></body>");
+        Files.writeString(html, fixtureWithLogos, StandardCharsets.UTF_8);
+
+        BrandPack brand = new BrandPack(
+                "#005596", assets.resolve("brand-mark.svg"), "image/svg+xml", null,
+                null, null, "#00335C", "#005596", null,
+                null, null, null, null,
+                "Portal", "Suite", "ltr", "dark",
+                "#112233", "#223344", "EYEBROW", "Hero", "Sub", "legacy-logo\\.png");
+
+        AllureBrander brander = new AllureBrander(repo);
+        assertTrue(brander.applyBranding(html, brand, "Branded Report"));
+        String out = Files.readString(html, StandardCharsets.UTF_8);
+        assertTrue(out.contains("background:#112233; border-bottom-color:#64748B;"));
+        assertFalse(out.contains("plugins/custom-logo/legacy-logo.png"));
+        assertFalse(out.contains("assets/legacy-logo.png"));
+        assertTrue(out.contains("src=\"data:image/svg+xml;base64,"));
+        assertTrue(out.contains("url('data:image/svg+xml;base64,"));
+
+        // Invalid regex in allureLogoFilePattern safely falls back to literal replacement
+        String literalReplaced = AllureBrander.replaceAllureLogoReferences(
+                "<img src=\"[broken-logo.png\">", "[broken-logo.png", "data:image/png;base64,AAAA");
+        assertEquals("<img src=\"data:image/png;base64,AAAA\">", literalReplaced);
+
+        // mail.smtp.* / mail.from / mail.to fallback keys & default recipient
+        SecretsStore secrets = new SecretsStore(repo);
+        secrets.updateSecrets(Map.of(
+                "mail.smtp.host", "smtp.internal.example",
+                "mail.smtp.port", "587",
+                "mail.smtp.user", "qa-mailer@example.com",
+                "mail.smtp.password", "secret-mail-pw",
+                "mail.from", "noreply@example.com",
+                "mail.to", "team@example.com,lead@example.com"));
+        ReportMailer mailer = new ReportMailer(repo, secrets);
+        Map<String, Object> smtpStatus = mailer.getSmtpStatus();
+        assertEquals(true, smtpStatus.get("configured"));
+        assertEquals("smtp.internal.example", smtpStatus.get("host"));
+        assertEquals("noreply@example.com", smtpStatus.get("from"));
+        assertEquals("team@example.com,lead@example.com", smtpStatus.get("defaultTo"));
+        assertEquals(true, smtpStatus.get("hasAuth"));
+
+        // Omitting 'to' defaults cleanly from mail.to
+        Map<String, Object> preview = mailer.sendOrPreview(Map.of("dryRun", true, "attachAllureZip", false));
+        assertEquals(List.of("team@example.com", "lead@example.com"), preview.get("to"));
+        assertFalse(preview.toString().contains("secret-mail-pw"));
+    }
+
+    @Test
+    void coversAllureLogoReferenceEdgeCasesBlankAndNoLogoBrandPacks(@TempDir Path repo) throws Exception {
+        String dataUri = "data:image/png;base64,AAAA";
+        String sample = "<img src=\"./Assets_09-v1/logo.png\">";
+
+        // Blank and oversized (>160 chars) patterns return input unchanged
+        assertEquals(sample, AllureBrander.replaceAllureLogoReferences(sample, "   ", dataUri));
+        assertEquals(sample, AllureBrander.replaceAllureLogoReferences(sample, "a".repeat(161), dataUri));
+
+        // Non-matching pattern returns input unchanged
+        assertEquals(sample, AllureBrander.replaceAllureLogoReferences(sample, "absent\\.png", dataUri));
+
+        // Zero-width match branch skipped while real match replaces full relative path prefix
+        assertEquals("<img src=\"" + dataUri + "\">",
+                AllureBrander.replaceAllureLogoReferences(sample, "(?=Assets)|logo\\.png", dataUri));
+
+        // Prefix starting at index 0 (i == minIndex)
+        assertEquals(dataUri, AllureBrander.replaceAllureLogoReferences("./logo.png", "logo\\.png", dataUri));
+
+        // Preceded by '(' and '=' expands relative prefix; preceded by space or non-slash keeps prefix
+        String multi = "url(assets/logo.png) src=img/logo.png See assets/logo.png <img src=\"my_logo.png\">";
+        String replaced = AllureBrander.replaceAllureLogoReferences(multi, "logo\\.png", dataUri);
+        assertEquals(
+                "url(" + dataUri + ") src=" + dataUri + " See assets/" + dataUri + " <img src=\"my_" + dataUri + "\">",
+                replaced);
+
+        // applyBranding with blank logoPattern + valid logo, and non-blank logoPattern + null logo, plus null darkHeaderStartColor
+        Path assets = Files.createDirectories(repo.resolve("assets"));
+        Path logoFile = assets.resolve("mark.svg");
+        Files.writeString(logoFile, "<svg><circle r='2'/></svg>", StandardCharsets.UTF_8);
+
+        Path htmlBlankPat = repo.resolve("blank-pat.html");
+        String bodyWithLogo = loadFixtureHtml().replace("</body>", "<img src=\"assets/legacy.png\"></body>");
+        Files.writeString(htmlBlankPat, bodyWithLogo, StandardCharsets.UTF_8);
+        BrandPack blankPatternBrand = new BrandPack(
+                "#005596", logoFile, "image/svg+xml", null,
+                null, null, null, null, null,
+                null, null, null, null,
+                "Portal", null, "ltr", "light",
+                null, null, null, null, null, "   ");
+        AllureBrander brander = new AllureBrander(repo);
+        assertTrue(brander.applyBranding(htmlBlankPat, blankPatternBrand, "Blank Pattern Report"));
+        String blankPatOut = Files.readString(htmlBlankPat, StandardCharsets.UTF_8);
+        assertTrue(blankPatOut.contains("assets/legacy.png"));
+        assertTrue(blankPatOut.contains("background:#0F172A;"));
+
+        Path htmlNoLogo = repo.resolve("no-logo.html");
+        Files.writeString(htmlNoLogo, bodyWithLogo, StandardCharsets.UTF_8);
+        BrandPack noLogoBrand = new BrandPack(
+                "#005596", null, null, null,
+                null, null, "#00335C", null, null,
+                null, null, null, null,
+                "Portal", null, "ltr", "dark",
+                "#112233", null, null, null, null, "legacy\\.png");
+        assertTrue(brander.applyBranding(htmlNoLogo, noLogoBrand, "No Logo Report"));
+        String noLogoOut = Files.readString(htmlNoLogo, StandardCharsets.UTF_8);
+        assertTrue(noLogoOut.contains("assets/legacy.png"));
+        assertTrue(noLogoOut.contains("background:#112233;"));
+    }
+
     private static void assertSymlinkGuardsInZipExport(Path repo, Path outside) throws Exception {
         Path extDir = Files.createDirectories(outside.resolve("ext-dir"));
         Files.writeString(extDir.resolve("index.html"), "<html/>", StandardCharsets.UTF_8);

@@ -216,41 +216,33 @@ class MergeGroupSameTreeSkipTest(unittest.TestCase):
 
 
 class MacosInstallerScopingTest(unittest.TestCase):
-    """#8748: macos-15 installer verify stays scoped to installer/packaging paths."""
+    """macOS proof jobs stay nightly/manual so macos-15 queues never stall PRs."""
 
-    def test_installer_verify_macos_uses_packaging_filter_only(self) -> None:
-        import re
-
-        jobs = load("pr-gate.yml")["jobs"]
+    def test_installer_verify_macos_removed_from_pr_gate_and_covered_nightly(self) -> None:
+        gate = load("pr-gate.yml")
+        jobs = gate["jobs"]
         changes = jobs["changes"]
-        self.assertIn(
-            "steps.filter.outputs.mcp_installer_packaging",
-            changes["outputs"]["mcp_installer_packaging"],
-        )
-        filter_step = next(step for step in changes["steps"] if step.get("id") == "filter")
-        filters = yaml.safe_load(filter_step["with"]["filters"])
-        packaging = filters["mcp_installer_packaging"]
-        self.assertEqual(
-            [
-                "scripts/mcp/install*.sh",
-                "scripts/mcp/install_shaft_*.py",
-                "scripts/mcp/agent_hosts.json",
-                "scripts/ci/verify_shaft_mcp_installer_release.py",
-                "scripts/ci/validate_installer_contract.py",
-                "tests/scripts/test_install_shaft_mcp.py",
-                "tests/scripts/test_validate_installer_contract.py",
-            ],
-            packaging,
-        )
-        self.assertFalse(any("Dockerfile" in p or p.endswith(".ps1") for p in packaging))
-        macos = jobs["installer-verify-macos"]
-        condition = macos["if"]
-        self.assertIn("needs.changes.outputs.same_tree != 'true'", condition)
-        self.assertIn("needs.changes.outputs.mcp_installer_packaging == 'true'", condition)
-        self.assertIsNone(re.search(r"outputs\.infra\b", condition))
-        self.assertIsNone(re.search(r"outputs\.mcp_installer\b", condition))
-        self.assertLessEqual(macos["timeout-minutes"], 15)
-        self.assertTrue(macos.get("continue-on-error"))
+        self.assertNotIn("installer-verify-macos", jobs)
+        self.assertNotIn("mcp_installer_packaging", changes["outputs"])
+        for name, job in jobs.items():
+            self.assertNotEqual("macos-15", job.get("runs-on"), name)
+
+        mcp_workflow = load("shaft-mcp.yml")
+        self.assertIn("schedule", mcp_workflow["on"])
+        self.assertIn("installer-script-tests-macos", mcp_workflow["jobs"])
+
+        native_workflow = load("native-desktop-proof.yml")
+        crons = [entry["cron"] for entry in native_workflow["on"]["schedule"]]
+        self.assertIn("20 3 * * *", crons)
+        macos_native_if = native_workflow["jobs"]["macos-native-proof"]["if"]
+        self.assertEqual("github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", macos_native_if)
+
+        dashboard_macos = load("shaft-dashboard-macos.yml")
+        self.assertEqual({"schedule", "workflow_dispatch"}, set(dashboard_macos["on"]))
+        dash_crons = [entry["cron"] for entry in dashboard_macos["on"]["schedule"]]
+        self.assertIn("45 1 * * *", dash_crons)
+        self.assertEqual("macos-15", dashboard_macos["jobs"]["dashboard-macos-proof"]["runs-on"])
+        self.assertEqual(25, dashboard_macos["jobs"]["dashboard-macos-proof"]["timeout-minutes"])
 
 
 if __name__ == "__main__":

@@ -130,10 +130,338 @@ class SecretsStoreTest {
         assertTrue(expMeta.remainingMinutes() < 0L);
     }
 
+    @Test
+    void mergesYamlConfiguredKeysAndSessionFilesWithoutExposingRawSecrets(@TempDir Path repo) throws Exception {
+        long now = Instant.now().getEpochSecond();
+        String activeJwt = encodeJwt(now - 30, now + 3600);
+
+        Path customDir = Files.createDirectories(repo.resolve("custom/auth"));
+        Files.writeString(customDir.resolve("portal.json"),
+                "{\"sessionId\":\"" + activeJwt + "\"}", StandardCharsets.UTF_8);
+
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                secrets:
+                  keys:
+                    - key: CUSTOM_API_TOKEN
+                      category: integrations
+                      label: Custom API Token
+                    - key: MAIL_PASS
+                      category: smtp
+                      label: Mail Password
+                  sessionFiles:
+                    - path: custom/auth/portal.json
+                      label: Portal Session
+                      field: sessionId
+                    - path: custom/auth/not-yet-created.json
+                      label: Pending Admin Session
+                      field: adminToken
+                """, StandardCharsets.UTF_8);
+
+        SecretsStore store = new SecretsStore(repo);
+        store.updateSecrets(Map.of("CUSTOM_API_TOKEN", "raw-super-secret-value-42"));
+
+        Set<String> discoveredKeys = store.discoverSecretKeys();
+        assertTrue(discoveredKeys.contains("CUSTOM_API_TOKEN"));
+        assertTrue(discoveredKeys.contains("MAIL_PASS"));
+
+        Map<String, Object> status = store.getMaskedStatus();
+        String json = DashboardJson.stringify(status);
+        assertFalse(json.contains("raw-super-secret-value-42"));
+        assertFalse(json.contains(activeJwt));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> keys = (List<Map<String, Object>>) status.get("keys");
+        Map<String, Object> apiRow = keys.stream()
+                .filter(k -> "CUSTOM_API_TOKEN".equals(k.get("key")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(true, apiRow.get("configured"));
+        assertEquals("integrations", apiRow.get("category"));
+        assertEquals("Custom API Token", apiRow.get("label"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> sessions = (List<Map<String, Object>>) status.get("sessionTokens");
+        Map<String, Object> portalRow = sessions.stream()
+                .filter(s -> "custom/auth/portal.json".equals(s.get("file")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("sessionId", portalRow.get("key"));
+        assertEquals("Portal Session", portalRow.get("label"));
+        assertEquals(true, portalRow.get("exists"));
+        assertEquals(true, portalRow.get("configured"));
+        assertEquals(false, portalRow.get("expired"));
+
+        Map<String, Object> pendingRow = sessions.stream()
+                .filter(s -> "custom/auth/not-yet-created.json".equals(s.get("file")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("adminToken", pendingRow.get("key"));
+        assertEquals("adminToken", pendingRow.get("field"));
+        assertEquals("Portal Session", portalRow.get("label"));
+        assertEquals("sessionId", portalRow.get("field"));
+        assertEquals("Pending Admin Session", pendingRow.get("label"));
+        assertEquals(false, pendingRow.get("exists"));
+        assertEquals(false, pendingRow.get("configured"));
+        assertEquals(true, pendingRow.get("expired"));
+
+        // Internal .shaft-dashboard/*.json state cannot be overwritten via sessionFile unless explicitly configured
+        assertThrows(SecurityException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", ".shaft-dashboard/schedules.json",
+                "sessionToken", "injected-token")));
+        // Absolute path and symlinked ancestor directory are rejected
+        assertThrows(SecurityException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "/tmp/outside-session.json",
+                "sessionToken", "injected-token")));
+        Path outsideDir = Files.createTempDirectory("shaft-sec-outside-");
+        try {
+            Path symDir = repo.resolve("sym-auth");
+            try {
+                Files.createSymbolicLink(symDir, outsideDir);
+                assertThrows(SecurityException.class, () -> store.updateSecrets(Map.of(
+                        "sessionFile", "sym-auth/escaped.json",
+                        "sessionToken", "injected-token")));
+            } catch (UnsupportedOperationException | SecurityException ignored) {
+                // Symlink creation restricted on some filesystems.
+            }
+        } finally {
+            Files.deleteIfExists(outsideDir);
+        }
+    }
+
     private static String encodeJwt(long iat, long exp) {
         Base64.Encoder enc = Base64.getUrlEncoder().withoutPadding();
         String hdr = enc.encodeToString("{\"alg\":\"HS256\"}".getBytes(StandardCharsets.UTF_8));
         String pay = enc.encodeToString(("{\"iat\":" + iat + ",\"exp\":" + exp + "}").getBytes(StandardCharsets.UTF_8));
         return hdr + "." + pay + ".sig";
+    }
+
+    @Test
+    void coversSessionJsonUpdatesClearingValidationAndSecretsMergeEdges(@TempDir Path repo, @TempDir Path outside)
+            throws Exception {
+        SecretsStore store = new SecretsStore(repo);
+
+        // Empty update rejected; nested "properties" wrapper accepted; containsAnySecretValue / redact / resolveSecret edges
+        assertThrows(IllegalArgumentException.class, () -> store.updateSecrets(Map.of()));
+        Map<String, Object> nestedSaved = store.updateSecrets(
+                Map.of("properties", Map.of("NESTED_SECRET", "val\\with-slash-999")));
+        assertEquals(true, nestedSaved.get("saved"));
+        assertFalse(store.containsAnySecretValue(null));
+        assertFalse(store.containsAnySecretValue(""));
+        assertFalse(store.containsAnySecretValue("benign text"));
+        assertTrue(store.containsAnySecretValue("leaked val\\with-slash-999 here"));
+        assertEquals("", store.redact(null));
+        assertEquals("", store.redact(""));
+        assertNull(store.resolveSecret(""));
+        assertNull(store.resolveSecret("   "));
+
+        // mergePropertyLines with !comment, no-separator line, and colon separator
+        Path secretsFile = repo.resolve("src/main/resources/properties/secrets.properties");
+        Files.writeString(secretsFile,
+                "!bang comment\nNO_SEPARATOR_LINE\nCOLON_KEY:old\nKEEP_KEY=v1\n",
+                StandardCharsets.UTF_8);
+        store.updateSecrets(Map.of("COLON_KEY", "new\\val", "KEEP_KEY", ""));
+        assertEquals("new\\val", store.resolveSecret("COLON_KEY"));
+        assertNull(store.resolveSecret("KEEP_KEY"));
+
+        // Session JSON validation guards: invalid field, control chars in token, bad path syntax, non-.json
+        assertThrows(IllegalArgumentException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "sessions/a.json", "field", "bad field!", "sessionToken", "tok")));
+        assertThrows(IllegalArgumentException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "sessions/a.json", "field", "bad\nfield", "sessionToken", "tok")));
+        assertThrows(IllegalArgumentException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "sessions/a.json", "sessionToken", "tok\nline2")));
+        assertThrows(IllegalArgumentException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "sessions/a.json", "sessionToken", "tok\rline2")));
+        assertThrows(IllegalArgumentException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "sessions/a.json", "sessionToken", "tok\0null")));
+        assertThrows(IllegalArgumentException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "../escape.json", "sessionToken", "tok")));
+        assertThrows(IllegalArgumentException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "sessions\\a.json", "sessionToken", "tok")));
+        assertThrows(IllegalArgumentException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "sessions/a\nb.json", "sessionToken", "tok")));
+        assertThrows(IllegalArgumentException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "sessions/a.txt", "sessionToken", "tok")));
+
+        // Create session JSON via sessionId, update existing via token, then clear via blank sessionToken
+        store.updateSecrets(Map.of(
+                "sessionFile", "sessions/auth.json", "field", "sid", "sessionId", "initial-sid-1"));
+        Map<String, Object> first = DashboardJson.parseObject(
+                Files.readString(repo.resolve("sessions/auth.json"), StandardCharsets.UTF_8));
+        assertEquals("initial-sid-1", first.get("sid"));
+
+        store.updateSecrets(Map.of(
+                "sessionFile", "sessions/auth.json", "field", "sid", "token", "updated-sid-2"));
+        Map<String, Object> second = DashboardJson.parseObject(
+                Files.readString(repo.resolve("sessions/auth.json"), StandardCharsets.UTF_8));
+        assertEquals("updated-sid-2", second.get("sid"));
+
+        store.updateSecrets(Map.of(
+                "sessionFile", "sessions/auth.json", "field", "sid", "sessionToken", "   "));
+        Map<String, Object> cleared = DashboardJson.parseObject(
+                Files.readString(repo.resolve("sessions/auth.json"), StandardCharsets.UTF_8));
+        assertFalse(cleared.containsKey("sid"));
+
+        // Explicitly configured .shaft-dashboard/session.json allowed while unconfigured schedules.json rejected
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                secrets:
+                  sessionFiles:
+                    - path: .shaft-dashboard/session.json
+                      label: Internal Configured Session
+                      field: sessionId
+                """, StandardCharsets.UTF_8);
+        Map<String, Object> allowedInternal = store.updateSecrets(Map.of(
+                "sessionFile", ".shaft-dashboard/session.json",
+                "field", "sessionId",
+                "sessionToken", "explicitly-allowed-tok"));
+        assertEquals(true, allowedInternal.get("saved"));
+        assertThrows(SecurityException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", ".shaft-dashboard/schedules.json",
+                "sessionToken", "blocked-tok")));
+
+        // Symlinked sessionFile and symlinked secrets.properties rejected
+        Path extFile = outside.resolve("ext.json");
+        Files.writeString(extFile, "{}", StandardCharsets.UTF_8);
+        try {
+            Path symSession = repo.resolve("sessions/sym.json");
+            Files.createSymbolicLink(symSession, extFile);
+            assertThrows(SecurityException.class, () -> store.updateSecrets(Map.of(
+                    "sessionFile", "sessions/sym.json", "sessionToken", "tok")));
+
+            Files.delete(secretsFile);
+            Files.createSymbolicLink(secretsFile, extFile);
+            assertThrows(SecurityException.class, () -> store.updateSecrets(Map.of("NEW_KEY", "v")));
+        } catch (UnsupportedOperationException | SecurityException ignored) {
+            // Symlink creation restricted on some filesystems.
+        }
+    }
+
+    @Test
+    void coversConfiguredSessionDotPathsMalformedJsonSymlinksAndEnvFallback(@TempDir Path repo, @TempDir Path outside)
+            throws Exception {
+        long now = Instant.now().getEpochSecond();
+        String activeJwt = encodeJwt(now - 30, now + 1800);
+
+        Path sessDir = Files.createDirectories(repo.resolve("sessions"));
+        Files.writeString(sessDir.resolve("nested.json"),
+                "{\"auth\":{\"session\":{\"tok\":\"" + activeJwt + "\"}}}", StandardCharsets.UTF_8);
+        Files.writeString(sessDir.resolve("props.json"),
+                "{\"properties\":{\"propTok\":\"opaque-configured-token\"}}", StandardCharsets.UTF_8);
+        Files.writeString(sessDir.resolve("nonmap.json"),
+                "{\"auth\":\"not-a-map\"}", StandardCharsets.UTF_8);
+        Files.writeString(sessDir.resolve("missing-seg.json"),
+                "{\"auth\":{}}", StandardCharsets.UTF_8);
+        Files.writeString(sessDir.resolve("empty.json"), "{}", StandardCharsets.UTF_8);
+        Files.writeString(sessDir.resolve("num.json"), "{\"token\":12345}", StandardCharsets.UTF_8);
+        Files.writeString(sessDir.resolve("corrupt.json"), "{corrupt-json", StandardCharsets.UTF_8);
+
+        Path extFile = outside.resolve("ext-sess.json");
+        Files.writeString(extFile, "{\"token\":\"" + activeJwt + "\"}", StandardCharsets.UTF_8);
+        try {
+            Files.createSymbolicLink(sessDir.resolve("sym-file.json"), extFile);
+            Files.createSymbolicLink(repo.resolve("sym-dir"), outside);
+        } catch (UnsupportedOperationException | SecurityException ignored) {
+            // Symlink creation restricted on some filesystems.
+        }
+
+        // Find a safe environment variable name present in the current process for env-source branch coverage
+        String envKey = System.getenv().entrySet().stream()
+                .filter(e -> e.getKey().matches("[A-Za-z0-9_.-]+") && e.getValue() != null && !e.getValue().isBlank()
+                        && !e.getValue().toUpperCase(java.util.Locale.ROOT).startsWith("YOUR_")
+                        && !e.getValue().toUpperCase(java.util.Locale.ROOT).contains("PASTE"))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElse("HOME");
+
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                secrets:
+                  keys:
+                    - key: %s
+                      category: runtime
+                      label: Runtime Env Key
+                  sessionFiles:
+                    - path: sessions/nested.json
+                      label: Nested Dot Path
+                      field: auth.session.tok
+                    - path: sessions/props.json
+                      label: Nested Properties
+                      field: propTok
+                    - path: sessions/nonmap.json
+                      label: NonMap Intermediate
+                      field: auth.session.tok
+                    - path: sessions/missing-seg.json
+                      label: Missing Segment
+                      field: auth.missing.tok
+                    - path: sessions/empty.json
+                      label: Empty Json
+                      field: missingField
+                    - path: sessions/num.json
+                      label: Numeric Field
+                      field: token
+                    - path: sessions/corrupt.json
+                      label: Corrupt Json
+                      field: token
+                    - path: sessions/sym-file.json
+                      label: Symlink File
+                      field: token
+                    - path: sym-dir/ext-sess.json
+                      label: Symlink Dir
+                      field: token
+                """.formatted(envKey), StandardCharsets.UTF_8);
+
+        // Auto-discovered file with non-string fields, plain strings, and nested properties JWT
+        Path dataDir = Files.createDirectories(repo.resolve("src/test/resources/testDataFiles"));
+        Files.writeString(dataDir.resolve("login-mixed.json"),
+                "{\"count\":42,\"note\":\"plain\",\"token\":\"short\",\"properties\":{\"jwt\":\"" + activeJwt + "\"}}",
+                StandardCharsets.UTF_8);
+
+        SecretsStore store = new SecretsStore(repo);
+        Map<String, Object> status = store.getMaskedStatus();
+
+        String envVal = System.getenv(envKey);
+        if (envVal != null && !envVal.isBlank()) {
+            assertNotNull(store.resolveSecret(envKey));
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> keyRows = (List<Map<String, Object>>) status.get("keys");
+            Map<String, Object> envRow = keyRows.stream()
+                    .filter(k -> envKey.equals(k.get("key")))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("env", envRow.get("source"));
+            assertEquals(true, envRow.get("configured"));
+        }
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> sessions = (List<Map<String, Object>>) status.get("sessionTokens");
+        assertEquals(true, findSession(sessions, "sessions/nested.json").get("configured"));
+        assertEquals(false, findSession(sessions, "sessions/nested.json").get("expired"));
+        assertEquals(true, findSession(sessions, "sessions/props.json").get("configured"));
+        assertEquals(false, findSession(sessions, "sessions/props.json").get("hasExpClaim"));
+        assertEquals(false, findSession(sessions, "sessions/props.json").get("expired"));
+        assertEquals(false, findSession(sessions, "sessions/nonmap.json").get("configured"));
+        assertEquals(false, findSession(sessions, "sessions/missing-seg.json").get("configured"));
+        assertEquals(false, findSession(sessions, "sessions/empty.json").get("configured"));
+        assertEquals(false, findSession(sessions, "sessions/num.json").get("configured"));
+        assertEquals(false, findSession(sessions, "sessions/corrupt.json").get("configured"));
+        assertTrue(sessions.stream().noneMatch(s -> "sessions/sym-file.json".equals(s.get("file"))));
+        assertTrue(sessions.stream().noneMatch(s -> "sym-dir/ext-sess.json".equals(s.get("file"))));
+        assertTrue(sessions.stream().anyMatch(s -> String.valueOf(s.get("file")).contains("login-mixed.json")
+                && "jwt".equals(s.get("field"))));
+
+        // looksLikeJwt / parseJwtMetadata edge cases
+        assertNull(SecretsStore.parseJwtMetadata("one.dot", now));
+        assertNull(SecretsStore.parseJwtMetadata("a.b.c", now));
+        assertNull(SecretsStore.parseJwtMetadata(".b.cdefghijklmnopqrstuv", now));
+        assertNull(SecretsStore.parseJwtMetadata("abc..defghijklmnopqrstuv", now));
+    }
+
+    private static Map<String, Object> findSession(List<Map<String, Object>> sessions, String file) {
+        return sessions.stream()
+                .filter(s -> file.equals(s.get("file")))
+                .findFirst()
+                .orElseThrow();
     }
 }

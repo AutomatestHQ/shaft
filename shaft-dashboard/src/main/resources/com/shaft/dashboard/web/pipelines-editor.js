@@ -36,6 +36,90 @@
     if (preferredMethod) methodSel.value = preferredMethod;
   }
 
+  function syncEditorScopeDropdown() {
+    const scopeSel = document.getElementById('ed-scope');
+    if (!scopeSel) return;
+    const prev = scopeSel.value;
+    const baseOpts = [
+      { id: 'all', label: 'All Tests' },
+      { id: 'suite', label: 'TestNG Suite XML' },
+      { id: 'feature', label: 'Cucumber Feature' },
+      { id: 'class', label: 'Single Class' },
+      { id: 'group', label: 'Group / Tag' }
+    ];
+    const taxScopes = (state.catalog?.scopes || []).filter(sc => String(sc.id || '').startsWith('tax:'));
+    scopeSel.innerHTML = [
+      ...baseOpts.map(o => `<option value="${esc(o.id)}">${esc(o.label)}</option>`),
+      ...taxScopes.map(sc => `<option value="${esc(sc.id)}">${esc(sc.label || sc.id)}</option>`)
+    ].join('');
+    if (prev && [...scopeSel.options].some(o => o.value === prev)) {
+      scopeSel.value = prev;
+    }
+  }
+
+  function renderEditorYamlParams(values = {}) {
+    const wrap = document.getElementById('ed-yaml-params-wrap');
+    if (!wrap) return;
+    const params = state.config?.parameters || [];
+    if (params.length === 0) {
+      wrap.classList.add('hidden');
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = `<div class="form-row-2">${params.map(p => {
+      const val = values[p.key] !== undefined ? String(values[p.key]) : String(p.default || '');
+      if (p.type === 'select' && (p.options || []).length > 0) {
+        const opts = p.options.map(o => `<option value="${esc(o)}" ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('');
+        return `<label class="field"><span>${esc(p.label || p.key)}</span><select class="ed-yaml-param-input" data-ed-param-key="${esc(p.key)}">${opts}</select></label>`;
+      }
+      if (p.type === 'boolean') {
+        const checked = val.toLowerCase() === 'true' ? 'checked' : '';
+        return `<label class="field checkbox-field"><span>${esc(p.label || p.key)}</span><label class="checkbox-inline"><input type="checkbox" class="ed-yaml-param-input" data-ed-param-key="${esc(p.key)}" ${checked}> Enabled</label></label>`;
+      }
+      return `<label class="field"><span>${esc(p.label || p.key)}</span><input type="text" class="ed-yaml-param-input" data-ed-param-key="${esc(p.key)}" value="${esc(val)}"></label>`;
+    }).join('')}</div>`;
+  }
+
+  function renderEditorRefreshHooks(selectedHooks = []) {
+    const wrap = document.getElementById('ed-refresh-hooks-wrap');
+    const list = document.getElementById('ed-refresh-hooks-list');
+    if (!wrap || !list) return;
+    const hooks = state.config?.hooks || [];
+    if (hooks.length === 0) {
+      wrap.classList.add('hidden');
+      list.innerHTML = '';
+      return;
+    }
+    const selSet = new Set(Array.isArray(selectedHooks) ? selectedHooks : []);
+    wrap.classList.remove('hidden');
+    list.innerHTML = hooks.map(h => {
+      const checked = selSet.has(h.id) ? 'checked' : '';
+      return `<label class="checkbox-inline"><input type="checkbox" class="ed-refresh-hook-cb" value="${esc(h.id)}" ${checked}> <span>${esc(h.label || h.id)}</span></label>`;
+    }).join('');
+  }
+
+  function collectEditorYamlParams() {
+    const out = {};
+    document.querySelectorAll('.ed-yaml-param-input').forEach(el => {
+      const key = el.dataset.edParamKey;
+      if (!key) return;
+      out[key] = el.type === 'checkbox' ? String(el.checked) : el.value;
+    });
+    return out;
+  }
+
+  function collectEditorRefreshHooks() {
+    return [...document.querySelectorAll('.ed-refresh-hook-cb:checked')].map(cb => cb.value);
+  }
+
+  function parseEditorBatchItems() {
+    return (document.getElementById('ed-batch-items')?.value || '')
+      .split(/[\n,]/)
+      .map(s => s.trim())
+      .filter(Boolean);
+  }
+
   function populateEditorScopePickers(preferredScopeId = '', preferredClass = '', preferredMethod = '') {
     const scope = document.getElementById('ed-scope')?.value || 'all';
     const wrap = document.getElementById('ed-scope-picker-wrap');
@@ -44,26 +128,36 @@
     const customWrap = document.getElementById('ed-custom-wrap');
     const classSel = document.getElementById('ed-custom-class');
 
-    if (wrap) wrap.classList.toggle('hidden', scope === 'all');
+    const catalog = state.catalog || {};
+    const scopeObj = (catalog.scopes || []).find(sc => sc.id === scope) || null;
+    const taxSource = scopeObj?.taxonomySource || '';
+    const taxPath = scopeObj?.taxonomyPath || '';
+
+    if (wrap) wrap.classList.toggle('hidden', scope === 'all' || taxSource === 'suite-file');
     if (customWrap) customWrap.classList.toggle('hidden', scope !== 'class');
 
-    const catalog = state.catalog || {};
     let options = [];
-    if (scope === 'suite') {
-      options = (catalog.suites || []).map(s => ({
-        value: s.suitePath || s.id || s.name,
-        label: `${s.name || s.id} (${s.suitePath || ''})`
-      }));
-    } else if (scope === 'feature') {
-      options = (catalog.features || []).map(f => ({
-        value: f.featurePath || f.id || f.name,
-        label: `${f.name || f.id} (${f.featurePath || ''})`
-      }));
-    } else if (scope === 'group') {
-      options = (catalog.groups || []).map(g => ({
-        value: String(g),
-        label: String(g)
-      }));
+    if (scope === 'suite' || taxSource === 'suite-dir') {
+      options = (catalog.suites || [])
+        .filter(s => !taxPath || String(s.suitePath || '').startsWith(taxPath))
+        .map(s => ({
+          value: s.suitePath || s.id || s.name,
+          label: `${s.name || s.id} (${s.suitePath || ''})`
+        }));
+    } else if (scope === 'feature' || taxSource === 'feature-dir') {
+      options = (catalog.features || [])
+        .filter(f => !taxPath || String(f.featurePath || '').startsWith(taxPath))
+        .map(f => ({
+          value: f.featurePath || f.id || f.name,
+          label: `${f.name || f.id} (${f.featurePath || ''})`
+        }));
+    } else if (scope === 'group' || taxSource === 'tag-prefix') {
+      options = (catalog.groups || [])
+        .filter(g => !taxPath || String(g).startsWith(taxPath))
+        .map(g => ({
+          value: String(g),
+          label: String(g)
+        }));
     } else if (scope === 'class') {
       const classes = catalog.classes || [];
       options = classes.map(c => ({
@@ -87,10 +181,12 @@
       const desired = preferredScopeId || preferredClass || idInput?.value?.trim() || '';
       if (desired && options.some(o => o.value === desired)) {
         idSel.value = desired;
-      } else if (options.length > 0 && !desired && scope !== 'all') {
+      } else if (options.length > 0 && !desired && scope !== 'all' && taxSource !== 'suite-file') {
         idSel.value = options[0].value;
       }
-      if (idInput && idSel.value && !idInput.value.trim() && scope !== 'all') {
+      if (idInput && taxSource === 'suite-file' && scopeObj?.suitePath) {
+        idInput.value = scopeObj.suitePath;
+      } else if (idInput && idSel.value && !idInput.value.trim() && scope !== 'all') {
         idInput.value = idSel.value;
       }
     }
@@ -141,7 +237,8 @@
     }
   }
 
-  function applyRunConfigToEditor(rc = {}) {
+  function applyRunConfigToEditor(rc = {}, existing = null) {
+    syncEditorScopeDropdown();
     const platEl = document.getElementById('ed-platform');
     const targetEl = document.getElementById('ed-target');
     const scopeEl = document.getElementById('ed-scope');
@@ -152,11 +249,32 @@
     const scopeVal = rc.testScope === 'batch' || !rc.testScope ? 'all' : rc.testScope;
     if (platEl) platEl.value = rc.targetPlatform || 'web';
     if (targetEl) targetEl.value = rc.target || rc.executionTarget || 'local';
-    if (scopeEl) scopeEl.value = ['all', 'suite', 'feature', 'class', 'group'].includes(scopeVal) ? scopeVal : 'all';
+    if (scopeEl) {
+      const validScope = ['all', 'suite', 'feature', 'class', 'group'].includes(scopeVal)
+        || (String(scopeVal).startsWith('tax:') && [...scopeEl.options].some(o => o.value === scopeVal));
+      scopeEl.value = validScope ? scopeVal : 'all';
+    }
     if (scopeIdEl) scopeIdEl.value = rc.scopeId || rc.customClass || '';
     if (browserEl && rc.browser !== undefined) browserEl.value = rc.browser;
     if (headlessEl) headlessEl.checked = rc.headless !== false;
 
+    const cloudAppEl = document.getElementById('ed-cloud-app-url');
+    const cloudDevEl = document.getElementById('ed-cloud-device');
+    const cloudOsEl = document.getElementById('ed-cloud-os-version');
+    if (cloudAppEl) cloudAppEl.value = rc.cloudAppUrl || existing?.cloudAppUrl || '';
+    if (cloudDevEl) cloudDevEl.value = rc.cloudDevice || existing?.cloudDevice || '';
+    if (cloudOsEl) cloudOsEl.value = rc.cloudOsVersion || existing?.cloudOsVersion || '';
+
+    const batchItems = Array.isArray(rc.batchItems) && rc.batchItems.length > 0
+      ? rc.batchItems
+      : (Array.isArray(existing?.batchItems) ? existing.batchItems : []);
+    const batchItemsEl = document.getElementById('ed-batch-items');
+    const batchModeEl = document.getElementById('ed-batch-mode');
+    if (batchItemsEl) batchItemsEl.value = batchItems.join(', ');
+    if (batchModeEl) batchModeEl.checked = Boolean(rc.batchMode || existing?.batchMode);
+
+    renderEditorYamlParams(rc.parameters || existing?.parameters || {});
+    renderEditorRefreshHooks(existing?.refreshHooks || rc.refreshHooks || []);
     populateEditorScopePickers(rc.scopeId || rc.customClass || '', rc.customClass || '', rc.customMethod || '');
   }
 
@@ -187,7 +305,7 @@
     if (autoPrepEl) autoPrepEl.checked = Boolean(existing?.autoPrepareDevice);
 
     setEditorDays(existing?.daysOfWeek || ['SUN']);
-    applyRunConfigToEditor(existing?.runConfig || {});
+    applyRunConfigToEditor(existing?.runConfig || {}, existing);
     syncEditorModeFields();
     previewEditorCron();
     card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -245,6 +363,14 @@
     const customMethod = document.getElementById('ed-custom-method')?.value || '';
     const resolvedTarget = scopeOverride || scopePick;
 
+    const parameters = collectEditorYamlParams();
+    const refreshHooks = collectEditorRefreshHooks();
+    const batchItems = parseEditorBatchItems();
+    const batchMode = Boolean(document.getElementById('ed-batch-mode')?.checked) && batchItems.length > 0;
+    const cloudAppUrl = (document.getElementById('ed-cloud-app-url')?.value || '').trim();
+    const cloudDevice = (document.getElementById('ed-cloud-device')?.value || '').trim();
+    const cloudOsVersion = (document.getElementById('ed-cloud-os-version')?.value || '').trim();
+
     const runConfig = {
       targetPlatform: document.getElementById('ed-platform')?.value || 'web',
       target: document.getElementById('ed-target')?.value || 'local',
@@ -253,7 +379,14 @@
       customClass: scope === 'class' ? (customClass || resolvedTarget) : '',
       customMethod: scope === 'class' ? customMethod : '',
       browser: document.getElementById('ed-browser')?.value || 'chrome',
-      headless: Boolean(document.getElementById('ed-headless')?.checked ?? true)
+      headless: Boolean(document.getElementById('ed-headless')?.checked ?? true),
+      batchMode,
+      batchItems,
+      parameters,
+      refreshHooks,
+      cloudAppUrl,
+      cloudDevice,
+      cloudOsVersion
     };
     const days = selectedEditorDays();
     const btn = document.getElementById('btn-save-pipeline');
@@ -272,6 +405,12 @@
         intervalMinutes: Number(document.getElementById('ed-interval')?.value || 360),
         cronExpression: document.getElementById('ed-cron')?.value?.trim() || '',
         daysOfWeek: days,
+        parameters,
+        batchItems,
+        refreshHooks,
+        cloudAppUrl,
+        cloudDevice,
+        cloudOsVersion,
         runConfig
       }));
       document.getElementById('pipeline-editor-card')?.classList.add('hidden');

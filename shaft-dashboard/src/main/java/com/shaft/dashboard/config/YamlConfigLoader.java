@@ -1,7 +1,17 @@
 package com.shaft.dashboard.config;
 
+import com.shaft.dashboard.config.ShaftDashboardConfig.ExtendedMeta;
 import com.shaft.dashboard.config.ShaftDashboardConfig.HookConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.MobileConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.OverviewDocConfig;
 import com.shaft.dashboard.config.ShaftDashboardConfig.ParameterDef;
+import com.shaft.dashboard.config.ShaftDashboardConfig.PresetConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.RunnerConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.SecretKeyConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.SecretsConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.ServiceConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.SessionFileConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.TargetOverrideConfig;
 import com.shaft.dashboard.config.ShaftDashboardConfig.TaxonomyEntry;
 import com.shaft.dashboard.internal.DashboardJson;
 import com.shaft.dashboard.internal.DashboardRunValidator;
@@ -15,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,9 +41,18 @@ public final class YamlConfigLoader {
     /** Canonical filename at repository root. */
     public static final String CONFIG_FILENAME = "shaft-dashboard.yaml";
 
-    private static final Set<String> VALID_TAXONOMY_SOURCES = Set.of("suite-dir", "tag-prefix", "feature-dir");
+    private static final Set<String> VALID_TAXONOMY_SOURCES = Set.of(
+            "suite-dir", "suite-file", "tag-prefix", "feature-dir");
     private static final Set<String> VALID_PARAM_TYPES = Set.of("select", "boolean", "text");
-    private static final Set<String> VALID_INJECT_MODES = Set.of("systemProperty", "suiteParameter");
+    private static final Set<String> VALID_INJECT_MODES = Set.of(
+            "systemProperty", "suiteParameter", "testParameter", "testFilter", "includeGroups", "excludeGroups");
+    private static final Set<String> VALID_OVERVIEW_DOC_TYPES = Set.of("markdown-table", "issues-digest");
+    private static final Pattern SAFE_GRADLE_TASK = Pattern.compile("^[A-Za-z0-9_.:-]+$");
+    private static final Pattern SAFE_IOS_SCHEME = Pattern.compile("^[A-Za-z0-9_. -]+$");
+    private static final List<String> ALLOWED_HOOK_OPTION_KEYS = List.of(
+            "method", "urlProperty", "urlTemplate", "targetJsonFile",
+            "activeField", "tokenField", "writeTargetField", "extractPath",
+            "headersFromSecrets", "headersFromProperties", "bodyTemplate");
 
     private YamlConfigLoader() {
         throw new IllegalStateException("Utility class");
@@ -74,7 +94,7 @@ public final class YamlConfigLoader {
         } catch (IOException | RuntimeException e) {
             extraWarnings.add("Ignored invalid brand system property override: " + e.getMessage());
         }
-        return (brand == base.brand() && extraWarnings.isEmpty())
+        return (brand.equals(base.brand()) && extraWarnings.isEmpty())
                 ? base
                 : base.withBrand(brand, extraWarnings);
     }
@@ -151,6 +171,13 @@ public final class YamlConfigLoader {
                 DashboardJson.asObjectMap(root.get("classification")).get("customTagPatterns"),
                 patternStrings, strict, warnings);
         List<HookConfig> hooks = parseHooks(root.get("hooks"), strict, warnings);
+        MobileConfig mobile = parseMobile(repoRoot, root.get("mobile"), strict, warnings);
+        List<ServiceConfig> services = parseServices(root.get("services"), strict, warnings);
+        List<PresetConfig> presets = parsePresets(root.get("presets"), strict, warnings);
+        List<OverviewDocConfig> overviewDocs = parseOverviewDocs(repoRoot, root.get("overview"), strict, warnings);
+        SecretsConfig secrets = parseSecretsConfig(repoRoot, root.get("secrets"), strict, warnings);
+        RunnerConfig runner = parseRunnerConfig(repoRoot, root.get("runner"), strict, warnings);
+        Map<String, TargetOverrideConfig> targets = parseTargets(root.get("targets"), strict, warnings);
 
         return new ShaftDashboardConfig(
                 new ShaftDashboardConfig.ProjectMeta(
@@ -159,7 +186,8 @@ public final class YamlConfigLoader {
                 new ShaftDashboardConfig.ClassificationMeta(
                         taxonomy, parameters, patterns, patternStrings),
                 hooks,
-                warnings);
+                warnings,
+                new ExtendedMeta(mobile, services, presets, overviewDocs, secrets, runner, targets));
     }
 
     private static String normalizeBuildTool(@Nullable Object raw) {
@@ -219,7 +247,8 @@ public final class YamlConfigLoader {
                 warnings.add("Skipped invalid taxonomy entry: " + id);
                 continue;
             }
-            if (("suite-dir".equals(source) || "feature-dir".equals(source)) && !isSafeRelativePath(repoRoot, path)) {
+            if (("suite-dir".equals(source) || "suite-file".equals(source) || "feature-dir".equals(source))
+                    && !isSafeRelativePath(repoRoot, path)) {
                 if (strict) {
                     throw new SecurityException("Taxonomy path escapes repoRoot: " + path);
                 }
@@ -332,9 +361,8 @@ public final class YamlConfigLoader {
         if (!isValidHookEntry(id, type, cmd, strict, warnings)) {
             return null;
         }
-        Map<String, String> opts = new java.util.LinkedHashMap<>();
-        for (String optKey : List.of("method", "urlProperty", "targetJsonFile",
-                "activeField", "tokenField", "headersFromSecrets", "bodyTemplate")) {
+        Map<String, String> opts = new LinkedHashMap<>();
+        for (String optKey : ALLOWED_HOOK_OPTION_KEYS) {
             String v = readOptionalTrimmed(row, optKey);
             if (v != null && !v.isEmpty()) {
                 opts.put(optKey, v);
@@ -374,9 +402,436 @@ public final class YamlConfigLoader {
         warnings.add(warningMessage);
     }
 
+    private static MobileConfig parseMobile(
+            Path repoRoot, @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof Map<?, ?> m)) {
+            return MobileConfig.empty();
+        }
+        Map<String, Object> map = DashboardJson.asObjectMap(m);
+        List<String> androidAppPaths = parseRepoOrSiblingPaths(
+                repoRoot, map.get("androidAppPaths"), "mobile.androidAppPaths", strict, warnings);
+        String androidPackageId = parseOptionalToken(
+                map.get("androidPackageId"), "mobile.androidPackageId", strict, warnings);
+        List<String> forbiddenPackageIds = parseTokenList(
+                map.get("forbiddenPackageIds"), "mobile.forbiddenPackageIds", strict, warnings);
+        List<String> iosSimAppPaths = parseRepoOrSiblingPaths(
+                repoRoot, map.get("iosSimAppPaths"), "mobile.iosSimAppPaths", strict, warnings);
+        String iosBundleId = parseOptionalToken(
+                map.get("iosBundleId"), "mobile.iosBundleId", strict, warnings);
+        String iosDerivedDataPrefix = parseOptionalDerivedDataPath(
+                map.get("iosDerivedDataPrefix"), strict, warnings);
+        String iosBuildWorkspace = parseOptionalRepoOrSiblingPath(
+                repoRoot, map.get("iosBuildWorkspace"), "mobile.iosBuildWorkspace", strict, warnings);
+        List<String> iosBuildSchemes = parseIosSchemes(
+                map.get("iosBuildSchemes"), strict, warnings);
+        String androidBuildDir = parseOptionalRepoOrSiblingPath(
+                repoRoot, map.get("androidBuildDir"), "mobile.androidBuildDir", strict, warnings);
+        String androidBuildTask = parseOptionalGradleTask(
+                map.get("androidBuildTask"), strict, warnings);
+        return new MobileConfig(
+                androidAppPaths, androidPackageId, forbiddenPackageIds,
+                iosSimAppPaths, iosBundleId, iosDerivedDataPrefix,
+                iosBuildWorkspace, iosBuildSchemes, androidBuildDir, androidBuildTask);
+    }
+
+    private static List<ServiceConfig> parseServices(
+            @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof List<?> list)) {
+            return List.of();
+        }
+        List<ServiceConfig> out = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> m)) {
+                continue;
+            }
+            Map<String, Object> row = DashboardJson.asObjectMap(m);
+            String id = DashboardJson.str(row, "id", "").trim();
+            String label = sanitizeOptionalLabel(DashboardJson.str(row, "label", id), id);
+            if (!DashboardRunValidator.SAFE_TOKEN.matcher(id).matches()) {
+                failOrWarnArg(strict, warnings, "Invalid service id: " + id);
+                continue;
+            }
+            int tcpPort = parseOptionalPort(row.get("tcpPort"), "services." + id + ".tcpPort", strict, warnings);
+            if (tcpPort < 0) {
+                continue;
+            }
+            List<String> startCmd = DashboardJson.asStringList(row.get("startCommand"));
+            if (!startCmd.isEmpty() && !DashboardRunValidator.areCliArgsSafe(startCmd)) {
+                failOrWarnArg(strict, warnings, "Unsafe startCommand for service: " + id);
+                continue;
+            }
+            List<String> stopCmd = DashboardJson.asStringList(row.get("stopCommand"));
+            if (!stopCmd.isEmpty() && !DashboardRunValidator.areCliArgsSafe(stopCmd)) {
+                failOrWarnArg(strict, warnings, "Unsafe stopCommand for service: " + id);
+                continue;
+            }
+            out.add(new ServiceConfig(id, label, tcpPort, startCmd, stopCmd));
+        }
+        return out;
+    }
+
+    private static int parseOptionalPort(
+            @Nullable Object raw, String field, boolean strict, List<String> warnings) {
+        if (raw == null) {
+            return 0;
+        }
+        String text = String.valueOf(raw).trim();
+        if (text.isEmpty()) {
+            return 0;
+        }
+        try {
+            int port = raw instanceof Number n ? n.intValue() : Integer.parseInt(text);
+            if (port < 1 || port > 65535) {
+                failOrWarnArg(strict, warnings, "Invalid TCP port in " + field + " (expected 1..65535): " + port);
+                return -1;
+            }
+            return port;
+        } catch (NumberFormatException e) {
+            failOrWarnArg(strict, warnings, "Invalid TCP port in " + field + ": " + text);
+            return -1;
+        }
+    }
+
+    private static List<PresetConfig> parsePresets(
+            @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof List<?> list)) {
+            return List.of();
+        }
+        List<PresetConfig> out = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> m)) {
+                continue;
+            }
+            Map<String, Object> row = DashboardJson.asObjectMap(m);
+            String id = DashboardJson.str(row, "id", "").trim();
+            if (!DashboardRunValidator.SAFE_TOKEN.matcher(id).matches()) {
+                failOrWarnArg(strict, warnings, "Invalid preset id: " + id);
+                continue;
+            }
+            String label = sanitizeOptionalLabel(DashboardJson.str(row, "label", id), id);
+            String scope;
+            String runType;
+            try {
+                scope = DashboardRunValidator.normalizeScope(DashboardJson.str(row, "scope", "all"));
+                runType = DashboardRunValidator.normalizeRunType(DashboardJson.str(row, "runType", "immediate"));
+            } catch (IllegalArgumentException e) {
+                failOrWarnArg(strict, warnings, "Invalid preset '" + id + "': " + e.getMessage());
+                continue;
+            }
+            String scopeId = DashboardJson.str(row, "scopeId", "").trim();
+            if (!scopeId.isEmpty()
+                    && (scopeId.contains("..") || !DashboardRunValidator.SAFE_CLI_ARG.matcher(scopeId).matches())) {
+                failOrWarnArg(strict, warnings, "Unsafe preset scopeId in '" + id + "': " + scopeId);
+                continue;
+            }
+            List<String> groups = parseTokenList(row.get("groups"), "presets." + id + ".groups", strict, warnings);
+            Map<String, String> params = parseSafeStringMap(
+                    row.get("parameters"), "presets." + id + ".parameters", strict, warnings);
+            out.add(new PresetConfig(id, label, scope, scopeId, groups, runType, params));
+        }
+        return out;
+    }
+
+    private static List<OverviewDocConfig> parseOverviewDocs(
+            Path repoRoot, @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof Map<?, ?> m)) {
+            return List.of();
+        }
+        Object rawDocs = DashboardJson.asObjectMap(m).get("docs");
+        if (!(rawDocs instanceof List<?> list)) {
+            return List.of();
+        }
+        List<OverviewDocConfig> out = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> docMap)) {
+                continue;
+            }
+            Map<String, Object> row = DashboardJson.asObjectMap(docMap);
+            String id = DashboardJson.str(row, "id", "").trim();
+            String title = sanitizeOptionalLabel(DashboardJson.str(row, "title", id), id);
+            String path = DashboardJson.str(row, "path", "").trim();
+            String type = DashboardJson.str(row, "type", "markdown-table").trim().toLowerCase(Locale.ROOT);
+            if (!DashboardRunValidator.SAFE_TOKEN.matcher(id).matches() || !VALID_OVERVIEW_DOC_TYPES.contains(type)) {
+                failOrWarnArg(strict, warnings, "Invalid overview.docs entry: " + id);
+                continue;
+            }
+            if (!isSafeRelativePath(repoRoot, path)) {
+                failOrWarnSecurity(strict, warnings, "Overview doc path escapes repoRoot: " + path);
+                continue;
+            }
+            out.add(new OverviewDocConfig(id, title, path, type));
+        }
+        return out;
+    }
+
+    private static SecretsConfig parseSecretsConfig(
+            Path repoRoot, @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof Map<?, ?> m)) {
+            return SecretsConfig.empty();
+        }
+        Map<String, Object> map = DashboardJson.asObjectMap(m);
+        List<SessionFileConfig> sessionFiles = parseSessionFiles(repoRoot, map.get("sessionFiles"), strict, warnings);
+        List<SecretKeyConfig> keys = parseSecretKeys(map.get("keys"), strict, warnings);
+        return new SecretsConfig(sessionFiles, keys);
+    }
+
+    private static List<SessionFileConfig> parseSessionFiles(
+            Path repoRoot, @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof List<?> sfList)) {
+            return List.of();
+        }
+        List<SessionFileConfig> sessionFiles = new ArrayList<>();
+        for (Object item : sfList) {
+            SessionFileConfig entry = parseSessionFileEntry(repoRoot, item, strict, warnings);
+            if (entry != null) {
+                sessionFiles.add(entry);
+            }
+        }
+        return sessionFiles;
+    }
+
+    private static @Nullable SessionFileConfig parseSessionFileEntry(
+            Path repoRoot, @Nullable Object item, boolean strict, List<String> warnings) {
+        if (!(item instanceof Map<?, ?> sfMap)) {
+            return null;
+        }
+        Map<String, Object> row = DashboardJson.asObjectMap(sfMap);
+        String path = DashboardJson.str(row, "path", "").trim();
+        String field = DashboardJson.str(row, "field", "token").trim();
+        if (!isSafeRelativePath(repoRoot, path)) {
+            failOrWarnSecurity(strict, warnings, "secrets.sessionFiles path escapes repoRoot: " + path);
+            return null;
+        }
+        if (!path.toLowerCase(Locale.ROOT).endsWith(".json")) {
+            failOrWarnArg(strict, warnings, "secrets.sessionFiles path must end with .json: " + path);
+            return null;
+        }
+        if (!DashboardRunValidator.SAFE_TOKEN.matcher(field).matches()) {
+            failOrWarnArg(strict, warnings, "Invalid secrets.sessionFiles field: " + field);
+            return null;
+        }
+        String label = sanitizeOptionalLabel(DashboardJson.str(row, "label", path), path);
+        return new SessionFileConfig(path, label, field);
+    }
+
+    private static List<SecretKeyConfig> parseSecretKeys(
+            @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof List<?> keyList)) {
+            return List.of();
+        }
+        List<SecretKeyConfig> keys = new ArrayList<>();
+        for (Object item : keyList) {
+            if (!(item instanceof Map<?, ?> kMap)) {
+                continue;
+            }
+            Map<String, Object> row = DashboardJson.asObjectMap(kMap);
+            String key = DashboardJson.str(row, "key", "").trim();
+            if (!DashboardRunValidator.SAFE_TOKEN.matcher(key).matches()) {
+                failOrWarnArg(strict, warnings, "Invalid secrets.keys entry: " + key);
+                continue;
+            }
+            String category = sanitizeOptionalLabel(DashboardJson.str(row, "category", "general"), "general");
+            String label = sanitizeOptionalLabel(DashboardJson.str(row, "label", key), key);
+            keys.add(new SecretKeyConfig(key, category, label));
+        }
+        return keys;
+    }
+
+    private static RunnerConfig parseRunnerConfig(
+            Path repoRoot, @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof Map<?, ?> m)) {
+            return RunnerConfig.empty();
+        }
+        Map<String, Object> map = DashboardJson.asObjectMap(m);
+        List<String> restorePaths = new ArrayList<>();
+        for (String p : DashboardJson.asStringList(map.get("postRunRestorePaths"))) {
+            String trimmed = p.trim();
+            if (!isSafeRelativePath(repoRoot, trimmed)) {
+                failOrWarnSecurity(strict, warnings, "runner.postRunRestorePaths escapes repoRoot: " + trimmed);
+                continue;
+            }
+            restorePaths.add(trimmed);
+        }
+        return new RunnerConfig(restorePaths);
+    }
+
+    private static Map<String, TargetOverrideConfig> parseTargets(
+            @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof Map<?, ?> m)) {
+            return Map.of();
+        }
+        Map<String, Object> map = DashboardJson.asObjectMap(m);
+        Map<String, TargetOverrideConfig> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : map.entrySet()) {
+            String targetId = entry.getKey().trim();
+            if (!DashboardRunValidator.SAFE_TOKEN.matcher(targetId).matches()) {
+                failOrWarnArg(strict, warnings, "Invalid target id: " + targetId);
+                continue;
+            }
+            if (!(entry.getValue() instanceof Map<?, ?> valMap)) {
+                continue;
+            }
+            Map<String, Object> row = DashboardJson.asObjectMap(valMap);
+            String mavenProfile = parseOptionalToken(
+                    row.get("mavenProfile"), "targets." + targetId + ".mavenProfile", strict, warnings);
+            Map<String, String> sysProps = parseSafeStringMap(
+                    row.get("systemProperties"), "targets." + targetId + ".systemProperties", strict, warnings);
+            out.put(targetId, new TargetOverrideConfig(mavenProfile, sysProps));
+        }
+        return out;
+    }
+
+    private static List<String> parseRepoOrSiblingPaths(
+            Path repoRoot, @Nullable Object raw, String field, boolean strict, List<String> warnings) {
+        List<String> out = new ArrayList<>();
+        for (String p : DashboardJson.asStringList(raw)) {
+            String trimmed = p.trim();
+            if (!isSafeRepoOrSiblingPath(repoRoot, trimmed)) {
+                failOrWarnSecurity(strict, warnings, "Unsafe path in " + field + ": " + trimmed);
+                continue;
+            }
+            out.add(trimmed);
+        }
+        return out;
+    }
+
+    private static String parseOptionalRepoOrSiblingPath(
+            Path repoRoot, @Nullable Object raw, String field, boolean strict, List<String> warnings) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = String.valueOf(raw).trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        if (!isSafeRepoOrSiblingPath(repoRoot, trimmed)) {
+            failOrWarnSecurity(strict, warnings, "Unsafe path in " + field + ": " + trimmed);
+            return "";
+        }
+        return trimmed;
+    }
+
+    private static String parseOptionalToken(
+            @Nullable Object raw, String field, boolean strict, List<String> warnings) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = String.valueOf(raw).trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        if (!DashboardRunValidator.SAFE_TOKEN.matcher(trimmed).matches()) {
+            failOrWarnArg(strict, warnings, "Invalid token in " + field + ": " + trimmed);
+            return "";
+        }
+        return trimmed;
+    }
+
+    private static List<String> parseTokenList(
+            @Nullable Object raw, String field, boolean strict, List<String> warnings) {
+        List<String> out = new ArrayList<>();
+        for (String tok : DashboardJson.asStringList(raw)) {
+            String trimmed = tok.trim();
+            if (!DashboardRunValidator.SAFE_TOKEN.matcher(trimmed).matches()) {
+                failOrWarnArg(strict, warnings, "Invalid token in " + field + ": " + trimmed);
+                continue;
+            }
+            out.add(trimmed);
+        }
+        return out;
+    }
+
+    private static List<String> parseIosSchemes(
+            @Nullable Object raw, boolean strict, List<String> warnings) {
+        List<String> out = new ArrayList<>();
+        for (String scheme : DashboardJson.asStringList(raw)) {
+            String trimmed = scheme.trim();
+            if (trimmed.isEmpty() || trimmed.contains("..") || !SAFE_IOS_SCHEME.matcher(trimmed).matches()) {
+                failOrWarnArg(strict, warnings, "Invalid mobile.iosBuildSchemes entry: " + trimmed);
+                continue;
+            }
+            out.add(trimmed);
+        }
+        return out;
+    }
+
+    private static String parseOptionalGradleTask(
+            @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = String.valueOf(raw).trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        if (trimmed.contains("..") || !SAFE_GRADLE_TASK.matcher(trimmed).matches()) {
+            failOrWarnArg(strict, warnings, "Invalid mobile.androidBuildTask: " + trimmed);
+            return "";
+        }
+        return trimmed;
+    }
+
+    private static Map<String, String> parseSafeStringMap(
+            @Nullable Object raw, String field, boolean strict, List<String> warnings) {
+        if (!(raw instanceof Map<?, ?> m)) {
+            return Map.of();
+        }
+        Map<String, Object> map = DashboardJson.asObjectMap(m);
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : map.entrySet()) {
+            String key = entry.getKey().trim();
+            String val = entry.getValue() == null ? "" : String.valueOf(entry.getValue()).trim();
+            if (!DashboardRunValidator.SAFE_TOKEN.matcher(key).matches()) {
+                failOrWarnArg(strict, warnings, "Invalid key in " + field + ": " + key);
+                continue;
+            }
+            if (!val.isEmpty() && !DashboardRunValidator.SAFE_CLI_ARG.matcher(val).matches()) {
+                failOrWarnArg(strict, warnings, "Unsafe value in " + field + "." + key);
+                continue;
+            }
+            out.put(key, val);
+        }
+        return out;
+    }
+
+    private static String sanitizeOptionalLabel(String raw, String fallback) {
+        String trimmed = raw == null ? "" : raw.trim();
+        if (trimmed.isEmpty()) {
+            return fallback;
+        }
+        StringBuilder sb = new StringBuilder(trimmed.length());
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (!Character.isISOControl(c)) {
+                sb.append(c);
+            }
+        }
+        String cleaned = sb.toString().trim();
+        return cleaned.isEmpty() ? fallback : cleaned;
+    }
+
+    private static void failOrWarnArg(boolean strict, List<String> warnings, String message) {
+        if (strict) {
+            throw new IllegalArgumentException(message);
+        }
+        warnings.add(message);
+    }
+
+    private static void failOrWarnSecurity(boolean strict, List<String> warnings, String message) {
+        if (strict) {
+            throw new SecurityException(message);
+        }
+        warnings.add(message);
+    }
+
     private static boolean isSafeRelativePath(Path repoRoot, String relPath) {
         if (relPath.isBlank() || relPath.contains("..") || relPath.contains("\\") || relPath.indexOf('\0') >= 0) {
             return false;
+        }
+        for (int i = 0; i < relPath.length(); i++) {
+            if (Character.isISOControl(relPath.charAt(i))) {
+                return false;
+            }
         }
         Path p = Path.of(relPath);
         if (p.isAbsolute()) {
@@ -384,5 +839,94 @@ public final class YamlConfigLoader {
         }
         Path resolved = repoRoot.resolve(p).normalize();
         return resolved.startsWith(repoRoot);
+    }
+
+    private static String parseOptionalDerivedDataPath(
+            @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (raw == null) {
+            return "";
+        }
+        String val = String.valueOf(raw).trim();
+        if (val.isEmpty()) {
+            return "";
+        }
+        String withoutHome = val.startsWith("~/") ? val.substring(2) : val;
+        if (val.contains("..") || val.contains("\\") || val.indexOf('\0') >= 0
+                || !DashboardRunValidator.SAFE_CLI_ARG.matcher(withoutHome).matches()) {
+            failOrWarnArg(strict, warnings, "Invalid mobile.iosDerivedDataPrefix: " + val);
+            return "";
+        }
+        return val;
+    }
+
+    /**
+     * Resolves an existing repo-contained or immediate-sibling path ({@code ../<sibling>/...}),
+     * canonicalizing via {@code toRealPath()} to prevent symlink-ancestor escapes.
+     */
+    public static @Nullable Path resolveCanonicalRepoOrSiblingPath(Path repoRoot, @Nullable String rawPath) {
+        if (rawPath == null || !isSafeRepoOrSiblingPath(repoRoot, rawPath.trim())) {
+            return null;
+        }
+        String clean = rawPath.trim();
+        try {
+            Path realRoot = repoRoot.toAbsolutePath().normalize().toRealPath();
+            Path boundary = clean.startsWith("../") ? realRoot.getParent() : realRoot;
+            if (boundary == null) {
+                return null;
+            }
+            Path candidate = realRoot.resolve(clean).normalize();
+            if (!Files.exists(candidate) || Files.isSymbolicLink(candidate)) {
+                return null;
+            }
+            Path realTarget = candidate.toRealPath();
+            if (!realTarget.startsWith(boundary) || realTarget.equals(boundary)) {
+                return null;
+            }
+            return realTarget;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Validates either a repo-contained relative path or an immediate sibling path ({@code ../<sibling>/...})
+     * staying within {@code repoRoot.getParent()}, rejecting absolute paths, backslashes, NUL bytes,
+     * multi-level parent traversal, and shell metacharacters.
+     */
+    public static boolean isSafeRepoOrSiblingPath(Path repoRoot, String rawPath) {
+        if (rawPath == null || !hasValidPathSyntax(rawPath)) {
+            return false;
+        }
+        Path p = Path.of(rawPath);
+        if (p.isAbsolute()) {
+            return false;
+        }
+        if (!rawPath.contains("..")) {
+            return repoRoot.resolve(p).normalize().startsWith(repoRoot);
+        }
+        return isSafeImmediateSiblingPath(repoRoot, rawPath, p);
+    }
+
+    private static boolean hasValidPathSyntax(String rawPath) {
+        return !rawPath.isBlank()
+                && !rawPath.contains("\\")
+                && rawPath.indexOf('\0') < 0
+                && DashboardRunValidator.SAFE_CLI_ARG.matcher(rawPath).matches();
+    }
+
+    private static boolean isSafeImmediateSiblingPath(Path repoRoot, String rawPath, Path parsedPath) {
+        if (!rawPath.startsWith("../")) {
+            return false;
+        }
+        String remainder = rawPath.substring(3);
+        if (remainder.isBlank() || remainder.contains("..") || remainder.startsWith("/")) {
+            return false;
+        }
+        Path parent = repoRoot.toAbsolutePath().normalize().getParent();
+        if (parent == null) {
+            return false;
+        }
+        Path resolved = repoRoot.resolve(parsedPath).normalize();
+        return resolved.startsWith(parent) && !resolved.equals(parent);
     }
 }

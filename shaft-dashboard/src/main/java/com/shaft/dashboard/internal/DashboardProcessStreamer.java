@@ -15,9 +15,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -417,7 +419,9 @@ public final class DashboardProcessStreamer {
             TaskInfo task, String id, String name, String kind,
             String finalStatus, @Nullable Runnable onFinish) {
         task.process = null;
-        task.cleanupInProgress = true;
+        synchronized (task) {
+            task.cleanupInProgress = true;
+        }
         if (onFinish != null) {
             try {
                 onFinish.run();
@@ -428,16 +432,15 @@ public final class DashboardProcessStreamer {
         }
         task.finishedEpochMs = System.currentTimeMillis();
         task.finishedAt = Instant.ofEpochMilli(task.finishedEpochMs).toString();
-        if (!"stopped".equals(task.status)) {
-            task.status = finalStatus;
-        }
-        try {
-            appendGlobal(
-                    "[" + task.finishedAt + "] [" + id + "] END status=" + task.status + " exit=" + task.exitCode,
-                    "end", id, name, kind, task.status);
-        } finally {
+        synchronized (task) {
+            if (!"stopped".equals(task.status)) {
+                task.status = finalStatus;
+            }
             task.cleanupInProgress = false;
         }
+        appendGlobal(
+                "[" + task.finishedAt + "] [" + id + "] END status=" + task.status + " exit=" + task.exitCode,
+                "end", id, name, kind, task.status);
     }
 
     /** Stops a running task and terminates its process tree. */
@@ -446,9 +449,18 @@ public final class DashboardProcessStreamer {
         if (task == null) {
             return false;
         }
-        boolean wasRunning = "running".equals(task.status);
-        task.status = "stopped";
-        Thread wt = task.workerThread;
+        boolean wasRunning;
+        Thread wt;
+        synchronized (task) {
+            wasRunning = "running".equals(task.status);
+            wt = task.workerThread;
+            if (wasRunning && wt != null && wt.isAlive()) {
+                task.cleanupInProgress = true;
+            }
+            if (wasRunning || task.cleanupInProgress) {
+                task.status = "stopped";
+            }
+        }
         if (wt != null) {
             wt.interrupt();
         }
@@ -615,30 +627,47 @@ public final class DashboardProcessStreamer {
     }
 
     private int[] countLiveAllureResults(long minModifiedMs) {
+        return countLiveAllureResultsInDirs(
+                List.of(repoRoot.resolve("allure-results"), repoRoot.resolve("target/allure-results")),
+                minModifiedMs);
+    }
+
+    /**
+     * Counts live Allure {@code *-result.json} outcomes across candidate result directories,
+     * deduplicating by filename across directories.
+     */
+    public static int[] countLiveAllureResultsInDirs(List<Path> dirs, long minModifiedMs) {
         int seen = 0;
         int passed = 0;
         int failed = 0;
         int skipped = 0;
-        Path allureDir = repoRoot.resolve("allure-results");
-        if (!Files.isDirectory(allureDir)) {
-            return new int[]{0, 0, 0, 0};
-        }
-        try (Stream<Path> s = Files.list(allureDir)) {
-            for (Path f : s.filter(p -> DashboardJson.fileNameOf(p).endsWith("-result.json")).toList()) {
-                String status = readResultStatusQuiet(f, minModifiedMs);
-                if (status == null) {
-                    continue;
-                }
-                seen++;
-                switch (status) {
-                    case "passed" -> passed++;
-                    case "failed", "broken" -> failed++;
-                    case "skipped" -> skipped++;
-                    default -> { }
-                }
+        Set<String> countedFiles = new LinkedHashSet<>();
+        for (Path allureDir : dirs) {
+            if (allureDir == null || !Files.isDirectory(allureDir)) {
+                continue;
             }
-        } catch (IOException ignored) {
-            // Live results directory may be mid-rotation.
+            try (Stream<Path> s = Files.list(allureDir)) {
+                for (Path f : s.filter(p -> DashboardJson.fileNameOf(p).endsWith("-result.json")).toList()) {
+                    String fileName = DashboardJson.fileNameOf(f);
+                    if (!countedFiles.add(fileName)) {
+                        continue;
+                    }
+                    String status = readResultStatusQuiet(f, minModifiedMs);
+                    if (status == null) {
+                        countedFiles.remove(fileName);
+                        continue;
+                    }
+                    seen++;
+                    switch (status) {
+                        case "passed" -> passed++;
+                        case "failed", "broken" -> failed++;
+                        case "skipped" -> skipped++;
+                        default -> { }
+                    }
+                }
+            } catch (IOException ignored) {
+                // Live results directory may be mid-rotation.
+            }
         }
         return new int[]{seen, passed, failed, skipped};
     }
@@ -687,6 +716,15 @@ public final class DashboardProcessStreamer {
         return out;
     }
 
+    /**
+     * Returns a {@link ProcessBuilder.Redirect} backed by the platform null device
+     * ({@code /dev/null} on POSIX, {@code NUL} on Windows) so child processes never block on stdin.
+     */
+    public static ProcessBuilder.Redirect nullInputRedirect() {
+        return ProcessBuilder.Redirect.from(
+                new File("windows".equals(HostEnvSupport.detectOsFamily()) ? "NUL" : "/dev/null"));
+    }
+
     /** Executes an argv array synchronously with a hard timeout and bounded stdout/stderr capture. */
     public static CommandResult execCapture(@Nullable Path workDir, List<String> cmd, long timeoutSeconds) {
         if (cmd.isEmpty() || cmd.get(0) == null || cmd.get(0).isBlank()) {
@@ -699,6 +737,7 @@ public final class DashboardProcessStreamer {
                 pb.directory(dir);
             }
         }
+        pb.redirectInput(nullInputRedirect());
         pb.redirectErrorStream(true);
         pb.environment().putAll(HostEnvSupport.buildChildEnv(HostEnvSupport.detectOsFamily()));
         try {
@@ -754,6 +793,11 @@ public final class DashboardProcessStreamer {
         } catch (InterruptedException ignored) {
             proc.descendants().forEach(ProcessHandle::destroyForcibly);
             proc.destroyForcibly();
+            try {
+                proc.waitFor(1, TimeUnit.SECONDS);
+            } catch (InterruptedException ignoredAgain) {
+                // Best-effort wait; interrupt flag restored below.
+            }
             Thread.currentThread().interrupt();
         }
     }

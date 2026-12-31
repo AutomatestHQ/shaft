@@ -4,8 +4,10 @@ import com.shaft.dashboard.config.ShaftDashboardConfig;
 import com.shaft.dashboard.config.YamlConfigLoader;
 import com.shaft.dashboard.internal.DashboardJson;
 import com.shaft.dashboard.internal.DashboardRunValidator;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -14,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -21,6 +24,9 @@ import java.util.stream.Stream;
  * via {@link TestCatalogAdapter} plugins and optional {@code shaft-dashboard.yaml}.
  */
 public final class SuiteCatalog {
+
+    private static final long MAX_OVERVIEW_DOC_BYTES = 256L * 1024L;
+    private static final Pattern MD_TABLE_SEP = Pattern.compile("^\\|?(\\s*:?-{2,}:?\\s*\\|)+(\\s*:?-{2,}:?\\s*)?\\|?$");
 
     private final Path repoRoot;
     private final List<TestCatalogAdapter> adapters;
@@ -63,7 +69,7 @@ public final class SuiteCatalog {
                 .mapToInt(c -> c.get("methods") instanceof List<?> m ? m.size() : 0)
                 .sum();
         List<Map<String, Object>> scopes = buildDynamicScopes(
-                suites, classes, features, allGroups, totalMethods, config);
+                repoRoot, suites, classes, features, allGroups, totalMethods, config);
 
         Map<String, Object> catalog = new LinkedHashMap<>();
         catalog.put("repoRoot", repoRoot.toString());
@@ -87,10 +93,13 @@ public final class SuiteCatalog {
         catalog.put("totalGroups", allGroups.size());
         catalog.put("totalProfiles", profiles.size());
         catalog.put("taxonomy", config.toPublicConfigMap().get("taxonomy"));
+        catalog.put("presets", buildPresetsPayload(config));
+        catalog.put("overviewPanels", buildOverviewPanels(repoRoot, config));
         return catalog;
     }
 
     private static List<Map<String, Object>> buildDynamicScopes(
+            Path repoRoot,
             List<Map<String, Object>> suites,
             List<Map<String, Object>> classes,
             List<Map<String, Object>> features,
@@ -129,7 +138,7 @@ public final class SuiteCatalog {
                     "Filter tests by TestNG group, JUnit @Tag, or Cucumber @tag.",
                     groups.size(), true, "groups"));
         }
-        addCustomTaxonomyScopes(scopes, suites, features, groups, config);
+        addCustomTaxonomyScopes(repoRoot, scopes, suites, features, groups, config);
         scopes.add(scopeItem("failed",
                 "Re-Run Failed Tests",
                 "Failed Only",
@@ -139,30 +148,240 @@ public final class SuiteCatalog {
     }
 
     private static void addCustomTaxonomyScopes(
+            Path repoRoot,
             List<Map<String, Object>> scopes,
             List<Map<String, Object>> suites,
             List<Map<String, Object>> features,
             Set<String> groups,
             ShaftDashboardConfig config) {
         for (ShaftDashboardConfig.TaxonomyEntry tax : config.taxonomy()) {
-            if ("suite-dir".equals(tax.source())) {
+            String taxScopeId = "tax:" + tax.id();
+            if ("suite-file".equals(tax.source())) {
+                if (resolveSafeExistingFile(repoRoot, tax.path()) != null) {
+                    Map<String, Object> item = scopeItem(taxScopeId, tax.label(), tax.label(),
+                            "Custom suite file: " + tax.path(), 1, false, "none");
+                    item.put("taxonomyId", tax.id());
+                    item.put("taxonomySource", tax.source());
+                    item.put("taxonomyPath", tax.path());
+                    item.put("suitePath", tax.path());
+                    scopes.add(item);
+                }
+            } else if ("suite-dir".equals(tax.source())) {
                 long matching = suites.stream()
                         .filter(s -> String.valueOf(s.getOrDefault("suitePath", "")).startsWith(tax.path()))
                         .count();
-                scopes.add(scopeItem("suite", tax.label() + " (" + matching + ")",
-                        tax.label(), "Custom suite taxonomy: " + tax.path(), (int) matching, true, "suites"));
+                Map<String, Object> item = scopeItem(taxScopeId, tax.label() + " (" + matching + ")",
+                        tax.label(), "Custom suite taxonomy: " + tax.path(), (int) matching, true, "suites");
+                item.put("taxonomyId", tax.id());
+                item.put("taxonomySource", tax.source());
+                item.put("taxonomyPath", tax.path());
+                scopes.add(item);
             } else if ("feature-dir".equals(tax.source())) {
                 long matching = features.stream()
                         .filter(f -> String.valueOf(f.getOrDefault("featurePath", "")).startsWith(tax.path()))
                         .count();
-                scopes.add(scopeItem("feature", tax.label() + " (" + matching + ")",
-                        tax.label(), "Custom feature taxonomy: " + tax.path(), (int) matching, true, "features"));
+                Map<String, Object> item = scopeItem(taxScopeId, tax.label() + " (" + matching + ")",
+                        tax.label(), "Custom feature taxonomy: " + tax.path(), (int) matching, true, "features");
+                item.put("taxonomyId", tax.id());
+                item.put("taxonomySource", tax.source());
+                item.put("taxonomyPath", tax.path());
+                scopes.add(item);
             } else if ("tag-prefix".equals(tax.source()) && !tax.path().isBlank()) {
                 long matching = groups.stream().filter(g -> g.startsWith(tax.path())).count();
-                scopes.add(scopeItem("group", tax.label() + " (" + matching + ")",
-                        tax.label(), "Tag prefix: " + tax.path(), (int) matching, true, "groups"));
+                Map<String, Object> item = scopeItem(taxScopeId, tax.label() + " (" + matching + ")",
+                        tax.label(), "Tag prefix: " + tax.path(), (int) matching, true, "groups");
+                item.put("taxonomyId", tax.id());
+                item.put("taxonomySource", tax.source());
+                item.put("taxonomyPath", tax.path());
+                scopes.add(item);
             }
         }
+    }
+
+    private static List<Map<String, Object>> buildPresetsPayload(ShaftDashboardConfig config) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (ShaftDashboardConfig.PresetConfig p : config.presets()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", p.id());
+            row.put("label", p.label());
+            row.put("scope", p.scope());
+            row.put("scopeId", p.scopeId());
+            row.put("groups", p.groups());
+            row.put("runType", p.runType());
+            row.put("parameters", p.parameters());
+            out.add(row);
+        }
+        return out;
+    }
+
+    private static List<Map<String, Object>> buildOverviewPanels(Path repoRoot, ShaftDashboardConfig config) {
+        List<Map<String, Object>> panels = new ArrayList<>();
+        for (ShaftDashboardConfig.OverviewDocConfig doc : config.overviewDocs()) {
+            Path safeFile = resolveSafeExistingFile(repoRoot, doc.path());
+            if (safeFile == null) {
+                continue;
+            }
+            try {
+                if (Files.size(safeFile) > MAX_OVERVIEW_DOC_BYTES) {
+                    continue;
+                }
+                String content = Files.readString(safeFile, StandardCharsets.UTF_8);
+                if ("markdown-table".equals(doc.type())) {
+                    Map<String, Object> panel = parseMarkdownTablePanel(doc.id(), doc.title(), content);
+                    if (panel != null) {
+                        panels.add(panel);
+                    }
+                } else if ("issues-digest".equals(doc.type())) {
+                    Map<String, Object> panel = parseIssuesDigestPanel(doc.id(), doc.title(), content);
+                    if (panel != null) {
+                        panels.add(panel);
+                    }
+                }
+            } catch (IOException ignored) {
+                // Unreadable overview doc skipped safely.
+            }
+        }
+        return panels;
+    }
+
+    private static @Nullable Path resolveSafeExistingFile(Path repoRoot, @Nullable String relPath) {
+        Path relative = parseSafeRelativePath(relPath);
+        if (relative == null) {
+            return null;
+        }
+        try {
+            Path realRoot = repoRoot.toAbsolutePath().normalize().toRealPath();
+            Path candidate = realRoot.resolve(relative).normalize();
+            if (!isContainedRegularFile(realRoot, candidate)) {
+                return null;
+            }
+            Path realFile = candidate.toRealPath();
+            return isContainedRealFile(realRoot, realFile) ? realFile : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static @Nullable Path parseSafeRelativePath(@Nullable String relPath) {
+        if (relPath == null || relPath.isBlank() || relPath.contains("..")
+                || relPath.contains("\\") || relPath.indexOf('\0') >= 0) {
+            return null;
+        }
+        Path p = Path.of(relPath.trim());
+        return p.isAbsolute() ? null : p;
+    }
+
+    private static boolean isContainedRegularFile(Path realRoot, Path candidate) {
+        return candidate.startsWith(realRoot)
+                && !Files.isSymbolicLink(candidate)
+                && Files.isRegularFile(candidate);
+    }
+
+    private static boolean isContainedRealFile(Path realRoot, Path realFile) {
+        return realFile.startsWith(realRoot) && Files.isRegularFile(realFile);
+    }
+
+    private static @Nullable Map<String, Object> parseMarkdownTablePanel(String id, String title, String markdown) {
+        String[] lines = markdown.split("\\r?\\n", -1);
+        for (int i = 0; i + 1 < lines.length; i++) {
+            String headerLine = lines[i].trim();
+            String sepLine = lines[i + 1].trim();
+            if (!headerLine.contains("|") || !MD_TABLE_SEP.matcher(sepLine).matches()) {
+                continue;
+            }
+            List<String> headers = splitMarkdownTableRow(headerLine);
+            if (headers.isEmpty()) {
+                continue;
+            }
+            List<List<String>> rows = new ArrayList<>();
+            for (int r = i + 2; r < lines.length; r++) {
+                String rowLine = lines[r].trim();
+                if (rowLine.isEmpty() || !rowLine.contains("|")) {
+                    break;
+                }
+                List<String> cells = splitMarkdownTableRow(rowLine);
+                while (cells.size() < headers.size()) {
+                    cells.add("");
+                }
+                rows.add(cells.size() > headers.size() ? new ArrayList<>(cells.subList(0, headers.size())) : cells);
+            }
+            Map<String, Object> panel = new LinkedHashMap<>();
+            panel.put("id", id);
+            panel.put("title", title);
+            panel.put("type", "markdown-table");
+            panel.put("headers", headers);
+            panel.put("rows", rows);
+            return panel;
+        }
+        return null;
+    }
+
+    private static List<String> splitMarkdownTableRow(String rawLine) {
+        String line = rawLine.trim();
+        if (line.startsWith("|")) {
+            line = line.substring(1);
+        }
+        if (line.endsWith("|") && !line.endsWith("\\|")) {
+            line = line.substring(0, line.length() - 1);
+        }
+        List<String> cells = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '\\' && i + 1 < line.length() && line.charAt(i + 1) == '|') {
+                cur.append('|');
+                i++;
+            } else if (c == '|') {
+                cells.add(cur.toString().trim());
+                cur.setLength(0);
+            } else {
+                cur.append(c);
+            }
+        }
+        cells.add(cur.toString().trim());
+        return cells;
+    }
+
+    private static @Nullable Map<String, Object> parseIssuesDigestPanel(String id, String title, String markdown) {
+        String[] lines = markdown.split("\\r?\\n", -1);
+        List<Map<String, Object>> sections = new ArrayList<>();
+        String currentHeading = title;
+        List<String> currentItems = new ArrayList<>();
+        for (String raw : lines) {
+            String trimmed = raw.trim();
+            if (trimmed.startsWith("#")) {
+                if (!currentItems.isEmpty()) {
+                    sections.add(digestSection(currentHeading, currentItems));
+                    currentItems = new ArrayList<>();
+                }
+                String h = trimmed.replaceFirst("^#+\\s*", "").trim();
+                currentHeading = h.isEmpty() ? title : h;
+            } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("+ ")) {
+                String item = trimmed.substring(2).trim();
+                if (!item.isEmpty()) {
+                    currentItems.add(item);
+                }
+            }
+        }
+        if (!currentItems.isEmpty()) {
+            sections.add(digestSection(currentHeading, currentItems));
+        }
+        if (sections.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> panel = new LinkedHashMap<>();
+        panel.put("id", id);
+        panel.put("title", title);
+        panel.put("type", "issues-digest");
+        panel.put("sections", sections);
+        return panel;
+    }
+
+    private static Map<String, Object> digestSection(String heading, List<String> items) {
+        Map<String, Object> sec = new LinkedHashMap<>();
+        sec.put("heading", heading);
+        sec.put("items", items);
+        return sec;
     }
 
     private static Map<String, Object> scopeItem(

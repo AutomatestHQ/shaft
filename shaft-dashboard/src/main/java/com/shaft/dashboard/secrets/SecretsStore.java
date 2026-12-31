@@ -1,5 +1,10 @@
 package com.shaft.dashboard.secrets;
 
+import com.shaft.dashboard.config.ShaftDashboardConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.SecretKeyConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.SecretsConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.SessionFileConfig;
+import com.shaft.dashboard.config.YamlConfigLoader;
 import com.shaft.dashboard.internal.DashboardJson;
 import com.shaft.dashboard.internal.DashboardRunValidator;
 import com.shaft.dashboard.internal.HostEnvSupport;
@@ -48,11 +53,15 @@ public final class SecretsStore {
         Path secretsFile = repoRoot.resolve(SECRETS_REL);
         Properties stored = loadPropertiesQuiet(secretsFile);
         Map<String, String> schemaHints = discoverExampleKeys();
-
-        Set<String> allKeys = new LinkedHashSet<>(schemaHints.keySet());
-        for (String name : stored.stringPropertyNames()) {
-            allKeys.add(name);
+        SecretsConfig yamlSecrets = YamlConfigLoader.loadOrDefault(repoRoot).secrets();
+        Map<String, SecretKeyConfig> yamlKeyMeta = new LinkedHashMap<>();
+        for (SecretKeyConfig kc : yamlSecrets.keys()) {
+            yamlKeyMeta.putIfAbsent(kc.key(), kc);
         }
+
+        Set<String> allKeys = new LinkedHashSet<>(yamlKeyMeta.keySet());
+        allKeys.addAll(schemaHints.keySet());
+        allKeys.addAll(stored.stringPropertyNames());
 
         List<Map<String, Object>> keyRows = new ArrayList<>();
         for (String key : allKeys) {
@@ -60,11 +69,14 @@ public final class SecretsStore {
             String envVal = System.getenv(key);
             boolean configuredInFile = isConfiguredValue(val);
             boolean configuredInEnv = isConfiguredValue(envVal);
+            SecretKeyConfig meta = yamlKeyMeta.get(key);
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("key", key);
             row.put("configured", configuredInFile || configuredInEnv);
             row.put("source", configuredInFile ? "secrets.properties" : (configuredInEnv ? "env" : "unset"));
             row.put("hint", schemaHints.getOrDefault(key, ""));
+            row.put("category", meta != null ? meta.category() : "");
+            row.put("label", meta != null && !meta.label().isBlank() ? meta.label() : key);
             keyRows.add(row);
         }
 
@@ -79,14 +91,19 @@ public final class SecretsStore {
     }
 
     /**
-     * Returns all discovered secret key names (from {@code secrets.properties} and {@code .example} schemas)
-     * without exposing any secret values.
+     * Returns all discovered secret key names (from YAML config, {@code secrets.properties},
+     * and {@code .example} schemas) without exposing any secret values.
      *
      * @return ordered set of secret key names
      */
     public Set<String> discoverSecretKeys() {
         Properties stored = loadPropertiesQuiet(repoRoot.resolve(SECRETS_REL));
-        Set<String> allKeys = new LinkedHashSet<>(discoverExampleKeys().keySet());
+        SecretsConfig yamlSecrets = YamlConfigLoader.loadOrDefault(repoRoot).secrets();
+        Set<String> allKeys = new LinkedHashSet<>();
+        for (SecretKeyConfig kc : yamlSecrets.keys()) {
+            allKeys.add(kc.key());
+        }
+        allKeys.addAll(discoverExampleKeys().keySet());
         allKeys.addAll(stored.stringPropertyNames());
         return Set.copyOf(allKeys);
     }
@@ -186,16 +203,55 @@ public final class SecretsStore {
         return out;
     }
 
-    private Path resolveSafeSessionJsonPath(String sessionRel) {
-        if (sessionRel.contains("..") || sessionRel.contains("\\") || hasControlChars(sessionRel)
-                || !sessionRel.toLowerCase(Locale.ROOT).endsWith(".json")) {
+    private Path resolveSafeSessionJsonPath(String sessionRel) throws IOException {
+        if (hasInvalidSessionPathChars(sessionRel) || !sessionRel.toLowerCase(Locale.ROOT).endsWith(".json")) {
             throw new IllegalArgumentException("Invalid session JSON path: " + sessionRel);
         }
-        Path target = repoRoot.resolve(sessionRel).normalize();
-        if (!target.startsWith(repoRoot) || Files.isSymbolicLink(target)) {
+        Path relPath = Path.of(sessionRel);
+        if (relPath.isAbsolute()) {
+            throw new SecurityException("Absolute session JSON path rejected: " + sessionRel);
+        }
+        Path realRoot = resolveRealRepoRoot();
+        Path target = realRoot.resolve(relPath).normalize();
+        if (!target.startsWith(realRoot) || Files.isSymbolicLink(target)) {
             throw new SecurityException("Session JSON path escapes repository or is a symlink");
         }
+        String normRel = realRoot.relativize(target).toString().replace('\\', '/');
+        if (normRel.startsWith(".shaft-dashboard/") && !isExplicitlyConfiguredSessionFile(normRel)) {
+            throw new SecurityException("Refusing to overwrite internal dashboard state file: " + normRel);
+        }
+        verifySessionTargetWithinRoot(target, realRoot);
         return target;
+    }
+
+    private static boolean hasInvalidSessionPathChars(String path) {
+        return path.contains("..") || path.contains("\\") || hasControlChars(path);
+    }
+
+    private Path resolveRealRepoRoot() throws IOException {
+        return Files.exists(repoRoot) ? repoRoot.toRealPath() : repoRoot;
+    }
+
+    private static void verifySessionTargetWithinRoot(Path target, Path realRoot) throws IOException {
+        Path ancestor = target;
+        while (ancestor != null && !Files.exists(ancestor)) {
+            ancestor = ancestor.getParent();
+        }
+        if (ancestor == null || !ancestor.toRealPath().startsWith(realRoot)) {
+            throw new SecurityException("Session JSON ancestor escapes repository root via symlink");
+        }
+        if (Files.exists(target) && !target.toRealPath().startsWith(realRoot)) {
+            throw new SecurityException("Session JSON file escapes repository root via symlink");
+        }
+    }
+
+    private boolean isExplicitlyConfiguredSessionFile(String normRel) {
+        for (SessionFileConfig sf : YamlConfigLoader.loadOrDefault(repoRoot).secrets().sessionFiles()) {
+            if (normRel.equals(sf.path().trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String resolveIncomingSessionToken(Map<String, Object> body) {
@@ -250,30 +306,153 @@ public final class SecretsStore {
     /** Discovers JWT session files and parses {@code exp}/{@code iat} metadata without exposing tokens. */
     public List<Map<String, Object>> discoverSessionTokens() {
         List<Map<String, Object>> out = new ArrayList<>();
+        Set<String> seenFileKeys = new LinkedHashSet<>();
+        SecretsConfig yamlSecrets = YamlConfigLoader.loadOrDefault(repoRoot).secrets();
+        for (SessionFileConfig sf : yamlSecrets.sessionFiles()) {
+            inspectConfiguredSessionFile(sf, out, seenFileKeys);
+        }
         List<Path> candidates = findSessionJsonFiles();
         for (Path file : candidates) {
-            inspectSessionFile(file, out);
+            inspectSessionFile(file, out, seenFileKeys);
         }
         return out;
     }
 
-    private void inspectSessionFile(Path file, List<Map<String, Object>> out) {
+    private void inspectConfiguredSessionFile(
+            SessionFileConfig sf, List<Map<String, Object>> out, Set<String> seenFileKeys) {
+        if (sf.path().isBlank() || hasInvalidSessionPathChars(sf.path())) {
+            return;
+        }
+        Path realRoot = resolveRealRepoRootQuiet();
+        if (realRoot == null) {
+            return;
+        }
+        Path file = resolveConfiguredSessionPath(sf.path(), realRoot);
+        if (file == null) {
+            return;
+        }
+        String rel = realRoot.relativize(file).toString().replace('\\', '/');
+        String field = sf.field().isBlank() ? "token" : sf.field();
+        seenFileKeys.add(rel + "\0" + field);
+        if (!Files.isRegularFile(file)) {
+            out.add(buildSessionRow(rel, field, sf.label(), false, null));
+            return;
+        }
+        out.add(buildSessionRow(rel, field, sf.label(), true, readSessionFieldQuiet(file, field)));
+    }
+
+    private @Nullable Path resolveRealRepoRootQuiet() {
+        try {
+            return resolveRealRepoRoot();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static @Nullable Path resolveConfiguredSessionPath(String rawPath, Path realRoot) {
+        Path relPath = Path.of(rawPath);
+        if (relPath.isAbsolute()) {
+            return null;
+        }
+        Path file = realRoot.resolve(relPath).normalize();
+        if (!file.startsWith(realRoot) || Files.isSymbolicLink(file)) {
+            return null;
+        }
+        try {
+            if (Files.exists(file) && !file.toRealPath().startsWith(realRoot)) {
+                return null;
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        return file;
+    }
+
+    private static @Nullable String readSessionFieldQuiet(Path file, String field) {
+        try {
+            Map<String, Object> parsed = DashboardJson.parseObject(Files.readString(file, StandardCharsets.UTF_8));
+            Object v = extractFieldValue(parsed, field);
+            return v instanceof String s ? s : null;
+        } catch (IOException | RuntimeException ignored) {
+            // Unreadable or malformed configured session file reported as unconfigured.
+            return null;
+        }
+    }
+
+    private static @Nullable Object extractFieldValue(Map<String, Object> root, String field) {
+        if (root.containsKey(field)) {
+            return root.get(field);
+        }
+        Object nestedProps = root.get("properties");
+        if (nestedProps instanceof Map<?, ?> propsMap && propsMap.containsKey(field)) {
+            return propsMap.get(field);
+        }
+        if (field.contains(".")) {
+            Object cur = root;
+            for (String seg : field.split("\\.", -1)) {
+                if (!(cur instanceof Map<?, ?> m)) {
+                    return null;
+                }
+                cur = m.get(seg);
+                if (cur == null) {
+                    return null;
+                }
+            }
+            return cur;
+        }
+        return null;
+    }
+
+    private static Map<String, Object> buildSessionRow(
+            String rel, String field, @Nullable String label, boolean exists, @Nullable String rawVal) {
+        boolean configured = isConfiguredValue(rawVal);
+        JwtMetadata meta = looksLikeJwt(rawVal) ? parseJwtMetadata(rawVal, Instant.now().getEpochSecond()) : null;
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("file", rel);
+        row.put("key", field);
+        row.put("field", field);
+        if (label != null && !label.isBlank()) {
+            row.put("label", label);
+        }
+        row.put("exists", exists);
+        row.put("configured", configured);
+        if (meta != null) {
+            row.put("hasExpClaim", true);
+            row.put("iat", meta.iatEpochSec());
+            row.put("exp", meta.expEpochSec());
+            row.put("remainingMinutes", meta.remainingMinutes());
+            row.put("expired", meta.expired());
+        } else {
+            row.put("hasExpClaim", false);
+            row.put("iat", 0L);
+            row.put("exp", 0L);
+            row.put("remainingMinutes", 0L);
+            row.put("expired", !configured);
+        }
+        return row;
+    }
+
+    private void inspectSessionFile(Path file, List<Map<String, Object>> out, Set<String> seenFileKeys) {
         try {
             Map<String, Object> parsed = DashboardJson.parseObject(Files.readString(file, StandardCharsets.UTF_8));
             String rel = repoRoot.relativize(file).toString().replace('\\', '/');
-            inspectSessionMap(rel, parsed, out);
+            inspectSessionMap(rel, parsed, out, seenFileKeys);
             Object nestedProps = parsed.get("properties");
             if (nestedProps instanceof Map<?, ?> propsMap) {
-                inspectSessionMap(rel, DashboardJson.asObjectMap(propsMap), out);
+                inspectSessionMap(rel, DashboardJson.asObjectMap(propsMap), out, seenFileKeys);
             }
         } catch (IOException | RuntimeException ignored) {
             // Malformed or unreadable session JSON skipped cleanly.
         }
     }
 
-    private static void inspectSessionMap(String rel, Map<String, Object> map, List<Map<String, Object>> out) {
+    private static void inspectSessionMap(
+            String rel, Map<String, Object> map, List<Map<String, Object>> out, Set<String> seenFileKeys) {
         for (Map.Entry<String, Object> entry : map.entrySet()) {
             if (!(entry.getValue() instanceof String s)) {
+                continue;
+            }
+            if (!seenFileKeys.add(rel + "\0" + entry.getKey())) {
                 continue;
             }
             String keyLower = entry.getKey().toLowerCase(Locale.ROOT);
@@ -286,6 +465,8 @@ public final class SecretsStore {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("file", rel);
             row.put("key", entry.getKey());
+            row.put("field", entry.getKey());
+            row.put("exists", true);
             row.put("configured", isConfiguredValue(s));
             if (meta != null) {
                 row.put("hasExpClaim", true);

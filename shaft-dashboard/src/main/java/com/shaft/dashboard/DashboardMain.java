@@ -99,6 +99,7 @@ public final class DashboardMain {
             "--self-test", opts -> opts.selfTest = true,
             "--list-schedules", opts -> opts.listSchedules = true,
             "--generate-allure", opts -> opts.generateAllure = true,
+            "--brand-allure", opts -> opts.generateAllure = true,
             "--json", opts -> opts.json = true);
 
     private static final Map<String, BiConsumer<ParsedArgs, String>> VALUE_FLAGS = Map.of(
@@ -164,6 +165,7 @@ public final class DashboardMain {
         out.println("  --list-schedules        Print configured pipelines from .shaft-dashboard/schedules.json");
         out.println("  --run-schedule <id>     Execute a configured scheduled pipeline headlessly by ID");
         out.println("  --generate-allure       Generate single-file Allure HTML report from workspace results");
+        out.println("  --brand-allure          Alias for --generate-allure (generate and brand single-file Allure HTML)");
         out.println("  --json                  Emit machine-readable JSON output for CLI modes");
         out.println("  -V, --version           Print version information and exit");
         out.println("  -h, --help              Show this help message and exit");

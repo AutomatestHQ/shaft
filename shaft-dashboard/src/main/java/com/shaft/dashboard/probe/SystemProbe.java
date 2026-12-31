@@ -10,6 +10,8 @@ import com.shaft.dashboard.setup.AndroidAvdResolver;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -30,6 +32,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiPredicate;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -38,7 +44,13 @@ import java.util.stream.Stream;
  */
 public final class SystemProbe {
 
+    private static final int DEFAULT_APPIUM_PORT = 4723;
+    private static final Pattern PLIST_DT_PLATFORM = Pattern.compile(
+            "<key>\\s*DTPlatformName\\s*</key>\\s*<string>\\s*([^<\\s]+)\\s*</string>",
+            Pattern.CASE_INSENSITIVE);
     private static final AtomicInteger PROBE_THREAD_SEQ = new AtomicInteger(0);
+
+    record HostProxyEndpoint(String protocol, String host, int port) {}
     private static final ExecutorService PROBE_POOL = Executors.newFixedThreadPool(8, r -> {
         Thread t = new Thread(r, "shaft-dash-probe-" + PROBE_THREAD_SEQ.incrementAndGet());
         t.setDaemon(true);
@@ -277,18 +289,22 @@ public final class SystemProbe {
     private Map<String, Object> collectRuntime(String osFamily, boolean fast, Set<String> stacks) {
         boolean mobileActive = mobileProbe.isApplicable(repoRoot, stacks);
         boolean runDeviceProbes = !fast && mobileActive;
+        boolean isMac = "macos".equals(osFamily);
+
         CompletableFuture<Map<String, Object>> fAppiumRt = CompletableFuture.supplyAsync(
-                () -> (fast && !mobileActive) ? Map.of("ready", false, "message", "Idle") : probeAppiumStatus(),
-                PROBE_POOL);
-        CompletableFuture<List<Map<String, Object>>> fAdb = CompletableFuture.supplyAsync(
-                () -> runDeviceProbes ? probeAdbDevices(osFamily) : List.of(), PROBE_POOL);
-        CompletableFuture<List<String>> fAvds = CompletableFuture.supplyAsync(
-                () -> runDeviceProbes ? probeAvds(osFamily) : List.of(), PROBE_POOL);
-        CompletableFuture<List<Map<String, Object>>> fSims = CompletableFuture.supplyAsync(
-                () -> (runDeviceProbes && "macos".equals(osFamily)) ? probeIosSimulators(osFamily) : List.of(),
-                PROBE_POOL);
-        CompletableFuture<Long> fQemuRam = CompletableFuture.supplyAsync(
-                () -> runDeviceProbes ? ProbeSupport.probeQemuRssMb(repoRoot, osFamily) : 0L, PROBE_POOL);
+                () -> resolveAppiumRuntime(fast, mobileActive), PROBE_POOL);
+        CompletableFuture<List<Map<String, Object>>> fAdb = supplyIf(
+                runDeviceProbes, () -> probeAdbDevices(osFamily), List.of());
+        CompletableFuture<List<String>> fAvds = supplyIf(
+                runDeviceProbes, () -> probeAvds(osFamily), List.of());
+        CompletableFuture<List<Map<String, Object>>> fSims = supplyIf(
+                runDeviceProbes && isMac, () -> probeIosSimulators(osFamily), List.of());
+        CompletableFuture<Long> fQemuRam = supplyIf(
+                runDeviceProbes, () -> ProbeSupport.probeQemuRssMb(repoRoot, osFamily), 0L);
+        CompletableFuture<List<HostProxyEndpoint>> fStaleProxy = supplyIf(
+                !fast && isMac, this::probeStaleMacHostProxies, List.of());
+        CompletableFuture<Map<String, Object>> fBinaries = supplyIf(
+                runDeviceProbes, () -> probeMobileBinaries(osFamily), Map.of());
 
         Map<String, Object> runtime = new LinkedHashMap<>();
         runtime.put("appium", fAppiumRt.join());
@@ -301,7 +317,34 @@ public final class SystemProbe {
         }
         runtime.put("qemuRamMb", fQemuRam.join());
         runtime.put("qemuCapMb", 12288L);
+        putOptionalRuntimeExtras(runtime, fStaleProxy.join(), fBinaries.join());
         return runtime;
+    }
+
+    private Map<String, Object> resolveAppiumRuntime(boolean fast, boolean mobileActive) {
+        if (fast && !mobileActive) {
+            return Map.of("ready", false, "running", false, "port", DEFAULT_APPIUM_PORT, "message", "Idle");
+        }
+        return probeAppiumStatus();
+    }
+
+    private static <T> CompletableFuture<T> supplyIf(boolean condition, Supplier<T> supplier, T fallback) {
+        if (!condition) {
+            return CompletableFuture.completedFuture(fallback);
+        }
+        return CompletableFuture.supplyAsync(supplier, PROBE_POOL);
+    }
+
+    private static void putOptionalRuntimeExtras(
+            Map<String, Object> runtime, List<HostProxyEndpoint> staleProxies, Map<String, Object> binaries) {
+        if (!staleProxies.isEmpty()) {
+            runtime.put("staleHostProxies", staleProxies.stream()
+                    .map(ep -> ep.protocol() + " " + ep.host() + ":" + ep.port())
+                    .toList());
+        }
+        if (!binaries.isEmpty()) {
+            runtime.put("mobileBinaries", binaries);
+        }
     }
 
     Map<String, Object> checkNode(String osFamily, boolean fast, boolean applicable) {
@@ -436,6 +479,8 @@ public final class SystemProbe {
     public Map<String, Object> probeAppiumStatus(String baseUrl) {
         Map<String, Object> out = new LinkedHashMap<>();
         String normalizedBase = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        int port = resolvePortOrDefault(normalizedBase, DEFAULT_APPIUM_PORT);
+        out.put("port", port);
         try {
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(normalizedBase + "/status"))
@@ -447,16 +492,28 @@ public final class SystemProbe {
             boolean ready = res.statusCode() == 200
                     && (body.contains("\"ready\":true") || body.contains("\"ready\": true"));
             out.put("ready", ready);
-            out.put("message", ready ? "Appium listening on :4723" : "HTTP " + res.statusCode() + " from :4723");
+            out.put("running", ready);
+            out.put("message", ready ? "Appium listening on :" + port : "HTTP " + res.statusCode() + " from :" + port);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             out.put("ready", false);
+            out.put("running", false);
             out.put("message", "Interrupted while probing " + normalizedBase);
         } catch (IOException e) {
             out.put("ready", false);
+            out.put("running", false);
             out.put("message", "Not listening on " + normalizedBase);
         }
         return out;
+    }
+
+    private static int resolvePortOrDefault(String baseUrl, int fallback) {
+        try {
+            int p = URI.create(baseUrl).getPort();
+            return p > 0 ? p : fallback;
+        } catch (IllegalArgumentException e) {
+            return fallback;
+        }
     }
 
     private List<Map<String, Object>> probeAdbDevices(String osFamily) {
@@ -569,44 +626,236 @@ public final class SystemProbe {
             if (!Boolean.TRUE.equals(chk.get("applicable")) || "ok".equals(chk.get("status"))) {
                 continue;
             }
-            Map<String, Object> d = new LinkedHashMap<>();
-            d.put("id", chk.get("id"));
-            d.put("severity", "missing".equals(chk.get("status")) ? "error" : "warn");
-            d.put("scope", chk.get("id"));
-            d.put("title", chk.get("label"));
-            d.put("detail", chk.get("detail"));
-            d.put("hint", chk.getOrDefault("hint", ""));
-            if (chk.containsKey("fixAction")) {
-                d.put("fixType", "action");
-                d.put("fixAction", chk.get("fixAction"));
-                d.put("fixLabel", chk.getOrDefault("fixLabel", "Fix"));
-            } else if (chk.containsKey("fixCommand")) {
-                d.put("fixType", "command");
-                d.put("fixCommand", chk.get("fixCommand"));
-                d.put("fixLabel", "Copy Fix");
-            }
-            diags.add(d);
+            diags.add(toCheckDiagnostic(chk));
         }
-        if (!fast && "macos".equals(osFamily) && stacks.contains("ios")) {
-            Object rawSims = runtime.get("simulators");
-            if (rawSims instanceof List<?> sims && sims.isEmpty()) {
-                Map<String, Object> d = new LinkedHashMap<>();
-                d.put("id", "ios-runtime");
-                d.put("severity", "warn");
-                d.put("scope", "ios");
-                d.put("title", "iOS Simulator Runtime");
-                d.put("detail", "No available iPhone simulators found via xcrun simctl");
-                d.put("fixType", "action");
-                d.put("fixAction", "download-ios-runtime");
-                d.put("fixLabel", "Download iOS Runtime");
-                diags.add(d);
-            }
+        Map<String, Object> iosDiag = maybeBuildMissingIosRuntimeDiagnostic(osFamily, fast, runtime, stacks);
+        if (iosDiag != null) {
+            diags.add(iosDiag);
+        }
+        List<String> staleProxies = DashboardJson.asStringList(runtime.get("staleHostProxies"));
+        if (!staleProxies.isEmpty()) {
+            diags.add(buildStaleProxyDiagnosticFromLabels(staleProxies));
         }
         return diags;
     }
 
+    private static Map<String, Object> toCheckDiagnostic(Map<String, Object> chk) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("id", chk.get("id"));
+        d.put("severity", "missing".equals(chk.get("status")) ? "error" : "warn");
+        d.put("scope", chk.get("id"));
+        d.put("title", chk.get("label"));
+        d.put("detail", chk.get("detail"));
+        d.put("hint", chk.getOrDefault("hint", ""));
+        if (chk.containsKey("fixAction")) {
+            d.put("fixType", "action");
+            d.put("fixAction", chk.get("fixAction"));
+            d.put("fixLabel", chk.getOrDefault("fixLabel", "Fix"));
+        } else if (chk.containsKey("fixCommand")) {
+            d.put("fixType", "command");
+            d.put("fixCommand", chk.get("fixCommand"));
+            d.put("fixLabel", "Copy Fix");
+        }
+        return d;
+    }
+
+    private static @Nullable Map<String, Object> maybeBuildMissingIosRuntimeDiagnostic(
+            String osFamily, boolean fast, Map<String, Object> runtime, Set<String> stacks) {
+        if (fast || !"macos".equals(osFamily) || !stacks.contains("ios")) {
+            return null;
+        }
+        Object rawSims = runtime.get("simulators");
+        if (!(rawSims instanceof List<?> sims) || !sims.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("id", "ios-runtime");
+        d.put("severity", "warn");
+        d.put("scope", "ios");
+        d.put("title", "iOS Simulator Runtime");
+        d.put("detail", "No available iPhone simulators found via xcrun simctl");
+        d.put("fixType", "action");
+        d.put("fixAction", "download-ios-runtime");
+        d.put("fixLabel", "Download iOS Runtime");
+        return d;
+    }
+
+    static @Nullable Map<String, Object> buildStaleProxyDiagnostic(List<HostProxyEndpoint> staleEndpoints) {
+        if (staleEndpoints.isEmpty()) {
+            return null;
+        }
+        List<String> labels = staleEndpoints.stream()
+                .map(ep -> ep.protocol() + " " + ep.host() + ":" + ep.port())
+                .toList();
+        return buildStaleProxyDiagnosticFromLabels(labels);
+    }
+
+    private static Map<String, Object> buildStaleProxyDiagnosticFromLabels(List<String> staleLabels) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("id", "host_proxy_stale");
+        d.put("severity", "warn");
+        d.put("scope", "network");
+        d.put("title", "Stale macOS Host Proxy");
+        d.put("detail", "Unreachable loopback proxy configured: " + String.join(", ", staleLabels));
+        d.put("hint", "Stale local proxies break Maven, Appium, and browser network calls. Reset host proxy settings.");
+        d.put("fixType", "action");
+        d.put("fixAction", "reset-host-proxy");
+        d.put("fixLabel", "Reset Host Proxy");
+        d.put("requiresConfirm", "RESET");
+        return d;
+    }
+
+    private List<HostProxyEndpoint> probeStaleMacHostProxies() {
+        DashboardProcessStreamer.CommandResult r =
+                DashboardProcessStreamer.execCapture(repoRoot, List.of("scutil", "--proxy"), 3);
+        if (r.exitCode() != 0 || r.output().isBlank()) {
+            return List.of();
+        }
+        return findStaleLoopbackProxies(r.output(), SystemProbe::isTcpPortOpen);
+    }
+
+    static List<HostProxyEndpoint> findStaleLoopbackProxies(
+            String scutilOutput, BiPredicate<String, Integer> portReachable) {
+        List<HostProxyEndpoint> stale = new ArrayList<>();
+        for (HostProxyEndpoint ep : parseMacScutilProxyOutput(scutilOutput)) {
+            if (isLoopbackProxyHost(ep.host()) && !portReachable.test(ep.host(), ep.port())) {
+                stale.add(ep);
+            }
+        }
+        return stale;
+    }
+
+    static List<HostProxyEndpoint> parseMacScutilProxyOutput(@Nullable String output) {
+        if (output == null || output.isBlank()) {
+            return List.of();
+        }
+        Map<String, String> kv = new LinkedHashMap<>();
+        for (String line : output.split("\\R", -1)) {
+            int colon = line.indexOf(':');
+            if (colon <= 0) {
+                continue;
+            }
+            String key = line.substring(0, colon).trim();
+            String val = line.substring(colon + 1).trim();
+            if (!key.isEmpty() && !val.isEmpty()) {
+                kv.put(key, val);
+            }
+        }
+        List<HostProxyEndpoint> endpoints = new ArrayList<>();
+        addProxyIfEnabled(kv, "HTTP", "HTTPEnable", "HTTPProxy", "HTTPPort", endpoints);
+        addProxyIfEnabled(kv, "HTTPS", "HTTPSEnable", "HTTPSProxy", "HTTPSPort", endpoints);
+        addProxyIfEnabled(kv, "SOCKS", "SOCKSEnable", "SOCKSProxy", "SOCKSPort", endpoints);
+        return endpoints;
+    }
+
+    private static void addProxyIfEnabled(
+            Map<String, String> kv,
+            String protocol,
+            String enableKey,
+            String hostKey,
+            String portKey,
+            List<HostProxyEndpoint> out) {
+        if (!"1".equals(kv.get(enableKey))) {
+            return;
+        }
+        String host = kv.getOrDefault(hostKey, "").trim();
+        int port = DashboardJson.intVal(kv.get(portKey), -1);
+        if (!host.isEmpty() && port > 0 && port <= 65535) {
+            out.add(new HostProxyEndpoint(protocol, host, port));
+        }
+    }
+
+    static boolean isLoopbackProxyHost(@Nullable String host) {
+        if (host == null || host.isBlank()) {
+            return false;
+        }
+        String h = host.trim().toLowerCase(Locale.ROOT);
+        if (h.startsWith("[") && h.endsWith("]") && h.length() > 2) {
+            h = h.substring(1, h.length() - 1);
+        }
+        return "127.0.0.1".equals(h)
+                || "localhost".equals(h)
+                || "::1".equals(h)
+                || "0:0:0:0:0:0:0:1".equals(h)
+                || h.startsWith("127.");
+    }
+
+    private static boolean isTcpPortOpen(String host, int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(host, port), 400);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private Map<String, Object> probeMobileBinaries(String osFamily) {
+        ShaftDashboardConfig cfg = YamlConfigLoader.loadOrDefault(repoRoot);
+        ShaftDashboardConfig.MobileConfig mobile = cfg.mobile();
+        Map<String, Object> out = new LinkedHashMap<>();
+
+        List<String> apkCandidates = new ArrayList<>(mobile.androidAppPaths());
+        apkCandidates.addAll(List.of("target/apk/app-under-test.apk", "target/shaft-dashboard/app-under-test.apk"));
+        Path foundApk = findFirstExistingBinary(repoRoot, apkCandidates);
+        out.put("androidApkExists", foundApk != null);
+        if (foundApk != null) {
+            out.put("androidApkPath", repoRoot.relativize(foundApk).toString());
+        }
+        if (!mobile.androidPackageId().isBlank()) {
+            out.put("androidPackageId", mobile.androidPackageId());
+        }
+
+        List<String> iosCandidates = new ArrayList<>(mobile.iosSimAppPaths());
+        iosCandidates.addAll(List.of("target/ios/app.app", "target/shaft-dashboard/app.app"));
+        Path foundIosApp = findFirstExistingBinary(repoRoot, iosCandidates);
+        out.put("iosAppExists", foundIosApp != null);
+        if (foundIosApp != null) {
+            out.put("iosAppPath", repoRoot.relativize(foundIosApp).toString());
+            String dtPlatform = readIosAppPlatformName(repoRoot, osFamily, foundIosApp);
+            if (!dtPlatform.isEmpty()) {
+                out.put("iosPlatformName", dtPlatform);
+                out.put("iosSimulatorCompatible", "iphonesimulator".equalsIgnoreCase(dtPlatform));
+            }
+        }
+        if ("macos".equals(osFamily) && !mobile.iosBundleId().isBlank()
+                && DashboardRunValidator.SAFE_TOKEN.matcher(mobile.iosBundleId()).matches()) {
+            DashboardProcessStreamer.CommandResult c = DashboardProcessStreamer.execCapture(
+                    repoRoot, List.of("xcrun", "simctl", "get_app_container", "booted", mobile.iosBundleId()), 4);
+            out.put("iosBundleId", mobile.iosBundleId());
+            out.put("iosInstalledOnBootedSim", c.exitCode() == 0 && !c.output().isBlank());
+        }
+        return out;
+    }
+
+    private static @Nullable Path findFirstExistingBinary(Path repoRoot, List<String> candidates) {
+        for (String rel : candidates) {
+            Path resolved = YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(repoRoot, rel);
+            if (resolved != null && Files.exists(resolved)) {
+                return resolved;
+            }
+        }
+        return null;
+    }
+
+    static String readIosAppPlatformName(Path repoRoot, String osFamily, Path appBundle) {
+        Path plist = appBundle.resolve("Info.plist");
+        if (!Files.isRegularFile(plist) || Files.isSymbolicLink(plist)) {
+            return "";
+        }
+        if ("macos".equals(osFamily)) {
+            DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(
+                    repoRoot, List.of("plutil", "-extract", "DTPlatformName", "raw", plist.toString()), 3);
+            if (res.exitCode() == 0 && !res.output().isBlank()) {
+                return res.output().trim();
+            }
+        }
+        String xml = readSmallQuiet(plist);
+        Matcher m = PLIST_DT_PLATFORM.matcher(xml);
+        return m.find() ? m.group(1).trim() : "";
+    }
+
     @SuppressWarnings("unchecked")
-    private Map<String, Object> buildCapabilities(
+    Map<String, Object> buildCapabilities(
             String osFamily,
             boolean fast,
             List<Map<String, Object>> checks,
@@ -620,9 +869,23 @@ public final class SystemProbe {
         caps.put("appiumInstalled", hasStatus(checks, "appium", "ok"));
         caps.put("playwrightReady", hasStatus(checks, "playwright", "ok"));
         Map<String, Object> appiumRt = (Map<String, Object>) runtime.getOrDefault("appium", Map.of());
-        caps.put("appiumReady", Boolean.TRUE.equals(appiumRt.get("ready")));
+        boolean appiumReady = Boolean.TRUE.equals(appiumRt.get("ready"));
+        caps.put("appiumReady", appiumReady);
+        caps.put("appiumRunning", appiumReady);
+        caps.put("appiumPort", DashboardJson.intVal(appiumRt.get("port"), DEFAULT_APPIUM_PORT));
+        caps.put("uiautomator2Installed", hasCheckBoolean(checks, "appium", "uiautomator2Installed"));
+        caps.put("xcuitestInstalled", hasCheckBoolean(checks, "appium", "xcuitestInstalled"));
         caps.put("iosSupported", "macos".equals(osFamily) && hasStatus(checks, "ios", "ok"));
         return caps;
+    }
+
+    private static boolean hasCheckBoolean(List<Map<String, Object>> checks, String id, String key) {
+        for (Map<String, Object> c : checks) {
+            if (id.equals(c.get("id"))) {
+                return Boolean.TRUE.equals(c.get(key));
+            }
+        }
+        return false;
     }
 
     /** Checks whether a named probe check has the expected status. */

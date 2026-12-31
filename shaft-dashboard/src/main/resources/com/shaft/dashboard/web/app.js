@@ -10,7 +10,7 @@
   });
 
   async function loadAll() {
-    const [auth, ws, cfg, sys, cat, res, arch, tasks, sched, sec, guide, br] = await Promise.all([
+    const [auth, ws, cfg, sys, cat, res, arch, tasks, sched, sec, guide, br, svc] = await Promise.all([
       apiGet('/api/auth/status').catch(() => ({ authMode: state.authMode || 'loopback', teamMode: false, actor: 'unauthenticated', role: 'NONE' })),
       apiGet('/api/workspaces').catch(() => ({ activeId: null, workspaces: [] })),
       apiGet('/api/config').catch(() => null),
@@ -22,7 +22,8 @@
       apiGet('/api/schedules').catch(() => ({ summary: {}, pipelines: [], recentActivity: [] })),
       apiGet('/api/secrets').catch(() => ({ keys: [], sessionTokens: [] })),
       apiGet('/api/setup/guide').catch(() => ({ availableActions: [], currentGuide: [] })),
-      apiGet('/api/branches').catch(() => ({ branches: [] }))
+      apiGet('/api/branches').catch(() => ({ branches: [] })),
+      D.getServicesStatus?.().catch(() => ({ services: [] })) || Promise.resolve({ services: [] })
     ]);
     state.authStatus = auth;
     state.workspaces = ws;
@@ -35,6 +36,7 @@
     state.archiveTrend = arch.trendSummary || null;
     state.schedules = sched;
     state.secrets = sec;
+    state.services = svc?.services || [];
     state.setupGuide = guide;
     state.branches = br.branches || [];
 
@@ -46,6 +48,7 @@
     renderOverview();
     renderEnvironment();
     renderSecrets();
+    D.renderStudioEnvironment?.();
     D.initRunnerPickers?.();
     D.renderBatchPicker?.();
     D.renderPipelines?.();
@@ -64,6 +67,7 @@
     renderHealthBanner();
     renderOverview();
     renderEnvironment();
+    D.renderStudioEnvironment?.();
     document.body.dataset.systemFullReady = 'true';
   }
 
@@ -79,11 +83,12 @@
         severity: d.severity || 'warn',
         fixAction: d.fixAction || '',
         fixCommand: d.fixCommand || '',
-        fixLabel: d.fixLabel || 'Fix'
+        fixLabel: d.fixLabel || 'Fix',
+        requiresConfirm: d.requiresConfirm || ''
       })),
       ...badTokens.map(t => ({
         title: `Session Expired (${t.file})`,
-        detail: `Field "${t.field}" needs a fresh token.`,
+        detail: `Field "${t.field || t.key || 'token'}" needs a fresh token.`,
         severity: 'error',
         tab: 'environment',
         fixLabel: 'Update Token'
@@ -103,7 +108,7 @@
     const summaryHtml = items.slice(0, 4).map(it => {
       const badgeCls = it.severity === 'error' ? 'badge-err' : 'badge-warn';
       const btnHtml = it.fixAction
-        ? `<button type="button" class="btn btn-secondary btn-xs" data-banner-fix="${esc(it.fixAction)}">${esc(it.fixLabel)}</button>`
+        ? `<button type="button" class="btn btn-secondary btn-xs" data-banner-fix="${esc(it.fixAction)}" data-banner-confirm="${esc(it.requiresConfirm || '')}">${esc(it.fixLabel)}</button>`
         : (it.fixCommand
           ? `<button type="button" class="btn btn-secondary btn-xs" data-banner-copy="${esc(it.fixCommand)}">${esc(it.fixLabel)}</button>`
           : `<button type="button" class="btn btn-secondary btn-xs" data-banner-tab="${esc(it.tab || 'environment')}">${esc(it.fixLabel)}</button>`);
@@ -114,7 +119,19 @@
         <button type="button" id="btn-banner-open-env" class="btn btn-secondary btn-xs">Environment (${items.length})</button>
         <button type="button" id="btn-banner-dismiss" class="btn btn-secondary btn-xs">Dismiss</button>
       </div>`;
-    banner.querySelectorAll('[data-banner-fix]').forEach(b => b.addEventListener('click', () => runSetupAction(b.dataset.bannerFix)));
+    banner.querySelectorAll('[data-banner-fix]').forEach(b => b.addEventListener('click', () => {
+      const reqConfirm = b.dataset.bannerConfirm || '';
+      if (reqConfirm) {
+        const typed = window.prompt(`Type ${reqConfirm} to confirm ${b.dataset.bannerFix}:`, '');
+        if ((typed || '').trim() !== reqConfirm) {
+          showToast('Confirmation cancelled');
+          return;
+        }
+        runSetupAction(b.dataset.bannerFix, { confirm: reqConfirm });
+        return;
+      }
+      runSetupAction(b.dataset.bannerFix);
+    }));
     banner.querySelectorAll('[data-banner-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.bannerCopy, 'Fix command copied')));
     banner.querySelectorAll('[data-banner-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.bannerTab)));
     document.getElementById('btn-banner-open-env')?.addEventListener('click', () => switchTab('environment'));
@@ -145,6 +162,8 @@
     const accentHover = isValidHex(brand.accentHoverColor) ? brand.accentHoverColor : null;
     const headerStart = isValidHex(brand.headerStartColor) ? brand.headerStartColor : null;
     const headerEnd = isValidHex(brand.headerEndColor) ? brand.headerEndColor : null;
+    const darkHeaderStart = isValidHex(brand.darkHeaderStartColor) ? brand.darkHeaderStartColor : null;
+    const darkHeaderEnd = isValidHex(brand.darkHeaderEndColor) ? brand.darkHeaderEndColor : null;
     const highlight = isValidHex(brand.highlightColor) ? brand.highlightColor : null;
 
     const effectiveAccent = isDark
@@ -179,17 +198,19 @@
       rootStyle.removeProperty('--shaft-accent-hover');
     }
 
-    if (!isDark && headerStart) {
-      rootStyle.setProperty('--shaft-header-start', headerStart);
-      rootStyle.setProperty('--shaft-hero-start', headerStart);
+    const effectiveHeaderStart = isDark ? darkHeaderStart : headerStart;
+    if (effectiveHeaderStart) {
+      rootStyle.setProperty('--shaft-header-start', effectiveHeaderStart);
+      rootStyle.setProperty('--shaft-hero-start', effectiveHeaderStart);
     } else {
       rootStyle.removeProperty('--shaft-header-start');
       rootStyle.removeProperty('--shaft-hero-start');
     }
 
-    if (!isDark && headerEnd) {
-      rootStyle.setProperty('--shaft-header-end', headerEnd);
-      rootStyle.setProperty('--shaft-hero-end', headerEnd);
+    const effectiveHeaderEnd = isDark ? darkHeaderEnd : headerEnd;
+    if (effectiveHeaderEnd) {
+      rootStyle.setProperty('--shaft-header-end', effectiveHeaderEnd);
+      rootStyle.setProperty('--shaft-hero-end', effectiveHeaderEnd);
     } else {
       rootStyle.removeProperty('--shaft-header-end');
       rootStyle.removeProperty('--shaft-hero-end');
@@ -268,6 +289,18 @@
     const eyebrowEl = document.getElementById('brand-eyebrow');
     if (eyebrowEl) {
       eyebrowEl.textContent = brand.subtitle || 'SHAFT Engine';
+    }
+    const heroEyebrowEl = document.getElementById('hero-eyebrow');
+    if (heroEyebrowEl && brand.heroEyebrow) {
+      heroEyebrowEl.textContent = brand.heroEyebrow;
+    }
+    const heroTitleEl = document.getElementById('hero-title');
+    if (heroTitleEl && brand.heroTitle) {
+      heroTitleEl.textContent = brand.heroTitle;
+    }
+    const heroSubtitleEl = document.getElementById('hero-subtitle');
+    if (heroSubtitleEl && brand.heroSubtitle) {
+      heroSubtitleEl.textContent = brand.heroSubtitle;
     }
     const favEl = document.getElementById('brand-favicon');
     if (favEl) {
@@ -363,8 +396,46 @@
       </div>
     `;
 
+    renderOverviewPanels();
     renderOverviewSuites();
     renderOverviewClasses();
+  }
+
+  function renderOverviewPanels() {
+    const wrap = document.getElementById('overview-panels-wrap');
+    if (!wrap) return;
+    const panels = state.catalog?.overviewPanels || [];
+    if (panels.length === 0) {
+      wrap.classList.add('hidden');
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = panels.map(p => {
+      if (p.type === 'markdown-table') {
+        const headers = (p.headers || []).map(h => `<th>${esc(h)}</th>`).join('');
+        const rows = (p.rows || []).map(row =>
+          `<tr>${(row || []).map(cell => `<td>${esc(cell)}</td>`).join('')}</tr>`
+        ).join('') || `<tr><td colspan="${Math.max(1, (p.headers || []).length)}" class="muted">No rows.</td></tr>`;
+        return `<div class="card" data-overview-panel="${esc(p.id)}">
+          <div class="card-header"><div><h2>${esc(p.title || p.id)}</h2></div><span class="badge badge-info">Table</span></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table></div>
+        </div>`;
+      }
+      if (p.type === 'issues-digest') {
+        const sections = (p.sections || []).map(sec => `
+          <div class="digest-section">
+            <h3>${esc(sec.heading || '')}</h3>
+            <ul class="digest-list">${(sec.items || []).map(it => `<li>${esc(it)}</li>`).join('')}</ul>
+          </div>
+        `).join('') || '<div class="muted">No digest items.</div>';
+        return `<div class="card" data-overview-panel="${esc(p.id)}">
+          <div class="card-header"><div><h2>${esc(p.title || p.id)}</h2></div><span class="badge badge-warn">Digest</span></div>
+          ${sections}
+        </div>`;
+      }
+      return '';
+    }).join('');
   }
 
   function renderOverviewSuites() {
@@ -553,9 +624,10 @@
     });
   }
 
-  async function runSetupAction(action) {
+  async function runSetupAction(action, extraPayload) {
     try {
-      const res = await D.withActivity?.(`Running ${action}...`, () => apiPost('/api/setup/action', { action }));
+      const payload = Object.assign({ action }, extraPayload || {});
+      const res = await D.withActivity?.(`Running ${action}...`, () => apiPost('/api/setup/action', payload));
       showToast(res.message || `Started ${action}`);
       D.pollLiveProgress?.();
       switchTab('monitor');
@@ -582,11 +654,13 @@
     if (tokEl) {
       tokEl.innerHTML = (sec.sessionTokens || []).map(t => `
         <div class="check-item">
-          <div><strong>Session JWT:</strong> <code>${esc(t.file)}</code> (${esc(t.field)})</div>
+          <div><strong>Session JWT:</strong> <code>${esc(t.file)}</code> (${esc(t.field || t.key || 'token')})</div>
           <span class="badge ${t.expired ? 'badge-err' : 'badge-ok'}">${t.expired ? 'Expired' : `${t.remainingMinutes} min remaining`}</span>
         </div>
       `).join('');
     }
+    D.renderSecretPickers?.();
+    D.renderRunnerReadiness?.();
   }
 
   async function copyText(text, toastMsg) {
@@ -649,7 +723,16 @@
     }
   });
   document.getElementById('btn-save-session')?.addEventListener('click', async () => {
-    const sessionFile = (document.getElementById('session-file-input')?.value || '').trim();
+    const fileInput = document.getElementById('session-file-input');
+    const sessionFile = (fileInput?.value || '').trim();
+    const sessSel = document.getElementById('session-file-select');
+    const selectedOpt = sessSel?.selectedOptions?.[0];
+    const matchedToken = (state.secrets?.sessionTokens || []).find(t => t.file === sessionFile);
+    const field = (selectedOpt && selectedOpt.value === sessionFile ? selectedOpt.dataset.field : '')
+      || fileInput?.dataset?.field
+      || matchedToken?.field
+      || matchedToken?.key
+      || '';
     const valInput = document.getElementById('session-val-input');
     const sessionToken = (valInput?.value || '').trim();
     if (!sessionFile || !sessionToken) {
@@ -657,7 +740,8 @@
       return;
     }
     try {
-      const res = await apiPost('/api/secrets', { sessionFile, sessionToken });
+      const payload = field ? { sessionFile, sessionToken, field } : { sessionFile, sessionToken };
+      const res = await apiPost('/api/secrets', payload);
       if (valInput) valInput.value = '';
       state.secrets = await apiGet('/api/secrets');
       renderSecrets();
@@ -847,10 +931,11 @@
   async function syncFastState() {
     if (document.visibilityState !== 'visible') return;
     try {
-      const [sys, tasks, sec] = await Promise.all([
+      const [sys, tasks, sec, svc] = await Promise.all([
         apiGet('/api/system?fast=1').catch(() => null),
         apiGet('/api/runner/progress').catch(() => null),
-        apiGet('/api/secrets').catch(() => null)
+        apiGet('/api/secrets').catch(() => null),
+        D.getServicesStatus?.().catch(() => null) || Promise.resolve(null)
       ]);
       if (sys) {
         state.system = sys;
@@ -861,6 +946,11 @@
       if (sec) {
         state.secrets = sec;
         renderSecrets();
+      }
+      if (svc && Array.isArray(svc.services)) {
+        state.services = svc.services;
+        D.renderServicesPanel?.();
+        D.renderRunnerReadiness?.();
       }
       renderHealthBanner();
       const syncPill = document.getElementById('pill-auto-sync');
@@ -896,7 +986,7 @@
     D.refreshSchedules?.().catch(() => {});
   }, 15000);
 
-  Object.assign(D, { loadAll, refreshCatalog, renderHeader, renderHealthBanner, renderOverview, renderEnvironment, renderSecrets, triggerSetupAction: runSetupAction, copyText, openAuthModal, openWorkspacesModal, refreshAuditLog });
+  Object.assign(D, { AI_SETUP_PROMPT, loadAll, refreshCatalog, renderHeader, renderHealthBanner, renderOverview, renderEnvironment, renderSecrets, triggerSetupAction: runSetupAction, copyText, openAuthModal, openWorkspacesModal, refreshAuditLog });
   D.startLogStream?.();
   loadAll().catch(e => {
     document.getElementById('host-summary').textContent = 'Error: ' + e.message;

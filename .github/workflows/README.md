@@ -51,7 +51,8 @@
 | `archify-advisory.yml` | PR (`**.java`, `**/pom.xml`), manual | Required `archify` static Java analysis ratchet via `scripts/ci/archify_ratchet.py` and `.github/archify-baseline.json` (`#8358`). |
 | `spotbugs-nightly.yml` | nightly, manual | Full-reactor SpotBugs + FindSecBugs (`-Pspotbugs`) SARIF scan ratcheted against `.github/spotbugs-baseline.json`. |
 | `quarantine-nightly.yml` | nightly, manual | Runs `quarantine`-tagged `shaft-engine` tests excluded from PR Gate. |
-| `native-desktop-proof.yml` | desktop PR, push to `main`, manual | Live Linux (XShm/Wayland), Windows, and macOS native desktop capture proofs. |
+| `shaft-dashboard-macos.yml` | nightly (`01:45 UTC`), manual | Live macOS standalone dashboard self-test, system/simulator lifecycle, theme branding, and Allure ZIP proof. |
+| `native-desktop-proof.yml` | desktop PR, push to `main`, nightly (`03:20 UTC`), manual | Live Linux (XShm/Wayland) and Windows proofs on PR/push; macOS proof runs nightly/manual only. |
 
 `validate_quality_configuration.py` fails if any active `*.yml` workflow is missing from this table.
 
@@ -65,7 +66,7 @@
 - ChaosEngine installer source moved to `AutomatestHQ/chaos-engine` (#8057); this repo retains forwarding shims `chaos-engine/install.sh` and `chaos-engine/install.ps1`.
 - Agent-plugin native evidence has a 900-second execution budget; routing stops after 600 seconds, setup reserves 120 seconds for cleanup, and cleanup keeps 60 seconds for artifact writing.
 - The agnix job validates staged plugin copies in a no-network, read-only, nonroot container and fails closed on new errors.
-- `mavenCentral_cd.yml` runs `verify_public_shaft_mcp_installer` (`ubuntu-22.04`, `windows-2025`) as a blocking gate before `announce_release`, while `verify_public_shaft_mcp_installer_macos` (`macos-15`, `continue-on-error: true`, `timeout-minutes: 15`) runs in parallel so transient macOS runner queue contention never stalls core releases. `pr-gate.yml` (`installer-verify` -> `summary`, parallel `installer-verify-macos` on `macos-15` with `continue-on-error: true` and `timeout-minutes: 10`) and `shaft-mcp.yml` (`installer-script-tests` -> `package-and-smoke`, parallel `installer-script-tests-macos` on `macos-15` with `continue-on-error: true` and `timeout-minutes: 10`) follow the same non-blocking pattern (#8468). Every `macos-*` job in all workflows must declare an explicit `timeout-minutes` enforced by `scripts/ci/validate_workflow_timeouts.py`.
+- `mavenCentral_cd.yml` runs `verify_public_shaft_mcp_installer` (`ubuntu-22.04`, `windows-2025`) as a blocking gate before `announce_release`, while `verify_public_shaft_mcp_installer_macos` (`macos-15`, `continue-on-error: true`, `timeout-minutes: 15`) runs in parallel so transient macOS runner queue contention never stalls core releases. `pr-gate.yml` runs `installer-verify` on `ubuntu-22.04` and `windows-2025` only; macOS installer verification runs nightly in `shaft-mcp.yml` (`installer-script-tests-macos` on `macos-15`, `continue-on-error: true`, `timeout-minutes: 10`). `native-desktop-proof.yml` (`macos-native-proof`) and `shaft-dashboard-macos.yml` (`dashboard-macos-proof`) are nightly/manual only so `macos-15` queues never stall PRs. Every `macos-*` job in all workflows must declare an explicit `timeout-minutes` enforced by `scripts/ci/validate_workflow_timeouts.py`.
 
 ## Shared coverage actions & safe editing
 

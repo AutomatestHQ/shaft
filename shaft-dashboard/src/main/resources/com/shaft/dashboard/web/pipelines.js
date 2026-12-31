@@ -164,6 +164,36 @@
     const histOpen = expandedHistory.has(p.id);
     const histCount = (p.history || []).length;
 
+    const extraMeta = [];
+    const batchItems = Array.isArray(rc.batchItems) && rc.batchItems.length > 0
+      ? rc.batchItems
+      : (Array.isArray(p.batchItems) ? p.batchItems : []);
+    if (rc.batchMode && batchItems.length > 0) {
+      extraMeta.push(`<span>Batch: <strong>${batchItems.length} items</strong></span>`);
+    }
+    const hooks = Array.isArray(p.refreshHooks) && p.refreshHooks.length > 0
+      ? p.refreshHooks
+      : (Array.isArray(rc.refreshHooks) ? rc.refreshHooks : []);
+    if (hooks.length > 0) {
+      extraMeta.push(`<span>Refresh Hooks: <strong>${esc(hooks.join(', '))}</strong></span>`);
+    }
+    const paramObj = rc.parameters && Object.keys(rc.parameters).length > 0
+      ? rc.parameters
+      : (p.parameters || {});
+    const paramKeys = Object.keys(paramObj).filter(k => String(paramObj[k] ?? '').trim() !== '');
+    if (paramKeys.length > 0) {
+      extraMeta.push(`<span>Params: <strong>${esc(paramKeys.map(k => `${k}=${paramObj[k]}`).join(', '))}</strong></span>`);
+    }
+    const cloudDev = rc.cloudDevice || p.cloudDevice || '';
+    const cloudOs = rc.cloudOsVersion || p.cloudOsVersion || '';
+    if (cloudDev) {
+      extraMeta.push(`<span>Cloud Device: <strong>${esc(cloudDev)}${cloudOs ? ` (${esc(cloudOs)})` : ''}</strong></span>`);
+    }
+    const cloudApp = rc.cloudAppUrl || p.cloudAppUrl || '';
+    if (cloudApp) {
+      extraMeta.push(`<span>Cloud App: <code>${esc(cloudApp)}</code></span>`);
+    }
+
     return `<div class="pipeline-card">
       <div class="pipeline-head">
         <div>
@@ -193,6 +223,7 @@
         <span>Scope: <strong>${esc(rc.testScope || 'all')}</strong> ${rc.scopeId ? `(${esc(rc.scopeId)})` : ''}</span>
         <span>Health: <strong>${p.healthScore >= 0 ? p.healthScore + '%' : '—'}</strong></span>
         <span>Runs: <strong>${p.runCounter ?? 0}</strong></span>
+        ${extraMeta.join('')}
       </div>
       ${renderHistoryTable(p)}
     </div>`;

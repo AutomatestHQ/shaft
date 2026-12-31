@@ -575,6 +575,10 @@ public final class DashboardServer {
                 ApiRouteSupport.sendJson(ex, 200, ctx.setupManager.getSetupGuide());
                 yield true;
             }
+            case "/api/services/status" -> {
+                ApiRouteSupport.sendJson(ex, 200, ctx.setupManager.getServicesStatus());
+                yield true;
+            }
             case "/api/runner/resolve-target" -> {
                 String platform = qp.getOrDefault("platform", qp.getOrDefault("os", "web"));
                 String target = qp.get("target");

@@ -32,10 +32,95 @@
     if (prevCls && classes.some(c => c.className === prevCls)) {
       clsSel.value = prevCls;
     }
+    renderYamlPresets();
     renderYamlParameters();
     renderGroupMultiGrid();
     populateCustomMethods();
     populateScopeOptions();
+    initSiblingRepoPicker();
+    renderRunnerReadiness();
+  }
+
+  function renderYamlPresets() {
+    const bar = document.getElementById('runner-preset-bar');
+    if (!bar) return;
+    bar.querySelectorAll('[data-yaml-preset]').forEach(el => el.remove());
+    const presets = (state.catalog?.presets && state.catalog.presets.length > 0)
+      ? state.catalog.presets
+      : (state.config?.presets || []);
+    presets.forEach(p => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-chip';
+      btn.dataset.yamlPreset = p.id || '';
+      btn.textContent = p.label || p.id || 'Preset';
+      btn.addEventListener('click', () => applyYamlPreset(p, btn));
+      bar.appendChild(btn);
+    });
+  }
+
+  function applyYamlPreset(preset, activeBtn) {
+    document.querySelectorAll('#runner-preset-bar .preset-chip').forEach(c => c.classList.toggle('active', c === activeBtn));
+    state.batchMode = false;
+    state.matrixMode = false;
+    const batchCb = document.getElementById('run-batch-mode');
+    if (batchCb) batchCb.checked = false;
+    const matCb = document.getElementById('run-matrix-mode');
+    if (matCb) matCb.checked = false;
+    document.getElementById('matrix-picker-wrap')?.classList.add('hidden');
+    renderBatchPicker();
+
+    if (preset.runType) {
+      const rtSel = document.getElementById('run-type');
+      if (rtSel) rtSel.value = preset.runType;
+    }
+    if (preset.scope) {
+      const scopeSel = document.getElementById('run-scope');
+      if (scopeSel && [...scopeSel.options].some(o => o.value === preset.scope)) {
+        scopeSel.value = preset.scope;
+      }
+    }
+    state.selectedGroups = Array.isArray(preset.groups) ? [...preset.groups] : [];
+    const params = preset.parameters || {};
+    document.querySelectorAll('.yaml-param-input').forEach(el => {
+      const key = el.dataset.paramKey;
+      if (!key || !(key in params)) return;
+      if (el.type === 'checkbox') {
+        el.checked = String(params[key]).toLowerCase() === 'true';
+      } else {
+        el.value = String(params[key]);
+      }
+    });
+    renderGroupMultiGrid();
+    populateScopeOptions(preset.scopeId || '');
+    updatePreview().catch(() => {});
+  }
+
+  async function initSiblingRepoPicker() {
+    const repoSel = document.getElementById('run-sibling-repo');
+    if (!repoSel) return;
+    const prev = repoSel.value;
+    const siblings = state.config?.project?.siblingRepos || state.config?.siblingRepos || [];
+    repoSel.innerHTML = ['<option value="">Current Repository</option>',
+      ...siblings.map(r => `<option value="${esc(r)}">${esc(r)}</option>`)].join('');
+    if (prev && siblings.includes(prev)) {
+      repoSel.value = prev;
+    }
+    await loadBranchesForRepo(repoSel.value);
+  }
+
+  async function loadBranchesForRepo(repo) {
+    const brSel = document.getElementById('run-sibling-branch');
+    if (!brSel) return;
+    try {
+      const res = await D.getBranches?.(repo || '');
+      const branches = res?.branches || state.branches || [];
+      const def = res?.defaultBranch || '';
+      brSel.innerHTML = [`<option value="">${def ? `Default (${esc(def)})` : 'Default branch'}</option>`,
+        ...branches.map(b => `<option value="${esc(b)}">${esc(b)}</option>`)].join('');
+    } catch (_) {
+      brSel.innerHTML = '<option value="">Default branch</option>';
+    }
   }
 
   async function syncInitialHeadlessDefault() {
@@ -79,10 +164,10 @@
     });
   }
 
-  function renderGroupMultiGrid() {
+  function renderGroupMultiGrid(tagPrefix = '') {
     const grid = document.getElementById('group-multi-grid');
     if (!grid) return;
-    const groups = state.catalog?.groups || [];
+    const groups = (state.catalog?.groups || []).filter(g => !tagPrefix || g.startsWith(tagPrefix));
     grid.innerHTML = groups.map(g => {
       const checked = state.selectedGroups.includes(g) ? 'checked' : '';
       return `<label class="checkbox-inline"><input type="checkbox" class="group-multi-cb" value="${esc(g)}" ${checked}> <span>${esc(g)}</span></label>`;
@@ -122,22 +207,42 @@
     const sel = document.getElementById('run-scope-id');
     const q = (document.getElementById('scope-search').value || '').toLowerCase();
     const cat = state.catalog || {};
+    const scopeObj = (cat.scopes || []).find(sc => sc.id === scope) || null;
+    const taxSource = scopeObj?.taxonomySource || '';
+    const taxPath = scopeObj?.taxonomyPath || '';
 
-    const showPicker = scope === 'suite' || scope === 'group' || scope === 'feature';
+    const isSuiteScope = scope === 'suite' || taxSource === 'suite-dir';
+    const isFeatureScope = scope === 'feature' || taxSource === 'feature-dir';
+    const isGroupScope = scope === 'group' || taxSource === 'tag-prefix';
+    const showPicker = isSuiteScope || isFeatureScope || isGroupScope;
+
     wrapPicker.classList.toggle('hidden', !showPicker);
     wrapCustom.classList.toggle('hidden', scope !== 'class');
-    wrapGroups?.classList.toggle('hidden', scope !== 'group');
+    wrapGroups?.classList.toggle('hidden', !isGroupScope);
+    if (isGroupScope) {
+      renderGroupMultiGrid(taxSource === 'tag-prefix' ? taxPath : '');
+    }
 
     let items = [];
-    if (scope === 'suite') {
-      label.textContent = 'Select TestNG Suite XML';
-      items = (cat.suites || []).map(s => ({ id: s.suitePath, text: `${s.name} — ${s.suitePath}` }));
-    } else if (scope === 'feature') {
-      label.textContent = 'Select Cucumber .feature File';
-      items = (cat.features || []).map(f => ({ id: f.featurePath, text: `${f.name} — ${f.featurePath}` }));
-    } else if (scope === 'group') {
+    if (isSuiteScope) {
+      label.textContent = taxSource === 'suite-dir'
+        ? `Select ${scopeObj.shortLabel || 'Suite XML'} (${taxPath})`
+        : 'Select TestNG Suite XML';
+      items = (cat.suites || [])
+        .filter(s => !taxPath || String(s.suitePath || '').startsWith(taxPath))
+        .map(s => ({ id: s.suitePath, text: `${s.name} — ${s.suitePath}` }));
+    } else if (isFeatureScope) {
+      label.textContent = taxSource === 'feature-dir'
+        ? `Select ${scopeObj.shortLabel || 'Feature'} (${taxPath})`
+        : 'Select Cucumber .feature File';
+      items = (cat.features || [])
+        .filter(f => !taxPath || String(f.featurePath || '').startsWith(taxPath))
+        .map(f => ({ id: f.featurePath, text: `${f.name} — ${f.featurePath}` }));
+    } else if (isGroupScope) {
       label.textContent = 'Primary Group / @Tag (or pick multiple below)';
-      items = (cat.groups || []).map(g => ({ id: g, text: g }));
+      items = (cat.groups || [])
+        .filter(g => !taxPath || g.startsWith(taxPath))
+        .map(g => ({ id: g, text: g }));
     }
     const filtered = items.filter(it => !q || it.text.toLowerCase().includes(q));
     sel.innerHTML = filtered.map(it => `<option value="${esc(it.id)}">${esc(it.text)}</option>`).join('');
@@ -268,13 +373,21 @@
     const matrixTargets = (document.getElementById('matrix-targets')?.value || 'local')
       .split(',').map(s => s.trim()).filter(Boolean);
 
-    return {
+    const manualCloudApp = (document.getElementById('run-cloud-app-url')?.value || '').trim();
+    const selectedCloudApp = document.getElementById('run-cloud-app')?.value || '';
+    const scope = document.getElementById('run-scope').value || 'all';
+    const scopeObj = (state.catalog?.scopes || []).find(sc => sc.id === scope) || null;
+    const effectiveScopeId = scopeObj?.taxonomySource === 'suite-file'
+      ? (scopeObj.suitePath || scopeObj.taxonomyPath || '')
+      : (document.getElementById('run-scope-id').value || '');
+
+    const payload = {
       targetPlatform: document.getElementById('run-platform').value,
       target: document.getElementById('run-target')?.value || 'local',
-      cloudAppUrl: document.getElementById('run-cloud-app')?.value || '',
+      cloudAppUrl: manualCloudApp || selectedCloudApp,
       runType: document.getElementById('run-type').value,
-      testScope: document.getElementById('run-scope').value || 'all',
-      scopeId: document.getElementById('run-scope-id').value || '',
+      testScope: scope,
+      scopeId: effectiveScopeId,
       groups: [...state.selectedGroups],
       customClass: document.getElementById('run-custom-class').value || '',
       customMethod: document.getElementById('run-custom-method').value || '',
@@ -289,6 +402,81 @@
       browsers: matrixBrowsers,
       targets: matrixTargets
     };
+    const advMap = [
+      ['emulatorAvd', 'run-emulator-avd'],
+      ['simDevice', 'run-sim-device'],
+      ['simOs', 'run-sim-os'],
+      ['cloudDevice', 'run-cloud-device'],
+      ['cloudOsVersion', 'run-cloud-os'],
+      ['mavenProfile', 'run-maven-profile'],
+      ['siblingRepo', 'run-sibling-repo'],
+      ['branch', 'run-sibling-branch']
+    ];
+    advMap.forEach(([key, elId]) => {
+      const val = (document.getElementById(elId)?.value || '').trim();
+      if (val) payload[key] = val;
+    });
+    return payload;
+  }
+
+  function renderRunnerReadiness(data, payload) {
+    const strip = document.getElementById('pre-run-readiness');
+    const actionsEl = document.getElementById('runner-readiness-actions');
+    const p = payload || collectRunPayload();
+    const d = data || state.lastPreview || {};
+    const effectiveHeadless = typeof d.headless === 'boolean' ? d.headless : p.headless;
+    const effTarget = d.effectiveTarget || d.recommendedTarget || p.target;
+
+    const pills = [
+      `<span class="badge badge-info">Build: ${esc((d.buildTool || state.catalog?.buildTool || 'auto').toUpperCase())}</span>`,
+      `<span class="badge badge-info">Platform: ${esc(p.targetPlatform.toUpperCase())}</span>`,
+      `<span class="badge badge-info">Target: ${esc(effTarget.toUpperCase())}</span>`,
+      `<span class="badge ${effectiveHeadless ? 'badge-info' : 'badge-ok'}">${effectiveHeadless ? 'Headless' : 'Headed'}</span>`
+    ];
+
+    const tokens = state.secrets?.sessionTokens || [];
+    if (tokens.length > 0) {
+      const expiredCount = tokens.filter(t => t.expired).length;
+      pills.push(expiredCount > 0
+        ? `<span class="badge badge-err">JWT Session: ${expiredCount} Expired</span>`
+        : `<span class="badge badge-ok">JWT Session: Valid (${tokens[0].remainingMinutes}m)</span>`);
+    }
+
+    const services = Array.isArray(state.services) ? state.services : [];
+    services.forEach(s => {
+      pills.push(`<span class="badge ${s.running ? 'badge-ok' : 'badge-warn'}">${esc(s.label || s.id)}: ${s.running ? 'Running' : 'Stopped'}</span>`);
+    });
+
+    if (strip) strip.innerHTML = pills.join('');
+
+    if (actionsEl) {
+      const hooks = state.config?.hooks || [];
+      const refreshHook = hooks.find(h => h.type === 'http-session-refresh') || hooks[0] || null;
+      actionsEl.innerHTML = [
+        '<button type="button" class="btn btn-secondary btn-xs" id="btn-runner-auto-prepare">Auto-Prepare</button>',
+        refreshHook
+          ? `<button type="button" class="btn btn-secondary btn-xs" id="btn-runner-hook-refresh" data-hook-id="${esc(refreshHook.id)}">Refresh Hook (${esc(refreshHook.id)})</button>`
+          : '',
+        '<button type="button" class="btn btn-secondary btn-xs" id="btn-runner-copy-ai">Copy AI Prompt</button>'
+      ].filter(Boolean).join('');
+
+      document.getElementById('btn-runner-auto-prepare')?.addEventListener('click', () => {
+        D.triggerSetupAction?.('auto-prepare');
+      });
+      document.getElementById('btn-runner-hook-refresh')?.addEventListener('click', async e => {
+        const hookId = e.currentTarget.dataset.hookId;
+        try {
+          const res = await apiPost('/api/setup/action', { action: 'run-hook', hookId });
+          showToast(res.message || `Triggered hook ${hookId}`);
+          D.pollLiveProgress?.();
+        } catch (err) {
+          showToast('Hook error: ' + err.message);
+        }
+      });
+      document.getElementById('btn-runner-copy-ai')?.addEventListener('click', () => {
+        D.copyText?.(D.AI_SETUP_PROMPT || '', 'AI setup prompt copied');
+      });
+    }
   }
 
   async function updatePreview() {
@@ -322,23 +510,42 @@
         btn.addEventListener('click', () => D.triggerSetupAction?.(btn.dataset.runnerFix));
       });
 
-      const effectiveHeadless = typeof data.headless === 'boolean' ? data.headless : payload.headless;
-      const effTarget = data.effectiveTarget || data.recommendedTarget || payload.target;
-      document.getElementById('pre-run-readiness').innerHTML = `
-        <span class="badge badge-info">Build: ${esc((data.buildTool || state.catalog?.buildTool || 'auto').toUpperCase())}</span>
-        <span class="badge badge-info">Platform: ${esc(payload.targetPlatform.toUpperCase())}</span>
-        <span class="badge badge-info">Target: ${esc(effTarget.toUpperCase())}</span>
-        <span class="badge ${effectiveHeadless ? 'badge-info' : 'badge-ok'}">${effectiveHeadless ? 'Headless' : 'Headed'}</span>
-      `;
+      renderRunnerReadiness(data, payload);
+
+      const autoAppBadge = document.getElementById('preview-auto-app-badge');
+      if (autoAppBadge) {
+        if (data.autoResolvedApp) {
+          autoAppBadge.textContent = `Auto App: ${data.autoResolvedApp}`;
+          autoAppBadge.classList.remove('hidden');
+        } else {
+          autoAppBadge.textContent = '';
+          autoAppBadge.classList.add('hidden');
+        }
+      }
+
       const metaBox = document.getElementById('preview-meta-box');
       if (metaBox) {
         const metaLines = [
           `Scope: ${payload.testScope}${payload.scopeId ? ` (${payload.scopeId})` : ''}`,
           data.resolvedDevice ? `Device: ${data.resolvedDevice}` : null,
+          data.transientSuitePath ? `Transient Suite: ${data.transientSuitePath}` : null,
           data.suitePath ? `Suite XML: ${data.suitePath}` : null,
-          data.cloudAppUrl ? `Cloud App: ${data.cloudAppUrl}` : null
+          data.autoResolvedApp ? `Auto-Resolved Cloud App: ${data.autoResolvedApp}` : null,
+          data.cloudAppUrl ? `Cloud App: ${data.cloudAppUrl}` : null,
+          payload.branch ? `Branch: ${payload.branch}` : null
         ].filter(Boolean);
         metaBox.innerHTML = metaLines.map(line => `<div><code>${esc(line)}</code></div>`).join('');
+      }
+
+      const xmlCode = document.getElementById('preview-xml-code');
+      if (xmlCode) {
+        if (data.generatedXml) {
+          xmlCode.textContent = data.generatedXml;
+          xmlCode.classList.remove('hidden');
+        } else {
+          xmlCode.textContent = '';
+          xmlCode.classList.add('hidden');
+        }
       }
     } catch (e) {
       document.getElementById('preview-command').textContent = e.message;
@@ -382,8 +589,15 @@
     }
     updatePreview();
   });
-  ['run-platform', 'run-target', 'run-cloud-app', 'run-profile', 'run-browser', 'run-scope-id', 'run-custom-method', 'matrix-browsers', 'matrix-targets']
+  ['run-platform', 'run-target', 'run-cloud-app', 'run-profile', 'run-browser', 'run-scope-id', 'run-custom-method',
+    'matrix-browsers', 'matrix-targets', 'run-emulator-avd', 'run-sim-device', 'run-sim-os',
+    'run-cloud-device', 'run-cloud-os', 'run-cloud-app-url', 'run-maven-profile', 'run-sibling-branch']
     .forEach(id => document.getElementById(id)?.addEventListener('change', () => updatePreview()));
+
+  document.getElementById('run-sibling-repo')?.addEventListener('change', async e => {
+    await loadBranchesForRepo(e.target.value);
+    updatePreview();
+  });
 
   document.getElementById('btn-refresh-cloud-apps')?.addEventListener('click', () => refreshCloudApps(true));
   document.getElementById('run-scope')?.addEventListener('change', () => {
@@ -515,6 +729,7 @@
     initRunnerPickers,
     syncInitialHeadlessDefault,
     renderBatchPicker,
+    renderRunnerReadiness,
     collectRunPayload,
     updatePreview,
     selectRunnerScope,
