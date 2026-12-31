@@ -1,7 +1,11 @@
 package com.shaft.cli;
 
 import com.shaft.driver.SHAFT;
+import com.shaft.tools.io.internal.CheckpointStatus;
+import com.shaft.tools.io.internal.ReportManagerHelper;
 import org.apache.commons.lang3.SystemUtils;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.testng.Assert;
 import org.testng.SkipException;
 import org.testng.annotations.AfterMethod;
@@ -15,6 +19,9 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -123,6 +130,55 @@ public class TerminalActionsStreamUnitTest {
                 }
             }
         }
+    }
+
+    @Test(description = "the output captured before a timeout should be attached to the failure")
+    public void timedOutCommandShouldReportTheOutputCapturedSoFar() {
+        long originalTimeout = SHAFT.Properties.timeouts.shellSessionTimeout();
+        ExecutorService streamReader = Mockito.mock(ExecutorService.class);
+        Mockito.when(streamReader.submit(Mockito.<Callable<String>>any()))
+                .thenReturn(CompletableFuture.completedFuture("second"));
+        String command = SystemUtils.IS_OS_WINDOWS ? "Start-Sleep -Seconds 20" : "sleep 20";
+        ProcessBuilder pb = SystemUtils.IS_OS_WINDOWS
+                ? new ProcessBuilder("powershell.exe", "-Command", command)
+                : new ProcessBuilder("sh", "-c", command);
+        List<Object> attachments = new ArrayList<>();
+        try (MockedStatic<ReportManagerHelper> report = Mockito.mockStatic(ReportManagerHelper.class)) {
+            report.when(() -> ReportManagerHelper.log(Mockito.anyString(), Mockito.anyList(), Mockito.eq(CheckpointStatus.FAIL)))
+                    .thenAnswer(call -> attachments.addAll(call.<List<Object>>getArgument(1)));
+            SHAFT.Properties.timeouts.set().shellSessionTimeout(0);
+
+            Assert.assertThrows(RuntimeException.class, () -> TerminalActions.getInstance(false, false, true)
+                    .executeSynchronousLocalCommand(command, command, new StringBuilder("first"), new StringBuilder(), pb, streamReader));
+        } finally {
+            SHAFT.Properties.timeouts.set().shellSessionTimeout(originalTimeout);
+        }
+        Assert.assertTrue(attachments.contains(List.of("Terminal Action Actual Result", "Command Log",
+                "first" + System.lineSeparator() + "second")), "Reported attachments: " + attachments);
+    }
+
+    @Test(description = "the exit status of each local command should be readable in the report")
+    public void exitStatusesOfLocalCommandsShouldBeSeparated() {
+        List<String> messages = new ArrayList<>();
+        try (MockedStatic<ReportManagerHelper> report = Mockito.mockStatic(ReportManagerHelper.class)) {
+            report.when(() -> ReportManagerHelper.log(Mockito.anyString(), Mockito.any(), Mockito.eq(CheckpointStatus.PASS)))
+                    .thenAnswer(call -> messages.add(call.getArgument(0)));
+            new TerminalActions().performTerminalCommands(List.of("exit 1", "exit 0"));
+        }
+        Assert.assertEquals(messages.size(), 1);
+        Assert.assertTrue(messages.getFirst().contains("Exit Status: \"1, 0\""), messages.getFirst());
+    }
+
+    @Test(description = "local output should keep its indentation and inner blank lines, without the blank lines around it")
+    public void localOutputShouldKeepIndentationAndInnerBlankLines() {
+        if (SystemUtils.IS_OS_WINDOWS) {
+            throw new SkipException("Uses POSIX shell commands");
+        }
+        TerminalActions terminal = TerminalActions.getInstance(false, false, true);
+        Assert.assertEquals(terminal.performTerminalCommand("printf '\\n  a:\\n    b: 1\\n\\n  c: 2\\n\\n'"),
+                String.join(System.lineSeparator(), "  a:", "    b: 1", "", "  c: 2"));
+        Assert.assertEquals(terminal.performTerminalCommand("printf '\\n     3\\n'"), "3");
+        Assert.assertEquals(terminal.performTerminalCommand("printf '\\n\\n'"), "");
     }
 
     @Test(description = "public performTerminalCommand with background sleeper should return promptly without leaking reader threads")

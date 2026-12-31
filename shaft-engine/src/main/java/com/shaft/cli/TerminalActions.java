@@ -360,6 +360,8 @@ public class TerminalActions implements AutoCloseable {
 
     /**
      * Runs the given commands in order and returns their combined output.
+     *
+     * @see #performTerminalCommands(List, Map)
      */
     public String performTerminalCommands(List<String> commands) {
         return performTerminalCommands(commands, Collections.emptyMap());
@@ -367,6 +369,12 @@ public class TerminalActions implements AutoCloseable {
 
     /**
      * Executes one or more terminal commands with the supplied environment variables.
+     *
+     * <p>Local commands run one by one, each in its own process: a command that exits with a non-zero
+     * status does not stop the next ones, and variables or directory changes are not carried over,
+     * except that a leading {@code cd} sets the directory of all the commands after it. The report
+     * lists every exit status in order. Remote and dockerized commands are joined with {@code &&}
+     * into a single shell command, so the first failure stops the rest and there is one exit status.</p>
      *
      * <p>For local terminals the variables are added to the spawned process environment.
      * For remote terminals they are sent as SSH {@code env} requests, which only take
@@ -1083,6 +1091,9 @@ public class TerminalActions implements AutoCloseable {
         internalCommands.forEach(command -> {
             command = command.contains(".bat") && !command.contains(".\\") && !command.matches("(^.:\\\\.*$)") ? ".\\" + command : command;
             ReportManager.logDiscrete("Executing local command: \"" + redactTerminalLogForReporting(command) + "\".");
+            if (!exitStatuses.isEmpty()) {
+                exitStatuses.append(", ");
+            }
             try {
                 if (Thread.currentThread().isInterrupted()) {
                     throw new InterruptedException("Current thread was interrupted before local command execution.");
@@ -1104,7 +1115,14 @@ public class TerminalActions implements AutoCloseable {
                 failAction(longCommand, exception);
             }
         });
-        return Arrays.asList(logs.toString().trim(), exitStatuses.toString());
+        return Arrays.asList(trimOutput(logs.toString()), exitStatuses.toString());
+    }
+
+    // drops the blank lines around the output; the indentation of the first line only matters when other lines follow it
+    private static String trimOutput(String output) {
+        String text = output.stripTrailing();
+        int firstLine = text.lastIndexOf('\n', text.length() - text.stripLeading().length()) + 1;
+        return text.indexOf('\n', firstLine) < 0 ? text.strip() : text.substring(firstLine);
     }
 
     private static final AtomicInteger LOCAL_STREAM_READER_COUNTER = new AtomicInteger();
@@ -1157,8 +1175,10 @@ public class TerminalActions implements AutoCloseable {
                 LocalProcessStreamReader.destroyProcessTree(localProcess);
                 stopReading.set(true);
                 appendCommandOutput(logs, getCompletedOutput(output, receivedOutput));
-                failAction(longCommand, new TimeoutException("Terminal command timed out after "
-                        + com.shaft.properties.internal.Properties.timeouts.shellSessionTimeout() + " minute(s): " + command));
+                TimeoutException timeout = new TimeoutException("Terminal command timed out after "
+                        + com.shaft.properties.internal.Properties.timeouts.shellSessionTimeout() + " minute(s): " + command);
+                String message = reportActionResult("executeSynchronousLocalCommand", longCommand, logs.toString(), false, timeout);
+                FailureReporter.fail(TerminalActions.class, message, timeout);
                 return;
             }
             appendCommandOutput(logs, getCompletedOutput(output, receivedOutput));
