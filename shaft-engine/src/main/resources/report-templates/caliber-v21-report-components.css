@@ -174,7 +174,7 @@
 
   .caliber-action-button[data-variant="primary"] {
     background: var(--caliber-primary);
-    border-color: var(--caliber-deep);
+    border-color: var(--caliber-border-strong);
     color: #FFFFFF;
   }
 

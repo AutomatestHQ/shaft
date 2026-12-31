@@ -168,6 +168,23 @@ class AccessibilityQualityGatesTest(unittest.TestCase):
         self.assertTrue(any("maxLayoutShift == 0.0" in error for error in negative_and_none))
         self.assertTrue(any("non-negative integer primaryCtaCount" in error for error in negative_and_none))
 
+        strict_hex_and_numeric = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                focusBorderColor="##64748B",
+                focusBorderBackground="+1-2+3",
+                minTargetPx=float("nan"),
+                maxMotionDurationMs=True,
+                caliberV21=True,
+                primaryCtaCount=1,
+                maxLayoutShift=0.0,
+            )
+        )
+        self.assertTrue(any("invalid focus border color" in error for error in strict_hex_and_numeric))
+        self.assertTrue(any("target size below" in error for error in strict_hex_and_numeric))
+        self.assertTrue(any("maxMotionDurationMs" in error for error in strict_hex_and_numeric))
+
 
 if __name__ == "__main__":
     unittest.main()

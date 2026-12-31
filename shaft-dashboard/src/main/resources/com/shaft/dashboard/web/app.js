@@ -267,7 +267,7 @@
     }
     const eyebrowEl = document.getElementById('brand-eyebrow');
     if (eyebrowEl) {
-      eyebrowEl.textContent = brand.subtitle || 'SHAFT_ENGINE';
+      eyebrowEl.textContent = brand.subtitle || 'SHAFT Engine';
     }
     const favEl = document.getElementById('brand-favicon');
     if (favEl) {

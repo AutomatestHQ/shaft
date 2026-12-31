@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -61,11 +62,18 @@ def contrast_ratio(first: tuple[int, int, int], second: tuple[int, int, int]) ->
     return (lighter + 0.05) / (darker + 0.05)
 
 
+HEX_COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
 def parse_hex_color(value: str) -> tuple[int, int, int]:
-    text = value.strip().lstrip("#")
-    if len(text) != 6:
+    text = value.strip()
+    if not HEX_COLOR_PATTERN.fullmatch(text):
         raise ValueError(f"expected #RRGGBB color, got {value!r}")
-    return int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16)
+    return int(text[1:3], 16), int(text[3:5], 16), int(text[5:7], 16)
+
+
+def _is_finite_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
 
 
 def _evaluate_caliber_v21_surface(name: str, surface: dict[str, object]) -> list[str]:
@@ -135,7 +143,7 @@ def evaluate_surface(surface: dict[str, object]) -> list[str]:
             errors.append(f"{name}: missing required state '{state}'")
 
     target = surface.get("minTargetPx")
-    if target is None or float(target) < MIN_TARGET_PX:
+    if not _is_finite_number(target) or float(target) < MIN_TARGET_PX:
         errors.append(f"{name}: target size below {MIN_TARGET_PX}px")
 
     for field in REQUIRED_BOOLS:
@@ -146,24 +154,17 @@ def evaluate_surface(surface: dict[str, object]) -> list[str]:
         errors.append(f"{name}: motion must not gate content")
 
     purpose = str(surface.get("motionPurpose", "none"))
+    motion_ms = surface.get("maxMotionDurationMs")
     if purpose not in {"none", "state", "causality"}:
         errors.append(f"{name}: motionPurpose must be none|state|causality")
-    elif purpose == "none" and float(surface.get("maxMotionDurationMs", 0) or 0) > 0:
+    elif purpose == "none" and _is_finite_number(motion_ms) and float(motion_ms) > 0:
         errors.append(f"{name}: motionPurpose none forbids timed motion")
 
     layout_shift = surface.get("maxLayoutShift")
-    if (
-        layout_shift is None
-        or isinstance(layout_shift, bool)
-        or not isinstance(layout_shift, (int, float))
-        or not math.isfinite(float(layout_shift))
-        or float(layout_shift) < 0.0
-        or float(layout_shift) > MAX_LAYOUT_SHIFT
-    ):
+    if not _is_finite_number(layout_shift) or float(layout_shift) < 0.0 or float(layout_shift) > MAX_LAYOUT_SHIFT:
         errors.append(f"{name}: maxLayoutShift must be <= {MAX_LAYOUT_SHIFT}")
 
-    motion_ms = surface.get("maxMotionDurationMs")
-    if motion_ms is None or float(motion_ms) > MAX_MOTION_DURATION_MS:
+    if not _is_finite_number(motion_ms) or float(motion_ms) < 0.0 or float(motion_ms) > MAX_MOTION_DURATION_MS:
         errors.append(f"{name}: maxMotionDurationMs must be <= {MAX_MOTION_DURATION_MS}")
 
     errors.extend(_evaluate_caliber_v21_surface(name, surface))

@@ -605,7 +605,7 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
   .nav-tab, .btn, .exec-mode-btn, .preset-chip, .day-pill, .filter-pill, .stage-node, .pill-btn, .workspace-select { min-width: 44px; min-height: 44px; }
   .hud-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .toast { inset-inline-start: 12px; inset-inline-end: 12px; max-width: calc(100vw - 24px); }
-  .global-health-banner { top: auto; bottom: 16px; inset-inline: 12px; max-width: calc(100vw - 24px); }
+  .global-health-banner { top: 64px; bottom: auto; inset-inline: 12px; max-width: calc(100vw - 24px); }
   .floating-hud { inset-inline-end: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); }
 }
 

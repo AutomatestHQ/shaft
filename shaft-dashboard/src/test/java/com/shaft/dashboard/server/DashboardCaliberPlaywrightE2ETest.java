@@ -53,7 +53,10 @@ class DashboardCaliberPlaywrightE2ETest {
     void liveDashboardEnforcesCaliberV21AcrossLightDarkReducedMotionRtlAndKeyboardE2E(@TempDir Path repo)
             throws Exception {
         Path chrome = resolveBrowserExecutable();
-        Assumptions.assumeTrue(chrome != null, "System Chrome/Chromium binary is unavailable on this host");
+        if (chrome == null) {
+            Assumptions.abort("System Chrome/Chromium binary is unavailable on this host");
+            return;
+        }
 
         seedExecutionBundle(repo);
         DashboardServer server = new DashboardServer(repo);
@@ -148,9 +151,13 @@ class DashboardCaliberPlaywrightE2ETest {
                     "K03 violation when pipeline editor is open: expected 1 visible .btn-primary");
             page.locator("#btn-close-editor").click();
 
-            // 3. Keyboard-only journey on Monitor tab: filter failed tests, open row -> inspect real PNG + log -> Escape
+            // 3. Keyboard-only journey on Monitor tab: verify K03 on Failure Intelligence sub-tabs, filter failed tests, open row -> inspect real PNG + log -> Escape
             page.locator(".nav-tab[data-tab='monitor']").focus();
             page.keyboard().press("Enter");
+            page.locator("button[data-intel-tab='mutes']").focus();
+            page.keyboard().press("Enter");
+            assertTrue(countVisiblePrimaryButtons(page) <= 1,
+                    "K03 violation on Monitor > Local Mutes sub-tab");
             page.locator("#results-status-filter").focus();
             assertTrue((Boolean) page.locator("#results-status-filter").evaluate("el => el.matches(':focus-visible')"));
             page.locator("#results-status-filter").selectOption("failed");
@@ -173,6 +180,9 @@ class DashboardCaliberPlaywrightE2ETest {
             page.waitForFunction("() => { const img = document.querySelector('#modal-body img.att-img'); return img && img.complete && img.naturalWidth > 0; }");
             page.keyboard().press("Escape");
             page.waitForFunction("() => document.getElementById('modal-backdrop').classList.contains('hidden')");
+            assertTrue((Boolean) page.evaluate(
+                    "() => document.activeElement?.matches?.('#results-table-body tr[data-row-idx]') === true"),
+                    "Closing detail modal via Escape must restore keyboard focus to triggering result row");
 
             // 4. CaliberAsyncAction zero-CLS 4-phase transition on #btn-refresh-results
             double widthBefore = ((Number) page.locator("#btn-refresh-results")
