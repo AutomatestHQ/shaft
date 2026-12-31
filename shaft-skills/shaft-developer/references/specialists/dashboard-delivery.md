@@ -116,6 +116,12 @@ Validate the one-click export endpoint end-to-end against a populated workspace 
 - **Scan before delivery:** Scan theme JSON, custom CSS, YAML config, and exported Allure ZIP contents (including base64-encoded attachments/widgets) for tokens, JWTs, credentials, or internal hostnames before handing the bundle to `<Org>`.
 - **No unverified claims:** Never echo secret values in logs or handover notes; record exact verification commands and exit codes instead.
 
+## Valid examples
+
+- Deliver the SHAFT dashboard to an enterprise portal by extracting its official hex palette, light/dark SVG logos, and favicon into a `--theme-config` JSON file, then verifying `GET /api/config` and `GET /api/brand/logo?mode=dark`.
+- Prepare an RTL Arabic/English branded handover using `"direction": "rtl"` and `"defaultTheme": "system"`, confirming WCAG 2.2 AA / SC 1.4.11 contrast in both light and dark modes.
+- Verify one-click Allure ZIP export via `GET /api/results/allure-export`, testing `unzip -t` integrity, offline report rendering, and `403`/`404` handling before handover.
+
 ## Boundary
 
 - **Do NOT use for** one-shot non-dashboard CLI automation or `shaft-cli guide search` (route to [cli.md](cli.md) instead).

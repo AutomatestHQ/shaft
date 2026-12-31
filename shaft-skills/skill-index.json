@@ -255,7 +255,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 9017,
+      "bytes": 9625,
       "hopDistance": 2,
       "keywords": [
         "dashboard",
@@ -267,7 +267,7 @@
         "override"
       ],
       "path": "shaft-developer/references/specialists/dashboard-delivery.md",
-      "sha256": "507870020ba85904e2dbc5f6f4822959521a8f40a1f66e6c7e5d1fc9b78e93df",
+      "sha256": "97052042df0390dbebbf9f4159a5f3fdbcd6075c1b4596ba85538686c32c2413",
       "tier": "L2"
     },
     {

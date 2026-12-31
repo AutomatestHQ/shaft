@@ -231,28 +231,8 @@ public final class AllureBrander {
         if (archiveFolder == null || archiveFolder.isBlank()) {
             return realRoot;
         }
-        String clean = archiveFolder.trim();
-        if (clean.indexOf('\0') >= 0
-                || clean.contains("/")
-                || clean.contains("\\")
-                || clean.contains("..")
-                || ".".equals(clean)) {
-            throw new SecurityException("Rejected unsafe archive folder name: " + clean);
-        }
-        Path archivesRoot = realRoot.resolve("target/run-archive").normalize();
-        if (!archivesRoot.startsWith(realRoot)) {
-            throw new SecurityException("Archive base escapes repository root");
-        }
-        if (Files.isSymbolicLink(archivesRoot)) {
-            throw new SecurityException("Symlinked run-archive root rejected");
-        }
-        if (!Files.isDirectory(archivesRoot)) {
-            throw new NoSuchFileException("Archive not found: " + clean);
-        }
-        Path realArchivesRoot = archivesRoot.toRealPath();
-        if (!realArchivesRoot.startsWith(realRoot)) {
-            throw new SecurityException("Archive base escapes repository root");
-        }
+        String clean = validateArchiveFolderName(archiveFolder);
+        Path realArchivesRoot = resolveRunArchivesRoot(realRoot, clean);
         Path candidate = realArchivesRoot.resolve(clean).normalize();
         if (!candidate.startsWith(realArchivesRoot)) {
             throw new SecurityException("Archive folder escapes run-archive root: " + clean);
@@ -268,6 +248,36 @@ public final class AllureBrander {
             throw new SecurityException("Archive directory escapes run-archive root: " + clean);
         }
         return realArchive;
+    }
+
+    private static String validateArchiveFolderName(String archiveFolder) {
+        String clean = archiveFolder.trim();
+        if (clean.indexOf('\0') >= 0
+                || clean.contains("/")
+                || clean.contains("\\")
+                || clean.contains("..")
+                || ".".equals(clean)) {
+            throw new SecurityException("Rejected unsafe archive folder name: " + clean);
+        }
+        return clean;
+    }
+
+    private static Path resolveRunArchivesRoot(Path realRoot, String clean) throws IOException {
+        Path archivesRoot = realRoot.resolve("target/run-archive").normalize();
+        if (!archivesRoot.startsWith(realRoot)) {
+            throw new SecurityException("Archive base escapes repository root");
+        }
+        if (Files.isSymbolicLink(archivesRoot)) {
+            throw new SecurityException("Symlinked run-archive root rejected");
+        }
+        if (!Files.isDirectory(archivesRoot)) {
+            throw new NoSuchFileException("Archive not found: " + clean);
+        }
+        Path realArchivesRoot = archivesRoot.toRealPath();
+        if (!realArchivesRoot.startsWith(realRoot)) {
+            throw new SecurityException("Archive base escapes repository root");
+        }
+        return realArchivesRoot;
     }
 
     private static @Nullable Path findExistingReportDir(Path scopeBase, Path realRoot, boolean isArchive)
