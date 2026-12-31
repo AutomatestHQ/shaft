@@ -8,6 +8,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
  * Deterministic validator for the JSON Schema subset shared by supported providers.
@@ -31,56 +33,100 @@ public final class JsonSchemaValidator {
     }
 
     private static void validateNode(JsonNode schema, JsonNode value, String path, List<String> errors) {
-        if (schema == null || schema.isMissingNode() || schema.isNull() || !schema.isObject()) {
+        if (!isSchemaObject(schema)) {
             return;
         }
         if (!matchesType(schema.get("type"), value)) {
             errors.add(path + " does not match the required type.");
             return;
         }
-        JsonNode enumValues = schema.get("enum");
-        if (enumValues != null && enumValues.isArray()) {
-            boolean matched = false;
-            for (JsonNode allowed : enumValues) {
-                if (allowed.equals(value)) {
-                    matched = true;
-                    break;
-                }
-            }
-            if (!matched) {
-                errors.add(path + " is not an allowed enum value.");
+        validateEnum(schema.get("enum"), value, path, errors);
+        validateTypedValue(schema, value, path, errors);
+    }
+
+    private static boolean isSchemaObject(JsonNode schema) {
+        return schema != null && !schema.isMissingNode() && !schema.isNull() && schema.isObject();
+    }
+
+    private static void validateEnum(JsonNode enumValues, JsonNode value, String path, List<String> errors) {
+        if (enumValues == null || !enumValues.isArray()) {
+            return;
+        }
+        for (JsonNode allowed : enumValues) {
+            if (allowed.equals(value)) {
+                return;
             }
         }
-        if (value != null && value.isObject()) {
+        errors.add(path + " is not an allowed enum value.");
+    }
+
+    private static void validateTypedValue(JsonNode schema, JsonNode value, String path, List<String> errors) {
+        if (value == null) {
+            return;
+        }
+        if (value.isObject()) {
             validateObject(schema, value, path, errors);
-        } else if (value != null && value.isArray()) {
+        } else if (value.isArray()) {
             validateArray(schema, value, path, errors);
-        } else if (value != null && value.isNumber()) {
+        } else if (value.isNumber()) {
             validateNumber(schema, value, path, errors);
+        } else if (value.isString()) {
+            validateString(schema, value, path, errors);
         }
     }
 
-    @SuppressWarnings("deprecation")
+    private static void validateString(JsonNode schema, JsonNode value, String path, List<String> errors) {
+        String text = value.asString("");
+        if (schema.has("minLength") && text.length() < schema.path("minLength").asInt()) {
+            errors.add(path + " is shorter than minLength.");
+        }
+        if (schema.has("maxLength") && text.length() > schema.path("maxLength").asInt()) {
+            errors.add(path + " exceeds maxLength.");
+        }
+        if (schema.has("pattern") && schema.path("pattern").isString()) {
+            try {
+                if (!Pattern.compile(schema.path("pattern").asString("")).matcher(text).find()) {
+                    errors.add(path + " does not match required pattern.");
+                }
+            } catch (PatternSyntaxException ignored) {
+                errors.add(path + " schema pattern is invalid.");
+            }
+        }
+    }
+
     private static boolean matchesType(JsonNode type, JsonNode value) {
         if (type == null || type.isNull()) {
             return true;
         }
         if (type.isArray()) {
-            for (JsonNode candidate : type) {
-                if (matchesType(candidate, value)) {
-                    return true;
-                }
+            return matchesAnyType(type, value);
+        }
+        return matchesSingleType(type.asString(""), value);
+    }
+
+    private static boolean matchesAnyType(JsonNode types, JsonNode value) {
+        for (JsonNode candidate : types) {
+            if (matchesType(candidate, value)) {
+                return true;
             }
+        }
+        return false;
+    }
+
+    private static boolean matchesSingleType(String typeName, JsonNode value) {
+        if ("null".equals(typeName)) {
+            return value == null || value.isNull();
+        }
+        if (value == null) {
             return false;
         }
-        return switch (type.asText()) {
-            case "object" -> value != null && value.isObject();
-            case "array" -> value != null && value.isArray();
-            case "string" -> value != null && value.isTextual();
-            case "number" -> value != null && value.isNumber();
-            case "integer" -> value != null && value.isIntegralNumber();
-            case "boolean" -> value != null && value.isBoolean();
-            case "null" -> value == null || value.isNull();
+        return switch (typeName) {
+            case "object" -> value.isObject();
+            case "array" -> value.isArray();
+            case "string" -> value.isTextual();
+            case "number" -> value.isNumber();
+            case "integer" -> value.isIntegralNumber();
+            case "boolean" -> value.isBoolean();
             default -> true;
         };
     }

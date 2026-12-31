@@ -231,42 +231,23 @@ public class HealerService {
             boolean allowRemoteAi,
             String driverVariableName,
             CodegenBackend backend) {
-        Path repository = workspacePolicy.existing(repositoryRoot, "Repository root");
-        if (!Files.isDirectory(repository)) {
-            throw new IllegalArgumentException("Repository root must be a directory.");
-        }
+        Path repository = resolveRepositoryDirectory(repositoryRoot);
         List<String> command = validationCommand(testCommand, networkValidationApproved, false);
-        Path output = outputDirectory == null || outputDirectory.isBlank()
-                ? workspacePolicy.output("target/shaft-healer", "Healer output directory")
-                : workspacePolicy.output(outputDirectory, "Healer output directory");
-        int attemptsLimit = Math.max(1, Math.min(maxAttempts <= 0 ? 2 : maxAttempts, MAX_ATTEMPTS));
+        Path output = resolveHealerOutput(outputDirectory);
+        int attemptsLimit = clampAttempts(maxAttempts);
         boolean expectsAllure = expectsAllure(command);
         if (expectsAllure && !ShaftProjectMarker.isShaftRepository(repository)) {
-            return result(McpHealerRunResult.Status.GUARDRAIL_STOPPED, List.of(), null, backend, List.of(
-                    "This directory does not look like a SHAFT project (no SHAFT dependency in"
-                            + " pom.xml/build.gradle), so a guarded rerun cannot produce SHAFT Allure evidence.",
-                    "Add SHAFT to the project (io.github.shafthq / shaft-engine) and run the failing test with"
-                            + " SHAFT reporting enabled, then call the healer again."));
+            return nonShaftGuardrailResult(backend);
         }
         List<McpHealerAttemptResult> attempts = new ArrayList<>();
         McpAnalysisReport latestAnalysis = null;
         for (int attempt = 1; attempt <= attemptsLimit; attempt++) {
             AllureSnapshot before = allureSnapshot(repository);
             ProcessResult process = executor.run(command, repository, COMMAND_TIMEOUT);
-            AllureSnapshot after = allureSnapshot(repository);
-            List<AllureFile> changed = after.changedSince(before);
+            List<AllureFile> changed = allureSnapshot(repository).changedSince(before);
             int failed = failedCount(changed);
-            boolean passed = process.successful() && (!expectsAllure || (!changed.isEmpty() && failed == 0));
-            attempts.add(new McpHealerAttemptResult(
-                    attempt,
-                    command,
-                    process.exitCode(),
-                    process.timedOut(),
-                    passed,
-                    changed.size(),
-                    failed,
-                    concise(process.output()),
-                    changed.stream().map(file -> file.path().toString()).toList()));
+            boolean passed = attemptPassed(process, expectsAllure, changed, failed);
+            attempts.add(buildAttemptResult(attempt, command, process, passed, changed, failed));
             if (passed) {
                 return result(McpHealerRunResult.Status.PASSED, attempts, null, backend, List.of(
                         "The guarded rerun passed; no source change was proposed."));
@@ -286,6 +267,63 @@ public class HealerService {
                         backend);
             }
         }
+        return finalizeFailedRun(attempts, latestAnalysis, backend);
+    }
+
+    private Path resolveRepositoryDirectory(String repositoryRoot) {
+        Path repository = workspacePolicy.existing(repositoryRoot, "Repository root");
+        if (!Files.isDirectory(repository)) {
+            throw new IllegalArgumentException("Repository root must be a directory.");
+        }
+        return repository;
+    }
+
+    private Path resolveHealerOutput(@Nullable String outputDirectory) {
+        return outputDirectory == null || outputDirectory.isBlank()
+                ? workspacePolicy.output("target/shaft-healer", "Healer output directory")
+                : workspacePolicy.output(outputDirectory, "Healer output directory");
+    }
+
+    private static int clampAttempts(int maxAttempts) {
+        return Math.max(1, Math.min(maxAttempts <= 0 ? 2 : maxAttempts, MAX_ATTEMPTS));
+    }
+
+    private McpHealerRunResult nonShaftGuardrailResult(CodegenBackend backend) {
+        return result(McpHealerRunResult.Status.GUARDRAIL_STOPPED, List.of(), null, backend, List.of(
+                "This directory does not look like a SHAFT project (no SHAFT dependency in"
+                        + " pom.xml/build.gradle), so a guarded rerun cannot produce SHAFT Allure evidence.",
+                "Add SHAFT to the project (io.github.shafthq / shaft-engine) and run the failing test with"
+                        + " SHAFT reporting enabled, then call the healer again."));
+    }
+
+    private static boolean attemptPassed(
+            ProcessResult process, boolean expectsAllure, List<AllureFile> changed, int failed) {
+        return process.successful() && (!expectsAllure || (!changed.isEmpty() && failed == 0));
+    }
+
+    private McpHealerAttemptResult buildAttemptResult(
+            int attempt,
+            List<String> command,
+            ProcessResult process,
+            boolean passed,
+            List<AllureFile> changed,
+            int failed) {
+        return new McpHealerAttemptResult(
+                attempt,
+                command,
+                process.exitCode(),
+                process.timedOut(),
+                passed,
+                changed.size(),
+                failed,
+                concise(process.output()),
+                changed.stream().map(file -> file.path().toString()).toList());
+    }
+
+    private McpHealerRunResult finalizeFailedRun(
+            List<McpHealerAttemptResult> attempts,
+            @Nullable McpAnalysisReport latestAnalysis,
+            CodegenBackend backend) {
         if (latestAnalysis == null) {
             return result(McpHealerRunResult.Status.GUARDRAIL_STOPPED, attempts, null, backend, List.of(
                     "No populated Allure result files changed during the guarded rerun.",

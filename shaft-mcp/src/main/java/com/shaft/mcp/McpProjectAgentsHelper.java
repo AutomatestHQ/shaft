@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 
@@ -935,37 +934,42 @@ class McpProjectAgentsHelper {
         URL url = ShaftProjectService.resource(SHAFT_SKILLS_ROOT);
         try {
             if ("file".equalsIgnoreCase(url.getProtocol())) {
-                Path source = Path.of(url.toURI());
-                try (var files = Files.walk(source)) {
-                    return files.filter(Files::isRegularFile)
-                            .map(source::relativize)
-                            .map(Path::toString)
-                            .map(McpProjectAgentsHelper::normalizedSkillRelativePath)
-                            .filter(McpProjectAgentsHelper::consumerSkillRelative)
-                            .sorted()
-                            .toList();
-                }
+                return listFileSkillNames(Path.of(url.toURI()));
             }
             if ("jar".equalsIgnoreCase(url.getProtocol())) {
-                JarURLConnection connection = (JarURLConnection) url.openConnection();
-                String prefix = connection.getEntryName() + "/";
-                try (JarFile jar = connection.getJarFile()) {
-                    Set<String> paths = new LinkedHashSet<>();
-                    for (JarEntry entry : jar.stream().filter(candidate -> !candidate.isDirectory())
-                            .filter(candidate -> candidate.getName().startsWith(prefix)).toList()) {
-                        String remainder = normalizedSkillRelativePath(entry.getName().substring(prefix.length()));
-                        if (consumerSkillRelative(remainder)) {
-                            paths.add(remainder);
-                        }
-                    }
-                    return paths.stream().sorted().toList();
-                }
+                return listJarSkillNames((JarURLConnection) url.openConnection());
             }
             throw new IOException("Unsupported SHAFT skills resource protocol: " + url.getProtocol());
         } catch (IOException exception) {
             throw exception;
         } catch (Exception exception) {
             throw new IOException("SHAFT skills resources could not be read.", exception);
+        }
+    }
+
+    private static List<String> listFileSkillNames(Path source) throws IOException {
+        try (var files = Files.walk(source)) {
+            return files.filter(Files::isRegularFile)
+                    .map(source::relativize)
+                    .map(Path::toString)
+                    .map(McpProjectAgentsHelper::normalizedSkillRelativePath)
+                    .filter(McpProjectAgentsHelper::consumerSkillRelative)
+                    .sorted()
+                    .toList();
+        }
+    }
+
+    private static List<String> listJarSkillNames(JarURLConnection connection) throws IOException {
+        String prefix = connection.getEntryName() + "/";
+        try (JarFile jar = connection.getJarFile()) {
+            Set<String> paths = new LinkedHashSet<>();
+            jar.stream()
+                    .filter(candidate -> !candidate.isDirectory())
+                    .filter(candidate -> candidate.getName().startsWith(prefix))
+                    .map(entry -> normalizedSkillRelativePath(entry.getName().substring(prefix.length())))
+                    .filter(McpProjectAgentsHelper::consumerSkillRelative)
+                    .forEach(paths::add);
+            return paths.stream().sorted().toList();
         }
     }
 

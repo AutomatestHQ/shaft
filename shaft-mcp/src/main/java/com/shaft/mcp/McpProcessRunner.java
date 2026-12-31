@@ -75,14 +75,21 @@ interface McpProcessRunner {
                 boolean finished = process.waitFor(Math.max(timeout.toMillis(), 1), TimeUnit.MILLISECONDS);
                 if (!finished) {
                     ProcessTreeReaper.reap(process);
-                    return new ProcessResult(-1, stdout.join(), stderr.join(), true);
+                    awaitStreamsBounded(stdout, stderr);
+                    return new ProcessResult(-1, stdout.getNow(""), stderr.getNow(""), true);
                 }
-                return new ProcessResult(process.exitValue(), stdout.join(), stderr.join(), false);
+                awaitStreamsBounded(stdout, stderr);
+                return new ProcessResult(process.exitValue(), stdout.getNow(""), stderr.getNow(""), false);
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
                 ProcessTreeReaper.reap(process);
-                return new ProcessResult(-1, stdout.join(), stderr.join(), true);
+                awaitStreamsBounded(stdout, stderr);
+                return new ProcessResult(-1, stdout.getNow(""), stderr.getNow(""), true);
             }
+        }
+
+        private static void awaitStreamsBounded(CompletableFuture<String> stdout, CompletableFuture<String> stderr) {
+            CompletableFuture.allOf(stdout, stderr).completeOnTimeout(null, 5, TimeUnit.SECONDS).join();
         }
 
         private static void closeInput(Process process, String input) {

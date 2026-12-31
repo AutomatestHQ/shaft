@@ -46,46 +46,45 @@ final class McpAppiumCommandRecorder {
                 captureSource(responseBody);
                 return;
             }
-            if (!"POST".equalsIgnoreCase(method) || paused.getAsBoolean()) {
-                return;
-            }
-            if (FIND_ELEMENT.matcher(path).matches()) {
-                captureFoundElement(requestBody, responseBody, false);
-                return;
-            }
-            if (FIND_ELEMENTS.matcher(path).matches()) {
-                captureFoundElement(requestBody, responseBody, true);
-                return;
-            }
-            Matcher element = ELEMENT_COMMAND.matcher(path);
-            if (element.matches()) {
-                captureElementCommand(element.group(1), element.group(2), requestBody);
-                return;
-            }
-            if (ACTIONS.matcher(path).matches()) {
-                captureActions(requestBody);
-                return;
-            }
-            if (ORIENTATION.matcher(path).matches()) {
-                captureOrientation(requestBody);
-                return;
-            }
-            if (HIDE_KEYBOARD.matcher(path).matches()) {
-                record("hideKeyboard", null, "", Map.of(),
-                        "driver.element().touch().hideNativeKeyboard();",
-                        "driver.element().touch().hideNativeKeyboard();",
-                        false);
-                return;
-            }
-            if (BACKGROUND_APP.matcher(path).matches()) {
-                captureBackgroundApp(requestBody);
-                return;
-            }
-            if (ACTIVATE_APP.matcher(path).matches()) {
-                captureActivateApp(requestBody);
+            if ("POST".equalsIgnoreCase(method) && !paused.getAsBoolean()) {
+                capturePost(path, requestBody, responseBody);
             }
         } catch (Exception exception) {
             recorder.recordWarning("Inspector command was not recorded: " + exception.getMessage());
+        }
+    }
+
+    private void capturePost(String path, String requestBody, String responseBody) throws Exception {
+        if (FIND_ELEMENT.matcher(path).matches()) {
+            captureFoundElement(requestBody, responseBody, false);
+            return;
+        }
+        if (FIND_ELEMENTS.matcher(path).matches()) {
+            captureFoundElement(requestBody, responseBody, true);
+            return;
+        }
+        Matcher element = ELEMENT_COMMAND.matcher(path);
+        if (element.matches()) {
+            captureElementCommand(element.group(1), element.group(2), requestBody);
+            return;
+        }
+        captureDevicePost(path, requestBody);
+    }
+
+    private void captureDevicePost(String path, String requestBody) throws Exception {
+        if (ACTIONS.matcher(path).matches()) {
+            captureActions(requestBody);
+        } else if (ORIENTATION.matcher(path).matches()) {
+            captureOrientation(requestBody);
+        } else if (HIDE_KEYBOARD.matcher(path).matches()) {
+            record("hideKeyboard", null, "", Map.of(),
+                    "driver.element().touch().hideNativeKeyboard();",
+                    "driver.element().touch().hideNativeKeyboard();",
+                    false);
+        } else if (BACKGROUND_APP.matcher(path).matches()) {
+            captureBackgroundApp(requestBody);
+        } else if (ACTIVATE_APP.matcher(path).matches()) {
+            captureActivateApp(requestBody);
         }
     }
 

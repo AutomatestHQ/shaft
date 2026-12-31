@@ -54,113 +54,11 @@ final class McpPlaywrightCaptureAdapter {
     private AdaptedRecording adapt(McpMobileRecording recording) {
         Instant startedAt = instant(recording.startedAt(), Instant.now());
         Instant stoppedAt = recording.stoppedAt().isBlank() ? null : instant(recording.stoppedAt(), startedAt);
-        List<CaptureEvent> events = new ArrayList<>();
-        List<ClassifiedValue> values = new ArrayList<>();
-        List<ExternalTestDataReference> references = new ArrayList<>();
-        List<String> warnings = new ArrayList<>();
-        RedactionSummary summary = RedactionSummary.empty();
-        String currentUrl = "";
-        String currentWindow = "window-1";
-        int windowCount = 1;
-        int viewportWidth = 0;
-        int viewportHeight = 0;
+        AdaptState state = new AdaptState();
 
         for (McpMobileRecordedAction action : recording.actions()) {
             Instant timestamp = instant(action.timestamp(), startedAt.plusMillis(action.sequence()));
-            switch (action.action()) {
-                case "navigate" -> {
-                    CapturePrivacyClassifier.SanitizedText safeUrl = privacy.sanitizeUrl(action.parameters().get("url"));
-                    currentUrl = safeUrl.value();
-                    summary = summary.merge(safeUrl.summary());
-                    events.add(new CaptureEvent.NavigationEvent(
-                            context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                            CaptureEvent.NavigationAction.OPEN,
-                            currentUrl));
-                }
-                case "refresh" -> events.add(new CaptureEvent.NavigationEvent(
-                        context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                        CaptureEvent.NavigationAction.REFRESH,
-                        ""));
-                case "navigate_back" -> events.add(new CaptureEvent.NavigationEvent(
-                        context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                        CaptureEvent.NavigationAction.BACK,
-                        ""));
-                case "navigate_forward" -> events.add(new CaptureEvent.NavigationEvent(
-                        context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                        CaptureEvent.NavigationAction.FORWARD,
-                        ""));
-                case "set_window_size" -> {
-                    viewportWidth = integer(action.parameters().get("width"));
-                    viewportHeight = integer(action.parameters().get("height"));
-                }
-                case "new_window" -> {
-                    currentWindow = "window-" + (++windowCount);
-                    CaptureEvent.WindowAction windowAction = "WINDOW".equals(action.parameters().get("windowType"))
-                            ? CaptureEvent.WindowAction.OPEN_WINDOW
-                            : CaptureEvent.WindowAction.OPEN_TAB;
-                    events.add(new CaptureEvent.WindowEvent(
-                            context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                            windowAction,
-                            currentWindow));
-                    String targetUrl = action.parameters().getOrDefault("url", "");
-                    if (!targetUrl.isBlank() && !"about:blank".equalsIgnoreCase(targetUrl)) {
-                        CapturePrivacyClassifier.SanitizedText safeUrl = privacy.sanitizeUrl(targetUrl);
-                        currentUrl = safeUrl.value();
-                        summary = summary.merge(safeUrl.summary());
-                        events.add(new CaptureEvent.NavigationEvent(
-                                context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                                CaptureEvent.NavigationAction.OPEN,
-                                currentUrl));
-                    }
-                }
-                case "click", "click_semantic", "click_js" -> {
-                    warnIfApproximated(action, warnings);
-                    events.add(new CaptureEvent.ClickEvent(
-                            context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                            target(action, events.size() + 1),
-                            CaptureEvent.MouseButton.PRIMARY,
-                            1));
-                }
-                case "double_click" -> events.add(new CaptureEvent.ClickEvent(
-                        context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                        target(action, events.size() + 1),
-                        CaptureEvent.MouseButton.PRIMARY,
-                        2));
-                case "type", "type_semantic", "append_text", "set_value_js" -> {
-                    warnIfApproximated(action, warnings);
-                    ElementSnapshot target = target(action, events.size() + 1);
-                    ClassifiedValue classified = value(action, target, events.size() + 1);
-                    values.add(classified);
-                    references.add(classified.reference());
-                    summary = summary.merge(classified.summary());
-                    events.add(new CaptureEvent.TypeEvent(
-                            context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                            target,
-                            classified.reference()));
-                }
-                case "clear" -> events.add(new CaptureEvent.ClearEvent(
-                        context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                        target(action, events.size() + 1)));
-                case "upload_file" -> {
-                    ElementSnapshot target = target(action, events.size() + 1);
-                    CapturePrivacyClassifier.ClassifiedUpload upload = privacy.classifyUpload(
-                            logicalValueName(target, events.size() + 1),
-                            action.parameters().get("value"),
-                            "",
-                            0);
-                    references.add(upload.reference());
-                    summary = summary.merge(upload.summary());
-                    events.add(new CaptureEvent.UploadEvent(
-                            context(events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight),
-                            target,
-                            upload.reference(),
-                            upload.safeFileName(),
-                            upload.mediaType(),
-                            upload.sizeBytes()));
-                }
-                default -> warnings.add("Playwright action " + action.action()
-                        + " is retained in the legacy replay block; Capture schema mapping is not available yet.");
-            }
+            adaptAction(action, timestamp, state);
         }
 
         CaptureSession.SessionStatus status = stoppedAt == null
@@ -173,12 +71,123 @@ final class McpPlaywrightCaptureAdapter {
                 startedAt,
                 stoppedAt,
                 new BrowserMetadata("playwright", "", "mcp", "mcp-playwright", Map.of("source", "shaft-mcp")),
-                events,
+                state.events,
                 List.of(),
-                references,
-                summary,
+                state.references,
+                state.summary,
                 Map.of());
-        return new AdaptedRecording(session, values, warnings);
+        return new AdaptedRecording(session, state.values, state.warnings);
+    }
+
+    private void adaptAction(McpMobileRecordedAction action, Instant timestamp, AdaptState state) {
+        switch (action.action()) {
+            case "navigate", "refresh", "navigate_back", "navigate_forward" ->
+                    adaptNavigationAction(action, timestamp, state);
+            case "set_window_size", "new_window" -> adaptWindowAction(action, timestamp, state);
+            case "click", "click_semantic", "click_js", "double_click" ->
+                    adaptClickAction(action, timestamp, state);
+            case "type", "type_semantic", "append_text", "set_value_js", "clear", "upload_file" ->
+                    adaptInputAction(action, timestamp, state);
+            default -> state.warnings.add("Playwright action " + action.action()
+                    + " is retained in the legacy replay block; Capture schema mapping is not available yet.");
+        }
+    }
+
+    private void adaptNavigationAction(McpMobileRecordedAction action, Instant timestamp, AdaptState state) {
+        switch (action.action()) {
+            case "navigate" -> {
+                CapturePrivacyClassifier.SanitizedText safeUrl = privacy.sanitizeUrl(action.parameters().get("url"));
+                state.currentUrl = safeUrl.value();
+                state.summary = state.summary.merge(safeUrl.summary());
+                state.events.add(new CaptureEvent.NavigationEvent(
+                        state.context(timestamp), CaptureEvent.NavigationAction.OPEN, state.currentUrl));
+            }
+            case "refresh" -> state.events.add(new CaptureEvent.NavigationEvent(
+                    state.context(timestamp), CaptureEvent.NavigationAction.REFRESH, ""));
+            case "navigate_back" -> state.events.add(new CaptureEvent.NavigationEvent(
+                    state.context(timestamp), CaptureEvent.NavigationAction.BACK, ""));
+            case "navigate_forward" -> state.events.add(new CaptureEvent.NavigationEvent(
+                    state.context(timestamp), CaptureEvent.NavigationAction.FORWARD, ""));
+            default -> {
+                // Handled by caller.
+            }
+        }
+    }
+
+    private void adaptWindowAction(McpMobileRecordedAction action, Instant timestamp, AdaptState state) {
+        if ("set_window_size".equals(action.action())) {
+            state.viewportWidth = integer(action.parameters().get("width"));
+            state.viewportHeight = integer(action.parameters().get("height"));
+            return;
+        }
+        state.currentWindow = "window-" + (++state.windowCount);
+        CaptureEvent.WindowAction windowAction = "WINDOW".equals(action.parameters().get("windowType"))
+                ? CaptureEvent.WindowAction.OPEN_WINDOW
+                : CaptureEvent.WindowAction.OPEN_TAB;
+        state.events.add(new CaptureEvent.WindowEvent(state.context(timestamp), windowAction, state.currentWindow));
+        String targetUrl = action.parameters().getOrDefault("url", "");
+        if (!targetUrl.isBlank() && !"about:blank".equalsIgnoreCase(targetUrl)) {
+            CapturePrivacyClassifier.SanitizedText safeUrl = privacy.sanitizeUrl(targetUrl);
+            state.currentUrl = safeUrl.value();
+            state.summary = state.summary.merge(safeUrl.summary());
+            state.events.add(new CaptureEvent.NavigationEvent(
+                    state.context(timestamp), CaptureEvent.NavigationAction.OPEN, state.currentUrl));
+        }
+    }
+
+    private void adaptClickAction(McpMobileRecordedAction action, Instant timestamp, AdaptState state) {
+        if ("double_click".equals(action.action())) {
+            state.events.add(new CaptureEvent.ClickEvent(
+                    state.context(timestamp), target(action, state.events.size() + 1), CaptureEvent.MouseButton.PRIMARY, 2));
+            return;
+        }
+        warnIfApproximated(action, state.warnings);
+        state.events.add(new CaptureEvent.ClickEvent(
+                state.context(timestamp), target(action, state.events.size() + 1), CaptureEvent.MouseButton.PRIMARY, 1));
+    }
+
+    private void adaptInputAction(McpMobileRecordedAction action, Instant timestamp, AdaptState state) {
+        if ("clear".equals(action.action())) {
+            state.events.add(new CaptureEvent.ClearEvent(
+                    state.context(timestamp), target(action, state.events.size() + 1)));
+            return;
+        }
+        if ("upload_file".equals(action.action())) {
+            ElementSnapshot target = target(action, state.events.size() + 1);
+            CapturePrivacyClassifier.ClassifiedUpload upload = privacy.classifyUpload(
+                    logicalValueName(target, state.events.size() + 1), action.parameters().get("value"), "", 0);
+            state.references.add(upload.reference());
+            state.summary = state.summary.merge(upload.summary());
+            state.events.add(new CaptureEvent.UploadEvent(
+                    state.context(timestamp), target, upload.reference(),
+                    upload.safeFileName(), upload.mediaType(), upload.sizeBytes()));
+            return;
+        }
+        warnIfApproximated(action, state.warnings);
+        ElementSnapshot target = target(action, state.events.size() + 1);
+        ClassifiedValue classified = value(action, target, state.events.size() + 1);
+        state.values.add(classified);
+        state.references.add(classified.reference());
+        state.summary = state.summary.merge(classified.summary());
+        state.events.add(new CaptureEvent.TypeEvent(state.context(timestamp), target, classified.reference()));
+    }
+
+    private final class AdaptState {
+        private final List<CaptureEvent> events = new ArrayList<>();
+        private final List<ClassifiedValue> values = new ArrayList<>();
+        private final List<ExternalTestDataReference> references = new ArrayList<>();
+        private final List<String> warnings = new ArrayList<>();
+        private RedactionSummary summary = RedactionSummary.empty();
+        private String currentUrl = "";
+        private String currentWindow = "window-1";
+        private int windowCount = 1;
+        private int viewportWidth;
+        private int viewportHeight;
+
+        private EventContext context(Instant timestamp) {
+            return McpPlaywrightCaptureAdapter.this.context(
+                    events, timestamp, currentUrl, currentWindow, viewportWidth, viewportHeight);
+        }
     }
 
     private CaptureGenerationRequest request(Path capturePath, Path outputRoot) {

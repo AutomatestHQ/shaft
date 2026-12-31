@@ -9,7 +9,9 @@ import os
 import queue
 import re
 import socket
+import stat
 import subprocess  # nosec B404 - runs the packaged shaft-mcp server over stdio.
+import tempfile
 import threading
 import time
 import urllib.error
@@ -163,19 +165,100 @@ def java_command(jar: Path, name: str, *application_args: str) -> list[str]:
     return ["java", f"@{argfile}"]
 
 
-def _clean_env() -> dict[str, str]:
+def _clean_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env = dict(os.environ)
     env.pop("SHAFT_MCP_TOOLSETS", None)
+    if extra:
+        env.update(extra)
     return env
 
 
-def _run_stdio_session(jar: Path, version: str, *, all_toolsets: bool) -> None:
+def _write_synthetic_xtool_shim(bin_dir: Path, secret_email: str) -> Path:
+    if os.name == "nt":
+        shim = bin_dir / "xtool.cmd"
+        shim.write_text(
+            "@echo off\r\n"
+            "if \"%1\"==\"--version\" (\r\n"
+            "  echo xtool 1.27.0-e2e\r\n"
+            "  exit /b 0\r\n"
+            ")\r\n"
+            "if \"%1\"==\"auth\" (\r\n"
+            f"  echo Logged in. Apple ID: {secret_email} Team: TEAMSECRET99\r\n"
+            "  exit /b 0\r\n"
+            ")\r\n"
+            "if \"%1\"==\"devices\" (\r\n"
+            "  echo iPhone 16 Pro E2E [USB]: 00008140-E2E112233445566\r\n"
+            "  exit /b 0\r\n"
+            ")\r\n"
+            "echo OK %*\r\n"
+            "exit /b 0\r\n",
+            encoding="utf-8",
+        )
+        return shim
+    shim = bin_dir / "xtool"
+    shim.write_text(
+        "#!/bin/sh\n"
+        "case \"$1\" in\n"
+        "  --version) printf 'xtool 1.27.0-e2e\\n' ;;\n"
+        f"  auth) printf 'Logged in. Apple ID: {secret_email} Team: TEAMSECRET99\\n' ;;\n"
+        "  devices) printf 'iPhone 16 Pro E2E [USB]: 00008140-E2E112233445566\\n' ;;\n"
+        "  *) printf 'OK %s\\n' \"$*\" ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    shim.chmod(shim.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return shim
+
+
+def _extract_tool_json(response: dict[str, Any]) -> dict[str, Any]:
+    result = response.get("result") or {}
+    if result.get("isError"):
+        raise AssertionError(f"Expected successful tool call, got error: {response}")
+    content = result.get("content") or []
+    text = "".join(item.get("text", "") for item in content if isinstance(item, dict))
+    parsed = json.loads(text)
+    if not isinstance(parsed, dict):
+        raise AssertionError(f"Expected JSON object from tool response, got: {text!r}")
+    return parsed
+
+
+def _assert_xtool_e2e_responses(
+    preflight_resp: dict[str, Any],
+    toolchain_resp: dict[str, Any],
+    emulator_resp: dict[str, Any],
+    secret_email: str,
+) -> None:
+    preflight = _extract_tool_json(preflight_resp)
+    if int(preflight.get("checkCount") or 0) < 1:
+        raise AssertionError(f"doctor_env_preflight returned no checks: {preflight}")
+
+    toolchain = _extract_tool_json(toolchain_resp)
+    raw_toolchain = json.dumps(toolchain)
+    if not toolchain.get("xtoolAvailable") or not toolchain.get("xtoolAuthenticated"):
+        raise AssertionError(f"Synthetic xtool shim was not detected/authenticated: {toolchain}")
+    if secret_email in raw_toolchain or "TEAMSECRET99" in raw_toolchain:
+        raise AssertionError(f"PII leaked in mobile_toolchain_status response: {raw_toolchain}")
+
+    emulators = _extract_tool_json(emulator_resp)
+    connected = emulators.get("connectedIosDevices") or []
+    if not any(d.get("udid") == "00008140-E2E112233445566" for d in connected if isinstance(d, dict)):
+        raise AssertionError(f"Synthetic iOS device missing from mobile_emulator_list: {emulators}")
+
+
+def _run_stdio_session(
+    jar: Path,
+    version: str,
+    *,
+    all_toolsets: bool,
+    extra_env: dict[str, str] | None = None,
+    xtool_secret_email: str | None = None,
+) -> None:
     label = "stdio-all" if all_toolsets else "stdio-gateway"
     app_args = ("--shaft.mcp.toolsets=all",) if all_toolsets else ()
     process = subprocess.Popen(  # nosec B603 - fixed local java invocation.
         java_command(jar, label, *app_args),
         cwd=ROOT / "shaft-mcp",
-        env=_clean_env(),
+        env=_clean_env(extra_env),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -225,17 +308,88 @@ def _run_stdio_session(jar: Path, version: str, *, all_toolsets: bool) -> None:
                 "params": {"name": "browser_get_current_url", "arguments": {}},
             })
             assert_expected_tool_error(response(3))
+            if xtool_secret_email:
+                send({
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {"name": "doctor_env_preflight", "arguments": {"surface": "all"}},
+                })
+                preflight_resp = response(4)
+                send({
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "method": "tools/call",
+                    "params": {"name": "mobile_toolchain_status", "arguments": {"platformName": "iOS"}},
+                })
+                toolchain_resp = response(5)
+                send({
+                    "jsonrpc": "2.0",
+                    "id": 6,
+                    "method": "tools/call",
+                    "params": {"name": "mobile_emulator_list", "arguments": {}},
+                })
+                emulator_resp = response(6)
+                _assert_xtool_e2e_responses(preflight_resp, toolchain_resp, emulator_resp, xtool_secret_email)
         else:
             assert_gateway_tools(response(2))
         if not stdout.empty():
             raise AssertionError(f"Unexpected extra stdio output: {list(stdout.queue)}")
     finally:
         stop_process(process)
+        if process.poll() is None:
+            raise AssertionError("shaft-mcp stdio child process remained alive after stop_process")
 
 
 def validate_stdio(jar: Path, version: str) -> None:
     _run_stdio_session(jar, version, all_toolsets=False)
-    _run_stdio_session(jar, version, all_toolsets=True)
+    secret_email = "e2e-xtool" + "@example.test"
+    with tempfile.TemporaryDirectory(prefix="shaft-mcp-xtool-e2e-") as tmp:
+        bin_dir = Path(tmp) / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        _write_synthetic_xtool_shim(bin_dir, secret_email)
+        path_with_shim = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+        _run_stdio_session(
+            jar,
+            version,
+            all_toolsets=True,
+            extra_env={"PATH": path_with_shim},
+            xtool_secret_email=secret_email,
+        )
+
+
+def validate_cli_jar_e2e(mcp_jar: Path, cli_jar: Path) -> None:
+    """Invoke the packaged shaft-cli JAR against the packaged shaft-mcp JAR with synthetic xtool shim (#8829)."""
+    secret_email = "cli-xtool" + "@example.test"
+    with tempfile.TemporaryDirectory(prefix="shaft-cli-xtool-e2e-") as tmp:
+        bin_dir = Path(tmp) / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        _write_synthetic_xtool_shim(bin_dir, secret_email)
+        java_cmd = java_command(mcp_jar, "cli-e2e")
+        args_file = java_cmd[1].removeprefix("@")
+        env = _clean_env({
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+            "SHAFT_MCP_JAR": args_file,
+        })
+        completed = subprocess.run(  # nosec B603 - fixed local java invocation.
+            ["java", "-jar", str(cli_jar), "mobile", "toolchain", "--platform", "iOS", "--json"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+        if completed.returncode != 0:
+            raise AssertionError(
+                f"shaft-cli mobile toolchain failed ({completed.returncode}): {completed.stderr} {completed.stdout}"
+            )
+        if secret_email in completed.stdout or "TEAMSECRET99" in completed.stdout:
+            raise AssertionError("PII leaked in shaft-cli mobile toolchain output")
+        parsed = json.loads(completed.stdout)
+        payload = _extract_tool_json({"result": parsed}) if isinstance(parsed, dict) and "content" in parsed else parsed
+        if not isinstance(payload, dict) or payload.get("xtoolAvailable") is not True or payload.get("xtoolAuthenticated") is not True:
+            raise AssertionError(f"shaft-cli mobile toolchain did not detect/authenticate synthetic xtool: {payload}")
 
 
 def free_port() -> int:
@@ -355,13 +509,24 @@ def main() -> int:
         type=Path,
         default=ROOT / "shaft-mcp" / "target" / f"shaft-mcp-{version}.jar",
     )
+    parser.add_argument(
+        "--cli-jar",
+        type=Path,
+        default=None,
+        help="Optional packaged shaft-cli executable JAR for real CLI->MCP->xtool subprocess E2E.",
+    )
     args = parser.parse_args()
     jar = args.jar.resolve()
     if not jar.is_file():
         raise FileNotFoundError(f"Packaged MCP server is missing: {jar}")
     validate_stdio(jar, version)
     validate_http(jar, version)
-    print(f"shaft-mcp {version} passed packaged local stdio (gateway + all) and HTTP smoke tests.")
+    if args.cli_jar is not None:
+        cli_jar = args.cli_jar.resolve()
+        if not cli_jar.is_file():
+            raise FileNotFoundError(f"Packaged shaft-cli JAR is missing: {cli_jar}")
+        validate_cli_jar_e2e(jar, cli_jar)
+    print(f"shaft-mcp {version} passed packaged local stdio (gateway + all + xtool E2E) and HTTP smoke tests.")
     return 0
 
 

@@ -56,20 +56,30 @@ public record McpAnalysisReport(
      * Creates an immutable analysis report.
      */
     public McpAnalysisReport {
-        schemaVersion = schemaVersion == null || schemaVersion.isBlank()
-                ? CURRENT_SCHEMA_VERSION
-                : schemaVersion.trim();
-        status = status == null ? Status.DETERMINISTIC : status;
-        bundleId = bundleId == null ? "" : bundleId.trim();
-        primaryCause = primaryCause == null ? CauseCategory.UNKNOWN : primaryCause;
-        confidence = confidence == null ? Confidence.UNKNOWN : confidence;
-        summary = summary == null ? "" : summary.trim();
-        actions = actions == null ? List.of() : List.copyOf(actions);
-        codeBlocks = codeBlocks == null ? List.of() : List.copyOf(codeBlocks);
-        providerFallback = providerFallback == null ? McpProviderFallback.disabled() : providerFallback;
-        bundlePath = bundlePath == null ? "" : bundlePath.trim();
-        jsonReportPath = jsonReportPath == null ? "" : jsonReportPath.trim();
-        markdownReportPath = markdownReportPath == null ? "" : markdownReportPath.trim();
-        warnings = warnings == null ? List.of() : List.copyOf(warnings);
+        schemaVersion = trimOrDefault(schemaVersion, CURRENT_SCHEMA_VERSION);
+        status = orDefault(status, Status.DETERMINISTIC);
+        bundleId = trimOrEmpty(bundleId);
+        primaryCause = orDefault(primaryCause, CauseCategory.UNKNOWN);
+        confidence = orDefault(confidence, Confidence.UNKNOWN);
+        summary = trimOrEmpty(summary);
+        actions = List.copyOf(java.util.Objects.requireNonNullElse(actions, List.of()));
+        codeBlocks = List.copyOf(java.util.Objects.requireNonNullElse(codeBlocks, List.of()));
+        providerFallback = orDefault(providerFallback, McpProviderFallback.disabled());
+        bundlePath = trimOrEmpty(bundlePath);
+        jsonReportPath = trimOrEmpty(jsonReportPath);
+        markdownReportPath = trimOrEmpty(markdownReportPath);
+        warnings = List.copyOf(java.util.Objects.requireNonNullElse(warnings, List.of()));
+    }
+
+    private static String trimOrEmpty(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static String trimOrDefault(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value.trim();
+    }
+
+    private static <T> T orDefault(T value, T fallback) {
+        return value == null ? fallback : value;
     }
 }
