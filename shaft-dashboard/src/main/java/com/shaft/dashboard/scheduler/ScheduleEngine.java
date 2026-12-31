@@ -183,35 +183,37 @@ final class ScheduleEngine {
             effectiveRunCfg.put("parameters", mergedParams);
         }
 
-        List<String> batchItems = DashboardJson.asStringList(runCfg.get("batchItems"));
-        if (batchItems.isEmpty()) {
-            batchItems = DashboardJson.asStringList(rawPipeline.get("batchItems"));
-        }
-        if (!batchItems.isEmpty()) {
-            effectiveRunCfg.put("batchItems", batchItems);
-        }
+        putFirstNonEmptyList(effectiveRunCfg, "batchItems", runCfg, rawPipeline);
         if (!effectiveRunCfg.containsKey("batchMode") && Boolean.TRUE.equals(rawPipeline.get("batchMode"))) {
             effectiveRunCfg.put("batchMode", true);
         }
+        putFirstNonEmptyList(effectiveRunCfg, "refreshHooks", rawPipeline, runCfg);
+        applyCloudOverrides(effectiveRunCfg, runCfg, rawPipeline);
+        return effectiveRunCfg;
+    }
 
-        List<String> refreshHooks = DashboardJson.asStringList(rawPipeline.get("refreshHooks"));
-        if (refreshHooks.isEmpty()) {
-            refreshHooks = DashboardJson.asStringList(runCfg.get("refreshHooks"));
+    private static void putFirstNonEmptyList(
+            Map<String, Object> target, String key, Map<String, Object> primary, Map<String, Object> fallback) {
+        List<String> values = DashboardJson.asStringList(primary.get(key));
+        if (values.isEmpty()) {
+            values = DashboardJson.asStringList(fallback.get(key));
         }
-        if (!refreshHooks.isEmpty()) {
-            effectiveRunCfg.put("refreshHooks", refreshHooks);
+        if (!values.isEmpty()) {
+            target.put(key, values);
         }
+    }
 
+    private static void applyCloudOverrides(
+            Map<String, Object> target, Map<String, Object> runCfg, Map<String, Object> rawPipeline) {
         for (String cloudKey : List.of("cloudAppUrl", "cloudDevice", "cloudOsVersion")) {
             String val = DashboardJson.str(runCfg, cloudKey, "").trim();
             if (val.isEmpty()) {
                 val = DashboardJson.str(rawPipeline, cloudKey, "").trim();
             }
             if (!val.isEmpty()) {
-                effectiveRunCfg.put(cloudKey, val);
+                target.put(cloudKey, val);
             }
         }
-        return effectiveRunCfg;
     }
 
     private void maybeRunRefreshHooks(String name, List<String> refreshHooks, Map<String, Object> runCfg) {

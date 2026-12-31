@@ -308,14 +308,26 @@ public final class ShaftDashboardConfig {
         this.customTagPatternStrings = List.copyOf(classification.customTagPatternStrings());
         this.hooks = List.copyOf(hooks);
         this.configWarnings = List.copyOf(configWarnings);
-        ExtendedMeta ext = extended != null ? extended : ExtendedMeta.empty();
-        this.mobile = ext.mobile() != null ? ext.mobile() : MobileConfig.empty();
-        this.services = ext.services() == null ? List.of() : List.copyOf(ext.services());
-        this.presets = ext.presets() == null ? List.of() : List.copyOf(ext.presets());
-        this.overviewDocs = ext.overviewDocs() == null ? List.of() : List.copyOf(ext.overviewDocs());
-        this.secrets = ext.secrets() != null ? ext.secrets() : SecretsConfig.empty();
-        this.runner = ext.runner() != null ? ext.runner() : RunnerConfig.empty();
-        this.targets = ext.targets() == null ? Map.of() : Map.copyOf(ext.targets());
+        ExtendedMeta ext = orDefault(extended, ExtendedMeta.empty());
+        this.mobile = orDefault(ext.mobile(), MobileConfig.empty());
+        this.services = copyOrEmpty(ext.services());
+        this.presets = copyOrEmpty(ext.presets());
+        this.overviewDocs = copyOrEmpty(ext.overviewDocs());
+        this.secrets = orDefault(ext.secrets(), SecretsConfig.empty());
+        this.runner = orDefault(ext.runner(), RunnerConfig.empty());
+        this.targets = copyOrEmpty(ext.targets());
+    }
+
+    private static <T> T orDefault(@Nullable T value, T fallback) {
+        return value != null ? value : fallback;
+    }
+
+    private static <T> List<T> copyOrEmpty(@Nullable List<T> list) {
+        return list == null ? List.of() : List.copyOf(list);
+    }
+
+    private static <K, V> Map<K, V> copyOrEmpty(@Nullable Map<K, V> map) {
+        return map == null ? Map.of() : Map.copyOf(map);
     }
 
     /** Creates zero-config defaults rooted at {@code repoRoot}. */

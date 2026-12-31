@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -287,26 +288,33 @@ public final class LocalMobileLifecycle {
         }
         int killed = 0;
         for (String line : lsofRes.output().split("\\R", -1)) {
-            String pid = line.trim();
-            if (!NUMERIC_PID.matcher(pid).matches()) {
-                continue;
-            }
-            long pidVal = Long.parseLong(pid);
-            if (pidVal <= 1L) {
-                continue;
-            }
-            DashboardProcessStreamer.CommandResult psRes = DashboardProcessStreamer.execCapture(
-                    repoRoot, List.of("ps", "-p", pid, "-o", "comm="), 3);
-            if (psRes.exitCode() != 0 || !isKillableWdaProcess(psRes.output())) {
-                continue;
-            }
-            if (terminatePid(pidVal)) {
+            if (tryTerminateWdaPid(repoRoot, line, log)) {
                 killed++;
-                log.accept("Terminated stale WDA listener on :8100 (pid=" + pid + ", comm="
-                        + psRes.output().trim() + ").");
             }
         }
         return killed;
+    }
+
+    private static boolean tryTerminateWdaPid(Path repoRoot, String rawLine, Consumer<String> log) {
+        String pid = rawLine.trim();
+        if (!NUMERIC_PID.matcher(pid).matches()) {
+            return false;
+        }
+        long pidVal = Long.parseLong(pid);
+        if (pidVal <= 1L) {
+            return false;
+        }
+        DashboardProcessStreamer.CommandResult psRes = DashboardProcessStreamer.execCapture(
+                repoRoot, List.of("ps", "-p", pid, "-o", "comm="), 3);
+        if (psRes.exitCode() != 0 || !isKillableWdaProcess(psRes.output())) {
+            return false;
+        }
+        if (!terminatePid(pidVal)) {
+            return false;
+        }
+        log.accept("Terminated stale WDA listener on :8100 (pid=" + pid + ", comm="
+                + psRes.output().trim() + ").");
+        return true;
     }
 
     static boolean isKillableWdaProcess(@Nullable String commOutput) {
@@ -357,10 +365,18 @@ public final class LocalMobileLifecycle {
         if (!Files.isDirectory(productsDir)) {
             return false;
         }
+        return scanProductsForPrebuiltWda(productsDir, buildSdkPattern(simOs));
+    }
+
+    private static @Nullable Pattern buildSdkPattern(@Nullable String simOs) {
         String major = extractMajorVersion(simOs);
-        Pattern sdkPattern = major != null
-                ? Pattern.compile("iphonesimulator" + Pattern.quote(major) + "(?!\\d)", Pattern.CASE_INSENSITIVE)
-                : null;
+        if (major == null) {
+            return null;
+        }
+        return Pattern.compile("iphonesimulator" + Pattern.quote(major) + "(?!\\d)", Pattern.CASE_INSENSITIVE);
+    }
+
+    private static boolean scanProductsForPrebuiltWda(Path productsDir, @Nullable Pattern sdkPattern) {
         boolean hasRunnerApp = false;
         boolean hasMatchingXctestrun = false;
         try (Stream<Path> walk = Files.walk(productsDir, 5)) {
@@ -368,10 +384,8 @@ public final class LocalMobileLifecycle {
                 String name = DashboardJson.fileNameOf(p);
                 if ("WebDriverAgentRunner-Runner.app".equals(name)) {
                     hasRunnerApp = true;
-                } else if (Files.isRegularFile(p) && name.toLowerCase(Locale.ROOT).endsWith(".xctestrun")) {
-                    if (sdkPattern == null || sdkPattern.matcher(name).find()) {
-                        hasMatchingXctestrun = true;
-                    }
+                } else if (isMatchingXctestrun(p, name, sdkPattern)) {
+                    hasMatchingXctestrun = true;
                 }
                 if (hasRunnerApp && hasMatchingXctestrun) {
                     return true;
@@ -381,6 +395,13 @@ public final class LocalMobileLifecycle {
             return false;
         }
         return false;
+    }
+
+    private static boolean isMatchingXctestrun(Path path, String name, @Nullable Pattern sdkPattern) {
+        if (!Files.isRegularFile(path) || !name.toLowerCase(Locale.ROOT).endsWith(".xctestrun")) {
+            return false;
+        }
+        return sdkPattern == null || sdkPattern.matcher(name).find();
     }
 
     static @Nullable String extractMajorVersion(@Nullable String rawVersion) {
@@ -530,29 +551,50 @@ public final class LocalMobileLifecycle {
         if (candidates.isEmpty()) {
             return null;
         }
-        String wantDev = simDevice == null ? "" : simDevice.trim();
-        String wantOs = simOs == null ? "" : simOs.trim();
-        for (SimCandidate c : candidates) {
-            if (!wantDev.isEmpty() && !wantOs.isEmpty()
-                    && matchesDevice(c, wantDev) && matchesOs(c, wantOs)) {
-                return c.udid();
-            }
+        String wantDev = trimOrEmpty(simDevice);
+        String wantOs = trimOrEmpty(simOs);
+        String exact = findExactCandidate(candidates, wantDev, wantOs);
+        if (exact != null) {
+            return exact;
         }
+        String partial = findPartialCandidate(candidates, wantDev, wantOs);
+        return partial != null ? partial : candidates.get(0).udid();
+    }
+
+    private static String trimOrEmpty(@Nullable String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static @Nullable String findExactCandidate(
+            List<SimCandidate> candidates, String wantDev, String wantOs) {
+        if (wantDev.isEmpty() || wantOs.isEmpty()) {
+            return null;
+        }
+        return findFirstCandidate(candidates, c -> matchesDevice(c, wantDev) && matchesOs(c, wantOs));
+    }
+
+    private static @Nullable String findPartialCandidate(
+            List<SimCandidate> candidates, String wantDev, String wantOs) {
         if (!wantDev.isEmpty()) {
-            for (SimCandidate c : candidates) {
-                if (matchesDevice(c, wantDev)) {
-                    return c.udid();
-                }
+            String byDev = findFirstCandidate(candidates, c -> matchesDevice(c, wantDev));
+            if (byDev != null) {
+                return byDev;
             }
         }
         if (!wantOs.isEmpty()) {
-            for (SimCandidate c : candidates) {
-                if (matchesOs(c, wantOs)) {
-                    return c.udid();
-                }
+            return findFirstCandidate(candidates, c -> matchesOs(c, wantOs));
+        }
+        return null;
+    }
+
+    private static @Nullable String findFirstCandidate(
+            List<SimCandidate> candidates, Predicate<SimCandidate> predicate) {
+        for (SimCandidate c : candidates) {
+            if (predicate.test(c)) {
+                return c.udid();
             }
         }
-        return candidates.get(0).udid();
+        return null;
     }
 
     private static boolean matchesDevice(SimCandidate c, String requested) {
@@ -608,17 +650,11 @@ public final class LocalMobileLifecycle {
             return null;
         }
         String trimmed = rawPath.trim();
-        if (trimmed.startsWith("-") || trimmed.contains("..") || trimmed.contains("\\")
-                || trimmed.indexOf('\0') >= 0 || trimmed.startsWith("/")) {
+        if (hasUnsafeRestoreSyntax(trimmed)) {
             return null;
         }
-        Path relPath;
-        try {
-            relPath = Paths.get(trimmed);
-        } catch (RuntimeException e) {
-            return null;
-        }
-        if (relPath.isAbsolute()) {
+        Path relPath = parseRelativeRestorePath(trimmed);
+        if (relPath == null) {
             return null;
         }
         Path normRoot = repoRoot.toAbsolutePath().normalize();
@@ -626,19 +662,37 @@ public final class LocalMobileLifecycle {
         if (!target.startsWith(normRoot) || target.equals(normRoot)) {
             return null;
         }
-        if (!Files.exists(target) || hasSymlinkInChain(normRoot, target)) {
+        return isContainedExistingRealPath(normRoot, target) ? trimmed : null;
+    }
+
+    private static boolean hasUnsafeRestoreSyntax(String trimmed) {
+        return trimmed.startsWith("-")
+                || trimmed.contains("..")
+                || trimmed.contains("\\")
+                || trimmed.indexOf('\0') >= 0
+                || trimmed.startsWith("/");
+    }
+
+    private static @Nullable Path parseRelativeRestorePath(String trimmed) {
+        try {
+            Path relPath = Paths.get(trimmed);
+            return relPath.isAbsolute() ? null : relPath;
+        } catch (RuntimeException e) {
             return null;
+        }
+    }
+
+    private static boolean isContainedExistingRealPath(Path normRoot, Path target) {
+        if (!Files.exists(target) || hasSymlinkInChain(normRoot, target)) {
+            return false;
         }
         try {
             Path realRoot = normRoot.toRealPath();
             Path realTarget = target.toRealPath();
-            if (!realTarget.startsWith(realRoot) || realTarget.equals(realRoot)) {
-                return null;
-            }
+            return realTarget.startsWith(realRoot) && !realTarget.equals(realRoot);
         } catch (IOException e) {
-            return null;
+            return false;
         }
-        return trimmed;
     }
 
     private static boolean hasSymlinkInChain(Path root, Path target) {

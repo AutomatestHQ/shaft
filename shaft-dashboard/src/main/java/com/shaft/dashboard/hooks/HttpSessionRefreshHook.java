@@ -172,22 +172,32 @@ final class HttpSessionRefreshHook implements PreflightHook {
             return;
         }
         for (String pair : rawMap.split(",", -1)) {
-            int eq = pair.indexOf('=');
-            if (eq <= 0) {
-                continue;
-            }
-            String headerName = pair.substring(0, eq).trim();
-            String valueSpec = pair.substring(eq + 1).trim();
-            if (headerName.isEmpty() || valueSpec.isEmpty() || hasControlChars(headerName)) {
-                continue;
-            }
-            String resolved = (valueSpec.contains("${token}") || valueSpec.contains("${prop:"))
-                    ? interpolate(repoRoot, valueSpec, currentToken)
-                    : resolvePropertyWithOverlay(repoRoot, valueSpec);
-            if (resolved != null && !resolved.isBlank() && !hasControlChars(resolved)) {
-                reqBuilder.setHeader(headerName, resolved);
-            }
+            applyMappedHeaderPair(repoRoot, reqBuilder, pair, currentToken);
         }
+    }
+
+    private void applyMappedHeaderPair(
+            Path repoRoot, HttpRequest.Builder reqBuilder, String pair, String currentToken) {
+        int eq = pair.indexOf('=');
+        if (eq <= 0) {
+            return;
+        }
+        String headerName = pair.substring(0, eq).trim();
+        String valueSpec = pair.substring(eq + 1).trim();
+        if (headerName.isEmpty() || valueSpec.isEmpty() || hasControlChars(headerName)) {
+            return;
+        }
+        String resolved = resolveHeaderValue(repoRoot, valueSpec, currentToken);
+        if (resolved != null && !resolved.isBlank() && !hasControlChars(resolved)) {
+            reqBuilder.setHeader(headerName, resolved);
+        }
+    }
+
+    private @Nullable String resolveHeaderValue(Path repoRoot, String valueSpec, String currentToken) {
+        if (valueSpec.contains("${token}") || valueSpec.contains("${prop:")) {
+            return interpolate(repoRoot, valueSpec, currentToken);
+        }
+        return resolvePropertyWithOverlay(repoRoot, valueSpec);
     }
 
     private HookResult processSuccessBody(Path repoRoot, @Nullable String body) {
@@ -390,23 +400,10 @@ final class HttpSessionRefreshHook implements PreflightHook {
     private String resolveCurrentToken(Path repoRoot) {
         String extractField = resolveExtractField();
         String writeField = resolveWriteTargetField(extractField);
-        String targetJson = options.get("targetJsonFile");
-        if (targetJson != null && !targetJson.isBlank()) {
-            try {
-                Path target = resolveValidatedTargetJson(repoRoot, targetJson.trim());
-                if (Files.isRegularFile(target)) {
-                    Map<String, Object> existing =
-                            DashboardJson.parseObject(Files.readString(target, StandardCharsets.UTF_8));
-                    for (String candField : List.of(writeField, extractField, "sessionId", "token")) {
-                        Object v = extractDotPath(existing, candField);
-                        if (v instanceof String s && isConfiguredValue(s)) {
-                            return s.trim();
-                        }
-                    }
-                }
-            } catch (Exception ignored) {
-                // Fall back to secretsStore lookup when targetJsonFile is absent or unreadable.
-            }
+        String fromJson = readTokenFromTargetJson(
+                repoRoot, options.get("targetJsonFile"), List.of(writeField, extractField, "sessionId", "token"));
+        if (fromJson != null) {
+            return fromJson;
         }
         for (String candKey : List.of(writeField, extractField, "token")) {
             String s = secretsStore.resolveSecret(candKey);
@@ -415,6 +412,36 @@ final class HttpSessionRefreshHook implements PreflightHook {
             }
         }
         return "";
+    }
+
+    private static @Nullable String readTokenFromTargetJson(
+            Path repoRoot, @Nullable String targetJson, List<String> candidateFields) {
+        if (targetJson == null || targetJson.isBlank()) {
+            return null;
+        }
+        try {
+            Path target = resolveValidatedTargetJson(repoRoot, targetJson.trim());
+            if (!Files.isRegularFile(target)) {
+                return null;
+            }
+            Map<String, Object> existing =
+                    DashboardJson.parseObject(Files.readString(target, StandardCharsets.UTF_8));
+            return firstConfiguredToken(existing, candidateFields);
+        } catch (Exception ignored) {
+            // Fall back to secretsStore lookup when targetJsonFile is absent or unreadable.
+            return null;
+        }
+    }
+
+    private static @Nullable String firstConfiguredToken(
+            Map<String, Object> existing, List<String> candidateFields) {
+        for (String candField : candidateFields) {
+            Object v = extractDotPath(existing, candField);
+            if (v instanceof String s && isConfiguredValue(s)) {
+                return s.trim();
+            }
+        }
+        return null;
     }
 
     private static @Nullable String readConfiguredProperty(Path file, String key) {
@@ -445,8 +472,7 @@ final class HttpSessionRefreshHook implements PreflightHook {
     }
 
     private static Path resolveValidatedTargetJson(Path repoRoot, String relPath) throws IOException {
-        if (relPath.isBlank() || relPath.contains("..") || relPath.contains("\\")
-                || hasControlChars(relPath) || Path.of(relPath).isAbsolute()) {
+        if (isUnsafeRelativeTargetPath(relPath)) {
             throw new SecurityException("Unsafe targetJsonFile path: " + relPath);
         }
         Path normalizedRoot = repoRoot.toAbsolutePath().normalize();
@@ -455,6 +481,16 @@ final class HttpSessionRefreshHook implements PreflightHook {
         if (!target.startsWith(realRoot) || Files.isSymbolicLink(target)) {
             throw new SecurityException("targetJsonFile escapes repoRoot or is a symlink");
         }
+        verifyAncestorWithinRoot(target, realRoot);
+        return target;
+    }
+
+    private static boolean isUnsafeRelativeTargetPath(String relPath) {
+        return relPath.isBlank() || relPath.contains("..") || relPath.contains("\\")
+                || hasControlChars(relPath) || Path.of(relPath).isAbsolute();
+    }
+
+    private static void verifyAncestorWithinRoot(Path target, Path realRoot) throws IOException {
         // Verify no existing ancestor is a symlink escaping realRoot
         Path ancestor = target.getParent();
         while (ancestor != null && !Files.exists(ancestor)) {
@@ -463,7 +499,6 @@ final class HttpSessionRefreshHook implements PreflightHook {
         if (ancestor != null && !ancestor.toRealPath().startsWith(realRoot)) {
             throw new SecurityException("targetJsonFile parent escapes repoRoot via symlink");
         }
-        return target;
     }
 
     private static void updateTargetJson(Path repoRoot, String relPath, String field, String token) throws Exception {

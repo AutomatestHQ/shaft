@@ -570,49 +570,71 @@ public final class YamlConfigLoader {
             return SecretsConfig.empty();
         }
         Map<String, Object> map = DashboardJson.asObjectMap(m);
+        List<SessionFileConfig> sessionFiles = parseSessionFiles(repoRoot, map.get("sessionFiles"), strict, warnings);
+        List<SecretKeyConfig> keys = parseSecretKeys(map.get("keys"), strict, warnings);
+        return new SecretsConfig(sessionFiles, keys);
+    }
+
+    private static List<SessionFileConfig> parseSessionFiles(
+            Path repoRoot, @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof List<?> sfList)) {
+            return List.of();
+        }
         List<SessionFileConfig> sessionFiles = new ArrayList<>();
-        if (map.get("sessionFiles") instanceof List<?> sfList) {
-            for (Object item : sfList) {
-                if (!(item instanceof Map<?, ?> sfMap)) {
-                    continue;
-                }
-                Map<String, Object> row = DashboardJson.asObjectMap(sfMap);
-                String path = DashboardJson.str(row, "path", "").trim();
-                String field = DashboardJson.str(row, "field", "token").trim();
-                if (!isSafeRelativePath(repoRoot, path)) {
-                    failOrWarnSecurity(strict, warnings, "secrets.sessionFiles path escapes repoRoot: " + path);
-                    continue;
-                }
-                if (!path.toLowerCase(Locale.ROOT).endsWith(".json")) {
-                    failOrWarnArg(strict, warnings, "secrets.sessionFiles path must end with .json: " + path);
-                    continue;
-                }
-                if (!DashboardRunValidator.SAFE_TOKEN.matcher(field).matches()) {
-                    failOrWarnArg(strict, warnings, "Invalid secrets.sessionFiles field: " + field);
-                    continue;
-                }
-                String label = sanitizeOptionalLabel(DashboardJson.str(row, "label", path), path);
-                sessionFiles.add(new SessionFileConfig(path, label, field));
+        for (Object item : sfList) {
+            SessionFileConfig entry = parseSessionFileEntry(repoRoot, item, strict, warnings);
+            if (entry != null) {
+                sessionFiles.add(entry);
             }
+        }
+        return sessionFiles;
+    }
+
+    private static @Nullable SessionFileConfig parseSessionFileEntry(
+            Path repoRoot, @Nullable Object item, boolean strict, List<String> warnings) {
+        if (!(item instanceof Map<?, ?> sfMap)) {
+            return null;
+        }
+        Map<String, Object> row = DashboardJson.asObjectMap(sfMap);
+        String path = DashboardJson.str(row, "path", "").trim();
+        String field = DashboardJson.str(row, "field", "token").trim();
+        if (!isSafeRelativePath(repoRoot, path)) {
+            failOrWarnSecurity(strict, warnings, "secrets.sessionFiles path escapes repoRoot: " + path);
+            return null;
+        }
+        if (!path.toLowerCase(Locale.ROOT).endsWith(".json")) {
+            failOrWarnArg(strict, warnings, "secrets.sessionFiles path must end with .json: " + path);
+            return null;
+        }
+        if (!DashboardRunValidator.SAFE_TOKEN.matcher(field).matches()) {
+            failOrWarnArg(strict, warnings, "Invalid secrets.sessionFiles field: " + field);
+            return null;
+        }
+        String label = sanitizeOptionalLabel(DashboardJson.str(row, "label", path), path);
+        return new SessionFileConfig(path, label, field);
+    }
+
+    private static List<SecretKeyConfig> parseSecretKeys(
+            @Nullable Object raw, boolean strict, List<String> warnings) {
+        if (!(raw instanceof List<?> keyList)) {
+            return List.of();
         }
         List<SecretKeyConfig> keys = new ArrayList<>();
-        if (map.get("keys") instanceof List<?> keyList) {
-            for (Object item : keyList) {
-                if (!(item instanceof Map<?, ?> kMap)) {
-                    continue;
-                }
-                Map<String, Object> row = DashboardJson.asObjectMap(kMap);
-                String key = DashboardJson.str(row, "key", "").trim();
-                if (!DashboardRunValidator.SAFE_TOKEN.matcher(key).matches()) {
-                    failOrWarnArg(strict, warnings, "Invalid secrets.keys entry: " + key);
-                    continue;
-                }
-                String category = sanitizeOptionalLabel(DashboardJson.str(row, "category", "general"), "general");
-                String label = sanitizeOptionalLabel(DashboardJson.str(row, "label", key), key);
-                keys.add(new SecretKeyConfig(key, category, label));
+        for (Object item : keyList) {
+            if (!(item instanceof Map<?, ?> kMap)) {
+                continue;
             }
+            Map<String, Object> row = DashboardJson.asObjectMap(kMap);
+            String key = DashboardJson.str(row, "key", "").trim();
+            if (!DashboardRunValidator.SAFE_TOKEN.matcher(key).matches()) {
+                failOrWarnArg(strict, warnings, "Invalid secrets.keys entry: " + key);
+                continue;
+            }
+            String category = sanitizeOptionalLabel(DashboardJson.str(row, "category", "general"), "general");
+            String label = sanitizeOptionalLabel(DashboardJson.str(row, "label", key), key);
+            keys.add(new SecretKeyConfig(key, category, label));
         }
-        return new SecretsConfig(sessionFiles, keys);
+        return keys;
     }
 
     private static RunnerConfig parseRunnerConfig(
@@ -872,10 +894,7 @@ public final class YamlConfigLoader {
      * multi-level parent traversal, and shell metacharacters.
      */
     public static boolean isSafeRepoOrSiblingPath(Path repoRoot, String rawPath) {
-        if (rawPath == null || rawPath.isBlank()
-                || rawPath.contains("\\")
-                || rawPath.indexOf('\0') >= 0
-                || !DashboardRunValidator.SAFE_CLI_ARG.matcher(rawPath).matches()) {
+        if (rawPath == null || !hasValidPathSyntax(rawPath)) {
             return false;
         }
         Path p = Path.of(rawPath);
@@ -885,6 +904,17 @@ public final class YamlConfigLoader {
         if (!rawPath.contains("..")) {
             return repoRoot.resolve(p).normalize().startsWith(repoRoot);
         }
+        return isSafeImmediateSiblingPath(repoRoot, rawPath, p);
+    }
+
+    private static boolean hasValidPathSyntax(String rawPath) {
+        return !rawPath.isBlank()
+                && !rawPath.contains("\\")
+                && rawPath.indexOf('\0') < 0
+                && DashboardRunValidator.SAFE_CLI_ARG.matcher(rawPath).matches();
+    }
+
+    private static boolean isSafeImmediateSiblingPath(Path repoRoot, String rawPath, Path parsedPath) {
         if (!rawPath.startsWith("../")) {
             return false;
         }
@@ -896,7 +926,7 @@ public final class YamlConfigLoader {
         if (parent == null) {
             return false;
         }
-        Path resolved = repoRoot.resolve(p).normalize();
+        Path resolved = repoRoot.resolve(parsedPath).normalize();
         return resolved.startsWith(parent) && !resolved.equals(parent);
     }
 }

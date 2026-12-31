@@ -62,17 +62,8 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         boolean autoAllure = DashboardJson.bool(cfg, "autoAllure",
                 "nightly".equals(runType) || "scheduled".equals(runType));
 
-        List<String> warnings = new ArrayList<>();
-        if ("none".equals(buildTool)) {
-            warnings.add("No pom.xml or Gradle build script found under " + repoRoot);
-        }
-
         Map<String, Object> targetInfo = targetProvider.resolveTarget(repoRoot, platform, target);
-        if (!Boolean.TRUE.equals(targetInfo.get("ready"))) {
-            for (String w : DashboardJson.asStringList(targetInfo.get("warnings"))) {
-                warnings.add(w);
-            }
-        }
+        List<String> warnings = collectInitialWarnings(repoRoot, buildTool, targetInfo);
 
         ShaftDashboardConfig dashConfig = YamlConfigLoader.loadOrDefault(repoRoot);
         ResolvedScope resolvedScope = resolveTaxonomyScope(scope, scopeId, dashConfig, warnings);
@@ -121,6 +112,27 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         out.put("suiteValid", suiteValid);
         out.put("canExecuteLocally", safe && suiteValid);
         out.put("warnings", warnings);
+        putOptionalPlanFields(out, transientSuite, cfg, cmdArgs);
+        return out;
+    }
+
+    private static List<String> collectInitialWarnings(
+            Path repoRoot, String buildTool, Map<String, Object> targetInfo) {
+        List<String> warnings = new ArrayList<>();
+        if ("none".equals(buildTool)) {
+            warnings.add("No pom.xml or Gradle build script found under " + repoRoot);
+        }
+        if (!Boolean.TRUE.equals(targetInfo.get("ready"))) {
+            warnings.addAll(DashboardJson.asStringList(targetInfo.get("warnings")));
+        }
+        return warnings;
+    }
+
+    private static void putOptionalPlanFields(
+            Map<String, Object> out,
+            TransientSuiteResult transientSuite,
+            Map<String, Object> cfg,
+            List<String> cmdArgs) {
         if (transientSuite.suitePath() != null) {
             out.put("transientSuitePath", transientSuite.suitePath());
         }
@@ -131,7 +143,6 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         if (autoResolvedApp != null) {
             out.put("autoResolvedApp", autoResolvedApp);
         }
-        return out;
     }
 
     private record ResolvedScope(String effectiveScope, String effectiveScopeId, boolean valid) {}
@@ -243,40 +254,68 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
                     DashboardJson.asStringList(cfg.get("excludeGroups")),
                     dashConfig.resolveExcludeGroups(suppliedParams));
 
-            boolean hasTransform = !suiteParams.isEmpty() || !testParams.isEmpty()
-                    || !testFilters.isEmpty() || !includeGroups.isEmpty() || !excludeGroups.isEmpty();
+            boolean hasTransform = hasSuiteTransform(
+                    suiteParams, testParams, testFilters, includeGroups, excludeGroups);
             if ("suite".equals(scope) && !scopeId.isEmpty() && hasTransform
                     && resolveSafeRepoPath(repoRoot, scopeId) != null) {
                 String xml = TransientSuiteXmlBuilder.renderTransformedSuite(
                         repoRoot, scopeId, suiteParams, testParams, testFilters, includeGroups, excludeGroups);
-                String path = materialize
-                        ? TransientSuiteXmlBuilder.writeRenderedSuite(repoRoot, xml)
-                        : PREVIEW_TRANSIENT_SUITE_PATH;
-                return new TransientSuiteResult(path, xml);
+                return stageRenderedSuite(repoRoot, xml, materialize);
             }
             if (!DashboardJson.bool(cfg, "generateTransientSuite", false)) {
                 return TransientSuiteResult.NONE;
             }
-            List<String> classes = new ArrayList<>();
-            List<String> methods = new ArrayList<>();
-            String customClass = DashboardJson.str(cfg, "customClass", "").trim();
-            String customMethod = DashboardJson.str(cfg, "customMethod", "").trim();
-            if ("class".equals(scope) && !customClass.isEmpty()) {
-                classes.add(customClass);
-                if (!customMethod.isEmpty()) {
-                    methods.add(customMethod);
-                }
-            }
-            String xml = TransientSuiteXmlBuilder.renderXml(
-                    "DashboardRun", includeGroups, excludeGroups, classes, methods, suiteParams, testParams);
-            String path = materialize
-                    ? TransientSuiteXmlBuilder.writeRenderedSuite(repoRoot, xml)
-                    : PREVIEW_TRANSIENT_SUITE_PATH;
-            return new TransientSuiteResult(path, xml);
+            return buildCustomTransientSuite(
+                    repoRoot, scope, cfg, includeGroups, excludeGroups, suiteParams, testParams, materialize);
         } catch (IOException | RuntimeException e) {
             warnings.add("Could not stage transient suite XML: " + e.getMessage());
             return TransientSuiteResult.NONE;
         }
+    }
+
+    private static boolean hasSuiteTransform(
+            Map<String, String> suiteParams,
+            Map<String, String> testParams,
+            Map<String, String> testFilters,
+            List<String> includeGroups,
+            List<String> excludeGroups) {
+        return !suiteParams.isEmpty()
+                || !testParams.isEmpty()
+                || !testFilters.isEmpty()
+                || !includeGroups.isEmpty()
+                || !excludeGroups.isEmpty();
+    }
+
+    private static TransientSuiteResult buildCustomTransientSuite(
+            Path repoRoot,
+            String scope,
+            Map<String, Object> cfg,
+            List<String> includeGroups,
+            List<String> excludeGroups,
+            Map<String, String> suiteParams,
+            Map<String, String> testParams,
+            boolean materialize) throws IOException {
+        List<String> classes = new ArrayList<>();
+        List<String> methods = new ArrayList<>();
+        String customClass = DashboardJson.str(cfg, "customClass", "").trim();
+        String customMethod = DashboardJson.str(cfg, "customMethod", "").trim();
+        if ("class".equals(scope) && !customClass.isEmpty()) {
+            classes.add(customClass);
+            if (!customMethod.isEmpty()) {
+                methods.add(customMethod);
+            }
+        }
+        String xml = TransientSuiteXmlBuilder.renderXml(
+                "DashboardRun", includeGroups, excludeGroups, classes, methods, suiteParams, testParams);
+        return stageRenderedSuite(repoRoot, xml, materialize);
+    }
+
+    private static TransientSuiteResult stageRenderedSuite(
+            Path repoRoot, String xml, boolean materialize) throws IOException {
+        String path = materialize
+                ? TransientSuiteXmlBuilder.writeRenderedSuite(repoRoot, xml)
+                : PREVIEW_TRANSIENT_SUITE_PATH;
+        return new TransientSuiteResult(path, xml);
     }
 
     private static List<String> mergeUniqueStrings(List<String> first, List<String> second) {
@@ -437,6 +476,18 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         Set<String> mavenProfiles = new LinkedHashSet<>();
         Map<String, String> targetSysProps = new LinkedHashMap<>();
 
+        for (String key : buildTargetLookupKeys(platform, target)) {
+            ShaftDashboardConfig.TargetOverrideConfig override = targets.get(key);
+            if (override != null) {
+                collectTargetOverride(override, mavenProfiles, targetSysProps, warnings);
+            }
+        }
+        addValidatedMavenProfile(
+                DashboardJson.str(cfg, "mavenProfile", ""), "mavenProfile", mavenProfiles, warnings);
+        appendUniqueTargetFlags(buildTool, mavenProfiles, targetSysProps, args);
+    }
+
+    private static List<String> buildTargetLookupKeys(String platform, String target) {
         List<String> lookupKeys = new ArrayList<>(3);
         lookupKeys.add(platform);
         if (!target.equals(platform)) {
@@ -446,54 +497,68 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         if (!lookupKeys.contains(combined)) {
             lookupKeys.add(combined);
         }
-        for (String key : lookupKeys) {
-            ShaftDashboardConfig.TargetOverrideConfig override = targets.get(key);
-            if (override == null) {
-                continue;
-            }
-            if (override.mavenProfile() != null && !override.mavenProfile().isBlank()) {
-                String mp = override.mavenProfile().trim();
-                if (DashboardRunValidator.SAFE_TOKEN.matcher(mp).matches()) {
-                    mavenProfiles.add(mp);
-                } else {
-                    warnings.add("Ignored invalid target mavenProfile: " + mp);
-                }
-            }
-            for (Map.Entry<String, String> entry : override.systemProperties().entrySet()) {
-                String k = entry.getKey() == null ? "" : entry.getKey().trim();
-                String v = entry.getValue() == null ? "" : entry.getValue().trim();
-                if (!k.isEmpty() && DashboardRunValidator.SAFE_TOKEN.matcher(k).matches()
-                        && DashboardRunValidator.SAFE_CLI_ARG.matcher(v).matches()) {
-                    targetSysProps.put(k, v);
-                } else {
-                    warnings.add("Ignored unsafe target systemProperty: " + k);
-                }
-            }
-        }
+        return lookupKeys;
+    }
 
-        String explicitMavenProfile = DashboardJson.str(cfg, "mavenProfile", "").trim();
-        if (!explicitMavenProfile.isEmpty()) {
-            if (DashboardRunValidator.SAFE_TOKEN.matcher(explicitMavenProfile).matches()) {
-                mavenProfiles.add(explicitMavenProfile);
-            } else {
-                warnings.add("Ignored invalid mavenProfile: " + explicitMavenProfile);
-            }
+    private static void collectTargetOverride(
+            ShaftDashboardConfig.TargetOverrideConfig override,
+            Set<String> mavenProfiles,
+            Map<String, String> targetSysProps,
+            List<String> warnings) {
+        addValidatedMavenProfile(override.mavenProfile(), "target mavenProfile", mavenProfiles, warnings);
+        for (Map.Entry<String, String> entry : override.systemProperties().entrySet()) {
+            addValidatedSystemProperty(entry.getKey(), entry.getValue(), targetSysProps, warnings);
         }
+    }
 
+    private static void addValidatedMavenProfile(
+            @Nullable String rawProfile,
+            String label,
+            Set<String> mavenProfiles,
+            List<String> warnings) {
+        if (rawProfile == null || rawProfile.isBlank()) {
+            return;
+        }
+        String mp = rawProfile.trim();
+        if (DashboardRunValidator.SAFE_TOKEN.matcher(mp).matches()) {
+            mavenProfiles.add(mp);
+        } else {
+            warnings.add("Ignored invalid " + label + ": " + mp);
+        }
+    }
+
+    private static void addValidatedSystemProperty(
+            @Nullable String rawKey,
+            @Nullable String rawValue,
+            Map<String, String> targetSysProps,
+            List<String> warnings) {
+        String k = rawKey == null ? "" : rawKey.trim();
+        String v = rawValue == null ? "" : rawValue.trim();
+        if (!k.isEmpty() && DashboardRunValidator.SAFE_TOKEN.matcher(k).matches()
+                && DashboardRunValidator.SAFE_CLI_ARG.matcher(v).matches()) {
+            targetSysProps.put(k, v);
+        } else {
+            warnings.add("Ignored unsafe target systemProperty: " + k);
+        }
+    }
+
+    private static void appendUniqueTargetFlags(
+            String buildTool,
+            Set<String> mavenProfiles,
+            Map<String, String> targetSysProps,
+            List<String> args) {
         if (!"gradle".equals(buildTool)) {
             for (String mp : mavenProfiles) {
-                String flag = "-P" + mp;
-                if (!args.contains(flag)) {
-                    args.add(flag);
-                }
+                addIfAbsent(args, "-P" + mp);
             }
         }
-        targetSysProps.forEach((k, v) -> {
-            String flag = "-D" + k + "=" + v;
-            if (!args.contains(flag)) {
-                args.add(flag);
-            }
-        });
+        targetSysProps.forEach((k, v) -> addIfAbsent(args, "-D" + k + "=" + v));
+    }
+
+    private static void addIfAbsent(List<String> args, String flag) {
+        if (!args.contains(flag)) {
+            args.add(flag);
+        }
     }
 
     private static void appendProfileArg(

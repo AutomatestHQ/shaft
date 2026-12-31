@@ -169,7 +169,7 @@ public final class SetupManager {
     }
 
     private int executeServiceStart(Path root, Map<String, Object> request, Consumer<String> log)
-            throws IOException, InterruptedException {
+            throws IOException {
         String serviceId = DashboardJson.str(request, "serviceId", "").trim();
         ServiceConfig svc = findConfiguredService(root, serviceId);
         if (svc == null) {
@@ -187,12 +187,13 @@ public final class SetupManager {
         List<String> cmd = DashboardRunValidator.validateCommandArgs(svc.startCommand());
         if (svc.tcpPort() <= 0) {
             log.accept("Starting service '" + svc.label() + "': " + DashboardRunValidator.formatCommand(cmd));
-            DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(root, cmd, 60);
-            if (!res.output().isBlank()) {
-                log.accept(res.output());
-            }
-            return res.exitCode() == 0 ? 0 : 1;
+            return runCaptureAndLog(root, cmd, 60, log);
         }
+        return startDaemonService(root, svc, cmd, log);
+    }
+
+    private static int startDaemonService(
+            Path root, ServiceConfig svc, List<String> cmd, Consumer<String> log) throws IOException {
         Path logFile = root.resolve("target/shaft-dashboard/service-" + svc.id() + ".log").normalize();
         Path logParent = logFile.getParent();
         if (logParent != null) {
@@ -206,7 +207,10 @@ public final class SetupManager {
         pb.redirectErrorStream(true);
         pb.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
         pb.environment().putAll(HostEnvSupport.buildChildEnv(HostEnvSupport.detectOsFamily()));
-        Process proc = pb.start();
+        return awaitServiceReady(pb.start(), svc, log);
+    }
+
+    private static int awaitServiceReady(Process proc, ServiceConfig svc, Consumer<String> log) {
         try {
             for (int i = 0; i < 15; i++) {
                 if (isLoopbackPortOpen(svc.tcpPort(), SERVICE_PORT_TIMEOUT_MS)) {
@@ -286,29 +290,38 @@ public final class SetupManager {
     private static int buildAndroidApp(Path root, MobileConfig mobile, Consumer<String> log) {
         String rawDir = mobile.androidBuildDir().trim();
         String task = mobile.androidBuildTask().trim();
-        if (rawDir.isEmpty() || task.isEmpty()) {
-            log.accept("mobile.androidBuildDir and mobile.androidBuildTask must be configured in shaft-dashboard.yaml.");
-            return 1;
-        }
-        if (!YamlConfigLoader.isSafeRepoOrSiblingPath(root, rawDir)
-                || task.contains("..")
-                || !SAFE_GRADLE_TASK.matcher(task).matches()) {
-            log.accept("Rejected unsafe Android build directory or Gradle task configuration.");
-            return 1;
-        }
-        Path buildDir = YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(root, rawDir);
-        if (buildDir == null || !Files.isDirectory(buildDir)) {
-            log.accept("Android build directory not found or rejected: " + rawDir);
+        Path buildDir = resolveAndroidBuildDir(root, rawDir, task, log);
+        if (buildDir == null) {
             return 1;
         }
         String gradleExe = DashboardRunValidator.resolveGradleExecutable(buildDir, HostEnvSupport.detectOsFamily());
         List<String> cmd = DashboardRunValidator.validateCommandArgs(List.of(gradleExe, task));
         log.accept("Building Android app in " + rawDir + ": " + DashboardRunValidator.formatCommand(cmd));
-        DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(buildDir, cmd, 600);
-        if (!res.output().isBlank()) {
-            log.accept(res.output());
+        return runCaptureAndLog(buildDir, cmd, 600, log);
+    }
+
+    private static @Nullable Path resolveAndroidBuildDir(
+            Path root, String rawDir, String task, Consumer<String> log) {
+        if (rawDir.isEmpty() || task.isEmpty()) {
+            log.accept("mobile.androidBuildDir and mobile.androidBuildTask must be configured in shaft-dashboard.yaml.");
+            return null;
         }
-        return res.exitCode() == 0 ? 0 : 1;
+        if (!isSafeAndroidBuildConfig(root, rawDir, task)) {
+            log.accept("Rejected unsafe Android build directory or Gradle task configuration.");
+            return null;
+        }
+        Path buildDir = YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(root, rawDir);
+        if (buildDir == null || !Files.isDirectory(buildDir)) {
+            log.accept("Android build directory not found or rejected: " + rawDir);
+            return null;
+        }
+        return buildDir;
+    }
+
+    private static boolean isSafeAndroidBuildConfig(Path root, String rawDir, String task) {
+        return YamlConfigLoader.isSafeRepoOrSiblingPath(root, rawDir)
+                && !task.contains("..")
+                && SAFE_GRADLE_TASK.matcher(task).matches();
     }
 
     private static int buildIosApp(Path root, MobileConfig mobile, String requestedScheme, Consumer<String> log) {
@@ -321,26 +334,49 @@ public final class SetupManager {
             log.accept("mobile.iosBuildWorkspace is missing or invalid in shaft-dashboard.yaml.");
             return 1;
         }
-        List<String> allowedSchemes = mobile.iosBuildSchemes();
-        if (allowedSchemes.isEmpty()) {
-            log.accept("mobile.iosBuildSchemes must declare at least one allowlisted scheme in shaft-dashboard.yaml.");
+        String scheme = resolveIosScheme(mobile, requestedScheme, log);
+        if (scheme == null) {
             return 1;
         }
-        String scheme = requestedScheme.isEmpty() ? allowedSchemes.getFirst() : requestedScheme;
-        if (!allowedSchemes.contains(scheme)) {
-            log.accept("Requested iOS scheme '" + scheme + "' is not in mobile.iosBuildSchemes allowlist.");
-            return 1;
-        }
-        Path wsPath = YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(root, rawWorkspace);
-        if (wsPath == null || !Files.exists(wsPath)) {
-            log.accept("iOS workspace not found or rejected: " + rawWorkspace);
+        Path wsPath = resolveExistingIosWorkspace(root, rawWorkspace, log);
+        if (wsPath == null) {
             return 1;
         }
         Path workDir = wsPath.getParent() != null ? wsPath.getParent() : root;
         List<String> cmd = DashboardRunValidator.validateCommandArgs(List.of(
                 "xcodebuild", "-workspace", wsPath.toString(), "-scheme", scheme, "-sdk", "iphonesimulator", "build"));
         log.accept("Building iOS simulator app (" + scheme + "): " + DashboardRunValidator.formatCommand(cmd));
-        DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(workDir, cmd, 600);
+        return runCaptureAndLog(workDir, cmd, 600, log);
+    }
+
+    private static @Nullable String resolveIosScheme(
+            MobileConfig mobile, String requestedScheme, Consumer<String> log) {
+        List<String> allowedSchemes = mobile.iosBuildSchemes();
+        if (allowedSchemes.isEmpty()) {
+            log.accept("mobile.iosBuildSchemes must declare at least one allowlisted scheme in shaft-dashboard.yaml.");
+            return null;
+        }
+        String scheme = requestedScheme.isEmpty() ? allowedSchemes.getFirst() : requestedScheme;
+        if (!allowedSchemes.contains(scheme)) {
+            log.accept("Requested iOS scheme '" + scheme + "' is not in mobile.iosBuildSchemes allowlist.");
+            return null;
+        }
+        return scheme;
+    }
+
+    private static @Nullable Path resolveExistingIosWorkspace(
+            Path root, String rawWorkspace, Consumer<String> log) {
+        Path wsPath = YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(root, rawWorkspace);
+        if (wsPath == null || !Files.exists(wsPath)) {
+            log.accept("iOS workspace not found or rejected: " + rawWorkspace);
+            return null;
+        }
+        return wsPath;
+    }
+
+    private static int runCaptureAndLog(
+            Path workDir, List<String> cmd, int timeoutSec, Consumer<String> log) {
+        DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(workDir, cmd, timeoutSec);
         if (!res.output().isBlank()) {
             log.accept(res.output());
         }

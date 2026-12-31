@@ -204,15 +204,14 @@ public final class SecretsStore {
     }
 
     private Path resolveSafeSessionJsonPath(String sessionRel) throws IOException {
-        if (sessionRel.contains("..") || sessionRel.contains("\\") || hasControlChars(sessionRel)
-                || !sessionRel.toLowerCase(Locale.ROOT).endsWith(".json")) {
+        if (hasInvalidSessionPathChars(sessionRel) || !sessionRel.toLowerCase(Locale.ROOT).endsWith(".json")) {
             throw new IllegalArgumentException("Invalid session JSON path: " + sessionRel);
         }
         Path relPath = Path.of(sessionRel);
         if (relPath.isAbsolute()) {
             throw new SecurityException("Absolute session JSON path rejected: " + sessionRel);
         }
-        Path realRoot = Files.exists(repoRoot) ? repoRoot.toRealPath() : repoRoot;
+        Path realRoot = resolveRealRepoRoot();
         Path target = realRoot.resolve(relPath).normalize();
         if (!target.startsWith(realRoot) || Files.isSymbolicLink(target)) {
             throw new SecurityException("Session JSON path escapes repository or is a symlink");
@@ -221,6 +220,19 @@ public final class SecretsStore {
         if (normRel.startsWith(".shaft-dashboard/") && !isExplicitlyConfiguredSessionFile(normRel)) {
             throw new SecurityException("Refusing to overwrite internal dashboard state file: " + normRel);
         }
+        verifySessionTargetWithinRoot(target, realRoot);
+        return target;
+    }
+
+    private static boolean hasInvalidSessionPathChars(String path) {
+        return path.contains("..") || path.contains("\\") || hasControlChars(path);
+    }
+
+    private Path resolveRealRepoRoot() throws IOException {
+        return Files.exists(repoRoot) ? repoRoot.toRealPath() : repoRoot;
+    }
+
+    private static void verifySessionTargetWithinRoot(Path target, Path realRoot) throws IOException {
         Path ancestor = target;
         while (ancestor != null && !Files.exists(ancestor)) {
             ancestor = ancestor.getParent();
@@ -231,7 +243,6 @@ public final class SecretsStore {
         if (Files.exists(target) && !target.toRealPath().startsWith(realRoot)) {
             throw new SecurityException("Session JSON file escapes repository root via symlink");
         }
-        return target;
     }
 
     private boolean isExplicitlyConfiguredSessionFile(String normRel) {
@@ -309,49 +320,63 @@ public final class SecretsStore {
 
     private void inspectConfiguredSessionFile(
             SessionFileConfig sf, List<Map<String, Object>> out, Set<String> seenFileKeys) {
-        if (sf.path().isBlank() || sf.path().contains("..") || sf.path().contains("\\") || hasControlChars(sf.path())) {
+        if (sf.path().isBlank() || hasInvalidSessionPathChars(sf.path())) {
             return;
         }
-        Path relPath = Path.of(sf.path());
-        if (relPath.isAbsolute()) {
+        Path realRoot = resolveRealRepoRootQuiet();
+        if (realRoot == null) {
             return;
         }
-        Path realRoot;
-        try {
-            realRoot = Files.exists(repoRoot) ? repoRoot.toRealPath() : repoRoot;
-        } catch (IOException e) {
-            return;
-        }
-        Path file = realRoot.resolve(relPath).normalize();
-        if (!file.startsWith(realRoot) || Files.isSymbolicLink(file)) {
-            return;
-        }
-        try {
-            if (Files.exists(file) && !file.toRealPath().startsWith(realRoot)) {
-                return;
-            }
-        } catch (IOException e) {
+        Path file = resolveConfiguredSessionPath(sf.path(), realRoot);
+        if (file == null) {
             return;
         }
         String rel = realRoot.relativize(file).toString().replace('\\', '/');
         String field = sf.field().isBlank() ? "token" : sf.field();
-        String dedupKey = rel + "\0" + field;
-        seenFileKeys.add(dedupKey);
+        seenFileKeys.add(rel + "\0" + field);
         if (!Files.isRegularFile(file)) {
             out.add(buildSessionRow(rel, field, sf.label(), false, null));
             return;
         }
-        String rawVal = null;
+        out.add(buildSessionRow(rel, field, sf.label(), true, readSessionFieldQuiet(file, field)));
+    }
+
+    private @Nullable Path resolveRealRepoRootQuiet() {
+        try {
+            return resolveRealRepoRoot();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static @Nullable Path resolveConfiguredSessionPath(String rawPath, Path realRoot) {
+        Path relPath = Path.of(rawPath);
+        if (relPath.isAbsolute()) {
+            return null;
+        }
+        Path file = realRoot.resolve(relPath).normalize();
+        if (!file.startsWith(realRoot) || Files.isSymbolicLink(file)) {
+            return null;
+        }
+        try {
+            if (Files.exists(file) && !file.toRealPath().startsWith(realRoot)) {
+                return null;
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        return file;
+    }
+
+    private static @Nullable String readSessionFieldQuiet(Path file, String field) {
         try {
             Map<String, Object> parsed = DashboardJson.parseObject(Files.readString(file, StandardCharsets.UTF_8));
             Object v = extractFieldValue(parsed, field);
-            if (v instanceof String s) {
-                rawVal = s;
-            }
+            return v instanceof String s ? s : null;
         } catch (IOException | RuntimeException ignored) {
             // Unreadable or malformed configured session file reported as unconfigured.
+            return null;
         }
-        out.add(buildSessionRow(rel, field, sf.label(), true, rawVal));
     }
 
     private static @Nullable Object extractFieldValue(Map<String, Object> root, String field) {

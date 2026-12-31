@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Default {@link TargetProvider} delegating cloud targets to {@link CloudTargetResolver}
@@ -115,43 +116,20 @@ final class DefaultTargetProvider implements TargetProvider {
         props.add("-DtargetOperatingSystem=IOS");
         props.add("-Dmobile_automationName=XCUITest");
 
-        String simDevice = DashboardJson.str(params, "simDevice", "").trim();
-        if (!simDevice.isEmpty() && DashboardRunValidator.SAFE_DEVICE_NAME.matcher(simDevice).matches()) {
-            props.add("-Dmobile_deviceName=" + simDevice);
-        }
+        appendValidatedProp(props, "mobile_deviceName",
+                DashboardJson.str(params, "simDevice", "").trim(), DashboardRunValidator.SAFE_DEVICE_NAME);
         String simOs = DashboardJson.str(params, "simOs", "").trim();
-        if (!simOs.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(simOs).matches()) {
-            props.add("-Dmobile_platformVersion=" + simOs);
-        }
-        String udid = DashboardJson.str(params, "mobileUdid", "").trim();
-        if (!udid.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(udid).matches()) {
-            props.add("-Dmobile_udid=" + udid);
-        }
+        appendValidatedProp(props, "mobile_platformVersion", simOs, DashboardRunValidator.SAFE_CLI_ARG);
+        appendValidatedProp(props, "mobile_udid",
+                DashboardJson.str(params, "mobileUdid", "").trim(), DashboardRunValidator.SAFE_CLI_ARG);
         String bundleId = firstNonBlank(
                 DashboardJson.str(params, "iosBundleId", ""),
                 DashboardJson.str(params, "bundleId", ""),
                 mobileCfg.iosBundleId());
-        if (!bundleId.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(bundleId).matches()) {
-            props.add("-Dmobile_bundleId=" + bundleId);
-        }
-        int wdaPort = DashboardJson.intVal(params.get("wdaLocalPort"), 8100);
-        if (wdaPort < 1024 || wdaPort > 65535) {
-            wdaPort = 8100;
-        }
-        props.add("-Dmobile_wdaLocalPort=" + wdaPort);
+        appendValidatedProp(props, "mobile_bundleId", bundleId, DashboardRunValidator.SAFE_CLI_ARG);
+        props.add("-Dmobile_wdaLocalPort=" + resolveWdaLocalPort(params));
 
-        String derivedDataRaw = firstNonBlank(
-                DashboardJson.str(params, "derivedDataPath", ""),
-                mobileCfg.iosDerivedDataPrefix());
-        String derivedData = expandHomePrefix(derivedDataRaw);
-        if (!derivedData.isEmpty() && !derivedData.contains("..") && derivedData.indexOf('\0') < 0
-                && DashboardRunValidator.SAFE_CLI_ARG.matcher(derivedData).matches()) {
-            props.add("-Dmobile_derivedDataPath=" + derivedData);
-            Path ddPath = resolveDerivedDataPath(repoRoot, derivedData);
-            if (LocalMobileLifecycle.hasPrebuiltWda(ddPath, simOs.isEmpty() ? null : simOs)) {
-                props.add("-Dmobile_usePrebuiltWDA=true");
-            }
-        }
+        appendIosDerivedDataProperties(repoRoot, mobileCfg, params, simOs, props);
         props.add("-Dmobile_wdaLaunchTimeout=120000");
         props.add("-Dmobile_wdaStartupRetries=4");
         props.add("-Dmobile_wdaStartupRetryInterval=10000");
@@ -159,6 +137,45 @@ final class DefaultTargetProvider implements TargetProvider {
         props.add("-Dmobile_appPackage=");
         props.add("-Dmobile_appActivity=");
         props.add("-Dmobile_avd=");
+    }
+
+    private static void appendValidatedProp(
+            List<String> props, String key, String value, Pattern pattern) {
+        if (!value.isEmpty() && pattern.matcher(value).matches()) {
+            props.add("-D" + key + "=" + value);
+        }
+    }
+
+    private static int resolveWdaLocalPort(Map<String, Object> params) {
+        int wdaPort = DashboardJson.intVal(params.get("wdaLocalPort"), 8100);
+        return (wdaPort < 1024 || wdaPort > 65535) ? 8100 : wdaPort;
+    }
+
+    private static void appendIosDerivedDataProperties(
+            Path repoRoot,
+            ShaftDashboardConfig.MobileConfig mobileCfg,
+            Map<String, Object> params,
+            String simOs,
+            List<String> props) {
+        String derivedDataRaw = firstNonBlank(
+                DashboardJson.str(params, "derivedDataPath", ""),
+                mobileCfg.iosDerivedDataPrefix());
+        String derivedData = expandHomePrefix(derivedDataRaw);
+        if (!isSafeDerivedDataPath(derivedData)) {
+            return;
+        }
+        props.add("-Dmobile_derivedDataPath=" + derivedData);
+        Path ddPath = resolveDerivedDataPath(repoRoot, derivedData);
+        if (LocalMobileLifecycle.hasPrebuiltWda(ddPath, simOs.isEmpty() ? null : simOs)) {
+            props.add("-Dmobile_usePrebuiltWDA=true");
+        }
+    }
+
+    private static boolean isSafeDerivedDataPath(String derivedData) {
+        return !derivedData.isEmpty()
+                && !derivedData.contains("..")
+                && derivedData.indexOf('\0') < 0
+                && DashboardRunValidator.SAFE_CLI_ARG.matcher(derivedData).matches();
     }
 
     private static void appendLocalAndroidProperties(Map<String, Object> params, List<String> props) {

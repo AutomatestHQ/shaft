@@ -75,7 +75,7 @@ final class MobileRemediationActions {
     }
 
     static int installAppiumWith(
-            Path repoRoot, String os, @org.jspecify.annotations.Nullable String npm, Consumer<String> log) {
+            Path repoRoot, String os, @Nullable String npm, Consumer<String> log) {
         if (npm == null) {
             log.accept("npm executable not found on PATH. Install Node.js 20+ LTS first.");
             return 1;
@@ -95,7 +95,7 @@ final class MobileRemediationActions {
     }
 
     static int installAppiumDriversWith(
-            Path repoRoot, String os, @org.jspecify.annotations.Nullable String appium, Consumer<String> log) {
+            Path repoRoot, String os, @Nullable String appium, Consumer<String> log) {
         if (appium == null) {
             log.accept("Appium executable not found. Run install-appium first.");
             return 1;
@@ -192,35 +192,55 @@ final class MobileRemediationActions {
         return bestPkg != null ? bestPkg : fallback;
     }
 
+    private record PixelCandidate(String id, int gen, int suffixLen) {}
+
     static String selectLatestPixelDevice(@Nullable String avdDeviceListOut) {
         String fallback = "pixel_7";
         if (avdDeviceListOut == null || avdDeviceListOut.isBlank()) {
             return fallback;
         }
-        String bestId = null;
-        int bestGen = -1;
-        int bestSuffixLen = Integer.MAX_VALUE;
+        PixelCandidate best = null;
         for (String line : avdDeviceListOut.split("\\R", -1)) {
-            String trimmed = line.trim();
-            String lower = trimmed.toLowerCase(Locale.ROOT);
-            if (lower.isEmpty() || lower.contains("fold") || lower.contains("tablet")
-                    || lower.contains("watch") || lower.contains("tv")) {
-                continue;
-            }
-            Matcher m = PIXEL_DEVICE.matcher(lower);
-            if (!m.matches()) {
-                continue;
-            }
-            int gen = parseIntSafe(m.group(1));
-            String suffix = m.group(2);
-            int suffixLen = suffix == null ? 0 : suffix.length();
-            if (gen > bestGen || (gen == bestGen && suffixLen < bestSuffixLen)) {
-                bestGen = gen;
-                bestSuffixLen = suffixLen;
-                bestId = trimmed;
+            PixelCandidate candidate = parsePixelCandidate(line);
+            if (candidate != null && isBetterPixelCandidate(candidate, best)) {
+                best = candidate;
             }
         }
-        return bestId != null ? bestId : fallback;
+        return best != null ? best.id() : fallback;
+    }
+
+    private static @Nullable PixelCandidate parsePixelCandidate(String line) {
+        String trimmed = line.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (isExcludedDeviceFormFactor(lower)) {
+            return null;
+        }
+        Matcher m = PIXEL_DEVICE.matcher(lower);
+        if (!m.matches()) {
+            return null;
+        }
+        int gen = parseIntSafe(m.group(1));
+        String suffix = m.group(2);
+        return new PixelCandidate(trimmed, gen, suffix == null ? 0 : suffix.length());
+    }
+
+    private static boolean isExcludedDeviceFormFactor(String lower) {
+        return lower.isEmpty()
+                || lower.contains("fold")
+                || lower.contains("tablet")
+                || lower.contains("watch")
+                || lower.contains("tv");
+    }
+
+    private static boolean isBetterPixelCandidate(
+            PixelCandidate candidate, @Nullable PixelCandidate currentBest) {
+        if (currentBest == null) {
+            return true;
+        }
+        if (candidate.gen() != currentBest.gen()) {
+            return candidate.gen() > currentBest.gen();
+        }
+        return candidate.suffixLen() < currentBest.suffixLen();
     }
 
     private static int parseIntSafe(String raw) {

@@ -367,6 +367,8 @@ public final class TestRunner {
         }
     }
 
+    private record BatchItemOutcome(boolean stopped, int exitCode) {}
+
     private int executeBatchBody(
             TaskInfo taskInfo,
             @Nullable Map<String, Object> params,
@@ -380,7 +382,7 @@ public final class TestRunner {
         taskInfo.batchFailed.set(0);
         String target = DashboardRunValidator.normalizeTarget(DashboardJson.str(params, "target", "local"));
         RunContext runCtx = new RunContext(platform, target, params != null ? new LinkedHashMap<>(params) : Map.of());
-        long execAccum = 0L;
+        long[] execAccum = {0L};
         int overallExit = 0;
         try {
             if (!prepareLocalMobileRun(taskInfo, runCtx, log)) {
@@ -388,38 +390,18 @@ public final class TestRunner {
                 return overallExit;
             }
             for (int idx = 0; idx < items.size(); idx++) {
-                String item = items.get(idx);
                 if (isStopped(taskInfo)) {
                     overallExit = 130;
                     return overallExit;
                 }
-                taskInfo.batchIndex = idx + 1;
-                taskInfo.batchCurrentScope = item;
-                log.accept("=== Batch [" + (idx + 1) + "/" + items.size() + "] " + item + " ===");
-
-                Map<String, Object> itemPlan = buildMaterializedPlan(buildBatchItemParams(params, item));
-                List<String> execCmd = DashboardRunValidator.validateCommandArgs(
-                        DashboardJson.asStringList(itemPlan.get("cmdArgs")));
-                cleanRunResultDirs(log);
-                long execStart = System.currentTimeMillis();
-                int rc = runStreamingProcess(taskInfo, execCmd, "[" + sanitizeTag(item) + "] ", log);
-                execAccum += elapsedSec(execStart);
-                taskInfo.execDurationSec = execAccum;
-                if (isStopped(taskInfo)) {
+                BatchItemOutcome itemResult = executeBatchItem(
+                        taskInfo, params, items.get(idx), idx + 1, items.size(), platform, execAccum, log);
+                if (itemResult.stopped()) {
                     overallExit = 130;
                     return overallExit;
                 }
-                ResultInspector.RunOutcome outcome = resultInspector.summarizeWorkspaceOutcome();
-                recordOutcome(taskInfo, outcome, log);
-                String archived = runArchiver.archiveRunResults(repoRoot, sanitizeTag(item), platform, log);
-                if (archived != null && !archived.isEmpty()) {
-                    taskInfo.addArchivedFolder(archived);
-                }
-                if (rc == 0 && !outcome.hasFailures()) {
-                    taskInfo.batchSucceeded.incrementAndGet();
-                } else {
-                    taskInfo.batchFailed.incrementAndGet();
-                    overallExit = rc != 0 ? rc : 1;
+                if (itemResult.exitCode() != 0) {
+                    overallExit = itemResult.exitCode();
                     if (stopOnFailure) {
                         break;
                     }
@@ -430,6 +412,44 @@ public final class TestRunner {
             cleanupLocalMobileAfterFailureOrStop(taskInfo, runCtx, overallExit, log);
             restoreConfiguredPostRunPaths(log);
         }
+    }
+
+    private BatchItemOutcome executeBatchItem(
+            TaskInfo taskInfo,
+            @Nullable Map<String, Object> params,
+            String item,
+            int index,
+            int total,
+            String platform,
+            long[] execAccum,
+            Consumer<String> log) throws IOException {
+        taskInfo.batchIndex = index;
+        taskInfo.batchCurrentScope = item;
+        log.accept("=== Batch [" + index + "/" + total + "] " + item + " ===");
+
+        Map<String, Object> itemPlan = buildMaterializedPlan(buildBatchItemParams(params, item));
+        List<String> execCmd = DashboardRunValidator.validateCommandArgs(
+                DashboardJson.asStringList(itemPlan.get("cmdArgs")));
+        cleanRunResultDirs(log);
+        long execStart = System.currentTimeMillis();
+        int rc = runStreamingProcess(taskInfo, execCmd, "[" + sanitizeTag(item) + "] ", log);
+        execAccum[0] += elapsedSec(execStart);
+        taskInfo.execDurationSec = execAccum[0];
+        if (isStopped(taskInfo)) {
+            return new BatchItemOutcome(true, 130);
+        }
+        ResultInspector.RunOutcome outcome = resultInspector.summarizeWorkspaceOutcome();
+        recordOutcome(taskInfo, outcome, log);
+        String archived = runArchiver.archiveRunResults(repoRoot, sanitizeTag(item), platform, log);
+        if (archived != null && !archived.isEmpty()) {
+            taskInfo.addArchivedFolder(archived);
+        }
+        if (rc == 0 && !outcome.hasFailures()) {
+            taskInfo.batchSucceeded.incrementAndGet();
+            return new BatchItemOutcome(false, 0);
+        }
+        taskInfo.batchFailed.incrementAndGet();
+        return new BatchItemOutcome(false, rc != 0 ? rc : 1);
     }
 
     private boolean prepareLocalMobileRun(TaskInfo taskInfo, RunContext runCtx, Consumer<String> log) {

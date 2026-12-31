@@ -125,46 +125,85 @@ public final class TransientSuiteXmlBuilder {
             @Nullable Map<String, String> testFilters,
             @Nullable List<String> includeGroups,
             @Nullable List<String> excludeGroups) throws IOException {
-        if (sourceSuiteRel == null || sourceSuiteRel.isBlank()
-                || sourceSuiteRel.contains("..") || sourceSuiteRel.contains("\\")
-                || sourceSuiteRel.indexOf('\0') >= 0) {
+        Path realSource = resolveSafeSourceSuite(repoRoot, sourceSuiteRel);
+        Map<String, String> safeSuiteParams = nonNullMap(suiteParameters);
+        Map<String, String> safeTestParams = nonNullMap(testParameters);
+        Map<String, String> safeFilters = nonNullMap(testFilters);
+        List<String> safeIncludes = nonNullList(includeGroups);
+        List<String> safeExcludes = nonNullList(excludeGroups);
+        validateGroupNames(safeIncludes);
+        validateGroupNames(safeExcludes);
+        try {
+            Document doc = parseHardenedXml(realSource);
+            Element root = requireSuiteRoot(doc, sourceSuiteRel);
+            upsertParameters(doc, root, safeSuiteParams);
+            List<Element> keptTests = filterTestNodes(root, safeFilters);
+            applyTestTransforms(doc, keptTests, safeTestParams, safeIncludes, safeExcludes);
+            return serializeXml(doc);
+        } catch (ParserConfigurationException | SAXException | TransformerException e) {
+            throw new IllegalArgumentException("Failed to transform suite XML: " + e.getMessage(), e);
+        }
+    }
+
+    private static Path resolveSafeSourceSuite(Path repoRoot, @Nullable String sourceSuiteRel) throws IOException {
+        if (sourceSuiteRel == null || isUnsafeSourceSuiteRel(sourceSuiteRel)) {
             throw new SecurityException("Invalid source suite XML: " + sourceSuiteRel);
         }
         Path normRoot = repoRoot.toAbsolutePath().normalize();
         Path realRoot = normRoot.toRealPath();
         Path source = normRoot.resolve(sourceSuiteRel).normalize();
-        if (!source.startsWith(normRoot) || Files.isSymbolicLink(source) || !Files.isRegularFile(source)) {
+        if (!isValidSourceSuiteFile(normRoot, source)) {
             throw new SecurityException("Invalid source suite XML: " + sourceSuiteRel);
         }
         Path realSource = source.toRealPath();
         if (!realSource.startsWith(realRoot) || !Files.isRegularFile(realSource)) {
             throw new SecurityException("Source suite XML escapes repository root: " + sourceSuiteRel);
         }
-        Map<String, String> safeSuiteParams = suiteParameters != null ? suiteParameters : Map.of();
-        Map<String, String> safeTestParams = testParameters != null ? testParameters : Map.of();
-        Map<String, String> safeFilters = testFilters != null ? testFilters : Map.of();
-        List<String> safeIncludes = includeGroups != null ? includeGroups : List.of();
-        List<String> safeExcludes = excludeGroups != null ? excludeGroups : List.of();
-        validateGroupNames(safeIncludes);
-        validateGroupNames(safeExcludes);
-        try {
-            Document doc = parseHardenedXml(realSource);
-            Element root = doc.getDocumentElement();
-            if (root == null || !"suite".equalsIgnoreCase(root.getTagName())) {
-                throw new IllegalArgumentException("Suite XML root element must be <suite>: " + sourceSuiteRel);
-            }
-            upsertParameters(doc, root, safeSuiteParams);
-            List<Element> keptTests = filterTestNodes(root, safeFilters);
-            for (Element testEl : keptTests) {
-                upsertParameters(doc, testEl, safeTestParams);
-                if (!safeIncludes.isEmpty() || !safeExcludes.isEmpty()) {
-                    upsertTestGroups(doc, testEl, safeIncludes, safeExcludes);
-                }
-            }
-            return serializeXml(doc);
-        } catch (ParserConfigurationException | SAXException | TransformerException e) {
-            throw new IllegalArgumentException("Failed to transform suite XML: " + e.getMessage(), e);
+        return realSource;
+    }
+
+    private static boolean isUnsafeSourceSuiteRel(String sourceSuiteRel) {
+        return sourceSuiteRel.isBlank()
+                || sourceSuiteRel.contains("..")
+                || sourceSuiteRel.contains("\\")
+                || sourceSuiteRel.indexOf('\0') >= 0;
+    }
+
+    private static boolean isValidSourceSuiteFile(Path normRoot, Path source) {
+        return source.startsWith(normRoot)
+                && !Files.isSymbolicLink(source)
+                && Files.isRegularFile(source);
+    }
+
+    private static Element requireSuiteRoot(Document doc, String sourceSuiteRel) {
+        Element root = doc.getDocumentElement();
+        if (root == null || !"suite".equalsIgnoreCase(root.getTagName())) {
+            throw new IllegalArgumentException("Suite XML root element must be <suite>: " + sourceSuiteRel);
         }
+        return root;
+    }
+
+    private static void applyTestTransforms(
+            Document doc,
+            List<Element> keptTests,
+            Map<String, String> testParams,
+            List<String> includeGroups,
+            List<String> excludeGroups) {
+        boolean hasGroupChanges = !includeGroups.isEmpty() || !excludeGroups.isEmpty();
+        for (Element testEl : keptTests) {
+            upsertParameters(doc, testEl, testParams);
+            if (hasGroupChanges) {
+                upsertTestGroups(doc, testEl, includeGroups, excludeGroups);
+            }
+        }
+    }
+
+    private static Map<String, String> nonNullMap(@Nullable Map<String, String> map) {
+        return map != null ? map : Map.of();
+    }
+
+    private static List<String> nonNullList(@Nullable List<String> list) {
+        return list != null ? list : List.of();
     }
 
     /**

@@ -245,25 +245,40 @@ public final class SuiteCatalog {
     }
 
     private static @Nullable Path resolveSafeExistingFile(Path repoRoot, @Nullable String relPath) {
+        Path relative = parseSafeRelativePath(relPath);
+        if (relative == null) {
+            return null;
+        }
+        try {
+            Path realRoot = repoRoot.toAbsolutePath().normalize().toRealPath();
+            Path candidate = realRoot.resolve(relative).normalize();
+            if (!isContainedRegularFile(realRoot, candidate)) {
+                return null;
+            }
+            Path realFile = candidate.toRealPath();
+            return isContainedRealFile(realRoot, realFile) ? realFile : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static @Nullable Path parseSafeRelativePath(@Nullable String relPath) {
         if (relPath == null || relPath.isBlank() || relPath.contains("..")
                 || relPath.contains("\\") || relPath.indexOf('\0') >= 0) {
             return null;
         }
         Path p = Path.of(relPath.trim());
-        if (p.isAbsolute()) {
-            return null;
-        }
-        try {
-            Path realRoot = repoRoot.toAbsolutePath().normalize().toRealPath();
-            Path candidate = realRoot.resolve(p).normalize();
-            if (!candidate.startsWith(realRoot) || Files.isSymbolicLink(candidate) || !Files.isRegularFile(candidate)) {
-                return null;
-            }
-            Path realFile = candidate.toRealPath();
-            return realFile.startsWith(realRoot) && Files.isRegularFile(realFile) ? realFile : null;
-        } catch (IOException e) {
-            return null;
-        }
+        return p.isAbsolute() ? null : p;
+    }
+
+    private static boolean isContainedRegularFile(Path realRoot, Path candidate) {
+        return candidate.startsWith(realRoot)
+                && !Files.isSymbolicLink(candidate)
+                && Files.isRegularFile(candidate);
+    }
+
+    private static boolean isContainedRealFile(Path realRoot, Path realFile) {
+        return realFile.startsWith(realRoot) && Files.isRegularFile(realFile);
     }
 
     private static @Nullable Map<String, Object> parseMarkdownTablePanel(String id, String title, String markdown) {

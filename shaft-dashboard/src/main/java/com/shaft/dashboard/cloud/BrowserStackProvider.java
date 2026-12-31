@@ -140,9 +140,16 @@ final class BrowserStackProvider implements CloudProvider {
     public List<String> buildExecutionProperties(
             String platform, Map<String, Object> params, SecretsStore secrets) {
         String normPlatform = DashboardRunValidator.normalizePlatform(platform);
-        boolean isMobile = "android".equals(normPlatform) || "ios".equals(normPlatform);
         List<String> props = new ArrayList<>();
         props.add("-DexecutionAddress=browserstack");
+        addMobilePlatformProperties(props, normPlatform);
+        addSafeProperty(props, "browserStack.appUrl", resolveAppUrl(normPlatform, params, secrets));
+        addSafeProperty(props, "browserStack.deviceName", DashboardJson.str(params, "cloudDevice", "").trim());
+        addSafeProperty(props, "browserStack.platformVersion", DashboardJson.str(params, "cloudOsVersion", "").trim());
+        return props;
+    }
+
+    private static void addMobilePlatformProperties(List<String> props, String normPlatform) {
         if ("ios".equals(normPlatform)) {
             props.add("-DtargetOperatingSystem=IOS");
             props.add("-Dmobile_automationName=XCUITest");
@@ -150,25 +157,25 @@ final class BrowserStackProvider implements CloudProvider {
             props.add("-DtargetOperatingSystem=ANDROID");
             props.add("-Dmobile_automationName=UiAutomator2");
         }
+    }
+
+    private String resolveAppUrl(String normPlatform, Map<String, Object> params, SecretsStore secrets) {
         String appUrl = DashboardJson.str(params, "cloudAppUrl", "").trim();
-        if (appUrl.isEmpty() && isMobile) {
-            String newest = findNewestApp(normPlatform, secrets);
-            if (newest != null) {
-                appUrl = newest.trim();
-            }
+        if (!appUrl.isEmpty() || !isMobilePlatform(normPlatform)) {
+            return appUrl;
         }
-        if (!appUrl.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(appUrl).matches()) {
-            props.add("-DbrowserStack.appUrl=" + appUrl);
+        String newest = findNewestApp(normPlatform, secrets);
+        return newest != null ? newest.trim() : "";
+    }
+
+    private static boolean isMobilePlatform(String normPlatform) {
+        return "android".equals(normPlatform) || "ios".equals(normPlatform);
+    }
+
+    private static void addSafeProperty(List<String> props, String key, String value) {
+        if (!value.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(value).matches()) {
+            props.add("-D" + key + "=" + value);
         }
-        String device = DashboardJson.str(params, "cloudDevice", "").trim();
-        if (!device.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(device).matches()) {
-            props.add("-DbrowserStack.deviceName=" + device);
-        }
-        String osVer = DashboardJson.str(params, "cloudOsVersion", "").trim();
-        if (!osVer.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(osVer).matches()) {
-            props.add("-DbrowserStack.platformVersion=" + osVer);
-        }
-        return props;
     }
 
     private Map<String, Object> fetchRecentApps(String user, String key, String osFilter) {

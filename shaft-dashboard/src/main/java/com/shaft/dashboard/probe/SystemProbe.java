@@ -33,6 +33,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -288,24 +289,22 @@ public final class SystemProbe {
     private Map<String, Object> collectRuntime(String osFamily, boolean fast, Set<String> stacks) {
         boolean mobileActive = mobileProbe.isApplicable(repoRoot, stacks);
         boolean runDeviceProbes = !fast && mobileActive;
+        boolean isMac = "macos".equals(osFamily);
+
         CompletableFuture<Map<String, Object>> fAppiumRt = CompletableFuture.supplyAsync(
-                () -> (fast && !mobileActive)
-                        ? Map.of("ready", false, "running", false, "port", DEFAULT_APPIUM_PORT, "message", "Idle")
-                        : probeAppiumStatus(),
-                PROBE_POOL);
-        CompletableFuture<List<Map<String, Object>>> fAdb = CompletableFuture.supplyAsync(
-                () -> runDeviceProbes ? probeAdbDevices(osFamily) : List.of(), PROBE_POOL);
-        CompletableFuture<List<String>> fAvds = CompletableFuture.supplyAsync(
-                () -> runDeviceProbes ? probeAvds(osFamily) : List.of(), PROBE_POOL);
-        CompletableFuture<List<Map<String, Object>>> fSims = CompletableFuture.supplyAsync(
-                () -> (runDeviceProbes && "macos".equals(osFamily)) ? probeIosSimulators(osFamily) : List.of(),
-                PROBE_POOL);
-        CompletableFuture<Long> fQemuRam = CompletableFuture.supplyAsync(
-                () -> runDeviceProbes ? ProbeSupport.probeQemuRssMb(repoRoot, osFamily) : 0L, PROBE_POOL);
-        CompletableFuture<List<HostProxyEndpoint>> fStaleProxy = CompletableFuture.supplyAsync(
-                () -> (!fast && "macos".equals(osFamily)) ? probeStaleMacHostProxies() : List.of(), PROBE_POOL);
-        CompletableFuture<Map<String, Object>> fBinaries = CompletableFuture.supplyAsync(
-                () -> runDeviceProbes ? probeMobileBinaries(osFamily) : Map.of(), PROBE_POOL);
+                () -> resolveAppiumRuntime(fast, mobileActive), PROBE_POOL);
+        CompletableFuture<List<Map<String, Object>>> fAdb = supplyIf(
+                runDeviceProbes, () -> probeAdbDevices(osFamily), List.of());
+        CompletableFuture<List<String>> fAvds = supplyIf(
+                runDeviceProbes, () -> probeAvds(osFamily), List.of());
+        CompletableFuture<List<Map<String, Object>>> fSims = supplyIf(
+                runDeviceProbes && isMac, () -> probeIosSimulators(osFamily), List.of());
+        CompletableFuture<Long> fQemuRam = supplyIf(
+                runDeviceProbes, () -> ProbeSupport.probeQemuRssMb(repoRoot, osFamily), 0L);
+        CompletableFuture<List<HostProxyEndpoint>> fStaleProxy = supplyIf(
+                !fast && isMac, this::probeStaleMacHostProxies, List.of());
+        CompletableFuture<Map<String, Object>> fBinaries = supplyIf(
+                runDeviceProbes, () -> probeMobileBinaries(osFamily), Map.of());
 
         Map<String, Object> runtime = new LinkedHashMap<>();
         runtime.put("appium", fAppiumRt.join());
@@ -318,17 +317,34 @@ public final class SystemProbe {
         }
         runtime.put("qemuRamMb", fQemuRam.join());
         runtime.put("qemuCapMb", 12288L);
-        List<HostProxyEndpoint> staleProxies = fStaleProxy.join();
+        putOptionalRuntimeExtras(runtime, fStaleProxy.join(), fBinaries.join());
+        return runtime;
+    }
+
+    private Map<String, Object> resolveAppiumRuntime(boolean fast, boolean mobileActive) {
+        if (fast && !mobileActive) {
+            return Map.of("ready", false, "running", false, "port", DEFAULT_APPIUM_PORT, "message", "Idle");
+        }
+        return probeAppiumStatus();
+    }
+
+    private static <T> CompletableFuture<T> supplyIf(boolean condition, Supplier<T> supplier, T fallback) {
+        if (!condition) {
+            return CompletableFuture.completedFuture(fallback);
+        }
+        return CompletableFuture.supplyAsync(supplier, PROBE_POOL);
+    }
+
+    private static void putOptionalRuntimeExtras(
+            Map<String, Object> runtime, List<HostProxyEndpoint> staleProxies, Map<String, Object> binaries) {
         if (!staleProxies.isEmpty()) {
             runtime.put("staleHostProxies", staleProxies.stream()
                     .map(ep -> ep.protocol() + " " + ep.host() + ":" + ep.port())
                     .toList());
         }
-        Map<String, Object> binaries = fBinaries.join();
         if (!binaries.isEmpty()) {
             runtime.put("mobileBinaries", binaries);
         }
-        return runtime;
     }
 
     Map<String, Object> checkNode(String osFamily, boolean fast, boolean applicable) {
@@ -610,44 +626,58 @@ public final class SystemProbe {
             if (!Boolean.TRUE.equals(chk.get("applicable")) || "ok".equals(chk.get("status"))) {
                 continue;
             }
-            Map<String, Object> d = new LinkedHashMap<>();
-            d.put("id", chk.get("id"));
-            d.put("severity", "missing".equals(chk.get("status")) ? "error" : "warn");
-            d.put("scope", chk.get("id"));
-            d.put("title", chk.get("label"));
-            d.put("detail", chk.get("detail"));
-            d.put("hint", chk.getOrDefault("hint", ""));
-            if (chk.containsKey("fixAction")) {
-                d.put("fixType", "action");
-                d.put("fixAction", chk.get("fixAction"));
-                d.put("fixLabel", chk.getOrDefault("fixLabel", "Fix"));
-            } else if (chk.containsKey("fixCommand")) {
-                d.put("fixType", "command");
-                d.put("fixCommand", chk.get("fixCommand"));
-                d.put("fixLabel", "Copy Fix");
-            }
-            diags.add(d);
+            diags.add(toCheckDiagnostic(chk));
         }
-        if (!fast && "macos".equals(osFamily) && stacks.contains("ios")) {
-            Object rawSims = runtime.get("simulators");
-            if (rawSims instanceof List<?> sims && sims.isEmpty()) {
-                Map<String, Object> d = new LinkedHashMap<>();
-                d.put("id", "ios-runtime");
-                d.put("severity", "warn");
-                d.put("scope", "ios");
-                d.put("title", "iOS Simulator Runtime");
-                d.put("detail", "No available iPhone simulators found via xcrun simctl");
-                d.put("fixType", "action");
-                d.put("fixAction", "download-ios-runtime");
-                d.put("fixLabel", "Download iOS Runtime");
-                diags.add(d);
-            }
+        Map<String, Object> iosDiag = maybeBuildMissingIosRuntimeDiagnostic(osFamily, fast, runtime, stacks);
+        if (iosDiag != null) {
+            diags.add(iosDiag);
         }
         List<String> staleProxies = DashboardJson.asStringList(runtime.get("staleHostProxies"));
         if (!staleProxies.isEmpty()) {
             diags.add(buildStaleProxyDiagnosticFromLabels(staleProxies));
         }
         return diags;
+    }
+
+    private static Map<String, Object> toCheckDiagnostic(Map<String, Object> chk) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("id", chk.get("id"));
+        d.put("severity", "missing".equals(chk.get("status")) ? "error" : "warn");
+        d.put("scope", chk.get("id"));
+        d.put("title", chk.get("label"));
+        d.put("detail", chk.get("detail"));
+        d.put("hint", chk.getOrDefault("hint", ""));
+        if (chk.containsKey("fixAction")) {
+            d.put("fixType", "action");
+            d.put("fixAction", chk.get("fixAction"));
+            d.put("fixLabel", chk.getOrDefault("fixLabel", "Fix"));
+        } else if (chk.containsKey("fixCommand")) {
+            d.put("fixType", "command");
+            d.put("fixCommand", chk.get("fixCommand"));
+            d.put("fixLabel", "Copy Fix");
+        }
+        return d;
+    }
+
+    private static @Nullable Map<String, Object> maybeBuildMissingIosRuntimeDiagnostic(
+            String osFamily, boolean fast, Map<String, Object> runtime, Set<String> stacks) {
+        if (fast || !"macos".equals(osFamily) || !stacks.contains("ios")) {
+            return null;
+        }
+        Object rawSims = runtime.get("simulators");
+        if (!(rawSims instanceof List<?> sims) || !sims.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("id", "ios-runtime");
+        d.put("severity", "warn");
+        d.put("scope", "ios");
+        d.put("title", "iOS Simulator Runtime");
+        d.put("detail", "No available iPhone simulators found via xcrun simctl");
+        d.put("fixType", "action");
+        d.put("fixAction", "download-ios-runtime");
+        d.put("fixLabel", "Download iOS Runtime");
+        return d;
     }
 
     static @Nullable Map<String, Object> buildStaleProxyDiagnostic(List<HostProxyEndpoint> staleEndpoints) {

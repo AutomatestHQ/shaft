@@ -640,6 +640,17 @@ class YamlConfigAndBrandPackTest {
         Path sibApk = sibling.resolve("sib.apk");
         Files.writeString(sibApk, "apk", StandardCharsets.UTF_8);
 
+        assertTrue(YamlConfigLoader.isSafeRepoOrSiblingPath(repo, "target/apk/app.apk"));
+        assertTrue(YamlConfigLoader.isSafeRepoOrSiblingPath(repo, "../sibling-app/sib.apk"));
+        assertFalse(YamlConfigLoader.isSafeRepoOrSiblingPath(repo, null));
+        assertFalse(YamlConfigLoader.isSafeRepoOrSiblingPath(repo, "   "));
+        assertFalse(YamlConfigLoader.isSafeRepoOrSiblingPath(repo, "target\\apk\\app.apk"));
+        assertFalse(YamlConfigLoader.isSafeRepoOrSiblingPath(repo, "/etc/passwd"));
+        assertFalse(YamlConfigLoader.isSafeRepoOrSiblingPath(repo, "../../escape.apk"));
+        assertFalse(YamlConfigLoader.isSafeRepoOrSiblingPath(repo, "../"));
+        assertFalse(YamlConfigLoader.isSafeRepoOrSiblingPath(repo, ".."));
+        assertFalse(YamlConfigLoader.isSafeRepoOrSiblingPath(repo, "target/apk/app.apk;rm"));
+
         assertEquals(repoApk.toRealPath(),
                 YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(repo, "target/apk/app.apk"));
         assertEquals(sibApk.toRealPath(),
