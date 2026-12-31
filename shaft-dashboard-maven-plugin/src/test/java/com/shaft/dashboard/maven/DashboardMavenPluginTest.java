@@ -70,9 +70,19 @@ class DashboardMavenPluginTest {
         failClosedMojo.configureForTest(repo.toFile(), 0, true, "0.0.0.0", "loopback", null);
         assertThrows(MojoFailureException.class, failClosedMojo::execute);
 
-        // start binds ephemeral port and serves /api/health
+        // start refuses invalid themeConfig JSON fail-closed (exit 2 -> MojoFailureException)
+        Path badTheme = repo.resolve("bad-theme.json");
+        Files.writeString(badTheme, "{\"accentColor\":\"not-a-hex\"}", StandardCharsets.UTF_8);
+        StartDashboardMojo badThemeMojo = new StartDashboardMojo();
+        badThemeMojo.configureForTest(repo.toFile(), 0, true, "127.0.0.1", "loopback", null, badTheme.toFile());
+        assertThrows(MojoFailureException.class, badThemeMojo::execute);
+
+        // start binds ephemeral port with custom themeConfig and serves /api/health & /api/config
+        Path validTheme = repo.resolve("mojo-theme.json");
+        Files.writeString(validTheme,
+                "{\"accentColor\":\"#15803D\",\"title\":\"Mojo Branded Portal\"}", StandardCharsets.UTF_8);
         StartDashboardMojo startMojo = new StartDashboardMojo();
-        startMojo.configureForTest(repo.toFile(), 0, true, "127.0.0.1", "loopback", null);
+        startMojo.configureForTest(repo.toFile(), 0, true, "127.0.0.1", "loopback", null, validTheme.toFile());
         CountDownLatch ready = new CountDownLatch(1);
         AtomicReference<String> urlRef = new AtomicReference<>();
         AtomicReference<Throwable> threadErr = new AtomicReference<>();
@@ -101,6 +111,13 @@ class DashboardMavenPluginTest {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, health.statusCode());
         assertTrue(health.body().contains("\"status\":\"ok\""));
+
+        HttpResponse<String> cfg = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create(urlRef.get() + "api/config")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, cfg.statusCode());
+        assertTrue(cfg.body().contains("Mojo Branded Portal"));
+        assertTrue(cfg.body().contains("#15803D"));
 
         t.interrupt();
         t.join(5000);

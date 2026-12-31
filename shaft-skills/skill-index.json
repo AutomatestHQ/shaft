@@ -106,7 +106,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 10818,
+      "bytes": 10950,
       "hopDistance": 1,
       "keywords": [
         "routing",
@@ -118,7 +118,7 @@
         "lifecycle"
       ],
       "path": "shaft-developer/references/routing.md",
-      "sha256": "8a79070370ab4bda18850fa8cb087ac9731b068fda681807dd6e6348e73576b4",
+      "sha256": "78fb07b56e71fe1ecd88ef78f9388de41d13287de3e1a18d552537f6b721e931",
       "tier": "L2"
     },
     {
@@ -252,6 +252,22 @@
       ],
       "path": "shaft-developer/references/specialists/cli.md",
       "sha256": "77198d944d126a1cf4d1b7ce6ce3afa824ad7492757ffffee95dba5c22527750",
+      "tier": "L2"
+    },
+    {
+      "bytes": 9017,
+      "hopDistance": 2,
+      "keywords": [
+        "dashboard",
+        "delivery",
+        "generic",
+        "brand",
+        "extraction",
+        "configuration",
+        "override"
+      ],
+      "path": "shaft-developer/references/specialists/dashboard-delivery.md",
+      "sha256": "507870020ba85904e2dbc5f6f4822959521a8f40a1f66e6c7e5d1fc9b78e93df",
       "tier": "L2"
     },
     {
@@ -853,6 +869,6 @@
       "tier": "L1"
     }
   ],
-  "entryCount": 56,
+  "entryCount": 57,
   "schemaVersion": "2.0"
 }

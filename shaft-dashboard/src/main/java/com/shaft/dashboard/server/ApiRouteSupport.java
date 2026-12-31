@@ -4,6 +4,7 @@ import com.shaft.dashboard.config.BrandPack;
 import com.shaft.dashboard.internal.DashboardJson;
 import com.shaft.dashboard.internal.DashboardProcessStreamer;
 import com.shaft.dashboard.internal.DashboardProcessStreamer.LogEntry;
+import com.shaft.dashboard.reporting.AllureBrander;
 import com.shaft.dashboard.results.ResultInspector;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
@@ -71,15 +72,15 @@ final class ApiRouteSupport {
             String sessionToken,
             String authMode,
             @Nullable BrandPack brand) throws IOException {
-        if ("/favicon.ico".equals(path) && brand != null && brand.logoPath() != null) {
-            serveBrandLogo(ex, brand);
-            return;
-        }
-        String effectivePath = "/favicon.ico".equals(path) ? "/index.html" : path;
         if ("/favicon.ico".equals(path)) {
+            if (brand != null && (brand.faviconPath() != null || brand.logoPath() != null)) {
+                serveBrandFavicon(ex, brand);
+                return;
+            }
             sendText(ex, 404, "text/plain", "Not Found");
             return;
         }
+        String effectivePath = path;
         String resource = WEB_RESOURCE_ROOT + effectivePath;
         try (InputStream is = ApiRouteSupport.class.getResourceAsStream(resource)) {
             if (is == null) {
@@ -105,23 +106,69 @@ final class ApiRouteSupport {
     }
 
     static void serveBrandLogo(HttpExchange ex, BrandPack brand) throws IOException {
-        Path logo = brand.logoPath();
-        String mime = brand.logoMimeType();
-        if (logo == null || mime == null || !Files.isRegularFile(logo) || Files.isSymbolicLink(logo)) {
-            sendJson(ex, 404, Map.of("error", "No custom brand logo configured"));
+        serveBrandLogo(ex, brand, null);
+    }
+
+    static void serveBrandLogo(HttpExchange ex, BrandPack brand, @Nullable String mode) throws IOException {
+        boolean darkRequested = "dark".equalsIgnoreCase(mode);
+        Path logo = (darkRequested && brand.darkLogoPath() != null) ? brand.darkLogoPath() : brand.logoPath();
+        String mime = (darkRequested && brand.darkLogoPath() != null) ? brand.darkLogoMimeType() : brand.logoMimeType();
+        serveBrandBinaryAsset(ex, logo, mime, "No custom brand logo configured");
+    }
+
+    static void serveBrandFavicon(HttpExchange ex, BrandPack brand) throws IOException {
+        Path icon = brand.faviconPath() != null ? brand.faviconPath() : brand.logoPath();
+        String mime = brand.faviconPath() != null ? brand.faviconMimeType() : brand.logoMimeType();
+        serveBrandBinaryAsset(ex, icon, mime, "No custom brand favicon configured");
+    }
+
+    private static void serveBrandBinaryAsset(
+            HttpExchange ex, @Nullable Path asset, @Nullable String mime, String missingMsg) throws IOException {
+        if (asset == null || mime == null || !Files.isRegularFile(asset) || Files.isSymbolicLink(asset)) {
+            sendJson(ex, 404, Map.of("error", missingMsg));
             return;
         }
-        long size = Files.size(logo);
+        long size = Files.size(asset);
         if (size > SecurityGuard.MAX_ATTACHMENT_IMAGE_BYTES) {
-            sendJson(ex, 413, Map.of("error", "Brand logo exceeds 25 MB limit"));
+            sendJson(ex, 413, Map.of("error", "Brand asset exceeds 25 MB limit"));
             return;
         }
         Headers h = ex.getResponseHeaders();
         SecurityGuard.applySandboxImageHeaders(h);
         h.set("Content-Type", mime);
         ex.sendResponseHeaders(200, size);
-        try (InputStream is = Files.newInputStream(logo); OutputStream os = ex.getResponseBody()) {
+        try (InputStream is = Files.newInputStream(asset); OutputStream os = ex.getResponseBody()) {
             is.transferTo(os);
+        }
+    }
+
+    static void serveAllureReportZip(
+            HttpExchange ex, Path repoRoot, @Nullable String archiveFolder, @Nullable Path themeConfigPath)
+            throws IOException {
+        Path tempZip = Files.createTempFile("shaft-allure-http-", ".zip");
+        try {
+            long size;
+            try (OutputStream os = Files.newOutputStream(tempZip)) {
+                size = AllureBrander.writeReportArchiveZip(
+                        repoRoot, archiveFolder, os, AllureBrander.MAX_EXPORT_ZIP_BYTES, themeConfigPath);
+            }
+            String safeSource = (archiveFolder == null || archiveFolder.isBlank())
+                    ? "current"
+                    : archiveFolder.trim().replaceAll("[^A-Za-z0-9._-]", "_");
+            if (safeSource.isEmpty()) {
+                safeSource = "current";
+            }
+            Headers h = ex.getResponseHeaders();
+            SecurityGuard.applyStandardHeaders(h, false);
+            h.set("Content-Type", "application/zip");
+            h.set("Content-Disposition", "attachment; filename=\"allure-report-" + safeSource + ".zip\"");
+            h.set("Cache-Control", "no-store");
+            ex.sendResponseHeaders(200, size);
+            try (InputStream is = Files.newInputStream(tempZip); OutputStream os = ex.getResponseBody()) {
+                is.transferTo(os);
+            }
+        } finally {
+            Files.deleteIfExists(tempZip);
         }
     }
 

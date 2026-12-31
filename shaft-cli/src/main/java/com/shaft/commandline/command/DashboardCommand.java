@@ -40,6 +40,10 @@ public final class DashboardCommand implements Callable<Integer> {
             description = "Path to JSON auth configuration file for token, basic, or oidc modes.")
     private @Nullable String authConfig;
 
+    @Option(names = "--theme-config",
+            description = "Path to JSON custom brand/theme configuration file.")
+    private @Nullable String themeConfig;
+
     @Option(names = "--no-open",
             description = "Start without opening the default web browser.")
     private boolean noOpen;
@@ -98,8 +102,9 @@ public final class DashboardCommand implements Callable<Integer> {
             return DashboardFacade.executeRunSchedule(repoRoot, runScheduleId, json, out, err);
         }
         Path authCfgPath = (authConfig == null || authConfig.isBlank()) ? null : Path.of(authConfig.trim());
+        Path themeCfgPath = (themeConfig == null || themeConfig.isBlank()) ? null : Path.of(themeConfig.trim());
         return DashboardFacade.startServerAndBlock(
-                repoRoot, port, noOpen, false, bind, authMode, authCfgPath, out, err);
+                repoRoot, port, noOpen, false, bind, authMode, authCfgPath, themeCfgPath, out, err);
     }
 
     static Path resolveRepoRoot(String rawRepo) {

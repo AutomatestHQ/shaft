@@ -67,6 +67,7 @@ of duplicating their guidance.
 | --- | --- |
 | Select or call an interactive, stateful, exploratory SHAFT MCP capability | [shaft-mcp](specialists/mcp.md) |
 | Select or run a deterministic one-shot SHAFT CLI command | [shaft-cli](specialists/cli.md) |
+| Brand, theme, verify, and deliver the SHAFT dashboard to an org | [shaft-dashboard-delivery](specialists/dashboard-delivery.md) |
 | Choose MCP vs CLI, `--stateless` vs `--session`, or `headed` vs `headless` display mode | [shaft-execution-modes](specialists/execution-modes.md) |
 
 When the requested output is generated test code from a natural-language web,

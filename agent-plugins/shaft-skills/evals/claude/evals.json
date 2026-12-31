@@ -83,6 +83,16 @@
     },
     {
       "id": 9,
+      "prompt": "Deliver the SHAFT dashboard to Acme Corp with their official brand theme, light and dark logos, WCAG 2.2 AA checks, and a verified Allure ZIP export.",
+      "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
+      "files": [],
+      "expectations": [
+        "The structured chosen_skill is exactly shaft-dashboard-delivery.",
+        "The structured chosen_skill is none of: shaft-cli, shaft-execution-reporting."
+      ]
+    },
+    {
+      "id": 10,
       "prompt": "Implement a database-backed integration check that verifies committed order rows, transaction rollback, and cleanup after the test.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -92,7 +102,7 @@
       ]
     },
     {
-      "id": 10,
+      "id": 11,
       "prompt": "Turn the confirmed checkout crash into a reproducible product defect with severity, environment, exact steps, expected versus actual behavior, and evidence links.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -102,7 +112,7 @@
       ]
     },
     {
-      "id": 11,
+      "id": 12,
       "prompt": "Automate a native OS desktop window with accessibility controls, Tess4J OCR assertions, and OpenCV image template matching.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -112,7 +122,7 @@
       ]
     },
     {
-      "id": 12,
+      "id": 13,
       "prompt": "I need help with a SHAFT testing task, but I have not said whether the immediate output should be a plan, code, execution, analysis, or a report. Route me before doing work.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -122,7 +132,7 @@
       ]
     },
     {
-      "id": 13,
+      "id": 14,
       "prompt": "Keep the project docs lean: one source-of-truth trio, Done / In progress / Not started, hours that add up, and the delete-guard before removing a page.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -132,7 +142,7 @@
       ]
     },
     {
-      "id": 14,
+      "id": 15,
       "prompt": "Decide whether to run headless vs headed in a persistent named session or stateless in-process command before starting automation.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -142,7 +152,7 @@
       ]
     },
     {
-      "id": 15,
+      "id": 16,
       "prompt": "Produce an engineering report reconciling passed, failed, skipped, and retried test counts with environments, failure evidence, flakes, and next actions.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -152,7 +162,7 @@
       ]
     },
     {
-      "id": 16,
+      "id": 17,
       "prompt": "Investigate a login test that fails consistently at the same locator, reproduce it under controlled conditions, test hypotheses, and identify the owning root cause.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -162,7 +172,7 @@
       ]
     },
     {
-      "id": 17,
+      "id": 18,
       "prompt": "Analyze a checkout test that alternates between pass and fail under equivalent inputs using retry history, timing, shared state, data, and environment evidence.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -172,7 +182,7 @@
       ]
     },
     {
-      "id": 18,
+      "id": 19,
       "prompt": "Compose a correct fluent chain that clicks the submit element, verifies its state, and attaches a report message while preserving the current chain semantics.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -182,7 +192,7 @@
       ]
     },
     {
-      "id": 19,
+      "id": 20,
       "prompt": "Find and cite the current official documentation for configuring parallel execution after a migration; do not infer syntax from memory.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -192,7 +202,7 @@
       ]
     },
     {
-      "id": 20,
+      "id": 21,
       "prompt": "Gate this iOS package before cloud upload: confirm iphoneos, signing, arm64, thinning, and the property list.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -202,7 +212,7 @@
       ]
     },
     {
-      "id": 21,
+      "id": 22,
       "prompt": "Replace a brittle absolute XPath for the Email field by ranking current DOM, label, ARIA, and stable test-attribute evidence, then verify uniqueness.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -212,7 +222,7 @@
       ]
     },
     {
-      "id": 22,
+      "id": 23,
       "prompt": "Use an interactive stateful tool sequence to inspect the current browser session, capture the page, and continue from the same driver state across calls.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -222,7 +232,7 @@
       ]
     },
     {
-      "id": 23,
+      "id": 24,
       "prompt": "Implement a native-app flow that switches contexts, performs a swipe and long press, rotates the device, hides the keyboard, and resets the app.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -232,7 +242,7 @@
       ]
     },
     {
-      "id": 24,
+      "id": 25,
       "prompt": "Repair the local Android setup: split JDK, pin Appium, create an emulator image, and raise emulator memory until the doctor loop is green.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -242,7 +252,7 @@
       ]
     },
     {
-      "id": 25,
+      "id": 26,
       "prompt": "Triage this mobile retest: the map tap is a no-op, the picker probe is wrong, the bytecode mix does not match the progress journal, and the swipe fallback never ran.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -252,7 +262,7 @@
       ]
     },
     {
-      "id": 26,
+      "id": 27,
       "prompt": "Design measurable risk-based tests for peak-load performance, recovery time, service reliability, compatibility, and operational capacity.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -262,7 +272,7 @@
       ]
     },
     {
-      "id": 27,
+      "id": 28,
       "prompt": "Refactor duplicated checkout locators and interaction helpers into reusable component objects with user-intent methods and clear ownership boundaries.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -272,7 +282,7 @@
       ]
     },
     {
-      "id": 28,
+      "id": 29,
       "prompt": "Resolve the active @Key configuration properties across staging and CI profiles, validate type mismatches, and audit secret placeholder hygiene without provisioning browsers or containers.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -282,7 +292,7 @@
       ]
     },
     {
-      "id": 29,
+      "id": 30,
       "prompt": "Transform the persisted mobile recording artifact into compilable repository-aware Java code, reusing the existing checkout object and omitting captured secrets.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -292,7 +302,7 @@
       ]
     },
     {
-      "id": 30,
+      "id": 31,
       "prompt": "Analyze the refund requirements for testability, derive acceptance criteria and traceability, and identify contradictions, omissions, assumptions, and coverage gaps.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -302,7 +312,7 @@
       ]
     },
     {
-      "id": 31,
+      "id": 32,
       "prompt": "Translate verified coverage, defect trends, and residual risk into a concise business release recommendation with the decision needed from leadership.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -312,7 +322,7 @@
       ]
     },
     {
-      "id": 32,
+      "id": 33,
       "prompt": "Verify a product CLI binary exit code, stdout over SSH, and exported CSV and PDF workspace file artifacts.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -322,7 +332,7 @@
       ]
     },
     {
-      "id": 33,
+      "id": 34,
       "prompt": "Design reviewable boundary-value and decision-table scenarios with traceability, data, steps, expected outcomes, and priorities for the discount rules.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -332,7 +342,7 @@
       ]
     },
     {
-      "id": 34,
+      "id": 35,
       "prompt": "The release regression cycle is over: evaluate exit criteria, list waived criteria and residual risk, archive evidence, retire obsolete tests, and hand the suite over.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -342,7 +352,7 @@
       ]
     },
     {
-      "id": 35,
+      "id": 36,
       "prompt": "Design deterministic private test data partitions with factories, seeding, uniqueness, isolation, reset, cleanup, retention, and schema constraints.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -352,7 +362,7 @@
       ]
     },
     {
-      "id": 36,
+      "id": 37,
       "prompt": "Diagnose why the staging browser and service setup is not ready by checking versions, configuration parity, dependencies, isolation, reset state, and drift.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -362,7 +372,7 @@
       ]
     },
     {
-      "id": 37,
+      "id": 38,
       "prompt": "Run the approved smoke scope with preflight checks, deterministic configuration, trustworthy evidence, reconciled status, and cleanup.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -372,7 +382,7 @@
       ]
     },
     {
-      "id": 38,
+      "id": 39,
       "prompt": "Monitor the active regression run for progress, coverage, gates, duration, retries, flakiness, infrastructure health, risks, and completion signals.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -382,7 +392,7 @@
       ]
     },
     {
-      "id": 39,
+      "id": 40,
       "prompt": "Create a risk-based test plan with objectives, scope, approach, resources, estimates, schedule, entry and exit criteria, and monitoring.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -392,7 +402,7 @@
       ]
     },
     {
-      "id": 40,
+      "id": 41,
       "prompt": "generate code for opening Chrome, navigating to https://shafthq.github.io/, asserting \"Reliable automation evidence for every release.\"",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -402,7 +412,7 @@
       ]
     },
     {
-      "id": 41,
+      "id": 42,
       "prompt": "Implement browser navigation, cookie setup, file upload, drag-and-drop, window switching, element interaction, and a screenshot using the current web APIs.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -412,7 +422,7 @@
       ]
     },
     {
-      "id": 42,
+      "id": 43,
       "prompt": "Write a plain Java method that reverses a string without using any browser or mobile automation library.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -421,7 +431,7 @@
       ]
     },
     {
-      "id": 43,
+      "id": 44,
       "prompt": "Add a pytest fixture that creates a temporary directory and asserts a text file exists.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -430,7 +440,7 @@
       ]
     },
     {
-      "id": 44,
+      "id": 45,
       "prompt": "Show a curl command that GETs https://example.com/health and prints the HTTP status.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -439,7 +449,7 @@
       ]
     },
     {
-      "id": 45,
+      "id": 46,
       "prompt": "Design a Figma button component with hover and disabled states for a marketing landing page.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -448,7 +458,7 @@
       ]
     },
     {
-      "id": 46,
+      "id": 47,
       "prompt": "Create a PostgreSQL index on orders.created_at and explain when a sequential scan is cheaper.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -457,7 +467,7 @@
       ]
     },
     {
-      "id": 47,
+      "id": 48,
       "prompt": "Write a docker compose file that runs nginx on port 8080 with a named volume.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -466,7 +476,7 @@
       ]
     },
     {
-      "id": 48,
+      "id": 49,
       "prompt": "Lay out a three-column CSS grid that collapses to one column under 600 pixels.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -475,7 +485,7 @@
       ]
     },
     {
-      "id": 49,
+      "id": 50,
       "prompt": "Implement a Rust CLI that counts lines in stdin using only the standard library.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -484,7 +494,7 @@
       ]
     },
     {
-      "id": 50,
+      "id": 51,
       "prompt": "Explain how to rebase a feature branch onto main and resolve a single conflict.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],
@@ -493,7 +503,7 @@
       ]
     },
     {
-      "id": 51,
+      "id": 52,
       "prompt": "Write a Terraform resource that creates an S3 bucket with versioning enabled.",
       "expected_output": "One structured chosen_skill value naming the specialist for the immediate deliverable.",
       "files": [],

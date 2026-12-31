@@ -30,6 +30,7 @@
     "shaft-developer/references/specialists/automated-test-authoring.md",
     "shaft-developer/references/specialists/change-verification.md",
     "shaft-developer/references/specialists/cli.md",
+    "shaft-developer/references/specialists/dashboard-delivery.md",
     "shaft-developer/references/specialists/database-testing.md",
     "shaft-developer/references/specialists/defect-reporting.md",
     "shaft-developer/references/specialists/desktop-automation.md",
@@ -200,6 +201,22 @@
       ],
       "notes": "One-shot machine-readable commands form the tested boundary against stateful MCP use.",
       "reference": "cli.md"
+    },
+    "shaft-dashboard-delivery": {
+      "scores": {
+        "trigger_precision": 5,
+        "sibling_overlap": 4,
+        "dependency_depth": 5,
+        "reference_freshness": 5,
+        "runnable_evidence": 5,
+        "context_cost": 4
+      },
+      "confusion_with": [
+        "shaft-cli",
+        "shaft-execution-reporting"
+      ],
+      "notes": "Org dashboard branding, WCAG 2.2 AA verification, and Allure ZIP export handover separate delivery from CLI dispatch and engineering reports.",
+      "reference": "dashboard-delivery.md"
     },
     "shaft-database-testing": {
       "scores": {

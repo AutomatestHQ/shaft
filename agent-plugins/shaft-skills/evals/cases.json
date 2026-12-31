@@ -74,6 +74,15 @@
       ]
     },
     {
+      "id": "route-dashboard-delivery",
+      "prompt": "Deliver the SHAFT dashboard to Acme Corp with their official brand theme, light and dark logos, WCAG 2.2 AA checks, and a verified Allure ZIP export.",
+      "expected_skill": "shaft-dashboard-delivery",
+      "rejected_skills": [
+        "shaft-cli",
+        "shaft-execution-reporting"
+      ]
+    },
+    {
       "id": "route-database-testing",
       "prompt": "Implement a database-backed integration check that verifies committed order rows, transaction rollback, and cleanup after the test.",
       "expected_skill": "shaft-database-testing",

@@ -342,12 +342,53 @@ public final class DashboardFacade {
             @Nullable Path authConfig,
             PrintWriter out,
             PrintWriter err) {
+        return startServerAndBlock(
+                repoRoot,
+                port,
+                noOpen,
+                showMiniWindow,
+                bindAddress,
+                authMode,
+                authConfig,
+                null,
+                out,
+                err);
+    }
+
+    /**
+     * Starts the HTTP dashboard server with optional external custom theme JSON ({@code --theme-config})
+     * and blocks until shutdown or interruption. Refuses invalid/escaping theme configs or unauthenticated
+     * non-loopback binds with exit code {@code 2} BEFORE opening any listening socket.
+     *
+     * @param repoRoot       repository root
+     * @param port           preferred port
+     * @param noOpen         when {@code true}, skips launching browser and mini control window
+     * @param showMiniWindow when {@code true} and interactive loopback, shows lightweight Swing control window
+     * @param bindAddress    bind IP/host (default {@code 127.0.0.1})
+     * @param authMode       authentication mode ({@code loopback|token|basic|oidc})
+     * @param authConfig     optional path to auth configuration JSON file
+     * @param themeConfig    optional path to custom theme JSON file
+     * @param out            standard output writer
+     * @param err            error output writer
+     * @return exit code ({@code 0} on clean exit, {@code 1} on bind/IO failure, {@code 2} on fail-closed config error)
+     */
+    public static int startServerAndBlock(
+            Path repoRoot,
+            int port,
+            boolean noOpen,
+            boolean showMiniWindow,
+            @Nullable String bindAddress,
+            @Nullable String authMode,
+            @Nullable Path authConfig,
+            @Nullable Path themeConfig,
+            PrintWriter out,
+            PrintWriter err) {
         AuthProviderFactory.ValidatedServerConfig validated;
         DashboardServer server;
         try {
             validated = AuthProviderFactory.validateAndBuild(bindAddress, authMode, authConfig);
-            server = new DashboardServer(repoRoot, validated.bindHost(), validated.authMode(), authConfig);
-        } catch (IllegalArgumentException e) {
+            server = new DashboardServer(repoRoot, validated.bindHost(), validated.authMode(), authConfig, themeConfig);
+        } catch (IllegalArgumentException | SecurityException e) {
             err.println(e.getMessage());
             err.flush();
             return 2;

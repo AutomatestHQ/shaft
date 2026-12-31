@@ -176,6 +176,20 @@ public final class ShaftDashboardConfig {
         return brand;
     }
 
+    /** Returns a copy of this configuration with an updated {@link BrandPack} and optional extra warnings. */
+    public ShaftDashboardConfig withBrand(BrandPack updatedBrand, List<String> extraWarnings) {
+        java.util.ArrayList<String> mergedWarnings = new java.util.ArrayList<>(this.configWarnings);
+        if (extraWarnings != null && !extraWarnings.isEmpty()) {
+            mergedWarnings.addAll(extraWarnings);
+        }
+        return new ShaftDashboardConfig(
+                new ProjectMeta(version, presentOnDisk, projectName, buildTool, frameworks, platforms, siblingRepos),
+                updatedBrand,
+                new ClassificationMeta(taxonomy, parameters, customTagPatterns, customTagPatternStrings),
+                hooks,
+                mergedWarnings);
+    }
+
     /** Returns declared custom taxonomy scope entries. */
     public List<TaxonomyEntry> taxonomy() {
         return taxonomy;

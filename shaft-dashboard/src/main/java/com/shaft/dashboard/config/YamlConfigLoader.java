@@ -39,14 +39,47 @@ public final class YamlConfigLoader {
     }
 
     /**
-     * Loads {@code <repoRoot>/shaft-dashboard.yaml} if present, or returns zero-config defaults.
-     * Invalid branding or malformed YAML falls back safely with recorded warnings.
+     * Loads {@code <repoRoot>/shaft-dashboard.yaml} if present, or returns zero-config defaults,
+     * applying optional JVM system property brand overrides.
      *
      * @param repoRoot target repository root
      * @return loaded configuration
      */
     public static ShaftDashboardConfig loadOrDefault(Path repoRoot) {
+        return loadOrDefault(repoRoot, null);
+    }
+
+    /**
+     * Loads {@code <repoRoot>/shaft-dashboard.yaml} if present, overlays an optional external
+     * theme JSON file ({@code --theme-config}), and applies JVM system property brand overrides.
+     *
+     * @param repoRoot        target repository root
+     * @param themeConfigPath optional external theme JSON config path
+     * @return loaded configuration
+     */
+    public static ShaftDashboardConfig loadOrDefault(Path repoRoot, @Nullable Path themeConfigPath) {
         Path normalized = repoRoot.toAbsolutePath().normalize();
+        ShaftDashboardConfig base = loadYamlOnly(normalized);
+        List<String> extraWarnings = new ArrayList<>();
+        BrandPack brand = base.brand();
+        if (themeConfigPath != null) {
+            try {
+                brand = BrandPack.fromJsonFileOverlay(normalized, themeConfigPath, brand);
+            } catch (IOException | RuntimeException e) {
+                extraWarnings.add("Ignored invalid theme config: " + e.getMessage());
+            }
+        }
+        try {
+            brand = BrandPack.applySystemPropertyOverrides(normalized, brand, false, extraWarnings);
+        } catch (IOException | RuntimeException e) {
+            extraWarnings.add("Ignored invalid brand system property override: " + e.getMessage());
+        }
+        return (brand == base.brand() && extraWarnings.isEmpty())
+                ? base
+                : base.withBrand(brand, extraWarnings);
+    }
+
+    private static ShaftDashboardConfig loadYamlOnly(Path normalized) {
         Path yamlFile = normalized.resolve(CONFIG_FILENAME);
         if (!Files.isRegularFile(yamlFile) || Files.isSymbolicLink(yamlFile)) {
             return ShaftDashboardConfig.defaults(normalized);
@@ -161,38 +194,7 @@ public final class YamlConfigLoader {
 
     private static BrandPack parseBrand(
             Path repoRoot, Map<String, Object> map, boolean strict, List<String> warnings) throws IOException {
-        if (map.isEmpty()) {
-            return BrandPack.defaults();
-        }
-        String accent = BrandPack.DEFAULT_ACCENT_COLOR;
-        try {
-            accent = BrandPack.validateAccentColor(DashboardJson.str(map, "accentColor", ""));
-        } catch (IllegalArgumentException e) {
-            if (strict) {
-                throw e;
-            }
-            warnings.add(e.getMessage());
-        }
-        Path logo = resolveBrandFile(repoRoot, map.get("logo"), true, strict, warnings);
-        Path allureCss = resolveBrandFile(repoRoot, map.get("allureCss"), false, strict, warnings);
-        return new BrandPack(accent, logo, BrandPack.detectLogoMimeType(logo), allureCss);
-    }
-
-    private static @Nullable Path resolveBrandFile(
-            Path repoRoot, @Nullable Object rawPath, boolean logoExt, boolean strict, List<String> warnings)
-            throws IOException {
-        if (rawPath == null) {
-            return null;
-        }
-        try {
-            return BrandPack.resolveContainedAsset(repoRoot, String.valueOf(rawPath), logoExt);
-        } catch (RuntimeException e) {
-            if (strict) {
-                throw e;
-            }
-            warnings.add(e.getMessage() != null ? e.getMessage() : "Invalid brand asset path");
-            return null;
-        }
+        return BrandPack.parseFromMap(repoRoot, map, BrandPack.defaults(), strict, warnings);
     }
 
     private static List<TaxonomyEntry> parseTaxonomy(

@@ -124,43 +124,169 @@
     });
   }
 
-  function applyBrandConfig(cfg) {
-    if (!cfg) return;
-    const brand = cfg.brand || {};
-    const accent = brand.accentColor;
-    if (accent && /^#[0-9A-Fa-f]{6}$/.test(accent)) {
-      const rootStyle = document.documentElement.style;
-      if (accent.toLowerCase() === '#005596') {
-        rootStyle.removeProperty('--shaft-accent');
-        rootStyle.removeProperty('--shaft-accent-hover');
-        rootStyle.removeProperty('--shaft-on-accent');
+  function hexLuminance(hex) {
+    const r = parseInt(hex.slice(1, 3), 16) / 255;
+    const g = parseInt(hex.slice(3, 5), 16) / 255;
+    const b = parseInt(hex.slice(5, 7), 16) / 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function isValidHex(val) {
+    return typeof val === 'string' && /^#[0-9A-Fa-f]{6}$/.test(val);
+  }
+
+  function applyBrandForTheme(brand) {
+    if (!brand) return;
+    const rootStyle = document.documentElement.style;
+    const isDark = window.ShaftTheme?.effectiveMode?.() === 'dark';
+
+    const accent = isValidHex(brand.accentColor) ? brand.accentColor : null;
+    const accentDark = isValidHex(brand.accentDarkColor) ? brand.accentDarkColor : null;
+    const accentHover = isValidHex(brand.accentHoverColor) ? brand.accentHoverColor : null;
+    const headerStart = isValidHex(brand.headerStartColor) ? brand.headerStartColor : null;
+    const headerEnd = isValidHex(brand.headerEndColor) ? brand.headerEndColor : null;
+    const highlight = isValidHex(brand.highlightColor) ? brand.highlightColor : null;
+
+    const effectiveAccent = isDark
+      ? (accentDark || (accent && accent.toLowerCase() !== '#005596' ? accent : null))
+      : (accent && accent.toLowerCase() !== '#005596' ? accent : null);
+
+    if (effectiveAccent) {
+      rootStyle.setProperty('--shaft-accent', effectiveAccent);
+      rootStyle.setProperty('--shaft-on-accent', hexLuminance(effectiveAccent) > 0.45 ? '#0F172A' : '#FFFFFF');
+      if (isDark && accentDark) {
+        rootStyle.setProperty('--shaft-link', accentDark);
+        rootStyle.removeProperty('--shaft-focus-ring');
+      } else if (!isDark) {
+        rootStyle.setProperty('--shaft-link', effectiveAccent);
+        rootStyle.setProperty('--shaft-focus-ring', effectiveAccent);
       } else {
-        const r = parseInt(accent.slice(1, 3), 16) / 255;
-        const g = parseInt(accent.slice(3, 5), 16) / 255;
-        const b = parseInt(accent.slice(5, 7), 16) / 255;
-        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        rootStyle.setProperty('--shaft-accent', accent);
-        rootStyle.setProperty('--shaft-accent-hover', accent);
-        rootStyle.setProperty('--shaft-on-accent', lum > 0.45 ? '#0F172A' : '#FFFFFF');
+        rootStyle.removeProperty('--shaft-link');
+        rootStyle.removeProperty('--shaft-focus-ring');
       }
+    } else {
+      rootStyle.removeProperty('--shaft-accent');
+      rootStyle.removeProperty('--shaft-on-accent');
+      rootStyle.removeProperty('--shaft-link');
+      rootStyle.removeProperty('--shaft-focus-ring');
     }
-    const titleEl = document.getElementById('brand-project-name');
-    if (titleEl && cfg.project?.name) {
-      titleEl.textContent = `${cfg.project.name} · Execution Dashboard`;
+
+    if (!isDark && accentHover) {
+      rootStyle.setProperty('--shaft-accent-hover', accentHover);
+    } else if (effectiveAccent) {
+      rootStyle.setProperty('--shaft-accent-hover', effectiveAccent);
+    } else {
+      rootStyle.removeProperty('--shaft-accent-hover');
     }
+
+    if (!isDark && headerStart) {
+      rootStyle.setProperty('--shaft-header-start', headerStart);
+      rootStyle.setProperty('--shaft-hero-start', headerStart);
+    } else {
+      rootStyle.removeProperty('--shaft-header-start');
+      rootStyle.removeProperty('--shaft-hero-start');
+    }
+
+    if (!isDark && headerEnd) {
+      rootStyle.setProperty('--shaft-header-end', headerEnd);
+      rootStyle.setProperty('--shaft-hero-end', headerEnd);
+    } else {
+      rootStyle.removeProperty('--shaft-header-end');
+      rootStyle.removeProperty('--shaft-hero-end');
+    }
+
+    if (highlight) {
+      rootStyle.setProperty('--shaft-accent-bright', highlight);
+    } else {
+      rootStyle.removeProperty('--shaft-accent-bright');
+    }
+
     const logoImg = document.getElementById('brand-logo-img');
     const logoDef = document.getElementById('brand-logo-default');
     if (logoImg && logoDef) {
-      if (brand.hasLogo) {
-        logoImg.src = '/api/brand/logo';
-        logoImg.classList.remove('hidden');
-        logoDef.classList.add('hidden');
+      if (isDark && brand.hasDarkLogo) {
+        loadBrandAssetUrl(brand.darkLogoUrl || '/api/brand/logo?mode=dark', 'logo', url => {
+          logoImg.src = url;
+          logoImg.classList.remove('hidden');
+          logoDef.classList.add('hidden');
+        });
+      } else if (brand.hasLogo) {
+        loadBrandAssetUrl(brand.logoUrl || '/api/brand/logo', 'logo', url => {
+          logoImg.src = url;
+          logoImg.classList.remove('hidden');
+          logoDef.classList.add('hidden');
+        });
       } else {
         logoImg.classList.add('hidden');
         logoDef.classList.remove('hidden');
       }
     }
   }
+
+  const brandBlobUrls = {};
+  function loadBrandAssetUrl(url, slot, applyFn) {
+    const auth = D.authHeaders?.() || {};
+    if (!auth.Authorization) {
+      applyFn(url);
+      return;
+    }
+    fetch(url, { headers: auth })
+      .then(res => (res.ok ? res.blob() : null))
+      .then(blob => {
+        if (!blob) return;
+        if (brandBlobUrls[slot]) URL.revokeObjectURL(brandBlobUrls[slot]);
+        const objUrl = URL.createObjectURL(blob);
+        brandBlobUrls[slot] = objUrl;
+        applyFn(objUrl);
+      })
+      .catch(() => {});
+  }
+
+  function applyBrandConfig(cfg) {
+    if (!cfg) return;
+    const brand = cfg.brand || {};
+    if (brand.defaultTheme) {
+      window.ShaftTheme?.applyDefault?.(brand.defaultTheme);
+    }
+    const dir = brand.direction;
+    if (dir === 'ltr' || dir === 'rtl' || dir === 'auto') {
+      document.documentElement.dir = dir;
+    } else {
+      document.documentElement.dir = 'ltr';
+    }
+    const titleEl = document.getElementById('brand-project-name');
+    if (brand.title) {
+      if (titleEl) titleEl.textContent = brand.title;
+      document.title = brand.title;
+    } else {
+      const defaultTitle = cfg.project?.name
+        ? `${cfg.project.name} · Execution Dashboard`
+        : 'SHAFT Execution Dashboard';
+      if (titleEl) titleEl.textContent = defaultTitle;
+      document.title = defaultTitle;
+    }
+    const eyebrowEl = document.getElementById('brand-eyebrow');
+    if (eyebrowEl) {
+      eyebrowEl.textContent = brand.subtitle || 'SHAFT_ENGINE';
+    }
+    const favEl = document.getElementById('brand-favicon');
+    if (favEl) {
+      if (brand.hasFavicon || brand.hasLogo) {
+        loadBrandAssetUrl(brand.faviconUrl || '/api/brand/favicon', 'favicon', url => {
+          favEl.href = url;
+        });
+      } else {
+        favEl.href = '/favicon.ico';
+      }
+    }
+    applyBrandForTheme(brand);
+  }
+
+  window.ShaftTheme?.onChange?.(() => {
+    if (state.config?.brand) {
+      applyBrandForTheme(state.config.brand);
+    }
+  });
 
   async function refreshCatalog({ silent = false } = {}) {
     const cat = await apiGet('/api/catalog');

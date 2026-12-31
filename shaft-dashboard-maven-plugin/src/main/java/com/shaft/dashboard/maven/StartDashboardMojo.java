@@ -34,6 +34,9 @@ public final class StartDashboardMojo extends AbstractMojo {
     @Parameter(property = "shaft.dashboard.authConfig")
     private @Nullable File authConfig;
 
+    @Parameter(property = "shaft.dashboard.themeConfig")
+    private @Nullable File themeConfig;
+
     @Parameter(property = "shaft.dashboard.noOpen", defaultValue = "false")
     private boolean noOpen;
 
@@ -63,12 +66,24 @@ public final class StartDashboardMojo extends AbstractMojo {
             String bindAddress,
             String authMode,
             @Nullable File authConfig) {
+        configureForTest(repoDir, port, noOpen, bindAddress, authMode, authConfig, null);
+    }
+
+    void configureForTest(
+            File repoDir,
+            int port,
+            boolean noOpen,
+            String bindAddress,
+            String authMode,
+            @Nullable File authConfig,
+            @Nullable File themeConfig) {
         this.repoDir = repoDir;
         this.port = port;
         this.noOpen = noOpen;
         this.bindAddress = bindAddress;
         this.authMode = authMode;
         this.authConfig = authConfig;
+        this.themeConfig = themeConfig;
     }
 
     void executeWithWriters(PrintWriter out, PrintWriter err, StringWriter errCapture)
@@ -78,8 +93,9 @@ public final class StartDashboardMojo extends AbstractMojo {
         }
         Path root = DashboardMojoSupport.resolveRepoRoot(repoDir);
         Path authCfgPath = authConfig != null ? authConfig.toPath() : null;
+        Path themeCfgPath = themeConfig != null ? themeConfig.toPath() : null;
         int rc = DashboardFacade.startServerAndBlock(
-                root, port, noOpen, false, bindAddress, authMode, authCfgPath, out, err);
+                root, port, noOpen, false, bindAddress, authMode, authCfgPath, themeCfgPath, out, err);
         if (rc == 2) {
             throw new MojoFailureException("Dashboard refused startup (exit 2): " + errCapture.toString().trim());
         }
