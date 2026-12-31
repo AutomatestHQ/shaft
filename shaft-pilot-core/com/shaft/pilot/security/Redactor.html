@@ -56,6 +56,7 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#redact(com.shaft.pilot.ai.AiRequest,com.shaft.pilot.security.RedactionPolicy)" tabindex="0">redact(AiRequest, RedactionPolicy)</a></li>
+<li><a href="#redactText(java.lang.String,com.shaft.pilot.security.RedactionPolicy)" tabindex="0">redactText(String, RedactionPolicy)</a></li>
 </ol>
 </li>
 </ol>
@@ -110,6 +111,12 @@
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Redacts primary and textual evidence content.</div>
 </div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="RedactionResult.html" title="class in com.shaft.pilot.security">RedactionResult</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#redactText(java.lang.String,com.shaft.pilot.security.RedactionPolicy)" class="member-name-link">redactText</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;input,
+ <a href="RedactionPolicy.html" title="class in com.shaft.pilot.security">RedactionPolicy</a>&nbsp;policy)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Redacts an arbitrary text payload using the configured policy without requiring an <a href="../ai/AiRequest.html" title="class in com.shaft.pilot.ai"><code>AiRequest</code></a>.</div>
+</div>
 </div>
 </div>
 </div>
@@ -162,6 +169,23 @@
 <dt>Parameters:</dt>
 <dd><code>request</code> - request to sanitize</dd>
 <dd><code>policy</code> - configured policy</dd>
+<dt>Returns:</dt>
+<dd>redacted content and safe summary</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="redactText(java.lang.String,com.shaft.pilot.security.RedactionPolicy)">
+<h3>redactText</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="RedactionResult.html" title="class in com.shaft.pilot.security">RedactionResult</a></span>&nbsp;<span class="element-name">redactText</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;input,
+ <a href="RedactionPolicy.html" title="class in com.shaft.pilot.security">RedactionPolicy</a>&nbsp;policy)</span></div>
+<div class="block">Redacts an arbitrary text payload using the configured policy without requiring an <a href="../ai/AiRequest.html" title="class in com.shaft.pilot.ai"><code>AiRequest</code></a>.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>input</code> - raw text to sanitize</dd>
+<dd><code>policy</code> - configured redaction policy</dd>
 <dt>Returns:</dt>
 <dd>redacted content and safe summary</dd>
 </dl>

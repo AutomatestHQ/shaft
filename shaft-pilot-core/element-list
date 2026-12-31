@@ -5,3 +5,4 @@ com.shaft.pilot.config
 com.shaft.pilot.json
 com.shaft.pilot.natural
 com.shaft.pilot.security
+com.shaft.pilot.telemetry
