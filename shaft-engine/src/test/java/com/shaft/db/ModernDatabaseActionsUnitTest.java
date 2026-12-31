@@ -183,6 +183,40 @@ class ModernDatabaseActionsUnitTest {
         Assertions.assertEquals("Ada\nLin", db.getColumn("name"));
     }
 
+    @Test
+    void queriesShouldCloseStatementsAndResultSetsAndIgnoreUnsupportedTimeoutsWithNullMessage() throws Exception {
+        DataSource dataSource = Mockito.mock(DataSource.class);
+        Connection connection = Mockito.mock(Connection.class);
+        Statement update = Mockito.mock(Statement.class);
+        Statement select = Mockito.mock(Statement.class);
+        Statement nullResultSelect = Mockito.mock(Statement.class);
+        Statement failingTimeoutStmt = Mockito.mock(Statement.class);
+        ResultSet driverResult = Mockito.mock(ResultSet.class, Mockito.RETURNS_DEEP_STUBS);
+        Mockito.when(dataSource.getConnection()).thenReturn(connection);
+        Mockito.when(connection.createStatement()).thenReturn(update, select, nullResultSelect, failingTimeoutStmt);
+        Mockito.doThrow(new SQLFeatureNotSupportedException()).when(update).setQueryTimeout(Mockito.anyInt());
+        Mockito.doThrow(new SQLFeatureNotSupportedException("custom driver timeout unsupported"))
+                .when(select).setQueryTimeout(Mockito.anyInt());
+        Mockito.doThrow(new SQLException("timeout failed")).when(failingTimeoutStmt).setQueryTimeout(Mockito.anyInt());
+        Mockito.when(update.executeUpdate("DELETE FROM users")).thenReturn(3);
+        Mockito.when(select.executeQuery("SELECT name FROM users")).thenReturn(driverResult);
+        Mockito.when(nullResultSelect.executeQuery("SELECT empty FROM users")).thenReturn(null);
+        Mockito.when(driverResult.getMetaData().getColumnCount()).thenReturn(1);
+        SHAFT.DB db = SHAFT.DB.fromDataSource(dataSource);
+
+        Assertions.assertEquals(3, db.executeDeleteQuery("DELETE FROM users"));
+        db.executeSelectQuery("SELECT name FROM users");
+        Assertions.assertEquals(0, db.getRowCount());
+        Assertions.assertThrows(RuntimeException.class, () -> db.executeSelectQuery("SELECT empty FROM users"));
+        Assertions.assertThrows(RuntimeException.class, () -> db.executeUpdateQuery("UPDATE users SET active = 1"));
+
+        Mockito.verify(update).close();
+        Mockito.verify(driverResult).close();
+        Mockito.verify(select).close();
+        Mockito.verify(nullResultSelect).close();
+        Mockito.verify(failingTimeoutStmt).close();
+    }
+
     private static List<String> readNames(ResultSet result) throws SQLException {
         List<String> names = new ArrayList<>();
         while (result.next()) {
