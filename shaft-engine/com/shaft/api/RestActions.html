@@ -660,7 +660,11 @@ serialization, or returned as a raw byte stream for REST-Assured response bodies
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;jsonPath)</span></div>
 <div class="block">Extracts a string value from an arbitrary response object by evaluating a JSONPath expression.
 Supports REST-Assured <code>Response</code>, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link"><code>String</code></a>, <code>JSONObject</code>,
-<code>JSONArray</code>, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link"><code>List</code></a>, and <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/HashMap.html" title="class or interface in java.util" class="external-link"><code>HashMap</code></a> inputs.</div>
+<code>JSONArray</code>, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link"><code>List</code></a>, and <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link"><code>Map</code></a> inputs.
+
+<p>A path that starts with <code>$.</code> or <code>$[</code> is a JSONPath for every input. Any other path is a
+REST-Assured GPath for a <code>JSONObject</code>, <code>JSONArray</code>, <code>List</code>, or <code>Map</code>. A path that
+finds nothing returns <code>null</code> for these four, and fails for a <code>Response</code> or <code>String</code>.</p></div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>response</code> - the response object to parse — not limited to REST-Assured <code>Response</code></dd>
