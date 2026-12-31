@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess  # nosec B404 - invokes absolute gh with fixed REST argv.
+import sys
 import urllib.parse
 from pathlib import Path
 
@@ -180,7 +181,14 @@ def apply_labels(repository: str, pr_number: int, labels: tuple[str, ...]) -> bo
         text=True,
         check=False,
     )
-    return completed.returncode == 0
+    if completed.returncode != 0:
+        print(
+            f"Warning: failed to apply release-note labels to {repository}#{pr_number} "
+            f"(gh exit {completed.returncode})",
+            file=sys.stderr,
+        )
+        return False
+    return True
 
 
 def _is_eligible_action(event: dict) -> bool:
@@ -246,6 +254,11 @@ def fetch_pull_request(repository: str, pr_number: int) -> dict | None:
         check=False,
     )
     if completed.returncode != 0:
+        print(
+            f"Warning: failed to fetch pull request {repository}#{pr_number} "
+            f"(gh exit {completed.returncode})",
+            file=sys.stderr,
+        )
         return None
     try:
         payload = json.loads(completed.stdout)
@@ -254,16 +267,58 @@ def fetch_pull_request(repository: str, pr_number: int) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
+def has_unlabeled_classification_event(repository: str, pr_number: int) -> bool | None:
+    """Return True if a classification label was ever removed from the PR; None on API failure (fail closed)."""
+    executable = shutil.which("gh")
+    if executable is None or not repository or isinstance(pr_number, bool) or pr_number <= 0:
+        return None
+    query = urllib.parse.urlencode({"per_page": 100})
+    completed = subprocess.run(  # nosec B603 - absolute gh, fixed REST API argv.
+        [executable, "api", "--paginate", "--slurp", f"repos/{repository}/issues/{pr_number}/events?{query}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        print(
+            f"Warning: failed to inspect label history for {repository}#{pr_number} "
+            f"(gh exit {completed.returncode})",
+            file=sys.stderr,
+        )
+        return None
+    try:
+        pages = json.loads(completed.stdout)
+    except ValueError:
+        return None
+    if not isinstance(pages, list):
+        return None
+    for page in pages:
+        items = page if isinstance(page, list) else [page]
+        for item in items:
+            if not isinstance(item, dict) or item.get("event") != "unlabeled":
+                continue
+            label = item.get("label")
+            if isinstance(label, dict) and str(label.get("name") or "") in CLASSIFICATION_LABELS:
+                return True
+    return False
+
+
 def find_fork_pull_request_number(
     repository: str,
     head_sha: str,
     head_branch: str,
+    *,
+    head_owner: str = "",
 ) -> int | None:
     """Resolve the single open cross-repo PR matching ``head_sha`` and ``head_branch``."""
     executable = shutil.which("gh")
-    if executable is None or not repository or not _HEX_SHA.fullmatch(head_sha) or not head_branch:
+    normalized_sha = head_sha.strip().lower()
+    if executable is None or not repository or not _HEX_SHA.fullmatch(normalized_sha) or not head_branch:
         return None
-    query = urllib.parse.urlencode({"state": "open", "per_page": 100})
+    params: dict[str, object] = {"state": "open", "per_page": 100}
+    if head_owner.strip():
+        params["head"] = f"{head_owner.strip()}:{head_branch}"
+    query = urllib.parse.urlencode(params)
     completed = subprocess.run(  # nosec B603 - absolute gh, fixed REST API argv.
         [executable, "api", "--paginate", "--slurp", f"repos/{repository}/pulls?{query}"],
         capture_output=True,
@@ -271,6 +326,11 @@ def find_fork_pull_request_number(
         check=False,
     )
     if completed.returncode != 0:
+        print(
+            f"Warning: failed to list open pull requests for {repository} "
+            f"(gh exit {completed.returncode})",
+            file=sys.stderr,
+        )
         return None
     try:
         pages = json.loads(completed.stdout)
@@ -287,7 +347,7 @@ def find_fork_pull_request_number(
             head = item.get("head")
             if not isinstance(head, dict):
                 continue
-            if str(head.get("sha") or "") != head_sha or str(head.get("ref") or "") != head_branch:
+            if str(head.get("sha") or "").strip().lower() != normalized_sha or str(head.get("ref") or "") != head_branch:
                 continue
             if not is_cross_repository_pr({"pull_request": item}, repository=repository):
                 continue
@@ -295,6 +355,19 @@ def find_fork_pull_request_number(
             if isinstance(number, int) and not isinstance(number, bool) and number > 0:
                 matches.append(number)
     return matches[0] if len(matches) == 1 else None
+
+
+def _workflow_run_head_owner(workflow_run: dict) -> str:
+    head_repo = workflow_run.get("head_repository")
+    if not isinstance(head_repo, dict):
+        return ""
+    owner = head_repo.get("owner")
+    if isinstance(owner, dict) and str(owner.get("login") or "").strip():
+        return str(owner["login"]).strip()
+    full_name = str(head_repo.get("full_name") or "").strip()
+    if "/" in full_name:
+        return full_name.split("/", 1)[0].strip()
+    return ""
 
 
 def _workflow_run_is_cross_repo(workflow_run: dict, repository: str) -> bool:
@@ -323,7 +396,11 @@ def _resolve_workflow_run_pr_number(
         return None
     if isinstance(prs, list) and len(prs) > 1:
         return None
-    return pr_finder(repository, head_sha, head_branch)
+    head_owner = _workflow_run_head_owner(workflow_run)
+    try:
+        return pr_finder(repository, head_sha, head_branch, head_owner=head_owner)
+    except TypeError:
+        return pr_finder(repository, head_sha, head_branch)
 
 
 def maybe_auto_label_workflow_run(
@@ -332,6 +409,7 @@ def maybe_auto_label_workflow_run(
     repository: str,
     pr_finder=find_fork_pull_request_number,
     pr_fetcher=fetch_pull_request,
+    unlabeled_checker=has_unlabeled_classification_event,
     applier=apply_labels,
 ) -> tuple[str, ...] | None:
     """Safely infer and apply classification labels on a cross-repo fork PR from workflow_run metadata (#8831)."""
@@ -370,6 +448,10 @@ def maybe_auto_label_workflow_run(
 
     live_labels = _label_names(live_pr)
     if live_labels & CLASSIFICATION_LABELS:
+        return None
+
+    was_unlabeled = unlabeled_checker(repository, pr_number)
+    if was_unlabeled is None or was_unlabeled:
         return None
 
     inferred = infer_labels(str(live_pr.get("title") or ""))

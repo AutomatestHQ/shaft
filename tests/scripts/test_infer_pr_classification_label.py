@@ -302,8 +302,11 @@ class InferPrClassificationLabelTest(unittest.TestCase):
         result = infer.maybe_auto_label_workflow_run(
             fork_wr_empty_prs,
             repository="AutomatestHQ/shaft",
-            pr_finder=lambda repo, s, branch: 8842 if (repo == "AutomatestHQ/shaft" and s == sha and branch == "perf-json") else None,
+            pr_finder=lambda repo, s, branch, head_owner="": 8842
+            if (repo == "AutomatestHQ/shaft" and s == sha and branch == "perf-json" and head_owner == "community")
+            else None,
             pr_fetcher=lambda _repo, num: live_pr if num == 8842 else None,
+            unlabeled_checker=lambda _repo, num: False if num == 8842 else None,
             applier=fake_apply,
         )
         self.assertEqual(("enhancement", "performance"), result)
@@ -330,8 +333,9 @@ class InferPrClassificationLabelTest(unittest.TestCase):
         result2 = infer.maybe_auto_label_workflow_run(
             fork_wr_direct,
             repository="AutomatestHQ/shaft",
-            pr_finder=lambda *_a: self.fail("should not invoke pr_finder when pull_requests has 1 entry"),
+            pr_finder=lambda *_a, **_kw: self.fail("should not invoke pr_finder when pull_requests has 1 entry"),
             pr_fetcher=lambda _repo, num: live_deleted_fork if num == 8843 else None,
+            unlabeled_checker=lambda _repo, num: False if num == 8843 else None,
             applier=fake_apply,
         )
         self.assertEqual(("bug",), result2)
@@ -438,11 +442,107 @@ class InferPrClassificationLabelTest(unittest.TestCase):
         bad_title_pr["title"] = "Update stuff"
         self.assertIsNone(
             infer.maybe_auto_label_workflow_run(
-                base_wr, repository="AutomatestHQ/shaft", pr_fetcher=lambda *_a: bad_title_pr, applier=fake_apply
+                base_wr,
+                repository="AutomatestHQ/shaft",
+                pr_fetcher=lambda *_a: bad_title_pr,
+                unlabeled_checker=lambda *_a: False,
+                applier=fake_apply,
+            )
+        )
+
+        # Previously unlabeled classification label ignored (respects maintainer curation)
+        self.assertIsNone(
+            infer.maybe_auto_label_workflow_run(
+                base_wr,
+                repository="AutomatestHQ/shaft",
+                pr_fetcher=lambda *_a: base_pr,
+                unlabeled_checker=lambda *_a: True,
+                applier=fake_apply,
+            )
+        )
+
+        # Failed label-history lookup fails closed
+        self.assertIsNone(
+            infer.maybe_auto_label_workflow_run(
+                base_wr,
+                repository="AutomatestHQ/shaft",
+                pr_fetcher=lambda *_a: base_pr,
+                unlabeled_checker=lambda *_a: None,
+                applier=fake_apply,
             )
         )
 
         self.assertEqual([], applied)
+
+    def test_find_fork_pull_request_number_and_unlabeled_history_direct(self) -> None:
+        sha = "e" * 40
+        upper_sha = sha.upper()
+        fork_pr = {
+            "number": 701,
+            "state": "open",
+            "head": {"sha": upper_sha, "ref": "fix-x", "repo": {"full_name": "alice/shaft"}},
+            "base": {"repo": {"full_name": "AutomatestHQ/shaft"}},
+        }
+        same_repo_pr = {
+            "number": 702,
+            "state": "open",
+            "head": {"sha": sha, "ref": "fix-x", "repo": {"full_name": "AutomatestHQ/shaft"}},
+            "base": {"repo": {"full_name": "AutomatestHQ/shaft"}},
+        }
+        dup_fork_pr = {
+            "number": 703,
+            "state": "open",
+            "head": {"sha": sha, "ref": "fix-x", "repo": {"full_name": "bob/shaft"}},
+            "base": {"repo": {"full_name": "AutomatestHQ/shaft"}},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            stub_bin = tmp_path / "bin"
+            stub_bin.mkdir()
+            mode_file = tmp_path / "mode.txt"
+            log_path = tmp_path / "gh.log"
+            stub_gh = stub_bin / "gh"
+            stub_gh.write_text(
+                f"#!/usr/bin/env python3\n"
+                f"import json, sys\n"
+                f"args = sys.argv[1:]\n"
+                f"with open({str(log_path)!r}, 'a', encoding='utf-8') as f:\n"
+                f"    f.write(json.dumps(args) + '\\n')\n"
+                f"mode = open({str(mode_file)!r}, encoding='utf-8').read().strip()\n"
+                f"if mode == 'single':\n"
+                f"    print(json.dumps([[{json.dumps(same_repo_pr)}], [{json.dumps(fork_pr)}]]))\n"
+                f"elif mode == 'ambiguous':\n"
+                f"    print(json.dumps([[{json.dumps(fork_pr)}, {json.dumps(dup_fork_pr)}]]))\n"
+                f"elif mode == 'unlabeled-class':\n"
+                f"    print(json.dumps([[{{'event': 'unlabeled', 'label': {{'name': 'bug'}}}}]]))\n"
+                f"elif mode == 'unlabeled-other':\n"
+                f"    print(json.dumps([[{{'event': 'unlabeled', 'label': {{'name': 'module:shaft-engine'}}}}]]))\n"
+                f"else:\n"
+                f"    sys.exit(1)\n",
+                encoding="utf-8",
+            )
+            stub_gh.chmod(0o755)
+            old_path = os.environ.get("PATH", "")
+            os.environ["PATH"] = f"{stub_bin}{os.pathsep}{old_path}"
+            try:
+                mode_file.write_text("single", encoding="utf-8")
+                self.assertEqual(
+                    701,
+                    infer.find_fork_pull_request_number("AutomatestHQ/shaft", sha, "fix-x", head_owner="alice"),
+                )
+                mode_file.write_text("ambiguous", encoding="utf-8")
+                self.assertIsNone(infer.find_fork_pull_request_number("AutomatestHQ/shaft", sha, "fix-x"))
+                mode_file.write_text("fail", encoding="utf-8")
+                self.assertIsNone(infer.find_fork_pull_request_number("AutomatestHQ/shaft", sha, "fix-x"))
+                self.assertIsNone(infer.has_unlabeled_classification_event("AutomatestHQ/shaft", 701))
+                mode_file.write_text("unlabeled-class", encoding="utf-8")
+                self.assertTrue(infer.has_unlabeled_classification_event("AutomatestHQ/shaft", 701))
+                mode_file.write_text("unlabeled-other", encoding="utf-8")
+                self.assertFalse(infer.has_unlabeled_classification_event("AutomatestHQ/shaft", 701))
+            finally:
+                os.environ["PATH"] = old_path
+            calls = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+            self.assertTrue(any("head=alice%3Afix-x" in arg for arg in calls[0]), calls[0])
 
     def test_cli_workflow_run_event_end_to_end_applies_fork_label_via_rest_api(self) -> None:
         sha = "d" * 40
@@ -482,6 +582,8 @@ class InferPrClassificationLabelTest(unittest.TestCase):
                 f"    print(json.dumps([[{json.dumps(live_pr)}]]))\n"
                 f"elif any('pulls/8899' in a for a in args):\n"
                 f"    print(json.dumps({json.dumps(live_pr)}))\n"
+                f"elif any('issues/8899/events' in a for a in args):\n"
+                f"    print(json.dumps([[]]))\n"
                 f"elif 'POST' in args and any('issues/8899/labels' in a for a in args):\n"
                 f"    print('[]')\n"
                 f"else:\n"
@@ -514,6 +616,10 @@ class InferPrClassificationLabelTest(unittest.TestCase):
                 any("POST" in call and "repos/AutomatestHQ/shaft/issues/8899/labels" in call and "labels[]=bug" in call for call in calls),
                 calls,
             )
+            self.assertTrue(
+                any("head=contributor%3Afork-fix" in arg for call in calls for arg in call),
+                calls,
+            )
 
     def test_release_note_fork_autolabel_workflow_is_metadata_only_and_zizmor_clean(self) -> None:
         wf_path = ROOT / ".github/workflows/release-note-fork-autolabel.yml"
@@ -525,7 +631,7 @@ class InferPrClassificationLabelTest(unittest.TestCase):
         self.assertEqual(["completed"], on_section["workflow_run"]["types"])
         self.assertEqual({}, doc["permissions"])
         self.assertFalse(doc["concurrency"]["cancel-in-progress"])
-        self.assertIn("github.run_id", doc["concurrency"]["group"])
+        self.assertIn("github.event.workflow_run.head_sha", doc["concurrency"]["group"])
         job = doc["jobs"]["autolabel-fork-pr"]
         self.assertIn("timeout-minutes", job)
         self.assertEqual({"contents": "read", "issues": "write", "pull-requests": "read"}, job["permissions"])

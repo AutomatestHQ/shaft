@@ -15,7 +15,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: release-note-fork-autolabel-${{ github.run_id }}
+  group: release-note-fork-autolabel-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
