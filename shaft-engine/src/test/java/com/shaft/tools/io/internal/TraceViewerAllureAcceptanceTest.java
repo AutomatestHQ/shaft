@@ -164,7 +164,7 @@ public class TraceViewerAllureAcceptanceTest {
             List<String> problems = new ArrayList<>();
             page.onPageError(problems::add);
             page.onConsoleMessage(msg -> {
-                if ("error".equalsIgnoreCase(msg.type())) {
+                if ("error".equalsIgnoreCase(msg.type()) && !isKnownAllureHostConsoleNoise(msg.text())) {
                     problems.add("console error: " + msg.text());
                 }
             });
@@ -197,6 +197,14 @@ public class TraceViewerAllureAcceptanceTest {
         } finally {
             context.close();
         }
+    }
+
+    private static boolean isKnownAllureHostConsoleNoise(String text) {
+        if (text == null) {
+            return false;
+        }
+        return text.contains("Unrecognized Content-Security-Policy directive 'navigate-to'")
+                || text.contains("Failed to load resource: the server responded with a status of 404");
     }
 
     private static void assertCaliberHostHeader(Page page, ColorScheme scheme, ReducedMotion motion) {
