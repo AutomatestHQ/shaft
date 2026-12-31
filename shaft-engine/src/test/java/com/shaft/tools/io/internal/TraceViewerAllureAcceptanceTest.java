@@ -102,7 +102,7 @@ public class TraceViewerAllureAcceptanceTest {
             String path = exchange.getRequestURI().getPath();
             Path file = report.resolve(path.equals("/") ? "index.html" : path.substring(1)).normalize();
             if (!file.startsWith(report) || !Files.isRegularFile(file)) {
-                exchange.sendResponseHeaders(404, -1);
+                exchange.sendResponseHeaders("/favicon.ico".equals(path) ? 204 : 404, -1);
             } else {
                 byte[] body = Files.readAllBytes(file);
                 exchange.getResponseHeaders().add("Content-Type", contentType(file.getFileName().toString()));
@@ -121,6 +121,15 @@ public class TraceViewerAllureAcceptanceTest {
         }
         if (name.endsWith(".js")) {
             return "text/javascript";
+        }
+        if (name.endsWith(".css")) {
+            return "text/css";
+        }
+        if (name.endsWith(".svg")) {
+            return "image/svg+xml";
+        }
+        if (name.endsWith(".woff2")) {
+            return "font/woff2";
         }
         return name.endsWith(".json") ? "application/json" : "application/octet-stream";
     }
@@ -148,42 +157,46 @@ public class TraceViewerAllureAcceptanceTest {
                                              ReducedMotion motion,
                                              BiConsumer<Page, String> openAttachment,
                                              boolean verifyCaliberHostPatch) {
-        Page page = browser.newContext(new Browser.NewContextOptions().setViewportSize(1440, 900)
-                .setColorScheme(scheme).setReducedMotion(motion)).newPage();
-        List<String> problems = new ArrayList<>();
-        page.onPageError(problems::add);
-        page.onConsoleMessage(msg -> {
-            if ("error".equalsIgnoreCase(msg.type())) {
-                problems.add("console error: " + msg.text());
+        var context = browser.newContext(new Browser.NewContextOptions().setViewportSize(1440, 900)
+                .setColorScheme(scheme).setReducedMotion(motion));
+        try {
+            Page page = context.newPage();
+            List<String> problems = new ArrayList<>();
+            page.onPageError(problems::add);
+            page.onConsoleMessage(msg -> {
+                if ("error".equalsIgnoreCase(msg.type())) {
+                    problems.add("console error: " + msg.text());
+                }
+            });
+            page.onRequest(request -> {
+                if (request.frame().parentFrame() != null && isExternal(request.url(), origin)) {
+                    problems.add("viewer external request " + request.url());
+                }
+            });
+            openAttachment.accept(page, origin);
+            if (verifyCaliberHostPatch) {
+                assertCaliberHostHeader(page, scheme, motion);
             }
-        });
-        page.onRequest(request -> {
-            if (request.frame().parentFrame() != null && isExternal(request.url(), origin)) {
-                problems.add("viewer external request " + request.url());
-            }
-        });
-        openAttachment.accept(page, origin);
-        if (verifyCaliberHostPatch) {
-            assertCaliberHostHeader(page, scheme, motion);
+            FrameLocator frame = page.frameLocator("iframe").first();
+            frame.locator("#theme-toggle").waitFor();
+            frame.locator("#action-search").waitFor();
+            Assert.assertTrue(frame.locator("#action-search").isVisible(), "The viewer must render in Allure.");
+            Assert.assertTrue(frame.locator("button[data-tab=console]").isVisible());
+            Assert.assertTrue(frame.locator("button[data-tab=comparison]").isVisible(),
+                    "Snapshot tabs carry captured evidence, so they stay visible.");
+            Assert.assertTrue(frame.locator("button[data-tab=mobile]").isHidden(),
+                    "#6730: a web trace has no mobile evidence, so that tab stays hidden in Allure too.");
+            assertThemeFollowsAllure(frame, scheme);
+            String pressed = frame.locator("#theme-toggle").getAttribute("aria-pressed");
+            frame.locator("#theme-toggle").click();
+            Assert.assertNotEquals(frame.locator("#theme-toggle").getAttribute("aria-pressed"), pressed,
+                    "The manual theme toggle must work inside Allure's sandboxed frame.");
+            frame.locator("#theme-toggle").click();
+            keepScreenshot(page, scheme == ColorScheme.DARK ? "-allure-dark" : "-allure-light");
+            Assert.assertTrue(problems.isEmpty(), "The viewer must not error or reach the network: " + problems);
+        } finally {
+            context.close();
         }
-        FrameLocator frame = page.frameLocator("iframe").first();
-        frame.locator("#theme-toggle").waitFor();
-        frame.locator("#action-search").waitFor();
-        Assert.assertTrue(frame.locator("#action-search").isVisible(), "The viewer must render in Allure.");
-        Assert.assertTrue(frame.locator("button[data-tab=console]").isVisible());
-        Assert.assertTrue(frame.locator("button[data-tab=comparison]").isVisible(),
-                "Snapshot tabs carry captured evidence, so they stay visible.");
-        Assert.assertTrue(frame.locator("button[data-tab=mobile]").isHidden(),
-                "#6730: a web trace has no mobile evidence, so that tab stays hidden in Allure too.");
-        assertThemeFollowsAllure(frame, scheme);
-        String pressed = frame.locator("#theme-toggle").getAttribute("aria-pressed");
-        frame.locator("#theme-toggle").click();
-        Assert.assertNotEquals(frame.locator("#theme-toggle").getAttribute("aria-pressed"), pressed,
-                "The manual theme toggle must work inside Allure's sandboxed frame.");
-        frame.locator("#theme-toggle").click();
-        keepScreenshot(page, scheme == ColorScheme.DARK ? "-allure-dark" : "-allure-light");
-        Assert.assertTrue(problems.isEmpty(), "The viewer must not error or reach the network: " + problems);
-        page.context().close();
     }
 
     private static void assertCaliberHostHeader(Page page, ColorScheme scheme, ReducedMotion motion) {
@@ -204,11 +217,32 @@ public class TraceViewerAllureAcceptanceTest {
         if (motion == ReducedMotion.REDUCE) {
             Assert.assertEquals(page.locator(".shaft-header-btn").first()
                     .evaluate("e => getComputedStyle(e).transitionDuration"), "0s");
+            String animDurations = String.valueOf(page.evaluate("""
+                    () => {
+                      const a = document.createElement('span');
+                      a.className = 'caliber-confirm-pulse';
+                      const b = document.createElement('span');
+                      b.className = 'caliber-optical-icon-swap';
+                      document.body.append(a, b);
+                      const res = getComputedStyle(a).animationDuration + '|' + getComputedStyle(b).animationDuration;
+                      a.remove();
+                      b.remove();
+                      return res;
+                    }"""));
+            Assert.assertEquals(animDurations, "0s|0s",
+                    "Allure 3 ConfirmPulse and OpticalIconSwap must clamp to 0s under prefers-reduced-motion: reduce");
         }
         @SuppressWarnings("unchecked")
         List<String> bannedFound = (List<String>) page.evaluate("""
                 () => {
-                  const banned = ['#c4162a','#526378','#e11d48','#484848','#06080d','#10141c'];
+                  const banned = [
+                    '#c4162a','#526378','#e11d48','#06080d','#10141c','#161c28','#f2f7ff',
+                    '#ff3b4d','#2f7dff','#61d4ff','#1b5fd6','#0a6fbf','#0060a8','#006ec0',
+                    '#0162ab','#00e5ff','#474747','#484848','#083344','#06b6d4','#0b1220',
+                    '#07111f','#102a31','#00263f','#af0505','#ffb547','#ffc46b','#7fd8c4',
+                    '#4cc2ff','#8cc8ff','#7cc4fa','#f5fdff','#dff5f4','#0ea5e9','#14b8a6',
+                    '#00447a','#b3dcff','#d9eeff'
+                  ];
                   const styles = ['shaft-allure-theme-colors','shaft-header-buttons-style']
                     .map(id => (document.getElementById(id)?.textContent || '').toLowerCase()).join('\\n');
                   return banned.filter(hex => styles.includes(hex));

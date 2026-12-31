@@ -98,8 +98,8 @@ public final class ReportHtmlTheme {
                 :root {
                   color-scheme: light dark;
                   --caliber-font-display: 'Caliber Display', 'Roboto Slab', -apple-system, BlinkMacSystemFont, sans-serif;
-                  --caliber-font-text: 'Caliber Text', 'Lato', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-                  --caliber-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                  --caliber-font-text: 'Caliber Text', 'IBM Plex Sans', 'Lato', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                  --caliber-font-mono: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
                   --caliber-header-tracking: 0.02em;
                   --caliber-lockup-gap-ratio: 0.35;
                   --shaft-primary: #005596;
@@ -189,7 +189,7 @@ public final class ReportHtmlTheme {
                   font-size: 14px;
                   line-height: 1.5;
                 }
-                a { color: var(--shaft-primary); font-weight: 600; text-decoration: none; }
+                a { color: var(--shaft-link); font-weight: 600; text-decoration: none; }
                 img, video, svg, canvas { max-width: 100%; height: auto; }
                 .report-shell { width: 100%; min-height: 100svh; overflow-x: hidden; }
                 .report-header {
@@ -299,13 +299,13 @@ public final class ReportHtmlTheme {
                   :root:not([data-theme="light"]) button.secondary,
                   :root:not([data-theme="light"]) .forensics-drawer summary { color: #ffffff; }
                   :root:not([data-theme="light"]) a,
-                  :root:not([data-theme="light"]) .checkpoint-test-link { color: #38bdf8; text-decoration: underline; text-decoration-color: #38bdf8; text-underline-offset: 2px; }
+                  :root:not([data-theme="light"]) .checkpoint-test-link { color: var(--shaft-link); text-decoration: underline; text-decoration-color: var(--shaft-link); text-underline-offset: 2px; }
                 }
                 :root[data-theme="dark"] code,
                 :root[data-theme="dark"] button.secondary,
                 :root[data-theme="dark"] .forensics-drawer summary { color: #ffffff; }
                 :root[data-theme="dark"] a,
-                :root[data-theme="dark"] .checkpoint-test-link { color: #38bdf8; text-decoration: underline; text-decoration-color: #38bdf8; text-underline-offset: 2px; }
+                :root[data-theme="dark"] .checkpoint-test-link { color: var(--shaft-link); text-decoration: underline; text-decoration-color: var(--shaft-link); text-underline-offset: 2px; }
                 .toolbar {
                   display: flex;
                   flex-wrap: wrap;

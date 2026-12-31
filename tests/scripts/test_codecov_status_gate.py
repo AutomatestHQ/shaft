@@ -88,14 +88,14 @@ class CodecovStatusGateTest(unittest.TestCase):
         stale_ts = gate._parse_ts("2026-12-30T23:06:46Z")
         shard_ts = gate._parse_ts("2026-12-30T23:08:27Z")
         snap = ({"codecov/patch": "success"}, ("sig-green",), {"codecov/patch": stale_ts}, shard_ts)
-        # Monotonic clock: started=0, first poll=0 (sets stale_pass_since=0), second poll=50 (>= grace 45, << timeout 360)
-        ticks = iter([0.0, 0.0, 50.0])
+        # Boundary: started=0, poll1=0 (sets stale_pass_since=0), poll2=44 (< 45, loops), poll3=45 (>= 45, passes)
+        ticks = iter([0.0, 0.0, 44.0, 45.0])
         with mock.patch.object(gate, "fetch_snapshot", return_value=snap) as fetch_mock, \
                 mock.patch.object(gate.time, "monotonic", side_effect=ticks), \
                 mock.patch.object(gate.time, "sleep"):
-            rc = gate.main(["--repo", "o/r", "--sha", "x", "--timeout", "360", "--settle", "45", "--stale-pass-grace", "45"])
+            rc = gate.main(["--repo", "o/r", "--sha", "x", "--timeout", "360", "--settle", "60", "--stale-pass-grace", "45"])
         self.assertEqual(0, rc)
-        self.assertEqual(2, fetch_mock.call_count)
+        self.assertEqual(3, fetch_mock.call_count)
 
     def test_stale_green_that_flips_red_during_grace_still_fails(self) -> None:
         stale_ts = gate._parse_ts("2026-12-30T23:06:46Z")
@@ -106,12 +106,48 @@ class CodecovStatusGateTest(unittest.TestCase):
             ({"codecov/patch": "failure"}, ("sig-red",), {"codecov/patch": fresh_ts}, shard_ts),
             ({"codecov/patch": "failure"}, ("sig-red",), {"codecov/patch": fresh_ts}, shard_ts),
         ]
-        ticks = iter([0.0, 0.0, 15.0, 70.0])
+        ticks = iter([0.0, 0.0, 15.0, 80.0])
         with mock.patch.object(gate, "fetch_snapshot", side_effect=snapshots), \
                 mock.patch.object(gate.time, "monotonic", side_effect=ticks), \
                 mock.patch.object(gate.time, "sleep"):
-            rc = gate.main(["--repo", "o/r", "--sha", "x", "--timeout", "360", "--settle", "45", "--stale-pass-grace", "45"])
+            rc = gate.main(["--repo", "o/r", "--sha", "x", "--timeout", "360", "--settle", "60", "--stale-pass-grace", "45"])
         self.assertEqual(1, rc)
+
+    def test_advancing_producer_ts_and_signature_change_reset_stale_pass_grace(self) -> None:
+        stale_ts = gate._parse_ts("2026-12-30T23:06:46Z")
+        shard1_ts = gate._parse_ts("2026-12-30T23:08:27Z")
+        shard2_ts = gate._parse_ts("2026-12-30T23:09:05Z")
+        snapshots = [
+            ({"codecov/patch": "success"}, ("sig1",), {"codecov/patch": stale_ts}, shard1_ts),
+            # At t=40, shard2 completes -> resets stale_pass_since to 40
+            ({"codecov/patch": "success"}, ("sig1",), {"codecov/patch": stale_ts}, shard2_ts),
+            # At t=50 (only 10s since shard2), signature moves -> resets stale_pass_since to 50
+            ({"codecov/patch": "success"}, ("sig2",), {"codecov/patch": stale_ts}, shard2_ts),
+            # At t=80 (30s since sig2), pending context arrives -> resets stale_pass_since to None
+            ({"codecov/patch": "success", "codecov/project": "pending"}, ("sig3",), {"codecov/patch": stale_ts, "codecov/project": None}, shard2_ts),
+            # At t=90, both green stale -> starts grace at 90
+            ({"codecov/patch": "success", "codecov/project": "success"}, ("sig4",), {"codecov/patch": stale_ts, "codecov/project": stale_ts}, shard2_ts),
+            # At t=135 (45s since 90), passes!
+            ({"codecov/patch": "success", "codecov/project": "success"}, ("sig4",), {"codecov/patch": stale_ts, "codecov/project": stale_ts}, shard2_ts),
+        ]
+        ticks = iter([0.0, 0.0, 40.0, 50.0, 80.0, 90.0, 135.0])
+        with mock.patch.object(gate, "fetch_snapshot", side_effect=snapshots) as fetch_mock, \
+                mock.patch.object(gate.time, "monotonic", side_effect=ticks), \
+                mock.patch.object(gate.time, "sleep"):
+            rc = gate.main(["--repo", "o/r", "--sha", "x", "--timeout", "360", "--settle", "60", "--stale-pass-grace", "45"])
+        self.assertEqual(0, rc)
+        self.assertEqual(6, fetch_mock.call_count)
+
+    def test_invalid_negative_or_zero_cli_flags_are_rejected(self) -> None:
+        for bad_args in (
+            ["--repo", "o/r", "--sha", "x", "--stale-pass-grace", "-1"],
+            ["--repo", "o/r", "--sha", "x", "--settle", "-1"],
+            ["--repo", "o/r", "--sha", "x", "--timeout", "-1"],
+            ["--repo", "o/r", "--sha", "x", "--interval", "0"],
+        ):
+            with self.subTest(bad_args=bad_args), self.assertRaises(SystemExit) as ctx:
+                gate.main(bad_args)
+            self.assertEqual(2, ctx.exception.code)
 
     def test_signature_moves_with_codecov_recompute(self) -> None:
         a = [{"name": "codecov/project", "conclusion": "failure", "output": {"title": "59.85%"}, "completed_at": "t1"}]
@@ -174,7 +210,7 @@ class CodecovStatusGateTest(unittest.TestCase):
         self.assertIn("needs.unit-tests.result", gate)
         self.assertIn("needs.unit-tests.result == 'success' || needs.cli.result == 'success'", gate)
         self.assertIn("cli", gate)
-        self.assertIn("--settle 45", gate)
+        self.assertIn("--settle 60", gate)
         self.assertIn("--stale-pass-grace 45", gate)
         config = (ROOT / "codecov.yml").read_text(encoding="utf-8")
         self.assertIn("wait_for_ci: false", config)

@@ -187,8 +187,9 @@ public final class AllureBrander {
                 + "100% { opacity:1; transform:scale(1); } }\n"
                 + ".caliber-confirm-pulse { animation:caliberConfirmPulse 220ms cubic-bezier(0.22,1,0.36,1) both; }\n"
                 + ".caliber-optical-icon-swap { animation:caliberOpticalIconSwap 180ms cubic-bezier(0.22,1,0.36,1) both; }\n"
-                + "@media (prefers-reduced-motion: reduce) { #shaft-brand-banner, .caliber-confirm-pulse, "
-                + ".caliber-optical-icon-swap { animation-duration:0ms !important; transition-duration:0ms !important; } }\n"
+                + "@media (prefers-reduced-motion: reduce) { #shaft-brand-banner, #shaft-brand-banner *, "
+                + ".caliber-confirm-pulse, .caliber-optical-icon-swap { animation-duration:0ms !important; "
+                + "animation-iteration-count:1 !important; transition-duration:0ms !important; } }\n"
                 + "__CUSTOM_CSS__"
                 + "</style>\n";
         return template.replace("__ACCENT__", accent).replace("__CUSTOM_CSS__", customCss);

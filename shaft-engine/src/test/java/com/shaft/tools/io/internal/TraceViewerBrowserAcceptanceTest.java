@@ -1537,7 +1537,8 @@ public class TraceViewerBrowserAcceptanceTest {
                     '#ff3b4d','#2f7dff','#61d4ff','#1b5fd6','#0a6fbf','#0060a8','#006ec0',
                     '#0162ab','#00e5ff','#474747','#484848','#083344','#06b6d4','#0b1220',
                     '#07111f','#102a31','#00263f','#af0505','#ffb547','#ffc46b','#7fd8c4',
-                    '#4cc2ff','#8cc8ff','#7cc4fa','#f5fdff','#dff5f4','#0ea5e9','#14b8a6'
+                    '#4cc2ff','#8cc8ff','#7cc4fa','#f5fdff','#dff5f4','#0ea5e9','#14b8a6',
+                    '#00447a','#b3dcff','#d9eeff'
                   ];
                   const css = Array.from(document.querySelectorAll('style'))
                     .map(s => (s.textContent || '').toLowerCase()).join('\\n');
@@ -1564,8 +1565,11 @@ public class TraceViewerBrowserAcceptanceTest {
                         + searchBorderContrast);
         page.locator("#action-tabs button").first().click();
         page.keyboard().press("Tab");
-        String focusOutline = String.valueOf(page.locator("#action-tabs button").nth(1)
-                .evaluate("e => getComputedStyle(e).outlineColor"));
+        var focusedTab = page.locator("#action-tabs button").nth(1);
+        Assert.assertEquals(focusedTab.evaluate(
+                        "e => e === document.activeElement && e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none' && parseFloat(getComputedStyle(e).outlineWidth) >= 1"),
+                true, "Tab focus must render a visible non-none focus outline on the active tab");
+        String focusOutline = String.valueOf(focusedTab.evaluate("e => getComputedStyle(e).outlineColor"));
         double focusContrast = rgbContrastRatio(focusOutline, panelBg);
         Assert.assertTrue(focusContrast >= 3.0,
                 "SC 1.4.11 focus outline contrast must be >= 3.0:1 (" + focusOutline + " on " + panelBg + "): "
@@ -1622,12 +1626,19 @@ public class TraceViewerBrowserAcceptanceTest {
     }
 
     private static int[] parseRgb(String cssColor) {
-        var matcher = java.util.regex.Pattern.compile("(\\d+)").matcher(cssColor);
-        int[] rgb = new int[3];
-        for (int i = 0; i < 3 && matcher.find(); i++) {
-            rgb[i] = Integer.parseInt(matcher.group(1));
+        var matcher = java.util.regex.Pattern.compile(
+                        "rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)(?:\\s*,\\s*([0-9.]+))?\\s*\\)")
+                .matcher(cssColor);
+        Assert.assertTrue(matcher.matches(), "Expected opaque rgb()/rgba() color, got: " + cssColor);
+        if (matcher.group(4) != null) {
+            double alpha = Double.parseDouble(matcher.group(4));
+            Assert.assertTrue(alpha >= 1.0, "Contrast check requires opaque color, got: " + cssColor);
         }
-        return rgb;
+        return new int[]{
+                Integer.parseInt(matcher.group(1)),
+                Integer.parseInt(matcher.group(2)),
+                Integer.parseInt(matcher.group(3))
+        };
     }
 
     private static double relativeLuminance(int[] rgb) {

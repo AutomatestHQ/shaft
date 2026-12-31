@@ -212,8 +212,8 @@ class CaliberBrandAssetsContractTest {
                 "ReportHtmlTheme must clamp reduced-motion durations to 0ms !important");
         Assertions.assertTrue(themeCss.contains("env(safe-area-inset-bottom)"),
                 "ReportHtmlTheme must reserve env(safe-area-inset-bottom)");
-        Assertions.assertFalse(themeCss.contains("ibm plex"),
-                "ReportHtmlTheme must not reference retired IBM Plex font");
+        Assertions.assertTrue(themeCss.contains("'ibm plex sans'") && themeCss.contains("'ibm plex mono'"),
+                "ReportHtmlTheme must include Caliber v2.1 IBM Plex Sans / IBM Plex Mono fallback stacks");
         assertNoForbiddenHexes(themeCss, "ReportHtmlTheme.style()");
 
         Path engineRoot = resolveShaftEngineRoot();

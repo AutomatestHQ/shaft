@@ -273,7 +273,7 @@ final class AllureManagerThemePatches {
                 --color-intent-primary-bg: #005596;
                 --color-intent-primary-bg-hover: #1e293b;
                 --color-intent-primary-bg-active: #162033;
-                --color-intent-primary-text: #38bdf8;
+                --color-intent-primary-text: #ffffff;
                 --color-intent-primary-on-bg: #ffffff;
                 --color-chart-categorical-1: #005596;
                 --color-chart-categorical-2: #cbd5e1;
@@ -324,7 +324,7 @@ final class AllureManagerThemePatches {
               --color-intent-primary-bg: #005596;
               --color-intent-primary-bg-hover: #1e293b;
               --color-intent-primary-bg-active: #162033;
-              --color-intent-primary-text: #38bdf8;
+              --color-intent-primary-text: #ffffff;
               --color-intent-primary-on-bg: #ffffff;
               --color-chart-categorical-1: #005596;
               --color-chart-categorical-2: #cbd5e1;
@@ -533,6 +533,13 @@ final class AllureManagerThemePatches {
               max-width: 100%;
               overflow-x: clip;
               min-height: 100svh;
+            }
+
+            code,
+            pre,
+            [class*="stack"],
+            [class*="trace"] {
+              font-family: var(--caliber-font-mono, 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace);
             }
 
             .duration,
