@@ -219,12 +219,30 @@ def _internal_default_pattern(method: str) -> re.Pattern[str]:
     )
 
 
+def _internal_javadoc_default_pattern(method: str) -> re.Pattern[str]:
+    return re.compile(
+        r"(<p>Default:\s*\{@code\s+)[^}]+(\}(?:(?!\*/).)*?\*/\s*(?:@\w+(?:\([^)]*\))?\s*)*@DefaultValue\(\"[^\"]+\"\)\s+(?:String|int)\s+"
+        + re.escape(method)
+        + r"\(\);)",
+        re.DOTALL,
+    )
+
+
 def _replace(path: Path, pattern: re.Pattern[str], replacement: str) -> bool:
     source = path.read_text(encoding="utf-8")
     updated, count = pattern.subn(replacement, source)
     if count == 0:
         raise ValueError(f"{path}: expected release version target was not found")
     if updated == source:
+        return False
+    path.write_text(updated, encoding="utf-8")
+    return True
+
+
+def _replace_optional(path: Path, pattern: re.Pattern[str], replacement: str) -> bool:
+    source = path.read_text(encoding="utf-8")
+    updated, count = pattern.subn(replacement, source)
+    if count == 0 or updated == source:
         return False
     path.write_text(updated, encoding="utf-8")
     return True
@@ -317,8 +335,12 @@ def prepare_release(
     internal = root / "shaft-engine/src/main/java/com/shaft/properties/internal/Internal.java"
     if _replace(internal, _internal_default_pattern("shaftEngineVersion"), rf"\g<1>{release_version}\g<2>"):
         changed.append(internal)
+    if _replace_optional(internal, _internal_javadoc_default_pattern("shaftEngineVersion"), rf"\g<1>{release_version}\g<2>"):
+        changed.append(internal)
     for method, version in (internal_versions or latest_internal_versions()).items():
         if _replace(internal, _internal_default_pattern(method), rf"\g<1>{version}\g<2>"):
+            changed.append(internal)
+        if _replace_optional(internal, _internal_javadoc_default_pattern(method), rf"\g<1>{version}\g<2>"):
             changed.append(internal)
 
     plugin_release = root / "agent-plugins/release.json"

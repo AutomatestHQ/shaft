@@ -638,6 +638,44 @@ class CompatibilityEvidenceTest(unittest.TestCase):
             self.assertIn(release_version, cat_dst.read_text(encoding="utf-8"))
             self.assertEqual([], cache_gen.verify_caches(ws))
 
+    def test_updates_internal_javadoc_default_alongside_annotation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write_release_fixture(
+                root,
+                "10.4.20261227",
+                "# Compatibility\n\nEvidence applies to `shaft-skills` 10.4.20261227 as of 2026-12-27.\n",
+            )
+            _write(
+                root / "shaft-engine/src/main/java/com/shaft/properties/internal/Internal.java",
+                "interface Internal {\n"
+                "    /**\n"
+                "     * Engine version.\n"
+                "     *\n"
+                "     * <p>Default: {@code 10.4.20261227}. Possible values: version string.\n"
+                "     *\n"
+                "     * @return version\n"
+                "     */\n"
+                '    @Key("shaftEngineVersion")\n'
+                '    @DefaultValue("10.4.20261227")\n'
+                "    String shaftEngineVersion();\n\n"
+                '    @DefaultValue("1.0.0")\n'
+                "    String dummyVersion();\n"
+                "}\n",
+            )
+
+            _, release_version, _ = MODULE.prepare_release(
+                root,
+                "2027-01-01",
+                internal_versions={"dummyVersion": "1.0.0"},
+            )
+            self.assertEqual("10.1.20270101", release_version)
+            internal_text = (
+                root / "shaft-engine/src/main/java/com/shaft/properties/internal/Internal.java"
+            ).read_text(encoding="utf-8")
+            self.assertIn("<p>Default: {@code 10.1.20270101}.", internal_text)
+            self.assertIn('@DefaultValue("10.1.20270101")', internal_text)
+
 
 if __name__ == "__main__":
     unittest.main()
