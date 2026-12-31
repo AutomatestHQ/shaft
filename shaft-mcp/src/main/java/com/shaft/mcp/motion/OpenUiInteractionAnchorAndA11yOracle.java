@@ -29,7 +29,11 @@ public final class OpenUiInteractionAnchorAndA11yOracle {
     private static final double MAX_ASYMMETRIC_EXIT_RATIO = 0.80;
     private static final double RATIO_EPSILON = 1e-9;
 
-    private static final Pattern HEX_COLOR_TOKEN = Pattern.compile("#([0-9a-fA-F]{6})(?![0-9a-fA-F])");
+    private static final Pattern HEX_COLOR_TOKEN = Pattern.compile("#([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?(?![0-9a-fA-F])");
+    private static final Pattern TRANSITION_ALL_PATTERN = Pattern.compile(
+            "(?i)\\btransition(?:-property)?\\s*:[^;]*(?<![-\\w])all(?![-\\w])");
+    private static final Pattern SCALE_ZERO_PATTERN = Pattern.compile(
+            "(?i)\\bscale(?:[xyz]|3d)?\\s*\\([^()]*?(?<![\\w.-])(?:0+(?:\\.0+)?|\\.0+)(?![\\w.])");
 
     /**
      * Banned legacy-blue and non-Caliber v2.1 6-digit hex payloads (without leading '#').
@@ -178,8 +182,12 @@ public final class OpenUiInteractionAnchorAndA11yOracle {
         double maxDrift = 0.0;
         for (Map.Entry<String, List<BoundingBox>> entry : anchoredPhaseBoxes.entrySet()) {
             String selector = entry.getKey();
+            if (selector == null || selector.isBlank()) {
+                violations.add("BLANK_ANCHORED_SELECTOR");
+                continue;
+            }
             List<BoundingBox> boxes = entry.getValue();
-            if (!hasFourValidBoxes(boxes)) {
+            if (boxes == null || !hasFourValidBoxes(boxes)) {
                 violations.add("ANCHOR_REQUIRES_FOUR_KEYFRAME_PHASES:" + selector);
                 continue;
             }
@@ -211,7 +219,7 @@ public final class OpenUiInteractionAnchorAndA11yOracle {
     private static void validateActiveMotion(
             @Nullable List<BoundingBox> activeElementBoxes,
             List<String> violations) {
-        if (!hasFourValidBoxes(activeElementBoxes)) {
+        if (activeElementBoxes == null || !hasFourValidBoxes(activeElementBoxes)) {
             violations.add("ACTIVE_TARGET_REQUIRES_FOUR_PHASES");
             return;
         }
@@ -221,8 +229,8 @@ public final class OpenUiInteractionAnchorAndA11yOracle {
         }
     }
 
-    private static boolean hasFourValidBoxes(@Nullable List<BoundingBox> boxes) {
-        if (boxes == null || boxes.size() != 4) {
+    private static boolean hasFourValidBoxes(List<BoundingBox> boxes) {
+        if (boxes.size() != 4) {
             return false;
         }
         for (BoundingBox box : boxes) {
@@ -284,11 +292,10 @@ public final class OpenUiInteractionAnchorAndA11yOracle {
         if (cssTransitionSpec == null || cssTransitionSpec.isBlank()) {
             return;
         }
-        String normalized = cssTransitionSpec.toLowerCase(Locale.ROOT);
-        if (normalized.contains("transition: all") || normalized.contains("transition:all")) {
+        if (TRANSITION_ALL_PATTERN.matcher(cssTransitionSpec).find()) {
             violations.add("FORBIDDEN_TRANSITION_ALL");
         }
-        if (normalized.contains("scale(0)")) {
+        if (SCALE_ZERO_PATTERN.matcher(cssTransitionSpec).find()) {
             violations.add("FORBIDDEN_SCALE_ZERO");
         }
         if (containsForbiddenLegacyHex(cssTransitionSpec)) {
