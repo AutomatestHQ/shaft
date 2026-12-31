@@ -15,6 +15,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 _MAVEN_TEST = re.compile(r"\bmvnw?\b[^\n]*\s(test|verify)\b")
+_MAVEN_CMD = re.compile(r"\bmvnw?\b")
+_QUOTED_SEGMENT = re.compile(r"'[^']*'|\"[^\"]*\"")
+_UNQUOTED_DOTTED_MAVEN_PROP = re.compile(r"(?:^|\s)(-D[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+(?:=[^\s]+)?)")
 _GRADLE_TEST = re.compile(r"\bgradlew?\b[^\n]*\stest\b")
 _ASSERTION = re.compile(
     r"post-test-report|testng-results\.xml|surefire-reports|failsafe-reports|TEST-\*\.xml|summary\.json"
@@ -115,14 +118,68 @@ def pr_gate_path_filter_findings(root: Path = ROOT) -> list[str]:
                 findings.append(f"pr-gate.yml: paths-filter test {s!r} is not wired to any CI runner or harness check")
     return findings
 
+def _job_may_run_on_windows(job: dict) -> bool:
+    """Whether a workflow job can execute on a Windows runner (default shell: pwsh)."""
+    runs_on = job.get("runs-on")
+    runs_on_text = str(runs_on or "").lower()
+    if "windows" in runs_on_text:
+        return True
+    if "matrix." not in runs_on_text:
+        return False
+    matrix = (job.get("strategy") or {}).get("matrix") or {}
+    if isinstance(matrix, dict):
+        os_values = matrix.get("os")
+        if isinstance(os_values, list):
+            return any("windows" in str(item).lower() for item in os_values)
+    return True
+
+
+def windows_powershell_maven_property_findings(workflow: str, job_name: str, job: dict) -> list[str]:
+    """Fail when a Windows/matrix PowerShell Maven step has unquoted dotted -D flags (issue #8885).
+
+    PowerShell splits unquoted `-Dfoo.bar=true` into `-Dfoo` and `.bar=true`, causing Maven to
+    fail with `Unknown lifecycle phase ".bar=true"`.
+    """
+    if not _job_may_run_on_windows(job):
+        return []
+    default_shell = str(((job.get("defaults") or {}).get("run") or {}).get("shell") or "").strip().lower()
+    findings: list[str] = []
+    for step in job.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        shell = str(step.get("shell") or default_shell).strip().lower()
+        if shell and shell not in ("pwsh", "powershell"):
+            continue
+        step_if = str(step.get("if") or "").lower()
+        if "runner.os == 'linux'" in step_if or "runner.os == 'macos'" in step_if:
+            continue
+        run = str(step.get("run") or "")
+        if not _MAVEN_CMD.search(run):
+            continue
+        bad_flags: list[str] = []
+        for raw_line in run.splitlines():
+            line = raw_line.split("#", 1)[0]
+            if not _MAVEN_CMD.search(line) and not line.lstrip().startswith("-D"):
+                continue
+            stripped = _QUOTED_SEGMENT.sub("", line)
+            bad_flags.extend(_UNQUOTED_DOTTED_MAVEN_PROP.findall(stripped))
+        if bad_flags:
+            findings.append(
+                f"{workflow}: job {job_name}, step {step.get('name')!r} passes unquoted dotted Maven "
+                f"-D flags to PowerShell ({', '.join(bad_flags)}); single-quote each flag"
+            )
+    return findings
+
+
 def validate(root: Path = ROOT) -> list[str]:
-    """Return every masked test step across .github/workflows."""
+    """Return every masked test step or unquoted Windows PowerShell Maven property across .github/workflows."""
     findings = []
     for path in sorted((root / ".github/workflows").glob("*.yml")):
         document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         for job_name, job in (document.get("jobs") or {}).items():
             if isinstance(job, dict):
                 findings.extend(job_findings(root, path.name, job_name, job.get("steps") or []))
+                findings.extend(windows_powershell_maven_property_findings(path.name, job_name, job))
     findings.extend(pr_gate_path_filter_findings(root))
     return findings
 
