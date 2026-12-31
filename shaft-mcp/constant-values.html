@@ -986,6 +986,55 @@
 </ul>
 <ul class="block-list">
 <li>
+<div class="caption"><span>com.shaft.mcp.voice.<a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html" title="class in com.shaft.mcp.voice">TinyAsrStreamingTransducerAndCodeSwitchOracle</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Constant Field</div>
+<div class="table-header col-last">Value</div>
+<div class="col-first even-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.MAX_BEAM_SIZE">public&nbsp;static&nbsp;final&nbsp;int</code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#MAX_BEAM_SIZE">MAX_BEAM_SIZE</a></code></div>
+<div class="col-last even-row-color"><code>8</code></div>
+<div class="col-first odd-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.MAX_CONTEXT_BIAS_INCLUSIVE">public&nbsp;static&nbsp;final&nbsp;double</code></div>
+<div class="col-second odd-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#MAX_CONTEXT_BIAS_INCLUSIVE">MAX_CONTEXT_BIAS_INCLUSIVE</a></code></div>
+<div class="col-last odd-row-color"><code>3.5</code></div>
+<div class="col-first even-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.MAX_MEDIAN_UPDATE_LATENCY_MS">public&nbsp;static&nbsp;final&nbsp;double</code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#MAX_MEDIAN_UPDATE_LATENCY_MS">MAX_MEDIAN_UPDATE_LATENCY_MS</a></code></div>
+<div class="col-last even-row-color"><code>110.0</code></div>
+<div class="col-first odd-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.MIN_BEAM_SIZE">public&nbsp;static&nbsp;final&nbsp;int</code></div>
+<div class="col-second odd-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#MIN_BEAM_SIZE">MIN_BEAM_SIZE</a></code></div>
+<div class="col-last odd-row-color"><code>1</code></div>
+<div class="col-first even-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.MIN_CONTEXT_BIAS_EXCLUSIVE">public&nbsp;static&nbsp;final&nbsp;double</code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#MIN_CONTEXT_BIAS_EXCLUSIVE">MIN_CONTEXT_BIAS_EXCLUSIVE</a></code></div>
+<div class="col-last even-row-color"><code>0.0</code></div>
+<div class="col-first odd-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.MIN_TRAILING_SILENCE_MS">public&nbsp;static&nbsp;final&nbsp;long</code></div>
+<div class="col-second odd-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#MIN_TRAILING_SILENCE_MS">MIN_TRAILING_SILENCE_MS</a></code></div>
+<div class="col-last odd-row-color"><code>800L</code></div>
+<div class="col-first even-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_BEAM_OVEREXPANSION">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#VIOLATION_BEAM_OVEREXPANSION">VIOLATION_BEAM_OVEREXPANSION</a></code></div>
+<div class="col-last even-row-color"><code>"BEAM_OVEREXPANSION_DEGRADATION"</code></div>
+<div class="col-first odd-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_CODE_SWITCH_CORRUPTED">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#VIOLATION_CODE_SWITCH_CORRUPTED">VIOLATION_CODE_SWITCH_CORRUPTED</a></code></div>
+<div class="col-last odd-row-color"><code>"CODE_SWITCH_ANCHOR_CORRUPTED"</code></div>
+<div class="col-first even-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_CONTEXT_BIAS_RISK">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#VIOLATION_CONTEXT_BIAS_RISK">VIOLATION_CONTEXT_BIAS_RISK</a></code></div>
+<div class="col-last even-row-color"><code>"CONTEXT_BIAS_HALLUCINATION_RISK"</code></div>
+<div class="col-first odd-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_NON_MONOTONIC_TIMESTAMP">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#VIOLATION_NON_MONOTONIC_TIMESTAMP">VIOLATION_NON_MONOTONIC_TIMESTAMP</a></code></div>
+<div class="col-last odd-row-color"><code>"NON_MONOTONIC_WORD_TIMESTAMP"</code></div>
+<div class="col-first even-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_OPEN_TURN_ELLIPSIS_LEAK">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#VIOLATION_OPEN_TURN_ELLIPSIS_LEAK">VIOLATION_OPEN_TURN_ELLIPSIS_LEAK</a></code></div>
+<div class="col-last even-row-color"><code>"SYNTHETIC_OPEN_TURN_ELLIPSIS_LEAK"</code></div>
+<div class="col-first odd-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_STREAMING_LATENCY_EXCEEDED">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#VIOLATION_STREAMING_LATENCY_EXCEEDED">VIOLATION_STREAMING_LATENCY_EXCEEDED</a></code></div>
+<div class="col-last odd-row-color"><code>"STREAMING_LATENCY_BUDGET_EXCEEDED"</code></div>
+<div class="col-first even-row-color"><code id="com.shaft.mcp.voice.TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_TRAILING_SILENCE_UNDERRUN">public&nbsp;static&nbsp;final&nbsp;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="com/shaft/mcp/voice/TinyAsrStreamingTransducerAndCodeSwitchOracle.html#VIOLATION_TRAILING_SILENCE_UNDERRUN">VIOLATION_TRAILING_SILENCE_UNDERRUN</a></code></div>
+<div class="col-last even-row-color"><code>"FINAL_WORD_FLUSH_SILENCE_UNDERRUN"</code></div>
+</div>
+</li>
+</ul>
+<ul class="block-list">
+<li>
 <div class="caption"><span>com.shaft.mcp.vr.<a href="com/shaft/mcp/vr/VrNavigationStereoAndCrashOracle.html" title="class in com.shaft.mcp.vr">VrNavigationStereoAndCrashOracle</a></span></div>
 <div class="summary-table three-column-summary">
 <div class="table-header col-first">Modifier and Type</div>
