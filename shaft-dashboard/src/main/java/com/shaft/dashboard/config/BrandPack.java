@@ -215,35 +215,43 @@ public record BrandPack(
 
     static BrandPack applySystemPropertyOverrides(
             Path repoRoot, BrandPack base, boolean strict, List<String> warnings) throws IOException {
-        BrandPack current = base;
-        String themeCfg = System.getProperty(PROP_THEME_CONFIG);
-        if (themeCfg != null && !themeCfg.isBlank()) {
-            try {
-                current = fromJsonFileOverlay(repoRoot, Path.of(themeCfg.trim()), current);
-            } catch (IOException | RuntimeException e) {
-                if (strict) {
-                    throw e;
-                }
-                warnings.add("Ignored invalid " + PROP_THEME_CONFIG + ": " + e.getMessage());
-            }
-        }
-        Map<String, Object> propOverrides = new LinkedHashMap<>();
-        String accent = System.getProperty(PROP_BRAND_ACCENT);
-        if (accent != null && !accent.isBlank()) {
-            propOverrides.put("accentColor", accent);
-        }
-        String logo = System.getProperty(PROP_BRAND_LOGO);
-        if (logo != null && !logo.isBlank()) {
-            propOverrides.put("logo", logo);
-        }
-        String title = System.getProperty(PROP_BRAND_TITLE);
-        if (title != null && !title.isBlank()) {
-            propOverrides.put("title", title);
-        }
+        BrandPack current = applySystemThemeConfigProperty(repoRoot, base, strict, warnings);
+        Map<String, Object> propOverrides = collectBrandSystemProperties();
         if (propOverrides.isEmpty()) {
             return current;
         }
         return parseFromMap(repoRoot, propOverrides, current, strict, warnings);
+    }
+
+    private static BrandPack applySystemThemeConfigProperty(
+            Path repoRoot, BrandPack base, boolean strict, List<String> warnings) throws IOException {
+        String themeCfg = System.getProperty(PROP_THEME_CONFIG);
+        if (themeCfg == null || themeCfg.isBlank()) {
+            return base;
+        }
+        try {
+            return fromJsonFileOverlay(repoRoot, Path.of(themeCfg.trim()), base);
+        } catch (IOException | RuntimeException e) {
+            if (strict) {
+                throw e;
+            }
+            warnings.add("Ignored invalid " + PROP_THEME_CONFIG + ": " + e.getMessage());
+            return base;
+        }
+    }
+
+    private static Map<String, Object> collectBrandSystemProperties() {
+        Map<String, Object> propOverrides = new LinkedHashMap<>();
+        putIfPresent(propOverrides, "accentColor", System.getProperty(PROP_BRAND_ACCENT));
+        putIfPresent(propOverrides, "logo", System.getProperty(PROP_BRAND_LOGO));
+        putIfPresent(propOverrides, "title", System.getProperty(PROP_BRAND_TITLE));
+        return propOverrides;
+    }
+
+    private static void putIfPresent(Map<String, Object> target, String key, @Nullable String value) {
+        if (value != null && !value.isBlank()) {
+            target.put(key, value);
+        }
     }
 
     static BrandPack parseFromMap(

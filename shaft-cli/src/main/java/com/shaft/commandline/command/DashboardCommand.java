@@ -89,6 +89,16 @@ public final class DashboardCommand implements Callable<Integer> {
             return 2;
         }
         Path repoRoot = resolveRepoRoot(repo);
+        Integer oneShotExit = executeOneShotMode(repoRoot, out, err);
+        if (oneShotExit != null) {
+            return oneShotExit;
+        }
+        return DashboardFacade.startServerAndBlock(
+                repoRoot, port, noOpen, false, bind, authMode,
+                optionalPath(authConfig), optionalPath(themeConfig), out, err);
+    }
+
+    private @Nullable Integer executeOneShotMode(Path repoRoot, PrintWriter out, PrintWriter err) {
         if (selfTest) {
             return DashboardFacade.runSelfCheck(repoRoot, json, out, err);
         }
@@ -101,10 +111,11 @@ public final class DashboardCommand implements Callable<Integer> {
         if (runScheduleId != null) {
             return DashboardFacade.executeRunSchedule(repoRoot, runScheduleId, json, out, err);
         }
-        Path authCfgPath = (authConfig == null || authConfig.isBlank()) ? null : Path.of(authConfig.trim());
-        Path themeCfgPath = (themeConfig == null || themeConfig.isBlank()) ? null : Path.of(themeConfig.trim());
-        return DashboardFacade.startServerAndBlock(
-                repoRoot, port, noOpen, false, bind, authMode, authCfgPath, themeCfgPath, out, err);
+        return null;
+    }
+
+    private static @Nullable Path optionalPath(@Nullable String raw) {
+        return (raw == null || raw.isBlank()) ? null : Path.of(raw.trim());
     }
 
     static Path resolveRepoRoot(String rawRepo) {

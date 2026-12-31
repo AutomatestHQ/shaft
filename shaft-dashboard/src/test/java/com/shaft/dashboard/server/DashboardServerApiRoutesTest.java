@@ -366,11 +366,17 @@ class DashboardServerApiRoutesTest {
             srv.stop();
         }
 
-        // Team-mode RBAC VIEWER is permitted to export Allure ZIP, while unauthenticated gets 401
+        assertTeamViewerAllureExport(http, repo);
+        assertLightLogoFallback(http, repo, lightPng);
+        assertFailClosedInvalidBrandProperties(repo);
+    }
+
+    private static void assertTeamViewerAllureExport(HttpClient http, Path repo) throws Exception {
         AuthProvider viewerAuth = BearerTokenAuthProvider.fromConfig(java.util.Map.of(
                 "tokens", java.util.List.of(java.util.Map.of(
                         "token", "viewer-tok-1", "actor", "qa-viewer", "role", "VIEWER"))));
-        DashboardServer teamSrv = new DashboardServer(repo, "127.0.0.1", viewerAuth, new com.shaft.dashboard.config.WorkspaceRegistry());
+        DashboardServer teamSrv = new DashboardServer(
+                repo, "127.0.0.1", viewerAuth, new com.shaft.dashboard.config.WorkspaceRegistry());
         int teamPort = teamSrv.start(0);
         try {
             HttpResponse<byte[]> unauthZip = getBytes(http, teamPort, "/api/results/allure-export");
@@ -385,8 +391,9 @@ class DashboardServerApiRoutesTest {
         } finally {
             teamSrv.stop();
         }
+    }
 
-        // Light-logo fallback for ?mode=dark and /api/brand/favicon when darkLogo/favicon absent
+    private static void assertLightLogoFallback(HttpClient http, Path repo, byte[] lightPng) throws Exception {
         Path fallbackTheme = repo.resolve("fallback-theme.json");
         Files.writeString(fallbackTheme, "{\"logo\":\"assets/light.png\"}", StandardCharsets.UTF_8);
         DashboardServer fbSrv = new DashboardServer(repo, "127.0.0.1", "loopback", null, fallbackTheme);
@@ -402,30 +409,27 @@ class DashboardServerApiRoutesTest {
         } finally {
             fbSrv.stop();
         }
+    }
 
-        // Fail-closed startup on invalid shaft.dashboard.brandAccent / brandLogo system properties
-        String prevAccent = System.getProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_ACCENT);
+    private static void assertFailClosedInvalidBrandProperties(Path repo) {
+        withSystemProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_ACCENT, "not-a-hex", () ->
+                org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                        new DashboardServer(repo, "127.0.0.1", "loopback", (Path) null)));
+        withSystemProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_LOGO, "../../etc/passwd", () ->
+                org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, () ->
+                        new DashboardServer(repo, "127.0.0.1", "loopback", (Path) null)));
+    }
+
+    private static void withSystemProperty(String key, String value, Runnable action) {
+        String prev = System.getProperty(key);
         try {
-            System.setProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_ACCENT, "not-a-hex");
-            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
-                    new DashboardServer(repo, "127.0.0.1", "loopback", (Path) null));
+            System.setProperty(key, value);
+            action.run();
         } finally {
-            if (prevAccent == null) {
-                System.clearProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_ACCENT);
+            if (prev == null) {
+                System.clearProperty(key);
             } else {
-                System.setProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_ACCENT, prevAccent);
-            }
-        }
-        String prevLogo = System.getProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_LOGO);
-        try {
-            System.setProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_LOGO, "../../etc/passwd");
-            org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, () ->
-                    new DashboardServer(repo, "127.0.0.1", "loopback", (Path) null));
-        } finally {
-            if (prevLogo == null) {
-                System.clearProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_LOGO);
-            } else {
-                System.setProperty(com.shaft.dashboard.config.BrandPack.PROP_BRAND_LOGO, prevLogo);
+                System.setProperty(key, prev);
             }
         }
     }
