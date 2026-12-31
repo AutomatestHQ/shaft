@@ -137,6 +137,8 @@ jobs:
               - 'chaos-engine/**'
               - 'shaft-skills/**'
               - '.claude-plugin/marketplace.json'
+              - '.agents/plugins/marketplace.json'
+              - '.cursor-plugin/marketplace.json'
               - '.memory/**'
               - 'scripts/agents/**'
               - 'scripts/ci/harness_pr_gate.py'

@@ -649,39 +649,49 @@ final class McpCaptureCodeBlockService {
 
     private static int expressionEnd(String line, int start) {
         int depth = 0;
-        boolean string = false;
-        boolean escaped = false;
         for (int index = start; index < line.length(); index++) {
             char character = line.charAt(index);
-            if (string) {
-                if (escaped) {
-                    escaped = false;
-                } else if (character == '\\') {
-                    escaped = true;
-                } else if (character == '"') {
-                    string = false;
-                }
-                continue;
-            }
             if (character == '"') {
-                string = true;
+                index = advanceStringLiteral(line, index);
             } else if (character == '(') {
                 depth++;
             } else if (character == ')') {
                 depth--;
-                if (depth == 0) {
-                    int next = nextNonWhitespace(line, index + 1);
-                    if (next < line.length() && line.charAt(next) == '.') {
-                        index = next;
-                    } else {
-                        return index + 1;
-                    }
+                int chained = chainedDotIndex(line, index, depth);
+                if (chained < 0) {
+                    return index + 1;
+                }
+                if (chained > index) {
+                    index = chained;
                 }
             } else if ((character == ',' || character == ';') && depth == 0) {
                 return index;
             }
         }
         return line.length();
+    }
+
+    private static int advanceStringLiteral(String line, int quoteIndex) {
+        boolean escaped = false;
+        for (int index = quoteIndex + 1; index < line.length(); index++) {
+            char ch = line.charAt(index);
+            if (escaped) {
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                return index;
+            }
+        }
+        return line.length() - 1;
+    }
+
+    private static int chainedDotIndex(String line, int closeParenIndex, int depth) {
+        if (depth != 0) {
+            return closeParenIndex;
+        }
+        int next = nextNonWhitespace(line, closeParenIndex + 1);
+        return (next < line.length() && line.charAt(next) == '.') ? next : -1;
     }
 
     private static int nextNonWhitespace(String line, int start) {

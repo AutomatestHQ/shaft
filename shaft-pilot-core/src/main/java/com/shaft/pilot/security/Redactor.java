@@ -55,6 +55,22 @@ public final class Redactor {
         return new RedactionResult(redactedText, redactedEvidence, appliedRules, removedFields, summary);
     }
 
+    /**
+     * Redacts an arbitrary text payload using the configured policy without requiring an {@link AiRequest}.
+     *
+     * @param input raw text to sanitize
+     * @param policy configured redaction policy
+     * @return redacted content and safe summary
+     */
+    public static RedactionResult redactText(String input, RedactionPolicy policy) {
+        Set<String> appliedRules = new LinkedHashSet<>();
+        Set<String> removedFields = new LinkedHashSet<>();
+        String redacted = redactText(input, policy, appliedRules, removedFields);
+        String summary = "Applied " + appliedRules.size() + " redaction rule(s); removed "
+                + removedFields.size() + " sensitive field name(s).";
+        return new RedactionResult(redacted, List.of(), appliedRules, removedFields, summary);
+    }
+
     private static String redactText(String input, RedactionPolicy policy, Set<String> appliedRules,
                                      Set<String> removedFields) {
         String output = input == null ? "" : input;

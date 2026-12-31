@@ -130,46 +130,79 @@ final class McpXtoolIosBridge {
                 .map(path -> path.toAbsolutePath().normalize());
     }
 
+    private static final String CMD_METACHARS = "&|^<>%!\r\n\0\"";
+
+    private static boolean isWindowsBatchFile(String binaryPath) {
+        String lower = binaryPath.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".cmd") || lower.endsWith(".bat");
+    }
+
+    private static List<String> finalizeXtoolCommand(String xtoolBinary, List<String> args) {
+        if (isWindowsOs(System.getProperty("os.name", "")) && isWindowsBatchFile(xtoolBinary)) {
+            rejectCmdMetacharacters(xtoolBinary);
+            for (String arg : args) {
+                rejectCmdMetacharacters(arg);
+            }
+            List<String> wrapped = new ArrayList<>(args.size() + 3);
+            wrapped.add("cmd.exe");
+            wrapped.add("/d");
+            wrapped.add("/c");
+            wrapped.add(xtoolBinary);
+            wrapped.addAll(args);
+            return List.copyOf(wrapped);
+        }
+        List<String> direct = new ArrayList<>(args.size() + 1);
+        direct.add(xtoolBinary);
+        direct.addAll(args);
+        return List.copyOf(direct);
+    }
+
+    static void rejectCmdMetacharacters(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (CMD_METACHARS.indexOf(value.charAt(i)) >= 0) {
+                throw new IllegalArgumentException(
+                        "Refusing Windows batch invocation containing shell metacharacter.");
+            }
+        }
+    }
+
     static List<String> xtoolDevicesCommand(String xtoolBinary) {
-        return List.of(xtoolBinary, "devices", "--no-wait");
+        return finalizeXtoolCommand(xtoolBinary, List.of("devices", "--no-wait"));
     }
 
     static List<String> xtoolInstallCommand(String xtoolBinary, @Nullable String target, String appPath) {
         String safePath = requireSafePositionalArg(appPath, "appPath");
-        List<String> cmd = new ArrayList<>();
-        cmd.add(xtoolBinary);
-        cmd.add("install");
-        appendOptionalUdid(cmd, target);
-        cmd.add(safePath);
-        return List.copyOf(cmd);
+        List<String> args = new ArrayList<>();
+        args.add("install");
+        appendOptionalUdid(args, target);
+        args.add(safePath);
+        return finalizeXtoolCommand(xtoolBinary, args);
     }
 
     static List<String> xtoolUninstallCommand(String xtoolBinary, @Nullable String target, String bundleId) {
         String safeBundle = requireSafePositionalArg(bundleId, "bundleId");
-        List<String> cmd = new ArrayList<>();
-        cmd.add(xtoolBinary);
-        cmd.add("uninstall");
-        appendOptionalUdid(cmd, target);
-        cmd.add(safeBundle);
-        return List.copyOf(cmd);
+        List<String> args = new ArrayList<>();
+        args.add("uninstall");
+        appendOptionalUdid(args, target);
+        args.add(safeBundle);
+        return finalizeXtoolCommand(xtoolBinary, args);
     }
 
     static List<String> xtoolLaunchCommand(
             String xtoolBinary, @Nullable String target, String bundleId, @Nullable List<String> args) {
         String safeBundle = requireSafePositionalArg(bundleId, "bundleId");
-        List<String> cmd = new ArrayList<>();
-        cmd.add(xtoolBinary);
-        cmd.add("launch");
-        appendOptionalUdid(cmd, target);
-        cmd.add(safeBundle);
+        List<String> cmdArgs = new ArrayList<>();
+        cmdArgs.add("launch");
+        appendOptionalUdid(cmdArgs, target);
+        cmdArgs.add(safeBundle);
         if (args != null) {
             for (String arg : args) {
                 if (arg != null && !arg.isBlank()) {
-                    cmd.add(arg);
+                    cmdArgs.add(arg);
                 }
             }
         }
-        return List.copyOf(cmd);
+        return finalizeXtoolCommand(xtoolBinary, cmdArgs);
     }
 
     /**
@@ -310,7 +343,7 @@ final class McpXtoolIosBridge {
             McpProcessRunner runner, String xtoolBin, Path workingDir, Map<String, String> env) {
         try {
             McpProcessRunner.ProcessResult res = runner.run(
-                    List.of(xtoolBin, "--version"), workingDir, env, QUICK_TIMEOUT);
+                    finalizeXtoolCommand(xtoolBin, List.of("--version")), workingDir, env, QUICK_TIMEOUT);
             if (res.exitCode() != 0 || res.timedOut() || res.stdout() == null) {
                 return "";
             }
@@ -324,7 +357,7 @@ final class McpXtoolIosBridge {
             McpProcessRunner runner, String xtoolBin, Path workingDir, Map<String, String> env) {
         try {
             McpProcessRunner.ProcessResult res = runner.run(
-                    List.of(xtoolBin, "auth", "status"), workingDir, env, QUICK_TIMEOUT);
+                    finalizeXtoolCommand(xtoolBin, List.of("auth", "status")), workingDir, env, QUICK_TIMEOUT);
             return res.exitCode() == 0 && !res.timedOut() && isXtoolAuthenticatedOutput(res.stdout());
         } catch (RuntimeException ignored) {
             return false;

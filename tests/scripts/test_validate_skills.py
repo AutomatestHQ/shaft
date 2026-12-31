@@ -48,6 +48,11 @@ from scripts.ci.validate_agent_guidance import expand_reported_globs, require_gl
 from scripts.ci.validate_skills import NON_SKILL_SUPPORT_DIRS, validate_repository, validate_skill
 
 MARKETPLACE_PATH = ".claude-plugin/marketplace.json"
+PARITY_MARKETPLACE_PATHS = (
+    ".claude-plugin/marketplace.json",
+    ".agents/plugins/marketplace.json",
+    ".cursor-plugin/marketplace.json",
+)
 
 def source_shape_escapes(source: str) -> bool:
     """True when `source` is rooted, drive-anchored, or traverses upward.
@@ -242,31 +247,70 @@ def plugin_errors(root: Path, plugin: dict, index: int) -> list[dict[str, str]]:
         )
     return missing_skill_md + errors
 
-def marketplace_errors(root: Path) -> list[dict[str, str]]:
-    """Check the plugin marketplace manifest against the skill dirs on disk."""
-    manifest_path = root / MARKETPLACE_PATH
+def marketplace_errors(root: Path, manifest_rel: str = MARKETPLACE_PATH) -> list[dict[str, str]]:
+    """Check one plugin marketplace manifest against the skill dirs on disk."""
+    manifest_path = root / manifest_rel
     if not manifest_path.is_file():
-        return [issue("marketplace-missing", "the plugin marketplace manifest is missing")]
+        return [{"code": "marketplace-missing", "path": manifest_rel, "message": "the plugin marketplace manifest is missing"}]
     # One bad byte must not raise out of here: an uncaught UnicodeDecodeError
     # or AttributeError would abort every remaining check in whatever aggregate
     # runs this, converting one malformed file into a total blackout.
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        return [issue("marketplace-malformed", f"cannot be read as JSON: {error}")]
+        return [{"code": "marketplace-malformed", "path": manifest_rel, "message": f"cannot be read as JSON: {error}"}]
     if not isinstance(manifest, dict):
-        return [issue("marketplace-malformed", f"must be a JSON object, got {type(manifest).__name__}")]
+        return [{"code": "marketplace-malformed", "path": manifest_rel, "message": f"must be a JSON object, got {type(manifest).__name__}"}]
 
     plugins = manifest.get("plugins")
     if not isinstance(plugins, list) or not plugins:
-        return [issue("marketplace-malformed", "plugins must be a non-empty list")]
+        return [{"code": "marketplace-malformed", "path": manifest_rel, "message": "plugins must be a non-empty list"}]
 
     errors: list[dict[str, str]] = []
     for index, plugin in enumerate(plugins):
         if not isinstance(plugin, dict):
-            errors.append(issue("marketplace-plugin-shape", f"plugins[{index}] must be an object"))
+            errors.append({"code": "marketplace-plugin-shape", "path": manifest_rel, "message": f"plugins[{index}] must be an object"})
             continue
-        errors.extend(plugin_errors(root, plugin, index))
+        for item in plugin_errors(root, plugin, index):
+            errors.append({**item, "path": manifest_rel})
+    return errors
+
+
+def _normalized_marketplace_signature(manifest: dict) -> tuple[str, tuple[tuple[str, str, tuple[str, ...]], ...]]:
+    """Extract canonical (name, ((plugin_name, source, skills), ...)) for cross-host parity checks."""
+    name = str(manifest.get("name") or "")
+    plugins = []
+    for plugin in manifest.get("plugins") or []:
+        if isinstance(plugin, dict):
+            skills = tuple(str(entry) for entry in (plugin.get("skills") or []))
+            plugins.append((str(plugin.get("name") or ""), str(plugin.get("source") or ""), skills))
+    return name, tuple(plugins)
+
+
+def marketplace_parity_errors(root: Path) -> list[dict[str, str]]:
+    """Validate `.claude-plugin`, `.agents/plugins`, and `.cursor-plugin` marketplace manifests and parity (#8829)."""
+    errors: list[dict[str, str]] = []
+    signatures: dict[str, tuple[str, tuple[tuple[str, str, tuple[str, ...]], ...]]] = {}
+    for rel_path in PARITY_MARKETPLACE_PATHS:
+        manifest_errors = marketplace_errors(root, rel_path)
+        errors.extend(manifest_errors)
+        if not manifest_errors:
+            manifest = json.loads((root / rel_path).read_text(encoding="utf-8"))
+            signatures[rel_path] = _normalized_marketplace_signature(manifest)
+
+    canonical = signatures.get(MARKETPLACE_PATH)
+    if canonical is None:
+        return errors
+    for rel_path in PARITY_MARKETPLACE_PATHS[1:]:
+        candidate = signatures.get(rel_path)
+        if candidate is not None and candidate != canonical:
+            errors.append(
+                {
+                    "code": "marketplace-parity-mismatch",
+                    "path": rel_path,
+                    "message": f"{rel_path} ({candidate}) differs from canonical {MARKETPLACE_PATH} ({canonical})",
+                }
+            )
     return errors
 
 class ValidateSkillsTest(unittest.TestCase):
@@ -635,6 +679,70 @@ class MarketplaceManifestTest(unittest.TestCase):
     def test_current_repository_marketplace_matches_the_skill_directories(self):
         repository_root = Path(__file__).resolve().parents[2]
         self.assertEqual(marketplace_errors(repository_root), [])
+
+
+class MarketplaceParityTest(unittest.TestCase):
+    """Cross-host parity across `.agents/plugins`, `.claude-plugin`, and `.cursor-plugin` manifests (#8829)."""
+
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary_directory.name)
+        self._write("shaft-skills/shaft-developer/SKILL.md", "# Shaft developer\n")
+        base = {
+            "name": "shafthq",
+            "plugins": [
+                {
+                    "name": "shaft-skills",
+                    "source": "./shaft-skills",
+                    "skills": ["./shaft-developer"],
+                }
+            ],
+        }
+        for rel in PARITY_MARKETPLACE_PATHS:
+            payload = {**base, "materialization": "copy"} if rel.startswith(".agents/") else dict(base)
+            self._write(rel, json.dumps(payload))
+
+    def tearDown(self):
+        self.temporary_directory.cleanup()
+
+    def _write(self, relative_path: str, content: str) -> None:
+        path = self.root / relative_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def test_matching_three_host_manifests_pass_parity(self):
+        self.assertEqual(marketplace_parity_errors(self.root), [])
+
+    def test_rejects_missing_agents_or_cursor_manifest(self):
+        (self.root / ".cursor-plugin/marketplace.json").unlink()
+        codes = {e["code"] for e in marketplace_parity_errors(self.root)}
+        self.assertIn("marketplace-missing", codes)
+
+    def test_rejects_drifted_cursor_or_agents_manifest(self):
+        self._write(
+            ".agents/plugins/marketplace.json",
+            json.dumps(
+                {
+                    "name": "drifted-org",
+                    "plugins": [
+                        {
+                            "name": "shaft-skills",
+                            "source": "./shaft-skills",
+                            "skills": ["./shaft-developer"],
+                        }
+                    ],
+                }
+            ),
+        )
+        errors = marketplace_parity_errors(self.root)
+        self.assertTrue(
+            any(e["code"] == "marketplace-parity-mismatch" and e["path"] == ".agents/plugins/marketplace.json" for e in errors),
+            errors,
+        )
+
+    def test_current_repository_three_host_manifests_have_full_parity(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        self.assertEqual(marketplace_parity_errors(repository_root), [])
 
 class SourceShapeTest(unittest.TestCase):
     """The escape guard's *shape* half, evaluated for both spellings at once.

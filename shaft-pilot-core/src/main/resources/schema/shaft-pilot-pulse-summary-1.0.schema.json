@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shafthq.github.io/schemas/shaft-pilot-pulse-summary-1.0.schema.json",
+  "title": "SHAFT Pilot Pulse Execution Summary Receipt v1.0",
+  "description": "Clean-room, zero-PII, metadata-first execution summary JSON receipt emitted by shaft-pilot-core for open-standard Pulse telemetry ingestion.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "external_run_id",
+    "repo_slug",
+    "git_branch",
+    "commit_sha",
+    "duration_ms",
+    "artifact_uri",
+    "summary_meta",
+    "cases",
+    "heal_suggestions"
+  ],
+  "properties": {
+    "external_run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "repo_slug": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 127,
+      "pattern": "^[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*$"
+    },
+    "git_branch": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "commit_sha": {
+      "type": "string",
+      "minLength": 7,
+      "maxLength": 64
+    },
+    "pr_number": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "artifact_uri": {
+      "type": "string",
+      "maxLength": 1024,
+      "pattern": "^$|^(?:https?|s3)://.+"
+    },
+    "summary_meta": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "schema_version",
+        "producer",
+        "total_tests",
+        "passed_tests",
+        "failed_tests",
+        "retried_tests",
+        "skipped_tests",
+        "redaction_rules_applied",
+        "audit_event_count"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "enum": [
+            "1.0"
+          ]
+        },
+        "producer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "total_tests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed_tests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed_tests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "retried_tests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skipped_tests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "redaction_rules_applied": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "audit_event_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "test_fqn",
+          "outcome",
+          "duration_ms",
+          "retry_count",
+          "tags",
+          "doctor_category",
+          "raw_trace",
+          "artifact_uri"
+        ],
+        "properties": {
+          "test_fqn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "RETRY_PASS",
+              "SKIP"
+            ]
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "retry_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "string"
+            }
+          },
+          "doctor_category": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "raw_trace": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "artifact_uri": {
+            "type": "string",
+            "maxLength": 1024,
+            "pattern": "^$|^(?:https?|s3)://.+"
+          }
+        }
+      }
+    },
+    "heal_suggestions": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file_path",
+          "line_number",
+          "old_locator",
+          "new_locator",
+          "confidence",
+          "downstream_passed",
+          "heal_evidence_json"
+        ],
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "line_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "old_locator": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "new_locator": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0
+          },
+          "downstream_passed": {
+            "type": "boolean"
+          },
+          "heal_evidence_json": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

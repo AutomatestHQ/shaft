@@ -37,19 +37,27 @@ public record McpCodingPartnerPlan(
      * Creates an immutable coding partner plan.
      */
     public McpCodingPartnerPlan {
-        schemaVersion = schemaVersion == null || schemaVersion.isBlank() ? "1.2" : schemaVersion.trim();
-        workingSetSummary = workingSetSummary == null ? "" : workingSetSummary.trim();
-        backend = backend == null || backend.isBlank() ? "WebDriver" : backend.trim();
-        reuseMatches = reuseMatches == null ? List.of() : List.copyOf(reuseMatches);
-        stepPlan = stepPlan == null ? List.of() : List.copyOf(stepPlan);
-        recommendedTargetSourcePath = recommendedTargetSourcePath == null ? "" : recommendedTargetSourcePath.trim();
-        recommendedInsertionAnchor = recommendedInsertionAnchor == null ? "" : recommendedInsertionAnchor.trim();
-        missingCodeItems = missingCodeItems == null ? List.of() : List.copyOf(missingCodeItems);
-        suggestedMcpCalls = suggestedMcpCalls == null ? List.of() : List.copyOf(suggestedMcpCalls);
-        nextActions = nextActions == null ? List.of() : List.copyOf(nextActions);
-        verificationCommand = verificationCommand == null ? "" : verificationCommand.trim();
-        evidencePaths = evidencePaths == null ? List.of() : List.copyOf(evidencePaths);
-        warnings = warnings == null ? List.of() : List.copyOf(warnings);
+        schemaVersion = trimOrDefault(schemaVersion, "1.2");
+        workingSetSummary = trimOrEmpty(workingSetSummary);
+        backend = trimOrDefault(backend, "WebDriver");
+        reuseMatches = List.copyOf(java.util.Objects.requireNonNullElse(reuseMatches, List.of()));
+        stepPlan = List.copyOf(java.util.Objects.requireNonNullElse(stepPlan, List.of()));
+        recommendedTargetSourcePath = trimOrEmpty(recommendedTargetSourcePath);
+        recommendedInsertionAnchor = trimOrEmpty(recommendedInsertionAnchor);
+        missingCodeItems = List.copyOf(java.util.Objects.requireNonNullElse(missingCodeItems, List.of()));
+        suggestedMcpCalls = List.copyOf(java.util.Objects.requireNonNullElse(suggestedMcpCalls, List.of()));
+        nextActions = List.copyOf(java.util.Objects.requireNonNullElse(nextActions, List.of()));
+        verificationCommand = trimOrEmpty(verificationCommand);
+        evidencePaths = List.copyOf(java.util.Objects.requireNonNullElse(evidencePaths, List.of()));
+        warnings = List.copyOf(java.util.Objects.requireNonNullElse(warnings, List.of()));
+    }
+
+    private static String trimOrEmpty(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static String trimOrDefault(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value.trim();
     }
 
     /**

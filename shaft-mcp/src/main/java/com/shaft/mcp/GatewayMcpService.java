@@ -462,13 +462,24 @@ public final class GatewayMcpService {
         return switch (expected.toLowerCase(Locale.ROOT)) {
             case "string" -> v instanceof String;
             case "boolean" -> v instanceof Boolean;
-            case "integer" -> v instanceof Integer || v instanceof Long || v instanceof Short || v instanceof Byte
-                    || (v instanceof Number n && Double.isFinite(n.doubleValue()) && n.doubleValue() == Math.rint(n.doubleValue()));
-            case "number" -> v instanceof Number n && Double.isFinite(n.doubleValue());
+            case "integer" -> isIntegralValue(v);
+            case "number" -> isFiniteNumber(v);
             case "array" -> v instanceof Collection<?> || v.getClass().isArray();
             case "object" -> v instanceof Map<?, ?>;
             default -> true;
         };
+    }
+
+    private static boolean isIntegralValue(Object v) {
+        if (v instanceof Integer || v instanceof Long || v instanceof Short || v instanceof Byte) {
+            return true;
+        }
+        return v instanceof Number n && Double.isFinite(n.doubleValue())
+                && n.doubleValue() == Math.rint(n.doubleValue());
+    }
+
+    private static boolean isFiniteNumber(Object v) {
+        return v instanceof Number n && Double.isFinite(n.doubleValue());
     }
 
     static String didYouMean(String input, Collection<String> candidates) {

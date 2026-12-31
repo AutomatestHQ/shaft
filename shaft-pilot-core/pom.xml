@@ -59,6 +59,7 @@
                     <includes>
                         <include>com/**/*</include>
                         <include>META-INF/services/*</include>
+                        <include>schema/**/*</include>
                     </includes>
                 </configuration>
             </plugin>

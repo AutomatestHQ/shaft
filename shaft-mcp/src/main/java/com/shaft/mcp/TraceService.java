@@ -1080,24 +1080,36 @@ public class TraceService {
          * Creates an immutable trace summary.
          */
         public McpTraceSummary {
-            schemaVersion = schemaVersion == null || schemaVersion.isBlank() ? "1.0" : schemaVersion.trim();
-            tracePath = tracePath == null ? "" : tracePath.trim();
-            status = status == null ? "" : status.trim();
-            testClass = testClass == null ? "" : testClass.trim();
-            testMethod = testMethod == null ? "" : testMethod.trim();
-            displayName = displayName == null ? "" : displayName.trim();
-            failedAction = failedAction == null ? McpTraceActionSummary.empty() : failedAction;
-            exceptionType = exceptionType == null ? "" : exceptionType.trim();
-            exceptionMessage = exceptionMessage == null ? "" : exceptionMessage.trim();
-            sourceFile = sourceFile == null ? "" : sourceFile.trim();
-            sourceLine = sourceLine == null ? "" : sourceLine.trim();
-            sourceSnippet = sourceSnippet == null ? "" : sourceSnippet;
-            actionability = actionability == null ? JSON.createObjectNode() : actionability;
-            locatorHealth = locatorHealth == null ? JSON.createObjectNode() : locatorHealth;
-            networkFindings = networkFindings == null ? List.of() : List.copyOf(networkFindings);
-            consoleFindings = consoleFindings == null ? List.of() : List.copyOf(consoleFindings);
-            recommendations = recommendations == null ? List.of() : List.copyOf(recommendations);
-            warnings = warnings == null ? List.of() : List.copyOf(warnings);
+            schemaVersion = trimOrDefault(schemaVersion, "1.0");
+            tracePath = trimOrEmpty(tracePath);
+            status = trimOrEmpty(status);
+            testClass = trimOrEmpty(testClass);
+            testMethod = trimOrEmpty(testMethod);
+            displayName = trimOrEmpty(displayName);
+            failedAction = orDefault(failedAction, McpTraceActionSummary.empty());
+            exceptionType = trimOrEmpty(exceptionType);
+            exceptionMessage = trimOrEmpty(exceptionMessage);
+            sourceFile = trimOrEmpty(sourceFile);
+            sourceLine = trimOrEmpty(sourceLine);
+            sourceSnippet = orDefault(sourceSnippet, "");
+            actionability = orDefault(actionability, JSON.createObjectNode());
+            locatorHealth = orDefault(locatorHealth, JSON.createObjectNode());
+            networkFindings = List.copyOf(java.util.Objects.requireNonNullElse(networkFindings, List.of()));
+            consoleFindings = List.copyOf(java.util.Objects.requireNonNullElse(consoleFindings, List.of()));
+            recommendations = List.copyOf(java.util.Objects.requireNonNullElse(recommendations, List.of()));
+            warnings = List.copyOf(java.util.Objects.requireNonNullElse(warnings, List.of()));
+        }
+
+        private static String trimOrEmpty(String value) {
+            return value == null ? "" : value.trim();
+        }
+
+        private static String trimOrDefault(String value, String fallback) {
+            return value == null || value.isBlank() ? fallback : value.trim();
+        }
+
+        private static <T> T orDefault(T value, T fallback) {
+            return value == null ? fallback : value;
         }
     }
 

@@ -218,30 +218,41 @@ public class DatabaseMcpService {
             if (handle == null || handle.connection() == null) {
                 throw new IllegalStateException("No active DB connection; call db_connect first.");
             }
-            List<Map<String, Object>> tables = new ArrayList<>();
             try {
                 DatabaseMetaData meta = handle.connection().getMetaData();
                 String pattern = (tablePattern == null || tablePattern.isBlank()) ? "%" : tablePattern.trim();
-                try (ResultSet rs = meta.getTables(null, null, pattern, new String[]{"TABLE", "VIEW"})) {
-                    while (rs.next() && tables.size() < 100) {
-                        String tableName = rs.getString("TABLE_NAME");
-                        List<Map<String, String>> columns = new ArrayList<>();
-                        try (ResultSet cols = meta.getColumns(null, null, tableName, "%")) {
-                            while (cols.next() && columns.size() < 100) {
-                                columns.add(Map.of(
-                                        "name", String.valueOf(cols.getString("COLUMN_NAME")),
-                                        "type", String.valueOf(cols.getString("TYPE_NAME")),
-                                        "nullable", cols.getInt("NULLABLE") == DatabaseMetaData.columnNullable ? "true" : "false"));
-                            }
-                        }
-                        tables.add(Map.of("table", tableName, "columns", columns));
-                    }
-                }
+                List<Map<String, Object>> tables = collectSchemaTables(meta, pattern);
                 return Map.of("connectionId", handle.connectionId(), "tableCount", tables.size(), "tables", tables);
             } catch (SQLException ex) {
                 throw new IllegalStateException("db_inspect_schema failed: " + ex.getMessage(), ex);
             }
         });
+    }
+
+    private static List<Map<String, Object>> collectSchemaTables(DatabaseMetaData meta, String pattern)
+            throws SQLException {
+        List<Map<String, Object>> tables = new ArrayList<>();
+        try (ResultSet rs = meta.getTables(null, null, pattern, new String[]{"TABLE", "VIEW"})) {
+            while (rs.next() && tables.size() < 100) {
+                String tableName = rs.getString("TABLE_NAME");
+                tables.add(Map.of("table", tableName, "columns", collectTableColumns(meta, tableName)));
+            }
+        }
+        return tables;
+    }
+
+    private static List<Map<String, String>> collectTableColumns(DatabaseMetaData meta, String tableName)
+            throws SQLException {
+        List<Map<String, String>> columns = new ArrayList<>();
+        try (ResultSet cols = meta.getColumns(null, null, tableName, "%")) {
+            while (cols.next() && columns.size() < 100) {
+                columns.add(Map.of(
+                        "name", String.valueOf(cols.getString("COLUMN_NAME")),
+                        "type", String.valueOf(cols.getString("TYPE_NAME")),
+                        "nullable", cols.getInt("NULLABLE") == DatabaseMetaData.columnNullable ? "true" : "false"));
+            }
+        }
+        return columns;
     }
 
     /** Runs a parameterized read-only query and verifies expected row count or scalar value. */
@@ -299,8 +310,11 @@ public class DatabaseMcpService {
     }
 
     static String buildJdbcUrl(DatabaseType type, String host, String port, String dbName) {
-        String h = (host == null || host.isBlank()) ? "localhost" : host.trim();
-        String db = (dbName == null || dbName.isBlank()) ? "test" : dbName.trim();
+        String h = orDefault(host, "localhost");
+        String db = orDefault(dbName, "test");
+        if (type == DatabaseType.SQLITE || type == DatabaseType.H2) {
+            return buildEmbeddedJdbcUrl(type, db);
+        }
         return switch (type) {
             case POSTGRES_SQL -> "jdbc:postgresql://" + h + ":" + orDefault(port, "5432") + "/" + db;
             case MY_SQL -> "jdbc:mysql://" + h + ":" + orDefault(port, "3306") + "/" + db;
@@ -308,9 +322,17 @@ public class DatabaseMcpService {
             case ORACLE -> "jdbc:oracle:thin:@" + h + ":" + orDefault(port, "1521") + ":" + db;
             case ORACLE_SERVICE_NAME -> "jdbc:oracle:thin:@//" + h + ":" + orDefault(port, "1521") + "/" + db;
             case IBM_DB2 -> "jdbc:db2://" + h + ":" + orDefault(port, "50000") + "/" + db;
-            case SQLITE -> db.startsWith("jdbc:") ? db : "jdbc:sqlite:" + db;
-            case H2 -> db.startsWith("jdbc:") ? db : "jdbc:h2:mem:" + db + ";DB_CLOSE_DELAY=-1";
+            default -> buildEmbeddedJdbcUrl(type, db);
         };
+    }
+
+    private static String buildEmbeddedJdbcUrl(DatabaseType type, String db) {
+        if (db.startsWith("jdbc:")) {
+            return db;
+        }
+        return type == DatabaseType.SQLITE
+                ? "jdbc:sqlite:" + db
+                : "jdbc:h2:mem:" + db + ";DB_CLOSE_DELAY=-1";
     }
 
     private static DatabaseType parseDialect(String dialect) {

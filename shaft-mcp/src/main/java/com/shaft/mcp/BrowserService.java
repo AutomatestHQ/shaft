@@ -1036,50 +1036,59 @@ public class BrowserService {
         out.put("activeEngine", McpEngineSessionState.activeEngine().name());
         out.put("action", op);
         switch (op) {
-            case "set", "add" -> {
-                if (name == null || name.isBlank()) {
-                    throw new IllegalArgumentException("cookie name is required for action=set.");
-                }
-                browser.addCookie(name, value == null ? "" : value);
-                out.put("cookie", name);
-            }
-            case "get" -> {
-                if (name == null || name.isBlank()) {
-                    throw new IllegalArgumentException("cookie name is required for action=get.");
-                }
-                var cookie = browser.getCookie(name);
-                out.put("found", cookie != null);
-                if (cookie != null) {
-                    out.put("domain", text(cookie.getDomain()));
-                    out.put("path", text(cookie.getPath()));
-                    out.put("httpOnly", cookie.isHttpOnly());
-                    out.put("secure", cookie.isSecure());
-                    out.put("valueRedacted", "***");
-                }
-            }
-            case "delete" -> {
-                if (name == null || name.isBlank()) {
-                    browser.deleteAllCookies();
-                } else {
-                    browser.deleteCookie(name);
-                }
-            }
-            default -> {
-                var all = browser.getAllCookies();
-                List<Map<String, Object>> list = new ArrayList<>();
-                for (var cookie : all) {
-                    list.add(Map.of(
-                            "name", text(cookie.getName()),
-                            "domain", text(cookie.getDomain()),
-                            "path", text(cookie.getPath()),
-                            "secure", cookie.isSecure(),
-                            "httpOnly", cookie.isHttpOnly()));
-                }
-                out.put("count", list.size());
-                out.put("cookies", list);
-            }
+            case "set", "add" -> handleCookieSet(browser, name, value, out);
+            case "get" -> handleCookieGet(browser, name, out);
+            case "delete" -> handleCookieDelete(browser, name);
+            default -> handleCookieList(browser, out);
         }
         return out;
+    }
+
+    private static void handleCookieSet(
+            BrowserActionsContract browser, String name, String value, Map<String, Object> out) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("cookie name is required for action=set.");
+        }
+        browser.addCookie(name, value == null ? "" : value);
+        out.put("cookie", name);
+    }
+
+    private static void handleCookieGet(BrowserActionsContract browser, String name, Map<String, Object> out) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("cookie name is required for action=get.");
+        }
+        var cookie = browser.getCookie(name);
+        out.put("found", cookie != null);
+        if (cookie != null) {
+            out.put("domain", text(cookie.getDomain()));
+            out.put("path", text(cookie.getPath()));
+            out.put("httpOnly", cookie.isHttpOnly());
+            out.put("secure", cookie.isSecure());
+            out.put("valueRedacted", "***");
+        }
+    }
+
+    private static void handleCookieDelete(BrowserActionsContract browser, String name) {
+        if (name == null || name.isBlank()) {
+            browser.deleteAllCookies();
+        } else {
+            browser.deleteCookie(name);
+        }
+    }
+
+    private static void handleCookieList(BrowserActionsContract browser, Map<String, Object> out) {
+        var all = browser.getAllCookies();
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (var cookie : all) {
+            list.add(Map.of(
+                    "name", text(cookie.getName()),
+                    "domain", text(cookie.getDomain()),
+                    "path", text(cookie.getPath()),
+                    "secure", cookie.isSecure(),
+                    "httpOnly", cookie.isHttpOnly()));
+        }
+        out.put("count", list.size());
+        out.put("cookies", list);
     }
 
     /** Generates a Google Lighthouse audit report for the current page. */
