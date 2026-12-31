@@ -252,7 +252,7 @@ final class HttpSessionRefreshHook implements PreflightHook {
         if (root.containsKey(trimmed)) {
             return root.get(trimmed);
         }
-        String[] segments = trimmed.split("\\.");
+        String[] segments = trimmed.split("\\.", -1);
         Object current = root;
         for (String seg : segments) {
             if (!(current instanceof Map<?, ?> map)) {

@@ -43,7 +43,7 @@
     const pauseBtn = document.getElementById('btn-pause-all-sched');
     if (pauseBtn) {
       pauseBtn.textContent = sum.schedulerPaused ? 'Resume Scheduler' : 'Pause All';
-      pauseBtn.className = sum.schedulerPaused ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+      pauseBtn.className = 'btn btn-secondary btn-sm';
     }
 
     if (kpi) {
@@ -201,7 +201,7 @@
           <div class="muted">${esc(p.description || '')} · <code>${esc(p.effectiveCron || '')}</code> · Next: <strong class="next-run-countdown" data-next-iso="${esc(p.nextRunAt || '')}">${esc(nextCountdown)}</strong></div>
         </div>
         <div class="btn-group">
-          <button type="button" class="btn btn-primary btn-xs" data-p-act="run" data-p-id="${esc(p.id)}">Run Now</button>
+          <button type="button" class="btn btn-secondary btn-xs" data-p-act="run" data-p-id="${esc(p.id)}">Run Now</button>
           <button type="button" class="btn btn-secondary btn-xs" data-p-act="preflight" data-p-id="${esc(p.id)}">Preflight</button>
           <button type="button" class="btn btn-secondary btn-xs" data-p-act="toggle" data-p-id="${esc(p.id)}" data-p-enabled="${!p.enabled}">${p.enabled ? 'Pause' : 'Enable'}</button>
           <button type="button" class="btn btn-secondary btn-xs" data-p-act="edit" data-p-id="${esc(p.id)}">Edit</button>

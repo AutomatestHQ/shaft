@@ -278,10 +278,18 @@
     populateEditorScopePickers(rc.scopeId || rc.customClass || '', rc.customClass || '', rc.customMethod || '');
   }
 
+  function setNewPipelineButtonPrimary(isPrimary) {
+    const newBtn = document.getElementById('btn-new-pipeline');
+    if (!newBtn) return;
+    newBtn.classList.toggle('btn-primary', isPrimary);
+    newBtn.classList.toggle('btn-secondary', !isPrimary);
+  }
+
   function openEditor(existing) {
     const card = document.getElementById('pipeline-editor-card');
     if (!card) return;
     card.classList.remove('hidden');
+    setNewPipelineButtonPrimary(false);
     document.getElementById('editor-title').textContent = existing ? `Edit: ${existing.name}` : 'Create Scheduled Pipeline';
     document.getElementById('ed-id').value = existing?.id || '';
     document.getElementById('ed-name').value = existing?.name || 'Nightly Smoke Gate';
@@ -406,6 +414,7 @@
         runConfig
       }));
       document.getElementById('pipeline-editor-card')?.classList.add('hidden');
+      setNewPipelineButtonPrimary(true);
       showToast('Pipeline saved.');
       if (D.refreshSchedules) await D.refreshSchedules();
     } catch (e) {
@@ -418,6 +427,7 @@
   document.getElementById('btn-new-pipeline')?.addEventListener('click', () => openEditor(null));
   document.getElementById('btn-close-editor')?.addEventListener('click', () => {
     document.getElementById('pipeline-editor-card')?.classList.add('hidden');
+    setNewPipelineButtonPrimary(true);
   });
   document.getElementById('btn-import-from-runner')?.addEventListener('click', () => {
     const cfg = D.collectRunPayload ? D.collectRunPayload() : {};

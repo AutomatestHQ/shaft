@@ -522,7 +522,13 @@
   });
   document.getElementById('results-status-filter')?.addEventListener('change', () => { state.resultsPage = 1; refreshResults(); });
   document.getElementById('results-search')?.addEventListener('input', () => { state.resultsPage = 1; refreshResults(); });
-  document.getElementById('btn-refresh-results')?.addEventListener('click', () => refreshResults());
+  document.getElementById('btn-refresh-results')?.addEventListener('click', ev => {
+    D.runCaliberAsyncAction(ev.currentTarget, {
+      pendingLabel: 'Syncing...',
+      successLabel: 'Synced',
+      action: () => refreshResults()
+    });
+  });
 
   document.getElementById('btn-export-md')?.addEventListener('click', () => {
     window.location.href = `/api/results/export?format=md&archive=${encodeURIComponent(state.selectedArchive || '')}`;
@@ -540,7 +546,7 @@
 
   function renderDiffSection(title, items, cls) {
     if (!items || items.length === 0) return '';
-    return `<div style="margin-top:10px;"><strong>${esc(title)} (${items.length})</strong><ul style="margin:4px 0 0 18px;">` +
+    return `<div style="margin-block-start:10px;"><strong>${esc(title)} (${items.length})</strong><ul style="margin-block-start:4px;margin-inline-start:18px;">` +
       items.slice(0, 40).map(item => {
         const tags = (item.classificationTags || []).map(t => `<span class="badge badge-info">${esc(t)}</span>`).join(' ');
         const msg = item.message ? `<div class="muted">${esc(item.message)}</div>` : '';

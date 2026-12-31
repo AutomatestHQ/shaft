@@ -802,8 +802,8 @@ public class DatabaseActions {
     private Statement createStatement(Connection connection) {
         Statement statement = null;
         try {
-            statement = connection.createStatement(ResultSet.TYPE_SCROLL_INSENSITIVE, ResultSet.CONCUR_READ_ONLY);
-            // https://www.tutorialspoint.com/jdbc/jdbc-result-sets.htm
+            // SELECT results are copied to a scrollable CachedRowSet, so the statement itself only reads forward (SQLite supports nothing else)
+            statement = connection.createStatement();
             statement.setQueryTimeout(RuntimeGuiBridge.databaseQueryTimeout());
         } catch (SQLFeatureNotSupportedException rootCauseException) {
             if (!rootCauseException.getMessage().contains("org.postgresql.jdbc4.Jdbc4Statement.setQueryTimeout")) {

@@ -389,7 +389,7 @@ public final class SecretsStore {
         }
         if (field.contains(".")) {
             Object cur = root;
-            for (String seg : field.split("\\.")) {
+            for (String seg : field.split("\\.", -1)) {
                 if (!(cur instanceof Map<?, ?> m)) {
                     return null;
                 }

@@ -15,6 +15,7 @@ import com.shaft.dashboard.secrets.SecretsStore;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.file.Files;
@@ -400,7 +401,7 @@ public final class SetupManager {
             return false;
         }
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress("127.0.0.1", port), timeoutMs);
+            socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), timeoutMs);
             return true;
         } catch (IOException ignored) {
             return false;

@@ -118,7 +118,7 @@ public final class TestRunner {
 
     private Map<String, Object> buildMaterializedPlan(@Nullable Map<String, Object> params) {
         Map<String, Object> materialized = new LinkedHashMap<>(params != null ? params : Map.of());
-        materialized.put("_materializeTransientSuite", Boolean.TRUE);
+        materialized.put("_materializeTransientSuite", true);
         return planBuilder.buildPlan(repoRoot, materialized, targetProvider);
     }
 

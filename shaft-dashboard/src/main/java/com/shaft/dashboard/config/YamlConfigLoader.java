@@ -94,7 +94,7 @@ public final class YamlConfigLoader {
         } catch (IOException | RuntimeException e) {
             extraWarnings.add("Ignored invalid brand system property override: " + e.getMessage());
         }
-        return (brand == base.brand() && extraWarnings.isEmpty())
+        return (brand.equals(base.brand()) && extraWarnings.isEmpty())
                 ? base
                 : base.withBrand(brand, extraWarnings);
     }

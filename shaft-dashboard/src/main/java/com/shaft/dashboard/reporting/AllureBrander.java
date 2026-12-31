@@ -123,7 +123,7 @@ public final class AllureBrander {
             updated = replaceAllureLogoReferences(updated, logoPattern, logoDataUri);
         }
         String styleBlock = buildBrandStyleBlock(effectiveBrand);
-        String bannerBlock = buildBrandBanner(effectiveBrand, safeTitle, logoDataUri);
+        String bannerBlock = buildBrandBanner(safeTitle, logoDataUri);
 
         updated = injectBeforeTag(updated, "</head>", styleBlock);
         updated = injectAfterBodyOpen(updated, bannerBlock);
@@ -531,7 +531,7 @@ public final class AllureBrander {
         return null;
     }
 
-    private String buildBrandBanner(BrandPack brand, String safeTitle, @Nullable String logoDataUri) {
+    private String buildBrandBanner(String safeTitle, @Nullable String logoDataUri) {
         String logoTag = logoDataUri != null
                 ? "<img src=\"" + logoDataUri + "\" alt=\"Brand Logo\">"
                 : "";

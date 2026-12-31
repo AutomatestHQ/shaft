@@ -108,7 +108,7 @@
     const summaryHtml = items.slice(0, 4).map(it => {
       const badgeCls = it.severity === 'error' ? 'badge-err' : 'badge-warn';
       const btnHtml = it.fixAction
-        ? `<button type="button" class="btn btn-primary btn-xs" data-banner-fix="${esc(it.fixAction)}" data-banner-confirm="${esc(it.requiresConfirm || '')}">${esc(it.fixLabel)}</button>`
+        ? `<button type="button" class="btn btn-secondary btn-xs" data-banner-fix="${esc(it.fixAction)}" data-banner-confirm="${esc(it.requiresConfirm || '')}">${esc(it.fixLabel)}</button>`
         : (it.fixCommand
           ? `<button type="button" class="btn btn-secondary btn-xs" data-banner-copy="${esc(it.fixCommand)}">${esc(it.fixLabel)}</button>`
           : `<button type="button" class="btn btn-secondary btn-xs" data-banner-tab="${esc(it.tab || 'environment')}">${esc(it.fixLabel)}</button>`);
@@ -258,7 +258,7 @@
         if (brandBlobUrls[slot]) URL.revokeObjectURL(brandBlobUrls[slot]);
         const objUrl = URL.createObjectURL(blob);
         brandBlobUrls[slot] = objUrl;
-        applyFn(objUrl);
+        applyFn(objUrl, blob.type || '');
       })
       .catch(() => {});
   }
@@ -288,7 +288,7 @@
     }
     const eyebrowEl = document.getElementById('brand-eyebrow');
     if (eyebrowEl) {
-      eyebrowEl.textContent = brand.subtitle || 'SHAFT_ENGINE';
+      eyebrowEl.textContent = brand.subtitle || 'SHAFT Engine';
     }
     const heroEyebrowEl = document.getElementById('hero-eyebrow');
     if (heroEyebrowEl && brand.heroEyebrow) {
@@ -304,12 +304,22 @@
     }
     const favEl = document.getElementById('brand-favicon');
     if (favEl) {
+      if (!favEl.dataset.defaultHref) {
+        favEl.dataset.defaultHref = favEl.getAttribute('href') || '';
+        favEl.dataset.defaultType = favEl.getAttribute('type') || 'image/svg+xml';
+      }
       if (brand.hasFavicon || brand.hasLogo) {
-        loadBrandAssetUrl(brand.faviconUrl || '/api/brand/favicon', 'favicon', url => {
+        loadBrandAssetUrl(brand.faviconUrl || '/api/brand/favicon', 'favicon', (url, contentType) => {
+          if (contentType) {
+            favEl.setAttribute('type', contentType);
+          } else {
+            favEl.removeAttribute('type');
+          }
           favEl.href = url;
         });
-      } else {
-        favEl.href = '/favicon.ico';
+      } else if (favEl.dataset.defaultHref) {
+        favEl.setAttribute('type', favEl.dataset.defaultType || 'image/svg+xml');
+        favEl.href = favEl.dataset.defaultHref;
       }
     }
     applyBrandForTheme(brand);
@@ -530,7 +540,7 @@
       const cls = c.status === 'ok' ? 'badge-ok' : (c.status === 'warn' ? 'badge-warn' : (c.status === 'info' ? 'badge-info' : 'badge-err'));
       const lbl = c.status === 'ok' ? 'Ready' : (c.status === 'warn' ? 'Attention' : (c.status === 'info' ? 'Optional' : 'Missing'));
       const actionBtn = c.fixAction
-        ? `<button class="btn btn-primary btn-xs" data-fix-action="${esc(c.fixAction)}">${esc(c.fixLabel || 'Fix')}</button>`
+        ? `<button class="btn btn-secondary btn-xs" data-fix-action="${esc(c.fixAction)}">${esc(c.fixLabel || 'Fix')}</button>`
         : '';
       const fixBtn = c.fixCommand
         ? `<button class="btn btn-secondary btn-xs" data-copy-fix="${esc(c.fixCommand)}">Copy Fix</button>`
