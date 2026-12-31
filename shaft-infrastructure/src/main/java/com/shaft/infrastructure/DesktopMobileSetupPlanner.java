@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 
 /** Release-coupled plans for existing iOS Simulator and Windows desktop hosts. */
 final class DesktopMobileSetupPlanner {
-    static final String XCUITEST_VERSION = "13.11.1";
+    static final String XCUITEST_VERSION = "13.17.6";
     static final String WINDOWS_DRIVER_VERSION = "6.3.1";
     static final String WINAPPDRIVER_VERSION = "1.2.1";
     private static final Pattern IOS_SPEC = Pattern.compile(
@@ -20,19 +20,19 @@ final class DesktopMobileSetupPlanner {
     private static final Pattern WINDOWS_SPEC = Pattern.compile(
             "wad=" + Pattern.quote(WINAPPDRIVER_VERSION) + ",appiumPort=([0-9]+)");
     static final String IOS_LOCK_SHA256 =
-            "sha256:e61b47890840bc59bb9a789ca56f159ead66b1e375a9420634c8f4d216c78aba";
+            "sha256:75b91fd03a5401a0257caad3670472710e1175086cf8a5da3531fc6164c7be4b";
     static final String WINDOWS_LOCK_SHA256 =
-            "sha256:cafb3c9f2217951803c64b1ab6fd109f68656fc3abb1bd2aef11b3dd5cee1691";
+            "sha256:4129f7acdd018c0a9ed963ab5920221b8f9f8dbc368eed1fbd02f296612a83d8";
 
     private static final String APPIUM_SHA256 =
-            "98119ec34582ecc17fd3f139f643f392b2401300949fbc4e6d8baca0b6096aa4";
+            "71e4bebf8deda290e3a70a5cda6f37dd7d157b86fc26548ff36fe82d44468122";
     private static final String INSPECTOR_SHA256 =
             "f949aadbe1845a99742875850d349f19e7da1cf5d70e20d5ed2780beb96c80b3";
     private static final String XCUITEST_SHA256 =
-            "e64d8b39f60962f520822e82f771d7fa5f6b641386d9696ad33c91c3e48bf030";
+            "8fd73d07f5a72c9b175b06f3bc532ac9f0c3186f4e404e62d8a2a680069fc5bb";
     private static final String WINDOWS_DRIVER_SHA256 =
             "2bbb3056635601b73a03d9337ec18cee6d03ed1aed980bb4611bde8e3b1c2812";
-    private static final long XCUITEST_ARTIFACT_BYTES = 21029063L;
+    private static final long XCUITEST_ARTIFACT_BYTES = 20750769L;
     private static final long WINDOWS_DRIVER_ARTIFACT_BYTES = 1408788L;
     private static final String WINAPPDRIVER_SHA256 =
             "a76a8f4e44b29bad331acf6b6c248fcc65324f502f28826ad2acd5f3c80857fe";

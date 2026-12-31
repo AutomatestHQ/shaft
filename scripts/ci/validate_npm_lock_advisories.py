@@ -28,7 +28,7 @@ NESTED_FLOORS = {
     "glob": ((14, 0, 6), ">=14.0.6"),
     "dompurify": ((3, 5, 0), ">=3.5.0"),
     "follow-redirects": ((1, 16, 2), ">=1.16.2"),
-    "ws": ((8, 23, 0), ">=8.23.0"),
+    "ws": ((8, 23, 4), ">=8.23.4"),
     "fast-xml-parser": ((5, 12, 1), ">=5.12.1"),
     "semver": ((7, 8, 6), ">=7.8.6"),
     "axios": ((1, 22, 0), ">=1.22.0"),
@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "npm lock advisory check: shell-quote >=1.11.0; "
         "minimatch >=11.0.25; glob >=14.0.6; dompurify >=3.5.0; follow-redirects >=1.16.2; "
-        "ws >=8.23.0; fast-xml-parser >=5.12.1; semver >=7.8.6; axios >=1.22.0"
+        "ws >=8.23.4; fast-xml-parser >=5.12.1; semver >=7.8.6; axios >=1.22.0"
     )
     return 0
 

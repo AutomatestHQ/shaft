@@ -16,16 +16,40 @@ import java.lang.reflect.Method;
 
 /**
  * Programmatic TestNG lifecycle fixtures invoked exclusively by {@link TestNgLifecycleSoftVerificationTest}.
- * Named without a {@code *Test} suffix so Surefire's {@code testng-engine} never auto-discovers them.
+ * Excluded from {@code GLOBAL_TESTING_SCOPE} and guarded by {@link #PROGRAMMATIC_RUN} so Surefire's
+ * {@code testng-engine} can never poison unrelated suites if discovered outside programmatic runs.
  */
 final class TestNgLifecycleFixtures {
 
+    private static final ThreadLocal<Boolean> PROGRAMMATIC_RUN = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
     private TestNgLifecycleFixtures() {
+    }
+
+    static void runProgrammatically(Runnable action) {
+        boolean previous = Boolean.TRUE.equals(PROGRAMMATIC_RUN.get());
+        PROGRAMMATIC_RUN.set(Boolean.TRUE);
+        try {
+            action.run();
+        } finally {
+            if (previous) {
+                PROGRAMMATIC_RUN.set(Boolean.TRUE);
+            } else {
+                PROGRAMMATIC_RUN.remove();
+            }
+        }
+    }
+
+    private static boolean isProgrammaticRun() {
+        return Boolean.TRUE.equals(PROGRAMMATIC_RUN.get());
     }
 
     public static class AfterMethodSoftFailureFixture {
         @AfterMethod
         public void tearDown(Method method) {
+            if (!isProgrammaticRun()) {
+                return;
+            }
             if ("first".equals(method.getName())) {
                 SHAFT.Validations.verifyThat().object("after-actual").isEqualTo("after-expected").perform();
             }
@@ -38,6 +62,9 @@ final class TestNgLifecycleFixtures {
 
         @Test(priority = 2)
         public void second() {
+            if (!isProgrammaticRun()) {
+                return;
+            }
             Assert.assertNull(ValidationsHelper.getVerificationErrorToForceFail());
         }
     }
@@ -45,6 +72,9 @@ final class TestNgLifecycleFixtures {
     public static class BeforeMethodSoftFailureAndThrowFixture {
         @BeforeMethod
         public void setup(ITestResult result) {
+            if (!isProgrammaticRun()) {
+                return;
+            }
             SHAFT.Validations.verifyThat().object("setup-actual").isEqualTo("setup-expected").perform();
             throw new IllegalStateException("beforeMethod boom");
         }
@@ -63,11 +93,17 @@ final class TestNgLifecycleFixtures {
 
         @AfterClass(alwaysRun = true)
         public void afterClass() {
+            if (!isProgrammaticRun()) {
+                return;
+            }
             SHAFT.Validations.verifyThat().object("afterClass-actual").isEqualTo("afterClass-expected").perform();
         }
 
         @AfterSuite(alwaysRun = true)
         public void afterSuite() {
+            if (!isProgrammaticRun()) {
+                return;
+            }
             SHAFT.Validations.verifyThat().object("afterSuite-actual").isEqualTo("afterSuite-expected").perform();
         }
     }
@@ -75,6 +111,9 @@ final class TestNgLifecycleFixtures {
     public static class BeforeSuiteSoftFailureFixture {
         @BeforeSuite(alwaysRun = true)
         public void beforeSuite() {
+            if (!isProgrammaticRun()) {
+                return;
+            }
             SHAFT.Validations.verifyThat().object("beforeSuite-actual").isEqualTo("beforeSuite-expected").perform();
         }
 
@@ -87,6 +126,9 @@ final class TestNgLifecycleFixtures {
     public static class BeforeClassSoftFailureFixture {
         @BeforeClass(alwaysRun = true)
         public void beforeClass() {
+            if (!isProgrammaticRun()) {
+                return;
+            }
             SHAFT.Validations.verifyThat().object("beforeClass-actual").isEqualTo("beforeClass-expected").perform();
         }
 

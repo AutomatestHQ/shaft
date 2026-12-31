@@ -8,7 +8,7 @@
 
 - Pull requests trigger `pr-gate.yml`, `release-note-governance.yml`, `security.yml` (Java/POM paths), and `shaft-pilot-release.yml` (release paths).
 - Pushes to `main` trigger `pr-gate.yml` and `mavenCentral_cd.yml`, which fans out to `publishJavaDocs.yml`, User Guide dispatch, and a `BOT_TOKEN` GitHub Release (`GITHUB_TOKEN` releases do not trigger downstream workflows) consumed by `publish-shaft-mcp.yml` -> `deploy-shaft-mcp.yml`.
-- `workflow_run` listeners bind to upstream workflow `name` strings (**Maven Central Continuous Delivery**, **Publish shaft-mcp Distributions**, **Setup Lock Pins**, and coverage producers); update listeners in the same commit when renaming.
+- `workflow_run` listeners bind to upstream workflow `name` strings (**Maven Central Continuous Delivery**, **Publish shaft-mcp Distributions**, **Setup Lock Pins**, **Release-note governance**, and coverage producers); update listeners in the same commit when renaming.
 
 ## Active inventory
 
@@ -20,6 +20,7 @@
 | `dependabot-auto-merge.yml` | 20m `schedule`, manual, `PR Gate` `workflow_run` | Read-only merge-queue audit + throttled zero-check retrigger on schedule/dispatch; enables Dependabot auto-merge via `BOT_TOKEN` after `PR Gate` succeeds unless `dependabot-hold` is set (#8471). |
 | `installer-macos-rerun.yml` | PR `labeled` | Re-runs newest head PR Gate when `ci:full`, `ci:capture-e2e`, or `ci:cli-windows` is added. |
 | `release-note-governance.yml` | PR (incl. label/body), push to `main`, `merge_group` | Required `Release-note governance` check: single classification label, template hygiene, and renderer tests. |
+| `release-note-fork-autolabel.yml` | `workflow_run` of Release-note governance (forks only) | Default-branch metadata-only auto-labeler applying inferred conventional-title release-note labels on cross-repo fork PRs without checking out fork code (#8831). |
 | `copilot-setup-steps.yml` | manual; push/PR touching itself | Copilot cloud setup job opening the pending ChaosEngine research receipt before first agent read. |
 | `chaos-gauge-public-canary.yml` | manual | Runs one excluded two-arm ChaosGauge canary with private draft evidence retention. |
 | `security.yml` | Java/POM PR, push to `main`, weekly, manual | CodeQL Java static security analysis. |

@@ -1,0 +1,44 @@
+name: Release-note fork auto-label
+
+# Issue #8831: cross-repo fork PRs run `pull_request` workflows with a read-only
+# GITHUB_TOKEN. This default-branch workflow_run job never checks out or executes
+# fork code: it reads live PR metadata via the REST API after "Release-note
+# governance" completes and applies the inferred conventional-title classification
+# label with `issues: write` (using workflow_run instead of pull_request_target,
+# which hits 0-job startup_failure on GitHub — see #8471).
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["Release-note governance"]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: release-note-fork-autolabel-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  autolabel-fork-pr:
+    name: Auto-label fork PR release-note classification
+    if: >-
+      github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Checkout default branch metadata script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Infer and apply classification label on fork PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/infer_pr_classification_label.py --workflow-run-event "$GITHUB_EVENT_PATH"

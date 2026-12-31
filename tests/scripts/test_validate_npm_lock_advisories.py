@@ -26,7 +26,7 @@ INSTALLED_FLOORS = {
     "minimatch": (11, 0, 25),
     "follow-redirects": (1, 16, 2),
     "shell-quote": (1, 11, 0),
-    "ws": (8, 23, 0),
+    "ws": (8, 23, 4),
     "semver": (7, 8, 6),
     "axios": (1, 22, 0),
 }
@@ -230,6 +230,33 @@ class ValidateNpmLockAdvisoriesTest(unittest.TestCase):
             )
             self.assertEqual([], advisories.audit_lock(lock_path, root))
 
+    def test_ws_below_8_23_4_fails_validator_for_ghsa_8862_and_25qv(self):
+        """GHSA-8862-65x6-997w / GHSA-25qv-j4h4-x525 require ws >=8.23.4 across all pinned locks (#8855)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lock_path = root / "package-lock.json"
+            lock_path.write_text(
+                json.dumps(
+                    {
+                        "packages": {
+                            "node_modules/ws": {"version": "8.23.3"},
+                            "node_modules/nested/node_modules/ws": {"version": "8.23.1", "inBundle": True},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            errors = advisories.audit_lock(lock_path, root)
+            self.assertEqual(2, len(errors), errors)
+            self.assertTrue(any("ws@8.23.3" in err and ">=8.23.4" in err for err in errors), errors)
+            self.assertTrue(any("ws@8.23.1" in err and ">=8.23.4" in err for err in errors), errors)
+
+            lock_path.write_text(
+                json.dumps({"packages": {"node_modules/ws": {"version": "8.23.4"}}}),
+                encoding="utf-8",
+            )
+            self.assertEqual([], advisories.audit_lock(lock_path, root))
+
     def test_three_appium_locks_clear_nested_advisory_floors(self):
         names = {"appium", "appium-ios", "appium-windows"}
         seen: set[str] = set()
@@ -306,7 +333,7 @@ class ValidateNpmLockAdvisoriesTest(unittest.TestCase):
                                 "inBundle": True,
                             },
                             "node_modules/@appium/base-driver/node_modules/ws": {"version": "8.22.0"},
-                            "node_modules/ws": {"version": "8.23.1"},
+                            "node_modules/ws": {"version": "8.23.4"},
                         }
                     }
                 ),
