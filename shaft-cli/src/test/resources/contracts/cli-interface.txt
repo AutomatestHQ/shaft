@@ -120,6 +120,7 @@ shaft-cli dashboard
   option --repo arity=1
   option --run-schedule arity=1
   option --self-test arity=0
+  option --theme-config arity=1
   option -V,--version arity=0
   option -h,--help arity=0
 shaft-cli db
