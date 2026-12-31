@@ -240,13 +240,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--interval", type=int, default=15)
     parser.add_argument("--settle", type=int, default=90,
                         help="seconds a final state must stay unchanged; Codecov re-notifies per upload")
-    parser.add_argument("--stale-pass-grace", type=int, default=45,
+    parser.add_argument("--stale-pass-grace", type=int, default=90,
                         help="seconds a green verdict predating the last shard must stay unchanged before passing")
     args = parser.parse_args(argv)
     if args.timeout < 0 or args.settle < 0 or args.stale_pass_grace < 0:
         parser.error("--timeout, --settle, and --stale-pass-grace must be >= 0")
     if args.interval <= 0:
         parser.error("--interval must be > 0")
+    effective_stale_pass_grace = max(args.stale_pass_grace, args.settle)
     token = os.environ.get("GITHUB_TOKEN", "")
     strict = bool(args.pr) and pr_changes_java_main(args.repo, args.pr, token)
     # Nothing posted on a non-Java PR: give up after 60 s (no verdict needed,
@@ -268,7 +269,9 @@ def main(argv: list[str] | None = None) -> int:
         now = time.monotonic()
         deadline = started + (args.timeout if strict or states else min(args.timeout, 60))
         stale = stale_contexts(states, context_ts, producer_ts)
-        producer_advanced = producer_ts is not None and seen_producer_ts is not None and producer_ts > seen_producer_ts
+        producer_advanced = producer_ts is not None and seen is not None and (
+            seen_producer_ts is None or producer_ts > seen_producer_ts
+        )
         if producer_ts is not None and (seen_producer_ts is None or producer_ts > seen_producer_ts):
             seen_producer_ts = producer_ts
         if sig != seen or producer_advanced or stale:
@@ -286,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
             result == "pass"
             and bool(stale)
             and stale_pass_since is not None
-            and (now - stale_pass_since >= args.stale_pass_grace)
+            and (now - stale_pass_since >= effective_stale_pass_grace)
         )
         if result == "fail" and (settled or now >= deadline):
             stale_note = f" (stale vs latest shard completion: {', '.join(stale)})" if stale else ""

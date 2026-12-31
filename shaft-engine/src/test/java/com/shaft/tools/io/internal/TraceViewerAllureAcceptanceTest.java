@@ -214,6 +214,17 @@ public class TraceViewerAllureAcceptanceTest {
         Assert.assertTrue(contrast >= 3.0,
                 "Allure 3 theme selector border contrast must be >= 3.0:1 (" + selectBorder + " on " + headerBg + "): "
                         + contrast);
+        page.locator("#shaft-theme-select").focus();
+        page.keyboard().press("Tab");
+        var focusedHeaderBtn = page.locator("#shaft-header-buttons .shaft-header-btn").first();
+        Assert.assertEquals(focusedHeaderBtn.evaluate(
+                        "e => e === document.activeElement && e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none' && parseFloat(getComputedStyle(e).outlineWidth) >= 1"),
+                true, "Allure 3 header control must render a visible focus outline on keyboard navigation");
+        String focusOutline = String.valueOf(focusedHeaderBtn.evaluate("e => getComputedStyle(e).outlineColor"));
+        double focusContrast = TraceViewerBrowserAcceptanceTest.rgbContrastRatio(focusOutline, headerBg);
+        Assert.assertTrue(focusContrast >= 3.0,
+                "Allure 3 focus outline contrast must be >= 3.0:1 (" + focusOutline + " on " + headerBg + "): "
+                        + focusContrast);
         if (motion == ReducedMotion.REDUCE) {
             Assert.assertEquals(page.locator(".shaft-header-btn").first()
                     .evaluate("e => getComputedStyle(e).transitionDuration"), "0s");

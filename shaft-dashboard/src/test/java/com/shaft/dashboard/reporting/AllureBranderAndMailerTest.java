@@ -85,8 +85,15 @@ class AllureBranderAndMailerTest {
         assertTrue(html.contains("caliberConfirmPulse") && html.contains("caliberOpticalIconSwap"));
         assertTrue(html.contains("prefers-reduced-motion: reduce") && html.contains("0ms !important"));
         String lowerHtml = html.toLowerCase(java.util.Locale.ROOT);
-        assertFalse(lowerHtml.contains("#c4162a") || lowerHtml.contains("#526378")
-                || lowerHtml.contains("#484848") || lowerHtml.contains("#e11d48"));
+        for (String banned : new String[]{
+                "#c4162a", "#526378", "#e11d48", "#06080d", "#10141c", "#161c28", "#f2f7ff",
+                "#ff3b4d", "#2f7dff", "#61d4ff", "#1b5fd6", "#0a6fbf", "#0060a8", "#006ec0",
+                "#0162ab", "#00e5ff", "#474747", "#484848", "#083344", "#06b6d4", "#0b1220",
+                "#07111f", "#102a31", "#00263f", "#af0505", "#ffb547", "#ffc46b", "#7fd8c4",
+                "#4cc2ff", "#8cc8ff", "#7cc4fa", "#f5fdff", "#dff5f4", "#14b8a6",
+                "#00447a", "#b3dcff", "#d9eeff"}) {
+            assertFalse(lowerHtml.contains(banned), "Branded Allure HTML must not contain banned hex " + banned);
+        }
 
         Path zipPath = brander.zipReport(branded.reportFile(), work.resolve("report.zip"), AllureBrander.MAX_ZIP_BYTES);
         assertTrue(Files.isRegularFile(zipPath));

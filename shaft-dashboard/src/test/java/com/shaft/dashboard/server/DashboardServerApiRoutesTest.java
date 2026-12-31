@@ -240,7 +240,7 @@ class DashboardServerApiRoutesTest {
         var lightRoot = java.util.regex.Pattern.compile("(?s)(?:^|\\n):root\\s*\\{([^}]*)\\}").matcher(cssNoComments);
         assertTrue(lightRoot.find());
         String lightTokens = lightRoot.group(1);
-        for (String token : new String[]{
+        for (String cssVar : new String[]{
                 "--shaft-hud-border: #005596",
                 "--shaft-interactive-border: var(--shaft-accent)",
                 "--shaft-bg: #f8fafc",
@@ -248,7 +248,7 @@ class DashboardServerApiRoutesTest {
                 "--shaft-focus-ring: #005596",
                 "--caliber-font-display:",
                 "--caliber-font-text:"}) {
-            assertTrue(lightTokens.contains(token), token);
+            assertTrue(lightTokens.contains(cssVar), cssVar);
         }
         assertDarkBlockTokens(cssNoComments, "(?s):root:not\\(\\[data-theme=\"light\"\\]\\)\\s*\\{([^}]*)\\}");
         assertDarkBlockTokens(cssNoComments, "(?s):root\\[data-theme=\"dark\"\\]\\s*\\{([^}]*)\\}");
@@ -264,13 +264,13 @@ class DashboardServerApiRoutesTest {
         var matcher = java.util.regex.Pattern.compile(blockRegex).matcher(cssNoComments);
         assertTrue(matcher.find(), blockRegex);
         String block = matcher.group(1);
-        for (String token : new String[]{
+        for (String cssVar : new String[]{
                 "--shaft-hud-border: #64748b",
                 "--shaft-interactive-border: #64748b",
                 "--shaft-control-border: #64748b",
                 "--shaft-focus-ring: #cbd5e1",
                 "--shaft-link: #38bdf8"}) {
-            assertTrue(block.contains(token), token);
+            assertTrue(block.contains(cssVar), cssVar);
         }
     }
 
@@ -297,7 +297,13 @@ class DashboardServerApiRoutesTest {
         String fittsSelectors = ".nav-tab, .btn, .exec-mode-btn, .preset-chip, .day-pill, .filter-pill, .stage-node, .pill-btn, .workspace-select";
         assertTrue(cssNoComments.substring(0, mobileIdx).contains(fittsSelectors + " { min-height: 40px; }"));
         assertTrue(cssNoComments.substring(mobileIdx).contains(fittsSelectors + " { min-width: 44px; min-height: 44px; }"));
-        for (String banned : new String[]{"#c4162a", "#526378", "#484848", "#e11d48", "#0891b2", "#22d3ee"}) {
+        for (String banned : new String[]{
+                "#c4162a", "#526378", "#e11d48", "#06080d", "#10141c", "#161c28", "#f2f7ff",
+                "#ff3b4d", "#2f7dff", "#61d4ff", "#1b5fd6", "#0a6fbf", "#0060a8", "#006ec0",
+                "#0162ab", "#00e5ff", "#474747", "#484848", "#083344", "#06b6d4", "#0b1220",
+                "#07111f", "#102a31", "#00263f", "#af0505", "#ffb547", "#ffc46b", "#7fd8c4",
+                "#4cc2ff", "#8cc8ff", "#7cc4fa", "#f5fdff", "#dff5f4", "#0ea5e9", "#14b8a6",
+                "#00447a", "#b3dcff", "#d9eeff", "#0891b2", "#22d3ee"}) {
             assertFalse(dashboardCss.contains(banned), banned);
         }
     }

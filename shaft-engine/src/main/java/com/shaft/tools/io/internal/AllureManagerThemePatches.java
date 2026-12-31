@@ -451,17 +451,17 @@ final class AllureManagerThemePatches {
                 height: 100%;
                 border: 0;
                 border-radius: 15px;
-                background: #f8fafc;
+                background: var(--caliber-surface-l1, #f8fafc);
             }
 
             @media (prefers-color-scheme: dark) {
                 :root:not([data-theme="light"]) #shaft-overview-frame {
-                    background: #0f172a;
+                    background: var(--caliber-surface-l0, #0f172a);
                 }
             }
 
             :root[data-theme="dark"] #shaft-overview-frame {
-                background: #0f172a;
+                background: var(--caliber-surface-l0, #0f172a);
             }
 
             @media (max-width: 640px) {
@@ -537,8 +537,9 @@ final class AllureManagerThemePatches {
 
             code,
             pre,
-            [class*="stack"],
-            [class*="trace"] {
+            [class*="stacktrace"],
+            [class*="stack-trace"],
+            [data-testid*="stacktrace"] {
               font-family: var(--caliber-font-mono, 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace);
             }
 
@@ -562,12 +563,12 @@ final class AllureManagerThemePatches {
               box-sizing: border-box;
               padding: 10px 24px;
               font-family: inherit;
-              background: #ffffff;
+              background: var(--caliber-surface-l0, #ffffff);
               border-bottom: 1px solid var(--color-border-subtle, rgba(0, 51, 92, 0.10));
             }
 
             :root[data-theme="light"] #shaft-header-buttons {
-              background: #ffffff;
+              background: var(--caliber-surface-l0, #ffffff);
               border-bottom-color: rgba(0, 51, 92, 0.10);
             }
 
@@ -584,7 +585,7 @@ final class AllureManagerThemePatches {
 
             @media (prefers-color-scheme: dark) {
               :root:not([data-theme="light"]) #shaft-header-buttons {
-                background: #0f172a;
+                background: var(--caliber-surface-l0, #0f172a);
                 border-bottom-color: #334155;
               }
 
@@ -595,7 +596,7 @@ final class AllureManagerThemePatches {
             }
 
             :root[data-theme="dark"] #shaft-header-buttons {
-              background: #0f172a;
+              background: var(--caliber-surface-l0, #0f172a);
               border-bottom-color: #334155;
             }
 
@@ -623,19 +624,19 @@ final class AllureManagerThemePatches {
             }
 
             .shaft-theme-select option {
-              background: #ffffff;
+              background: var(--caliber-surface-l0, #ffffff);
               color: #0f172a;
             }
 
             @media (prefers-color-scheme: dark) {
               :root:not([data-theme="light"]) .shaft-theme-select option {
-                background: #162033;
+                background: var(--caliber-surface-l1, #162033);
                 color: #ffffff;
               }
             }
 
             :root[data-theme="dark"] .shaft-theme-select option {
-              background: #162033;
+              background: var(--caliber-surface-l1, #162033);
               color: #ffffff;
             }
 
