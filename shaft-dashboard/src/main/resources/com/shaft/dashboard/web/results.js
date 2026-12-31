@@ -522,7 +522,13 @@
   });
   document.getElementById('results-status-filter')?.addEventListener('change', () => { state.resultsPage = 1; refreshResults(); });
   document.getElementById('results-search')?.addEventListener('input', () => { state.resultsPage = 1; refreshResults(); });
-  document.getElementById('btn-refresh-results')?.addEventListener('click', () => refreshResults());
+  document.getElementById('btn-refresh-results')?.addEventListener('click', ev => {
+    D.runCaliberAsyncAction(ev.currentTarget, {
+      pendingLabel: 'Syncing...',
+      successLabel: 'Synced',
+      action: () => refreshResults()
+    });
+  });
 
   document.getElementById('btn-export-md')?.addEventListener('click', () => {
     window.location.href = `/api/results/export?format=md&archive=${encodeURIComponent(state.selectedArchive || '')}`;

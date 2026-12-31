@@ -10,9 +10,18 @@ from pathlib import Path
 
 WCAG_AA_NORMAL_TEXT = 4.5
 WCAG_AA_LARGE_TEXT = 3.0
+WCAG_NON_TEXT_UI_CONTRAST = 3.0
 MIN_TARGET_PX = 24.0
 MAX_LAYOUT_SHIFT = 0.1
 MAX_MOTION_DURATION_MS = 500.0
+FORBIDDEN_CALIBER_HEXES = frozenset({
+    "#c4162a", "#526378", "#06080d", "#10141c", "#161c28", "#f2f7ff", "#ff3b4d",
+    "#2f7dff", "#61d4ff", "#1b5fd6", "#0a6fbf", "#0060a8", "#006ec0", "#0162ab",
+    "#00e5ff", "#474747", "#484848", "#083344", "#06b6d4", "#0b1220", "#07111f",
+    "#102a31", "#00263f", "#af0505", "#ffb547", "#ffc46b", "#7fd8c4", "#4cc2ff",
+    "#8cc8ff", "#7cc4fa", "#f5fdff", "#dff5f4", "#0ea5e9", "#14b8a6", "#e11d48",
+    "#00447a", "#b3dcff", "#d9eeff",
+})
 REQUIRED_STATES = (
     "loading",
     "empty",
@@ -56,6 +65,29 @@ def parse_hex_color(value: str) -> tuple[int, int, int]:
     if len(text) != 6:
         raise ValueError(f"expected #RRGGBB color, got {value!r}")
     return int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16)
+
+
+def _evaluate_caliber_v21_surface(name: str, surface: dict[str, object]) -> list[str]:
+    errors: list[str] = []
+    for key in ("foreground", "background", "focusBorderColor", "focusBorderBackground"):
+        raw = surface.get(key)
+        if isinstance(raw, str) and raw.strip().lower() in FORBIDDEN_CALIBER_HEXES:
+            errors.append(f"{name}: {key} uses forbidden legacy/partition hex {raw}")
+    border_fg = surface.get("focusBorderColor")
+    border_bg = surface.get("focusBorderBackground") or surface.get("background")
+    if isinstance(border_fg, str) and isinstance(border_bg, str):
+        border_ratio = contrast_ratio(parse_hex_color(border_fg), parse_hex_color(border_bg))
+        if border_ratio < WCAG_NON_TEXT_UI_CONTRAST:
+            errors.append(
+                f"{name}: focusBorderColor contrast {border_ratio:.2f}:1 below WCAG 2.2 SC 1.4.11 {WCAG_NON_TEXT_UI_CONTRAST}:1"
+            )
+    if bool(surface.get("caliberV21", False)):
+        if float(surface.get("maxLayoutShift", 1.0) or 0.0) > 0.0:
+            errors.append(f"{name}: caliberV21 requires maxLayoutShift == 0.0")
+        primary_ctas = surface.get("primaryCtaCount")
+        if primary_ctas is not None and int(primary_ctas) > 1:
+            errors.append(f"{name}: caliberV21 K03 allows at most 1 primary CTA per screen")
+    return errors
 
 
 def evaluate_surface(surface: dict[str, object]) -> list[str]:
@@ -102,6 +134,7 @@ def evaluate_surface(surface: dict[str, object]) -> list[str]:
     if motion_ms is None or float(motion_ms) > MAX_MOTION_DURATION_MS:
         errors.append(f"{name}: maxMotionDurationMs must be <= {MAX_MOTION_DURATION_MS}")
 
+    errors.extend(_evaluate_caliber_v21_surface(name, surface))
     return errors
 
 

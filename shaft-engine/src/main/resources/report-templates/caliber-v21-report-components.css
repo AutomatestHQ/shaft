@@ -84,6 +84,7 @@
     color: var(--caliber-ink);
     font-family: var(--caliber-font-text);
     font-weight: 400;
+    line-height: 1.48;
     text-align: start;
     padding-block-end: max(16px, env(safe-area-inset-bottom));
   }
@@ -188,8 +189,20 @@
     cursor: not-allowed;
   }
 
-  .caliber-action-button[data-state="loading"] {
+  .caliber-action-button[data-state="loading"],
+  .caliber-action-button[data-caliber-state="pending"] {
     opacity: 0.72;
+    cursor: progress;
+    pointer-events: none;
+    animation: caliberOpticalIconSwap var(--caliber-duration-icon-swap) var(--caliber-ease-out) both;
+  }
+
+  .caliber-action-button[data-caliber-state="confirmed"] {
+    animation: caliberConfirmPulse var(--caliber-duration-settle) var(--caliber-ease-out) both;
+  }
+
+  .caliber-action-button[data-caliber-state="error"] {
+    border-color: var(--caliber-fail);
   }
 
   .caliber-calm-pill {

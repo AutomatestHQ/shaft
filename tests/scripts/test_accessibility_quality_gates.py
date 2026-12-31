@@ -84,6 +84,50 @@ class AccessibilityQualityGatesTest(unittest.TestCase):
         errors = gates.evaluate_surface(_valid_surface(actionLabelsConsistent=False))
         self.assertTrue(any("actionLabelsConsistent" in error for error in errors))
 
+    def test_caliber_v21_focus_border_contrast_and_banned_hex_and_k03(self) -> None:
+        # #64748B on #162033 passes WCAG 2.2 SC 1.4.11 (>= 3.0:1)
+        ok = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                focusBorderColor="#64748B",
+                focusBorderBackground="#162033",
+                caliberV21=True,
+                primaryCtaCount=1,
+                maxLayoutShift=0.0,
+            )
+        )
+        self.assertEqual([], ok)
+
+        # #334155 on #162033 fails SC 1.4.11 (< 3.0:1)
+        low_border = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                focusBorderColor="#334155",
+                focusBorderBackground="#162033",
+                caliberV21=True,
+                maxLayoutShift=0.0,
+            )
+        )
+        self.assertTrue(any("SC 1.4.11" in error for error in low_border))
+
+        # Forbidden hexes (#C4162A / #526378), non-zero CLS, and >1 primary CTA fail
+        bad = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#C4162A",
+                focusBorderColor="#526378",
+                focusBorderBackground="#162033",
+                caliberV21=True,
+                primaryCtaCount=2,
+                maxLayoutShift=0.02,
+            )
+        )
+        self.assertTrue(any("forbidden" in error for error in bad))
+        self.assertTrue(any("maxLayoutShift == 0.0" in error for error in bad))
+        self.assertTrue(any("K03" in error for error in bad))
+
 
 if __name__ == "__main__":
     unittest.main()

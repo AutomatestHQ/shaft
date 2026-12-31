@@ -271,12 +271,15 @@
     }
     const favEl = document.getElementById('brand-favicon');
     if (favEl) {
+      if (!favEl.dataset.defaultHref) {
+        favEl.dataset.defaultHref = favEl.getAttribute('href') || '';
+      }
       if (brand.hasFavicon || brand.hasLogo) {
         loadBrandAssetUrl(brand.faviconUrl || '/api/brand/favicon', 'favicon', url => {
           favEl.href = url;
         });
-      } else {
-        favEl.href = '/favicon.ico';
+      } else if (favEl.dataset.defaultHref) {
+        favEl.href = favEl.dataset.defaultHref;
       }
     }
     applyBrandForTheme(brand);

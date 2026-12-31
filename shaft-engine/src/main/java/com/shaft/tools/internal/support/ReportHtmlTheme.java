@@ -111,6 +111,7 @@ public final class ReportHtmlTheme {
                   --shaft-on-primary: #ffffff;
                   --shaft-bg: #f8fafc;
                   --shaft-surface: #ffffff;
+                  --shaft-surface-alt: #f1f5f9;
                   --shaft-text: #0f172a;
                   --shaft-text-muted: #475569;
                   --shaft-border: #cbd5e1;
@@ -137,6 +138,7 @@ public final class ReportHtmlTheme {
                     --shaft-on-primary: #ffffff;
                     --shaft-bg: #0f172a;
                     --shaft-surface: #162033;
+                    --shaft-surface-alt: #1e293b;
                     --shaft-text: #ffffff;
                     --shaft-text-muted: #cbd5e1;
                     --shaft-border: #334155;
@@ -160,6 +162,7 @@ public final class ReportHtmlTheme {
                   --shaft-on-primary: #ffffff;
                   --shaft-bg: #0f172a;
                   --shaft-surface: #162033;
+                  --shaft-surface-alt: #1e293b;
                   --shaft-text: #ffffff;
                   --shaft-text-muted: #cbd5e1;
                   --shaft-border: #334155;
@@ -187,7 +190,7 @@ public final class ReportHtmlTheme {
                   font-family: var(--caliber-font-text);
                   font-synthesis: none;
                   font-size: 14px;
-                  line-height: 1.5;
+                  line-height: 1.48;
                 }
                 a { color: var(--shaft-link); font-weight: 600; text-decoration: none; }
                 img, video, svg, canvas { max-width: 100%; height: auto; }
@@ -224,7 +227,7 @@ public final class ReportHtmlTheme {
                   height: 100%;
                   display: block;
                 }
-                h1, h2, h3 { margin: 0; line-height: 1.2; font-family: var(--caliber-font-display); }
+                h1, h2, h3 { margin: 0; line-height: 1.15; font-family: var(--caliber-font-display); }
                 h1 { font-size: 24px; font-weight: 700; }
                 h2 { font-size: 17px; font-weight: 700; }
                 h3 { font-size: 15px; font-weight: 700; }
@@ -329,7 +332,19 @@ public final class ReportHtmlTheme {
                   border-color: var(--shaft-control-border);
                   font-weight: 700;
                   cursor: pointer;
+                  transition: transform 100ms cubic-bezier(0.22, 1, 0.36, 1), opacity 100ms cubic-bezier(0.22, 1, 0.36, 1);
                 }
+                button:active { transform: scale(0.97); }
+                button[data-caliber-state="pending"] {
+                  opacity: 0.85;
+                  cursor: progress;
+                  pointer-events: none;
+                  animation: caliberOpticalIconSwap 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+                }
+                button[data-caliber-state="confirmed"] {
+                  animation: caliberConfirmPulse 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+                }
+                button[data-caliber-state="error"] { border-color: var(--shaft-fail); }
                 button.secondary {
                   background: var(--shaft-surface);
                   color: var(--shaft-primary);
@@ -358,7 +373,7 @@ public final class ReportHtmlTheme {
                 th, td {
                   padding: 10px 12px;
                   border-bottom: 1px solid var(--shaft-border);
-                  text-align: left;
+                  text-align: start;
                   vertical-align: top;
                   overflow-wrap: anywhere;
                   word-break: break-word;
@@ -467,7 +482,7 @@ public final class ReportHtmlTheme {
                 }
                 @media (max-width: 760px) {
                   .report-header-inner { align-items: flex-start; }
-                  .report-main, .report-header { padding-left: 14px; padding-right: 14px; }
+                  .report-main, .report-header { padding-inline: 14px; }
                   .metric-grid { grid-template-columns: 1fr; }
                 }
                 @media (max-width: 480px) {
