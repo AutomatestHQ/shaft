@@ -8,7 +8,10 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -343,6 +346,20 @@ public class CSVFileManagerUnitTest {
                 "Cell count by name should fallback to zero when mapping is incomplete");
         Assert.assertEquals(csvWithEmptyMapping.getCellCount(0), 0,
                 "Cell count by index should fallback to zero when mapping is incomplete");
+    }
+
+    @Test(description = "The first column is found in a file saved by Excel as CSV UTF-8")
+    public void firstColumnShouldBeFoundInAFileWithAByteOrderMark() throws IOException {
+        Path file = Files.createTempFile("shaft-bom", ".csv");
+        try {
+            Files.writeString(file, "\uFEFFid,name\n7,Sara\n9,Omar\n");
+            CSVFileManager excelCsv = new CSVFileManager(file.toString());
+            Assert.assertEquals(excelCsv.getColumns(), List.of("id", "name"));
+            Assert.assertEquals(excelCsv.getCellData(0, "id"), "7");
+            Assert.assertEquals(excelCsv.getMaxCellValue("id"), 9.0);
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     private void setPrivateField(CSVFileManager target, String fieldName, Object value) {
