@@ -53,6 +53,7 @@ public final class TestRunner {
     private final TargetProvider targetProvider;
     private final ExecutionPlanBuilder planBuilder;
     private final PreflightHookRunner hookRunner;
+    private final String mobileHostOsFamily;
     private final Map<String, CachedPreflight> preflightCache = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile Map<String, Object> lastRunParams = Map.of(
             "testScope", "all",
@@ -84,12 +85,25 @@ public final class TestRunner {
             TargetProvider targetProvider,
             ExecutionPlanBuilder planBuilder,
             PreflightHookRunner hookRunner) {
+        this(repoRoot, streamer, resultInspector, targetProvider, planBuilder, hookRunner,
+                HostEnvSupport.detectOsFamily());
+    }
+
+    TestRunner(
+            Path repoRoot,
+            DashboardProcessStreamer streamer,
+            ResultInspector resultInspector,
+            TargetProvider targetProvider,
+            ExecutionPlanBuilder planBuilder,
+            PreflightHookRunner hookRunner,
+            String mobileHostOsFamily) {
         this.repoRoot = repoRoot.toAbsolutePath().normalize();
         this.streamer = streamer;
         this.resultInspector = resultInspector;
         this.targetProvider = targetProvider;
         this.planBuilder = planBuilder;
         this.hookRunner = hookRunner;
+        this.mobileHostOsFamily = mobileHostOsFamily;
     }
 
     /** Returns the run archiver used for archiving and pruning {@code target/run-archive/}. */
@@ -461,14 +475,13 @@ public final class TestRunner {
         }
         int remainingSessions = LocalMobileLifecycle.cleanupOrphanAppiumSessions(log);
         if ("ios".equals(runCtx.platform())) {
-            String osFamily = HostEnvSupport.detectOsFamily();
-            LocalMobileLifecycle.cleanupStaleWdaPort(repoRoot, osFamily, remainingSessions, log);
+            LocalMobileLifecycle.cleanupStaleWdaPort(repoRoot, mobileHostOsFamily, remainingSessions, log);
             String simDevice = DashboardJson.str(runCtx.params(), "simDevice", "").trim();
             String simOs = DashboardJson.str(runCtx.params(), "simOs", "").trim();
             String relApp = DefaultTargetProvider.findLocalMobileArtifact(repoRoot, "ios");
             Path appPath = relApp.isEmpty() ? null : repoRoot.resolve(relApp).normalize();
             LocalMobileLifecycle.ensureIosSimulatorReady(
-                    repoRoot, osFamily, simDevice.isEmpty() ? null : simDevice,
+                    repoRoot, mobileHostOsFamily, simDevice.isEmpty() ? null : simDevice,
                     simOs.isEmpty() ? null : simOs, appPath, log);
         }
         return !isStopped(taskInfo);
@@ -485,7 +498,7 @@ public final class TestRunner {
         int remainingSessions = LocalMobileLifecycle.cleanupOrphanAppiumSessions(log);
         if ("ios".equals(runCtx.platform())) {
             LocalMobileLifecycle.cleanupStaleWdaPort(
-                    repoRoot, HostEnvSupport.detectOsFamily(), remainingSessions, log);
+                    repoRoot, mobileHostOsFamily, remainingSessions, log);
         }
     }
 
