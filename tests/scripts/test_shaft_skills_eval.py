@@ -25,7 +25,7 @@ class ShaftSkillsEvalAndOptTest(unittest.TestCase):
     def test_verify_catalog_sync_and_holdouts_pass_against_live_repo(self) -> None:
         sync = skills_eval.verify_catalog_sync(ROOT)
         self.assertTrue(sync["ok"], sync)
-        self.assertEqual(41, sync["routed_count"])
+        self.assertEqual(42, sync["routed_count"])
         self.assertGreaterEqual(sync["mcp_tool_count"], 218)
         self.assertEqual(0, skills_eval.main(["--root", str(ROOT), "--verify-catalog-sync"]))
         self.assertEqual(0, skills_eval.main(["--root", str(ROOT), "--validate-holdouts"]))

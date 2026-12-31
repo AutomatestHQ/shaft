@@ -238,9 +238,9 @@ class ShaftSkillRoutingEvalTest(unittest.TestCase):
         referenced = {row["reference"] for row in review["routing_reviews"].values()}
         self.assertGreaterEqual(len(corpus["cases"]), 51)
         self.assertEqual({case["expected_skill"] for case in corpus["cases"] if case["expected_skill"]}, universe)
-        self.assertEqual(len(universe), 41)
+        self.assertEqual(len(universe), 42)
         self.assertEqual(referenced, domains)
-        self.assertEqual(len(domains), 35)
+        self.assertEqual(len(domains), 36)
 
     def test_generated_drift_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:

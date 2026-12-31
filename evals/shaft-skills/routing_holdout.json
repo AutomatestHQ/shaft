@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "data_origin": "curated_holdout",
-  "route_count": 41,
-  "case_count": 135,
+  "route_count": 42,
+  "case_count": 138,
   "splits": ["search", "selection", "untouched_holdout"],
   "cases": [
     {"id": "route-journey-coverage-map-01", "expected_skill": "journey-coverage-map", "split": "search", "prompt": "Map our end-to-end onboarding journeys to current automation coverage and highlight uncovered flows."},
@@ -32,6 +32,9 @@
     {"id": "route-shaft-cli-01", "expected_skill": "shaft-cli", "split": "search", "prompt": "Run a deterministic one-shot terminal command to check project doctor health with zero MCP overhead."},
     {"id": "route-shaft-cli-02", "expected_skill": "shaft-cli", "split": "selection", "prompt": "Invoke a single stateless command-line action to summarize an Allure directory in CI."},
     {"id": "route-shaft-cli-03", "expected_skill": "shaft-cli", "split": "untouched_holdout", "prompt": "Select the exact one-shot command-line invocation to lint Gherkin features in a build script."},
+    {"id": "route-shaft-dashboard-delivery-01", "expected_skill": "shaft-dashboard-delivery", "split": "search", "prompt": "Deliver the SHAFT dashboard to Acme Corp with their official brand theme, logos, favicon, and Allure ZIP export."},
+    {"id": "route-shaft-dashboard-delivery-02", "expected_skill": "shaft-dashboard-delivery", "split": "selection", "prompt": "Configure custom brand colors, dark/light logos, and WCAG contrast verification for a client SHAFT dashboard handover."},
+    {"id": "route-shaft-dashboard-delivery-03", "expected_skill": "shaft-dashboard-delivery", "split": "untouched_holdout", "prompt": "Prepare a branded SHAFT execution dashboard theme config and verify one-click Allure archive export for an enterprise portal."},
     {"id": "route-shaft-database-testing-01", "expected_skill": "shaft-database-testing", "split": "search", "prompt": "Query PostgreSQL after account creation to verify ledger rows and assert transaction integrity."},
     {"id": "route-shaft-database-testing-02", "expected_skill": "shaft-database-testing", "split": "selection", "prompt": "Implement an automated database validation checking MySQL migration tables and row counts."},
     {"id": "route-shaft-database-testing-03", "expected_skill": "shaft-database-testing", "split": "untouched_holdout", "prompt": "Run parameterized SQL verification queries against our test Postgres schema."},
