@@ -339,6 +339,121 @@ class TestRunnerAndMatrixTest {
         assertTrue(winCmd.get(0).endsWith("mvnw.cmd"));
     }
 
+    @Test
+    void previewsGeneratedXmlWithoutStrayFilesAppliesTargetOverridesAndSurfacesAutoResolvedApp(@TempDir Path temp)
+            throws Exception {
+        Path repo = Files.createDirectories(temp.resolve("parity-plan-repo"));
+        Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        Path suitesDir = Files.createDirectories(repo.resolve("src/test/resources/suites"));
+        Files.writeString(suitesDir.resolve("mobile-gate.xml"), """
+                <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+                <suite name="MobileGate">
+                  <test name="AndroidFlow">
+                    <parameter name="platform" value="android"/>
+                    <classes><class name="com.example.AndroidFlowTest"/></classes>
+                  </test>
+                  <test name="IosFlow">
+                    <parameter name="platform" value="ios"/>
+                    <classes><class name="com.example.IosFlowTest"/></classes>
+                  </test>
+                </suite>
+                """, StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                taxonomy:
+                  - id: mobileGate
+                    label: Mobile Gate
+                    source: suite-file
+                    path: src/test/resources/suites/mobile-gate.xml
+                parameters:
+                  - key: platformFilter
+                    label: Platform Filter
+                    type: select
+                    options: [both, android, ios]
+                    default: android
+                    injectAs: testFilter
+                    propertyName: platform
+                  - key: locale
+                    label: Locale
+                    type: text
+                    default: ar
+                    injectAs: testParameter
+                    propertyName: locale
+                  - key: excludeTag
+                    label: Exclude Group
+                    type: text
+                    default: flaky
+                    injectAs: excludeGroups
+                    propertyName: excludeTag
+                targets:
+                  browserstack:
+                    mavenProfile: cloud-bs
+                    systemProperties:
+                      cloud.region: eu-central
+                  android:
+                    systemProperties:
+                      mobile.timeout: "60"
+                """, StandardCharsets.UTF_8);
+
+        ResultInspector inspector = new ResultInspector(repo);
+        DefaultExecutionPlanBuilder builder = new DefaultExecutionPlanBuilder(inspector, Map.of("DISPLAY", ":0"), "linux");
+        TargetProvider autoAppTargetProvider = new TargetProvider() {
+            @Override
+            public Map<String, Object> resolveTarget(Path r, String platform, String target) {
+                return Map.of("ready", true, "target", target);
+            }
+
+            @Override
+            public List<String> targetSystemProperties(
+                    Path r, String platform, String target, Map<String, Object> params) {
+                return List.of("-DbrowserStack.appUrl=bs://auto-resolved-991");
+            }
+        };
+
+        // Preview MUST return generatedXml and write ZERO files under target/shaft-dashboard/suites/
+        Map<String, Object> previewPlan = builder.buildPlan(repo, Map.of(
+                "testScope", "tax:mobileGate",
+                "targetPlatform", "android",
+                "target", "browserstack",
+                "mavenProfile", "extra-profile"), autoAppTargetProvider);
+        assertEquals(true, previewPlan.get("suiteValid"));
+        assertEquals(DefaultExecutionPlanBuilder.PREVIEW_TRANSIENT_SUITE_PATH, previewPlan.get("transientSuitePath"));
+        assertFalse(Files.exists(repo.resolve("target/shaft-dashboard/suites")),
+                "Preview must not leave stray files in target/shaft-dashboard/suites/");
+
+        String generatedXml = String.valueOf(previewPlan.get("generatedXml"));
+        assertTrue(generatedXml.contains("AndroidFlow"));
+        assertFalse(generatedXml.contains("IosFlow"));
+        assertTrue(generatedXml.contains("name=\"locale\" value=\"ar\""));
+        assertTrue(generatedXml.contains("<exclude name=\"flaky\"/>"));
+
+        @SuppressWarnings("unchecked")
+        List<String> cmdArgs = (List<String>) previewPlan.get("cmdArgs");
+        assertTrue(cmdArgs.contains("-Pcloud-bs"));
+        assertTrue(cmdArgs.contains("-Pextra-profile"));
+        assertTrue(cmdArgs.contains("-Dcloud.region=eu-central"));
+        assertTrue(cmdArgs.contains("-Dmobile.timeout=60"));
+        assertEquals("bs://auto-resolved-991", previewPlan.get("autoResolvedApp"));
+
+        // Explicit cloudAppUrl suppresses autoResolvedApp
+        Map<String, Object> explicitAppPlan = builder.buildPlan(repo, Map.of(
+                "testScope", "tax:mobileGate",
+                "targetPlatform", "android",
+                "target", "browserstack",
+                "cloudAppUrl", "bs://manual-override"), autoAppTargetProvider);
+        assertNull(explicitAppPlan.get("autoResolvedApp"));
+
+        // _materializeTransientSuite=true writes a real transient XML file on disk
+        Map<String, Object> materialized = builder.buildPlan(repo, Map.of(
+                "testScope", "tax:mobileGate",
+                "targetPlatform", "android",
+                "target", "browserstack",
+                "_materializeTransientSuite", true), autoAppTargetProvider);
+        String realPath = String.valueOf(materialized.get("transientSuitePath"));
+        assertTrue(realPath.startsWith("target/shaft-dashboard/suites/suite-"));
+        assertTrue(Files.isRegularFile(repo.resolve(realPath)));
+    }
+
     private static CountDownLatch latchForTaskEnd(DashboardProcessStreamer streamer) {
         CountDownLatch latch = new CountDownLatch(1);
         streamer.addListener(entry -> {

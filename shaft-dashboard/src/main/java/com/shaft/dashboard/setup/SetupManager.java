@@ -1,17 +1,31 @@
 package com.shaft.dashboard.setup;
 
+import com.shaft.dashboard.config.ShaftDashboardConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.MobileConfig;
+import com.shaft.dashboard.config.ShaftDashboardConfig.ServiceConfig;
+import com.shaft.dashboard.config.YamlConfigLoader;
+import com.shaft.dashboard.hooks.HookResult;
+import com.shaft.dashboard.hooks.PreflightHookRunner;
 import com.shaft.dashboard.internal.DashboardJson;
 import com.shaft.dashboard.internal.DashboardProcessStreamer;
 import com.shaft.dashboard.internal.DashboardRunValidator;
 import com.shaft.dashboard.internal.HostEnvSupport;
 import com.shaft.dashboard.probe.SystemProbe;
+import com.shaft.dashboard.secrets.SecretsStore;
 import org.jspecify.annotations.Nullable;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * Coordinates cross-OS remediation guides and allowlisted {@link SetupAction} execution
@@ -19,8 +33,13 @@ import java.util.Map;
  */
 public final class SetupManager {
 
+    private static final int SERVICE_PORT_TIMEOUT_MS = 400;
+    private static final Pattern SAFE_SCHEME_PARAM = Pattern.compile("^[A-Za-z0-9_. -]+$");
+    private static final Pattern SAFE_GRADLE_TASK = Pattern.compile("^[A-Za-z0-9_.:-]+$");
+
     private final Path repoRoot;
     private final DashboardProcessStreamer streamer;
+    private final SecretsStore secretsStore;
     private final Map<String, SetupAction> actions = new LinkedHashMap<>();
     private final Map<String, String> actionAliases = Map.of(
             "appium-start", "start-appium",
@@ -30,8 +49,18 @@ public final class SetupManager {
 
     /** Creates a setup manager with built-in cross-OS remediation actions. */
     public SetupManager(Path repoRoot, DashboardProcessStreamer streamer, SystemProbe systemProbe) {
+        this(repoRoot, streamer, systemProbe, new SecretsStore(repoRoot));
+    }
+
+    /** Creates a setup manager with built-in remediation, service, hook, and mobile build actions. */
+    public SetupManager(
+            Path repoRoot,
+            DashboardProcessStreamer streamer,
+            SystemProbe systemProbe,
+            SecretsStore secretsStore) {
         this.repoRoot = repoRoot.toAbsolutePath().normalize();
         this.streamer = streamer;
+        this.secretsStore = secretsStore;
         register(new AutoPrepareSetupAction(systemProbe));
         register(new AppiumSetupAction(true, systemProbe));
         register(new AppiumSetupAction(false, systemProbe));
@@ -43,6 +72,10 @@ public final class SetupManager {
         for (SetupAction extra : MobileRemediationActions.createAll()) {
             register(extra);
         }
+        register(inlineAction("service-start", this::executeServiceStart));
+        register(inlineAction("service-stop", this::executeServiceStop));
+        register(inlineAction("run-hook", this::executeRunHook));
+        register(inlineAction("build-mobile-app", this::executeBuildMobileApp));
     }
 
     /** Registers a {@link SetupAction} SPI implementation. */
@@ -79,6 +112,27 @@ public final class SetupManager {
         return out;
     }
 
+    /**
+     * Probes TCP loopback status ({@code 127.0.0.1:<tcpPort>}, 400ms timeout) for every
+     * declarative service configured in {@code shaft-dashboard.yaml}.
+     */
+    public Map<String, Object> getServicesStatus() {
+        ShaftDashboardConfig cfg = YamlConfigLoader.loadOrDefault(repoRoot);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (ServiceConfig svc : cfg.services()) {
+            boolean running = svc.tcpPort() > 0 && isLoopbackPortOpen(svc.tcpPort(), SERVICE_PORT_TIMEOUT_MS);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", svc.id());
+            row.put("label", svc.label());
+            row.put("tcpPort", svc.tcpPort());
+            row.put("running", running);
+            row.put("hasStartCommand", !svc.startCommand().isEmpty());
+            row.put("hasStopCommand", !svc.stopCommand().isEmpty());
+            rows.add(row);
+        }
+        return Map.of("services", rows);
+    }
+
     /** Validates and launches an allowlisted setup action asynchronously via SSE. */
     public Map<String, Object> executeAction(@Nullable Map<String, Object> body) {
         if (body == null) {
@@ -92,9 +146,14 @@ public final class SetupManager {
         }
         validateTokenField(body, "avd");
         validateTokenField(body, "avdName");
-        validateTokenField(body, "simDevice");
+        validateDeviceNameField(body, "simDevice");
         validateTokenField(body, "simOs");
         validateTokenField(body, "platform");
+        validateTokenField(body, "serviceId");
+        validateTokenField(body, "hookId");
+        validateTokenField(body, "buildTarget");
+        validateTokenField(body, "confirm");
+        validateSchemeField(body, "scheme");
 
         Map<String, Object> safeReq = new LinkedHashMap<>(body);
         DashboardProcessStreamer.TaskInfo task = streamer.startJavaTaskWithInfo(
@@ -109,6 +168,239 @@ public final class SetupManager {
                 "message", "Started setup action: " + rawAction);
     }
 
+    private int executeServiceStart(Path root, Map<String, Object> request, Consumer<String> log)
+            throws IOException, InterruptedException {
+        String serviceId = DashboardJson.str(request, "serviceId", "").trim();
+        ServiceConfig svc = findConfiguredService(root, serviceId);
+        if (svc == null) {
+            log.accept("Unknown configured service: " + serviceId);
+            return 1;
+        }
+        if (svc.startCommand().isEmpty()) {
+            log.accept("No startCommand configured for service: " + svc.id());
+            return 1;
+        }
+        if (svc.tcpPort() > 0 && isLoopbackPortOpen(svc.tcpPort(), SERVICE_PORT_TIMEOUT_MS)) {
+            log.accept("Service '" + svc.label() + "' is already listening on 127.0.0.1:" + svc.tcpPort());
+            return 0;
+        }
+        List<String> cmd = DashboardRunValidator.validateCommandArgs(svc.startCommand());
+        if (svc.tcpPort() <= 0) {
+            log.accept("Starting service '" + svc.label() + "': " + DashboardRunValidator.formatCommand(cmd));
+            DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(root, cmd, 60);
+            if (!res.output().isBlank()) {
+                log.accept(res.output());
+            }
+            return res.exitCode() == 0 ? 0 : 1;
+        }
+        Path logFile = root.resolve("target/shaft-dashboard/service-" + svc.id() + ".log").normalize();
+        Path logParent = logFile.getParent();
+        if (logParent != null) {
+            Files.createDirectories(logParent);
+        }
+        log.accept("Starting service '" + svc.label() + "' on 127.0.0.1:" + svc.tcpPort() + ": "
+                + DashboardRunValidator.formatCommand(cmd));
+        ProcessBuilder pb = new ProcessBuilder(cmd);
+        pb.directory(root.toFile());
+        pb.redirectInput(DashboardProcessStreamer.nullInputRedirect());
+        pb.redirectErrorStream(true);
+        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile.toFile()));
+        pb.environment().putAll(HostEnvSupport.buildChildEnv(HostEnvSupport.detectOsFamily()));
+        Process proc = pb.start();
+        try {
+            for (int i = 0; i < 15; i++) {
+                if (isLoopbackPortOpen(svc.tcpPort(), SERVICE_PORT_TIMEOUT_MS)) {
+                    log.accept("Service '" + svc.label() + "' ready on 127.0.0.1:" + svc.tcpPort());
+                    return 0;
+                }
+                if (!proc.isAlive() && proc.exitValue() != 0) {
+                    log.accept("Service '" + svc.label() + "' exited early with code " + proc.exitValue());
+                    return 1;
+                }
+                Thread.sleep(1000L);
+            }
+        } catch (InterruptedException e) {
+            DashboardProcessStreamer.destroyProcessTree(proc);
+            Thread.currentThread().interrupt();
+            log.accept("Interrupted while waiting for service '" + svc.label() + "'.");
+            return 1;
+        }
+        if (proc.isAlive()) {
+            DashboardProcessStreamer.destroyProcessTree(proc);
+        }
+        log.accept("Timed out waiting for service '" + svc.label() + "' on 127.0.0.1:" + svc.tcpPort());
+        return 1;
+    }
+
+    private int executeServiceStop(Path root, Map<String, Object> request, Consumer<String> log) {
+        String serviceId = DashboardJson.str(request, "serviceId", "").trim();
+        ServiceConfig svc = findConfiguredService(root, serviceId);
+        if (svc == null) {
+            log.accept("Unknown configured service: " + serviceId);
+            return 1;
+        }
+        if (svc.stopCommand().isEmpty()) {
+            log.accept("No stopCommand configured for service: " + svc.id());
+            return 1;
+        }
+        List<String> cmd = DashboardRunValidator.validateCommandArgs(svc.stopCommand());
+        log.accept("Stopping service '" + svc.label() + "': " + DashboardRunValidator.formatCommand(cmd));
+        DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(root, cmd, 30);
+        if (!res.output().isBlank()) {
+            log.accept(res.output());
+        }
+        return res.exitCode() == 0 ? 0 : 1;
+    }
+
+    private int executeRunHook(Path root, Map<String, Object> request, Consumer<String> log) {
+        String hookId = DashboardJson.str(request, "hookId", "").trim();
+        if (hookId.isEmpty()) {
+            log.accept("hookId is required for run-hook action.");
+            return 1;
+        }
+        try {
+            PreflightHookRunner runner = new PreflightHookRunner(root, secretsStore);
+            HookResult result = runner.runHookById(hookId, Map.of("refreshSessions", true));
+            log.accept("[" + result.id() + "] " + result.severity().toUpperCase(Locale.ROOT) + ": " + result.message());
+            return result.ok() ? 0 : 1;
+        } catch (IllegalArgumentException e) {
+            log.accept("Hook execution rejected: " + e.getMessage());
+            return 1;
+        }
+    }
+
+    private int executeBuildMobileApp(Path root, Map<String, Object> request, Consumer<String> log) {
+        MobileConfig mobile = YamlConfigLoader.loadOrDefault(root).mobile();
+        String platform = DashboardJson.str(request, "platform",
+                DashboardJson.str(request, "buildTarget", "")).trim().toLowerCase(Locale.ROOT);
+        if ("android".equals(platform)) {
+            return buildAndroidApp(root, mobile, log);
+        }
+        if ("ios".equals(platform)) {
+            return buildIosApp(root, mobile, DashboardJson.str(request, "scheme", "").trim(), log);
+        }
+        log.accept("Unsupported mobile build platform: '" + platform + "' (expected android or ios).");
+        return 1;
+    }
+
+    private static int buildAndroidApp(Path root, MobileConfig mobile, Consumer<String> log) {
+        String rawDir = mobile.androidBuildDir().trim();
+        String task = mobile.androidBuildTask().trim();
+        if (rawDir.isEmpty() || task.isEmpty()) {
+            log.accept("mobile.androidBuildDir and mobile.androidBuildTask must be configured in shaft-dashboard.yaml.");
+            return 1;
+        }
+        if (!YamlConfigLoader.isSafeRepoOrSiblingPath(root, rawDir)
+                || task.contains("..")
+                || !SAFE_GRADLE_TASK.matcher(task).matches()) {
+            log.accept("Rejected unsafe Android build directory or Gradle task configuration.");
+            return 1;
+        }
+        Path buildDir = YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(root, rawDir);
+        if (buildDir == null || !Files.isDirectory(buildDir)) {
+            log.accept("Android build directory not found or rejected: " + rawDir);
+            return 1;
+        }
+        String gradleExe = DashboardRunValidator.resolveGradleExecutable(buildDir, HostEnvSupport.detectOsFamily());
+        List<String> cmd = DashboardRunValidator.validateCommandArgs(List.of(gradleExe, task));
+        log.accept("Building Android app in " + rawDir + ": " + DashboardRunValidator.formatCommand(cmd));
+        DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(buildDir, cmd, 600);
+        if (!res.output().isBlank()) {
+            log.accept(res.output());
+        }
+        return res.exitCode() == 0 ? 0 : 1;
+    }
+
+    private static int buildIosApp(Path root, MobileConfig mobile, String requestedScheme, Consumer<String> log) {
+        if (!"macos".equals(HostEnvSupport.detectOsFamily())) {
+            log.accept("iOS simulator app builds require macOS with Xcode.");
+            return 1;
+        }
+        String rawWorkspace = mobile.iosBuildWorkspace().trim();
+        if (rawWorkspace.isEmpty() || !YamlConfigLoader.isSafeRepoOrSiblingPath(root, rawWorkspace)) {
+            log.accept("mobile.iosBuildWorkspace is missing or invalid in shaft-dashboard.yaml.");
+            return 1;
+        }
+        List<String> allowedSchemes = mobile.iosBuildSchemes();
+        if (allowedSchemes.isEmpty()) {
+            log.accept("mobile.iosBuildSchemes must declare at least one allowlisted scheme in shaft-dashboard.yaml.");
+            return 1;
+        }
+        String scheme = requestedScheme.isEmpty() ? allowedSchemes.getFirst() : requestedScheme;
+        if (!allowedSchemes.contains(scheme)) {
+            log.accept("Requested iOS scheme '" + scheme + "' is not in mobile.iosBuildSchemes allowlist.");
+            return 1;
+        }
+        Path wsPath = YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(root, rawWorkspace);
+        if (wsPath == null || !Files.exists(wsPath)) {
+            log.accept("iOS workspace not found or rejected: " + rawWorkspace);
+            return 1;
+        }
+        Path workDir = wsPath.getParent() != null ? wsPath.getParent() : root;
+        List<String> cmd = DashboardRunValidator.validateCommandArgs(List.of(
+                "xcodebuild", "-workspace", wsPath.toString(), "-scheme", scheme, "-sdk", "iphonesimulator", "build"));
+        log.accept("Building iOS simulator app (" + scheme + "): " + DashboardRunValidator.formatCommand(cmd));
+        DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(workDir, cmd, 600);
+        if (!res.output().isBlank()) {
+            log.accept(res.output());
+        }
+        return res.exitCode() == 0 ? 0 : 1;
+    }
+
+    private static @Nullable ServiceConfig findConfiguredService(Path root, String serviceId) {
+        if (serviceId.isEmpty()) {
+            return null;
+        }
+        for (ServiceConfig svc : YamlConfigLoader.loadOrDefault(root).services()) {
+            if (serviceId.equals(svc.id())) {
+                return svc;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isLoopbackPortOpen(int port, int timeoutMs) {
+        if (port < 1 || port > 65535) {
+            return false;
+        }
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), timeoutMs);
+            return true;
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private static SetupAction inlineAction(String id, ActionBody body) {
+        return new SetupAction() {
+            @Override
+            public String actionId() {
+                return id;
+            }
+
+            @Override
+            public int execute(Path repoRoot, Map<String, Object> request, Consumer<String> log) throws Exception {
+                return body.run(repoRoot, request, log);
+            }
+        };
+    }
+
+    @FunctionalInterface
+    private interface ActionBody {
+        int run(Path repoRoot, Map<String, Object> request, Consumer<String> log) throws Exception;
+    }
+
+    private static void validateDeviceNameField(Map<String, Object> body, String key) {
+        Object raw = body.get(key);
+        if (raw == null) {
+            return;
+        }
+        String val = String.valueOf(raw).trim();
+        if (!val.isEmpty() && (val.contains("..") || !DashboardRunValidator.SAFE_DEVICE_NAME.matcher(val).matches())) {
+            throw new IllegalArgumentException("Invalid characters in setup parameter '" + key + "'");
+        }
+    }
+
     private static void validateTokenField(Map<String, Object> body, String key) {
         Object raw = body.get(key);
         if (raw == null) {
@@ -116,6 +408,17 @@ public final class SetupManager {
         }
         String val = String.valueOf(raw).trim();
         if (!val.isEmpty() && !DashboardRunValidator.SAFE_TOKEN.matcher(val).matches()) {
+            throw new IllegalArgumentException("Invalid characters in setup parameter '" + key + "'");
+        }
+    }
+
+    private static void validateSchemeField(Map<String, Object> body, String key) {
+        Object raw = body.get(key);
+        if (raw == null) {
+            return;
+        }
+        String val = String.valueOf(raw).trim();
+        if (!val.isEmpty() && (val.contains("..") || !SAFE_SCHEME_PARAM.matcher(val).matches())) {
             throw new IllegalArgumentException("Invalid characters in setup parameter '" + key + "'");
         }
     }

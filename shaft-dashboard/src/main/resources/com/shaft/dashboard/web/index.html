@@ -71,9 +71,9 @@
     <section id="tab-overview" class="tab-panel active" role="tabpanel">
       <div class="hero-card">
         <div class="hero-copy">
-          <span class="eyebrow">SHAFT CLI · Local-First Execution Workspace</span>
-          <h1>Discover, run, schedule, matrix-test, and diff any SHAFT suite</h1>
-          <p>
+          <span id="hero-eyebrow" class="eyebrow">SHAFT CLI · Local-First Execution Workspace</span>
+          <h1 id="hero-title">Discover, run, schedule, matrix-test, and diff any SHAFT suite</h1>
+          <p id="hero-subtitle">
             Zero-config repository discovery for TestNG, JUnit 5, Cucumber features, Maven &amp; Gradle wrappers,
             cloud mobile/browser labs, scheduled CI/CD pipelines, live SSE logs, and Allure reports.
           </p>
@@ -85,6 +85,7 @@
       </div>
 
       <div id="overview-kpis" class="kpi-grid"></div>
+      <div id="overview-panels-wrap" class="overview-panels hidden"></div>
 
       <div class="card">
         <div class="card-header">
@@ -179,11 +180,23 @@
         </div>
         <div id="runtime-telemetry" class="telemetry-grid"></div>
         <div id="setup-remediation-actions" class="btn-group" style="margin-bottom:12px;"></div>
+        <div id="studio-quick-actions" class="btn-group hidden" style="margin-bottom:12px;"></div>
         <div id="setup-checks-list" class="check-list"></div>
         <details id="os-guide-details" style="margin-top:12px;">
           <summary style="cursor:pointer;font-weight:600;">OS Setup Commands &amp; Guide</summary>
           <div id="os-guide-steps" class="check-list" style="margin-top:8px;"></div>
         </details>
+      </div>
+
+      <div id="services-card" class="card hidden">
+        <div class="card-header">
+          <div>
+            <h2>Configured Services</h2>
+            <p class="muted">Live TCP port status and start/stop controls for YAML-configured background services</p>
+          </div>
+          <button type="button" id="btn-refresh-services" class="btn btn-secondary btn-sm">Refresh Services</button>
+        </div>
+        <div id="services-status-list" class="check-list"></div>
       </div>
 
       <div class="split-2">
@@ -239,6 +252,20 @@
         </div>
         <div id="secrets-status-list" class="check-list" style="margin-bottom:12px;"></div>
         <div id="session-tokens-list" class="check-list" style="margin-bottom:12px;"></div>
+        <div class="form-row-2" style="margin-bottom:8px;">
+          <label class="field">
+            <span>Quick-Pick Discovered Secret Key</span>
+            <select id="secret-key-select" aria-label="Select discovered secret key">
+              <option value="">Custom key (type below)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Quick-Pick Discovered Session File</span>
+            <select id="session-file-select" aria-label="Select discovered session file">
+              <option value="">Custom session JSON path (type below)</option>
+            </select>
+          </label>
+        </div>
         <div class="form-row-3">
           <label class="field"><span>Secret Key Name</span><input id="secret-key-input" type="text" placeholder="BROWSERSTACK_ACCESS_KEY"></label>
           <label class="field"><span>New Value (Write-Only, blank to clear)</span><input id="secret-val-input" type="password" autocomplete="off" placeholder="Enter secret value..."></label>
@@ -411,6 +438,37 @@
             </div>
           </div>
 
+          <details id="runner-advanced-drawer" class="advanced-drawer">
+            <summary>Advanced Overrides (Devices, Cloud, Maven Profile &amp; Branches)</summary>
+            <div class="advanced-drawer-body">
+              <div class="form-row-3">
+                <label class="field"><span>Android AVD (<code>emulatorAvd</code>)</span><input id="run-emulator-avd" type="text" placeholder="Pixel_8_API_35"></label>
+                <label class="field"><span>iOS Simulator Device (<code>simDevice</code>)</span><input id="run-sim-device" type="text" placeholder="iPhone 16"></label>
+                <label class="field"><span>iOS Simulator OS (<code>simOs</code>)</span><input id="run-sim-os" type="text" placeholder="18.2"></label>
+              </div>
+              <div class="form-row-3">
+                <label class="field"><span>Cloud Device (<code>cloudDevice</code>)</span><input id="run-cloud-device" type="text" placeholder="Samsung Galaxy S24"></label>
+                <label class="field"><span>Cloud OS Version (<code>cloudOsVersion</code>)</span><input id="run-cloud-os" type="text" placeholder="14.0"></label>
+                <label class="field"><span>Cloud App URL Override (<code>cloudAppUrl</code>)</span><input id="run-cloud-app-url" type="text" placeholder="bs://..."></label>
+              </div>
+              <div class="form-row-3">
+                <label class="field"><span>Maven Profile (<code>mavenProfile</code>)</span><input id="run-maven-profile" type="text" placeholder="browserstack"></label>
+                <label class="field">
+                  <span>Sibling Repository</span>
+                  <select id="run-sibling-repo" aria-label="Select repository for branches">
+                    <option value="">Current Repository</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Repository Branch</span>
+                  <select id="run-sibling-branch" aria-label="Select repository branch">
+                    <option value="">Default branch</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </details>
+
           <div id="runner-warnings" class="warn-box hidden"></div>
 
           <div class="runner-actions">
@@ -426,13 +484,18 @@
               <h2>Execution Plan Preview</h2>
               <p class="muted">Exact validated command argv executed by <code>TestRunner</code></p>
             </div>
-            <span id="preview-validity-badge" class="badge badge-ok">Valid</span>
+            <div class="btn-group">
+              <span id="preview-auto-app-badge" class="badge badge-info hidden"></span>
+              <span id="preview-validity-badge" class="badge badge-ok">Valid</span>
+            </div>
           </div>
           <div id="pre-run-readiness" class="readiness-strip"></div>
+          <div id="runner-readiness-actions" class="btn-group" style="margin-bottom:10px;"></div>
           <pre id="preview-command" class="code-box">Loading preview...</pre>
           <details id="preview-xml-drawer" style="margin-top:10px;">
-            <summary style="cursor:pointer;font-weight:600;">Target &amp; Branch Metadata</summary>
+            <summary style="cursor:pointer;font-weight:600;">Target, Branch &amp; Transient Suite XML Preview</summary>
             <div id="preview-meta-box" class="muted" style="margin-top:6px;"></div>
+            <pre id="preview-xml-code" class="code-box hidden" style="margin-top:8px;"></pre>
           </details>
         </div>
       </div>
@@ -549,6 +612,25 @@
         <div id="ed-custom-wrap" class="form-row-2 hidden">
           <label class="field"><span>Class</span><select id="ed-custom-class"></select></label>
           <label class="field"><span>Method (Optional)</span><select id="ed-custom-method"></select></label>
+        </div>
+        <div id="ed-yaml-params-wrap" class="hidden"></div>
+        <div class="form-row-3">
+          <label class="field"><span>Cloud App URL (Optional)</span><input id="ed-cloud-app-url" type="text" placeholder="bs://..."></label>
+          <label class="field"><span>Cloud Device (Optional)</span><input id="ed-cloud-device" type="text" placeholder="Samsung Galaxy S24"></label>
+          <label class="field"><span>Cloud OS Version (Optional)</span><input id="ed-cloud-os-version" type="text" placeholder="14.0"></label>
+        </div>
+        <div class="form-row-2">
+          <label class="field">
+            <span>Batch Items (comma or newline separated)</span>
+            <input id="ed-batch-items" type="text" placeholder="src/test/resources/suites/smoke.xml, com.example.LoginTest">
+          </label>
+          <div class="field" style="justify-content:flex-end;">
+            <label class="checkbox-inline"><input id="ed-batch-mode" type="checkbox"> Run as sequential batch queue</label>
+          </div>
+        </div>
+        <div id="ed-refresh-hooks-wrap" class="field hidden">
+          <span>Pre-Launch Refresh Hooks</span>
+          <div id="ed-refresh-hooks-list" class="btn-group"></div>
         </div>
         <div class="form-row-3">
           <label class="checkbox-inline"><input id="ed-enabled" type="checkbox" checked> Pipeline Enabled</label>

@@ -408,4 +408,104 @@ class ScheduleAndCronTest {
             streamer.stopAllRunningTasks();
         }
     }
+
+    @Test
+    void scheduleEngineForwardsParametersBatchItemsCloudOverridesAndRunsRefreshHooks(@TempDir Path temp)
+            throws Exception {
+        Path repo = Files.createDirectories(temp.resolve("engine-forward"));
+        createFakeWrapper(repo, true);
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                parameters:
+                  - key: targetEnv
+                    label: Environment
+                    type: text
+                    default: dev
+                    injectAs: systemProperty
+                    propertyName: app.env
+                hooks:
+                  preflight:
+                    - id: refresh-session
+                      type: command
+                      command: ["java", "-version"]
+                      timeoutSeconds: 10
+                      severity: warn
+                """, StandardCharsets.UTF_8);
+
+        DashboardProcessStreamer streamer = new DashboardProcessStreamer(repo);
+        ResultInspector inspector = new ResultInspector(repo);
+        TestRunner runner = new TestRunner(repo, streamer, inspector, new com.shaft.dashboard.secrets.SecretsStore(repo));
+        ScheduleEngine engine = new ScheduleEngine(repo, runner, streamer, inspector);
+
+        Map<String, Object> rawPipeline = Map.of(
+                "id", "forward-pipe",
+                "name", "Forward Pipe",
+                "parameters", Map.of("targetEnv", "staging"),
+                "batchItems", List.of("com.example.AlphaTest", "com.example.BetaTest"),
+                "refreshHooks", List.of("refresh-session"),
+                "cloudAppUrl", "bs://app-123",
+                "cloudDevice", "Samsung Galaxy S24",
+                "cloudOsVersion", "14.0",
+                "runConfig", Map.of(
+                        "testScope", "all",
+                        "targetPlatform", "android",
+                        "target", "local",
+                        "autoAllure", false));
+
+        Map<String, Object> effective = ScheduleEngine.buildEffectiveRunConfig(
+                rawPipeline, DashboardJson.asObjectMap(rawPipeline.get("runConfig")), false);
+        assertEquals(Map.of("targetEnv", "staging"), effective.get("parameters"));
+        assertEquals(List.of("com.example.AlphaTest", "com.example.BetaTest"), effective.get("batchItems"));
+        assertEquals(List.of("refresh-session"), effective.get("refreshHooks"));
+        assertEquals("bs://app-123", effective.get("cloudAppUrl"));
+        assertEquals("Samsung Galaxy S24", effective.get("cloudDevice"));
+        assertEquals("14.0", effective.get("cloudOsVersion"));
+
+        Map<String, Object> preflight = engine.preflightPipeline("forward-pipe", rawPipeline);
+        assertTrue(String.valueOf(preflight.get("cliCommand")).contains("-Dapp.env=staging"));
+
+        // Verify ScheduleManager.upsertSchedule persists parameters, refreshHooks, and cloud fields end-to-end
+        ScheduleManager persistedMgr = new ScheduleManager(repo, runner, streamer, inspector);
+        Map<String, Object> saved = persistedMgr.upsertSchedule(Map.of(
+                "id", "persisted-pipe",
+                "name", "Persisted Pipe",
+                "scheduleType", "nightly",
+                "timeOfDay", "03:00",
+                "runConfig", Map.of(
+                        "testScope", "all",
+                        "targetPlatform", "android",
+                        "target", "browserstack",
+                        "parameters", Map.of("targetEnv", "staging"),
+                        "refreshHooks", List.of("refresh-session"),
+                        "cloudAppUrl", "bs://app-persisted",
+                        "cloudDevice", "Google Pixel 9",
+                        "cloudOsVersion", "15.0")));
+        Map<String, Object> savedPipeline = DashboardJson.asObjectMap(saved.get("pipeline"));
+        Map<String, Object> savedRunCfg = DashboardJson.asObjectMap(savedPipeline.get("runConfig"));
+        assertEquals(Map.of("targetEnv", "staging"), savedRunCfg.get("parameters"));
+        assertEquals(List.of("refresh-session"), savedRunCfg.get("refreshHooks"));
+        assertEquals("bs://app-persisted", savedRunCfg.get("cloudAppUrl"));
+        assertEquals("Google Pixel 9", savedRunCfg.get("cloudDevice"));
+        assertEquals("15.0", savedRunCfg.get("cloudOsVersion"));
+        Map<String, Object> savedPreflight = persistedMgr.preflightPipeline("persisted-pipe");
+        assertTrue(String.valueOf(savedPreflight.get("cliCommand")).contains("-Dapp.env=staging"));
+        assertTrue(String.valueOf(savedPreflight.get("cliCommand")).contains("-DbrowserStack.appUrl=bs://app-persisted"));
+
+        CountDownLatch done = new CountDownLatch(1);
+        streamer.addListener(e -> {
+            if ("end".equals(e.eventType()) && "test-run".equals(e.taskKind())) {
+                done.countDown();
+            }
+        });
+        try {
+            Map<String, Object> launched = engine.launchPipeline("forward-pipe", rawPipeline, "manual");
+            assertEquals(true, launched.get("triggered"));
+            assertTrue(done.await(15, TimeUnit.SECONDS));
+            assertTrue(streamer.recentLogs().stream()
+                    .anyMatch(line -> line.contains("[refresh-hook:refresh-session] OK:")),
+                    "Expected refresh hook to run via PreflightHookRunner before launch");
+        } finally {
+            streamer.stopAllRunningTasks();
+        }
+    }
 }

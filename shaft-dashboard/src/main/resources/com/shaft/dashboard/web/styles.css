@@ -566,6 +566,15 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
 
 .status-pill.is-syncing { background: var(--info-bg); color: var(--info-fg); }
 
+.overview-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; margin-block-end: 16px; }
+.digest-section { margin-block-end: 10px; }
+.digest-section h3 { margin: 0 0 6px; font-size: 13.5px; color: var(--shaft-heading); }
+.digest-list { margin: 0; padding-inline-start: 18px; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+.advanced-drawer { background: var(--shaft-surface-alt); border: 1px solid var(--shaft-border); border-radius: 10px; padding: 10px 12px; margin-block-end: 12px; }
+.advanced-drawer > summary { cursor: pointer; font-weight: 600; color: var(--shaft-heading); }
+.advanced-drawer-body { margin-block-start: 10px; }
+.preset-chip.active { background: var(--shaft-accent); color: var(--shaft-on-accent); border-color: var(--shaft-interactive-border); }
+
 .nav-tab, .btn, .exec-mode-btn, .preset-chip, .day-pill, .filter-pill, .stage-node, .pill-btn, .workspace-select { min-height: 40px; }
 
 @media (hover: hover) and (pointer: fine) {

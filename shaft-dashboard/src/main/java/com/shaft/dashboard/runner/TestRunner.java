@@ -1,6 +1,8 @@
 package com.shaft.dashboard.runner;
 
 import com.shaft.dashboard.cloud.CloudTargetResolver;
+import com.shaft.dashboard.config.ShaftDashboardConfig;
+import com.shaft.dashboard.config.YamlConfigLoader;
 import com.shaft.dashboard.hooks.HookResult;
 import com.shaft.dashboard.hooks.PreflightHookRunner;
 import com.shaft.dashboard.internal.DashboardJson;
@@ -17,6 +19,7 @@ import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -33,8 +36,15 @@ import java.util.stream.Stream;
 public final class TestRunner {
 
     private static final long PREFLIGHT_CACHE_TTL_MS = 20_000L;
+    private static final Path MACOS_CAFFEINATE = Paths.get("/usr/bin/caffeinate");
 
     private record CachedPreflight(long fetchedAtMs, List<HookResult> results) {}
+
+    private record RunContext(String platform, String target, Map<String, Object> params) {
+        boolean isLocalMobile() {
+            return "local".equals(target) && ("android".equals(platform) || "ios".equals(platform));
+        }
+    }
 
     private final Path repoRoot;
     private final DashboardProcessStreamer streamer;
@@ -106,6 +116,12 @@ public final class TestRunner {
         return planBuilder.buildPlan(repoRoot, params, targetProvider);
     }
 
+    private Map<String, Object> buildMaterializedPlan(@Nullable Map<String, Object> params) {
+        Map<String, Object> materialized = new LinkedHashMap<>(params != null ? params : Map.of());
+        materialized.put("_materializeTransientSuite", Boolean.TRUE);
+        return planBuilder.buildPlan(repoRoot, materialized, targetProvider);
+    }
+
     private List<HookResult> runPreflightHooksCached(Map<String, Object> params) {
         String cacheKey = DashboardRunValidator.normalizePlatform(DashboardJson.str(params, "targetPlatform", "web"))
                 + ":" + DashboardRunValidator.normalizeTarget(DashboardJson.str(params, "target", "local"));
@@ -129,12 +145,13 @@ public final class TestRunner {
         }
         boolean handedOff = false;
         try {
-            Map<String, Object> plan = preview(params);
+            Map<String, Object> plan = buildMaterializedPlan(params);
             if (!Boolean.TRUE.equals(plan.get("suiteValid"))
                     || !Boolean.TRUE.equals(plan.get("canExecuteLocally"))) {
                 throw new IllegalArgumentException("Cannot run invalid configuration: " + plan.get("warnings"));
             }
-            List<HookResult> hooks = runPreflightHooksCached(params != null ? params : Map.of());
+            Map<String, Object> safeParams = params != null ? params : Map.of();
+            List<HookResult> hooks = runPreflightHooksCached(safeParams);
             List<HookResult> blockers = hooks.stream()
                     .filter(h -> !h.ok() && "error".equalsIgnoreCase(h.severity()))
                     .toList();
@@ -146,12 +163,15 @@ public final class TestRunner {
             String scope = String.valueOf(plan.get("testScope"));
             String scopeId = String.valueOf(plan.getOrDefault("scopeId", ""));
             String platform = String.valueOf(plan.get("targetPlatform"));
+            String target = DashboardRunValidator.normalizeTarget(
+                    DashboardJson.str(plan, "target", "local"));
             boolean autoAllure = Boolean.TRUE.equals(plan.get("autoAllure"));
             if (!"failed".equals(scope) && params != null) {
                 this.lastRunParams = new LinkedHashMap<>(params);
             }
             String label = buildRunLabel(scope, scopeId, platform);
-            TaskInfo task = launchSingleTask(label, execCmd, scope, scopeId, platform, autoAllure, hooks);
+            RunContext runCtx = new RunContext(platform, target, new LinkedHashMap<>(safeParams));
+            TaskInfo task = launchSingleTask(label, execCmd, scope, scopeId, runCtx, autoAllure, hooks);
             handedOff = true;
             return Map.of(
                     "accepted", true,
@@ -170,7 +190,7 @@ public final class TestRunner {
             List<String> execCmd,
             String scope,
             String scopeId,
-            String platform,
+            RunContext runCtx,
             boolean autoAllure,
             List<HookResult> hooks) {
         String archiveTag = "suite".equals(scope) || "group".equals(scope) || "feature".equals(scope)
@@ -178,35 +198,51 @@ public final class TestRunner {
                 : scope;
         return streamer.startReservedTestTask(
                 label,
-                (taskInfo, log) -> executeRunBody(taskInfo, execCmd, log, hooks),
-                () -> finalizeSingleRun(archiveTag, platform, autoAllure));
+                (taskInfo, log) -> executeRunBody(taskInfo, execCmd, runCtx, log, hooks),
+                () -> finalizeSingleRun(archiveTag, runCtx.platform(), autoAllure));
     }
 
     private int executeRunBody(
-            TaskInfo taskInfo, List<String> execCmd, Consumer<String> log, List<HookResult> hooks)
+            TaskInfo taskInfo,
+            List<String> execCmd,
+            RunContext runCtx,
+            Consumer<String> log,
+            List<HookResult> hooks)
             throws IOException {
         if (isStopped(taskInfo)) {
             return 130;
         }
-        long preStart = System.currentTimeMillis();
-        for (HookResult hr : hooks) {
-            if (!hr.ok()) {
-                log.accept("[preflight:" + hr.id() + "] " + hr.severity().toUpperCase(java.util.Locale.ROOT)
-                        + ": " + hr.message());
+        int exitCode = 1;
+        try {
+            long preStart = System.currentTimeMillis();
+            for (HookResult hr : hooks) {
+                if (!hr.ok()) {
+                    log.accept("[preflight:" + hr.id() + "] " + hr.severity().toUpperCase(java.util.Locale.ROOT)
+                            + ": " + hr.message());
+                }
             }
-        }
-        cleanRunResultDirs(log);
-        taskInfo.preflightDurationSec = elapsedSec(preStart);
+            if (!prepareLocalMobileRun(taskInfo, runCtx, log)) {
+                exitCode = 130;
+                return exitCode;
+            }
+            cleanRunResultDirs(log);
+            taskInfo.preflightDurationSec = elapsedSec(preStart);
 
-        long execStart = System.currentTimeMillis();
-        int rc = runStreamingProcess(taskInfo, execCmd, "", log);
-        taskInfo.execDurationSec = elapsedSec(execStart);
-        if (isStopped(taskInfo)) {
-            return 130;
+            long execStart = System.currentTimeMillis();
+            int rc = runStreamingProcess(taskInfo, execCmd, "", log);
+            taskInfo.execDurationSec = elapsedSec(execStart);
+            if (isStopped(taskInfo)) {
+                exitCode = 130;
+                return exitCode;
+            }
+            ResultInspector.RunOutcome outcome = resultInspector.summarizeWorkspaceOutcome();
+            recordOutcome(taskInfo, outcome, log);
+            exitCode = (rc != 0 || outcome.hasFailures()) ? (rc != 0 ? rc : 1) : 0;
+            return exitCode;
+        } finally {
+            cleanupLocalMobileAfterFailureOrStop(taskInfo, runCtx, exitCode, log);
+            restoreConfiguredPostRunPaths(log);
         }
-        ResultInspector.RunOutcome outcome = resultInspector.summarizeWorkspaceOutcome();
-        recordOutcome(taskInfo, outcome, log);
-        return (rc != 0 || outcome.hasFailures()) ? (rc != 0 ? rc : 1) : 0;
     }
 
     private void finalizeSingleRun(String archiveTag, String platform, boolean autoAllure) {
@@ -342,45 +378,100 @@ public final class TestRunner {
         taskInfo.batchTotal = items.size();
         taskInfo.batchSucceeded.set(0);
         taskInfo.batchFailed.set(0);
+        String target = DashboardRunValidator.normalizeTarget(DashboardJson.str(params, "target", "local"));
+        RunContext runCtx = new RunContext(platform, target, params != null ? new LinkedHashMap<>(params) : Map.of());
         long execAccum = 0L;
         int overallExit = 0;
-        for (int idx = 0; idx < items.size(); idx++) {
-            String item = items.get(idx);
-            if (isStopped(taskInfo)) {
-                return 130;
+        try {
+            if (!prepareLocalMobileRun(taskInfo, runCtx, log)) {
+                overallExit = 130;
+                return overallExit;
             }
-            taskInfo.batchIndex = idx + 1;
-            taskInfo.batchCurrentScope = item;
-            log.accept("=== Batch [" + (idx + 1) + "/" + items.size() + "] " + item + " ===");
+            for (int idx = 0; idx < items.size(); idx++) {
+                String item = items.get(idx);
+                if (isStopped(taskInfo)) {
+                    overallExit = 130;
+                    return overallExit;
+                }
+                taskInfo.batchIndex = idx + 1;
+                taskInfo.batchCurrentScope = item;
+                log.accept("=== Batch [" + (idx + 1) + "/" + items.size() + "] " + item + " ===");
 
-            Map<String, Object> itemPlan = preview(buildBatchItemParams(params, item));
-            List<String> execCmd = DashboardRunValidator.validateCommandArgs(
-                    DashboardJson.asStringList(itemPlan.get("cmdArgs")));
-            cleanRunResultDirs(log);
-            long execStart = System.currentTimeMillis();
-            int rc = runStreamingProcess(taskInfo, execCmd, "[" + sanitizeTag(item) + "] ", log);
-            execAccum += elapsedSec(execStart);
-            taskInfo.execDurationSec = execAccum;
-            if (isStopped(taskInfo)) {
-                return 130;
-            }
-            ResultInspector.RunOutcome outcome = resultInspector.summarizeWorkspaceOutcome();
-            recordOutcome(taskInfo, outcome, log);
-            String archived = runArchiver.archiveRunResults(repoRoot, sanitizeTag(item), platform, log);
-            if (archived != null && !archived.isEmpty()) {
-                taskInfo.addArchivedFolder(archived);
-            }
-            if (rc == 0 && !outcome.hasFailures()) {
-                taskInfo.batchSucceeded.incrementAndGet();
-            } else {
-                taskInfo.batchFailed.incrementAndGet();
-                overallExit = rc != 0 ? rc : 1;
-                if (stopOnFailure) {
-                    break;
+                Map<String, Object> itemPlan = buildMaterializedPlan(buildBatchItemParams(params, item));
+                List<String> execCmd = DashboardRunValidator.validateCommandArgs(
+                        DashboardJson.asStringList(itemPlan.get("cmdArgs")));
+                cleanRunResultDirs(log);
+                long execStart = System.currentTimeMillis();
+                int rc = runStreamingProcess(taskInfo, execCmd, "[" + sanitizeTag(item) + "] ", log);
+                execAccum += elapsedSec(execStart);
+                taskInfo.execDurationSec = execAccum;
+                if (isStopped(taskInfo)) {
+                    overallExit = 130;
+                    return overallExit;
+                }
+                ResultInspector.RunOutcome outcome = resultInspector.summarizeWorkspaceOutcome();
+                recordOutcome(taskInfo, outcome, log);
+                String archived = runArchiver.archiveRunResults(repoRoot, sanitizeTag(item), platform, log);
+                if (archived != null && !archived.isEmpty()) {
+                    taskInfo.addArchivedFolder(archived);
+                }
+                if (rc == 0 && !outcome.hasFailures()) {
+                    taskInfo.batchSucceeded.incrementAndGet();
+                } else {
+                    taskInfo.batchFailed.incrementAndGet();
+                    overallExit = rc != 0 ? rc : 1;
+                    if (stopOnFailure) {
+                        break;
+                    }
                 }
             }
+            return overallExit;
+        } finally {
+            cleanupLocalMobileAfterFailureOrStop(taskInfo, runCtx, overallExit, log);
+            restoreConfiguredPostRunPaths(log);
         }
-        return overallExit;
+    }
+
+    private boolean prepareLocalMobileRun(TaskInfo taskInfo, RunContext runCtx, Consumer<String> log) {
+        if (!runCtx.isLocalMobile()) {
+            return true;
+        }
+        if (!LocalMobileLifecycle.waitForActiveAutoPrepare(streamer, () -> isStopped(taskInfo), log)) {
+            return false;
+        }
+        int remainingSessions = LocalMobileLifecycle.cleanupOrphanAppiumSessions(log);
+        if ("ios".equals(runCtx.platform())) {
+            String osFamily = HostEnvSupport.detectOsFamily();
+            LocalMobileLifecycle.cleanupStaleWdaPort(repoRoot, osFamily, remainingSessions, log);
+            String simDevice = DashboardJson.str(runCtx.params(), "simDevice", "").trim();
+            String simOs = DashboardJson.str(runCtx.params(), "simOs", "").trim();
+            String relApp = DefaultTargetProvider.findLocalMobileArtifact(repoRoot, "ios");
+            Path appPath = relApp.isEmpty() ? null : repoRoot.resolve(relApp).normalize();
+            LocalMobileLifecycle.ensureIosSimulatorReady(
+                    repoRoot, osFamily, simDevice.isEmpty() ? null : simDevice,
+                    simOs.isEmpty() ? null : simOs, appPath, log);
+        }
+        return !isStopped(taskInfo);
+    }
+
+    private void cleanupLocalMobileAfterFailureOrStop(
+            TaskInfo taskInfo, RunContext runCtx, int exitCode, Consumer<String> log) {
+        if (!runCtx.isLocalMobile()) {
+            return;
+        }
+        if (!isStopped(taskInfo) && exitCode == 0) {
+            return;
+        }
+        int remainingSessions = LocalMobileLifecycle.cleanupOrphanAppiumSessions(log);
+        if ("ios".equals(runCtx.platform())) {
+            LocalMobileLifecycle.cleanupStaleWdaPort(
+                    repoRoot, HostEnvSupport.detectOsFamily(), remainingSessions, log);
+        }
+    }
+
+    private void restoreConfiguredPostRunPaths(Consumer<String> log) {
+        ShaftDashboardConfig cfg = YamlConfigLoader.loadOrDefault(repoRoot);
+        LocalMobileLifecycle.restorePostRunPaths(repoRoot, cfg.runner().postRunRestorePaths(), log);
     }
 
     private static Map<String, Object> buildBatchItemParams(@Nullable Map<String, Object> base, String item) {
@@ -415,10 +506,13 @@ public final class TestRunner {
 
     int runStreamingProcess(
             TaskInfo taskInfo, List<String> cmd, String prefix, Consumer<String> log) throws IOException {
-        ProcessBuilder pb = new ProcessBuilder(cmd);
+        String osFamily = HostEnvSupport.detectOsFamily();
+        List<String> effectiveCmd = maybeWrapWithCaffeinate(cmd, osFamily, MACOS_CAFFEINATE);
+        ProcessBuilder pb = new ProcessBuilder(effectiveCmd);
         pb.directory(repoRoot.toFile());
+        pb.redirectInput(DashboardProcessStreamer.nullInputRedirect());
         pb.redirectErrorStream(true);
-        pb.environment().putAll(HostEnvSupport.buildChildEnv(HostEnvSupport.detectOsFamily()));
+        pb.environment().putAll(HostEnvSupport.buildChildEnv(osFamily));
         Process proc = pb.start();
         taskInfo.process = proc;
         try {
@@ -437,6 +531,18 @@ public final class TestRunner {
         } finally {
             taskInfo.process = null;
         }
+    }
+
+    static List<String> maybeWrapWithCaffeinate(List<String> cmd, String osFamily, Path caffeinateBin) {
+        if (!"macos".equals(osFamily) || cmd.isEmpty() || !Files.isExecutable(caffeinateBin)) {
+            return cmd;
+        }
+        List<String> wrapped = new ArrayList<>(cmd.size() + 3);
+        wrapped.add(caffeinateBin.toString());
+        wrapped.add("-i");
+        wrapped.add("--");
+        wrapped.addAll(cmd);
+        return wrapped;
     }
 
     private static void readProcessLines(

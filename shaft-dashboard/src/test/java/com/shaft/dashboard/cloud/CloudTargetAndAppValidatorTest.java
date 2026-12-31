@@ -183,9 +183,35 @@ class CloudTargetAndAppValidatorTest {
                 assertEquals(true, statusMap.get("configured"));
                 assertEquals(true, statusMap.get("reachable"));
                 assertEquals("bs://ipa4", cachedProvider.findNewestApp("ios", secrets));
-                assertTrue(cachedProvider.buildExecutionProperties(
-                                "android", Map.of("cloudAppUrl", "bs://aab1"), secrets)
-                        .stream().anyMatch(s -> s.contains("bs://aab1")));
+                List<String> androidExplicit = cachedProvider.buildExecutionProperties(
+                        "android", Map.of(
+                                "cloudAppUrl", "bs://aab1",
+                                "cloudDevice", "Samsung Galaxy S24",
+                                "cloudOsVersion", "14.0"), secrets);
+                assertTrue(androidExplicit.contains("-DexecutionAddress=browserstack"));
+                assertTrue(androidExplicit.contains("-DtargetOperatingSystem=ANDROID"));
+                assertTrue(androidExplicit.contains("-Dmobile_automationName=UiAutomator2"));
+                assertTrue(androidExplicit.contains("-DbrowserStack.appUrl=bs://aab1"));
+                assertTrue(androidExplicit.contains("-DbrowserStack.deviceName=Samsung Galaxy S24"));
+                assertTrue(androidExplicit.contains("-DbrowserStack.platformVersion=14.0"));
+
+                // Auto-resolves newest app via findNewestApp when cloudAppUrl is omitted on mobile
+                List<String> iosAuto = cachedProvider.buildExecutionProperties("ios", Map.of(), secrets);
+                assertTrue(iosAuto.contains("-DexecutionAddress=browserstack"));
+                assertTrue(iosAuto.contains("-DtargetOperatingSystem=IOS"));
+                assertTrue(iosAuto.contains("-Dmobile_automationName=XCUITest"));
+                assertTrue(iosAuto.contains("-DbrowserStack.appUrl=bs://ipa4"));
+
+                // Rejects unsafe shell characters in cloud params
+                List<String> unsafeFiltered = cachedProvider.buildExecutionProperties(
+                        "ios", Map.of(
+                                "cloudAppUrl", "bs://bad;rm",
+                                "cloudDevice", "iPhone;id",
+                                "cloudOsVersion", "18`whoami`"), secrets);
+                assertTrue(unsafeFiltered.stream().noneMatch(s -> s.contains("bs://bad")));
+                assertTrue(unsafeFiltered.stream().noneMatch(s -> s.contains("iPhone;id")));
+                assertTrue(unsafeFiltered.stream().noneMatch(s -> s.contains("whoami")));
+
                 SecretsStore dotSecrets = new SecretsStore(repo.resolve("bs-dot"));
                 dotSecrets.updateSecrets(Map.of(
                         "browserStack.userName", "dotuser",
@@ -197,8 +223,11 @@ class CloudTargetAndAppValidatorTest {
             }
 
             // Execution properties & unconfigured fallback branches
-            assertFalse(new BrowserStackProvider().buildExecutionProperties(
-                    "ios", Map.of("cloudAppUrl", "bs://123", "cloudDevice", "iPhone_16", "cloudOsVersion", "18"), secrets).isEmpty());
+            List<String> bsIosProps = new BrowserStackProvider().buildExecutionProperties(
+                    "ios", Map.of("cloudAppUrl", "bs://123", "cloudDevice", "iPhone_16", "cloudOsVersion", "18"), secrets);
+            assertTrue(bsIosProps.contains("-DbrowserStack.appUrl=bs://123"));
+            assertTrue(bsIosProps.contains("-DbrowserStack.deviceName=iPhone_16"));
+            assertTrue(bsIosProps.contains("-DbrowserStack.platformVersion=18"));
             assertFalse(new SauceLabsProvider().buildExecutionProperties("web", Map.of(), secrets).isEmpty());
             assertFalse(new LambdaTestProvider().buildExecutionProperties("web", Map.of(), secrets).isEmpty());
             assertFalse(new SeleniumGridProvider().buildExecutionProperties("web", Map.of(), secrets).isEmpty());

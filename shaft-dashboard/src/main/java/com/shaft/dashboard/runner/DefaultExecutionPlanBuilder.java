@@ -14,15 +14,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Default {@link ExecutionPlanBuilder} supporting Maven and Gradle, context-aware headed/headless
- * defaults, Cucumber features/{@code @tags}, multi-select groups via {@link TransientSuiteXmlBuilder},
- * and {@code shaft-dashboard.yaml} parameters.
+ * defaults, Cucumber features/{@code @tags}, custom YAML taxonomies, target overrides,
+ * multi-select groups via {@link TransientSuiteXmlBuilder}, and {@code shaft-dashboard.yaml} parameters.
  */
 final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
+
+    static final String PREVIEW_TRANSIENT_SUITE_PATH = "target/shaft-dashboard/suites/preview-transient.xml";
 
     private final ResultInspector resultInspector;
     private final Map<String, String> envOverride;
@@ -71,15 +75,21 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         }
 
         ShaftDashboardConfig dashConfig = YamlConfigLoader.loadOrDefault(repoRoot);
+        ResolvedScope resolvedScope = resolveTaxonomyScope(scope, scopeId, dashConfig, warnings);
         List<String> selectedGroups = DashboardJson.asStringList(cfg.get("groups"));
-        String transientSuiteRel = maybeBuildTransientSuite(
-                repoRoot, buildTool, scope, scopeId, selectedGroups, cfg, dashConfig, warnings);
+        TransientSuiteResult transientSuite = maybeBuildTransientSuite(
+                repoRoot, buildTool, resolvedScope.effectiveScope(), resolvedScope.effectiveScopeId(),
+                selectedGroups, cfg, dashConfig, warnings);
 
         BuildCommandSpec cmdSpec = new BuildCommandSpec(
                 repoRoot,
                 osFamily,
                 buildTool,
-                new ScopeSpec(scope, scopeId, transientSuiteRel, selectedGroups),
+                new ScopeSpec(
+                        resolvedScope.effectiveScope(),
+                        resolvedScope.effectiveScopeId(),
+                        transientSuite.suitePath(),
+                        selectedGroups),
                 new RuntimeSpec(cfg, browser, headless, profile, platform, target, targetProvider),
                 dashConfig);
         List<String> cmdArgs = buildBuildCommand(cmdSpec, warnings);
@@ -88,12 +98,15 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
             warnings.add("Unsafe characters detected in execution parameters.");
         }
         boolean suiteValid = !"none".equals(buildTool)
-                && validateScopeSelection(repoRoot, buildTool, scope, scopeId, selectedGroups, cfg, warnings);
+                && resolvedScope.valid()
+                && validateScopeSelection(
+                        repoRoot, buildTool, resolvedScope.effectiveScope(), resolvedScope.effectiveScopeId(),
+                        selectedGroups, cfg, warnings);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("buildTool", buildTool);
         out.put("testScope", scope);
-        out.put("scopeId", scopeId);
+        out.put("scopeId", resolvedScope.effectiveScopeId());
         out.put("groups", selectedGroups);
         out.put("targetPlatform", platform);
         out.put("target", target);
@@ -108,10 +121,77 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         out.put("suiteValid", suiteValid);
         out.put("canExecuteLocally", safe && suiteValid);
         out.put("warnings", warnings);
-        if (transientSuiteRel != null) {
-            out.put("transientSuitePath", transientSuiteRel);
+        if (transientSuite.suitePath() != null) {
+            out.put("transientSuitePath", transientSuite.suitePath());
+        }
+        if (transientSuite.generatedXml() != null) {
+            out.put("generatedXml", transientSuite.generatedXml());
+        }
+        String autoResolvedApp = extractAutoResolvedApp(cfg, cmdArgs);
+        if (autoResolvedApp != null) {
+            out.put("autoResolvedApp", autoResolvedApp);
         }
         return out;
+    }
+
+    private record ResolvedScope(String effectiveScope, String effectiveScopeId, boolean valid) {}
+
+    private record TransientSuiteResult(@Nullable String suitePath, @Nullable String generatedXml) {
+        static final TransientSuiteResult NONE = new TransientSuiteResult(null, null);
+    }
+
+    private static ResolvedScope resolveTaxonomyScope(
+            String scope, String scopeId, ShaftDashboardConfig dashConfig, List<String> warnings) {
+        if (!scope.startsWith("tax:")) {
+            return new ResolvedScope(scope, scopeId, true);
+        }
+        String taxId = scope.substring(4);
+        ShaftDashboardConfig.TaxonomyEntry match = null;
+        for (ShaftDashboardConfig.TaxonomyEntry entry : dashConfig.taxonomy()) {
+            if (taxId.equals(entry.id())) {
+                match = entry;
+                break;
+            }
+        }
+        if (match == null) {
+            warnings.add("Unknown custom taxonomy scope: " + scope);
+            return new ResolvedScope("suite", scopeId, false);
+        }
+        return switch (match.source()) {
+            case "suite-file" -> new ResolvedScope("suite", match.path(), true);
+            case "suite-dir" -> {
+                if (!scopeId.isEmpty() && !scopeId.startsWith(match.path())) {
+                    warnings.add("Selected suite '" + scopeId + "' is outside taxonomy path: " + match.path());
+                    yield new ResolvedScope("suite", scopeId, false);
+                }
+                yield new ResolvedScope("suite", scopeId, true);
+            }
+            case "feature-dir" -> {
+                if (!scopeId.isEmpty() && !scopeId.startsWith("@") && !scopeId.startsWith(match.path())) {
+                    warnings.add("Selected feature '" + scopeId + "' is outside taxonomy path: " + match.path());
+                    yield new ResolvedScope("feature", scopeId, false);
+                }
+                yield new ResolvedScope("feature", scopeId, true);
+            }
+            case "tag-prefix" -> new ResolvedScope("group", scopeId, true);
+            default -> {
+                warnings.add("Unsupported taxonomy source '" + match.source() + "' for scope: " + scope);
+                yield new ResolvedScope("suite", scopeId, false);
+            }
+        };
+    }
+
+    private static @Nullable String extractAutoResolvedApp(Map<String, Object> cfg, List<String> cmdArgs) {
+        if (!DashboardJson.str(cfg, "cloudAppUrl", "").isBlank()) {
+            return null;
+        }
+        String prefix = "-DbrowserStack.appUrl=";
+        for (String arg : cmdArgs) {
+            if (arg.startsWith(prefix) && arg.length() > prefix.length()) {
+                return arg.substring(prefix.length());
+            }
+        }
+        return null;
     }
 
     /**
@@ -140,7 +220,7 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         return false;
     }
 
-    private @Nullable String maybeBuildTransientSuite(
+    private TransientSuiteResult maybeBuildTransientSuite(
             Path repoRoot,
             String buildTool,
             String scope,
@@ -150,17 +230,32 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
             ShaftDashboardConfig dashConfig,
             List<String> warnings) {
         if ("gradle".equals(buildTool)) {
-            return null;
+            return TransientSuiteResult.NONE;
         }
+        boolean materialize = DashboardJson.bool(cfg, "_materializeTransientSuite", false);
         try {
-            Map<String, String> suiteParams = dashConfig.resolveSuiteParameters(
-                    DashboardJson.asObjectMap(cfg.get("parameters")));
-            if ("suite".equals(scope) && !scopeId.isEmpty() && !suiteParams.isEmpty()
+            Map<String, Object> suppliedParams = DashboardJson.asObjectMap(cfg.get("parameters"));
+            Map<String, String> suiteParams = dashConfig.resolveSuiteParameters(suppliedParams);
+            Map<String, String> testParams = dashConfig.resolveTestParameters(suppliedParams);
+            Map<String, String> testFilters = dashConfig.resolveTestFilters(suppliedParams);
+            List<String> includeGroups = mergeUniqueStrings(selectedGroups, dashConfig.resolveIncludeGroups(suppliedParams));
+            List<String> excludeGroups = mergeUniqueStrings(
+                    DashboardJson.asStringList(cfg.get("excludeGroups")),
+                    dashConfig.resolveExcludeGroups(suppliedParams));
+
+            boolean hasTransform = !suiteParams.isEmpty() || !testParams.isEmpty()
+                    || !testFilters.isEmpty() || !includeGroups.isEmpty() || !excludeGroups.isEmpty();
+            if ("suite".equals(scope) && !scopeId.isEmpty() && hasTransform
                     && resolveSafeRepoPath(repoRoot, scopeId) != null) {
-                return TransientSuiteXmlBuilder.transformExistingSuite(repoRoot, scopeId, suiteParams);
+                String xml = TransientSuiteXmlBuilder.renderTransformedSuite(
+                        repoRoot, scopeId, suiteParams, testParams, testFilters, includeGroups, excludeGroups);
+                String path = materialize
+                        ? TransientSuiteXmlBuilder.writeRenderedSuite(repoRoot, xml)
+                        : PREVIEW_TRANSIENT_SUITE_PATH;
+                return new TransientSuiteResult(path, xml);
             }
             if (!DashboardJson.bool(cfg, "generateTransientSuite", false)) {
-                return null;
+                return TransientSuiteResult.NONE;
             }
             List<String> classes = new ArrayList<>();
             List<String> methods = new ArrayList<>();
@@ -172,12 +267,25 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
                     methods.add(customMethod);
                 }
             }
-            return TransientSuiteXmlBuilder.writeTransientSuite(
-                    repoRoot, "DashboardRun", selectedGroups, classes, methods, suiteParams);
+            String xml = TransientSuiteXmlBuilder.renderXml(
+                    "DashboardRun", includeGroups, excludeGroups, classes, methods, suiteParams, testParams);
+            String path = materialize
+                    ? TransientSuiteXmlBuilder.writeRenderedSuite(repoRoot, xml)
+                    : PREVIEW_TRANSIENT_SUITE_PATH;
+            return new TransientSuiteResult(path, xml);
         } catch (IOException | RuntimeException e) {
             warnings.add("Could not stage transient suite XML: " + e.getMessage());
-            return null;
+            return TransientSuiteResult.NONE;
         }
+    }
+
+    private static List<String> mergeUniqueStrings(List<String> first, List<String> second) {
+        if (first.isEmpty() && second.isEmpty()) {
+            return List.of();
+        }
+        Set<String> merged = new LinkedHashSet<>(first);
+        merged.addAll(second);
+        return new ArrayList<>(merged);
     }
 
     private boolean validateScopeSelection(
@@ -312,8 +420,80 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         }
         appendProfileArg(spec.repoRoot(), rt.profile(), args, warnings);
         appendYamlParameterArgs(spec.dashConfig(), rt.cfg(), args, warnings);
+        appendTargetOverrides(spec.buildTool(), spec.dashConfig(), rt.platform(), rt.target(), rt.cfg(), args, warnings);
         args.addAll(rt.targetProvider().targetSystemProperties(spec.repoRoot(), rt.platform(), rt.target(), rt.cfg()));
         return args;
+    }
+
+    private static void appendTargetOverrides(
+            String buildTool,
+            ShaftDashboardConfig dashConfig,
+            String platform,
+            String target,
+            Map<String, Object> cfg,
+            List<String> args,
+            List<String> warnings) {
+        Map<String, ShaftDashboardConfig.TargetOverrideConfig> targets = dashConfig.targets();
+        Set<String> mavenProfiles = new LinkedHashSet<>();
+        Map<String, String> targetSysProps = new LinkedHashMap<>();
+
+        List<String> lookupKeys = new ArrayList<>(3);
+        lookupKeys.add(platform);
+        if (!target.equals(platform)) {
+            lookupKeys.add(target);
+        }
+        String combined = platform + "-" + target;
+        if (!lookupKeys.contains(combined)) {
+            lookupKeys.add(combined);
+        }
+        for (String key : lookupKeys) {
+            ShaftDashboardConfig.TargetOverrideConfig override = targets.get(key);
+            if (override == null) {
+                continue;
+            }
+            if (override.mavenProfile() != null && !override.mavenProfile().isBlank()) {
+                String mp = override.mavenProfile().trim();
+                if (DashboardRunValidator.SAFE_TOKEN.matcher(mp).matches()) {
+                    mavenProfiles.add(mp);
+                } else {
+                    warnings.add("Ignored invalid target mavenProfile: " + mp);
+                }
+            }
+            for (Map.Entry<String, String> entry : override.systemProperties().entrySet()) {
+                String k = entry.getKey() == null ? "" : entry.getKey().trim();
+                String v = entry.getValue() == null ? "" : entry.getValue().trim();
+                if (!k.isEmpty() && DashboardRunValidator.SAFE_TOKEN.matcher(k).matches()
+                        && DashboardRunValidator.SAFE_CLI_ARG.matcher(v).matches()) {
+                    targetSysProps.put(k, v);
+                } else {
+                    warnings.add("Ignored unsafe target systemProperty: " + k);
+                }
+            }
+        }
+
+        String explicitMavenProfile = DashboardJson.str(cfg, "mavenProfile", "").trim();
+        if (!explicitMavenProfile.isEmpty()) {
+            if (DashboardRunValidator.SAFE_TOKEN.matcher(explicitMavenProfile).matches()) {
+                mavenProfiles.add(explicitMavenProfile);
+            } else {
+                warnings.add("Ignored invalid mavenProfile: " + explicitMavenProfile);
+            }
+        }
+
+        if (!"gradle".equals(buildTool)) {
+            for (String mp : mavenProfiles) {
+                String flag = "-P" + mp;
+                if (!args.contains(flag)) {
+                    args.add(flag);
+                }
+            }
+        }
+        targetSysProps.forEach((k, v) -> {
+            String flag = "-D" + k + "=" + v;
+            if (!args.contains(flag)) {
+                args.add(flag);
+            }
+        });
     }
 
     private static void appendProfileArg(

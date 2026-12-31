@@ -130,6 +130,105 @@ class SecretsStoreTest {
         assertTrue(expMeta.remainingMinutes() < 0L);
     }
 
+    @Test
+    void mergesYamlConfiguredKeysAndSessionFilesWithoutExposingRawSecrets(@TempDir Path repo) throws Exception {
+        long now = Instant.now().getEpochSecond();
+        String activeJwt = encodeJwt(now - 30, now + 3600);
+
+        Path customDir = Files.createDirectories(repo.resolve("custom/auth"));
+        Files.writeString(customDir.resolve("portal.json"),
+                "{\"sessionId\":\"" + activeJwt + "\"}", StandardCharsets.UTF_8);
+
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                secrets:
+                  keys:
+                    - key: CUSTOM_API_TOKEN
+                      category: integrations
+                      label: Custom API Token
+                    - key: MAIL_PASS
+                      category: smtp
+                      label: Mail Password
+                  sessionFiles:
+                    - path: custom/auth/portal.json
+                      label: Portal Session
+                      field: sessionId
+                    - path: custom/auth/not-yet-created.json
+                      label: Pending Admin Session
+                      field: adminToken
+                """, StandardCharsets.UTF_8);
+
+        SecretsStore store = new SecretsStore(repo);
+        store.updateSecrets(Map.of("CUSTOM_API_TOKEN", "raw-super-secret-value-42"));
+
+        Set<String> discoveredKeys = store.discoverSecretKeys();
+        assertTrue(discoveredKeys.contains("CUSTOM_API_TOKEN"));
+        assertTrue(discoveredKeys.contains("MAIL_PASS"));
+
+        Map<String, Object> status = store.getMaskedStatus();
+        String json = DashboardJson.stringify(status);
+        assertFalse(json.contains("raw-super-secret-value-42"));
+        assertFalse(json.contains(activeJwt));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> keys = (List<Map<String, Object>>) status.get("keys");
+        Map<String, Object> apiRow = keys.stream()
+                .filter(k -> "CUSTOM_API_TOKEN".equals(k.get("key")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(true, apiRow.get("configured"));
+        assertEquals("integrations", apiRow.get("category"));
+        assertEquals("Custom API Token", apiRow.get("label"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> sessions = (List<Map<String, Object>>) status.get("sessionTokens");
+        Map<String, Object> portalRow = sessions.stream()
+                .filter(s -> "custom/auth/portal.json".equals(s.get("file")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("sessionId", portalRow.get("key"));
+        assertEquals("Portal Session", portalRow.get("label"));
+        assertEquals(true, portalRow.get("exists"));
+        assertEquals(true, portalRow.get("configured"));
+        assertEquals(false, portalRow.get("expired"));
+
+        Map<String, Object> pendingRow = sessions.stream()
+                .filter(s -> "custom/auth/not-yet-created.json".equals(s.get("file")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("adminToken", pendingRow.get("key"));
+        assertEquals("adminToken", pendingRow.get("field"));
+        assertEquals("Portal Session", portalRow.get("label"));
+        assertEquals("sessionId", portalRow.get("field"));
+        assertEquals("Pending Admin Session", pendingRow.get("label"));
+        assertEquals(false, pendingRow.get("exists"));
+        assertEquals(false, pendingRow.get("configured"));
+        assertEquals(true, pendingRow.get("expired"));
+
+        // Internal .shaft-dashboard/*.json state cannot be overwritten via sessionFile unless explicitly configured
+        assertThrows(SecurityException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", ".shaft-dashboard/schedules.json",
+                "sessionToken", "injected-token")));
+        // Absolute path and symlinked ancestor directory are rejected
+        assertThrows(SecurityException.class, () -> store.updateSecrets(Map.of(
+                "sessionFile", "/tmp/outside-session.json",
+                "sessionToken", "injected-token")));
+        Path outsideDir = Files.createTempDirectory("shaft-sec-outside-");
+        try {
+            Path symDir = repo.resolve("sym-auth");
+            try {
+                Files.createSymbolicLink(symDir, outsideDir);
+                assertThrows(SecurityException.class, () -> store.updateSecrets(Map.of(
+                        "sessionFile", "sym-auth/escaped.json",
+                        "sessionToken", "injected-token")));
+            } catch (UnsupportedOperationException | SecurityException ignored) {
+                // Symlink creation restricted on some filesystems.
+            }
+        } finally {
+            Files.deleteIfExists(outsideDir);
+        }
+    }
+
     private static String encodeJwt(long iat, long exp) {
         Base64.Encoder enc = Base64.getUrlEncoder().withoutPadding();
         String hdr = enc.encodeToString("{\"alg\":\"HS256\"}".getBytes(StandardCharsets.UTF_8));

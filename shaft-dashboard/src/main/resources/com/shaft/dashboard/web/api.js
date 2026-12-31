@@ -12,6 +12,7 @@
     catalogFetchedAt: 0,
     system: null,
     secrets: null,
+    services: [],
     setupGuide: null,
     cloudApps: null,
     results: null,
@@ -79,6 +80,15 @@
       throw new Error(data.error || `HTTP ${res.status}`);
     }
     return data;
+  }
+
+  function getServicesStatus() {
+    return apiGet('/api/services/status');
+  }
+
+  function getBranches(repo) {
+    const query = repo ? `?repo=${encodeURIComponent(repo)}` : '';
+    return apiGet(`/api/branches${query}`);
   }
 
   function esc(v) {
@@ -260,6 +270,8 @@
     authHeaders,
     apiGet,
     apiPost,
+    getServicesStatus,
+    getBranches,
     esc,
     showToast,
     formatElapsed,

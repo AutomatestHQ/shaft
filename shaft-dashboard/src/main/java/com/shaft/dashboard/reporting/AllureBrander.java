@@ -20,6 +20,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.stream.Stream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
@@ -114,8 +117,13 @@ public final class AllureBrander {
 
         String updated = stripExistingBranding(html);
         updated = replaceTitle(updated, safeTitle);
+        String logoDataUri = encodeBrandLogoDataUri(effectiveBrand);
+        String logoPattern = effectiveBrand.allureLogoFilePattern();
+        if (logoPattern != null && !logoPattern.isBlank() && logoDataUri != null) {
+            updated = replaceAllureLogoReferences(updated, logoPattern, logoDataUri);
+        }
         String styleBlock = buildBrandStyleBlock(effectiveBrand);
-        String bannerBlock = buildBrandBanner(effectiveBrand, safeTitle);
+        String bannerBlock = buildBrandBanner(effectiveBrand, safeTitle, logoDataUri);
 
         updated = injectBeforeTag(updated, "</head>", styleBlock);
         updated = injectAfterBodyOpen(updated, bannerBlock);
@@ -478,6 +486,7 @@ public final class AllureBrander {
         }
         String accent = brand.accentColor();
         String lightBannerBg = brand.headerStartColor() != null ? brand.headerStartColor() : "#00335C";
+        String darkBannerBg = brand.darkHeaderStartColor() != null ? brand.darkHeaderStartColor() : "#0F172A";
         String template = "\n<style id=\"shaft-brand-css\">\n"
                 + ":root { --shaft-brand-accent: __ACCENT__; --shaft-brand-link: #005596; }\n"
                 + "#shaft-brand-banner { box-sizing:border-box; display:flex; align-items:center; flex-wrap:wrap; "
@@ -487,9 +496,9 @@ public final class AllureBrander {
                 + "font-synthesis:none; font-size:14px; font-weight:600; }\n"
                 + "@media (prefers-color-scheme: dark) { :root:not([data-theme=\"light\"]) { --shaft-brand-link:#38BDF8; } "
                 + ":root:not([data-theme=\"light\"]) #shaft-brand-banner { "
-                + "background:#0F172A; border-bottom-color:#64748B; } }\n"
+                + "background:__DARK_BANNER_BG__; border-bottom-color:#64748B; } }\n"
                 + ":root[data-theme=\"dark\"] { --shaft-brand-link:#38BDF8; }\n"
-                + ":root[data-theme=\"dark\"] #shaft-brand-banner { background:#0F172A; border-bottom-color:#64748B; }\n"
+                + ":root[data-theme=\"dark\"] #shaft-brand-banner { background:__DARK_BANNER_BG__; border-bottom-color:#64748B; }\n"
                 + "#shaft-brand-banner img { height:28px; width:auto; border-radius:4px; "
                 + "background:#FFFFFF; padding:2px; }\n"
                 + "#shaft-brand-banner span { min-width:0; overflow-wrap:anywhere; }\n"
@@ -507,21 +516,89 @@ public final class AllureBrander {
         return template
                 .replace("__ACCENT__", accent)
                 .replace("__BANNER_BG__", lightBannerBg)
+                .replace("__DARK_BANNER_BG__", darkBannerBg)
                 .replace("__CUSTOM_CSS__", customCss);
     }
 
-    private String buildBrandBanner(BrandPack brand, String safeTitle) throws IOException {
-        String logoTag = "";
+    private static @Nullable String encodeBrandLogoDataUri(BrandPack brand) throws IOException {
         Path logo = brand.logoPath();
         String mime = brand.logoMimeType();
         if (logo != null && mime != null && Files.isRegularFile(logo) && !Files.isSymbolicLink(logo)
                 && Files.size(logo) <= MAX_BRAND_LOGO_BYTES) {
             String b64 = Base64.getEncoder().encodeToString(Files.readAllBytes(logo));
-            logoTag = "<img src=\"data:" + mime + ";base64," + b64 + "\" alt=\"Brand Logo\">";
+            return "data:" + mime + ";base64," + b64;
         }
+        return null;
+    }
+
+    private String buildBrandBanner(BrandPack brand, String safeTitle, @Nullable String logoDataUri) {
+        String logoTag = logoDataUri != null
+                ? "<img src=\"" + logoDataUri + "\" alt=\"Brand Logo\">"
+                : "";
         return "<div id=\"shaft-brand-banner\">__LOGO__<span>__TITLE__</span></div>"
                 .replace("__LOGO__", logoTag)
                 .replace("__TITLE__", safeTitle);
+    }
+
+    static String replaceAllureLogoReferences(String html, String patternText, String dataUri) {
+        String trimmed = patternText.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 160) {
+            return html;
+        }
+        Pattern compiled;
+        try {
+            compiled = Pattern.compile(trimmed);
+        } catch (PatternSyntaxException e) {
+            compiled = Pattern.compile(Pattern.quote(trimmed));
+        }
+        Matcher matcher = compiled.matcher(html);
+        if (!matcher.find()) {
+            return html;
+        }
+        StringBuilder out = new StringBuilder(html.length() + dataUri.length());
+        int cursor = 0;
+        do {
+            int matchStart = matcher.start();
+            int matchEnd = matcher.end();
+            if (matchEnd <= matchStart) {
+                continue;
+            }
+            int replaceStart = expandRelativePathPrefix(html, matchStart, cursor);
+            if (replaceStart < cursor) {
+                replaceStart = matchStart;
+            }
+            out.append(html, cursor, replaceStart).append(dataUri);
+            cursor = matchEnd;
+        } while (matcher.find());
+        out.append(html, cursor, html.length());
+        return out.toString();
+    }
+
+    private static int expandRelativePathPrefix(String html, int matchStart, int minIndex) {
+        int i = matchStart;
+        while (i > minIndex && isRelativePathChar(html.charAt(i - 1))) {
+            i--;
+        }
+        if (i == matchStart) {
+            return matchStart;
+        }
+        if (html.charAt(matchStart - 1) != '/') {
+            return matchStart;
+        }
+        if (i > minIndex) {
+            char before = html.charAt(i - 1);
+            if (before != '"' && before != '\'' && before != '(' && before != '=') {
+                return matchStart;
+            }
+        }
+        return i;
+    }
+
+    private static boolean isRelativePathChar(char c) {
+        return (c >= 'A' && c <= 'Z')
+                || (c >= 'a' && c <= 'z')
+                || (c >= '0' && c <= '9')
+                || c == '_' || c == '-' || c == '.' || c == '/';
     }
 
     private static String replaceTitle(String html, String safeTitle) {

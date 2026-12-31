@@ -144,23 +144,32 @@ final class MobileToolchainProbe implements ProbePlugin {
             Path repoRoot, String osFamily, boolean fast, boolean applicable) {
         String appium = resolveAppiumExecutable(osFamily);
         if (appium == null) {
-            return ProbeSupport.checkItem("appium", "Appium Server & Drivers", applicable,
+            Map<String, Object> missing = ProbeSupport.checkItem("appium", "Appium Server & Drivers", applicable,
                     applicable ? "warn" : "info",
                     "Appium CLI not found (only needed for local mobile execution)",
                     "Install with: npm install -g appium",
                     applicable ? "install-appium" : null,
                     applicable ? "Install Appium" : null,
                     "npm install -g appium");
+            missing.put("uiautomator2Installed", false);
+            missing.put("xcuitestInstalled", false);
+            return missing;
         }
         if (fast) {
-            return ProbeSupport.checkItem("appium", "Appium Server & Drivers", applicable, "ok",
+            Map<String, Object> fastItem = ProbeSupport.checkItem("appium", "Appium Server & Drivers", applicable, "ok",
                     "Installed: " + appium, "");
+            fastItem.put("uiautomator2Installed", false);
+            fastItem.put("xcuitestInstalled", false);
+            return fastItem;
         }
         DashboardProcessStreamer.CommandResult ver =
                 DashboardProcessStreamer.execCapture(repoRoot, List.of(appium, "-v"), 5);
         if (ver.exitCode() != 0) {
-            return ProbeSupport.checkItem("appium", "Appium Server & Drivers", applicable, "warn",
+            Map<String, Object> errItem = ProbeSupport.checkItem("appium", "Appium Server & Drivers", applicable, "warn",
                     "Appium probe exited " + ver.exitCode(), "", "install-appium", "Reinstall Appium", null);
+            errItem.put("uiautomator2Installed", false);
+            errItem.put("xcuitestInstalled", false);
+            return errItem;
         }
         return checkAppiumDrivers(repoRoot, osFamily, appium, ver.output().trim(), applicable);
     }
@@ -170,20 +179,26 @@ final class MobileToolchainProbe implements ProbePlugin {
         DashboardProcessStreamer.CommandResult drv = DashboardProcessStreamer.execCapture(
                 repoRoot, List.of(appium, "driver", "list", "--installed", "--json"), 8);
         String lower = drv.output().toLowerCase(Locale.ROOT);
-        boolean hasUi2 = lower.contains("uiautomator2");
-        boolean hasXcui = !"macos".equals(osFamily) || lower.contains("xcuitest");
-        if (drv.exitCode() == 0 && (!hasUi2 || !hasXcui)) {
-            String missing = !hasUi2 && !hasXcui ? "uiautomator2, xcuitest" : (!hasUi2 ? "uiautomator2" : "xcuitest");
-            return ProbeSupport.checkItem("appium", "Appium Server & Drivers", applicable,
+        boolean hasUi2 = drv.exitCode() == 0 && lower.contains("uiautomator2");
+        boolean hasXcuiInstalled = drv.exitCode() == 0 && lower.contains("xcuitest");
+        boolean xcuiSatisfied = !"macos".equals(osFamily) || hasXcuiInstalled;
+        Map<String, Object> item;
+        if (drv.exitCode() == 0 && (!hasUi2 || !xcuiSatisfied)) {
+            String missing = !hasUi2 && !xcuiSatisfied ? "uiautomator2, xcuitest" : (!hasUi2 ? "uiautomator2" : "xcuitest");
+            item = ProbeSupport.checkItem("appium", "Appium Server & Drivers", applicable,
                     applicable ? "warn" : "info",
                     "Appium " + version + " missing driver(s): " + missing,
                     "Click Fix to install required Appium drivers.",
                     applicable ? "install-appium-drivers" : null,
                     applicable ? "Install Drivers" : null,
                     "appium driver install uiautomator2");
+        } else {
+            item = ProbeSupport.checkItem("appium", "Appium Server & Drivers", applicable, "ok",
+                    "Appium " + version + " (drivers ready)", "");
         }
-        return ProbeSupport.checkItem("appium", "Appium Server & Drivers", applicable, "ok",
-                "Appium " + version + " (drivers ready)", "");
+        item.put("uiautomator2Installed", hasUi2);
+        item.put("xcuitestInstalled", hasXcuiInstalled);
+        return item;
     }
 
     static @Nullable String resolveAppiumExecutable(String osFamily) {

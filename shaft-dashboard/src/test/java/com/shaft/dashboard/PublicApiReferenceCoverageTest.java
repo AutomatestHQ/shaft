@@ -89,6 +89,17 @@ class PublicApiReferenceCoverageTest {
         assertTrue(defaults.frameworks().isEmpty());
         assertTrue(defaults.platforms().isEmpty());
         assertTrue(defaults.customTagPatternStrings().isEmpty());
+        assertTrue(defaults.presets().isEmpty());
+        assertTrue(defaults.overviewDocs().isEmpty());
+        assertTrue(defaults.targets().isEmpty());
+        assertTrue(defaults.services().isEmpty());
+        assertNotNull(defaults.mobile());
+        assertNotNull(defaults.secrets());
+        assertNotNull(defaults.runner());
+        assertTrue(defaults.resolveTestParameters(Map.of()).isEmpty());
+        assertTrue(defaults.resolveTestFilters(Map.of()).isEmpty());
+        assertTrue(defaults.resolveIncludeGroups(Map.of()).isEmpty());
+        assertTrue(defaults.resolveExcludeGroups(Map.of()).isEmpty());
 
         BrandPack brand = BrandPack.defaults();
         assertTrue(brand.toPublicMap().containsKey("accentColor"));
@@ -144,6 +155,18 @@ class PublicApiReferenceCoverageTest {
         String xml = TransientSuiteXmlBuilder.renderXml(
                 "Sample", List.of("smoke"), List.of("com.example.TestA"), Map.of("env", "staging"));
         assertTrue(xml.contains("<suite name=\"Sample\""));
+        String xmlWithExcludes = TransientSuiteXmlBuilder.renderXml(
+                "SampleEx", List.of("smoke"), List.of("flaky"),
+                List.of("com.example.TestA"), List.of(), Map.of("env", "staging"), Map.of("locale", "en"));
+        assertTrue(xmlWithExcludes.contains("<exclude name=\"flaky\"/>"));
+        String writtenRel = TransientSuiteXmlBuilder.writeRenderedSuite(tempDir, xmlWithExcludes);
+        assertTrue(Files.isRegularFile(tempDir.resolve(writtenRel)));
+        String transformed = TransientSuiteXmlBuilder.renderTransformedSuite(
+                tempDir, writtenRel, Map.of(), Map.of("tier", "p0"), Map.of(), List.of(), List.of());
+        assertTrue(transformed.contains("name=\"tier\" value=\"p0\""));
+        String transformedRel = TransientSuiteXmlBuilder.transformExistingSuite(
+                tempDir, writtenRel, Map.of(), Map.of("tier", "p1"), Map.of(), List.of(), List.of());
+        assertTrue(Files.isRegularFile(tempDir.resolve(transformedRel)));
 
         AllureBrander brander = new AllureBrander(tempDir);
         Path html = tempDir.resolve("report.html");

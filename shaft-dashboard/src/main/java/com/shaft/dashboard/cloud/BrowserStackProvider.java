@@ -139,19 +139,34 @@ final class BrowserStackProvider implements CloudProvider {
     @Override
     public List<String> buildExecutionProperties(
             String platform, Map<String, Object> params, SecretsStore secrets) {
+        String normPlatform = DashboardRunValidator.normalizePlatform(platform);
+        boolean isMobile = "android".equals(normPlatform) || "ios".equals(normPlatform);
         List<String> props = new ArrayList<>();
         props.add("-DexecutionAddress=browserstack");
+        if ("ios".equals(normPlatform)) {
+            props.add("-DtargetOperatingSystem=IOS");
+            props.add("-Dmobile_automationName=XCUITest");
+        } else if ("android".equals(normPlatform)) {
+            props.add("-DtargetOperatingSystem=ANDROID");
+            props.add("-Dmobile_automationName=UiAutomator2");
+        }
         String appUrl = DashboardJson.str(params, "cloudAppUrl", "").trim();
+        if (appUrl.isEmpty() && isMobile) {
+            String newest = findNewestApp(normPlatform, secrets);
+            if (newest != null) {
+                appUrl = newest.trim();
+            }
+        }
         if (!appUrl.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(appUrl).matches()) {
-            props.add("-Dmobile_app=" + appUrl);
+            props.add("-DbrowserStack.appUrl=" + appUrl);
         }
         String device = DashboardJson.str(params, "cloudDevice", "").trim();
         if (!device.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(device).matches()) {
-            props.add("-Dmobile_deviceName=" + device);
+            props.add("-DbrowserStack.deviceName=" + device);
         }
         String osVer = DashboardJson.str(params, "cloudOsVersion", "").trim();
         if (!osVer.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(osVer).matches()) {
-            props.add("-Dmobile_platformVersion=" + osVer);
+            props.add("-DbrowserStack.platformVersion=" + osVer);
         }
         return props;
     }

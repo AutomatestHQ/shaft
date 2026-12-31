@@ -984,7 +984,6 @@ updates:
   changes: {}
   unit-tests: {}
   unchecked-job: {}
-  installer-verify-macos: {}
   mutation-testing: {}
   main-red-reaction: {}
   summary:
@@ -1006,7 +1005,6 @@ updates:
             errors = _validate_pr_gate_summary_fan_in(root)
             self.assertTrue(any("unit-tests" in e for e in errors))
             self.assertTrue(any("loop is missing ${UNCHECKED_RESULT}" in e for e in errors))
-            self.assertFalse(any("installer-verify-macos" in e for e in errors))
             self.assertFalse(any("mutation-testing" in e for e in errors))
             self.assertFalse(any("main-red-reaction" in e for e in errors))
 

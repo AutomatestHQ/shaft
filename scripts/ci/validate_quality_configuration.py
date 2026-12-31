@@ -879,8 +879,7 @@ def _validate_dashboard_shade_configuration(root: Path = ROOT) -> list[str]:
     return errors
 
 
-# installer-verify-macos stays decoupled from PR Gate Summary (#8468) so macos-15 queue stalls never block merges.
-PR_GATE_SUMMARY_EXEMPT_JOBS = frozenset({"summary", "main-red-reaction", "mutation-testing", "installer-verify-macos"})
+PR_GATE_SUMMARY_EXEMPT_JOBS = frozenset({"summary", "main-red-reaction", "mutation-testing"})
 
 
 def _validate_pr_gate_summary_fan_in(root: Path = ROOT) -> list[str]:

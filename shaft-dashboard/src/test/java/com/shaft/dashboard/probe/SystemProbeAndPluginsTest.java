@@ -271,4 +271,82 @@ class SystemProbeAndPluginsTest {
         assertEquals(3, diags.size());
         assertEquals("download-ios-runtime", diags.get(2).get("fixAction"));
     }
+
+    @Test
+    void detectsStaleMacHostProxyAndExposesExtendedAppiumCapabilities(@TempDir Path temp) throws Exception {
+        String scutilOut = """
+                <dictionary> {
+                  HTTPEnable : 1
+                  HTTPProxy : 127.0.0.1
+                  HTTPPort : 8888
+                  HTTPSEnable : 1
+                  HTTPSProxy : proxy.corp.internal
+                  HTTPSPort : 3128
+                  SOCKSEnable : 1
+                  SOCKSProxy : ::1
+                  SOCKSPort : 1080
+                }
+                """;
+        List<SystemProbe.HostProxyEndpoint> all = SystemProbe.parseMacScutilProxyOutput(scutilOut);
+        assertEquals(3, all.size());
+        assertTrue(SystemProbe.isLoopbackProxyHost("127.0.0.1"));
+        assertTrue(SystemProbe.isLoopbackProxyHost("localhost"));
+        assertTrue(SystemProbe.isLoopbackProxyHost("::1"));
+        assertFalse(SystemProbe.isLoopbackProxyHost("proxy.corp.internal"));
+
+        List<SystemProbe.HostProxyEndpoint> stale = SystemProbe.findStaleLoopbackProxies(
+                scutilOut, (host, port) -> port == 1080);
+        assertEquals(1, stale.size());
+        assertEquals("HTTP", stale.get(0).protocol());
+        assertEquals(8888, stale.get(0).port());
+
+        Map<String, Object> staleDiag = SystemProbe.buildStaleProxyDiagnostic(stale);
+        assertNotNull(staleDiag);
+        assertEquals("host_proxy_stale", staleDiag.get("id"));
+        assertEquals("warn", staleDiag.get("severity"));
+        assertEquals("network", staleDiag.get("scope"));
+        assertEquals("action", staleDiag.get("fixType"));
+        assertEquals("reset-host-proxy", staleDiag.get("fixAction"));
+        assertEquals("Reset Host Proxy", staleDiag.get("fixLabel"));
+        assertEquals("RESET", staleDiag.get("requiresConfirm"));
+
+        List<Map<String, Object>> diagsWithProxy = SystemProbe.buildDiagnostics(
+                "macos", false, List.of(),
+                Map.of("staleHostProxies", List.of("HTTP 127.0.0.1:8888")),
+                Set.of("web"));
+        assertEquals(1, diagsWithProxy.size());
+        assertEquals("host_proxy_stale", diagsWithProxy.get(0).get("id"));
+
+        // Extended capabilities: appiumPort, appiumRunning, uiautomator2Installed, xcuitestInstalled
+        Map<String, Object> appiumCheck = ProbeSupport.checkItem(
+                "appium", "Appium Server & Drivers", true, "ok", "Appium 2.11", "");
+        appiumCheck.put("uiautomator2Installed", true);
+        appiumCheck.put("xcuitestInstalled", true);
+        SystemProbe sp = new SystemProbe(temp);
+        Map<String, Object> caps = sp.buildCapabilities(
+                "macos", false, List.of(appiumCheck),
+                Map.of("appium", Map.of("ready", true, "running", true, "port", 4725)),
+                Set.of("ios", "android"));
+        assertEquals(true, caps.get("appiumReady"));
+        assertEquals(true, caps.get("appiumRunning"));
+        assertEquals(4725, caps.get("appiumPort"));
+        assertEquals(true, caps.get("uiautomator2Installed"));
+        assertEquals(true, caps.get("xcuitestInstalled"));
+
+        Map<String, Object> offlineAppium = sp.probeAppiumStatus("http://127.0.0.1:4729");
+        assertEquals(4729, offlineAppium.get("port"));
+        assertEquals(false, offlineAppium.get("running"));
+
+        // iOS .app Info.plist DTPlatformName parsing
+        Path simApp = Files.createDirectories(temp.resolve("Demo.app"));
+        Files.writeString(simApp.resolve("Info.plist"), """
+                <plist>
+                  <dict>
+                    <key>DTPlatformName</key>
+                    <string>iphonesimulator</string>
+                  </dict>
+                </plist>
+                """, StandardCharsets.UTF_8);
+        assertEquals("iphonesimulator", SystemProbe.readIosAppPlatformName(temp, "linux", simApp));
+    }
 }

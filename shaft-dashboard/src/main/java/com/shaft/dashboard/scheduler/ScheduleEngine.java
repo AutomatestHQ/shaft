@@ -2,6 +2,8 @@ package com.shaft.dashboard.scheduler;
 
 import com.shaft.dashboard.config.ShaftDashboardConfig;
 import com.shaft.dashboard.config.YamlConfigLoader;
+import com.shaft.dashboard.hooks.HookResult;
+import com.shaft.dashboard.hooks.PreflightHookRunner;
 import com.shaft.dashboard.internal.DashboardJson;
 import com.shaft.dashboard.internal.DashboardProcessStreamer;
 import com.shaft.dashboard.internal.DashboardProcessStreamer.LogEntry;
@@ -9,6 +11,7 @@ import com.shaft.dashboard.internal.DashboardProcessStreamer.TaskInfo;
 import com.shaft.dashboard.reporting.AllureBrander;
 import com.shaft.dashboard.results.ResultInspector;
 import com.shaft.dashboard.runner.TestRunner;
+import com.shaft.dashboard.secrets.SecretsStore;
 import com.shaft.dashboard.setup.SetupManager;
 import org.jspecify.annotations.Nullable;
 
@@ -17,8 +20,11 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 
@@ -128,10 +134,11 @@ final class ScheduleEngine {
         }
         boolean autoPrepare = DashboardJson.bool(rawPipeline, "autoPrepareDevice", false);
         int autoPruneKeep = DashboardJson.intVal(rawPipeline.get("autoPruneKeep"), 0);
-        boolean batchMode = Boolean.TRUE.equals(runCfg.get("batchMode"));
-        Map<String, Object> effectiveRunCfg = new LinkedHashMap<>(runCfg);
-        effectiveRunCfg.put("autoAllure", autoAllure);
+        Map<String, Object> effectiveRunCfg = buildEffectiveRunConfig(rawPipeline, runCfg, autoAllure);
+        boolean batchMode = Boolean.TRUE.equals(effectiveRunCfg.get("batchMode"));
+        List<String> refreshHooks = DashboardJson.asStringList(effectiveRunCfg.get("refreshHooks"));
 
+        maybeRunRefreshHooks(name, refreshHooks, effectiveRunCfg);
         maybeAutoPrepareDevice(id, name, autoPrepare, effectiveRunCfg);
         if (schedulerStopped.getAsBoolean()) {
             return Map.of(
@@ -163,6 +170,69 @@ final class ScheduleEngine {
                 "taskId", taskId,
                 "trigger", trigger,
                 "message", String.valueOf(res.getOrDefault("message", "Started")));
+    }
+
+    static Map<String, Object> buildEffectiveRunConfig(
+            Map<String, Object> rawPipeline, Map<String, Object> runCfg, boolean autoAllure) {
+        Map<String, Object> effectiveRunCfg = new LinkedHashMap<>(runCfg);
+        effectiveRunCfg.put("autoAllure", autoAllure);
+
+        Map<String, Object> mergedParams = new LinkedHashMap<>(DashboardJson.asObjectMap(rawPipeline.get("parameters")));
+        mergedParams.putAll(DashboardJson.asObjectMap(runCfg.get("parameters")));
+        if (!mergedParams.isEmpty()) {
+            effectiveRunCfg.put("parameters", mergedParams);
+        }
+
+        List<String> batchItems = DashboardJson.asStringList(runCfg.get("batchItems"));
+        if (batchItems.isEmpty()) {
+            batchItems = DashboardJson.asStringList(rawPipeline.get("batchItems"));
+        }
+        if (!batchItems.isEmpty()) {
+            effectiveRunCfg.put("batchItems", batchItems);
+        }
+        if (!effectiveRunCfg.containsKey("batchMode") && Boolean.TRUE.equals(rawPipeline.get("batchMode"))) {
+            effectiveRunCfg.put("batchMode", true);
+        }
+
+        List<String> refreshHooks = DashboardJson.asStringList(rawPipeline.get("refreshHooks"));
+        if (refreshHooks.isEmpty()) {
+            refreshHooks = DashboardJson.asStringList(runCfg.get("refreshHooks"));
+        }
+        if (!refreshHooks.isEmpty()) {
+            effectiveRunCfg.put("refreshHooks", refreshHooks);
+        }
+
+        for (String cloudKey : List.of("cloudAppUrl", "cloudDevice", "cloudOsVersion")) {
+            String val = DashboardJson.str(runCfg, cloudKey, "").trim();
+            if (val.isEmpty()) {
+                val = DashboardJson.str(rawPipeline, cloudKey, "").trim();
+            }
+            if (!val.isEmpty()) {
+                effectiveRunCfg.put(cloudKey, val);
+            }
+        }
+        return effectiveRunCfg;
+    }
+
+    private void maybeRunRefreshHooks(String name, List<String> refreshHooks, Map<String, Object> runCfg) {
+        if (refreshHooks.isEmpty()) {
+            return;
+        }
+        Set<String> requested = new LinkedHashSet<>(refreshHooks);
+        streamer.logSystem("Pipeline '" + name + "' running refresh hooks: " + String.join(", ", requested));
+        Map<String, Object> hookCtx = new LinkedHashMap<>(runCfg);
+        hookCtx.put("refreshHooks", new ArrayList<>(requested));
+        PreflightHookRunner hookRunner = new PreflightHookRunner(repoRoot, new SecretsStore(repoRoot));
+        for (String hookId : requested) {
+            try {
+                HookResult hr = hookRunner.runHookById(hookId, hookCtx);
+                streamer.logSystem("[refresh-hook:" + hr.id() + "] "
+                        + (hr.ok() ? "OK: " : hr.severity().toUpperCase(Locale.ROOT) + ": ") + hr.message());
+            } catch (IllegalArgumentException e) {
+                streamer.logSystem("[refresh-hook:" + hookId + "] SKIPPED: " + e.getMessage());
+            }
+        }
+        testRunner.clearPreflightCache();
     }
 
     private void maybeAutoPrepareDevice(
@@ -211,10 +281,14 @@ final class ScheduleEngine {
     Map<String, Object> preflightPipeline(String id, Map<String, Object> rawPipeline) {
         String name = DashboardJson.str(rawPipeline, "name", id);
         Map<String, Object> runCfg = DashboardJson.asObjectMap(rawPipeline.get("runConfig"));
-        String platform = DashboardJson.str(runCfg, "targetPlatform", "web");
-        boolean batchMode = Boolean.TRUE.equals(runCfg.get("batchMode"));
+        Map<String, Object> effectiveRunCfg = buildEffectiveRunConfig(
+                rawPipeline, runCfg, DashboardJson.bool(rawPipeline, "autoAllure", true));
+        String platform = DashboardJson.str(effectiveRunCfg, "targetPlatform", "web");
+        boolean batchMode = Boolean.TRUE.equals(effectiveRunCfg.get("batchMode"));
         Map<String, Object> targetRec = testRunner.resolveRecommendedTarget(platform);
-        Map<String, Object> plan = batchMode ? testRunner.previewBatch(runCfg) : testRunner.preview(runCfg);
+        Map<String, Object> plan = batchMode
+                ? testRunner.previewBatch(effectiveRunCfg)
+                : testRunner.preview(effectiveRunCfg);
         boolean valid = Boolean.TRUE.equals(plan.get("suiteValid"));
 
         Map<String, Object> out = new LinkedHashMap<>();

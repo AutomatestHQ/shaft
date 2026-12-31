@@ -1,0 +1,328 @@
+name: SHAFT Dashboard macOS Proof
+
+on:
+  schedule:
+    - cron: '45 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dashboard-macos-proof:
+    name: Dashboard standalone and simulator proof (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build, test, and package shaft-dashboard standalone JAR
+        run: |
+          mvn -B -ntp -pl shaft-engine,shaft-doctor -am install -DskipTests -Dgpg.skip -Dmaven.javadoc.skip=true
+          mvn -B -ntp -pl shaft-dashboard,shaft-dashboard-maven-plugin package -Dgpg.skip -Dmaven.javadoc.skip=true -DskipITs
+
+      - name: Run standalone dashboard self-test
+        run: |
+          set -euo pipefail
+          mkdir -p target/dashboard-macos-proof
+          JAR=$(python3 -c "from pathlib import Path; jars = sorted(p for p in Path('shaft-dashboard/target').glob('shaft-dashboard-*-standalone.jar') if not p.name.startswith('original-')); assert len(jars) == 1, f'Expected 1 standalone JAR, found {jars}'; print(jars[0])")
+          echo "STANDALONE_JAR=$JAR" >> "$GITHUB_ENV"
+          java -jar "$JAR" --self-test --json --repo . > target/dashboard-macos-proof/self-test.json
+          python3 -c "import json, sys; data = json.load(open('target/dashboard-macos-proof/self-test.json', encoding='utf-8')); print(json.dumps(data, indent=2)); sys.exit(0 if data.get('passed') is True else 1)"
+
+      - name: Verify live macOS dashboard server, simulator lifecycle, branding, and Allure export
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import io
+          import json
+          import os
+          import re
+          import shutil
+          import subprocess
+          import tempfile
+          import time
+          import urllib.request
+          import zipfile
+          from pathlib import Path
+
+          jar = Path(os.environ["STANDALONE_JAR"]).resolve()
+          proof_dir = Path("target/dashboard-macos-proof").resolve()
+          proof_dir.mkdir(parents=True, exist_ok=True)
+          github_env = os.environ.get("GITHUB_ENV")
+
+          def export_env(key: str, value: str) -> None:
+              if github_env:
+                  with open(github_env, "a", encoding="utf-8") as fh:
+                      fh.write(f"{key}={value}\n")
+
+          temp_repo = Path(tempfile.mkdtemp(prefix="shaft-dash-macos-proof-"))
+          export_env("PROOF_TEMP_DIR", str(temp_repo))
+
+          (temp_repo / "pom.xml").write_text("<project/>\n", encoding="utf-8")
+          (temp_repo / "shaft-dashboard.yaml").write_text(
+              "version: 1\n"
+              "project:\n"
+              "  name: macOS Parity Proof\n"
+              "  platforms:\n"
+              "    - web\n"
+              "    - api\n"
+              "    - ios\n",
+              encoding="utf-8",
+          )
+          assets_dir = temp_repo / "assets"
+          assets_dir.mkdir(parents=True, exist_ok=True)
+          png_bytes = base64.b64decode(
+              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2d8AAAAASUVORK5CYII="
+          )
+          (assets_dir / "brand-logo.png").write_bytes(png_bytes)
+
+          theme_path = temp_repo / "theme-config.json"
+          theme_path.write_text(
+              json.dumps(
+                  {
+                      "accentColor": "#0A66C2",
+                      "headerStartColor": "#0B1F3A",
+                      "darkHeaderStartColor": "#071426",
+                      "title": "macOS Nightly Proof",
+                      "heroTitle": "macOS Nightly Proof",
+                      "logo": "assets/brand-logo.png",
+                  },
+                  indent=2,
+              ),
+              encoding="utf-8",
+          )
+
+          allure_dir = temp_repo / "allure-results"
+          allure_dir.mkdir(parents=True, exist_ok=True)
+          (allure_dir / "macos-proof-result.json").write_text(
+              json.dumps(
+                  {
+                      "uuid": "macos-proof-1",
+                      "name": "macOS dashboard parity check",
+                      "fullName": "com.shaft.dashboard.MacOsNightlyProof.verify",
+                      "status": "passed",
+                      "stage": "finished",
+                      "start": 1700000000000,
+                      "stop": 1700000001000,
+                  }
+              ),
+              encoding="utf-8",
+          )
+
+          log_path = proof_dir / "dashboard-server.log"
+          proc = None
+          try:
+              with open(log_path, "w", encoding="utf-8") as log_file:
+                  proc = subprocess.Popen(
+                      [
+                          "java",
+                          "-jar",
+                          str(jar),
+                          "--no-open",
+                          "--port",
+                          "0",
+                          "--repo",
+                          str(temp_repo),
+                          "--theme-config",
+                          str(theme_path),
+                      ],
+                      stdout=log_file,
+                      stderr=subprocess.STDOUT,
+                  )
+                  export_env("DASHBOARD_PID", str(proc.pid))
+
+                  base_url = None
+                  url_re = re.compile(r"SHAFT Execution Dashboard running at (http://127\.0\.0\.1:\d+/)")
+                  for _ in range(60):
+                      if proc.poll() is not None:
+                          raise RuntimeError(f"Dashboard server exited early with code {proc.returncode}")
+                      txt = log_path.read_text(encoding="utf-8", errors="replace")
+                      m = url_re.search(txt)
+                      if m:
+                          base_url = m.group(1).rstrip("/")
+                          break
+                      time.sleep(0.5)
+                  if not base_url:
+                      raise RuntimeError("Timed out waiting for DashboardServer startup URL")
+
+                  def http_get(path: str, timeout_s: int = 60):
+                      with urllib.request.urlopen(f"{base_url}{path}", timeout=timeout_s) as resp:
+                          return resp.status, dict(resp.headers.items()), resp.read()
+
+                  def http_post_json(path: str, payload: dict, token: str):
+                      req = urllib.request.Request(
+                          f"{base_url}{path}",
+                          data=json.dumps(payload).encode("utf-8"),
+                          headers={
+                              "Content-Type": "application/json",
+                              "X-SHAFT-Token": token,
+                          },
+                          method="POST",
+                      )
+                      with urllib.request.urlopen(req, timeout=60) as resp:
+                          return resp.status, json.loads(resp.read().decode("utf-8"))
+
+                  status, _, html_bytes = http_get("/")
+                  assert status == 200, f"GET / returned {status}"
+                  token_match = re.search(
+                      r'<meta\s+name="shaft-token"\s+content="([^"]+)"',
+                      html_bytes.decode("utf-8"),
+                  )
+                  assert token_match, "CSRF token meta tag missing from GET /"
+                  token = token_match.group(1)
+
+                  scutil_res = subprocess.run(
+                      ["scutil", "--proxy"], capture_output=True, text=True, timeout=15
+                  )
+                  assert scutil_res.returncode == 0, f"scutil --proxy failed: {scutil_res.stderr}"
+
+                  status, _, sys_bytes = http_get("/api/system")
+                  assert status == 200, f"GET /api/system returned {status}"
+                  sys_info = json.loads(sys_bytes.decode("utf-8"))
+                  (proof_dir / "system.json").write_text(json.dumps(sys_info, indent=2), encoding="utf-8")
+
+                  assert sys_info.get("host", {}).get("osFamily") == "macos", sys_info.get("host")
+                  checks_by_id = {c.get("id"): c for c in sys_info.get("checks", []) if isinstance(c, dict)}
+                  assert "ios" in checks_by_id, f"Missing ios check in {list(checks_by_id)}"
+                  assert "virtualization" in checks_by_id, f"Missing virtualization check in {list(checks_by_id)}"
+                  if "proxy" in checks_by_id:
+                      assert checks_by_id["proxy"].get("status") != "error", checks_by_id["proxy"]
+
+                  sims = sys_info.get("runtime", {}).get("simulators") or []
+                  assert sims, "Expected non-empty runtime.simulators from xcrun simctl"
+                  udid_re = re.compile(r"^[A-Za-z0-9_.-]+$")
+                  chosen = next(
+                      (s for s in sims if "iphone" in str(s.get("name", "")).lower() and udid_re.match(str(s.get("udid", "")))),
+                      None,
+                  )
+                  assert chosen is not None, f"No available iPhone simulator with safe UDID in {sims}"
+                  sim_udid = chosen["udid"]
+                  sim_name = chosen.get("name", "")
+                  export_env("SIM_UDID", sim_udid)
+                  export_env("SIM_NAME", sim_name)
+                  print(f"Selected simulator: {sim_name} ({sim_udid})")
+
+                  def run_setup_action(payload: dict, max_wait_s: int) -> dict:
+                      st, ack = http_post_json("/api/setup/action", payload, token)
+                      assert st == 200 and ack.get("accepted") is True, ack
+                      task_id = ack["taskId"]
+                      deadline = time.monotonic() + max_wait_s
+                      while time.monotonic() < deadline:
+                          t_st, _, t_bytes = http_get(f"/api/tasks/{task_id}")
+                          assert t_st == 200, f"GET /api/tasks/{task_id} returned {t_st}"
+                          task = json.loads(t_bytes.decode("utf-8"))
+                          if task.get("status") != "running":
+                              print(f"Action {payload['action']} finished: status={task.get('status')} exit={task.get('exitCode')}")
+                              return task
+                          time.sleep(2)
+                      raise TimeoutError(f"Timed out waiting for task {task_id} ({payload['action']})")
+
+                  boot_task = run_setup_action({"action": "boot-simulator", "simDevice": sim_udid}, 180)
+                  assert boot_task.get("status") == "succeeded" and boot_task.get("exitCode") == 0, boot_task
+
+                  booted_proc = subprocess.run(
+                      ["xcrun", "simctl", "list", "devices", "booted", "--json"],
+                      capture_output=True,
+                      text=True,
+                      check=True,
+                      timeout=20,
+                  )
+                  booted_devices = json.loads(booted_proc.stdout).get("devices", {})
+                  booted_udids = {
+                      d.get("udid")
+                      for rows in booted_devices.values()
+                      if isinstance(rows, list)
+                      for d in rows
+                      if isinstance(d, dict) and d.get("state") == "Booted"
+                  }
+                  assert sim_udid in booted_udids, f"{sim_udid} not in booted simulators: {booted_udids}"
+
+                  shut_task = run_setup_action({"action": "shutdown-simulator", "simDevice": sim_udid}, 90)
+                  assert shut_task.get("status") == "succeeded" and shut_task.get("exitCode") == 0, shut_task
+
+                  status, _, cfg_bytes = http_get("/api/config")
+                  assert status == 200, f"GET /api/config returned {status}"
+                  cfg = json.loads(cfg_bytes.decode("utf-8"))
+                  (proof_dir / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+                  brand = cfg.get("brand", {})
+                  assert brand.get("accentColor", "").upper() == "#0A66C2", brand
+                  assert (brand.get("heroTitle") or brand.get("title")) == "macOS Nightly Proof", brand
+                  assert brand.get("hasLogo") is True, brand
+
+                  status, logo_headers, logo_bytes = http_get("/api/brand/logo")
+                  assert status == 200, f"GET /api/brand/logo returned {status}"
+                  assert len(logo_bytes) > 0, "Logo response was empty"
+                  assert logo_bytes.startswith(b"\x89PNG\r\n\x1a\n"), "Logo response is not PNG bytes"
+                  ct = next((v for k, v in logo_headers.items() if k.lower() == "content-type"), "")
+                  assert ct.lower().startswith("image/"), f"Unexpected logo content-type: {ct}"
+
+                  status, _, zip_bytes = http_get("/api/results/allure-export", timeout_s=120)
+                  assert status == 200, f"GET /api/results/allure-export returned {status}"
+                  assert len(zip_bytes) > 0, "Allure export ZIP was empty"
+                  with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+                      bad = zf.testzip()
+                      assert bad is None, f"Corrupt entry in Allure export ZIP: {bad}"
+                      names = zf.namelist()
+                      assert names, "Allure export ZIP contained no entries"
+                  print(f"Allure export ZIP verified ({len(zip_bytes)} bytes, {len(names)} entries)")
+                  print("macOS dashboard live proof PASSED")
+          finally:
+              if proc is not None and proc.poll() is None:
+                  proc.terminate()
+                  try:
+                      proc.wait(timeout=10)
+                  except subprocess.TimeoutExpired:
+                      proc.kill()
+                      proc.wait(timeout=5)
+              shutil.rmtree(temp_repo, ignore_errors=True)
+          PY
+
+      - name: Teardown simulator and dashboard server
+        if: always()
+        run: |
+          set +e
+          if [ -n "${DASHBOARD_PID:-}" ]; then
+            kill "$DASHBOARD_PID" 2>/dev/null || true
+          fi
+          pkill -f 'shaft-dashboard-.*-standalone\.jar' 2>/dev/null || true
+          if [ -n "${SIM_UDID:-}" ]; then
+            xcrun simctl shutdown "$SIM_UDID" 2>/dev/null || true
+          fi
+          xcrun simctl shutdown all 2>/dev/null || true
+          if [ -n "${PROOF_TEMP_DIR:-}" ] && [ -d "$PROOF_TEMP_DIR" ]; then
+            rm -rf "$PROOF_TEMP_DIR"
+          fi
+
+      - name: Upload macOS dashboard proof artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shaft-dashboard-macos-proof
+          path: target/dashboard-macos-proof/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload JaCoCo coverage
+        if: always()
+        continue-on-error: true
+        uses: ./.github/actions/upload-jacoco-coverage
+        with:
+          codecov-token: ${{ secrets.CODECOV_TOKEN }}
+          source-id: shaft-dashboard-macos
+          flags: shaft-dashboard

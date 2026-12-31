@@ -62,7 +62,7 @@ final class WorkspaceContext {
         this.propertiesStudio = new PropertiesStudio(this.repoRoot);
         this.testRunner = new TestRunner(this.repoRoot, this.streamer, this.resultInspector, this.secretsStore);
         this.matrixRunner = new MatrixRunner(this.repoRoot, this.streamer, this.testRunner, this.resultInspector);
-        this.setupManager = new SetupManager(this.repoRoot, this.streamer, this.systemProbe);
+        this.setupManager = new SetupManager(this.repoRoot, this.streamer, this.systemProbe, this.secretsStore);
         this.scheduleManager = new ScheduleManager(
                 this.repoRoot, this.testRunner, this.streamer, this.resultInspector,
                 java.time.ZoneId.systemDefault(), this.setupManager);

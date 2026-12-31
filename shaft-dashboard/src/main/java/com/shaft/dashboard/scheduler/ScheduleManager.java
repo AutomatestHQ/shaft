@@ -1237,7 +1237,61 @@ public final class ScheduleManager {
         out.put("stopOnFailure", DashboardJson.bool(cfg, "stopOnFailure", false));
         out.put("batchItems", DashboardJson.asStringList(cfg.get("batchItems")));
         out.put("groups", DashboardJson.asStringList(cfg.get("groups")));
+        out.put("parameters", sanitizeStringMap(cfg.get("parameters")));
+        out.put("refreshHooks", sanitizeTokenList(cfg.get("refreshHooks")));
+        out.put("cloudAppUrl", sanitizeOptionalCliArg(DashboardJson.str(cfg, "cloudAppUrl", "")));
+        out.put("cloudDevice", sanitizeOptionalCliArg(DashboardJson.str(cfg, "cloudDevice", "")));
+        out.put("cloudOsVersion", sanitizeOptionalCliArg(DashboardJson.str(cfg, "cloudOsVersion", "")));
         return out;
+    }
+
+    private static Map<String, String> sanitizeStringMap(@Nullable Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            return Map.of();
+        }
+        Map<String, String> clean = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null) {
+                continue;
+            }
+            String key = String.valueOf(entry.getKey()).trim();
+            String val = String.valueOf(entry.getValue()).trim();
+            if (key.isEmpty() || !DashboardRunValidator.SAFE_TOKEN.matcher(key).matches()) {
+                throw new IllegalArgumentException("Invalid pipeline parameter key: " + key);
+            }
+            if (!val.isEmpty() && !DashboardRunValidator.SAFE_CLI_ARG.matcher(val).matches()) {
+                throw new IllegalArgumentException("Invalid pipeline parameter value for '" + key + "'");
+            }
+            if (!val.isEmpty()) {
+                clean.put(key, val);
+            }
+        }
+        return clean;
+    }
+
+    private static List<String> sanitizeTokenList(@Nullable Object raw) {
+        List<String> clean = new ArrayList<>();
+        for (String item : DashboardJson.asStringList(raw)) {
+            String trimmed = item.trim();
+            if (!trimmed.isEmpty()) {
+                if (!DashboardRunValidator.SAFE_TOKEN.matcher(trimmed).matches()) {
+                    throw new IllegalArgumentException("Invalid pipeline hook token: " + trimmed);
+                }
+                clean.add(trimmed);
+            }
+        }
+        return clean;
+    }
+
+    private static String sanitizeOptionalCliArg(String raw) {
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        if (!DashboardRunValidator.SAFE_CLI_ARG.matcher(trimmed).matches()) {
+            throw new IllegalArgumentException("Invalid pipeline cloud argument: " + trimmed);
+        }
+        return trimmed;
     }
 
     private static String normalizeTimeOfDay(String raw) {

@@ -1,6 +1,8 @@
 name: Native Desktop Proof
 
 on:
+  schedule:
+    - cron: '20 3 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -269,6 +271,7 @@ jobs:
 
   macos-native-proof:
     name: macOS CoreGraphics Proof (native backend required)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 25
     steps:

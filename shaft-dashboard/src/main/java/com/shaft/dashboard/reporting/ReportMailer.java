@@ -94,6 +94,8 @@ public final class ReportMailer {
         out.put("port", cfg.port());
         out.put("tlsMode", cfg.tlsMode().name().toLowerCase(Locale.ROOT));
         out.put("from", cfg.fromAddress());
+        String defaultTo = firstSecret("SHAFT_SMTP_TO", "SMTP_TO", "mail.to").trim();
+        out.put("defaultTo", defaultTo);
         String user = cfg.username();
         String pass = cfg.password();
         out.put("hasAuth", user != null && !user.isBlank() && pass != null && !pass.isBlank());
@@ -109,6 +111,9 @@ public final class ReportMailer {
      */
     public Map<String, Object> sendOrPreview(Map<String, Object> body) throws IOException {
         String rawTo = DashboardJson.str(body, "to", "").trim();
+        if (rawTo.isBlank()) {
+            rawTo = firstSecret("SHAFT_SMTP_TO", "SMTP_TO", "mail.to").trim();
+        }
         List<String> recipients = parseAndValidateRecipients(rawTo);
         SmtpConfig cfg = loadSmtpConfig();
 
@@ -252,11 +257,11 @@ public final class ReportMailer {
     }
 
     private SmtpConfig loadSmtpConfig() {
-        String host = firstSecret("SHAFT_SMTP_HOST", "SMTP_HOST");
-        String rawPort = firstSecret("SHAFT_SMTP_PORT", "SMTP_PORT");
-        String user = firstSecret("SHAFT_SMTP_USER", "SMTP_USER", "SHAFT_SMTP_USERNAME");
-        String pass = firstSecret("SHAFT_SMTP_PASSWORD", "SMTP_PASSWORD", "SHAFT_SMTP_PASS");
-        String from = firstSecret("SHAFT_SMTP_FROM", "SMTP_FROM");
+        String host = firstSecret("SHAFT_SMTP_HOST", "SMTP_HOST", "mail.smtp.host");
+        String rawPort = firstSecret("SHAFT_SMTP_PORT", "SMTP_PORT", "mail.smtp.port");
+        String user = firstSecret("SHAFT_SMTP_USER", "SMTP_USER", "SHAFT_SMTP_USERNAME", "mail.smtp.user");
+        String pass = firstSecret("SHAFT_SMTP_PASSWORD", "SMTP_PASSWORD", "SHAFT_SMTP_PASS", "mail.smtp.password");
+        String from = firstSecret("SHAFT_SMTP_FROM", "SMTP_FROM", "mail.from");
         if (from.isBlank() && user.contains("@")) {
             from = user;
         }

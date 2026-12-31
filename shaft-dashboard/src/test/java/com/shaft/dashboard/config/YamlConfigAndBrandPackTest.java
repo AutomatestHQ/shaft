@@ -422,4 +422,263 @@ class YamlConfigAndBrandPackTest {
             System.clearProperty(BrandPack.PROP_THEME_CONFIG);
         }
     }
+
+    @Test
+    void parsesDeclarativeParityBlocksExtendedBrandFieldsAndRejectsUnsafeInputs(@TempDir Path repo) throws Exception {
+        Path assets = Files.createDirectories(repo.resolve("assets"));
+        Files.writeString(assets.resolve("logo.svg"), "<svg/>", StandardCharsets.UTF_8);
+
+        ShaftDashboardConfig cfg = YamlConfigLoader.parseStrict(repo, declarativeParityYaml());
+
+        // BrandPack 6 new fields + 17-arg backward-compat constructor
+        assertEquals("#0B192C", cfg.brand().darkHeaderStartColor());
+        assertEquals("#1E3A5F", cfg.brand().darkHeaderEndColor());
+        assertEquals("QUALITY OPERATIONS", cfg.brand().heroEyebrow());
+        assertEquals("Unified Execution Hub", cfg.brand().heroTitle());
+        assertEquals("Declarative multi-platform test orchestration", cfg.brand().heroSubtitle());
+        assertEquals("custom-logo\\.(?:png|svg)", cfg.brand().allureLogoFilePattern());
+        BrandPack compat17 = new BrandPack(
+                "#005596", null, null, null, null, null, null, null, null,
+                null, null, null, null, "Title", "Sub", "ltr", "light");
+        assertNull(compat17.darkHeaderStartColor());
+        assertNull(compat17.heroTitle());
+
+        // Taxonomy suite-file & new injectAs resolvers
+        assertEquals("suite-file", cfg.taxonomy().getFirst().source());
+        assertEquals(Map.of("pKey", "gamma"), cfg.resolveTestParameters(Map.of("testParam", "gamma")));
+        assertEquals(Map.of("test", "LoginTest"), cfg.resolveTestFilters(Map.of()));
+        assertEquals(List.of("smoke", "regression"), cfg.resolveIncludeGroups(Map.of()));
+        assertEquals(List.of("flaky", "wip"), cfg.resolveExcludeGroups(Map.of()));
+        assertThrows(IllegalArgumentException.class,
+                () -> cfg.resolveIncludeGroups(Map.of("inc", "good,bad group!")));
+
+        // Mobile, services, presets, overviewDocs, secrets, runner, targets, hook options
+        assertEquals("com.acme.mobile", cfg.mobile().androidPackageId());
+        assertEquals(List.of("com.acme.prod"), cfg.mobile().forbiddenPackageIds());
+        assertEquals(List.of("Acme-Stage", "Acme Dev"), cfg.mobile().iosBuildSchemes());
+        assertEquals(":app:assembleDebug", cfg.mobile().androidBuildTask());
+        assertEquals(1, cfg.services().size());
+        assertEquals(8089, cfg.services().getFirst().tcpPort());
+        assertEquals(1, cfg.presets().size());
+        assertEquals("beta", cfg.presets().getFirst().parameters().get("testParam"));
+        assertEquals(2, cfg.overviewDocs().size());
+        assertEquals("issues-digest", cfg.overviewDocs().get(1).type());
+        assertEquals(1, cfg.secrets().sessionFiles().size());
+        assertEquals("sessionId", cfg.secrets().sessionFiles().getFirst().field());
+        assertEquals(1, cfg.secrets().keys().size());
+        assertEquals("auth", cfg.secrets().keys().getFirst().category());
+        assertEquals(List.of("src/test/resources/config/runtime.properties"), cfg.runner().postRunRestorePaths());
+        assertEquals("stage-profile", cfg.targets().get("staging").mavenProfile());
+        assertEquals("X-Tenant=tenant.id", cfg.hooks().getFirst().options().get("headersFromProperties"));
+        assertEquals("session.sessionId", cfg.hooks().getFirst().options().get("extractPath"));
+
+        // withBrand preserves all new blocks
+        ShaftDashboardConfig rebranded = cfg.withBrand(BrandPack.defaults(), List.of("w1"));
+        assertEquals(1, rebranded.services().size());
+        assertEquals(1, rebranded.presets().size());
+        assertEquals(2, rebranded.overviewDocs().size());
+        assertEquals("com.acme.mobile", rebranded.mobile().androidPackageId());
+        assertEquals("stage-profile", rebranded.targets().get("staging").mavenProfile());
+
+        // toPublicConfigMap exposes non-secret metadata (hooks id/type/severity only)
+        Map<String, Object> pub = cfg.toPublicConfigMap();
+        assertNotNull(pub.get("services"));
+        assertNotNull(pub.get("presets"));
+        assertNotNull(pub.get("mobile"));
+        assertNotNull(pub.get("targets"));
+        List<?> pubHooks = (List<?>) pub.get("hooks");
+        Map<?, ?> firstHook = (Map<?, ?>) pubHooks.getFirst();
+        assertEquals(3, firstHook.size());
+        assertEquals("refresh-web", firstHook.get("id"));
+        assertFalse(firstHook.containsKey("url"));
+
+        Map<?, ?> pubBrand = (Map<?, ?>) pub.get("brand");
+        assertEquals("#0B192C", pubBrand.get("darkHeaderStartColor"));
+        assertEquals("Unified Execution Hub", pubBrand.get("heroTitle"));
+
+        // Strict rejections: path traversal, unsafe commands, invalid port, bad doc type
+        assertThrows(SecurityException.class, () -> YamlConfigLoader.parseStrict(repo,
+                "taxonomy:\n  - id: bad\n    source: suite-file\n    path: ../escape.xml\n"));
+        assertThrows(SecurityException.class, () -> YamlConfigLoader.parseStrict(repo,
+                "overview:\n  docs:\n    - id: d1\n      path: ../../etc/passwd\n      type: markdown-table\n"));
+        assertThrows(IllegalArgumentException.class, () -> YamlConfigLoader.parseStrict(repo,
+                "overview:\n  docs:\n    - id: d1\n      path: docs/a.md\n      type: raw-html\n"));
+        assertThrows(SecurityException.class, () -> YamlConfigLoader.parseStrict(repo,
+                "secrets:\n  sessionFiles:\n    - path: /etc/shadow.json\n      field: tok\n"));
+        assertThrows(SecurityException.class, () -> YamlConfigLoader.parseStrict(repo,
+                "runner:\n  postRunRestorePaths:\n    - ../outside.properties\n"));
+        assertThrows(SecurityException.class, () -> YamlConfigLoader.parseStrict(repo,
+                "mobile:\n  androidBuildDir: ../../etc\n"));
+        assertThrows(IllegalArgumentException.class, () -> YamlConfigLoader.parseStrict(repo,
+                "services:\n  - id: s1\n    tcpPort: 70000\n"));
+        assertThrows(IllegalArgumentException.class, () -> YamlConfigLoader.parseStrict(repo,
+                "services:\n  - id: s1\n    startCommand: [\"sh\", \"-c\", \"echo hi; rm -rf /\"]\n"));
+    }
+
+    private static String declarativeParityYaml() {
+        return """
+                version: 1
+                project:
+                  name: Declarative QA
+                  buildTool: maven
+                  frameworks: [testng]
+                  platforms: [web, android, ios]
+                brand:
+                  accentColor: "#005596"
+                  darkHeaderStart: "#0B192C"
+                  darkHeaderEnd: "#1E3A5F"
+                  heroEyebrow: "QUALITY OPERATIONS"
+                  heroTitle: "Unified Execution Hub"
+                  heroSubtitle: "Declarative multi-platform test orchestration"
+                  allureLogoFilePattern: "custom-logo\\\\.(?:png|svg)"
+                  logo: assets/logo.svg
+                taxonomy:
+                  - id: core-suite
+                    label: Core Suite File
+                    source: suite-file
+                    path: src/test/resources/suites/core.xml
+                parameters:
+                  - key: testParam
+                    label: Test Param
+                    type: text
+                    default: alpha
+                    injectAs: testParameter
+                    propertyName: pKey
+                  - key: filter
+                    label: Filter
+                    type: text
+                    default: LoginTest
+                    injectAs: testFilter
+                    propertyName: test
+                  - key: inc
+                    label: Include Groups
+                    type: text
+                    default: smoke,regression
+                    injectAs: includeGroups
+                    propertyName: groups
+                  - key: exc
+                    label: Exclude Groups
+                    type: text
+                    default: flaky,wip
+                    injectAs: excludeGroups
+                    propertyName: excludedGroups
+                mobile:
+                  androidAppPaths:
+                    - apps/app-debug.apk
+                    - ../android-app/app/build/outputs/apk/debug/app-debug.apk
+                  androidPackageId: com.acme.mobile
+                  forbiddenPackageIds: [com.acme.prod]
+                  iosSimAppPaths:
+                    - apps/Acme.app
+                  iosBundleId: com.acme.ios
+                  iosDerivedDataPrefix: Acme-
+                  iosBuildWorkspace: ../ios-app/Acme.xcworkspace
+                  iosBuildSchemes: [Acme-Stage, Acme Dev]
+                  androidBuildDir: ../android-app
+                  androidBuildTask: ":app:assembleDebug"
+                services:
+                  - id: mock-api
+                    label: Local Mock API
+                    tcpPort: 8089
+                    startCommand: ["java", "-version"]
+                    stopCommand: ["echo", "stopped"]
+                presets:
+                  - id: fast-smoke
+                    label: Fast Smoke
+                    scope: group
+                    scopeId: smoke
+                    groups: [smoke, sanity]
+                    runType: immediate
+                    parameters:
+                      testParam: beta
+                overview:
+                  docs:
+                    - id: matrix
+                      title: Coverage Matrix
+                      path: docs/coverage.md
+                      type: markdown-table
+                    - id: issues
+                      title: Known Issues
+                      path: docs/issues.md
+                      type: issues-digest
+                secrets:
+                  sessionFiles:
+                    - path: sessions/web-auth.json
+                      label: Web Portal Session
+                      field: sessionId
+                  keys:
+                    - key: API_TOKEN
+                      category: auth
+                      label: Primary API Token
+                runner:
+                  postRunRestorePaths:
+                    - src/test/resources/config/runtime.properties
+                targets:
+                  staging:
+                    mavenProfile: stage-profile
+                    systemProperties:
+                      targetEnv: staging
+                hooks:
+                  preflight:
+                    - id: refresh-web
+                      type: http-session-refresh
+                      urlTemplate: "https://auth.example.com/refresh?t=${token}"
+                      headersFromProperties: "X-Tenant=tenant.id"
+                      writeTargetField: sessionId
+                      extractPath: session.sessionId
+                      bodyTemplate: "{}"
+                      severity: warn
+                """;
+    }
+
+    @Test
+    void resolvesCanonicalRepoOrSiblingPathsAndValidatesDerivedDataPrefix(@TempDir Path parentDir) throws Exception {
+        Path repo = Files.createDirectories(parentDir.resolve("main-repo"));
+        Path sibling = Files.createDirectories(parentDir.resolve("sibling-app"));
+        Path repoApk = Files.createDirectories(repo.resolve("target/apk")).resolve("app.apk");
+        Files.writeString(repoApk, "apk", StandardCharsets.UTF_8);
+        Path sibApk = sibling.resolve("sib.apk");
+        Files.writeString(sibApk, "apk", StandardCharsets.UTF_8);
+
+        assertEquals(repoApk.toRealPath(),
+                YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(repo, "target/apk/app.apk"));
+        assertEquals(sibApk.toRealPath(),
+                YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(repo, "../sibling-app/sib.apk"));
+        assertNull(YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(repo, null));
+        assertNull(YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(repo, "../../escape.apk"));
+        assertNull(YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(repo, "/etc/passwd"));
+        assertNull(YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(repo, "target/apk/missing.apk"));
+
+        ShaftDashboardConfig ddCfg = YamlConfigLoader.parseStrict(repo, """
+                version: 1
+                mobile:
+                  iosDerivedDataPrefix: "~/Library/Developer/Xcode/DerivedData/WDA"
+                """);
+        assertEquals("~/Library/Developer/Xcode/DerivedData/WDA", ddCfg.mobile().iosDerivedDataPrefix());
+
+        assertThrows(IllegalArgumentException.class, () -> YamlConfigLoader.parseStrict(repo, """
+                version: 1
+                mobile:
+                  iosDerivedDataPrefix: "../bad;path"
+                """));
+
+        // Non-strict load records warnings instead of throwing on invalid mobile/service/target entries
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                mobile:
+                  iosDerivedDataPrefix: "../bad;path"
+                  androidAppPaths:
+                    - "../../escape.apk"
+                  androidBuildTask: "bad;task"
+                services:
+                  - id: "bad id!"
+                    tcpPort: 99999
+                    startCommand: ["sh", "-c", "rm;bad"]
+                targets:
+                  "bad target!":
+                    mavenProfile: "bad;prof"
+                """, StandardCharsets.UTF_8);
+        ShaftDashboardConfig lenient = YamlConfigLoader.loadOrDefault(repo);
+        assertFalse(lenient.configWarnings().isEmpty());
+    }
 }

@@ -234,4 +234,122 @@ class CatalogAndValidationTest {
         assertThrows(IllegalArgumentException.class, () -> TransientSuiteXmlBuilder.renderXml(
                 "BadMethod", List.of(), List.of("com.example.LoginTest"), List.of("bad method!"), Map.of()));
     }
+
+    @Test
+    void emitsDistinctTaxScopesSuiteFilePresetsOverviewPanelsAndValidatesTaxScope(@TempDir Path repo)
+            throws Exception {
+        Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        Path suitesDir = Files.createDirectories(repo.resolve("src/test/resources/suites"));
+        Files.writeString(suitesDir.resolve("smoke.xml"), "<suite name=\"Smoke\"><test name=\"T\"/></suite>",
+                StandardCharsets.UTF_8);
+        Files.writeString(suitesDir.resolve("nightly-gate.xml"), "<suite name=\"Nightly\"><test name=\"N\"/></suite>",
+                StandardCharsets.UTF_8);
+
+        Path docsDir = Files.createDirectories(repo.resolve("docs"));
+        Files.writeString(docsDir.resolve("coverage.md"), """
+                # Coverage Matrix
+                | Module | Owner | Status |
+                | --- | :---: | ---: |
+                | Checkout | QA Core | Ready |
+                | Payments | FinOps | In Progress |
+                """, StandardCharsets.UTF_8);
+        Files.writeString(docsDir.resolve("issues.md"), """
+                ## Known Flakes
+                - [ ] Payment gateway sandbox timeout
+                * Retry OTP flow on iOS 18
+                ### Environment Notes
+                - Use staging profile for nightly runs
+                """, StandardCharsets.UTF_8);
+
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                taxonomy:
+                  - id: smokeSuites
+                    label: Smoke XMLs
+                    source: suite-dir
+                    path: src/test/resources/suites
+                  - id: nightlyGate
+                    label: Nightly Gate Suite
+                    source: suite-file
+                    path: src/test/resources/suites/nightly-gate.xml
+                  - id: missingGate
+                    label: Missing Gate
+                    source: suite-file
+                    path: src/test/resources/suites/does-not-exist.xml
+                presets:
+                  - id: quick-smoke
+                    label: Quick Smoke
+                    scope: tax:nightlyGate
+                    runType: immediate
+                    groups:
+                      - smoke
+                    parameters:
+                      env: staging
+                overview:
+                  docs:
+                    - id: cov-table
+                      title: Module Coverage
+                      path: docs/coverage.md
+                      type: markdown-table
+                    - id: open-issues
+                      title: Open Issues Digest
+                      path: docs/issues.md
+                      type: issues-digest
+                """, StandardCharsets.UTF_8);
+
+        // normalizeScope accepts tax:<safe-id> preserving case and rejects malformed taxonomy scopes
+        assertEquals("tax:smokeSuites", DashboardRunValidator.normalizeScope("tax:smokeSuites"));
+        assertEquals("tax:nightlyGate", DashboardRunValidator.normalizeScope("TAX:nightlyGate"));
+        assertThrows(IllegalArgumentException.class, () -> DashboardRunValidator.normalizeScope("tax:"));
+        assertThrows(IllegalArgumentException.class, () -> DashboardRunValidator.normalizeScope("tax:bad;id"));
+
+        Map<String, Object> cat = new SuiteCatalog(repo).buildCatalog();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> scopes = (List<Map<String, Object>>) cat.get("scopes");
+        Map<String, Object> suiteDirScope = scopes.stream()
+                .filter(s -> "tax:smokeSuites".equals(s.get("id")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("smokeSuites", suiteDirScope.get("taxonomyId"));
+        assertEquals("suite-dir", suiteDirScope.get("taxonomySource"));
+        assertEquals("src/test/resources/suites", suiteDirScope.get("taxonomyPath"));
+
+        Map<String, Object> suiteFileScope = scopes.stream()
+                .filter(s -> "tax:nightlyGate".equals(s.get("id")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(false, suiteFileScope.get("requiresPicker"));
+        assertEquals("none", suiteFileScope.get("pickerType"));
+        assertEquals("src/test/resources/suites/nightly-gate.xml", suiteFileScope.get("suitePath"));
+        assertEquals(1, suiteFileScope.get("count"));
+        assertTrue(scopes.stream().noneMatch(s -> "tax:missingGate".equals(s.get("id"))));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> presets = (List<Map<String, Object>>) cat.get("presets");
+        assertNotNull(presets);
+        assertEquals(1, presets.size());
+        assertEquals("quick-smoke", presets.get(0).get("id"));
+        assertEquals("tax:nightlyGate", presets.get(0).get("scope"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> panels = (List<Map<String, Object>>) cat.get("overviewPanels");
+        assertNotNull(panels);
+        assertEquals(2, panels.size());
+        Map<String, Object> tablePanel = panels.get(0);
+        assertEquals("markdown-table", tablePanel.get("type"));
+        assertEquals(List.of("Module", "Owner", "Status"), tablePanel.get("headers"));
+        @SuppressWarnings("unchecked")
+        List<List<String>> rows = (List<List<String>>) tablePanel.get("rows");
+        assertEquals(2, rows.size());
+        assertEquals(List.of("Checkout", "QA Core", "Ready"), rows.get(0));
+
+        Map<String, Object> digestPanel = panels.get(1);
+        assertEquals("issues-digest", digestPanel.get("type"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> sections = (List<Map<String, Object>>) digestPanel.get("sections");
+        assertEquals(2, sections.size());
+        assertEquals("Known Flakes", sections.get(0).get("heading"));
+        assertEquals(List.of("[ ] Payment gateway sandbox timeout", "Retry OTP flow on iOS 18"),
+                sections.get(0).get("items"));
+    }
 }

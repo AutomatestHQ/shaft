@@ -2,6 +2,8 @@ package com.shaft.dashboard.runner;
 
 import com.shaft.dashboard.cloud.CloudProvider;
 import com.shaft.dashboard.cloud.CloudTargetResolver;
+import com.shaft.dashboard.config.ShaftDashboardConfig;
+import com.shaft.dashboard.config.YamlConfigLoader;
 import com.shaft.dashboard.internal.DashboardJson;
 import com.shaft.dashboard.internal.DashboardRunValidator;
 import com.shaft.dashboard.internal.HostEnvSupport;
@@ -10,6 +12,7 @@ import com.shaft.dashboard.setup.AndroidAvdResolver;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,34 +89,16 @@ final class DefaultTargetProvider implements TargetProvider {
         return out;
     }
 
-    private static List<String> buildLocalMobileProperties(
+    static List<String> buildLocalMobileProperties(
             Path repoRoot, String platform, Map<String, Object> params) {
+        ShaftDashboardConfig cfg = YamlConfigLoader.loadOrDefault(repoRoot);
         List<String> props = new ArrayList<>();
         props.add("-DexecutionAddress=127.0.0.1:4723");
+        props.add("-DremoteServerConnectionAttemptTimeout=240");
         if ("ios".equals(platform)) {
-            props.add("-DtargetOperatingSystem=IOS");
-            props.add("-Dmobile_automationName=XCUITest");
+            appendLocalIosProperties(repoRoot, cfg.mobile(), params, props);
         } else {
-            props.add("-DtargetOperatingSystem=ANDROID");
-            props.add("-Dmobile_automationName=UiAutomator2");
-        }
-        String udid = DashboardJson.str(params, "mobileUdid", "").trim();
-        if (!udid.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(udid).matches()) {
-            props.add("-Dmobile_udid=" + udid);
-        }
-        if ("android".equals(platform)) {
-            String avd = DashboardJson.str(params, "emulatorAvd", "").trim();
-            if (avd.isEmpty()) {
-                Path avdHome = AndroidAvdResolver.resolveAvdHome(
-                        System.getenv(), System.getProperty("user.home", ""));
-                AndroidAvdResolver.AvdCandidate best = AndroidAvdResolver.selectBestCompatibleAvd(avdHome, null);
-                if (best != null) {
-                    avd = best.name();
-                }
-            }
-            if (!avd.isEmpty() && DashboardRunValidator.SAFE_DEVICE_NAME.matcher(avd).matches()) {
-                props.add("-Dmobile_deviceName=" + avd);
-            }
+            appendLocalAndroidProperties(params, props);
         }
         String artifact = findLocalMobileArtifact(repoRoot, platform);
         if (!artifact.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(artifact).matches()) {
@@ -122,14 +107,123 @@ final class DefaultTargetProvider implements TargetProvider {
         return props;
     }
 
+    private static void appendLocalIosProperties(
+            Path repoRoot,
+            ShaftDashboardConfig.MobileConfig mobileCfg,
+            Map<String, Object> params,
+            List<String> props) {
+        props.add("-DtargetOperatingSystem=IOS");
+        props.add("-Dmobile_automationName=XCUITest");
+
+        String simDevice = DashboardJson.str(params, "simDevice", "").trim();
+        if (!simDevice.isEmpty() && DashboardRunValidator.SAFE_DEVICE_NAME.matcher(simDevice).matches()) {
+            props.add("-Dmobile_deviceName=" + simDevice);
+        }
+        String simOs = DashboardJson.str(params, "simOs", "").trim();
+        if (!simOs.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(simOs).matches()) {
+            props.add("-Dmobile_platformVersion=" + simOs);
+        }
+        String udid = DashboardJson.str(params, "mobileUdid", "").trim();
+        if (!udid.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(udid).matches()) {
+            props.add("-Dmobile_udid=" + udid);
+        }
+        String bundleId = firstNonBlank(
+                DashboardJson.str(params, "iosBundleId", ""),
+                DashboardJson.str(params, "bundleId", ""),
+                mobileCfg.iosBundleId());
+        if (!bundleId.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(bundleId).matches()) {
+            props.add("-Dmobile_bundleId=" + bundleId);
+        }
+        int wdaPort = DashboardJson.intVal(params.get("wdaLocalPort"), 8100);
+        if (wdaPort < 1024 || wdaPort > 65535) {
+            wdaPort = 8100;
+        }
+        props.add("-Dmobile_wdaLocalPort=" + wdaPort);
+
+        String derivedDataRaw = firstNonBlank(
+                DashboardJson.str(params, "derivedDataPath", ""),
+                mobileCfg.iosDerivedDataPrefix());
+        String derivedData = expandHomePrefix(derivedDataRaw);
+        if (!derivedData.isEmpty() && !derivedData.contains("..") && derivedData.indexOf('\0') < 0
+                && DashboardRunValidator.SAFE_CLI_ARG.matcher(derivedData).matches()) {
+            props.add("-Dmobile_derivedDataPath=" + derivedData);
+            Path ddPath = resolveDerivedDataPath(repoRoot, derivedData);
+            if (LocalMobileLifecycle.hasPrebuiltWda(ddPath, simOs.isEmpty() ? null : simOs)) {
+                props.add("-Dmobile_usePrebuiltWDA=true");
+            }
+        }
+        props.add("-Dmobile_wdaLaunchTimeout=120000");
+        props.add("-Dmobile_wdaStartupRetries=4");
+        props.add("-Dmobile_wdaStartupRetryInterval=10000");
+        props.add("-Dmobile_simulatorStartupTimeout=180000");
+        props.add("-Dmobile_appPackage=");
+        props.add("-Dmobile_appActivity=");
+        props.add("-Dmobile_avd=");
+    }
+
+    private static void appendLocalAndroidProperties(Map<String, Object> params, List<String> props) {
+        props.add("-DtargetOperatingSystem=ANDROID");
+        props.add("-Dmobile_automationName=UiAutomator2");
+        String udid = DashboardJson.str(params, "mobileUdid", "").trim();
+        if (!udid.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(udid).matches()) {
+            props.add("-Dmobile_udid=" + udid);
+        }
+        String avd = DashboardJson.str(params, "emulatorAvd", "").trim();
+        if (avd.isEmpty()) {
+            Path avdHome = AndroidAvdResolver.resolveAvdHome(
+                    System.getenv(), System.getProperty("user.home", ""));
+            AndroidAvdResolver.AvdCandidate best = AndroidAvdResolver.selectBestCompatibleAvd(avdHome, null);
+            if (best != null) {
+                avd = best.name();
+            }
+        }
+        if (!avd.isEmpty() && DashboardRunValidator.SAFE_DEVICE_NAME.matcher(avd).matches()) {
+            props.add("-Dmobile_deviceName=" + avd);
+        }
+        props.add("-Dmobile_bundleId=");
+    }
+
+    private static String expandHomePrefix(String raw) {
+        String trimmed = raw == null ? "" : raw.trim();
+        if (trimmed.startsWith("~/")) {
+            String home = System.getProperty("user.home", "");
+            if (!home.isBlank()) {
+                return home + trimmed.substring(1);
+            }
+        }
+        return trimmed;
+    }
+
+    private static Path resolveDerivedDataPath(Path repoRoot, String derivedData) {
+        Path p = Paths.get(derivedData);
+        return p.isAbsolute() ? p.normalize() : repoRoot.resolve(p).normalize();
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String v : values) {
+            if (v != null && !v.isBlank()) {
+                return v.trim();
+            }
+        }
+        return "";
+    }
+
     static String findLocalMobileArtifact(Path repoRoot, String platform) {
-        List<String> candidates = "ios".equals(platform)
-                ? List.of("target/ios/app.app", "target/shaft-dashboard/app.app")
-                : List.of("target/apk/app-under-test.apk", "target/shaft-dashboard/app-under-test.apk");
+        ShaftDashboardConfig cfg = YamlConfigLoader.loadOrDefault(repoRoot);
+        List<String> candidates = new ArrayList<>();
+        if ("ios".equals(platform)) {
+            candidates.addAll(cfg.mobile().iosSimAppPaths());
+            candidates.add("target/ios/app.app");
+            candidates.add("target/shaft-dashboard/app.app");
+        } else {
+            candidates.addAll(cfg.mobile().androidAppPaths());
+            candidates.add("target/apk/app-under-test.apk");
+            candidates.add("target/shaft-dashboard/app-under-test.apk");
+        }
         for (String rel : candidates) {
-            Path p = repoRoot.resolve(rel).normalize();
-            if (p.startsWith(repoRoot) && Files.exists(p) && !Files.isSymbolicLink(p)) {
-                return rel;
+            Path resolved = YamlConfigLoader.resolveCanonicalRepoOrSiblingPath(repoRoot, rel);
+            if (resolved != null && Files.exists(resolved)) {
+                return rel.trim();
             }
         }
         return "";

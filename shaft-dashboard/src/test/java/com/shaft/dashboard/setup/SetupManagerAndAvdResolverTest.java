@@ -13,6 +13,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -178,7 +180,7 @@ class SetupManagerAndAvdResolverTest {
         assertEquals(true, mgr.executeAction(Map.of("action", "start-ios-sim")).get("accepted"));
         assertTrue(((List<?>) mgr.getSetupGuide().get("availableActions")).containsAll(
                 List.of("install-appium", "install-appium-drivers", "create-default-avd",
-                        "xcode-first-launch", "download-ios-runtime", "device-reset")));
+                        "xcode-first-launch", "download-ios-runtime", "reset-host-proxy", "device-reset")));
         Path avdHome = Files.createDirectories(repo.resolve(".android/avd"));
         Path avdDir = Files.createDirectories(avdHome.resolve("Pixel.avd"));
         Files.writeString(avdHome.resolve("Pixel.ini"), "target=android-0\n", StandardCharsets.UTF_8);
@@ -255,6 +257,199 @@ class SetupManagerAndAvdResolverTest {
             } finally {
                 appiumMock.stop(0);
             }
+        }
+    }
+
+    @Test
+    void resolvesDynamicAvdImageAndPixelGuardsProxyResetAndValidatesApkIntegrity(@TempDir Path temp) throws Exception {
+        String sdkList = """
+                Installed packages:
+                  system-images;android-37;google_apis;arm64-v8a | 1
+                  system-images;android-36;google_apis_ps16k;arm64-v8a | 1
+                  system-images;android-36;google_apis_playstore;arm64-v8a | 2
+                  system-images;android-36;google_apis;arm64-v8a | 3
+                  system-images;android-35;google_apis;arm64-v8a | 4
+                """;
+        assertEquals("system-images;android-36;google_apis;arm64-v8a",
+                MobileRemediationActions.selectLatestSystemImage(sdkList, "arm64-v8a"));
+        assertEquals("system-images;android-35;google_apis;x86_64",
+                MobileRemediationActions.selectLatestSystemImage("no images", "x86_64"));
+
+        String devList = """
+                pixel_7
+                pixel_8_pro
+                pixel_9_pro_fold
+                pixel_9_pro
+                pixel_9
+                pixel_tablet
+                """;
+        assertEquals("pixel_9", MobileRemediationActions.selectLatestPixelDevice(devList));
+        assertEquals("pixel_7", MobileRemediationActions.selectLatestPixelDevice(""));
+
+        List<String> logs = new java.util.ArrayList<>();
+        assertEquals(1, MobileRemediationActions.resetHostProxyWith(temp, "macos", Map.of(), logs::add));
+        assertEquals(1, MobileRemediationActions.resetHostProxyWith(
+                temp, "macos", Map.of("confirm", "yes"), logs::add));
+        assertEquals(1, MobileRemediationActions.resetHostProxyWith(
+                temp, "linux", Map.of("confirm", "RESET"), logs::add));
+        assertEquals(List.of("Wi-Fi", "USB 10/100/1000 LAN"),
+                MobileRemediationActions.parseMacNetworkServices(
+                        "An asterisk (*) denotes that a network service is disabled.\nWi-Fi\n*Bluetooth PAN\nUSB 10/100/1000 LAN\n"));
+
+        // APK ZIP integrity & forbidden package ID check
+        Path validApk = temp.resolve("valid.apk");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(validApk))) {
+            zos.putNextEntry(new ZipEntry("AndroidManifest.xml"));
+            zos.write("manifest-bytes".getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+        }
+        assertTrue(MobileRemediationActions.verifyZipIntegrity(validApk));
+
+        Path corruptApk = temp.resolve("corrupt.apk");
+        Files.writeString(corruptApk, "not-a-valid-zip", StandardCharsets.UTF_8);
+        assertFalse(MobileRemediationActions.verifyZipIntegrity(corruptApk));
+
+        assertEquals("com.prod.forbidden",
+                MobileRemediationActions.checkForbiddenPackageId(
+                        "package: name='com.prod.forbidden' versionCode='10'",
+                        List.of("com.prod.forbidden", "com.other.prod")));
+        assertNull(MobileRemediationActions.checkForbiddenPackageId(
+                "package: name='com.staging.app' versionCode='10'",
+                List.of("com.prod.forbidden")));
+
+        assertEquals(1, MobileRemediationActions.stageApkWith(
+                temp, "adb", corruptApk, null, List.of(), logs::add));
+        assertEquals(1, MobileRemediationActions.stageApkWith(
+                temp, "adb", validApk, null, List.of("com.prod.forbidden"), logs::add));
+
+        if (!"windows".equals(com.shaft.dashboard.internal.HostEnvSupport.detectOsFamily())) {
+            Path fakeAapt = temp.resolve("fake-aapt.sh");
+            Files.writeString(fakeAapt, "#!/bin/sh\necho \"package: name='com.prod.forbidden' versionCode='1'\"\n",
+                    StandardCharsets.UTF_8);
+            assertTrue(fakeAapt.toFile().setExecutable(true));
+            Path fakeAdb = temp.resolve("fake-adb.sh");
+            Files.writeString(fakeAdb, "#!/bin/sh\nexit 0\n", StandardCharsets.UTF_8);
+            assertTrue(fakeAdb.toFile().setExecutable(true));
+
+            assertEquals(1, MobileRemediationActions.stageApkWith(
+                    temp, fakeAdb.toString(), validApk, fakeAapt.toString(),
+                    List.of("com.prod.forbidden"), logs::add));
+            assertEquals(0, MobileRemediationActions.stageApkWith(
+                    temp, fakeAdb.toString(), validApk, fakeAapt.toString(),
+                    List.of("com.other.prod"), logs::add));
+        }
+    }
+
+    @Test
+    void executesConfiguredServicesHooksAndMobileBuildSetupActions(@TempDir Path repo) throws Exception {
+        String os = com.shaft.dashboard.internal.HostEnvSupport.detectOsFamily();
+        if ("windows".equals(os)) {
+            return;
+        }
+        try (java.net.ServerSocket listener = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))) {
+            int openPort = listener.getLocalPort();
+            int closedPort;
+            try (java.net.ServerSocket tmp = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+                closedPort = tmp.getLocalPort();
+            }
+
+            Path androidDir = Files.createDirectories(repo.resolve("android-app"));
+            Path fakeGradle = androidDir.resolve("gradlew");
+            Files.writeString(fakeGradle, "#!/bin/sh\necho 'Gradle build OK'\nexit 0\n", StandardCharsets.UTF_8);
+            assertTrue(fakeGradle.toFile().setExecutable(true));
+
+            Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                    version: 1
+                    project:
+                      name: SetupActionsTest
+                    mobile:
+                      androidBuildDir: android-app
+                      androidBuildTask: assembleDebug
+                      iosBuildWorkspace: ios/App.xcworkspace
+                      iosBuildSchemes:
+                        - Staging
+                    services:
+                      - id: mock-open
+                        label: Open Service
+                        tcpPort: %d
+                        startCommand: ["sh", "-c", "exit 0"]
+                        stopCommand: ["sh", "-c", "exit 0"]
+                      - id: mock-cli
+                        label: CLI Service
+                        tcpPort: %d
+                        startCommand: ["java", "-version"]
+                        stopCommand: ["java", "-version"]
+                      - id: mock-fail
+                        label: Failing Service
+                        tcpPort: %d
+                        startCommand: ["sh", "-c", "exit 2"]
+                      - id: mock-nocmd
+                        label: No Cmd Service
+                        tcpPort: %d
+                    hooks:
+                      preflight:
+                        - id: ok-hook
+                          type: command
+                          command: ["java", "-version"]
+                          timeoutSeconds: 10
+                          severity: warn
+                    """.formatted(openPort, openPort, closedPort, closedPort), StandardCharsets.UTF_8);
+
+            DashboardProcessStreamer streamer = new DashboardProcessStreamer(repo);
+            SystemProbe probe = new SystemProbe(repo);
+            com.shaft.dashboard.secrets.SecretsStore secrets = new com.shaft.dashboard.secrets.SecretsStore(repo);
+            SetupManager mgr = new SetupManager(repo, streamer, probe, secrets);
+
+            Map<String, Object> svcStatus = mgr.getServicesStatus();
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> svcs = (List<Map<String, Object>>) svcStatus.get("services");
+            assertEquals(4, svcs.size());
+            assertEquals(true, svcs.get(0).get("running"));
+            assertEquals(false, svcs.get(2).get("running"));
+
+            java.util.function.Function<Map<String, Object>, DashboardProcessStreamer.TaskInfo> runAndWait = body -> {
+                Map<String, Object> ack = mgr.executeAction(body);
+                String tid = String.valueOf(ack.get("taskId"));
+                DashboardProcessStreamer.TaskInfo info = streamer.getTask(tid);
+                assertNotNull(info);
+                Thread wt = info.workerThread;
+                if (wt != null) {
+                    try {
+                        wt.join(15_000L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return info;
+            };
+
+            // service-start: already open, cli (tcpPort 0), early exit, missing startCommand, unknown
+            assertEquals(0, runAndWait.apply(Map.of("action", "service-start", "serviceId", "mock-open")).exitCode);
+            assertEquals(0, runAndWait.apply(Map.of("action", "service-start", "serviceId", "mock-cli")).exitCode);
+            assertEquals(1, runAndWait.apply(Map.of("action", "service-start", "serviceId", "mock-fail")).exitCode);
+            assertEquals(1, runAndWait.apply(Map.of("action", "service-start", "serviceId", "mock-nocmd")).exitCode);
+            assertEquals(1, runAndWait.apply(Map.of("action", "service-start", "serviceId", "unknown-svc")).exitCode);
+
+            // service-stop: valid, missing stopCommand, unknown
+            assertEquals(0, runAndWait.apply(Map.of("action", "service-stop", "serviceId", "mock-cli")).exitCode);
+            assertEquals(1, runAndWait.apply(Map.of("action", "service-stop", "serviceId", "mock-nocmd")).exitCode);
+            assertEquals(1, runAndWait.apply(Map.of("action", "service-stop", "serviceId", "unknown-svc")).exitCode);
+
+            // run-hook: valid, unknown, blank
+            assertEquals(0, runAndWait.apply(Map.of("action", "run-hook", "hookId", "ok-hook")).exitCode);
+            assertEquals(1, runAndWait.apply(Map.of("action", "run-hook", "hookId", "no-such-hook")).exitCode);
+            assertEquals(1, runAndWait.apply(Map.of("action", "run-hook")).exitCode);
+
+            // build-mobile-app: android success, unsupported platform, ios guard
+            assertEquals(0, runAndWait.apply(Map.of("action", "build-mobile-app", "platform", "android")).exitCode);
+            assertEquals(1, runAndWait.apply(Map.of("action", "build-mobile-app", "platform", "web")).exitCode);
+            assertEquals(1, runAndWait.apply(Map.of("action", "build-mobile-app", "platform", "ios", "scheme", "Forbidden")).exitCode);
+
+            // simDevice validation allows human simulator names with spaces and rejects traversal
+            assertEquals(true, mgr.executeAction(Map.of("action", "shutdown-simulator", "simDevice", "iPhone 16")).get("accepted"));
+            assertThrows(IllegalArgumentException.class,
+                    () -> mgr.executeAction(Map.of("action", "shutdown-simulator", "simDevice", "../bad")));
+            streamer.stopAllRunningTasks();
         }
     }
 }
