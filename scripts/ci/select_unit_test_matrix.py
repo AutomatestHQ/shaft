@@ -82,9 +82,16 @@ def parse_reactor_modules(root: Path = ROOT) -> list[str]:
 
 def build_reverse_dependencies(root: Path = ROOT) -> dict[str, set[str]]:
     """Build `module -> set(direct reverse dependents)` from reactor POMs."""
+    reverse, _ = build_dependency_graphs(root)
+    return reverse
+
+
+def build_dependency_graphs(root: Path = ROOT) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    """Build `(main_reverse_deps, test_jar_reverse_deps)` from reactor POMs."""
     modules = parse_reactor_modules(root)
     artifact_to_module: dict[str, str] = {}
     direct_deps: dict[str, set[str]] = {}
+    direct_test_jar_deps: dict[str, set[str]] = {}
 
     for module in modules:
         pom_path = root / module / "pom.xml"
@@ -95,14 +102,21 @@ def build_reverse_dependencies(root: Path = ROOT) -> dict[str, set[str]]:
         if artifact_id:
             artifact_to_module[artifact_id] = module
         deps: set[str] = set()
+        test_jar_deps: set[str] = set()
         for dep in pom_root.findall(".//m:dependencies/m:dependency", NS):
             group = (dep.findtext("m:groupId", namespaces=NS) or "").strip()
             aid = (dep.findtext("m:artifactId", namespaces=NS) or "").strip()
+            dep_type = (dep.findtext("m:type", namespaces=NS) or "").strip()
+            classifier = (dep.findtext("m:classifier", namespaces=NS) or "").strip()
             if group in ("io.github.shafthq", "${project.groupId}") and aid:
                 deps.add(aid)
+                if dep_type == "test-jar" or classifier == "tests":
+                    test_jar_deps.add(aid)
         direct_deps[module] = deps
+        direct_test_jar_deps[module] = test_jar_deps
 
     reverse: dict[str, set[str]] = {m: set() for m in modules}
+    test_jar_reverse: dict[str, set[str]] = {m: set() for m in modules}
     for module, dep_aids in direct_deps.items():
         allowed_targets = AGGREGATE_ONLY_DEPENDENTS.get(module)
         for aid in dep_aids:
@@ -112,7 +126,12 @@ def build_reverse_dependencies(root: Path = ROOT) -> dict[str, set[str]]:
             if allowed_targets is not None and target not in allowed_targets:
                 continue
             reverse.setdefault(target, set()).add(module)
-    return reverse
+    for module, dep_aids in direct_test_jar_deps.items():
+        for aid in dep_aids:
+            target = artifact_to_module.get(aid)
+            if target and target != module:
+                test_jar_reverse.setdefault(target, set()).add(module)
+    return reverse, test_jar_reverse
 
 
 def transitive_dependents(
@@ -205,19 +224,34 @@ def select_unit_test_matrix(
     ):
         return full_matrix_include(), "full"
 
-    reverse_deps = build_reverse_dependencies(root)
-    changed_modules: set[str] = set()
+    reverse_deps, test_jar_reverse_deps = build_dependency_graphs(root)
+    main_changed_modules: set[str] = set()
+    test_only_changed_modules: set[str] = set()
     for raw_path in changed_files:
         path = raw_path.strip().replace("\\", "/")
         while path.startswith("./"):
             path = path[2:]
         if not path or "/" not in path:
             continue
-        top = path.split("/", 1)[0]
-        if top in reverse_deps:
-            changed_modules.add(top)
+        top, rest = path.split("/", 1)
+        if top not in reverse_deps:
+            continue
+        if rest.startswith("src/test/"):
+            test_only_changed_modules.add(top)
+        else:
+            main_changed_modules.add(top)
 
-    affected = transitive_dependents(changed_modules, reverse_deps)
+    affected = transitive_dependents(main_changed_modules, reverse_deps)
+    # Test-only edits (`<module>/src/test/**`) are not packaged into main JARs;
+    # run the module itself plus transitive `<type>test-jar</type>` / `<classifier>tests</classifier>`
+    # consumers and their downstream dependents (#8856).
+    combined_reverse = {
+        mod: set(reverse_deps.get(mod, ())) | set(test_jar_reverse_deps.get(mod, ()))
+        for mod in set(reverse_deps) | set(test_jar_reverse_deps)
+    }
+    for mod in test_only_changed_modules:
+        affected.add(mod)
+        affected.update(transitive_dependents(test_jar_reverse_deps.get(mod, ()), combined_reverse))
     unit_targets = set(UNIT_TEST_MODULES) | {SHAFT_ENGINE_MODULE}
     selected = affected & unit_targets
     if not selected:

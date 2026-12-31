@@ -73,6 +73,15 @@ updates:
       - dependency-name: "appium-uiautomator2-driver"
         versions: ["8.6.x", "8.7.0"]
     groups:
+      # Keep Appium server, inspector, drivers, and ws/shell-quote overrides aligned
+      # across appium, appium-ios, and appium-windows in one PR so refresh_setup_lock_pins.py
+      # never desyncs (#8848 / #8866).
+      appium-core:
+        patterns:
+          - "appium"
+          - "appium-*"
+          - "ws"
+          - "shell-quote"
       setup-npm-minor-patch:
         patterns:
           - "*"
@@ -84,6 +93,15 @@ updates:
         patterns:
           - "*"
         group-by: dependency-name
+      # Security twin of appium-core so security bumps (e.g. ws, shell-quote)
+      # stay synchronized across appium, appium-ios, and appium-windows.
+      appium-core-security:
+        applies-to: security-updates
+        patterns:
+          - "appium"
+          - "appium-*"
+          - "ws"
+          - "shell-quote"
       # Security jobs ship with an empty dependency-groups list unless the
       # group sets applies-to: security-updates. One dependency, one PR.
       setup-npm-security:

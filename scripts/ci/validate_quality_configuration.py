@@ -90,6 +90,12 @@ DEPENDABOT_DIRECTORIES = {
     "/legacy-shaft-engine",
     "/report-aggregate",
 }
+DEPENDABOT_NPM_SETUP_DIRECTORIES = {
+    "/shaft-infrastructure/src/main/resources/com/shaft/infrastructure/appium",
+    "/shaft-infrastructure/src/main/resources/com/shaft/infrastructure/appium-ios",
+    "/shaft-infrastructure/src/main/resources/com/shaft/infrastructure/appium-windows",
+    "/shaft-infrastructure/src/main/resources/com/shaft/infrastructure/reporting",
+}
 JAVA_25_UNSAFE_FLAG = "--sun-misc-unsafe-memory-access=allow"
 IGNORE_UNRECOGNIZED_VM_OPTIONS = "-XX:+IgnoreUnrecognizedVMOptions"
 FORBIDDEN_OPTIONAL_COVERAGE_SETTINGS = (
@@ -645,6 +651,24 @@ def validate_codeql_build_mode(workflow: str) -> list[str]:
     return []
 
 
+def _dependabot_covers_npm_setup_directories(dependabot_text: str) -> list[str]:
+    try:
+        parsed = yaml.safe_load(dependabot_text) or {}
+    except yaml.YAMLError as error:
+        return [f".github/dependabot.yml is not valid YAML: {error}"]
+    updates = parsed.get("updates") if isinstance(parsed, dict) else None
+    if isinstance(updates, list):
+        for entry in updates:
+            if not isinstance(entry, dict) or entry.get("package-ecosystem") != "npm":
+                continue
+            if DEPENDABOT_NPM_SETUP_DIRECTORIES.issubset(set(entry.get("directories") or [])):
+                return []
+    return [
+        "Dependabot npm setup update block must cover all bundled setup directories together "
+        f"(including appium-windows): {sorted(DEPENDABOT_NPM_SETUP_DIRECTORIES)}"
+    ]
+
+
 def _validate_dependabot_configuration(root: Path) -> list[str]:
     errors: list[str] = []
     dependabot = (root / ".github" / "dependabot.yml").read_text(encoding="utf-8")
@@ -665,6 +689,8 @@ def _validate_dependabot_configuration(root: Path) -> list[str]:
     for required in (
         "github-actions-minor-patch:",
         "pip-minor-patch:",
+        "appium-core:",
+        "appium-core-security:",
         "errorprone:",
         "jave:",
         "selenium-appium:",
@@ -675,6 +701,7 @@ def _validate_dependabot_configuration(root: Path) -> list[str]:
     ):
         if required not in dependabot:
             errors.append(f"Dependabot configuration is missing required grouping/limit key: {required}")
+    errors.extend(_dependabot_covers_npm_setup_directories(dependabot))
     return errors
 
 
