@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
-    "appium": "4.1.0",
+    "appium": "4.2.0",
     "appium-inspector-plugin": "2026.12.1",
-    "appium-xcuitest-driver": "13.11.1"
+    "appium-xcuitest-driver": "13.17.6"
   },
   "overrides": {
     "body-parser": "2.4.0",
