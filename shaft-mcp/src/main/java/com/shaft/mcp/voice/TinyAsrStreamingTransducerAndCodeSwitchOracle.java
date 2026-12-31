@@ -157,88 +157,127 @@ public final class TinyAsrStreamingTransducerAndCodeSwitchOracle {
             @Nullable List<String> requiredTechnicalAnchors,
             boolean boundedClip
     ) {
-        List<WordSpan> safeWords = words == null ? Collections.emptyList() : words;
-        List<StreamUpdateSample> safeUpdates = updates == null ? Collections.emptyList() : updates;
-        List<String> safeAnchors = requiredTechnicalAnchors == null
-                ? Collections.emptyList()
-                : requiredTechnicalAnchors;
-
+        List<WordSpan> safeWords = nonNullList(words);
+        List<StreamUpdateSample> safeUpdates = nonNullList(updates);
+        List<String> safeAnchors = nonNullList(requiredTechnicalAnchors);
         List<String> violations = new ArrayList<>();
 
-        // 1. Verify monotonic 40 ms encoder word timestamps
+        validateWordTimestamps(safeWords, violations);
+        double medianLatencyMs = validateStreamingLatency(safeUpdates, violations);
+        boolean trailingSilenceFlushValid = validateTrailingSilence(trailingSilenceMs, violations);
+        validateOpenTurnEllipsis(safeUpdates, boundedClip, violations);
+        validateBeamSize(beamSize, violations);
+        boolean biasScoreClamped = validateContextBias(contextBiasScore, violations);
+        AnchorMatchSummary anchorSummary = validateTechnicalAnchors(safeWords, safeAnchors, violations);
+
+        return new OracleEvaluation(
+                violations.isEmpty(),
+                medianLatencyMs,
+                trailingSilenceFlushValid,
+                biasScoreClamped,
+                anchorSummary.preserved(),
+                anchorSummary.expected(),
+                violations
+        );
+    }
+
+    private record AnchorMatchSummary(int preserved, int expected) {
+    }
+
+    private static <T> List<T> nonNullList(@Nullable List<T> items) {
+        return items == null ? Collections.emptyList() : items;
+    }
+
+    private static void validateWordTimestamps(List<WordSpan> words, List<String> violations) {
         long prevStartMs = -1L;
-        for (int i = 0; i < safeWords.size(); i++) {
-            WordSpan span = safeWords.get(i);
-            if (span == null || span.startMs() < 0L || span.endMs() < span.startMs() || span.startMs() < prevStartMs) {
+        for (int i = 0; i < words.size(); i++) {
+            WordSpan span = words.get(i);
+            if (isInvalidWordSpan(span, prevStartMs)) {
                 violations.add(VIOLATION_NON_MONOTONIC_TIMESTAMP + ":index=" + i);
-                break;
+                return;
             }
             prevStartMs = span.startMs();
         }
+    }
 
-        // 2. Reject negative telemetry latencies and compute median streaming update latency
-        for (StreamUpdateSample sample : safeUpdates) {
+    private static boolean isInvalidWordSpan(@Nullable WordSpan span, long prevStartMs) {
+        return span == null
+                || span.startMs() < 0L
+                || span.endMs() < span.startMs()
+                || span.startMs() < prevStartMs;
+    }
+
+    private static double validateStreamingLatency(List<StreamUpdateSample> updates, List<String> violations) {
+        for (StreamUpdateSample sample : updates) {
             if (sample != null && sample.latencyMs() < 0L) {
                 violations.add(VIOLATION_STREAMING_LATENCY_EXCEEDED + ":negativeLatency=" + sample.latencyMs());
                 break;
             }
         }
-        double medianLatencyMs = computeMedianLatency(safeUpdates);
+        double medianLatencyMs = computeMedianLatency(updates);
         if (medianLatencyMs > MAX_MEDIAN_UPDATE_LATENCY_MS) {
             violations.add(VIOLATION_STREAMING_LATENCY_EXCEEDED + ":median=" + medianLatencyMs);
         }
+        return medianLatencyMs;
+    }
 
-        // 3. Verify trailing silence flush window (>= 800 ms prevents final-word drops)
-        boolean trailingSilenceFlushValid = trailingSilenceMs >= MIN_TRAILING_SILENCE_MS;
-        if (!trailingSilenceFlushValid) {
+    private static boolean validateTrailingSilence(long trailingSilenceMs, List<String> violations) {
+        boolean valid = trailingSilenceMs >= MIN_TRAILING_SILENCE_MS;
+        if (!valid) {
             violations.add(VIOLATION_TRAILING_SILENCE_UNDERRUN + ":trailingSilenceMs=" + trailingSilenceMs);
         }
+        return valid;
+    }
 
-        // 4. Flag unstripped synthetic trailing "..." on boundedClip commits when eouProbability <= 0.5 or non-finite
-        if (boundedClip) {
-            for (StreamUpdateSample sample : safeUpdates) {
-                if (sample != null
-                        && "commit".equalsIgnoreCase(sample.eventType())
-                        && (!Double.isFinite(sample.eouProbability()) || sample.eouProbability() <= 0.5)
-                        && sample.text().stripTrailing().endsWith("...")) {
-                    violations.add(VIOLATION_OPEN_TURN_ELLIPSIS_LEAK);
-                    break;
-                }
+    private static void validateOpenTurnEllipsis(
+            List<StreamUpdateSample> updates,
+            boolean boundedClip,
+            List<String> violations
+    ) {
+        if (!boundedClip) {
+            return;
+        }
+        for (StreamUpdateSample sample : updates) {
+            if (isOpenTurnEllipsisLeak(sample)) {
+                violations.add(VIOLATION_OPEN_TURN_ELLIPSIS_LEAK);
+                return;
             }
         }
+    }
 
-        // 5. Verify beam size lock (1 <= beamSize <= 8)
+    private static boolean isOpenTurnEllipsisLeak(@Nullable StreamUpdateSample sample) {
+        return sample != null
+                && "commit".equalsIgnoreCase(sample.eventType())
+                && (!Double.isFinite(sample.eouProbability()) || sample.eouProbability() <= 0.5)
+                && sample.text().stripTrailing().endsWith("...");
+    }
+
+    private static void validateBeamSize(int beamSize, List<String> violations) {
         if (beamSize < MIN_BEAM_SIZE || beamSize > MAX_BEAM_SIZE) {
             violations.add(VIOLATION_BEAM_OVEREXPANSION + ":beamSize=" + beamSize);
         }
+    }
 
-        // 6. Verify context bias score clamp (0.0 < contextBiasScore <= 3.5)
-        boolean biasScoreClamped = Double.isFinite(contextBiasScore)
+    private static boolean validateContextBias(double contextBiasScore, List<String> violations) {
+        boolean clamped = Double.isFinite(contextBiasScore)
                 && contextBiasScore > MIN_CONTEXT_BIAS_EXCLUSIVE
                 && contextBiasScore <= MAX_CONTEXT_BIAS_INCLUSIVE;
-        if (!biasScoreClamped) {
+        if (!clamped) {
             violations.add(VIOLATION_CONTEXT_BIAS_RISK + ":contextBiasScore=" + contextBiasScore);
         }
+        return clamped;
+    }
 
-        // 7. Verify 100% preservation of required Latin technical anchors (case-insensitive exact token match)
-        Set<String> latinTokensLower = new HashSet<>();
-        for (WordSpan span : safeWords) {
-            if (span == null) {
-                continue;
-            }
-            String cleaned = stripEdgePunctuation(span.token());
-            if (!cleaned.isEmpty() && isPureAsciiLatinToken(cleaned)) {
-                latinTokensLower.add(cleaned.toLowerCase(Locale.ROOT));
-            }
-        }
-
+    private static AnchorMatchSummary validateTechnicalAnchors(
+            List<WordSpan> words,
+            List<String> requiredAnchors,
+            List<String> violations
+    ) {
+        Set<String> latinTokensLower = collectAsciiLatinTokens(words);
         int expectedAnchors = 0;
         int preservedAnchors = 0;
-        for (String anchor : safeAnchors) {
-            if (anchor == null) {
-                continue;
-            }
-            String normalized = stripEdgePunctuation(anchor.strip()).toLowerCase(Locale.ROOT);
+        for (String anchor : requiredAnchors) {
+            String normalized = normalizeAnchor(anchor);
             if (normalized.isEmpty()) {
                 continue;
             }
@@ -249,17 +288,28 @@ public final class TinyAsrStreamingTransducerAndCodeSwitchOracle {
                 violations.add(VIOLATION_CODE_SWITCH_CORRUPTED + ":anchor=" + anchor);
             }
         }
+        return new AnchorMatchSummary(preservedAnchors, expectedAnchors);
+    }
 
-        boolean passed = violations.isEmpty();
-        return new OracleEvaluation(
-                passed,
-                medianLatencyMs,
-                trailingSilenceFlushValid,
-                biasScoreClamped,
-                preservedAnchors,
-                expectedAnchors,
-                violations
-        );
+    private static Set<String> collectAsciiLatinTokens(List<WordSpan> words) {
+        Set<String> latinTokensLower = new HashSet<>();
+        for (WordSpan span : words) {
+            if (span == null) {
+                continue;
+            }
+            String cleaned = stripEdgePunctuation(span.token());
+            if (!cleaned.isEmpty() && isPureAsciiLatinToken(cleaned)) {
+                latinTokensLower.add(cleaned.toLowerCase(Locale.ROOT));
+            }
+        }
+        return latinTokensLower;
+    }
+
+    private static String normalizeAnchor(@Nullable String anchor) {
+        if (anchor == null) {
+            return "";
+        }
+        return stripEdgePunctuation(anchor.strip()).toLowerCase(Locale.ROOT);
     }
 
     private static double computeMedianLatency(List<StreamUpdateSample> updates) {
