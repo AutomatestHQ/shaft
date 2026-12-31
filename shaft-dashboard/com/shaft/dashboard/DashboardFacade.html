@@ -66,6 +66,7 @@
 <li><a href="#executeRunSchedule(java.nio.file.Path,java.lang.String,boolean,java.io.PrintWriter,java.io.PrintWriter)" tabindex="0">executeRunSchedule(Path, String, boolean, PrintWriter, PrintWriter)</a></li>
 <li><a href="#startServerAndBlock(java.nio.file.Path,int,boolean,boolean,java.io.PrintWriter,java.io.PrintWriter)" tabindex="0">startServerAndBlock(Path, int, boolean, boolean, PrintWriter, PrintWriter)</a></li>
 <li><a href="#startServerAndBlock(java.nio.file.Path,int,boolean,boolean,java.lang.String,java.lang.String,java.nio.file.Path,java.io.PrintWriter,java.io.PrintWriter)" tabindex="0">startServerAndBlock(Path, int, boolean, boolean, String, String, Path, PrintWriter, PrintWriter)</a></li>
+<li><a href="#startServerAndBlock(java.nio.file.Path,int,boolean,boolean,java.lang.String,java.lang.String,java.nio.file.Path,java.nio.file.Path,java.io.PrintWriter,java.io.PrintWriter)" tabindex="0">startServerAndBlock(Path, int, boolean, boolean, String, String, Path, Path, PrintWriter, PrintWriter)</a></li>
 </ol>
 </li>
 </ol>
@@ -195,10 +196,25 @@ standalone invocations, and programmatic callers.</div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Starts the HTTP dashboard server (loopback or opt-in team mode) and blocks until shutdown or interruption.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#upsertSchedule(java.nio.file.Path,java.util.Map)" class="member-name-link">upsertSchedule</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
- @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;body)</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#startServerAndBlock(java.nio.file.Path,int,boolean,boolean,java.lang.String,java.lang.String,java.nio.file.Path,java.nio.file.Path,java.io.PrintWriter,java.io.PrintWriter)" class="member-name-link">startServerAndBlock</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ int&nbsp;port,
+ boolean&nbsp;noOpen,
+ boolean&nbsp;showMiniWindow,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;bindAddress,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;authMode,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;authConfig,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfig,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;out,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;err)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Starts the HTTP dashboard server with optional external custom theme JSON (<code>--theme-config</code>)
+and blocks until shutdown or interruption.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#upsertSchedule(java.nio.file.Path,java.util.Map)" class="member-name-link">upsertSchedule</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;body)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Saves or updates a pipeline schedule in <code>.shaft-dashboard/schedules.json</code>.</div>
 </div>
 </div>
@@ -466,6 +482,41 @@ any listening socket.</div>
 <dd><code>bindAddress</code> - bind IP/host (default <code>127.0.0.1</code>)</dd>
 <dd><code>authMode</code> - authentication mode (<code>loopback|token|basic|oidc</code>)</dd>
 <dd><code>authConfig</code> - optional path to auth configuration JSON file</dd>
+<dd><code>out</code> - standard output writer</dd>
+<dd><code>err</code> - error output writer</dd>
+<dt>Returns:</dt>
+<dd>exit code (<code>0</code> on clean exit, <code>1</code> on bind/IO failure, <code>2</code> on fail-closed config error)</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="startServerAndBlock(java.nio.file.Path,int,boolean,boolean,java.lang.String,java.lang.String,java.nio.file.Path,java.nio.file.Path,java.io.PrintWriter,java.io.PrintWriter)">
+<h3>startServerAndBlock</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">startServerAndBlock</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ int&nbsp;port,
+ boolean&nbsp;noOpen,
+ boolean&nbsp;showMiniWindow,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;bindAddress,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;authMode,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;authConfig,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfig,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;out,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;err)</span></div>
+<div class="block">Starts the HTTP dashboard server with optional external custom theme JSON (<code>--theme-config</code>)
+and blocks until shutdown or interruption. Refuses invalid/escaping theme configs or unauthenticated
+non-loopback binds with exit code <code>2</code> BEFORE opening any listening socket.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>repoRoot</code> - repository root</dd>
+<dd><code>port</code> - preferred port</dd>
+<dd><code>noOpen</code> - when <code>true</code>, skips launching browser and mini control window</dd>
+<dd><code>showMiniWindow</code> - when <code>true</code> and interactive loopback, shows lightweight Swing control window</dd>
+<dd><code>bindAddress</code> - bind IP/host (default <code>127.0.0.1</code>)</dd>
+<dd><code>authMode</code> - authentication mode (<code>loopback|token|basic|oidc</code>)</dd>
+<dd><code>authConfig</code> - optional path to auth configuration JSON file</dd>
+<dd><code>themeConfig</code> - optional path to custom theme JSON file</dd>
 <dd><code>out</code> - standard output writer</dd>
 <dd><code>err</code> - error output writer</dd>
 <dt>Returns:</dt>

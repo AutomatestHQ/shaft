@@ -56,6 +56,7 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#loadOrDefault(java.nio.file.Path)" tabindex="0">loadOrDefault(Path)</a></li>
+<li><a href="#loadOrDefault(java.nio.file.Path,java.nio.file.Path)" tabindex="0">loadOrDefault(Path, Path)</a></li>
 <li><a href="#parseStrict(java.nio.file.Path,java.lang.String)" tabindex="0">parseStrict(Path, String)</a></li>
 </ol>
 </li>
@@ -110,12 +111,20 @@
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#loadOrDefault(java.nio.file.Path)" class="member-name-link">loadOrDefault</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Loads <code>&lt;repoRoot&gt;/shaft-dashboard.yaml</code> if present, or returns zero-config defaults.</div>
+<div class="block">Loads <code>&lt;repoRoot&gt;/shaft-dashboard.yaml</code> if present, or returns zero-config defaults,
+applying optional JVM system property brand overrides.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseStrict(java.nio.file.Path,java.lang.String)" class="member-name-link">parseStrict</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
- <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;yamlText)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#loadOrDefault(java.nio.file.Path,java.nio.file.Path)" class="member-name-link">loadOrDefault</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Loads <code>&lt;repoRoot&gt;/shaft-dashboard.yaml</code> if present, overlays an optional external
+theme JSON file (<code>--theme-config</code>), and applies JVM system property brand overrides.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#parseStrict(java.nio.file.Path,java.lang.String)" class="member-name-link">parseStrict</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;yamlText)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Strictly parses and validates a <code>shaft-dashboard.yaml</code> string, throwing on any
 security or schema violation.</div>
 </div>
@@ -166,11 +175,29 @@ security or schema violation.</div>
 <h3>loadOrDefault</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></span>&nbsp;<span class="element-name">loadOrDefault</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot)</span></div>
-<div class="block">Loads <code>&lt;repoRoot&gt;/shaft-dashboard.yaml</code> if present, or returns zero-config defaults.
-Invalid branding or malformed YAML falls back safely with recorded warnings.</div>
+<div class="block">Loads <code>&lt;repoRoot&gt;/shaft-dashboard.yaml</code> if present, or returns zero-config defaults,
+applying optional JVM system property brand overrides.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>repoRoot</code> - target repository root</dd>
+<dt>Returns:</dt>
+<dd>loaded configuration</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="loadOrDefault(java.nio.file.Path,java.nio.file.Path)">
+<h3>loadOrDefault</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="ShaftDashboardConfig.html" title="class in com.shaft.dashboard.config">ShaftDashboardConfig</a></span>&nbsp;<span class="element-name">loadOrDefault</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath)</span></div>
+<div class="block">Loads <code>&lt;repoRoot&gt;/shaft-dashboard.yaml</code> if present, overlays an optional external
+theme JSON file (<code>--theme-config</code>), and applies JVM system property brand overrides.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>repoRoot</code> - target repository root</dd>
+<dd><code>themeConfigPath</code> - optional external theme JSON config path</dd>
 <dt>Returns:</dt>
 <dd>loaded configuration</dd>
 </dl>

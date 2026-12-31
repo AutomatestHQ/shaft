@@ -53,6 +53,7 @@
 <li><a href="#field-detail" tabindex="0">Field Details</a>
 <ol class="toc-list">
 <li><a href="#MAX_ZIP_BYTES" tabindex="0">MAX_ZIP_BYTES</a></li>
+<li><a href="#MAX_EXPORT_ZIP_BYTES" tabindex="0">MAX_EXPORT_ZIP_BYTES</a></li>
 </ol>
 </li>
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
@@ -66,6 +67,8 @@
 <li><a href="#generateAndBrand(java.util.List,com.shaft.dashboard.config.BrandPack,java.lang.String,java.util.function.Function)" tabindex="0">generateAndBrand(List, BrandPack, String, Function)</a></li>
 <li><a href="#applyBranding(java.nio.file.Path,com.shaft.dashboard.config.BrandPack,java.lang.String)" tabindex="0">applyBranding(Path, BrandPack, String)</a></li>
 <li><a href="#zipReport(java.nio.file.Path,java.nio.file.Path,long)" tabindex="0">zipReport(Path, Path, long)</a></li>
+<li><a href="#writeReportArchiveZip(java.nio.file.Path,java.lang.String,java.io.OutputStream,long)" tabindex="0">writeReportArchiveZip(Path, String, OutputStream, long)</a></li>
+<li><a href="#writeReportArchiveZip(java.nio.file.Path,java.lang.String,java.io.OutputStream,long,java.nio.file.Path)" tabindex="0">writeReportArchiveZip(Path, String, OutputStream, long, Path)</a></li>
 </ol>
 </li>
 </ol>
@@ -117,8 +120,13 @@ into a self-contained single-file HTML report under <code>target/allure-report/<
 <div class="table-header col-second">Field</div>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color"><code>static final long</code></div>
-<div class="col-second even-row-color"><code><a href="#MAX_ZIP_BYTES" class="member-name-link">MAX_ZIP_BYTES</a></code></div>
+<div class="col-second even-row-color"><code><a href="#MAX_EXPORT_ZIP_BYTES" class="member-name-link">MAX_EXPORT_ZIP_BYTES</a></code></div>
 <div class="col-last even-row-color">
+<div class="block">Maximum size (50 MB) for one-click HTTP Allure report archive downloads.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final long</code></div>
+<div class="col-second odd-row-color"><code><a href="#MAX_ZIP_BYTES" class="member-name-link">MAX_ZIP_BYTES</a></code></div>
+<div class="col-last odd-row-color">
 <div class="block">Maximum size (15 MB) for zipped single-file Allure email attachments.</div>
 </div>
 </div>
@@ -144,7 +152,7 @@ into a self-contained single-file HTML report under <code>target/allure-report/<
 <section class="method-summary" id="method-summary">
 <h2>Method Summary</h2>
 <div id="method-summary-table">
-<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab4" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab4', 3)" class="table-tab">Concrete Methods</button></div>
+<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab1" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab1', 3)" class="table-tab">Static Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab4" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab4', 3)" class="table-tab">Concrete Methods</button></div>
 <div id="method-summary-table.tabpanel" role="tabpanel" aria-labelledby="method-summary-table-tab0">
 <div class="summary-table three-column-summary">
 <div class="table-header col-first">Modifier and Type</div>
@@ -172,6 +180,25 @@ a single-file Allure HTML report.</div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Generates a consolidated single-file Allure HTML report under <code>target/allure-report/</code>
 and applies branding from <code>shaft-dashboard.yaml</code>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static long</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#writeReportArchiveZip(java.nio.file.Path,java.lang.String,java.io.OutputStream,long)" class="member-name-link">writeReportArchiveZip</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;archiveFolder,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/OutputStream.html" title="class or interface in java.io" class="external-link">OutputStream</a>&nbsp;out,
+ long&nbsp;maxZipBytes)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Streams a validated Allure report archive ZIP (single-file HTML or multi-file <code>allure-report</code>
+directory) for either the current workspace or a specific <code>target/run-archive/&lt;archiveFolder&gt;</code>.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static long</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#writeReportArchiveZip(java.nio.file.Path,java.lang.String,java.io.OutputStream,long,java.nio.file.Path)" class="member-name-link">writeReportArchiveZip</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;archiveFolder,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/OutputStream.html" title="class or interface in java.io" class="external-link">OutputStream</a>&nbsp;out,
+ long&nbsp;maxZipBytes,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Streams a safe, canonicalized ZIP archive of the current or archived Allure report, applying any explicit
+<code>themeConfigPath</code> branding when auto-building a report from <code>allure-results</code>.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#zipReport(java.nio.file.Path,java.nio.file.Path,long)" class="member-name-link">zipReport</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;htmlFile,
@@ -208,6 +235,23 @@ and applies branding from <code>shaft-dashboard.yaml</code>.</div>
 <dd>
 <ul class="tag-list">
 <li><a href="../../../../constant-values.html#com.shaft.dashboard.reporting.AllureBrander.MAX_ZIP_BYTES">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="MAX_EXPORT_ZIP_BYTES">
+<h3>MAX_EXPORT_ZIP_BYTES</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type">long</span>&nbsp;<span class="element-name">MAX_EXPORT_ZIP_BYTES</span></div>
+<div class="block">Maximum size (50 MB) for one-click HTTP Allure report archive downloads.</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../constant-values.html#com.shaft.dashboard.reporting.AllureBrander.MAX_EXPORT_ZIP_BYTES">Constant Field Values</a></li>
 </ul>
 </dd>
 </dl>
@@ -299,6 +343,51 @@ a single-file Allure HTML report.</div>
  long&nbsp;maxZipBytes)</span>
                throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
 <div class="block">Zips a single-file Allure HTML report and enforces <code>maxZipBytes</code> (default <a href="#MAX_ZIP_BYTES"><code>MAX_ZIP_BYTES</code></a>).</div>
+<dl class="notes">
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="writeReportArchiveZip(java.nio.file.Path,java.lang.String,java.io.OutputStream,long)">
+<h3>writeReportArchiveZip</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">long</span>&nbsp;<span class="element-name">writeReportArchiveZip</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;archiveFolder,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/OutputStream.html" title="class or interface in java.io" class="external-link">OutputStream</a>&nbsp;out,
+ long&nbsp;maxZipBytes)</span>
+                                  throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
+<div class="block">Streams a validated Allure report archive ZIP (single-file HTML or multi-file <code>allure-report</code>
+directory) for either the current workspace or a specific <code>target/run-archive/&lt;archiveFolder&gt;</code>.
+Auto-builds a branded single-file report from <code>allure-results</code> when no generated report exists yet.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>repoRoot</code> - repository root directory</dd>
+<dd><code>archiveFolder</code> - optional run-archive folder name (blank/null for current workspace)</dd>
+<dd><code>out</code> - destination stream receiving ZIP bytes</dd>
+<dd><code>maxZipBytes</code> - maximum permitted ZIP byte length</dd>
+<dt>Returns:</dt>
+<dd>total ZIP bytes written</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code> - if no report/results exist (<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/NoSuchFileException.html" title="class or interface in java.nio.file" class="external-link"><code>NoSuchFileException</code></a>) or IO fails</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="writeReportArchiveZip(java.nio.file.Path,java.lang.String,java.io.OutputStream,long,java.nio.file.Path)">
+<h3>writeReportArchiveZip</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">long</span>&nbsp;<span class="element-name">writeReportArchiveZip</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;archiveFolder,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/OutputStream.html" title="class or interface in java.io" class="external-link">OutputStream</a>&nbsp;out,
+ long&nbsp;maxZipBytes,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath)</span>
+                                  throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
+<div class="block">Streams a safe, canonicalized ZIP archive of the current or archived Allure report, applying any explicit
+<code>themeConfigPath</code> branding when auto-building a report from <code>allure-results</code>.</div>
 <dl class="notes">
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code></dd>

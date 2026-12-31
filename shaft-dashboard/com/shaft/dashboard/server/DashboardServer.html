@@ -53,7 +53,9 @@
 <li><a href="#%3Cinit%3E(java.nio.file.Path)" tabindex="0">DashboardServer(Path)</a></li>
 <li><a href="#%3Cinit%3E(java.nio.file.Path,com.shaft.dashboard.config.WorkspaceRegistry)" tabindex="0">DashboardServer(Path, WorkspaceRegistry)</a></li>
 <li><a href="#%3Cinit%3E(java.nio.file.Path,java.lang.String,java.lang.String,java.nio.file.Path)" tabindex="0">DashboardServer(Path, String, String, Path)</a></li>
+<li><a href="#%3Cinit%3E(java.nio.file.Path,java.lang.String,java.lang.String,java.nio.file.Path,java.nio.file.Path)" tabindex="0">DashboardServer(Path, String, String, Path, Path)</a></li>
 <li><a href="#%3Cinit%3E(java.nio.file.Path,java.lang.String,java.lang.String,java.nio.file.Path,com.shaft.dashboard.config.WorkspaceRegistry)" tabindex="0">DashboardServer(Path, String, String, Path, WorkspaceRegistry)</a></li>
+<li><a href="#%3Cinit%3E(java.nio.file.Path,java.lang.String,java.lang.String,java.nio.file.Path,java.nio.file.Path,com.shaft.dashboard.config.WorkspaceRegistry)" tabindex="0">DashboardServer(Path, String, String, Path, Path, WorkspaceRegistry)</a></li>
 <li><a href="#%3Cinit%3E(java.nio.file.Path,java.lang.String,com.shaft.dashboard.server.AuthProvider,com.shaft.dashboard.config.WorkspaceRegistry)" tabindex="0">DashboardServer(Path, String, AuthProvider, WorkspaceRegistry)</a></li>
 </ol>
 </li>
@@ -126,6 +128,23 @@ web UI and CSRF/RBAC-protected JSON/SSE APIs with multi-workspace isolation and 
  <a href="../config/WorkspaceRegistry.html" title="class in com.shaft.dashboard.config">WorkspaceRegistry</a>&nbsp;workspaceRegistry)</code></div>
 <div class="col-last even-row-color">
 <div class="block">Creates a dashboard server with explicit bind/auth validation and <a href="../config/WorkspaceRegistry.html" title="class in com.shaft.dashboard.config"><code>WorkspaceRegistry</code></a>.</div>
+</div>
+<div class="col-constructor-name odd-row-color"><code><a href="#%3Cinit%3E(java.nio.file.Path,java.lang.String,java.lang.String,java.nio.file.Path,java.nio.file.Path)" class="member-name-link">DashboardServer</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;bindAddress,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;authMode,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;authConfigPath,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath)</code></div>
+<div class="col-last odd-row-color">
+<div class="block">Creates a dashboard server validating bind address, auth mode, auth config, and optional theme JSON fail-closed.</div>
+</div>
+<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(java.nio.file.Path,java.lang.String,java.lang.String,java.nio.file.Path,java.nio.file.Path,com.shaft.dashboard.config.WorkspaceRegistry)" class="member-name-link">DashboardServer</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;bindAddress,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;authMode,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;authConfigPath,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath,
+ <a href="../config/WorkspaceRegistry.html" title="class in com.shaft.dashboard.config">WorkspaceRegistry</a>&nbsp;workspaceRegistry)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Creates a dashboard server with explicit bind/auth validation, optional theme JSON, and <a href="../config/WorkspaceRegistry.html" title="class in com.shaft.dashboard.config"><code>WorkspaceRegistry</code></a>.</div>
 </div>
 </div>
 </section>
@@ -220,6 +239,19 @@ web UI and CSRF/RBAC-protected JSON/SSE APIs with multi-workspace isolation and 
 </section>
 </li>
 <li>
+<section class="detail" id="&lt;init&gt;(java.nio.file.Path,java.lang.String,java.lang.String,java.nio.file.Path,java.nio.file.Path)">
+<h3>DashboardServer</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DashboardServer</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;bindAddress,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;authMode,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;authConfigPath,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath)</span></div>
+<div class="block">Creates a dashboard server validating bind address, auth mode, auth config, and optional theme JSON fail-closed.</div>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="&lt;init&gt;(java.nio.file.Path,java.lang.String,java.lang.String,java.nio.file.Path,com.shaft.dashboard.config.WorkspaceRegistry)">
 <h3>DashboardServer</h3>
 <div class="horizontal-scroll">
@@ -229,6 +261,20 @@ web UI and CSRF/RBAC-protected JSON/SSE APIs with multi-workspace isolation and 
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;authConfigPath,
  <a href="../config/WorkspaceRegistry.html" title="class in com.shaft.dashboard.config">WorkspaceRegistry</a>&nbsp;workspaceRegistry)</span></div>
 <div class="block">Creates a dashboard server with explicit bind/auth validation and <a href="../config/WorkspaceRegistry.html" title="class in com.shaft.dashboard.config"><code>WorkspaceRegistry</code></a>.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="&lt;init&gt;(java.nio.file.Path,java.lang.String,java.lang.String,java.nio.file.Path,java.nio.file.Path,com.shaft.dashboard.config.WorkspaceRegistry)">
+<h3>DashboardServer</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DashboardServer</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;bindAddress,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;authMode,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;authConfigPath,
+ @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath,
+ <a href="../config/WorkspaceRegistry.html" title="class in com.shaft.dashboard.config">WorkspaceRegistry</a>&nbsp;workspaceRegistry)</span></div>
+<div class="block">Creates a dashboard server with explicit bind/auth validation, optional theme JSON, and <a href="../config/WorkspaceRegistry.html" title="class in com.shaft.dashboard.config"><code>WorkspaceRegistry</code></a>.</div>
 </div>
 </section>
 </li>
