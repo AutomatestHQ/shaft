@@ -6,9 +6,12 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -174,5 +177,152 @@ class TransientSuiteXmlBuilderTest {
         assertTrue(synth.contains("<include name=\"smoke\"/>"));
         assertTrue(synth.contains("<exclude name=\"quarantine\"/>"));
         assertTrue(synth.contains("<parameter name=\"locale\" value=\"en\"/>"));
+    }
+
+    @Test
+    void handlesNullInputsInvalidRootsMalformedXmlAndSymlinkEscapes(@TempDir Path repo, @TempDir Path outside)
+            throws Exception {
+        Path suitesDir = Files.createDirectories(repo.resolve("src/test/resources/suites"));
+        Files.writeString(suitesDir.resolve("basic.xml"),
+                "<suite name=\"Basic\"><test name=\"T1\"><classes/></test></suite>", StandardCharsets.UTF_8);
+        Files.writeString(suitesDir.resolve("not-suite.xml"),
+                "<project><name>NotASuite</name></project>", StandardCharsets.UTF_8);
+        Files.writeString(suitesDir.resolve("malformed.xml"),
+                "<suite name=\"Broken\"><test></suite>", StandardCharsets.UTF_8);
+
+        // Null maps & lists are normalized safely
+        String unchanged = TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites/basic.xml", null, null, null, null, null);
+        assertTrue(unchanged.contains("name=\"Basic\""));
+        assertTrue(unchanged.contains("name=\"T1\""));
+
+        // Invalid source paths, non-suite root, malformed XML, null group, null param key
+        assertThrows(SecurityException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, null, null, null, null, null, null));
+        assertThrows(SecurityException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "   ", null, null, null, null, null));
+        assertThrows(SecurityException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src\\test.xml", null, null, null, null, null));
+        assertThrows(SecurityException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/a\0b.xml", null, null, null, null, null));
+        assertThrows(SecurityException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "/etc/hosts", null, null, null, null, null));
+        assertThrows(SecurityException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites/missing.xml", null, null, null, null, null));
+        assertThrows(SecurityException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites", null, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites/not-suite.xml", null, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites/malformed.xml", null, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites/basic.xml", null, null, null, Arrays.asList((String) null), null));
+
+        Map<String, String> nullKeyParam = new LinkedHashMap<>();
+        nullKeyParam.put(null, "v");
+        assertThrows(IllegalArgumentException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites/basic.xml", nullKeyParam, null, null, null, null));
+
+        // Symlinked ancestor directory for source suite AND symlinked target/shaft-dashboard/suites rejected
+        Path extSuite = outside.resolve("ext.xml");
+        Files.writeString(extSuite, "<suite name=\"Ext\"><test name=\"T\"/></suite>", StandardCharsets.UTF_8);
+        try {
+            Files.createSymbolicLink(suitesDir.resolve("extdir"), outside);
+            assertThrows(SecurityException.class, () -> TransientSuiteXmlBuilder.renderTransformedSuite(
+                    repo, "src/test/resources/suites/extdir/ext.xml", null, null, null, null, null));
+
+            Path dashDir = Files.createDirectories(repo.resolve("target/shaft-dashboard"));
+            Files.createSymbolicLink(dashDir.resolve("suites"), outside);
+            assertThrows(SecurityException.class, () -> TransientSuiteXmlBuilder.writeRenderedSuite(
+                    repo, "<suite name=\"X\"/>"));
+        } catch (UnsupportedOperationException | SecurityException ignored) {
+            // Filesystem without symlink support
+        }
+    }
+
+    @Test
+    void upsertsExistingGroupsBlankFiltersNullValuesAndRenderXmlOverload(@TempDir Path repo) throws Exception {
+        Path suitesDir = Files.createDirectories(repo.resolve("src/test/resources/suites"));
+        Files.writeString(suitesDir.resolve("groups-and-filters.xml"), """
+                <suite name="ComplexSuite">
+                  <test name="WithExistingGroups">
+                    <parameter name="other" value="x"/>
+                    <parameter name="platform" value="android"/>
+                    <groups>
+                      <run>
+                        <include name="smoke"/>
+                        <exclude name="wip"/>
+                      </run>
+                    </groups>
+                    <classes><class name="com.example.ATest"/></classes>
+                  </test>
+                  <test name="WithEmptyGroups">
+                    <parameter name="platform" value="android"/>
+                    <groups/>
+                  </test>
+                  <test name="WithPackages">
+                    <parameter name="platform" value="android"/>
+                    <packages><package name="com.example"/></packages>
+                  </test>
+                  <test name="BareTest">
+                    <parameter name="platform" value="android"/>
+                  </test>
+                </suite>
+                """, StandardCharsets.UTF_8);
+
+        Map<String, String> testParams = new LinkedHashMap<>();
+        testParams.put("other", "overridden");
+        testParams.put("nullableParam", null);
+
+        Map<String, String> filters = new LinkedHashMap<>();
+        filters.put("ignoredBlank", "   ");
+        filters.put("ignoredNull", null);
+        filters.put("  ", "both");
+        filters.put("platform", "android");
+
+        String transformed = TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo,
+                "src/test/resources/suites/groups-and-filters.xml",
+                Map.of(),
+                testParams,
+                filters,
+                List.of("smoke", "addedInc"),
+                List.of("wip", "addedEx"));
+
+        assertTrue(transformed.contains("name=\"other\" value=\"overridden\""));
+        assertTrue(transformed.contains("name=\"nullableParam\" value=\"\""));
+        assertTrue(transformed.contains("<include name=\"addedInc\"/>"));
+        assertTrue(transformed.contains("<exclude name=\"addedEx\"/>"));
+        // Existing smoke include is not duplicated on WithExistingGroups
+        assertEquals(4, transformed.split("<include name=\"smoke\"/>", -1).length - 1);
+
+        // Null filter key matches by <test name> substring
+        Map<String, String> nullKeyFilter = new LinkedHashMap<>();
+        nullKeyFilter.put(null, "BareTest");
+        String onlyBare = TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites/groups-and-filters.xml",
+                Map.of(), Map.of(), nullKeyFilter, List.of(), List.of());
+        assertTrue(onlyBare.contains("BareTest"));
+        assertFalse(onlyBare.contains("WithPackages"));
+
+        // 7-arg renderXml: blank suite name defaults, exclude-only groups, multi-class with methods, invalid tokens
+        String blankSuiteXml = TransientSuiteXmlBuilder.renderXml(
+                "   ",
+                List.of(),
+                List.of("quarantine"),
+                List.of("com.example.FirstTest", "com.example.SecondTest"),
+                List.of("m1", "m2"),
+                Map.of("env", "qa"),
+                Map.of("locale", "en"));
+        assertTrue(blankSuiteXml.contains("name=\"SHAFT Transient Suite\""));
+        assertTrue(blankSuiteXml.contains("<exclude name=\"quarantine\"/>"));
+        assertTrue(blankSuiteXml.contains("<include name=\"m1\"/>"));
+        assertTrue(blankSuiteXml.contains("<include name=\"m2\"/>"));
+        assertTrue(blankSuiteXml.contains("<class name=\"com.example.SecondTest\"/>"));
+
+        assertThrows(IllegalArgumentException.class, () -> TransientSuiteXmlBuilder.renderXml(
+                "BadEx", List.of(), List.of("bad group!"), List.of(), List.of(), Map.of(), Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> TransientSuiteXmlBuilder.renderXml(
+                "BadParam", List.of(), List.of(), List.of(), List.of(), Map.of(), Map.of("bad;key", "v")));
     }
 }

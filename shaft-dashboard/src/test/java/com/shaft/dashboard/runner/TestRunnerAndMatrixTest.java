@@ -1,6 +1,7 @@
 package com.shaft.dashboard.runner;
 
 import com.shaft.dashboard.cloud.CloudTargetResolver;
+import com.shaft.dashboard.hooks.PreflightHookRunner;
 import com.shaft.dashboard.internal.DashboardProcessStreamer;
 import com.shaft.dashboard.results.ResultInspector;
 import com.shaft.dashboard.results.RunArchiver;
@@ -11,10 +12,12 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -452,6 +455,395 @@ class TestRunnerAndMatrixTest {
         String realPath = String.valueOf(materialized.get("transientSuitePath"));
         assertTrue(realPath.startsWith("target/shaft-dashboard/suites/suite-"));
         assertTrue(Files.isRegularFile(repo.resolve(realPath)));
+    }
+
+    @Test
+    void resolvesAllTaxonomySourcesTargetOverridesWarningsAndTransientSuiteErrors(@TempDir Path temp)
+            throws Exception {
+        Path repo = Files.createDirectories(temp.resolve("tax-plan-repo"));
+        Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        Path suitesDir = Files.createDirectories(repo.resolve("src/test/resources/suites"));
+        Files.writeString(suitesDir.resolve("mobile.xml"),
+                "<suite name=\"Mob\"><test name=\"T\"><classes/></test></suite>", StandardCharsets.UTF_8);
+        Files.writeString(suitesDir.resolve("broken.xml"),
+                "<suite name=\"Broken\"><test></suite>", StandardCharsets.UTF_8);
+        Path featuresDir = Files.createDirectories(repo.resolve("src/test/resources/features"));
+        Files.writeString(featuresDir.resolve("checkout.feature"),
+                "Feature: Checkout\n  Scenario: Ok\n", StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                taxonomy:
+                  - id: mobileFile
+                    label: Mobile File
+                    source: suite-file
+                    path: src/test/resources/suites/mobile.xml
+                  - id: smokeSuites
+                    label: Smoke XMLs
+                    source: suite-dir
+                    path: src/test/resources/suites
+                  - id: checkoutFeat
+                    label: Checkout Specs
+                    source: feature-dir
+                    path: src/test/resources/features
+                  - id: e2eTags
+                    label: E2E Tags
+                    source: tag-prefix
+                    path: e2e
+                parameters:
+                  - key: sysProp
+                    label: Sys Prop
+                    type: text
+                    injectAs: systemProperty
+                    propertyName: custom.sys
+                  - key: suiteEnv
+                    label: Suite Env
+                    type: text
+                    injectAs: suiteParameter
+                    propertyName: env
+                  - key: extraGroup
+                    label: Extra Group
+                    type: text
+                    injectAs: includeGroups
+                    propertyName: extraGroup
+                targets:
+                  android:
+                    mavenProfile: p-android
+                    systemProperties:
+                      empty.prop: ""
+                      allure.automaticallyOpen: "false"
+                  browserstack:
+                    mavenProfile: p-android
+                    systemProperties:
+                      cloud.tag: smoke
+                  android-browserstack:
+                    systemProperties:
+                      combined.flag: "yes"
+                """, StandardCharsets.UTF_8);
+
+        DefaultExecutionPlanBuilder builder = new DefaultExecutionPlanBuilder(
+                new ResultInspector(repo), Map.of("WAYLAND_DISPLAY", "wayland-0"), "linux");
+        TargetProvider emptyAppProvider = new TargetProvider() {
+            @Override
+            public Map<String, Object> resolveTarget(Path r, String platform, String target) {
+                return Map.of("ready", true, "target", target);
+            }
+
+            @Override
+            public List<String> targetSystemProperties(
+                    Path r, String platform, String target, Map<String, Object> params) {
+                return List.of("-DbrowserStack.appUrl=", "-Dextra.prop=1");
+            }
+        };
+
+        // Taxonomy resolution: missing, suite-dir (valid, mismatched, empty), feature-dir (valid, @tag, mismatched, empty), tag-prefix
+        Map<String, Object> missingTax = builder.buildPlan(repo, Map.of("testScope", "tax:missing"), emptyAppProvider);
+        assertEquals(false, missingTax.get("suiteValid"));
+        assertTrue(String.valueOf(missingTax.get("warnings")).contains("Unknown custom taxonomy scope"));
+
+        assertEquals(true, builder.buildPlan(repo, Map.of(
+                "testScope", "tax:smokeSuites",
+                "scopeId", "src/test/resources/suites/mobile.xml"), emptyAppProvider).get("suiteValid"));
+        Map<String, Object> badSuiteDir = builder.buildPlan(repo, Map.of(
+                "testScope", "tax:smokeSuites",
+                "scopeId", "src/test/resources/other/x.xml"), emptyAppProvider);
+        assertEquals(false, badSuiteDir.get("suiteValid"));
+        assertTrue(String.valueOf(badSuiteDir.get("warnings")).contains("outside taxonomy path"));
+        assertEquals(false, builder.buildPlan(repo, Map.of(
+                "testScope", "tax:smokeSuites", "scopeId", ""), emptyAppProvider).get("suiteValid"));
+
+        assertEquals(true, builder.buildPlan(repo, Map.of(
+                "testScope", "tax:checkoutFeat",
+                "scopeId", "src/test/resources/features/checkout.feature"), emptyAppProvider).get("suiteValid"));
+        assertEquals(true, builder.buildPlan(repo, Map.of(
+                "testScope", "tax:checkoutFeat", "scopeId", "@e2e"), emptyAppProvider).get("suiteValid"));
+        Map<String, Object> badFeatDir = builder.buildPlan(repo, Map.of(
+                "testScope", "tax:checkoutFeat", "scopeId", "other/x.feature"), emptyAppProvider);
+        assertEquals(false, badFeatDir.get("suiteValid"));
+        assertTrue(String.valueOf(badFeatDir.get("warnings")).contains("outside taxonomy path"));
+        assertEquals(false, builder.buildPlan(repo, Map.of(
+                "testScope", "tax:checkoutFeat", "scopeId", ""), emptyAppProvider).get("suiteValid"));
+
+        Map<String, Object> tagTax = builder.buildPlan(repo, Map.of(
+                "testScope", "tax:e2eTags", "scopeId", "e2e-login"), emptyAppProvider);
+        assertEquals(true, tagTax.get("suiteValid"));
+        assertTrue(String.valueOf(tagTax.get("commandPreview")).contains("-Dgroups=e2e-login"));
+
+        // Target overrides: duplicate profile/flag avoidance, combined key, invalid mavenProfile & unsafe systemProperty warnings
+        Map<String, Object> overridePlan = builder.buildPlan(repo, Map.of(
+                "testScope", "all",
+                "targetPlatform", "android",
+                "target", "browserstack",
+                "mavenProfile", "bad;profile",
+                "parameters", Map.of("sysProp", "bad;val")), emptyAppProvider);
+        @SuppressWarnings("unchecked")
+        List<String> cmdArgs = (List<String>) overridePlan.get("cmdArgs");
+        assertEquals(1L, cmdArgs.stream().filter("-Pp-android"::equals).count());
+        assertEquals(1L, cmdArgs.stream().filter("-Dallure.automaticallyOpen=false"::equals).count());
+        assertTrue(cmdArgs.contains("-Dcombined.flag=yes"));
+        assertTrue(cmdArgs.contains("-Dcloud.tag=smoke"));
+        assertNull(overridePlan.get("autoResolvedApp"));
+        String warnText = String.valueOf(overridePlan.get("warnings"));
+        assertTrue(warnText.contains("Ignored invalid mavenProfile"));
+        assertTrue(warnText.contains("Ignored unsafe target systemProperty"));
+
+        // resolveDefaultHeadless edge cases (null value in map, scheduled, CI=1, Wayland display)
+        Map<String, Object> nullHeadless = new LinkedHashMap<>();
+        nullHeadless.put("headless", null);
+        assertFalse(DefaultExecutionPlanBuilder.resolveDefaultHeadless(
+                nullHeadless, "immediate", Map.of("WAYLAND_DISPLAY", "wayland-0"), "linux"));
+        assertTrue(DefaultExecutionPlanBuilder.resolveDefaultHeadless(Map.of(), "scheduled", Map.of(), "macos"));
+        assertTrue(DefaultExecutionPlanBuilder.resolveDefaultHeadless(Map.of(), "immediate", Map.of("CI", "1"), "macos"));
+
+        // maybeBuildTransientSuite: malformed source warning, unsafe path, custom class+method+excludeGroups materialized
+        Map<String, Object> brokenSuitePlan = builder.buildPlan(repo, Map.of(
+                "testScope", "suite",
+                "scopeId", "src/test/resources/suites/broken.xml",
+                "groups", List.of("smoke"),
+                "parameters", Map.of("suiteEnv", "qa", "extraGroup", "fast")), emptyAppProvider);
+        assertNull(brokenSuitePlan.get("transientSuitePath"));
+        assertTrue(String.valueOf(brokenSuitePlan.get("warnings")).contains("Could not stage transient suite XML"));
+
+        Map<String, Object> escapeSuitePlan = builder.buildPlan(repo, Map.of(
+                "testScope", "suite",
+                "scopeId", "../escape.xml",
+                "groups", List.of("smoke")), emptyAppProvider);
+        assertNull(escapeSuitePlan.get("transientSuitePath"));
+
+        Map<String, Object> customTransient = builder.buildPlan(repo, Map.of(
+                "testScope", "class",
+                "customClass", "com.example.DemoTest",
+                "customMethod", "runsFast",
+                "generateTransientSuite", true,
+                "excludeGroups", List.of("wip"),
+                "_materializeTransientSuite", true), emptyAppProvider);
+        String customRel = String.valueOf(customTransient.get("transientSuitePath"));
+        assertTrue(customRel.startsWith("target/shaft-dashboard/suites/suite-"));
+        String customXml = Files.readString(repo.resolve(customRel), StandardCharsets.UTF_8);
+        assertTrue(customXml.contains("com.example.DemoTest"));
+        assertTrue(customXml.contains("<include name=\"runsFast\"/>"));
+        assertTrue(customXml.contains("<exclude name=\"wip\"/>"));
+
+        // Gradle skips transient suite staging and Maven -P profile flags
+        Path gradleRepo = Files.createDirectories(temp.resolve("gradle-target-repo"));
+        Files.writeString(gradleRepo.resolve("build.gradle"), "plugins { id 'java' }", StandardCharsets.UTF_8);
+        Files.writeString(gradleRepo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                targets:
+                  web:
+                    mavenProfile: grad-prof
+                    systemProperties:
+                      grad.prop: ok
+                """, StandardCharsets.UTF_8);
+        Map<String, Object> gradlePlan = builder.buildPlan(gradleRepo, Map.of(
+                "testScope", "all",
+                "targetPlatform", "web",
+                "generateTransientSuite", true), emptyAppProvider);
+        assertNull(gradlePlan.get("transientSuitePath"));
+        assertFalse(String.valueOf(gradlePlan.get("commandPreview")).contains("-Pgrad-prof"));
+        assertTrue(String.valueOf(gradlePlan.get("commandPreview")).contains("-Dgrad.prop=ok"));
+    }
+
+    @Test
+    void coversLocalMobileLifecyclePostRunRestoreCaffeinateAndPreflightHooks(@TempDir Path temp) throws Exception {
+        // TestRunner.maybeWrapWithCaffeinate all branches
+        Path fakeCaffeinate = temp.resolve("fake-caffeinate");
+        Files.writeString(fakeCaffeinate, "#!/bin/sh\n", StandardCharsets.UTF_8);
+        fakeCaffeinate.toFile().setExecutable(true);
+        List<String> baseCmd = List.of("mvn", "test");
+        assertEquals(baseCmd, TestRunner.maybeWrapWithCaffeinate(baseCmd, "linux", fakeCaffeinate));
+        assertEquals(List.of(), TestRunner.maybeWrapWithCaffeinate(List.of(), "macos", fakeCaffeinate));
+        assertEquals(baseCmd, TestRunner.maybeWrapWithCaffeinate(baseCmd, "macos", temp.resolve("missing-bin")));
+        List<String> wrapped = TestRunner.maybeWrapWithCaffeinate(baseCmd, "macos", fakeCaffeinate);
+        assertEquals(List.of(fakeCaffeinate.toString(), "-i", "--", "mvn", "test"), wrapped);
+
+        TargetProvider readyTargets = new TargetProvider() {
+            @Override
+            public Map<String, Object> resolveTarget(Path r, String platform, String target) {
+                return Map.of("ready", true, "target", target);
+            }
+
+            @Override
+            public List<String> targetSystemProperties(
+                    Path r, String platform, String target, Map<String, Object> params) {
+                return List.of();
+            }
+        };
+
+        // Passing repo: postRunRestorePaths + iosSimAppPaths + warn-level expired JWT hook + null startRun
+        Path passRepo = Files.createDirectories(temp.resolve("mobile-pass-repo"));
+        createFakeMavenWrapper(passRepo, true);
+        Files.writeString(passRepo.resolve("tracked.txt"), "data\n", StandardCharsets.UTF_8);
+        Files.createDirectories(passRepo.resolve("apps/Demo.app"));
+        Files.writeString(passRepo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                mobile:
+                  iosSimAppPaths:
+                    - apps/Demo.app
+                runner:
+                  postRunRestorePaths:
+                    - tracked.txt
+                """, StandardCharsets.UTF_8);
+        String expJwt = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"HS256\"}".getBytes(StandardCharsets.UTF_8))
+                + "." + java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"exp\":1000}".getBytes(StandardCharsets.UTF_8)) + ".sig";
+        Files.writeString(passRepo.resolve("auth-session.json"),
+                "{\"token\":\"" + expJwt + "\"}", StandardCharsets.UTF_8);
+
+        DashboardProcessStreamer passStreamer = new DashboardProcessStreamer(passRepo);
+        ResultInspector passInspector = new ResultInspector(passRepo);
+        SecretsStore passSecrets = new SecretsStore(passRepo);
+        TestRunner passRunner = new TestRunner(
+                passRepo, passStreamer, passInspector, readyTargets,
+                new DefaultExecutionPlanBuilder(passInspector), new PreflightHookRunner(passRepo, passSecrets));
+
+        // startRun(null) + warn-level preflight log
+        CountDownLatch nullDone = latchForTaskEnd(passStreamer);
+        Map<String, Object> nullStarted = passRunner.startRun(null);
+        assertTrue(nullDone.await(15, TimeUnit.SECONDS));
+        DashboardProcessStreamer.TaskInfo nullTask = passStreamer.getTask(String.valueOf(nullStarted.get("taskId")));
+        assertEquals("succeeded", nullTask.status);
+        assertTrue(nullTask.snapshotLines().stream().anyMatch(l -> l.contains("[preflight:")));
+
+        // Passing local android, local ios (with simDevice/simOs/app), and remote browserstack android
+        for (Map<String, Object> runParams : List.of(
+                Map.<String, Object>of("targetPlatform", "android", "target", "local", "autoAllure", false),
+                Map.<String, Object>of("targetPlatform", "ios", "target", "local",
+                        "simDevice", "iPhone 16", "simOs", "18.2", "autoAllure", false),
+                Map.<String, Object>of("targetPlatform", "android", "target", "browserstack", "autoAllure", false))) {
+            CountDownLatch done = latchForTaskEnd(passStreamer);
+            Map<String, Object> res = passRunner.startRun(runParams);
+            assertTrue(done.await(15, TimeUnit.SECONDS));
+            assertEquals("succeeded", passStreamer.getTask(String.valueOf(res.get("taskId"))).status);
+        }
+
+        // Failing repo: local android failure, local ios failure (no simDevice/simOs/app), and local android batch with .feature
+        Path failRepo = Files.createDirectories(temp.resolve("mobile-fail-repo"));
+        createFakeMavenWrapper(failRepo, false);
+        Path featuresDir = Files.createDirectories(failRepo.resolve("src/test/resources/features"));
+        Files.writeString(featuresDir.resolve("smoke.feature"), "Feature: Smoke\n  Scenario: F\n", StandardCharsets.UTF_8);
+
+        DashboardProcessStreamer failStreamer = new DashboardProcessStreamer(failRepo);
+        ResultInspector failInspector = new ResultInspector(failRepo);
+        TestRunner failRunner = new TestRunner(
+                failRepo, failStreamer, failInspector, readyTargets,
+                new DefaultExecutionPlanBuilder(failInspector),
+                new PreflightHookRunner(failRepo, new SecretsStore(failRepo)));
+
+        for (String plat : List.of("android", "ios")) {
+            CountDownLatch failDone = latchForTaskEnd(failStreamer);
+            Map<String, Object> failStarted = failRunner.startRun(Map.of(
+                    "targetPlatform", plat, "target", "local", "autoAllure", false));
+            assertTrue(failDone.await(15, TimeUnit.SECONDS));
+            assertEquals("failed", failStreamer.getTask(String.valueOf(failStarted.get("taskId"))).status);
+        }
+
+        CountDownLatch batchFailDone = latchForTaskEnd(failStreamer);
+        Map<String, Object> batchStarted = failRunner.startBatchRun(Map.of(
+                "batchItems", List.of("src/test/resources/features/smoke.feature", "com.example.A"),
+                "targetPlatform", "android",
+                "target", "local",
+                "stopOnFailure", false,
+                "autoAllure", false));
+        assertTrue(batchFailDone.await(15, TimeUnit.SECONDS));
+        DashboardProcessStreamer.TaskInfo batchTask = failStreamer.getTask(String.valueOf(batchStarted.get("taskId")));
+        assertEquals("failed", batchTask.status);
+        assertEquals(2, batchTask.batchFailed.get());
+
+        // Error-severity preflight hook blocks startRun
+        Path blockRepo = Files.createDirectories(temp.resolve("blocker-repo"));
+        createFakeMavenWrapper(blockRepo, true);
+        Files.writeString(blockRepo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                hooks:
+                  preflight:
+                    - id: fail-cmd
+                      type: command
+                      command:
+                        - nonexistent-preflight-binary-xyz
+                      severity: error
+                """, StandardCharsets.UTF_8);
+        TestRunner blockRunner = new TestRunner(blockRepo, new DashboardProcessStreamer(blockRepo));
+        IllegalArgumentException blocked = assertThrows(IllegalArgumentException.class,
+                () -> blockRunner.startRun(Map.of("testScope", "all")));
+        assertTrue(blocked.getMessage().contains("Preflight hook failed"));
+    }
+
+    @Test
+    void stopsLocalMobileSingleAndBatchRunsWhileWaitingOnActiveAutoPrepare(@TempDir Path temp) throws Exception {
+        Path repo = Files.createDirectories(temp.resolve("autoprep-stop-repo"));
+        createFakeMavenWrapper(repo, true);
+        DashboardProcessStreamer streamer = new DashboardProcessStreamer(repo);
+        ResultInspector inspector = new ResultInspector(repo);
+        TargetProvider readyTargets = new TargetProvider() {
+            @Override
+            public Map<String, Object> resolveTarget(Path r, String platform, String target) {
+                return Map.of("ready", true, "target", target);
+            }
+
+            @Override
+            public List<String> targetSystemProperties(
+                    Path r, String platform, String target, Map<String, Object> params) {
+                return List.of();
+            }
+        };
+        TestRunner runner = new TestRunner(
+                repo, streamer, inspector, readyTargets,
+                new DefaultExecutionPlanBuilder(inspector),
+                new PreflightHookRunner(repo, new SecretsStore(repo)));
+
+        CountDownLatch setupStarted = new CountDownLatch(1);
+        CountDownLatch releaseSetup = new CountDownLatch(1);
+        streamer.startJavaTaskWithInfo("Auto-Prepare Local Mobile", "setup", (ti, log) -> {
+            setupStarted.countDown();
+            releaseSetup.await(10, TimeUnit.SECONDS);
+            return 0;
+        }, null);
+        try {
+            assertTrue(setupStarted.await(5, TimeUnit.SECONDS));
+
+            // Stop single local-android run while waiting on Auto-Prepare
+            AtomicReference<String> singleTaskId = new AtomicReference<>();
+            CountDownLatch singleDone = latchForTaskEnd(streamer);
+            java.util.function.Consumer<DashboardProcessStreamer.LogEntry> stopOnWait = entry -> {
+                if (entry.line().contains("Waiting for active Auto-Prepare") && entry.taskId() != null) {
+                    singleTaskId.set(entry.taskId());
+                    streamer.stopTask(entry.taskId());
+                }
+            };
+            streamer.addListener(stopOnWait);
+            try {
+                Map<String, Object> started = runner.startRun(Map.of(
+                        "targetPlatform", "android", "target", "local", "autoAllure", false));
+                assertTrue(singleDone.await(10, TimeUnit.SECONDS));
+                assertEquals("stopped", streamer.getTask(String.valueOf(started.get("taskId"))).status);
+                assertNotNull(singleTaskId.get());
+            } finally {
+                streamer.removeListener(stopOnWait);
+            }
+
+            // Stop batch local-android run while waiting on Auto-Prepare
+            CountDownLatch batchDone = latchForTaskEnd(streamer);
+            java.util.function.Consumer<DashboardProcessStreamer.LogEntry> stopBatchOnWait = entry -> {
+                if (entry.line().contains("Waiting for active Auto-Prepare") && entry.taskId() != null) {
+                    streamer.stopTask(entry.taskId());
+                }
+            };
+            streamer.addListener(stopBatchOnWait);
+            try {
+                Map<String, Object> batchStarted = runner.startBatchRun(Map.of(
+                        "batchItems", List.of("com.example.A"),
+                        "targetPlatform", "android",
+                        "target", "local",
+                        "autoAllure", false));
+                assertTrue(batchDone.await(10, TimeUnit.SECONDS));
+                assertEquals("stopped", streamer.getTask(String.valueOf(batchStarted.get("taskId"))).status);
+            } finally {
+                streamer.removeListener(stopBatchOnWait);
+            }
+        } finally {
+            releaseSetup.countDown();
+        }
     }
 
     private static CountDownLatch latchForTaskEnd(DashboardProcessStreamer streamer) {

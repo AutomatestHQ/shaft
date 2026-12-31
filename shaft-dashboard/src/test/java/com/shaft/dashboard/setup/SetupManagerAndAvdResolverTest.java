@@ -6,13 +6,17 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -143,7 +147,7 @@ class SetupManagerAndAvdResolverTest {
             assertEquals(1, new EmulatorSetupAction(true).execute(repo, Map.of(), logs::add));
         }
         if (com.shaft.dashboard.internal.HostEnvSupport.resolveExecutable(os, "appium") == null
-                && !Boolean.TRUE.equals(probe.probeAppiumStatus().get("ready"))) {
+                && !Objects.equals(true, probe.probeAppiumStatus().get("ready"))) {
             assertEquals(1, new AppiumSetupAction(true, probe).execute(repo, Map.of(), logs::add));
         }
 
@@ -346,10 +350,10 @@ class SetupManagerAndAvdResolverTest {
         if ("windows".equals(os)) {
             return;
         }
-        try (java.net.ServerSocket listener = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))) {
+        try (ServerSocket listener = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
             int openPort = listener.getLocalPort();
             int closedPort;
-            try (java.net.ServerSocket tmp = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+            try (ServerSocket tmp = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
                 closedPort = tmp.getLocalPort();
             }
 
@@ -451,5 +455,254 @@ class SetupManagerAndAvdResolverTest {
                     () -> mgr.executeAction(Map.of("action", "shutdown-simulator", "simDevice", "../bad")));
             streamer.stopAllRunningTasks();
         }
+    }
+
+    @Test
+    void coversMobileRemediationApkStagingZipIntegrityAndSelectorsEdgeCases(@TempDir Path temp) throws Exception {
+        // verifyZipIntegrity edge cases: null, directory, missing file, empty zip (0 entries), symlink
+        assertFalse(MobileRemediationActions.verifyZipIntegrity(null));
+        assertFalse(MobileRemediationActions.verifyZipIntegrity(temp));
+        assertFalse(MobileRemediationActions.verifyZipIntegrity(temp.resolve("nonexistent.apk")));
+
+        Path emptyZip = temp.resolve("empty.apk");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(emptyZip))) {
+            zos.finish();
+        }
+        assertFalse(MobileRemediationActions.verifyZipIntegrity(emptyZip));
+
+        Path repo = Files.createDirectories(temp.resolve("apk-repo"));
+        Path validApk = Files.createDirectories(repo.resolve("app")).resolve("valid.apk");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(validApk))) {
+            zos.putNextEntry(new ZipEntry("AndroidManifest.xml"));
+            zos.write("manifest".getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+        }
+        assertTrue(MobileRemediationActions.verifyZipIntegrity(validApk));
+
+        Path symApk = repo.resolve("link.apk");
+        try {
+            Files.createSymbolicLink(symApk, validApk);
+            assertFalse(MobileRemediationActions.verifyZipIntegrity(symApk));
+        } catch (UnsupportedOperationException | java.io.IOException ignored) {
+            // Symlink creation may require elevated privilege on some Windows hosts.
+        }
+
+        // selectLatestSystemImage edge cases: null/blank, playstore-only, ps16k excluded, API > 36 & <= 0 excluded
+        assertEquals("system-images;android-35;google_apis;arm64-v8a",
+                MobileRemediationActions.selectLatestSystemImage(null, "arm64-v8a"));
+        assertEquals("system-images;android-35;google_apis;arm64-v8a",
+                MobileRemediationActions.selectLatestSystemImage("   ", "arm64-v8a"));
+        assertEquals("system-images;android-36;google_apis_playstore;arm64-v8a",
+                MobileRemediationActions.selectLatestSystemImage("""
+                        system-images;android-0;google_apis;arm64-v8a
+                        system-images;android-37;google_apis;arm64-v8a
+                        system-images;android-36;google_apis_ps16k;arm64-v8a
+                        system-images;android-36;google_apis_playstore;arm64-v8a
+                        """, "arm64-v8a"));
+        assertEquals("system-images;android-36;google_apis;x86_64",
+                MobileRemediationActions.selectLatestSystemImage("""
+                        system-images;android-34;google_apis;x86_64
+                        system-images;android-36;google_apis;x86_64
+                        system-images;android-36;google_apis_playstore;x86_64
+                        """, "x86_64"));
+
+        // selectLatestPixelDevice edge cases: null/blank, fold/tablet/watch/tv/pixel_c/pixel_xl/6a/10_pro
+        assertEquals("pixel_7", MobileRemediationActions.selectLatestPixelDevice(null));
+        assertEquals("pixel_7", MobileRemediationActions.selectLatestPixelDevice("   "));
+        assertEquals("pixel_7", MobileRemediationActions.selectLatestPixelDevice(
+                "pixel_fold\npixel_c\npixel_xl\npixel_tablet\npixel_watch\npixel_tv\nnexus_5\n"));
+        assertEquals("pixel_10_pro", MobileRemediationActions.selectLatestPixelDevice(
+                "pixel_fold\npixel_c\npixel_xl\npixel_6a\npixel_9\npixel_10_pro\n"));
+        assertEquals("pixel_10", MobileRemediationActions.selectLatestPixelDevice(
+                "pixel_10_pro\npixel_10\npixel_6a\n"));
+
+        // parseMacNetworkServices null/blank
+        assertEquals(List.of(), MobileRemediationActions.parseMacNetworkServices(null));
+        assertEquals(List.of(), MobileRemediationActions.parseMacNetworkServices("   "));
+
+        // checkForbiddenPackageId: null/blank, double-quoted package, unmatched, null/blank entries in list
+        assertNull(MobileRemediationActions.checkForbiddenPackageId(null, List.of("com.bad")));
+        assertNull(MobileRemediationActions.checkForbiddenPackageId("  ", List.of("com.bad")));
+        assertNull(MobileRemediationActions.checkForbiddenPackageId("package: name='com.bad'", List.of()));
+        assertNull(MobileRemediationActions.checkForbiddenPackageId("no package token here", List.of("com.bad")));
+        assertEquals("com.bad.prod", MobileRemediationActions.checkForbiddenPackageId(
+                "manifest package=\"com.bad.prod\" versionCode=\"1\"",
+                Arrays.asList(null, "  ", "COM.BAD.PROD")));
+        assertNull(MobileRemediationActions.checkForbiddenPackageId(
+                "manifest package=\"com.safe.staging\"",
+                List.of("com.bad.prod")));
+
+        if (!"windows".equals(com.shaft.dashboard.internal.HostEnvSupport.detectOsFamily())) {
+            List<String> logs = new java.util.ArrayList<>();
+            Path fakeAdbOk = temp.resolve("fake-adb-ok.sh");
+            Files.writeString(fakeAdbOk, "#!/bin/sh\nexit 0\n", StandardCharsets.UTF_8);
+            assertTrue(fakeAdbOk.toFile().setExecutable(true));
+
+            Path fakeAdbFail = temp.resolve("fake-adb-fail.sh");
+            Files.writeString(fakeAdbFail, "#!/bin/sh\nexit 1\n", StandardCharsets.UTF_8);
+            assertTrue(fakeAdbFail.toFile().setExecutable(true));
+
+            Path fakeAaptDouble = temp.resolve("fake-aapt-double.sh");
+            Files.writeString(fakeAaptDouble, "#!/bin/sh\necho 'package=\"com.bad.prod\"'\n", StandardCharsets.UTF_8);
+            assertTrue(fakeAaptDouble.toFile().setExecutable(true));
+
+            Path fakeAaptEmpty = temp.resolve("fake-aapt-empty.sh");
+            Files.writeString(fakeAaptEmpty, "#!/bin/sh\necho ''\nexit 0\n", StandardCharsets.UTF_8);
+            assertTrue(fakeAaptEmpty.toFile().setExecutable(true));
+
+            Path fakeAaptFail = temp.resolve("fake-aapt-fail.sh");
+            Files.writeString(fakeAaptFail, "#!/bin/sh\nexit 1\n", StandardCharsets.UTF_8);
+            assertTrue(fakeAaptFail.toFile().setExecutable(true));
+
+            // deviceResetWith: explicit valid repo APK & rejected invalid/missing/escape apkPath values
+            assertEquals(0, MobileRemediationActions.deviceResetWith(
+                    repo, fakeAdbOk.toString(), Map.of("apkPath", "app/valid.apk"), logs::add));
+            assertEquals(1, MobileRemediationActions.deviceResetWith(
+                    repo, fakeAdbOk.toString(), Map.of("apkPath", "../outside.apk"), logs::add));
+            assertEquals(1, MobileRemediationActions.deviceResetWith(
+                    repo, fakeAdbOk.toString(), Map.of("apkPath", "app\\valid.apk"), logs::add));
+            assertEquals(1, MobileRemediationActions.deviceResetWith(
+                    repo, fakeAdbOk.toString(), Map.of("apkPath", "app\0valid.apk"), logs::add));
+            assertEquals(1, MobileRemediationActions.deviceResetWith(
+                    repo, fakeAdbOk.toString(), Map.of("apkPath", "/etc/passwd"), logs::add));
+            assertEquals(1, MobileRemediationActions.deviceResetWith(
+                    repo, fakeAdbOk.toString(), Map.of("apkPath", "app/missing.apk"), logs::add));
+            if (Files.isSymbolicLink(symApk)) {
+                assertEquals(1, MobileRemediationActions.deviceResetWith(
+                        repo, fakeAdbOk.toString(), Map.of("apkPath", "link.apk"), logs::add));
+            }
+
+            // deviceResetWith: YAML-configured androidAppPaths fallback
+            Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                    version: 1
+                    mobile:
+                      androidAppPaths:
+                        - app/not-there.apk
+                        - app/valid.apk
+                    """, StandardCharsets.UTF_8);
+            assertEquals(0, MobileRemediationActions.deviceResetWith(
+                    repo, fakeAdbOk.toString(), Map.of(), logs::add));
+
+            // stageApkWith: double-quoted forbidden package, empty aapt output, non-zero aapt exit, failing adb
+            assertEquals(1, MobileRemediationActions.stageApkWith(
+                    repo, fakeAdbOk.toString(), validApk, fakeAaptDouble.toString(),
+                    List.of("com.bad.prod"), logs::add));
+            assertEquals(1, MobileRemediationActions.stageApkWith(
+                    repo, fakeAdbOk.toString(), validApk, fakeAaptEmpty.toString(),
+                    List.of("com.bad.prod"), logs::add));
+            assertEquals(1, MobileRemediationActions.stageApkWith(
+                    repo, fakeAdbOk.toString(), validApk, fakeAaptFail.toString(),
+                    List.of("com.bad.prod"), logs::add));
+            assertEquals(1, MobileRemediationActions.stageApkWith(
+                    repo, fakeAdbFail.toString(), validApk, null,
+                    List.of(), logs::add));
+        }
+    }
+
+    @Test
+    void coversSetupManagerValidationBuildErrorsCliServiceAndDaemonReady(@TempDir Path temp) throws Exception {
+        String os = com.shaft.dashboard.internal.HostEnvSupport.detectOsFamily();
+        if ("windows".equals(os)) {
+            return;
+        }
+
+        // Validation errors for scheme, hookId, serviceId, simDevice
+        Path valRepo = Files.createDirectories(temp.resolve("val-repo"));
+        DashboardProcessStreamer valStreamer = new DashboardProcessStreamer(valRepo);
+        SetupManager valMgr = new SetupManager(valRepo, valStreamer, new SystemProbe(valRepo));
+        assertThrows(IllegalArgumentException.class,
+                () -> valMgr.executeAction(Map.of("action", "build-mobile-app", "platform", "ios", "scheme", "bad;scheme")));
+        assertThrows(IllegalArgumentException.class,
+                () -> valMgr.executeAction(Map.of("action", "build-mobile-app", "platform", "ios", "scheme", "../bad")));
+        assertThrows(IllegalArgumentException.class,
+                () -> valMgr.executeAction(Map.of("action", "run-hook", "hookId", "bad;hook")));
+        assertThrows(IllegalArgumentException.class,
+                () -> valMgr.executeAction(Map.of("action", "service-start", "serviceId", "bad;svc")));
+        assertThrows(IllegalArgumentException.class,
+                () -> valMgr.executeAction(Map.of("action", "shutdown-simulator", "simDevice", "bad;name")));
+
+        // Helper to launch an action and join its worker thread
+        java.util.function.BiFunction<SetupManager, Map<String, Object>, DashboardProcessStreamer.TaskInfo> runAndWait =
+                (manager, body) -> {
+                    Map<String, Object> ack = manager.executeAction(body);
+                    return valStreamer.getTask(String.valueOf(ack.get("taskId")));
+                };
+
+        // Android build with missing config (no androidBuildDir/androidBuildTask) via buildTarget fallback
+        DashboardProcessStreamer.TaskInfo missingCfgTask = runAndWait.apply(
+                valMgr, Map.of("action", "build-mobile-app", "buildTarget", "android", "scheme", ""));
+        assertNotNull(missingCfgTask);
+        if (missingCfgTask.workerThread != null) {
+            missingCfgTask.workerThread.join(15_000L);
+        }
+        assertEquals(1, missingCfgTask.exitCode);
+        valStreamer.stopAllRunningTasks();
+
+        // Android build with missing build directory on disk + CLI service (tcpPort=0) + live daemon service
+        Path svcRepo = Files.createDirectories(temp.resolve("svc-repo"));
+        int daemonPort;
+        try (ServerSocket tmp = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            daemonPort = tmp.getLocalPort();
+        }
+        Files.writeString(svcRepo.resolve("MockTcpListener.java"), """
+                import java.net.InetAddress;
+                import java.net.InetSocketAddress;
+                import java.net.ServerSocket;
+                public class MockTcpListener {
+                    public static void main(String[] args) throws Exception {
+                        int port = Integer.parseInt(args[0]);
+                        try (ServerSocket ss = new ServerSocket()) {
+                            ss.setReuseAddress(true);
+                            ss.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 5);
+                            ss.setSoTimeout(10000);
+                            try {
+                                ss.accept().close();
+                            } catch (Exception ignored) {
+                                // Exit cleanly if accept times out.
+                            }
+                        }
+                    }
+                }
+                """, StandardCharsets.UTF_8);
+
+        Files.writeString(svcRepo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                mobile:
+                  androidBuildDir: missing-android-dir
+                  androidBuildTask: assembleDebug
+                services:
+                  - id: cli-oneshot
+                    label: CLI One-Shot
+                    startCommand: ["java", "-version"]
+                  - id: live-daemon
+                    label: Live Daemon
+                    tcpPort: %d
+                    startCommand: ["java", "MockTcpListener.java", "%d"]
+                """.formatted(daemonPort, daemonPort), StandardCharsets.UTF_8);
+
+        DashboardProcessStreamer svcStreamer = new DashboardProcessStreamer(svcRepo);
+        SetupManager svcMgr = new SetupManager(svcRepo, svcStreamer, new SystemProbe(svcRepo));
+
+        java.util.function.Function<Map<String, Object>, DashboardProcessStreamer.TaskInfo> execSvc = body -> {
+            Map<String, Object> ack = svcMgr.executeAction(body);
+            DashboardProcessStreamer.TaskInfo info = svcStreamer.getTask(String.valueOf(ack.get("taskId")));
+            assertNotNull(info);
+            if (info.workerThread != null) {
+                try {
+                    info.workerThread.join(15_000L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return info;
+        };
+
+        // Missing Android build directory returns 1
+        assertEquals(1, execSvc.apply(Map.of("action", "build-mobile-app", "platform", "android")).exitCode);
+        // CLI service (tcpPort=0) executes runCaptureAndLog and returns 0
+        assertEquals(0, execSvc.apply(Map.of("action", "service-start", "serviceId", "cli-oneshot")).exitCode);
+        // Live daemon service binds ephemeral port and awaitServiceReady succeeds with 0
+        assertEquals(0, execSvc.apply(Map.of("action", "service-start", "serviceId", "live-daemon")).exitCode);
+        svcStreamer.stopAllRunningTasks();
     }
 }

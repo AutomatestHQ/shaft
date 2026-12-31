@@ -352,4 +352,201 @@ class CatalogAndValidationTest {
         assertEquals(List.of("[ ] Payment gateway sandbox timeout", "Retry OTP flow on iOS 18"),
                 sections.get(0).get("items"));
     }
+
+    @Test
+    void skipsMissingOversizedUnreadableAndSymlinkedOverviewDocsAndValidatesScopes(
+            @TempDir Path repo, @TempDir Path outside) throws Exception {
+        assertEquals("all", DashboardRunValidator.normalizeScope(null));
+        assertEquals("tax:valid_id", DashboardRunValidator.normalizeScope(" tax:valid_id "));
+        assertThrows(IllegalArgumentException.class, () -> DashboardRunValidator.normalizeScope("tax:   "));
+        assertThrows(IllegalArgumentException.class, () -> DashboardRunValidator.normalizeScope("tax:bad;id"));
+        assertThrows(IllegalArgumentException.class, () -> DashboardRunValidator.normalizeScope("not-a-scope"));
+
+        Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        Path suitesDir = Files.createDirectories(repo.resolve("src/test/resources/suites"));
+        Files.writeString(suitesDir.resolve("valid.xml"), "<suite name=\"V\"><test name=\"T\"/></suite>",
+                StandardCharsets.UTF_8);
+        Path outsideSuite = outside.resolve("external-suite.xml");
+        Files.writeString(outsideSuite, "<suite name=\"Ext\"><test name=\"T\"/></suite>", StandardCharsets.UTF_8);
+        Path outsideDoc = outside.resolve("external.md");
+        Files.writeString(outsideDoc, "| A | B |\n| --- | --- |\n| 1 | 2 |\n", StandardCharsets.UTF_8);
+
+        Path docsDir = Files.createDirectories(repo.resolve("docs"));
+        Files.createDirectories(docsDir.resolve("adir"));
+        Files.writeString(docsDir.resolve("huge.md"), "a".repeat(260 * 1024), StandardCharsets.UTF_8);
+        Files.write(docsDir.resolve("invalid-utf8.md"), new byte[]{(byte) 0xFF, (byte) 0xFE, (byte) 0x80});
+        Files.writeString(docsDir.resolve("no-table.md"),
+                "Intro | with pipe\nNot a separator row\nJust prose", StandardCharsets.UTF_8);
+        Files.writeString(docsDir.resolve("empty-digest.md"),
+                "# Only Heading\nNo bullet items here.\n", StandardCharsets.UTF_8);
+
+        boolean symlinksCreated = createOptionalSymlinks(suitesDir, docsDir, outsideSuite, outsideDoc, outside);
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"),
+                buildSecurityOverviewYaml(symlinksCreated), StandardCharsets.UTF_8);
+
+        Map<String, Object> cat = new SuiteCatalog(repo).buildCatalog();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> scopes = (List<Map<String, Object>>) cat.get("scopes");
+        assertTrue(scopes.stream().anyMatch(s -> "tax:validFile".equals(s.get("id"))));
+        assertTrue(scopes.stream().noneMatch(s -> "tax:missingFile".equals(s.get("id"))));
+        assertTrue(scopes.stream().noneMatch(s -> "tax:symFile".equals(s.get("id"))));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> panels = (List<Map<String, Object>>) cat.get("overviewPanels");
+        assertTrue(panels.isEmpty());
+    }
+
+    @Test
+    void parsesMarkdownTablesWithEscapedPipesShortAndWideRowsAndRichIssuesDigest(@TempDir Path repo)
+            throws Exception {
+        Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        Path docsDir = Files.createDirectories(repo.resolve("docs"));
+        Files.writeString(docsDir.resolve("edge-table.md"),
+                "Intro | text\n"
+                        + "still not sep\n"
+                        + "ColA | ColB | ColC\n"
+                        + "--- | --- | ---\n"
+                        + "| only-one |\n"
+                        + "a\\|b | c\\d | end\\|\n"
+                        + "x | y | z | extra-col\n"
+                        + "tail | mid | slash\\\n"
+                        + "Paragraph terminating table without pipe\n",
+                StandardCharsets.UTF_8);
+        Files.writeString(docsDir.resolve("eof-table.md"),
+                "| Key | Value |\n| --- | --- |\n| k1 | v1 |",
+                StandardCharsets.UTF_8);
+        Files.writeString(docsDir.resolve("rich-digest.md"),
+                "- [ ] Top unchecked item\n"
+                        + "- [x] Top checked item\n"
+                        + "+ Plus bullet item\n"
+                        + "Plain prose line ignored\n"
+                        + "##   \n"
+                        + "* Bullet under empty heading\n"
+                        + "## Empty Section\n"
+                        + "### Active Section\n"
+                        + "- Final active bullet\n"
+                        + "### Trailing Empty Heading\n",
+                StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                overview:
+                  docs:
+                    - id: edge-table
+                      title: Edge Table
+                      path: docs/edge-table.md
+                      type: markdown-table
+                    - id: eof-table
+                      title: EOF Table
+                      path: docs/eof-table.md
+                      type: markdown-table
+                    - id: rich-digest
+                      title: Rich Digest
+                      path: docs/rich-digest.md
+                      type: issues-digest
+                """, StandardCharsets.UTF_8);
+
+        Map<String, Object> cat = new SuiteCatalog(repo).buildCatalog();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> panels = (List<Map<String, Object>>) cat.get("overviewPanels");
+        assertEquals(3, panels.size());
+
+        Map<String, Object> edgeTable = panels.get(0);
+        assertEquals(List.of("ColA", "ColB", "ColC"), edgeTable.get("headers"));
+        @SuppressWarnings("unchecked")
+        List<List<String>> edgeRows = (List<List<String>>) edgeTable.get("rows");
+        assertEquals(4, edgeRows.size());
+        assertEquals(List.of("only-one", "", ""), edgeRows.get(0));
+        assertEquals(List.of("a|b", "c\\d", "end|"), edgeRows.get(1));
+        assertEquals(List.of("x", "y", "z"), edgeRows.get(2));
+        assertEquals(List.of("tail", "mid", "slash\\"), edgeRows.get(3));
+
+        assertEquals(List.of(List.of("k1", "v1")), panels.get(1).get("rows"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> digestSections = (List<Map<String, Object>>) panels.get(2).get("sections");
+        assertEquals(3, digestSections.size());
+        assertEquals("Rich Digest", digestSections.get(0).get("heading"));
+        assertEquals(List.of("[ ] Top unchecked item", "[x] Top checked item", "Plus bullet item"),
+                digestSections.get(0).get("items"));
+        assertEquals("Rich Digest", digestSections.get(1).get("heading"));
+        assertEquals(List.of("Bullet under empty heading"), digestSections.get(1).get("items"));
+        assertEquals("Active Section", digestSections.get(2).get("heading"));
+        assertEquals(List.of("Final active bullet"), digestSections.get(2).get("items"));
+    }
+
+    private static boolean createOptionalSymlinks(
+            Path suitesDir, Path docsDir, Path outsideSuite, Path outsideDoc, Path outsideDir) {
+        try {
+            Files.createSymbolicLink(suitesDir.resolve("sym-suite.xml"), outsideSuite);
+            Files.createSymbolicLink(docsDir.resolve("sym.md"), outsideDoc);
+            Files.createSymbolicLink(docsDir.resolve("extdir"), outsideDir);
+            return true;
+        } catch (UnsupportedOperationException | SecurityException | java.io.IOException ignored) {
+            return false;
+        }
+    }
+
+    private static String buildSecurityOverviewYaml(boolean includeSymlinks) {
+        StringBuilder yaml = new StringBuilder("""
+                version: 1
+                taxonomy:
+                  - id: validFile
+                    label: Valid File
+                    source: suite-file
+                    path: src/test/resources/suites/valid.xml
+                  - id: missingFile
+                    label: Missing File
+                    source: suite-file
+                    path: src/test/resources/suites/absent.xml
+                """);
+        if (includeSymlinks) {
+            yaml.append("""
+                      - id: symFile
+                        label: Symlink File
+                        source: suite-file
+                        path: src/test/resources/suites/sym-suite.xml
+                    """);
+        }
+        yaml.append("""
+                overview:
+                  docs:
+                    - id: missing-doc
+                      title: Missing
+                      path: docs/does-not-exist.md
+                      type: markdown-table
+                    - id: dir-doc
+                      title: Directory
+                      path: docs/adir
+                      type: markdown-table
+                    - id: huge-doc
+                      title: Huge
+                      path: docs/huge.md
+                      type: markdown-table
+                    - id: bad-utf8
+                      title: Bad UTF8
+                      path: docs/invalid-utf8.md
+                      type: markdown-table
+                    - id: no-table
+                      title: No Table
+                      path: docs/no-table.md
+                      type: markdown-table
+                    - id: empty-digest
+                      title: Empty Digest
+                      path: docs/empty-digest.md
+                      type: issues-digest
+                """);
+        if (includeSymlinks) {
+            yaml.append("""
+                        - id: sym-doc
+                          title: Symlink Doc
+                          path: docs/sym.md
+                          type: markdown-table
+                        - id: extdir-doc
+                          title: External Dir Doc
+                          path: docs/extdir/external.md
+                          type: markdown-table
+                    """);
+        }
+        return yaml.toString();
+    }
 }
