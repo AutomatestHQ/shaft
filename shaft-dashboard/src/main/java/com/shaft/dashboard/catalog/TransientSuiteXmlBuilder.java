@@ -80,11 +80,8 @@ public final class TransientSuiteXmlBuilder {
             List<String> classes,
             List<String> methods,
             Map<String, String> parameters) throws IOException {
-        Path normRoot = repoRoot.toAbsolutePath().normalize();
-        Path target = allocateTransientFile(normRoot);
         String xml = renderXml(suiteName, groups, classes, methods, parameters);
-        Files.writeString(target, xml, StandardCharsets.UTF_8);
-        return normRoot.relativize(target).toString().replace('\\', '/');
+        return writeRenderedSuite(repoRoot, xml);
     }
 
     /**
@@ -97,10 +94,10 @@ public final class TransientSuiteXmlBuilder {
      * @throws IOException if writing fails
      */
     public static String writeRenderedSuite(Path repoRoot, String renderedXml) throws IOException {
-        Path normRoot = repoRoot.toAbsolutePath().normalize();
-        Path target = allocateTransientFile(normRoot);
+        Path realRoot = repoRoot.toAbsolutePath().normalize().toRealPath();
+        Path target = allocateTransientFile(realRoot);
         Files.writeString(target, renderedXml, StandardCharsets.UTF_8);
-        return normRoot.relativize(target).toString().replace('\\', '/');
+        return realRoot.relativize(target).toString().replace('\\', '/');
     }
 
     /**

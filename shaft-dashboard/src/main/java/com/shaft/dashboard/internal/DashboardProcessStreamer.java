@@ -758,13 +758,15 @@ public final class DashboardProcessStreamer {
         }
     }
 
+    private static final int MAX_CAPTURE_CHARS = 1_048_576;
+
     private static Thread startCaptureReader(Process p, StringBuilder out) {
         Thread reader = new Thread(() -> {
             try (BufferedReader br = new BufferedReader(
                     new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = br.readLine()) != null) {
-                    if (out.length() < 64_000) {
+                    if (out.length() < MAX_CAPTURE_CHARS) {
                         out.append(line).append('\n');
                     }
                 }

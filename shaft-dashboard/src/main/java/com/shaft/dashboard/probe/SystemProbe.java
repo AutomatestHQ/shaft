@@ -799,7 +799,7 @@ public final class SystemProbe {
         Path foundApk = findFirstExistingBinary(repoRoot, apkCandidates);
         out.put("androidApkExists", foundApk != null);
         if (foundApk != null) {
-            out.put("androidApkPath", repoRoot.relativize(foundApk).toString());
+            out.put("androidApkPath", relativizeRepoPath(repoRoot, foundApk));
         }
         if (!mobile.androidPackageId().isBlank()) {
             out.put("androidPackageId", mobile.androidPackageId());
@@ -810,7 +810,7 @@ public final class SystemProbe {
         Path foundIosApp = findFirstExistingBinary(repoRoot, iosCandidates);
         out.put("iosAppExists", foundIosApp != null);
         if (foundIosApp != null) {
-            out.put("iosAppPath", repoRoot.relativize(foundIosApp).toString());
+            out.put("iosAppPath", relativizeRepoPath(repoRoot, foundIosApp));
             String dtPlatform = readIosAppPlatformName(repoRoot, osFamily, foundIosApp);
             if (!dtPlatform.isEmpty()) {
                 out.put("iosPlatformName", dtPlatform);
@@ -825,6 +825,16 @@ public final class SystemProbe {
             out.put("iosInstalledOnBootedSim", c.exitCode() == 0 && !c.output().isBlank());
         }
         return out;
+    }
+
+    static String relativizeRepoPath(Path repoRoot, Path target) {
+        Path base = repoRoot.toAbsolutePath().normalize();
+        try {
+            base = base.toRealPath();
+        } catch (IOException ignored) {
+            // Fall back to normalized repoRoot when the directory does not exist yet.
+        }
+        return base.relativize(target).toString().replace('\\', '/');
     }
 
     private static @Nullable Path findFirstExistingBinary(Path repoRoot, List<String> candidates) {

@@ -644,4 +644,50 @@ class SystemProbeAndPluginsTest {
         assertEquals(false, SystemProbe.summarizeChecks(List.of(
                 ProbeSupport.checkItem("x", "X", true, "warn", "d", ""))).get("overallReady"));
     }
+
+    @Test
+    void relativizeRepoPathHandlesSymlinkedAndNonExistentRoots(@TempDir Path base) throws Exception {
+        Path missingRoot = base.resolve("not-created-yet");
+        Path missingChild = missingRoot.resolve("target/apk/app-under-test.apk");
+        assertEquals("target/apk/app-under-test.apk",
+                SystemProbe.relativizeRepoPath(missingRoot, missingChild));
+
+        Path realRepo = Files.createDirectories(base.resolve("private/repo"));
+        Files.writeString(realRepo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                project:
+                  name: MobileSymlinkTest
+                  platforms:
+                    - android
+                    - ios
+                """, StandardCharsets.UTF_8);
+        Path apk = Files.createDirectories(realRepo.resolve("target/apk")).resolve("app-under-test.apk");
+        Files.writeString(apk, "fake-apk", StandardCharsets.UTF_8);
+        Path iosApp = Files.createDirectories(realRepo.resolve("target/ios/app.app"));
+        Files.writeString(iosApp.resolve("Info.plist"), """
+                <plist>
+                  <dict>
+                    <key>DTPlatformName</key>
+                    <string>iphonesimulator</string>
+                  </dict>
+                </plist>
+                """, StandardCharsets.UTF_8);
+        Path linkRepo = base.resolve("var-repo-link");
+        try {
+            Files.createSymbolicLink(linkRepo, realRepo);
+        } catch (UnsupportedOperationException | SecurityException ignored) {
+            return;
+        }
+        assertEquals("target/apk/app-under-test.apk",
+                SystemProbe.relativizeRepoPath(linkRepo, apk.toRealPath()));
+        Map<String, Object> probe = new SystemProbe(linkRepo).probe(false);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> runtime = (Map<String, Object>) probe.get("runtime");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> mobileBinaries = (Map<String, Object>) runtime.get("mobileBinaries");
+        assertEquals(true, mobileBinaries.get("androidApkExists"));
+        assertEquals("target/apk/app-under-test.apk", mobileBinaries.get("androidApkPath"));
+        assertEquals(true, mobileBinaries.get("iosAppExists"));
+        assertEquals("target/ios/app.app", mobileBinaries.get("iosAppPath"));
+    }
 }
