@@ -437,7 +437,7 @@ public class ElementsHelperCoverageUnitTest {
         Assert.assertEquals(helper.createReportMessage("getText", "ignored", " label ", false),
                 "Failed to Get text \"ignored\" from \"label\".");
         Assert.assertEquals(helper.createReportMessage("clipboard action", "", "field", true),
-                "Clipboard  action on \"field\".");
+                "Clipboard action on \"field\".");
         Assert.assertEquals(helper.createReportMessage("hover", "x".repeat(500), "menu", true),
                 "Hover over \"menu\".");
     }

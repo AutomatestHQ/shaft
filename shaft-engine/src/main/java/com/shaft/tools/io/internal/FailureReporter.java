@@ -4,33 +4,41 @@ import com.google.common.base.Throwables;
 import com.shaft.tools.internal.support.JavaHelper;
 
 import java.util.ArrayList;
-import java.util.Locale;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 public class FailureReporter {
+    // helpers that only report a failure of the method that called them
+    private static final Set<String> FAILURE_WRAPPERS = Set.of("failAction", "failRemoteWebDriverInitialization",
+            "failShellAction", "failShellReadTimeout");
+
     public static void fail(Class<?> failedFileManager, String message, Throwable throwable) {
         String rootCause = getRootCause(throwable);
 
         String className = failedFileManager == null ? "" : failedFileManager.getName();
         if (!"com.shaft.gui.element.internal.ElementActionsHelper".equals(className)
                 && !"com.shaft.gui.browser.internal.BrowserActionsHelper".equals(className)) {
-            String actionName = "fail";
-            for (StackTraceElement stackTraceElement : Arrays.stream(Thread.currentThread().getStackTrace()).toList()) {
-                var methodName = stackTraceElement.getMethodName();
-                if (!"getStackTrace".equals(methodName) && !methodName.toLowerCase(Locale.ROOT).contains("fail")) {
-                    actionName = methodName;
-                    break;
-                }
+            String title = JavaHelper.convertToSentenceCase(getFailedActionName());
+            if (failedFileManager != null) {
+                title = JavaHelper.convertToSentenceCase(failedFileManager.getSimpleName()) + " - " + title;
             }
             List<List<Object>> attachments = new ArrayList<>();
-            List<Object> actualValueAttachment = Arrays.asList(JavaHelper.convertToSentenceCase(failedFileManager.getSimpleName()) + " - " +
-                            JavaHelper.convertToSentenceCase(actionName),
+            List<Object> actualValueAttachment = Arrays.asList(title,
                     "Exception Stack Trace", ReportManagerHelper.formatStackTraceToLogEntry(throwable));
             attachments.add(actualValueAttachment);
             ReportManagerHelper.log(message + rootCause, attachments, CheckpointStatus.FAIL);
         }
         throw new RuntimeException(message + rootCause, throwable);
+    }
+
+    // the first caller that is neither this class nor a failure wrapper; a lambda is named after the method it was written in
+    private static String getFailedActionName() {
+        return StackWalker.getInstance().walk(frames -> frames
+                .filter(frame -> !FailureReporter.class.getName().equals(frame.getClassName()))
+                .map(frame -> frame.getMethodName().replaceFirst("^lambda\\$(.+)\\$\\d+$", "$1"))
+                .filter(methodName -> !FAILURE_WRAPPERS.contains(methodName))
+                .findFirst().orElse("fail"));
     }
 
     public static void fail(String message) {

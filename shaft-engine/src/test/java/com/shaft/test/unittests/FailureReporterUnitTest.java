@@ -134,7 +134,30 @@ public class FailureReporterUnitTest {
 
     @Test(description = "fail(class, message, throwable): a failure inside a constructor is reported")
     public void failureInsideAConstructorShouldBeReported() {
-        Assert.assertEquals(attachmentTitles(MissingReport::new), List.of("Failure reporter unit test - init"));
+        Assert.assertEquals(attachmentTitles(MissingReport::new), List.of("Failure reporter unit test - Init"));
+    }
+
+    @Test(description = "fail(null, message, throwable): the failure is reported without a class name")
+    public void failureWithoutAClassShouldBeReported() {
+        Assert.assertEquals(attachmentTitles(() -> openReport(null)), List.of("Open report"));
+    }
+
+    @Test(description = "fail(class, message, throwable): a caller is not skipped because of its name")
+    public void attachmentShouldBeNamedAfterACallerWhoseNameLooksInternal() {
+        Assert.assertEquals(attachmentTitles(FailureReporterUnitTest::failToOpenReport),
+                List.of("Failure reporter unit test - Fail to open report"));
+        Assert.assertEquals(attachmentTitles(FailureReporterUnitTest::getStackTrace),
+                List.of("Failure reporter unit test - Get stack trace"));
+    }
+
+    @Test(description = "fail(class, message, throwable): a failure wrapper and a lambda are named after the method they are in")
+    public void attachmentShouldBeNamedAfterTheMethodBehindAWrapperOrALambda() {
+        Assert.assertEquals(attachmentTitles(FailureReporterUnitTest::closeReport),
+                List.of("Failure reporter unit test - Close report"));
+        Assert.assertEquals(attachmentTitles(FailureReporterUnitTest::createRemoteSession),
+                List.of("Failure reporter unit test - Create remote session"));
+        Assert.assertEquals(attachmentTitles(FailureReporterUnitTest::readEveryReport),
+                List.of("Failure reporter unit test - Read every report"));
     }
 
     private static List<String> attachmentTitles(Assert.ThrowingRunnable failingAction) {
@@ -149,6 +172,38 @@ public class FailureReporterUnitTest {
 
     private static void openMissingReport() {
         FailureReporter.fail(FailureReporterUnitTest.class, "missing report", new IllegalStateException("not found"));
+    }
+
+    private static void openReport(Class<?> source) {
+        FailureReporter.fail(source, "missing report", new IllegalStateException("not found"));
+    }
+
+    private static void failToOpenReport() {
+        FailureReporter.fail(FailureReporterUnitTest.class, "missing report", new IllegalStateException("not found"));
+    }
+
+    private static void getStackTrace() {
+        FailureReporter.fail(FailureReporterUnitTest.class, "missing report", new IllegalStateException("not found"));
+    }
+
+    private static void closeReport() {
+        failAction();
+    }
+
+    private static void createRemoteSession() {
+        failRemoteWebDriverInitialization();
+    }
+
+    private static void failRemoteWebDriverInitialization() {
+        failAction();
+    }
+
+    private static void failAction() {
+        FailureReporter.fail(FailureReporterUnitTest.class, "missing report", new IllegalStateException("not found"));
+    }
+
+    private static void readEveryReport() {
+        List.of("report").forEach(report -> failAction());
     }
 
     private static class MissingReport {
