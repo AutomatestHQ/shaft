@@ -325,4 +325,23 @@ class TransientSuiteXmlBuilderTest {
         assertThrows(IllegalArgumentException.class, () -> TransientSuiteXmlBuilder.renderXml(
                 "BadParam", List.of(), List.of(), List.of(), List.of(), Map.of(), Map.of("bad;key", "v")));
     }
+
+    @Test
+    void writeSuitesViaSymlinkedRepoRootReturnsCleanRelativePath(@TempDir Path base) throws Exception {
+        Path realRepo = Files.createDirectories(base.resolve("private/repo"));
+        Path linkRepo = base.resolve("var-repo-link");
+        try {
+            Files.createSymbolicLink(linkRepo, realRepo);
+        } catch (UnsupportedOperationException | SecurityException ignored) {
+            return;
+        }
+        String relTransient = TransientSuiteXmlBuilder.writeTransientSuite(
+                linkRepo, "MacSymlinkSuite", List.of("smoke"), List.of(), Map.of());
+        String relRendered = TransientSuiteXmlBuilder.writeRenderedSuite(
+                linkRepo, "<suite name=\"Rendered\"/>");
+        assertTrue(relTransient.startsWith("target/shaft-dashboard/suites/suite-"), relTransient);
+        assertFalse(relTransient.contains(".."), relTransient);
+        assertTrue(relRendered.startsWith("target/shaft-dashboard/suites/suite-"), relRendered);
+        assertFalse(relRendered.contains(".."), relRendered);
+    }
 }

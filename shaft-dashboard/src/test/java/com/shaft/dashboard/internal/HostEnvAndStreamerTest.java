@@ -324,4 +324,35 @@ class HostEnvAndStreamerTest {
         assertFalse(runTask.cleanupInProgress);
         assertFalse(streamer.hasRunningTestTask());
     }
+
+    @Test
+    void execCapturePreservesOutputsLargerThan64Kb(@TempDir Path temp) throws Exception {
+        boolean win = "windows".equals(HostEnvSupport.detectOsFamily());
+        Path javaBin = Path.of(System.getProperty("java.home"), "bin", win ? "java.exe" : "java");
+        if (!Files.isRegularFile(javaBin)) {
+            return;
+        }
+        Path emitter = temp.resolve("LargeJsonEmitter.java");
+        Files.writeString(emitter, """
+                public class LargeJsonEmitter {
+                    public static void main(String[] args) {
+                        System.out.println("{\\"devices\\":[");
+                        for (int i = 0; i < 1200; i++) {
+                            String comma = (i == 1199) ? "" : ",";
+                            System.out.println("  {\\"name\\":\\"iPhone 16 Pro Max Simulator " + i
+                                    + "\\",\\"udid\\":\\"00000000-0000-0000-0000-" + String.format("%012d", i)
+                                    + "\\",\\"state\\":\\"Shutdown\\"}" + comma);
+                        }
+                        System.out.println("]}");
+                    }
+                }
+                """, StandardCharsets.UTF_8);
+        DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(
+                temp, List.of(javaBin.toString(), emitter.toString()), 20);
+        assertEquals(0, res.exitCode(), res.output());
+        assertFalse(res.timedOut());
+        assertTrue(res.output().length() > 80_000, "Expected >80KB output, got " + res.output().length());
+        Map<String, Object> parsed = DashboardJson.parseObject(res.output());
+        assertEquals(1200, ((List<?>) parsed.get("devices")).size());
+    }
 }

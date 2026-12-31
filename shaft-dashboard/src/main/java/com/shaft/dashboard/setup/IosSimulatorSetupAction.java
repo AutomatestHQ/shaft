@@ -63,9 +63,17 @@ final class IosSimulatorSetupAction implements SetupAction {
         if (r.exitCode() != 0 || r.output().isBlank()) {
             return preferred.isEmpty() ? null : preferred;
         }
-        Map<String, Object> parsed = DashboardJson.parseObject(r.output());
-        Map<String, Object> devices = DashboardJson.asObjectMap(parsed.get("devices"));
-        return pickBestIphoneSimulatorUdid(devices, simOs);
+        return parseBootTargetFromSimctlJson(r.output(), preferred, simOs);
+    }
+
+    static @Nullable String parseBootTargetFromSimctlJson(String json, String preferred, String simOs) {
+        try {
+            Map<String, Object> parsed = DashboardJson.parseObject(json);
+            Map<String, Object> devices = DashboardJson.asObjectMap(parsed.get("devices"));
+            return pickBestIphoneSimulatorUdid(devices, simOs);
+        } catch (RuntimeException e) {
+            return preferred.isEmpty() ? null : preferred;
+        }
     }
 
     static @Nullable String pickBestIphoneSimulatorUdid(Map<String, Object> devices, String simOs) {

@@ -198,7 +198,7 @@ public final class SecretsStore {
         HostEnvSupport.writeOwnerOnly(target, DashboardJson.pretty(payload) + "\n");
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
-        out.put("sessionFile", repoRoot.relativize(target).toString().replace('\\', '/'));
+        out.put("sessionFile", resolveRealRepoRoot().relativize(target).toString().replace('\\', '/'));
         out.put("status", getMaskedStatus());
         return out;
     }

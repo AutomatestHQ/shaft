@@ -464,4 +464,20 @@ class SecretsStoreTest {
                 .findFirst()
                 .orElseThrow();
     }
+
+    @Test
+    void updateSessionJsonViaSymlinkedRepoRootReturnsCleanRelativePath(@TempDir Path base) throws Exception {
+        Path realRepo = Files.createDirectories(base.resolve("private/repo"));
+        Path linkRepo = base.resolve("var-repo-link");
+        try {
+            Files.createSymbolicLink(linkRepo, realRepo);
+        } catch (UnsupportedOperationException | SecurityException ignored) {
+            return;
+        }
+        SecretsStore store = new SecretsStore(linkRepo);
+        Map<String, Object> res = store.updateSecrets(Map.of(
+                "sessionFile", "src/test/resources/testDataFiles/login.json",
+                "sessionToken", "symlink-session-token"));
+        assertEquals("src/test/resources/testDataFiles/login.json", res.get("sessionFile"));
+    }
 }

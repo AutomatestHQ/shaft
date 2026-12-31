@@ -200,8 +200,13 @@ class SetupManagerAndAvdResolverTest {
         assertNotNull(healed);
         assertFalse(Files.readString(avdHome.resolve("Pixel.ini"), StandardCharsets.UTF_8).contains("target=android-0"));
 
-        assertNull(IosSimulatorSetupAction.resolveBootTarget(repo, "", ""));
+        assertNull(IosSimulatorSetupAction.resolveBootTarget(repo, "", "99.9"));
         assertEquals("CUSTOM_UDID", IosSimulatorSetupAction.resolveBootTarget(repo, "CUSTOM_UDID", ""));
+        assertEquals("IPH16-BOOTED", IosSimulatorSetupAction.parseBootTargetFromSimctlJson(
+                "{\"devices\":{\"com.apple.CoreSimulator.SimRuntime.iOS-18-2\":[{\"name\":\"iPhone 16 Pro\",\"udid\":\"IPH16-BOOTED\",\"state\":\"Booted\",\"isAvailable\":true}]}}",
+                "", ""));
+        assertNull(IosSimulatorSetupAction.parseBootTargetFromSimctlJson("{\"devices\":{\"truncated\":", "", ""));
+        assertEquals("booted", IosSimulatorSetupAction.parseBootTargetFromSimctlJson("{\"devices\":{\"truncated\":", "booted", ""));
 
         // IosSimulatorSetupAction simulator picker, shutdown, non-macOS executeForOs, and Appium/Emulator helpers
         Map<String, Object> simDevices = Map.of(
@@ -214,7 +219,8 @@ class SetupManagerAndAvdResolverTest {
         assertEquals("IPH16-BOOTED", IosSimulatorSetupAction.pickBestIphoneSimulatorUdid(simDevices, ""));
         assertEquals("IPH15", IosSimulatorSetupAction.pickBestIphoneSimulatorUdid(simDevices, "17.5"));
         assertEquals(1, new IosSimulatorSetupAction(true).executeForOs(repo, "linux", Map.of(), logs::add));
-        assertEquals(1, new IosSimulatorSetupAction(false).executeForOs(repo, "macos", Map.of(), logs::add));
+        assertEquals(1, new IosSimulatorSetupAction(false).executeForOs(
+                repo, "macos", Map.of("simDevice", "NONEXISTENT_UDID"), logs::add));
         assertEquals(1, IosSimulatorSetupAction.bootSimulator(repo, "NONEXISTENT", logs::add));
 
         // MobileRemediationActions & AppiumSetupAction & EmulatorSetupAction coverage
