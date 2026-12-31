@@ -7,6 +7,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.options.ColorScheme;
 import com.microsoft.playwright.options.ReducedMotion;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -64,11 +65,11 @@ class DashboardCaliberPlaywrightE2ETest {
 
         try (Playwright playwright = Playwright.create();
              Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
-                     .setExecutablePath(chrome).setHeadless(true))) {
-            BrowserContext context = browser.newContext(new Browser.NewContextOptions()
-                    .setViewportSize(1440, 960)
-                    .setColorScheme(ColorScheme.DARK)
-                    .setReducedMotion(ReducedMotion.NO_PREFERENCE));
+                     .setExecutablePath(chrome).setHeadless(true));
+             BrowserContext context = browser.newContext(new Browser.NewContextOptions()
+                     .setViewportSize(1440, 960)
+                     .setColorScheme(ColorScheme.DARK)
+                     .setReducedMotion(ReducedMotion.NO_PREFERENCE))) {
             Page page = context.newPage();
             page.onConsoleMessage(msg -> {
                 if ("error".equalsIgnoreCase(msg.type())) {
@@ -79,7 +80,7 @@ class DashboardCaliberPlaywrightE2ETest {
 
             installClsObserver(page);
             page.navigate(baseUrl);
-            page.waitForFunction("() => document.body.dataset.dashboardReady === 'true'");
+            page.waitForFunction("() => document.body.dataset.dashboardReady === 'true' && document.body.dataset.systemFullReady === 'true'");
 
             // 1. Dark mode Caliber v2.1 token, surface, contrast, and typography checks
             String cssText = String.valueOf(page.evaluate(
@@ -200,7 +201,10 @@ class DashboardCaliberPlaywrightE2ETest {
             page.evaluate("() => { document.documentElement.dir = 'rtl'; }");
             assertEquals("rtl", String.valueOf(page.evaluate("() => getComputedStyle(document.documentElement).direction")));
             assertTrue((Boolean) page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"),
-                    "RTL mode must not introduce horizontal overflow");
+                    "RTL mode must not introduce horizontal overflow at desktop width");
+            page.setViewportSize(390, 844);
+            assertTrue((Boolean) page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"),
+                    "RTL mode must not introduce horizontal overflow at 390px narrow mobile width");
 
             // 6. Strict zero-CLS and zero-error proof across the full user journey
             double cls = ((Number) page.evaluate("() => window.__caliberCls || 0")).doubleValue();
@@ -292,7 +296,7 @@ class DashboardCaliberPlaywrightE2ETest {
                 """)).intValue();
     }
 
-    private static Path resolveBrowserExecutable() {
+    private static @Nullable Path resolveBrowserExecutable() {
         String configured = System.getProperty("shaft.dashboard.e2e.chrome", "");
         if (!configured.isBlank() && Files.isExecutable(Path.of(configured))) {
             return Path.of(configured);

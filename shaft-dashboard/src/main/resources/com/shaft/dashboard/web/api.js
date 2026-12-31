@@ -126,8 +126,10 @@
   let lastModalTrigger = null;
 
   function openModal(title, html) {
-    lastModalTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const backdrop = document.getElementById('modal-backdrop');
+    if (backdrop && backdrop.classList.contains('hidden')) {
+      lastModalTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     document.getElementById('modal-title').textContent = title;
     document.getElementById('modal-body').innerHTML = html;
     backdrop.classList.remove('hidden');
@@ -206,15 +208,12 @@
     const origLabel = btn.dataset.caliberOrigLabel || btn.textContent;
     btn.dataset.caliberOrigLabel = origLabel;
     btn.dataset.caliberPending = '1';
-    if (btn._caliberResetTimer) {
-      clearTimeout(btn._caliberResetTimer);
-      btn._caliberResetTimer = null;
-    }
 
     const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
     const rect = btn.getBoundingClientRect();
     const lockedWidth = rect.width > 0 ? `${rect.width}px` : '';
     const prevInlineSize = btn.style.inlineSize;
+    const prevTransform = btn.style.transform;
     if (lockedWidth) {
       btn.style.inlineSize = lockedWidth;
     }
@@ -223,8 +222,8 @@
     btn.classList.remove('is-confirmed', 'caliber-confirm-pulse');
     btn.dataset.caliberState = 'pending';
     if (!reducedMotion) {
-      btn.style.transform = 'scale(0.97)';
-      requestAnimationFrame(() => { btn.style.transform = ''; });
+      btn.style.transform = prevTransform ? `${prevTransform} scale(0.97)` : 'scale(0.97)';
+      requestAnimationFrame(() => { btn.style.transform = prevTransform; });
     }
     btn.disabled = true;
     btn.setAttribute('aria-busy', 'true');

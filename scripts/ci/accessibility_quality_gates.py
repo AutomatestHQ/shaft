@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -74,18 +75,42 @@ def _evaluate_caliber_v21_surface(name: str, surface: dict[str, object]) -> list
         if isinstance(raw, str) and raw.strip().lower() in FORBIDDEN_CALIBER_HEXES:
             errors.append(f"{name}: {key} uses forbidden legacy/partition hex {raw}")
     border_fg = surface.get("focusBorderColor")
-    border_bg = surface.get("focusBorderBackground") or surface.get("background")
-    if isinstance(border_fg, str) and isinstance(border_bg, str):
-        border_ratio = contrast_ratio(parse_hex_color(border_fg), parse_hex_color(border_bg))
-        if border_ratio < WCAG_NON_TEXT_UI_CONTRAST:
-            errors.append(
-                f"{name}: focusBorderColor contrast {border_ratio:.2f}:1 below WCAG 2.2 SC 1.4.11 {WCAG_NON_TEXT_UI_CONTRAST}:1"
-            )
+    raw_border_bg = surface.get("focusBorderBackground")
+    border_bg = raw_border_bg if raw_border_bg is not None else surface.get("background")
+    if border_fg is not None or raw_border_bg is not None:
+        if not isinstance(border_fg, str) or not isinstance(border_bg, str):
+            errors.append(f"{name}: focusBorderColor and focusBorderBackground must be #RRGGBB strings")
+        else:
+            try:
+                border_ratio = contrast_ratio(parse_hex_color(border_fg), parse_hex_color(border_bg))
+            except ValueError as exc:
+                errors.append(f"{name}: invalid focus border color ({exc})")
+            else:
+                if border_ratio < WCAG_NON_TEXT_UI_CONTRAST:
+                    errors.append(
+                        f"{name}: focusBorderColor contrast {border_ratio:.2f}:1 below WCAG 2.2 SC 1.4.11 {WCAG_NON_TEXT_UI_CONTRAST}:1"
+                    )
     if bool(surface.get("caliberV21", False)):
-        if float(surface.get("maxLayoutShift", 1.0) or 0.0) > 0.0:
+        if not isinstance(border_fg, str) or not border_fg.strip():
+            errors.append(f"{name}: caliberV21 requires focusBorderColor")
+        raw_cls = surface.get("maxLayoutShift")
+        if (
+            raw_cls is None
+            or isinstance(raw_cls, bool)
+            or not isinstance(raw_cls, (int, float))
+            or not math.isfinite(float(raw_cls))
+            or float(raw_cls) != 0.0
+        ):
             errors.append(f"{name}: caliberV21 requires maxLayoutShift == 0.0")
         primary_ctas = surface.get("primaryCtaCount")
-        if primary_ctas is not None and int(primary_ctas) > 1:
+        if (
+            primary_ctas is None
+            or isinstance(primary_ctas, bool)
+            or not isinstance(primary_ctas, int)
+            or primary_ctas < 0
+        ):
+            errors.append(f"{name}: caliberV21 requires non-negative integer primaryCtaCount")
+        elif primary_ctas > 1:
             errors.append(f"{name}: caliberV21 K03 allows at most 1 primary CTA per screen")
     return errors
 
@@ -127,7 +152,14 @@ def evaluate_surface(surface: dict[str, object]) -> list[str]:
         errors.append(f"{name}: motionPurpose none forbids timed motion")
 
     layout_shift = surface.get("maxLayoutShift")
-    if layout_shift is None or float(layout_shift) > MAX_LAYOUT_SHIFT:
+    if (
+        layout_shift is None
+        or isinstance(layout_shift, bool)
+        or not isinstance(layout_shift, (int, float))
+        or not math.isfinite(float(layout_shift))
+        or float(layout_shift) < 0.0
+        or float(layout_shift) > MAX_LAYOUT_SHIFT
+    ):
         errors.append(f"{name}: maxLayoutShift must be <= {MAX_LAYOUT_SHIFT}")
 
     motion_ms = surface.get("maxMotionDurationMs")

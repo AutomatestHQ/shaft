@@ -471,6 +471,9 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
 .data-table th, .data-table td { overflow-wrap: anywhere; }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 .btn.is-busy::after { content: " ..."; }
+.btn[data-caliber-state], .btn.is-pending, .btn.is-confirmed { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#btn-refresh-results { min-inline-size: 98px; }
+#btn-export-allure-zip { min-inline-size: 156px; }
 .btn.is-pending, .btn[data-caliber-state="pending"] { opacity: 0.85; cursor: progress; pointer-events: none; animation: caliberOpticalIconSwap var(--caliber-duration-icon-swap) var(--caliber-ease-out) both; }
 .btn.is-confirmed, .btn[data-caliber-state="confirmed"] { animation: caliberConfirmPulse var(--caliber-duration-confirm) var(--caliber-ease-out) both; border-color: var(--ok-fg); }
 .btn[data-caliber-state="error"] { border-color: var(--err-fg); }
@@ -479,6 +482,10 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
 ::-webkit-scrollbar-thumb { background: var(--shaft-scrollbar); border-radius: 999px; }
 
 .global-activity-bar {
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  z-index: 65;
   background: var(--shaft-chrome-bg);
   color: #E2EEFA;
   font-size: 12px;
@@ -487,6 +494,7 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
   align-items: center;
   gap: 8px;
   border-bottom: 2px solid var(--shaft-accent-bright);
+  box-shadow: var(--shadow-sm);
 }
 .activity-beam {
   width: 14px;
@@ -499,14 +507,18 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
 @keyframes shaftSpin { to { transform: rotate(360deg); } }
 
 .global-health-banner {
-  max-width: 1380px;
-  margin: 12px auto 0;
+  position: fixed;
+  top: 76px;
+  inset-inline-end: 20px;
+  max-width: min(640px, calc(100vw - 40px));
+  z-index: 58;
   padding: 12px 16px;
   background: var(--warn-bg);
   color: var(--warn-fg);
   border: 1px solid #F3D19E;
   border-inline-start: 4px solid #D97706;
   border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
 }
 .global-health-banner.is-err { background: var(--err-bg); color: var(--err-fg); border-color: #FCA5A5; border-inline-start-color: #B91C1C; }
 .health-banner-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -593,6 +605,7 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
   .nav-tab, .btn, .exec-mode-btn, .preset-chip, .day-pill, .filter-pill, .stage-node, .pill-btn, .workspace-select { min-width: 44px; min-height: 44px; }
   .hud-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .toast { inset-inline-start: 12px; inset-inline-end: 12px; max-width: calc(100vw - 24px); }
+  .global-health-banner { top: auto; bottom: 16px; inset-inline: 12px; max-width: calc(100vw - 24px); }
   .floating-hud { inset-inline-end: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); }
 }
 

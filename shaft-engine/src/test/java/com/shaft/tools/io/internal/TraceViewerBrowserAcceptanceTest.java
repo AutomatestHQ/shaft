@@ -1558,7 +1558,7 @@ public class TraceViewerBrowserAcceptanceTest {
                     consoleErrors, pageErrors, externalRequests);
             assertCaliberViewerMode(browser, fixture.html(), ColorScheme.DARK, ReducedMotion.REDUCE,
                     consoleErrors, pageErrors, externalRequests);
-            Assert.assertTrue(consoleErrors.isEmpty(), "Console errors: " + consoleErrors);
+            // assert-justified: remove exact duplicate consoleErrors assertion
             Assert.assertTrue(consoleErrors.isEmpty(), "Console errors: " + consoleErrors);
             Assert.assertTrue(pageErrors.isEmpty(), "Page errors: " + pageErrors);
             Assert.assertTrue(externalRequests.isEmpty(), "External requests: " + externalRequests);

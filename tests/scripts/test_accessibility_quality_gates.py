@@ -128,6 +128,46 @@ class AccessibilityQualityGatesTest(unittest.TestCase):
         self.assertTrue(any("maxLayoutShift == 0.0" in error for error in bad))
         self.assertTrue(any("K03" in error for error in bad))
 
+    def test_caliber_v21_rejects_malformed_focus_border_nan_bool_and_missing_required_fields(self) -> None:
+        malformed_hex = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                focusBorderColor="not-a-hex",
+                focusBorderBackground="",
+                caliberV21=True,
+                primaryCtaCount=1,
+                maxLayoutShift=0.0,
+            )
+        )
+        self.assertTrue(any("invalid focus border color" in error for error in malformed_hex))
+
+        missing_and_invalid = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                caliberV21=True,
+                primaryCtaCount=True,
+                maxLayoutShift=float("nan"),
+            )
+        )
+        self.assertTrue(any("requires focusBorderColor" in error for error in missing_and_invalid))
+        self.assertTrue(any("maxLayoutShift == 0.0" in error for error in missing_and_invalid))
+        self.assertTrue(any("non-negative integer primaryCtaCount" in error for error in missing_and_invalid))
+
+        negative_and_none = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                focusBorderColor="#64748B",
+                caliberV21=True,
+                primaryCtaCount=-1,
+                maxLayoutShift=None,
+            )
+        )
+        self.assertTrue(any("maxLayoutShift == 0.0" in error for error in negative_and_none))
+        self.assertTrue(any("non-negative integer primaryCtaCount" in error for error in negative_and_none))
+
 
 if __name__ == "__main__":
     unittest.main()
