@@ -78,6 +78,78 @@ class SelectUnitTestMatrixTest(unittest.TestCase):
         )
         self.assertIn("shaft-mcp", _modules_from(entries))
 
+    def test_shaft_engine_test_only_change_runs_only_engine_shards(self) -> None:
+        entries, mode = selector.select_unit_test_matrix(
+            ["shaft-engine/src/test/java/com/shaft/cli/FileActionsTests.java"],
+            event_name="pull_request",
+            labels={"bug"},
+            root=ROOT,
+        )
+        self.assertEqual("scoped", mode)
+        self.assertEqual(
+            [
+                {"module": "shaft-engine", "shard": 1, "leg": "shaft-engine-shard-1"},
+                {"module": "shaft-engine", "shard": 2, "leg": "shaft-engine-shard-2"},
+                {"module": "shaft-engine", "shard": 3, "leg": "shaft-engine-shard-3"},
+                {"module": "shaft-engine", "shard": 4, "leg": "shaft-engine-shard-4"},
+                {"module": "shaft-engine", "shard": 5, "leg": "shaft-engine-shard-5"},
+            ],
+            entries,
+        )
+
+    def test_test_only_change_still_propagates_to_explicit_test_jar_consumers(self) -> None:
+        # assert-justified: synthetic Maven POM XML fixture testing <type>test-jar</type> propagation
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            root_pom = "\n".join([
+                '<project xmlns="http://maven.apache.org/POM/4.0.0">',
+                "  <modules>",
+                "    <module>shaft-engine</module>",
+                "    <module>shaft-mcp</module>",
+                "    <module>shaft-visual</module>",
+                "  </modules>",
+                "</project>",
+            ])
+            (root / "pom.xml").write_text(root_pom, encoding="utf-8")
+            poms = {
+                "shaft-engine": [
+                    '<project xmlns="http://maven.apache.org/POM/4.0.0">',
+                    "  <artifactId>shaft-engine</artifactId>",
+                    "</project>",
+                ],
+                "shaft-mcp": [
+                    '<project xmlns="http://maven.apache.org/POM/4.0.0">',
+                    "  <artifactId>shaft-mcp</artifactId>",
+                    "  <dependencies><dependency>",
+                    "    <groupId>io.github.shafthq</groupId>",
+                    "    <artifactId>shaft-engine</artifactId>",
+                    "    <type>test-jar</type>",
+                    "  </dependency></dependencies>",
+                    "</project>",
+                ],
+                "shaft-visual": [
+                    '<project xmlns="http://maven.apache.org/POM/4.0.0">',
+                    "  <artifactId>shaft-visual</artifactId>",
+                    "  <dependencies><dependency>",
+                    "    <groupId>io.github.shafthq</groupId>",
+                    "    <artifactId>shaft-engine</artifactId>",
+                    "  </dependency></dependencies>",
+                    "</project>",
+                ],
+            }
+            for mod, lines in poms.items():
+                (root / mod).mkdir()
+                (root / mod / "pom.xml").write_text("\n".join(lines), encoding="utf-8")
+            entries, mode = selector.select_unit_test_matrix(
+                ["shaft-engine/src/test/java/com/shaft/SampleTest.java"],
+                event_name="pull_request",
+                labels={"bug"},
+                root=root,
+            )
+            self.assertEqual("scoped", mode)
+            modules = _modules_from(entries)
+            self.assertEqual({"shaft-engine", "shaft-mcp"}, modules)
+
     def test_root_pom_bom_push_ci_full_and_failure_keep_full_fanout(self) -> None:
         expected_count = len(selector.UNIT_TEST_MODULES) + selector.SHAFT_ENGINE_SHARDS
         cases = [

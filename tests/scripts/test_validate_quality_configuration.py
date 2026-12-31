@@ -144,6 +144,25 @@ jobs:
     def test_repository_configuration_is_valid(self):
         self.assertEqual(validate_quality_configuration(), [])
 
+    def test_dependabot_npm_setup_must_include_appium_windows(self):
+        from scripts.ci.validate_quality_configuration import _dependabot_covers_npm_setup_directories
+
+        missing_windows = """
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directories:
+      - "/shaft-infrastructure/src/main/resources/com/shaft/infrastructure/appium"
+      - "/shaft-infrastructure/src/main/resources/com/shaft/infrastructure/appium-ios"
+      - "/shaft-infrastructure/src/main/resources/com/shaft/infrastructure/reporting"
+"""
+        errors = _dependabot_covers_npm_setup_directories(missing_windows)
+        self.assertEqual(1, len(errors))
+        self.assertIn("appium-windows", errors[0])
+
+        complete = missing_windows + '      - "/shaft-infrastructure/src/main/resources/com/shaft/infrastructure/appium-windows"\n'
+        self.assertEqual([], _dependabot_covers_npm_setup_directories(complete))
+
     def test_live_pr_gate_includes_rfc8259_and_threadlocal_guards(self):
         self.assertEqual(validate_pr_gate_shaft_engine_unit_selectors(), [])
 
