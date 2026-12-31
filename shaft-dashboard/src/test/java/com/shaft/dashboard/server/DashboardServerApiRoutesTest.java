@@ -369,6 +369,45 @@ class DashboardServerApiRoutesTest {
         assertTeamViewerAllureExport(http, repo);
         assertLightLogoFallback(http, repo, lightPng);
         assertFailClosedInvalidBrandProperties(repo);
+        assertDefaultMissingBrandAssetsAndAllureGenerate(http, repo, themeJson);
+    }
+
+    private static void assertDefaultMissingBrandAssetsAndAllureGenerate(
+            HttpClient http, Path repo, Path themeJson) throws Exception {
+        Path emptyRepo = Files.createDirectories(repo.resolve("empty-sub-repo"));
+        DashboardServer emptySrv = new DashboardServer(emptyRepo, "127.0.0.1", "loopback", (Path) null);
+        int emptyPort = emptySrv.start(0);
+        try {
+            assertEquals(404, getBytes(http, emptyPort, "/api/brand/logo?mode=dark").statusCode());
+            assertEquals(404, getBytes(http, emptyPort, "/api/brand/favicon").statusCode());
+            assertEquals(404, getBytes(http, emptyPort, "/favicon.ico").statusCode());
+            assertEquals(404, getBytes(http, emptyPort, "/api/results/allure-export").statusCode());
+            assertEquals(403, getBytes(http, emptyPort, "/api/results/allure-export?archive=../bad").statusCode());
+        } finally {
+            emptySrv.stop();
+        }
+
+        // Exercise POST /api/results/allure-build with custom brand.title
+        Path resDir = Files.createDirectories(repo.resolve("allure-results"));
+        Files.writeString(resDir.resolve("g1-result.json"),
+                "{\"uuid\":\"g1\",\"name\":\"genTest\",\"status\":\"passed\"}", StandardCharsets.UTF_8);
+        DashboardServer genSrv = new DashboardServer(repo, "127.0.0.1", "loopback", null, themeJson);
+        int genPort = genSrv.start(0);
+        try {
+            HttpResponse<String> genRes = post(http, genPort, genSrv.getSessionToken(), "/api/results/allure-build", "{}");
+            assertEquals(200, genRes.statusCode());
+            Object taskId = DashboardJson.parseObject(genRes.body()).get("taskId");
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+            while (taskId != null && System.nanoTime() < deadline) {
+                HttpResponse<String> st = get(http, genPort, "/api/tasks/" + taskId);
+                if (st.body().contains("\"passed\"") || st.body().contains("\"failed\"")) {
+                    break;
+                }
+                java.util.concurrent.locks.LockSupport.parkNanos(50_000_000L);
+            }
+        } finally {
+            genSrv.stop();
+        }
     }
 
     private static void assertTeamViewerAllureExport(HttpClient http, Path repo) throws Exception {

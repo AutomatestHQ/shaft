@@ -367,4 +367,59 @@ class YamlConfigAndBrandPackTest {
             // Symlink creation restricted on some filesystems.
         }
     }
+
+    @Test
+    void coversBrandPackNestedJsonLenientWarningsAndMimeDetection(@TempDir Path repo) throws Exception {
+        Path assets = Files.createDirectories(repo.resolve("assets"));
+        Files.writeString(assets.resolve("photo.jpg"), "jpg", StandardCharsets.UTF_8);
+        Files.writeString(assets.resolve("photo2.jpeg"), "jpeg", StandardCharsets.UTF_8);
+        Files.writeString(assets.resolve("banner.webp"), "webp", StandardCharsets.UTF_8);
+        Files.writeString(assets.resolve("icon.ico"), "ico", StandardCharsets.UTF_8);
+
+        assertEquals("image/jpeg", BrandPack.detectLogoMimeType(assets.resolve("photo.jpg")));
+        assertEquals("image/jpeg", BrandPack.detectLogoMimeType(assets.resolve("photo2.jpeg")));
+        assertEquals("image/webp", BrandPack.detectLogoMimeType(assets.resolve("banner.webp")));
+        assertEquals("image/x-icon", BrandPack.detectLogoMimeType(assets.resolve("icon.ico")));
+        assertEquals(assets.resolve("icon.ico").toRealPath(), BrandPack.resolveContainedFavicon(repo, "assets/icon.ico"));
+
+        // Nested "brand" wrapper in theme JSON
+        Path nestedJson = repo.resolve("nested-theme.json");
+        Files.writeString(nestedJson, "{\"brand\":{\"accentColor\":\"#15803D\",\"logo\":\"assets/photo.jpg\",\"title\":\"Nested\"}}", StandardCharsets.UTF_8);
+        BrandPack nested = BrandPack.fromJsonFile(repo, nestedJson);
+        assertEquals("Nested", nested.title());
+        assertEquals("image/jpeg", nested.logoMimeType());
+
+        // Missing file, directory path, blank path, oversized >256KB JSON
+        assertThrows(java.nio.file.NoSuchFileException.class, () -> BrandPack.fromJsonFile(repo, repo.resolve("missing.json")));
+        assertThrows(IllegalArgumentException.class, () -> BrandPack.fromJsonFile(repo, assets));
+        assertThrows(SecurityException.class, () -> BrandPack.fromJsonFile(repo, Path.of("   ")));
+        Path hugeJson = repo.resolve("huge.json");
+        Files.writeString(hugeJson, "{\"title\":\"" + "a".repeat(270_000) + "\"}", StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> BrandPack.fromJsonFile(repo, hugeJson));
+
+        // Lenient YAML loading records warnings for bad optional brand fields & bad themeConfig
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                brand:
+                  accentHoverColor: bad-hex
+                  logo: ../../escape.png
+                  direction: sideways
+                  defaultTheme: rainbow
+                  title: "%s"
+                  subtitle: "bad\\u0007bell"
+                """.formatted("T".repeat(140)), StandardCharsets.UTF_8);
+        ShaftDashboardConfig lenient = YamlConfigLoader.loadOrDefault(repo, repo.resolve("missing-theme.json"));
+        assertTrue(lenient.configWarnings().size() >= 6);
+
+        // Invalid PROP_THEME_CONFIG triggers strict failure vs lenient warning
+        try {
+            System.setProperty(BrandPack.PROP_THEME_CONFIG, repo.resolve("missing-prop.json").toString());
+            assertThrows(java.nio.file.NoSuchFileException.class,
+                    () -> BrandPack.applySystemPropertyOverrides(repo, BrandPack.defaults()));
+            ShaftDashboardConfig propLenient = YamlConfigLoader.loadOrDefault(repo);
+            assertTrue(propLenient.configWarnings().stream().anyMatch(w -> w.contains(BrandPack.PROP_THEME_CONFIG)));
+        } finally {
+            System.clearProperty(BrandPack.PROP_THEME_CONFIG);
+        }
+    }
 }

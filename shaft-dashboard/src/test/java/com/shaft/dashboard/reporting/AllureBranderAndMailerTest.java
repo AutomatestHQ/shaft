@@ -419,6 +419,76 @@ class AllureBranderAndMailerTest {
         }
     }
 
+    @Test
+    void writeReportArchiveZipCoversValidationSymlinksAndArchiveAutoBuild(
+            @TempDir Path repo, @TempDir Path outside) throws Exception {
+        java.io.ByteArrayOutputStream sink = new java.io.ByteArrayOutputStream();
+        assertThrows(IllegalArgumentException.class,
+                () -> AllureBrander.writeReportArchiveZip(repo, null, sink, 0L));
+        assertThrows(SecurityException.class,
+                () -> AllureBrander.writeReportArchiveZip(repo, ".", sink, 1024L));
+        assertThrows(SecurityException.class,
+                () -> AllureBrander.writeReportArchiveZip(repo, "bad\\slash", sink, 1024L));
+        assertThrows(SecurityException.class,
+                () -> AllureBrander.writeReportArchiveZip(repo, "bad\0nul", sink, 1024L));
+        assertThrows(java.nio.file.NoSuchFileException.class,
+                () -> AllureBrander.writeReportArchiveZip(repo, "missing-archive", sink, 1024L));
+
+        Path archRoot = Files.createDirectories(repo.resolve("target/run-archive"));
+        assertThrows(java.nio.file.NoSuchFileException.class,
+                () -> AllureBrander.writeReportArchiveZip(repo, "does-not-exist", sink, 1024L));
+
+        Path emptyArch = Files.createDirectories(archRoot.resolve("empty-run"));
+        assertThrows(java.nio.file.NoSuchFileException.class,
+                () -> AllureBrander.writeReportArchiveZip(repo, emptyArch.getFileName().toString(), sink, 1024L));
+
+        // Archive auto-build from allure-results with custom themeConfigPath title
+        Path archResults = Files.createDirectories(archRoot.resolve("auto-run/allure-results"));
+        Files.writeString(archResults.resolve("1-result.json"),
+                "{\"uuid\":\"1\",\"name\":\"archAuto\",\"status\":\"passed\"}", StandardCharsets.UTF_8);
+        Path themeJson = repo.resolve("brand-theme.json");
+        Files.writeString(themeJson, "{\"title\":\"Custom Portal\",\"accentColor\":\"#15803D\"}", StandardCharsets.UTF_8);
+        java.io.ByteArrayOutputStream archAutoOut = new java.io.ByteArrayOutputStream();
+        long archBytes = AllureBrander.writeReportArchiveZip(
+                repo, "auto-run", archAutoOut, AllureBrander.MAX_EXPORT_ZIP_BYTES, themeJson);
+        assertTrue(archBytes > 0);
+        assertTrue(readZipEntryNames(archAutoOut.toByteArray()).stream().anyMatch(n -> n.endsWith(".html")));
+
+        assertSymlinkGuardsInZipExport(repo, outside);
+    }
+
+    private static void assertSymlinkGuardsInZipExport(Path repo, Path outside) throws Exception {
+        Path extDir = Files.createDirectories(outside.resolve("ext-dir"));
+        Files.writeString(extDir.resolve("index.html"), "<html/>", StandardCharsets.UTF_8);
+        java.io.ByteArrayOutputStream sink = new java.io.ByteArrayOutputStream();
+        try {
+            Path archRoot = repo.resolve("target/run-archive");
+            Path symArch = archRoot.resolve("sym-run");
+            Files.createSymbolicLink(symArch, extDir);
+            assertThrows(SecurityException.class,
+                    () -> AllureBrander.writeReportArchiveZip(repo, "sym-run", sink, 4096L));
+
+            Path symRepRepo = Files.createDirectories(outside.resolve("sym-rep-repo"));
+            Files.createDirectories(symRepRepo.resolve("target"));
+            Files.createSymbolicLink(symRepRepo.resolve("target/allure-report"), extDir);
+            assertThrows(SecurityException.class,
+                    () -> AllureBrander.writeReportArchiveZip(symRepRepo, null, sink, 4096L));
+
+            Path symResRepo = Files.createDirectories(outside.resolve("sym-res-repo"));
+            Files.createSymbolicLink(symResRepo.resolve("allure-results"), extDir);
+            assertThrows(SecurityException.class,
+                    () -> AllureBrander.writeReportArchiveZip(symResRepo, null, sink, 4096L));
+
+            Path symRootRepo = Files.createDirectories(outside.resolve("sym-root-repo"));
+            Files.createDirectories(symRootRepo.resolve("target"));
+            Files.createSymbolicLink(symRootRepo.resolve("target/run-archive"), extDir);
+            assertThrows(SecurityException.class,
+                    () -> AllureBrander.writeReportArchiveZip(symRootRepo, "any", sink, 4096L));
+        } catch (UnsupportedOperationException | SecurityException ignored) {
+            // Symlink creation restricted on some filesystems.
+        }
+    }
+
     private static List<String> readZipEntryNames(byte[] zipBytes) throws IOException {
         List<String> names = new java.util.ArrayList<>();
         try (ZipInputStream zis = new ZipInputStream(new java.io.ByteArrayInputStream(zipBytes))) {
