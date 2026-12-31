@@ -101,6 +101,21 @@ driver.quit();
 
 Run `mvn test`. The Allure report opens with every step, screenshot, and log.
 
+## Execution Dashboard
+
+Launch the local-first Caliber v2.1 execution dashboard (`shaft-dashboard`) for zero-config TestNG/JUnit/Cucumber discovery, live SSE logs, one-click **Allure `.zip`** archive export, Properties Studio, and native custom branding via `--theme-config` or `shaft-dashboard.yaml`:
+
+```bash
+shaft-cli dashboard
+# or via Maven: mvn io.github.shafthq:shaft-dashboard-maven-plugin:start
+```
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/AutomatestHQ/.github/c1ccbe81d6cb791b317c3de8ccfcc24e15546a33/profile/assets/heroes/shaft/dashboard-light.gif#gh-light-mode-only"><img src="https://raw.githubusercontent.com/AutomatestHQ/.github/c1ccbe81d6cb791b317c3de8ccfcc24e15546a33/profile/assets/heroes/shaft/dashboard-light.gif#gh-light-mode-only" alt="SHAFT Execution Dashboard live walkthrough in Light Mode" width="820" height="461"></a><a href="https://raw.githubusercontent.com/AutomatestHQ/.github/c1ccbe81d6cb791b317c3de8ccfcc24e15546a33/profile/assets/heroes/shaft/dashboard-dark.gif#gh-dark-mode-only"><img src="https://raw.githubusercontent.com/AutomatestHQ/.github/c1ccbe81d6cb791b317c3de8ccfcc24e15546a33/profile/assets/heroes/shaft/dashboard-dark.gif#gh-dark-mode-only" alt="SHAFT Execution Dashboard live walkthrough in Dark Mode" width="820" height="461"></a>
+</p>
+
+Explore full configuration, RBAC, and theming options in the [Execution Dashboard guide & walkthrough video](https://docs.automatest.org/shaft/guides/execution-dashboard).
+
 ## Automatest Ecosystem
 
 **SHAFT Engine** is built by **[Automatest](https://www.automatest.org/)** ([GitHub @AutomatestHQ](https://github.com/AutomatestHQ) · [Docs Portal](https://docs.automatest.org/)) alongside:

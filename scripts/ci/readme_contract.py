@@ -21,6 +21,7 @@ ALLOWED_PORTAL_ROOTS = frozenset(
         "https://docs.automatest.org/shaft/llms.txt",
         "https://docs.automatest.org/shaft/start/overview",
         "https://docs.automatest.org/shaft/start/quick-start",
+        "https://docs.automatest.org/shaft/guides/execution-dashboard",
     }
 )
 BUILD_BADGE_SOURCE = (
