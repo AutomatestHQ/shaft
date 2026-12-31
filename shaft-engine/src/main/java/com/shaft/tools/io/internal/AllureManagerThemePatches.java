@@ -177,11 +177,16 @@ final class AllureManagerThemePatches {
             <style id="shaft-allure-theme-colors">
             :root {
               color-scheme: light dark;
+              --caliber-font-text: 'Caliber Text', 'IBM Plex Sans', 'Lato', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+              --caliber-font-mono: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
             }
             :root[data-theme="light"] {
               color-scheme: light;
             }
             :root:not([data-theme="dark"]) {
+              --caliber-surface-l0: #ffffff;
+              --caliber-surface-l1: #f8fafc;
+              --caliber-surface-l2: #f1f5f9;
               --color-text-primary: #00335c;
               --color-text-secondary: #0f172a;
               --color-text-muted: #475569;
@@ -230,6 +235,9 @@ final class AllureManagerThemePatches {
             @media (prefers-color-scheme: dark) {
               :root:not([data-theme="light"]) {
                 color-scheme: dark;
+                --caliber-surface-l0: #0f172a;
+                --caliber-surface-l1: #162033;
+                --caliber-surface-l2: #1e293b;
                 --color-text-primary: #ffffff;
                 --color-text-secondary: #cbd5e1;
                 --color-text-muted: #94a3b8;
@@ -244,7 +252,7 @@ final class AllureManagerThemePatches {
                 --color-border-medium: #64748b;
                 --color-border-control: #64748b;
                 --color-border-strong: #cbd5e1;
-                --color-focus-ring: #cbd5e1;
+                --color-focus-ring: #38bdf8;
                 --color-control-bg: rgba(203, 213, 225, 0.08);
                 --color-control-bg-hover: rgba(203, 213, 225, 0.14);
                 --color-control-bg-active: #1e293b;
@@ -259,13 +267,13 @@ final class AllureManagerThemePatches {
                 --color-row-bg-selected: rgba(0, 85, 150, 0.24);
                 --color-row-bg-selected-hover: rgba(0, 85, 150, 0.32);
                 --color-sorter-fg-active: #ffffff;
-                --color-link-text: #ffffff;
+                --color-link-text: #38bdf8;
                 --color-link-text-hover: #cbd5e1;
                 --color-link-text-active: #94a3b8;
                 --color-intent-primary-bg: #005596;
                 --color-intent-primary-bg-hover: #1e293b;
                 --color-intent-primary-bg-active: #162033;
-                --color-intent-primary-text: #ffffff;
+                --color-intent-primary-text: #38bdf8;
                 --color-intent-primary-on-bg: #ffffff;
                 --color-chart-categorical-1: #005596;
                 --color-chart-categorical-2: #cbd5e1;
@@ -278,6 +286,9 @@ final class AllureManagerThemePatches {
             }
             :root[data-theme="dark"] {
               color-scheme: dark;
+              --caliber-surface-l0: #0f172a;
+              --caliber-surface-l1: #162033;
+              --caliber-surface-l2: #1e293b;
               --color-text-primary: #ffffff;
               --color-text-secondary: #cbd5e1;
               --color-text-muted: #94a3b8;
@@ -292,7 +303,7 @@ final class AllureManagerThemePatches {
               --color-border-medium: #64748b;
               --color-border-control: #64748b;
               --color-border-strong: #cbd5e1;
-              --color-focus-ring: #cbd5e1;
+              --color-focus-ring: #38bdf8;
               --color-control-bg: rgba(203, 213, 225, 0.08);
               --color-control-bg-hover: rgba(203, 213, 225, 0.14);
               --color-control-bg-active: #1e293b;
@@ -307,13 +318,13 @@ final class AllureManagerThemePatches {
               --color-row-bg-selected: rgba(0, 85, 150, 0.24);
               --color-row-bg-selected-hover: rgba(0, 85, 150, 0.32);
               --color-sorter-fg-active: #ffffff;
-              --color-link-text: #ffffff;
+              --color-link-text: #38bdf8;
               --color-link-text-hover: #cbd5e1;
               --color-link-text-active: #94a3b8;
               --color-intent-primary-bg: #005596;
               --color-intent-primary-bg-hover: #1e293b;
               --color-intent-primary-bg-active: #162033;
-              --color-intent-primary-text: #ffffff;
+              --color-intent-primary-text: #38bdf8;
               --color-intent-primary-on-bg: #ffffff;
               --color-chart-categorical-1: #005596;
               --color-chart-categorical-2: #cbd5e1;
@@ -322,6 +333,21 @@ final class AllureManagerThemePatches {
               --color-chart-categorical-5: #94a3b8;
               --color-tag-default-bg: #1e293b;
               --color-tag-default-text: #ffffff;
+            }
+            @keyframes caliberConfirmPulse {
+              0% { transform: scale(0.97); opacity: 0.85; }
+              60% { transform: scale(1.02); opacity: 1; }
+              100% { transform: scale(1); opacity: 1; }
+            }
+            @keyframes caliberOpticalIconSwap {
+              0% { opacity: 0; transform: scale(0.9); }
+              100% { opacity: 1; transform: scale(1); }
+            }
+            .caliber-confirm-pulse {
+              animation: caliberConfirmPulse 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+            }
+            .caliber-optical-icon-swap {
+              animation: caliberOpticalIconSwap 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
             }
             </style>
             """;
@@ -612,14 +638,18 @@ final class AllureManagerThemePatches {
               gap: 6px;
               padding: 6px 14px;
               border-radius: 999px;
-              font-family: inherit;
+              font-family: var(--caliber-font-text, inherit);
               font-size: 13px;
               font-weight: 600;
               line-height: 1.2;
               white-space: nowrap;
               text-decoration: none;
               cursor: pointer;
-              transition: background-color 0.15s ease, border-color 0.15s ease;
+              transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 100ms cubic-bezier(0.22, 1, 0.36, 1);
+            }
+
+            .shaft-header-btn:active {
+              transform: scale(0.97);
             }
 
             .shaft-header-btn:focus-visible {

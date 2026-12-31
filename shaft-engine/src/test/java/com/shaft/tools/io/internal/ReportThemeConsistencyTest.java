@@ -80,12 +80,23 @@ public class ReportThemeConsistencyTest {
                 "Both report surfaces must use 0ms !important for prefers-reduced-motion.");
         Assert.assertTrue(shaftTheme.contains("env(safe-area-inset-bottom)"),
                 "ReportHtmlTheme must reserve env(safe-area-inset-bottom).");
-        for (String banned : new String[]{"#c4162a", "#526378", "#484848"}) {
-            Assert.assertFalse(shaftTheme.contains(banned) || allureTheme.contains(banned) || headerPatch.contains(banned),
-                    "Report surfaces must not contain banned hex " + banned);
-        }
+        assertCaliberV21MotionAndDarkLinks(shaftTheme, allureTheme, headerPatch);
         String summaryHtml = HTMLHelper.EXECUTION_SUMMARY.getValue().toLowerCase(Locale.ROOT);
         Assert.assertTrue(summaryHtml.contains("value=\"system\"") && summaryHtml.contains("prefers-color-scheme: dark"),
                 "Execution summary report must expose 3-state system/light/dark theme tracking.");
+    }
+
+    private static void assertCaliberV21MotionAndDarkLinks(String shaftTheme, String allureTheme, String headerPatch) {
+        Assert.assertTrue(shaftTheme.contains("#38bdf8"), "ReportHtmlTheme must use #38BDF8 dark-mode link accent.");
+        Assert.assertTrue(allureTheme.contains("#38bdf8"), "Allure theme must use #38BDF8 dark-mode link accent.");
+        Assert.assertTrue(shaftTheme.contains("caliberconfirmpulse"), "ReportHtmlTheme must expose ConfirmPulse.");
+        Assert.assertTrue(allureTheme.contains("caliberconfirmpulse"), "Allure theme must expose ConfirmPulse.");
+        Assert.assertTrue(shaftTheme.contains("caliberopticaliconswap"), "ReportHtmlTheme must expose OpticalIconSwap.");
+        Assert.assertTrue(allureTheme.contains("caliberopticaliconswap"), "Allure theme must expose OpticalIconSwap.");
+        for (String banned : new String[]{"#c4162a", "#526378", "#484848", "#e11d48"}) {
+            Assert.assertFalse(shaftTheme.contains(banned), "ReportHtmlTheme must not contain banned hex " + banned);
+            Assert.assertFalse(allureTheme.contains(banned), "Allure theme must not contain banned hex " + banned);
+            Assert.assertFalse(headerPatch.contains(banned), "Allure header patch must not contain banned hex " + banned);
+        }
     }
 }

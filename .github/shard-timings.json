@@ -372,5 +372,6 @@
   "WizardTestDataTests": 0.1,
   "SecretRedactionAndLifecycleE2ETest": 3.0,
   "TestNgLifecycleSoftVerificationTest": 1.0,
-  "SecretRedactionParityUnitTest": 0.5
+  "SecretRedactionParityUnitTest": 0.5,
+  "TerminalActionsStreamUnitTest": 3.5
 }

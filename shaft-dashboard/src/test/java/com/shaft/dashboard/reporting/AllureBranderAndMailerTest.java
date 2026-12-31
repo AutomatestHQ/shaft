@@ -81,8 +81,12 @@ class AllureBranderAndMailerTest {
         assertTrue(html.contains("#shaft-brand-banner span { min-width:0; overflow-wrap:anywhere; }"));
         assertTrue(html.contains("prefers-color-scheme: dark") && html.contains("[data-theme=\"dark\"]"));
         assertTrue(html.contains("background:#0F172A; border-bottom-color:#64748B;"));
+        assertTrue(html.contains("'IBM Plex Sans'") && html.contains("--shaft-brand-link:#38BDF8;"));
+        assertTrue(html.contains("caliberConfirmPulse") && html.contains("caliberOpticalIconSwap"));
+        assertTrue(html.contains("prefers-reduced-motion: reduce") && html.contains("0ms !important"));
         String lowerHtml = html.toLowerCase(java.util.Locale.ROOT);
-        assertFalse(lowerHtml.contains("#c4162a") || lowerHtml.contains("#526378") || lowerHtml.contains("#484848"));
+        assertFalse(lowerHtml.contains("#c4162a") || lowerHtml.contains("#526378")
+                || lowerHtml.contains("#484848") || lowerHtml.contains("#e11d48"));
 
         Path zipPath = brander.zipReport(branded.reportFile(), work.resolve("report.zip"), AllureBrander.MAX_ZIP_BYTES);
         assertTrue(Files.isRegularFile(zipPath));

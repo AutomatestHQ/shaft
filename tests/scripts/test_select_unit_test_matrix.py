@@ -71,6 +71,11 @@ class SelectUnitTestMatrixTest(unittest.TestCase):
             ],
             engine_legs,
         )
+        # #8748 LPT order: critical-path shaft-engine shards must schedule first.
+        self.assertEqual(
+            ["shaft-engine-shard-1", "shaft-engine-shard-2", "shaft-engine-shard-3", "shaft-engine-shard-4", "shaft-engine-shard-5"],
+            [entry.get("leg") for entry in entries[:5]],
+        )
         self.assertIn("shaft-mcp", _modules_from(entries))
 
     def test_root_pom_bom_push_ci_full_and_failure_keep_full_fanout(self) -> None:

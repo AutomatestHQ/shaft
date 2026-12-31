@@ -240,30 +240,52 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--interval", type=int, default=15)
     parser.add_argument("--settle", type=int, default=90,
                         help="seconds a final state must stay unchanged; Codecov re-notifies per upload")
+    parser.add_argument("--stale-pass-grace", type=int, default=45,
+                        help="seconds a green verdict predating the last shard must stay unchanged before passing")
     args = parser.parse_args(argv)
     token = os.environ.get("GITHUB_TOKEN", "")
     strict = bool(args.pr) and pr_changes_java_main(args.repo, args.pr, token)
     # Nothing posted on a non-Java PR: give up after 60 s (no verdict needed,
     # keeps the 15-min target). Once Codecov posts anything, wait the full
     # timeout for it to settle: a red seen mid-upload is not a verdict.
+    # For an already-green verdict whose timestamp predates a late non-diff
+    # shard (Codecov does not recompute when late shards do not touch the PR
+    # diff), bound the wait to --stale-pass-grace instead of idling for the
+    # full 360 s timeout (#8748). Failures and pending states still wait the
+    # full timeout and fail closed.
     started = time.monotonic()
     seen: tuple | None = None
     stable_since = started
+    stale_pass_since: float | None = None
     while True:
         states, sig, context_ts, producer_ts = fetch_snapshot(args.repo, args.sha, token)
         now = time.monotonic()
         deadline = started + (args.timeout if strict or states else min(args.timeout, 60))
         stale = stale_contexts(states, context_ts, producer_ts)
         if sig != seen or stale:
+            if sig != seen:
+                stale_pass_since = None
             seen, stable_since = sig, now
         result, failing = verdict(states)
+        if result == "pass" and stale:
+            if stale_pass_since is None:
+                stale_pass_since = now
+        else:
+            stale_pass_since = None
         settled = not stale and (now - stable_since >= args.settle)
+        stale_pass_settled = (
+            result == "pass"
+            and bool(stale)
+            and stale_pass_since is not None
+            and (now - stale_pass_since >= args.stale_pass_grace)
+        )
         if result == "fail" and (settled or now >= deadline):
             stale_note = f" (stale vs latest shard completion: {', '.join(stale)})" if stale else ""
             print(f"::error::Codecov red on PR head{stale_note}: {', '.join(failing)} (patch target 80%, project threshold 0.5%). Add tests, then push.")
             return 1
-        if result == "pass" and settled:
-            print(f"Codecov green: {states}")
+        if result == "pass" and (settled or stale_pass_settled):
+            note = " (unchanged after late-shard grace)" if stale_pass_settled else ""
+            print(f"Codecov green{note}: {states}")
             return 0
         if now >= deadline:
             if result == "pass":

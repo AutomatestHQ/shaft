@@ -5,6 +5,7 @@ import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.FrameLocator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.ColorScheme;
+import com.microsoft.playwright.options.ReducedMotion;
 import com.microsoft.playwright.Playwright;
 import com.sun.net.httpserver.HttpServer;
 import org.testng.Assert;
@@ -36,7 +37,8 @@ public class TraceViewerAllureAcceptanceTest {
     public void viewerShouldBeUsableInsideARealAllure3Report() throws Exception {
         Path cli = Path.of(System.getProperty("user.home"), ".m2", "repository", "allure", "allure-cli",
                 System.getProperty("shaft.allure.cli.version", "3.34.1"), "node_modules", "allure", "cli.js");
-        verifyViewerInReportGeneratedBy(cli, List.of("node", cli.toString()), TraceViewerAllureAcceptanceTest::openAttachmentInAllure3);
+        verifyViewerInReportGeneratedBy(cli, List.of("node", cli.toString()),
+                TraceViewerAllureAcceptanceTest::openAttachmentInAllure3, true);
     }
 
     @Test(groups = "trace-viewer-browser-acceptance")
@@ -46,23 +48,33 @@ public class TraceViewerAllureAcceptanceTest {
                 ? "allure.bat" : "allure";
         Path cli = Path.of(System.getProperty("user.home"), ".m2", "repository", "allure", "allure2-cli", version,
                 "allure-" + version, "bin", executable);
-        verifyViewerInReportGeneratedBy(cli, List.of(cli.toString()), TraceViewerAllureAcceptanceTest::openAttachmentInAllure2);
+        verifyViewerInReportGeneratedBy(cli, List.of(cli.toString()),
+                TraceViewerAllureAcceptanceTest::openAttachmentInAllure2, false);
     }
 
     private static void verifyViewerInReportGeneratedBy(Path cli, List<String> command,
-                                                         BiConsumer<Page, String> openAttachment) throws Exception {
+                                                         BiConsumer<Page, String> openAttachment,
+                                                         boolean patchAllureTheme) throws Exception {
         if (!Files.isRegularFile(cli)) {
             throw new SkipException("The Allure CLI is not cached at " + cli);
         }
         Path chrome = TraceViewerBrowserAcceptanceTest.chromeExecutable();
         Path report = generateReport(command);
+        if (patchAllureTheme) {
+            AllureManagerThemePatches.patchGeneratedAllureReportIndex(report);
+        }
         HttpServer server = serve(report);
         try (Playwright playwright = Playwright.create();
              Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
                      .setExecutablePath(chrome).setHeadless(true))) {
             String origin = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
             for (ColorScheme scheme : List.of(ColorScheme.LIGHT, ColorScheme.DARK)) {
-                verifyViewerInReport(browser, origin, scheme, openAttachment);
+                verifyViewerInReport(browser, origin, scheme, ReducedMotion.NO_PREFERENCE,
+                        openAttachment, patchAllureTheme);
+            }
+            if (patchAllureTheme) {
+                verifyViewerInReport(browser, origin, ColorScheme.DARK, ReducedMotion.REDUCE,
+                        openAttachment, true);
             }
         } finally {
             server.stop(0);
@@ -133,17 +145,27 @@ public class TraceViewerAllureAcceptanceTest {
     }
 
     private static void verifyViewerInReport(Browser browser, String origin, ColorScheme scheme,
-                                             BiConsumer<Page, String> openAttachment) {
+                                             ReducedMotion motion,
+                                             BiConsumer<Page, String> openAttachment,
+                                             boolean verifyCaliberHostPatch) {
         Page page = browser.newContext(new Browser.NewContextOptions().setViewportSize(1440, 900)
-                .setColorScheme(scheme)).newPage();
+                .setColorScheme(scheme).setReducedMotion(motion)).newPage();
         List<String> problems = new ArrayList<>();
         page.onPageError(problems::add);
+        page.onConsoleMessage(msg -> {
+            if ("error".equalsIgnoreCase(msg.type())) {
+                problems.add("console error: " + msg.text());
+            }
+        });
         page.onRequest(request -> {
             if (request.frame().parentFrame() != null && isExternal(request.url(), origin)) {
                 problems.add("viewer external request " + request.url());
             }
         });
         openAttachment.accept(page, origin);
+        if (verifyCaliberHostPatch) {
+            assertCaliberHostHeader(page, scheme, motion);
+        }
         FrameLocator frame = page.frameLocator("iframe").first();
         frame.locator("#theme-toggle").waitFor();
         frame.locator("#action-search").waitFor();
@@ -162,6 +184,36 @@ public class TraceViewerAllureAcceptanceTest {
         keepScreenshot(page, scheme == ColorScheme.DARK ? "-allure-dark" : "-allure-light");
         Assert.assertTrue(problems.isEmpty(), "The viewer must not error or reach the network: " + problems);
         page.context().close();
+    }
+
+    private static void assertCaliberHostHeader(Page page, ColorScheme scheme, ReducedMotion motion) {
+        page.locator("#shaft-header-buttons").waitFor();
+        String headerBg = String.valueOf(page.locator("#shaft-header-buttons")
+                .evaluate("e => getComputedStyle(e).backgroundColor"));
+        if (scheme == ColorScheme.DARK) {
+            Assert.assertEquals(headerBg, "rgb(15, 23, 42)", "Allure 3 dark header bar must use Obsidian #0F172A");
+        } else {
+            Assert.assertEquals(headerBg, "rgb(255, 255, 255)", "Allure 3 light header bar must use #FFFFFF");
+        }
+        String selectBorder = String.valueOf(page.locator("#shaft-theme-select")
+                .evaluate("e => getComputedStyle(e).borderTopColor"));
+        double contrast = TraceViewerBrowserAcceptanceTest.rgbContrastRatio(selectBorder, headerBg);
+        Assert.assertTrue(contrast >= 3.0,
+                "Allure 3 theme selector border contrast must be >= 3.0:1 (" + selectBorder + " on " + headerBg + "): "
+                        + contrast);
+        if (motion == ReducedMotion.REDUCE) {
+            Assert.assertEquals(page.locator(".shaft-header-btn").first()
+                    .evaluate("e => getComputedStyle(e).transitionDuration"), "0s");
+        }
+        @SuppressWarnings("unchecked")
+        List<String> bannedFound = (List<String>) page.evaluate("""
+                () => {
+                  const banned = ['#c4162a','#526378','#e11d48','#484848','#06080d','#10141c'];
+                  const styles = ['shaft-allure-theme-colors','shaft-header-buttons-style']
+                    .map(id => (document.getElementById(id)?.textContent || '').toLowerCase()).join('\\n');
+                  return banned.filter(hex => styles.includes(hex));
+                }""");
+        Assert.assertTrue(bannedFound.isEmpty(), "Patched Allure 3 host CSS contains banned hexes: " + bannedFound);
     }
 
     private static void assertThemeFollowsAllure(FrameLocator frame, ColorScheme scheme) {

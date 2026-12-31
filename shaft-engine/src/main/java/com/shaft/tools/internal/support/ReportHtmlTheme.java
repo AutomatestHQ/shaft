@@ -115,6 +115,7 @@ public final class ReportHtmlTheme {
                   --shaft-text-muted: #475569;
                   --shaft-border: #cbd5e1;
                   --shaft-control-border: #64748b;
+                  --shaft-link: #005596;
                   --shaft-focus-ring: #005596;
                   --shaft-pass: #14804a;
                   --shaft-warn: #b7791f;
@@ -140,7 +141,8 @@ public final class ReportHtmlTheme {
                     --shaft-text-muted: #cbd5e1;
                     --shaft-border: #334155;
                     --shaft-control-border: #64748b;
-                    --shaft-focus-ring: #cbd5e1;
+                    --shaft-link: #38bdf8;
+                    --shaft-focus-ring: #38bdf8;
                     --shaft-pass: #68d391;
                     --shaft-warn: #f6e05e;
                     --shaft-fail: #feb2b2;
@@ -162,7 +164,8 @@ public final class ReportHtmlTheme {
                   --shaft-text-muted: #cbd5e1;
                   --shaft-border: #334155;
                   --shaft-control-border: #64748b;
-                  --shaft-focus-ring: #cbd5e1;
+                  --shaft-link: #38bdf8;
+                  --shaft-focus-ring: #38bdf8;
                   --shaft-pass: #68d391;
                   --shaft-warn: #f6e05e;
                   --shaft-fail: #feb2b2;
@@ -292,19 +295,17 @@ public final class ReportHtmlTheme {
                 :root[data-theme="dark"] .status-chip.skipped,
                 :root[data-theme="dark"] .status-chip.healed { color: var(--shaft-warn); }
                 @media (prefers-color-scheme: dark) {
-                  :root:not([data-theme="light"]) a,
                   :root:not([data-theme="light"]) code,
                   :root:not([data-theme="light"]) button.secondary,
-                  :root:not([data-theme="light"]) .checkpoint-test-link,
                   :root:not([data-theme="light"]) .forensics-drawer summary { color: #ffffff; }
-                  :root:not([data-theme="light"]) a { text-decoration: underline; text-decoration-color: #005596; text-underline-offset: 2px; }
+                  :root:not([data-theme="light"]) a,
+                  :root:not([data-theme="light"]) .checkpoint-test-link { color: #38bdf8; text-decoration: underline; text-decoration-color: #38bdf8; text-underline-offset: 2px; }
                 }
-                :root[data-theme="dark"] a,
                 :root[data-theme="dark"] code,
                 :root[data-theme="dark"] button.secondary,
-                :root[data-theme="dark"] .checkpoint-test-link,
                 :root[data-theme="dark"] .forensics-drawer summary { color: #ffffff; }
-                :root[data-theme="dark"] a { text-decoration: underline; text-decoration-color: #005596; text-underline-offset: 2px; }
+                :root[data-theme="dark"] a,
+                :root[data-theme="dark"] .checkpoint-test-link { color: #38bdf8; text-decoration: underline; text-decoration-color: #38bdf8; text-underline-offset: 2px; }
                 .toolbar {
                   display: flex;
                   flex-wrap: wrap;
@@ -448,6 +449,17 @@ public final class ReportHtmlTheme {
                 }
                 .status-chip.healed { color: #7c4a03; background: rgba(183, 121, 31, .16); border-color: rgba(183, 121, 31, .42); }
                 .copy-btn { min-height: 28px; padding: 4px 10px; font-size: 12px; }
+                @keyframes caliberConfirmPulse {
+                  0% { transform: scale(0.97); opacity: 0.85; }
+                  60% { transform: scale(1.02); opacity: 1; }
+                  100% { transform: scale(1); opacity: 1; }
+                }
+                @keyframes caliberOpticalIconSwap {
+                  0% { opacity: 0; transform: scale(0.9); }
+                  100% { opacity: 1; transform: scale(1); }
+                }
+                .caliber-confirm-pulse { animation: caliberConfirmPulse 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+                .caliber-optical-icon-swap { animation: caliberOpticalIconSwap 180ms cubic-bezier(0.22, 1, 0.36, 1) both; }
                 @media (hover: hover) and (pointer: fine) {
                   a:hover { text-decoration: underline; }
                   button:hover { filter: brightness(.96); }
