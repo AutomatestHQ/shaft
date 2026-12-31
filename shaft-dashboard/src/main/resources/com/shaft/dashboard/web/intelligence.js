@@ -115,10 +115,10 @@
             <select id="cluster-cat-${idx}" class="input-sm" aria-label="Doctor cause category">
               ${cats.map(cat => `<option value="${esc(cat)}" ${cat === currentAlias ? 'selected' : ''}>${esc(cat)}</option>`).join('')}
             </select>
-            <button type="button" class="btn btn-primary btn-xs" data-confirm-cluster="${idx}">Confirm Cause</button>
+            <button type="button" class="btn btn-secondary btn-xs" data-confirm-cluster="${idx}">Confirm Cause</button>
           </div>
         </div>
-        <ul style="margin:6px 0 0 18px;padding:0;font-size:12px;">${testsHtml}</ul>
+        <ul style="margin-block-start:6px;margin-inline-start:18px;padding:0;font-size:12px;">${testsHtml}</ul>
       </div>`;
     }).join('');
 
@@ -143,7 +143,7 @@
         <label class="field"><span>Test ID</span><input id="mute-test-id" type="text" placeholder="com.example.ShopTest#checkoutTest"></label>
         <label class="field"><span>Mute Reason</span><input id="mute-reason" type="text" placeholder="Known upstream flakiness (#123)"></label>
         <div class="field" style="justify-content:flex-end;">
-          <button type="button" id="btn-add-mute" class="btn btn-primary btn-sm">Add Local Mute</button>
+          <button type="button" id="btn-add-mute" class="btn btn-secondary btn-sm">Add Local Mute</button>
         </div>
       </div>
       ${entries.length ? `<div class="table-wrap"><table class="data-table">
@@ -193,7 +193,7 @@
         <tbody>${insights.map((i, idx) => {
           const cls = i.status === 'RECOVERED' ? 'badge-ok' : (i.status === 'AMBIGUOUS' ? 'badge-warn' : 'badge-err');
           const actionBtn = i.canProposeSourcePatch
-            ? `<button type="button" class="btn btn-primary btn-xs" data-heal-diff="${idx}">${esc(i.primaryActionLabel || 'Review Diff')}</button>`
+            ? `<button type="button" class="btn btn-secondary btn-xs" data-heal-diff="${idx}">${esc(i.primaryActionLabel || 'Review Diff')}</button>`
             : '<span class="muted">NONE</span>';
           return `<tr>
             <td><code>${esc(i.attemptId)}</code></td>

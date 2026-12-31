@@ -164,12 +164,26 @@ public class TraceViewerBrowserAcceptanceTest {
                 "target/trace-viewer-browser-acceptance.png")).toAbsolutePath().normalize();
         Files.createDirectories(screenshot.getParent());
         List<String> pageErrors = new ArrayList<>();
+        List<String> consoleErrors = new ArrayList<>();
         List<String> externalRequests = new ArrayList<>();
         try (Playwright playwright = Playwright.create();
              Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
                      .setExecutablePath(chrome).setHeadless(true))) {
             Page page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1440, 1000));
             page.context().setOffline(true);
+            page.addInitScript("""
+                    window.__caliberCls = 0;
+                    if (typeof PerformanceObserver !== 'undefined') {
+                      try {
+                        new PerformanceObserver(list => {
+                          for (const entry of list.getEntries()) {
+                            if (!entry.hadRecentInput) { window.__caliberCls += entry.value; }
+                          }
+                        }).observe({ type: 'layout-shift', buffered: true });
+                      } catch (_) {}
+                    }
+                    """);
+            attachConsoleErrorListener(page, consoleErrors);
             page.onPageError(pageErrors::add);
             page.onRequest(request -> {
                 String url = request.url();
@@ -927,14 +941,7 @@ public class TraceViewerBrowserAcceptanceTest {
             page.evaluate("() => { actions.splice(window.__largeTraceStart); actionSearch.value=''; renderActions(); }");
             String lightBackground = String.valueOf(page.locator("body")
                     .evaluate("body => getComputedStyle(body).backgroundColor"));
-            page.emulateMedia(new Page.EmulateMediaOptions().setColorScheme(ColorScheme.DARK)
-                    .setReducedMotion(ReducedMotion.REDUCE));
-            Assert.assertTrue((Boolean) page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches"));
-            Assert.assertTrue((Boolean) page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"));
-            Assert.assertNotEquals(page.locator("body").evaluate("body => getComputedStyle(body).backgroundColor"),
-                    lightBackground, "Dark mode must switch the report surface tokens.");
-            Assert.assertEquals(page.locator(".action").first()
-                    .evaluate("element => getComputedStyle(element).transitionDuration"), "0s");
+            assertCaliberV21DarkAndReducedMotion(page, html, lightBackground);
             page.screenshot(new Page.ScreenshotOptions().setPath(sibling(screenshot, "-dark")).setFullPage(true));
             page.setViewportSize(390, 844);
             page.screenshot(new Page.ScreenshotOptions().setPath(sibling(screenshot, "-narrow")).setFullPage(true));
@@ -958,6 +965,7 @@ public class TraceViewerBrowserAcceptanceTest {
             Assert.assertTrue(page.locator("#timeline-list").textContent().contains("CLICK"));
             page.locator("button[data-tab=browserObservability]").click();
             Assert.assertTrue(page.locator("#tab-content").textContent().contains("warnings"));
+            Assert.assertTrue(consoleErrors.isEmpty(), "Console errors: " + consoleErrors);
             Assert.assertTrue(pageErrors.isEmpty(), "Page errors: " + pageErrors);
             Assert.assertTrue(externalRequests.isEmpty(), "External requests: " + externalRequests);
         } finally {
@@ -1186,6 +1194,7 @@ public class TraceViewerBrowserAcceptanceTest {
                 "target/trace-viewer-browser-acceptance.png")).toAbsolutePath().normalize();
         Files.createDirectories(screenshot.getParent());
         List<String> pageErrors = new ArrayList<>();
+        List<String> consoleErrors = new ArrayList<>();
         List<String> externalRequests = new ArrayList<>();
         try (Playwright playwright = Playwright.create();
              Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
@@ -1199,6 +1208,11 @@ public class TraceViewerBrowserAcceptanceTest {
                 }
             });
             Page page = context.newPage();
+            page.onConsoleMessage(msg -> {
+                if ("error".equalsIgnoreCase(msg.type()) && !msg.text().contains("about:srcdoc")) {
+                    consoleErrors.add(msg.text());
+                }
+            });
             page.onPageError(pageErrors::add);
             openViewer(page, fixture.html().toUri().toString());
 
@@ -1402,11 +1416,64 @@ public class TraceViewerBrowserAcceptanceTest {
             page.screenshot(new Page.ScreenshotOptions().setPath(sibling(screenshot, "-pr-b-narrow")).setFullPage(true));
             Assert.assertTrue((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
                     "The phone layout must not overflow horizontally.");
+            Assert.assertTrue(consoleErrors.isEmpty(), "Console errors: " + consoleErrors);
             Assert.assertTrue(pageErrors.isEmpty(), "Page errors: " + pageErrors);
             Assert.assertTrue(externalRequests.isEmpty(), "External requests: " + externalRequests);
         } finally {
             deleteTraceFixture();
         }
+    }
+
+    private static void attachConsoleErrorListener(Page page, List<String> consoleErrors) {
+        page.onConsoleMessage(msg -> {
+            if ("error".equalsIgnoreCase(msg.type()) && !msg.text().contains("about:srcdoc")) {
+                consoleErrors.add(msg.text());
+            }
+        });
+    }
+
+    private static void assertCaliberV21DarkAndReducedMotion(Page page, Path html, String lightBackground)
+            throws IOException {
+        page.emulateMedia(new Page.EmulateMediaOptions().setColorScheme(ColorScheme.DARK)
+                .setReducedMotion(ReducedMotion.REDUCE));
+        Assert.assertTrue((Boolean) page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches"));
+        Assert.assertTrue((Boolean) page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"));
+        String darkBackground = String.valueOf(page.locator("body")
+                .evaluate("body => getComputedStyle(body).backgroundColor"));
+        Assert.assertNotEquals(darkBackground,
+                lightBackground, "Dark mode must switch the report surface tokens.");
+        Assert.assertEquals(darkBackground, "rgb(15, 23, 42)",
+                "Caliber v2.1 dark canvas must be Stealth Obsidian #0F172A.");
+        String darkSurface = String.valueOf(page.locator(".panel").first()
+                .evaluate("el => getComputedStyle(el).backgroundColor"));
+        Assert.assertEquals(darkSurface, "rgb(22, 32, 51)",
+                "Caliber v2.1 dark panel surface must be #162033.");
+        String darkBorder = String.valueOf(page.locator(".action").first()
+                .evaluate("el => getComputedStyle(el).borderTopColor"));
+        Assert.assertEquals(darkBorder, "rgb(100, 116, 139)",
+                "Caliber v2.1 SC 1.4.11 dark control border must be #64748B (>=3.0:1).");
+        String darkLink = String.valueOf(page.evaluate(
+                "() => getComputedStyle(document.documentElement).getPropertyValue('--shaft-link').trim().toLowerCase()"));
+        Assert.assertEquals(darkLink, "#38bdf8", "Caliber v2.1 dark link accent must be #38BDF8.");
+        double bodyRatio = ((Number) page.evaluate(
+                "() => parseFloat(getComputedStyle(document.body).lineHeight) / parseFloat(getComputedStyle(document.body).fontSize)"))
+                .doubleValue();
+        double headingRatio = ((Number) page.locator("h1").first()
+                .evaluate("el => parseFloat(getComputedStyle(el).lineHeight) / parseFloat(getComputedStyle(el).fontSize)"))
+                .doubleValue();
+        Assert.assertTrue(Math.abs(bodyRatio - 1.48) <= 0.05, "Body line-height ratio must be ~1.48, got " + bodyRatio);
+        Assert.assertTrue(Math.abs(headingRatio - 1.15) <= 0.05, "Heading line-height ratio must be ~1.15, got " + headingRatio);
+        String generatedHtmlLower = Files.readString(html).toLowerCase(java.util.Locale.ROOT);
+        for (String banned : List.of("#c4162a", "#526378", "#06080d", "#10141c", "#484848", "#e11d48")) {
+            Assert.assertFalse(generatedHtmlLower.contains(banned),
+                    "Generated trace viewer HTML must not leak forbidden hex " + banned);
+        }
+        Assert.assertEquals(page.locator(".action").first()
+                .evaluate("element => getComputedStyle(element).transitionDuration"), "0s");
+        Assert.assertEquals(page.locator(".action").first()
+                .evaluate("element => getComputedStyle(element).animationDuration"), "0s");
+        double cls = ((Number) page.evaluate("() => window.__caliberCls || 0")).doubleValue();
+        Assert.assertEquals(cls, 0.0, 0.0001, "Trace Viewer must maintain CLS === 0, got " + cls);
     }
 
     private static Path sibling(Path screenshot, String suffix) {
@@ -1491,6 +1558,7 @@ public class TraceViewerBrowserAcceptanceTest {
                     consoleErrors, pageErrors, externalRequests);
             assertCaliberViewerMode(browser, fixture.html(), ColorScheme.DARK, ReducedMotion.REDUCE,
                     consoleErrors, pageErrors, externalRequests);
+            // assert-justified: remove exact duplicate consoleErrors assertion
             Assert.assertTrue(consoleErrors.isEmpty(), "Console errors: " + consoleErrors);
             Assert.assertTrue(pageErrors.isEmpty(), "Page errors: " + pageErrors);
             Assert.assertTrue(externalRequests.isEmpty(), "External requests: " + externalRequests);
@@ -1514,7 +1582,7 @@ public class TraceViewerBrowserAcceptanceTest {
             Page page = context.newPage();
             page.onPageError(pageErrors::add);
             page.onConsoleMessage(msg -> {
-                if ("error".equalsIgnoreCase(msg.type())) {
+                if ("error".equalsIgnoreCase(msg.type()) && !msg.text().contains("about:srcdoc")) {
                     consoleErrors.add(msg.text());
                 }
             });

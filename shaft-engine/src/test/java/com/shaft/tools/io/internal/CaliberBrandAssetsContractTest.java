@@ -214,6 +214,7 @@ class CaliberBrandAssetsContractTest {
                 "ReportHtmlTheme must reserve env(safe-area-inset-bottom)");
         Assertions.assertTrue(themeCss.contains("'ibm plex sans'") && themeCss.contains("'ibm plex mono'"),
                 "ReportHtmlTheme must include Caliber v2.1 IBM Plex Sans / IBM Plex Mono fallback stacks");
+        assertCaliberV21ThemeTypographyAndRtl(themeCss);
         assertNoForbiddenHexes(themeCss, "ReportHtmlTheme.style()");
 
         Path engineRoot = resolveShaftEngineRoot();
@@ -243,6 +244,7 @@ class CaliberBrandAssetsContractTest {
                 "viewer.css must declare Caliber v2.1 OpticalIconSwap (180ms)");
         Assertions.assertTrue(viewerCss.contains("ibm plex sans") && viewerCss.contains("ibm plex mono"),
                 "viewer.css must include IBM Plex Sans and IBM Plex Mono typography stacks");
+        assertCaliberV21ViewerRtlAndTabular(viewerCss);
         assertNoForbiddenHexes(viewerCss, "viewer.css");
 
         String reportComponentsCss = Files.readString(
@@ -650,6 +652,28 @@ class CaliberBrandAssetsContractTest {
 
     private static boolean isNear(int r, int g, int b, int tr, int tg, int tb) {
         return Math.abs(r - tr) <= 4 && Math.abs(g - tg) <= 4 && Math.abs(b - tb) <= 4;
+    }
+
+    private static void assertCaliberV21ThemeTypographyAndRtl(String themeCss) {
+        Assertions.assertTrue(themeCss.contains("line-height: 1.48;"),
+                "ReportHtmlTheme must enforce Caliber v2.1 body line-height 1.48");
+        Assertions.assertTrue(themeCss.contains("line-height: 1.15;"),
+                "ReportHtmlTheme must enforce Caliber v2.1 heading line-height 1.15");
+        Assertions.assertTrue(themeCss.contains("data-caliber-state=\"pending\""),
+                "ReportHtmlTheme must define CaliberAsyncAction pending state hook");
+        Assertions.assertTrue(themeCss.contains("data-caliber-state=\"confirmed\""),
+                "ReportHtmlTheme must define CaliberAsyncAction confirmed state hook");
+        Assertions.assertTrue(themeCss.contains("text-align: start;"),
+                "ReportHtmlTheme must use RTL-safe logical alignment");
+    }
+
+    private static void assertCaliberV21ViewerRtlAndTabular(String viewerCss) {
+        Assertions.assertTrue(viewerCss.contains("border-inline-start"),
+                "viewer.css must use RTL logical border-inline-start");
+        Assertions.assertTrue(viewerCss.contains("text-align:start"),
+                "viewer.css must use RTL logical text-align:start");
+        Assertions.assertTrue(viewerCss.contains("tabular-nums slashed-zero"),
+                "viewer.css must use tabular-nums slashed-zero for numeric timestamps and counts");
     }
 
     private static void assertNoForbiddenHexes(String lowerContent, String label) {

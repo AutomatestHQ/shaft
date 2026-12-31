@@ -6,7 +6,7 @@
   <meta name="shaft-token" content="{{SHAFT_TOKEN}}">
   <meta name="shaft-auth-mode" content="{{SHAFT_AUTH_MODE}}">
   <title>SHAFT Local Execution Dashboard</title>
-  <link id="brand-favicon" rel="icon" href="/favicon.ico">
+  <link id="brand-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7.5' fill='%23FFFFFF' stroke='%23CBD5E1' stroke-width='1'/%3E%3Cg transform='scale(0.03125)'%3E%3Cpath fill='%2300335C' d='M 288 256 L 368 176 H 748 L 840 268 V 356 H 696 V 316 H 392 Z'/%3E%3Cpath fill='%2300335C' d='M 736 768 L 656 848 H 276 L 184 756 V 668 H 328 V 708 H 632 Z'/%3E%3Cpath fill='%23005596' d='M 184 352 L 256 280 L 840 618 V 672 L 768 744 L 184 406 Z'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
   <script src="/theme.js"></script>
 </head>
@@ -224,7 +224,7 @@
           <label class="field"><span>Add / Update Property Key</span><input id="prop-new-key" type="text" placeholder="headlessExecution"></label>
           <label class="field"><span>Property Value</span><input id="prop-new-val" type="text" placeholder="true"></label>
           <div class="field" style="justify-content:flex-end;">
-            <button type="button" id="btn-prop-add" class="btn btn-primary btn-sm">Add / Update Property</button>
+            <button type="button" id="btn-prop-add" class="btn btn-secondary btn-sm">Add / Update Property</button>
           </div>
         </div>
       </div>
@@ -243,7 +243,7 @@
           <label class="field"><span>Secret Key Name</span><input id="secret-key-input" type="text" placeholder="BROWSERSTACK_ACCESS_KEY"></label>
           <label class="field"><span>New Value (Write-Only, blank to clear)</span><input id="secret-val-input" type="password" autocomplete="off" placeholder="Enter secret value..."></label>
           <div class="field" style="justify-content:flex-end;">
-            <button type="button" id="btn-save-secret" class="btn btn-primary btn-sm">Save Secret (0600)</button>
+            <button type="button" id="btn-save-secret" class="btn btn-secondary btn-sm">Save Secret (0600)</button>
           </div>
         </div>
         <div class="form-row-3" style="margin-top:8px;">
@@ -617,7 +617,7 @@
             <button type="button" id="btn-export-md" class="btn btn-secondary btn-sm">Export MD</button>
             <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm">Export CSV</button>
             <button type="button" id="btn-prune-archives" class="btn btn-secondary btn-sm">Prune Old (Keep 10)</button>
-            <button type="button" id="btn-refresh-results" class="btn btn-primary btn-sm">Refresh</button>
+            <button type="button" id="btn-refresh-results" class="btn btn-secondary btn-sm">Refresh</button>
           </div>
         </div>
 
@@ -662,7 +662,7 @@
           <div class="btn-group">
             <label class="muted">Window: <input id="intel-window" type="number" class="input-sm" min="2" max="50" value="10" style="width:64px;"></label>
             <label class="muted">Threshold: <input id="intel-threshold" type="number" class="input-sm" min="1" max="20" value="3" style="width:64px;"></label>
-            <button type="button" id="btn-refresh-intel" class="btn btn-primary btn-sm">Refresh Intelligence</button>
+            <button type="button" id="btn-refresh-intel" class="btn btn-secondary btn-sm">Refresh Intelligence</button>
           </div>
         </div>
         <div id="intel-kpis" class="kpi-grid"></div>
@@ -706,7 +706,7 @@
       <div id="hud-phase" class="hud-phase"></div>
       <pre id="hud-log-tail" class="hud-log-tail hidden"></pre>
       <div class="btn-group" style="margin-top:8px;">
-        <button type="button" id="hud-open-console" class="btn btn-primary btn-xs">View Console</button>
+        <button type="button" id="hud-open-console" class="btn btn-secondary btn-xs">View Console</button>
         <button type="button" id="hud-build-allure" class="btn btn-secondary btn-xs">Allure</button>
         <button type="button" id="hud-email-report" class="btn btn-secondary btn-xs">Email</button>
         <button type="button" id="hud-stop-run" class="btn btn-danger btn-xs hidden">Stop</button>

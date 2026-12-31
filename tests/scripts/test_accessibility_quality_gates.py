@@ -84,6 +84,107 @@ class AccessibilityQualityGatesTest(unittest.TestCase):
         errors = gates.evaluate_surface(_valid_surface(actionLabelsConsistent=False))
         self.assertTrue(any("actionLabelsConsistent" in error for error in errors))
 
+    def test_caliber_v21_focus_border_contrast_and_banned_hex_and_k03(self) -> None:
+        # #64748B on #162033 passes WCAG 2.2 SC 1.4.11 (>= 3.0:1)
+        ok = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                focusBorderColor="#64748B",
+                focusBorderBackground="#162033",
+                caliberV21=True,
+                primaryCtaCount=1,
+                maxLayoutShift=0.0,
+            )
+        )
+        self.assertEqual([], ok)
+
+        # #334155 on #162033 fails SC 1.4.11 (< 3.0:1)
+        low_border = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                focusBorderColor="#334155",
+                focusBorderBackground="#162033",
+                caliberV21=True,
+                maxLayoutShift=0.0,
+            )
+        )
+        self.assertTrue(any("SC 1.4.11" in error for error in low_border))
+
+        # Forbidden hexes (#C4162A / #526378), non-zero CLS, and >1 primary CTA fail
+        bad = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#C4162A",
+                focusBorderColor="#526378",
+                focusBorderBackground="#162033",
+                caliberV21=True,
+                primaryCtaCount=2,
+                maxLayoutShift=0.02,
+            )
+        )
+        self.assertTrue(any("forbidden" in error for error in bad))
+        self.assertTrue(any("maxLayoutShift == 0.0" in error for error in bad))
+        self.assertTrue(any("K03" in error for error in bad))
+
+    def test_caliber_v21_rejects_malformed_focus_border_nan_bool_and_missing_required_fields(self) -> None:
+        malformed_hex = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                focusBorderColor="not-a-hex",
+                focusBorderBackground="",
+                caliberV21=True,
+                primaryCtaCount=1,
+                maxLayoutShift=0.0,
+            )
+        )
+        self.assertTrue(any("invalid focus border color" in error for error in malformed_hex))
+
+        missing_and_invalid = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                caliberV21=True,
+                primaryCtaCount=True,
+                maxLayoutShift=float("nan"),
+            )
+        )
+        self.assertTrue(any("requires focusBorderColor" in error for error in missing_and_invalid))
+        self.assertTrue(any("maxLayoutShift == 0.0" in error for error in missing_and_invalid))
+        self.assertTrue(any("non-negative integer primaryCtaCount" in error for error in missing_and_invalid))
+
+        negative_and_none = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                focusBorderColor="#64748B",
+                caliberV21=True,
+                primaryCtaCount=-1,
+                maxLayoutShift=None,
+            )
+        )
+        self.assertTrue(any("maxLayoutShift == 0.0" in error for error in negative_and_none))
+        self.assertTrue(any("non-negative integer primaryCtaCount" in error for error in negative_and_none))
+
+        strict_hex_and_numeric = gates.evaluate_surface(
+            _valid_surface(
+                foreground="#FFFFFF",
+                background="#162033",
+                focusBorderColor="##64748B",
+                focusBorderBackground="+1-2+3",
+                minTargetPx=float("nan"),
+                maxMotionDurationMs=True,
+                caliberV21=True,
+                primaryCtaCount=1,
+                maxLayoutShift=0.0,
+            )
+        )
+        self.assertTrue(any("invalid focus border color" in error for error in strict_hex_and_numeric))
+        self.assertTrue(any("target size below" in error for error in strict_hex_and_numeric))
+        self.assertTrue(any("maxMotionDurationMs" in error for error in strict_hex_and_numeric))
+
 
 if __name__ == "__main__":
     unittest.main()

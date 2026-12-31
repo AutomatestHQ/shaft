@@ -123,15 +123,28 @@
     }
   }
 
+  let lastModalTrigger = null;
+
   function openModal(title, html) {
     const backdrop = document.getElementById('modal-backdrop');
+    if (backdrop && backdrop.classList.contains('hidden')) {
+      lastModalTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     document.getElementById('modal-title').textContent = title;
     document.getElementById('modal-body').innerHTML = html;
     backdrop.classList.remove('hidden');
+    document.getElementById('modal-close')?.focus();
   }
 
   function closeModal() {
-    document.getElementById('modal-backdrop')?.classList.add('hidden');
+    const backdrop = document.getElementById('modal-backdrop');
+    if (backdrop && !backdrop.classList.contains('hidden')) {
+      backdrop.classList.add('hidden');
+      if (lastModalTrigger && document.contains(lastModalTrigger)) {
+        lastModalTrigger.focus();
+      }
+      lastModalTrigger = null;
+    }
   }
 
   function beginActivity(label) {
@@ -195,41 +208,54 @@
     const origLabel = btn.dataset.caliberOrigLabel || btn.textContent;
     btn.dataset.caliberOrigLabel = origLabel;
     btn.dataset.caliberPending = '1';
-    if (btn._caliberResetTimer) {
-      clearTimeout(btn._caliberResetTimer);
-      btn._caliberResetTimer = null;
+
+    const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    const rect = btn.getBoundingClientRect();
+    const lockedWidth = rect.width > 0 ? `${rect.width}px` : '';
+    const prevInlineSize = btn.style.inlineSize;
+    const prevTransform = btn.style.transform;
+    if (lockedWidth) {
+      btn.style.inlineSize = lockedWidth;
     }
 
-    // Phase 1: Tap feedback (scale 0.97) -> Phase 2: Pending lock + OpticalIconSwap (180ms)
+    // Phase 1: Tap feedback (scale 0.97, 0ms under reduced motion) -> Phase 2: Pending lock + OpticalIconSwap (180ms)
     btn.classList.remove('is-confirmed', 'caliber-confirm-pulse');
-    btn.style.transform = 'scale(0.97)';
+    btn.dataset.caliberState = 'pending';
+    if (!reducedMotion) {
+      btn.style.transform = prevTransform ? `${prevTransform} scale(0.97)` : 'scale(0.97)';
+      requestAnimationFrame(() => { btn.style.transform = prevTransform; });
+    }
     btn.disabled = true;
     btn.setAttribute('aria-busy', 'true');
     btn.classList.add('is-pending', 'caliber-optical-icon-swap');
     btn.textContent = pendingLabel;
-    requestAnimationFrame(() => { btn.style.transform = ''; });
 
     try {
       const result = await action();
-      // Phase 3: Settled ConfirmPulse (220ms)
+      // Phase 3: Settled ConfirmPulse (220ms, 0ms under reduced motion)
       btn.classList.remove('is-pending', 'caliber-optical-icon-swap');
       btn.removeAttribute('aria-busy');
+      btn.dataset.caliberState = 'confirmed';
       btn.textContent = successLabel;
       btn.classList.add('is-confirmed', 'caliber-confirm-pulse');
-      // Phase 4: Reset after 1.2s
+      // Phase 4: Reset to idle with zero CLS
       btn._caliberResetTimer = setTimeout(() => {
         btn.classList.remove('is-confirmed', 'caliber-confirm-pulse');
+        btn.dataset.caliberState = 'idle';
         btn.textContent = origLabel;
+        btn.style.inlineSize = prevInlineSize;
         btn.disabled = false;
         delete btn.dataset.caliberPending;
         delete btn.dataset.caliberOrigLabel;
         btn._caliberResetTimer = null;
-      }, 1200);
+      }, reducedMotion ? 120 : 1200);
       return result;
     } catch (err) {
       btn.classList.remove('is-pending', 'caliber-optical-icon-swap', 'is-confirmed', 'caliber-confirm-pulse');
       btn.removeAttribute('aria-busy');
+      btn.dataset.caliberState = 'error';
       btn.textContent = origLabel;
+      btn.style.inlineSize = prevInlineSize;
       btn.disabled = false;
       delete btn.dataset.caliberPending;
       delete btn.dataset.caliberOrigLabel;
