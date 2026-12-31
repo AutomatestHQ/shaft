@@ -19,7 +19,6 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
@@ -452,8 +451,7 @@ final class MobileRemediationActions {
         int entryCount = 0;
         try (InputStream fis = Files.newInputStream(apk);
              ZipInputStream zis = new ZipInputStream(fis)) {
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
+            while (zis.getNextEntry() != null) {
                 entryCount++;
                 while (zis.read(buffer) != -1) {
                     // Drain entry to trigger full CRC32 verification.

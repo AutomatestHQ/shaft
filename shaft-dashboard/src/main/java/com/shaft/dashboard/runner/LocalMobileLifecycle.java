@@ -300,7 +300,12 @@ public final class LocalMobileLifecycle {
         if (!NUMERIC_PID.matcher(pid).matches()) {
             return false;
         }
-        long pidVal = Long.parseLong(pid);
+        long pidVal;
+        try {
+            pidVal = Long.parseLong(pid);
+        } catch (NumberFormatException e) {
+            return false;
+        }
         if (pidVal <= 1L) {
             return false;
         }

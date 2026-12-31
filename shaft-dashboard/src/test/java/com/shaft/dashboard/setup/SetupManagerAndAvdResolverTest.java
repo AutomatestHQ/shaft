@@ -296,6 +296,7 @@ class SetupManagerAndAvdResolverTest {
                 temp, "macos", Map.of("confirm", "yes"), logs::add));
         assertEquals(1, MobileRemediationActions.resetHostProxyWith(
                 temp, "linux", Map.of("confirm", "RESET"), logs::add));
+        assertFalse(logs.isEmpty());
         assertEquals(List.of("Wi-Fi", "USB 10/100/1000 LAN"),
                 MobileRemediationActions.parseMacNetworkServices(
                         "An asterisk (*) denotes that a network service is disabled.\nWi-Fi\n*Bluetooth PAN\nUSB 10/100/1000 LAN\n"));
@@ -596,6 +597,7 @@ class SetupManagerAndAvdResolverTest {
             assertEquals(1, MobileRemediationActions.stageApkWith(
                     repo, fakeAdbFail.toString(), validApk, null,
                     List.of(), logs::add));
+            assertFalse(logs.isEmpty());
         }
     }
 
