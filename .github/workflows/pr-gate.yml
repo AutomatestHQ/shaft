@@ -788,7 +788,7 @@ jobs:
       # dependencies. Reuse that artifact after tests instead of running a
       # second package lifecycle in this 10-minute Windows job (#4606).
       - name: Install shaft-cli reactor dependencies and package binary
-        run: mvn --batch-mode -pl shaft-cli -am -DskipTests install -q -T 1C -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true '-DheadlessExecution=true' '-Dallure.automaticallyOpen=false' '-Dgpg.skip' '-Dcyclonedx.skip=true'
+        run: mvn --batch-mode -pl shaft-cli -am -DskipTests install -q -T 1C '-Djacoco.skip=true' '-Dmaven.javadoc.skip=true' '-Dmaven.source.skip=true' '-DheadlessExecution=true' '-Dallure.automaticallyOpen=false' '-Dgpg.skip' '-Dcyclonedx.skip=true'
       # -Dshaft.cli.liveToolE2E=true with no liveMcpCommand set (issue #3932a):
       # exercises ShaftCliLiveE2ETest's 3 offline methods (tools --cached, codegen,
       # session status) for real on every PR; its 3 live-server methods still

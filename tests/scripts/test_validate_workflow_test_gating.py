@@ -69,6 +69,36 @@ class WorkflowTestGatingTest(unittest.TestCase):
         self.assertTrue(any("test_missing.py" in f for f in findings))
         self.assertTrue(any("test_unwired.py" in f for f in findings))
 
+    def test_windows_powershell_unquoted_dotted_maven_property_is_flagged(self) -> None:
+        root = self._root(
+            "jobs:\n"
+            "  cli:\n"
+            "    runs-on: ${{ matrix.os }}\n"
+            "    strategy:\n"
+            "      matrix:\n"
+            "        os: ${{ fromJSON(needs.changes.outputs.cli_os) }}\n"
+            "    steps:\n"
+            "      - name: Build CLI\n"
+            "        run: |\n"
+            "          mvn -pl shaft-cli `\n"
+            "            install '-Dfoo=a#b' -Djacoco.skip=true '-Dgpg.skip'\n"
+            "      - name: Non-Windows only OK\n"
+            "        if: runner.os != 'Windows'\n"
+            "        run: mvn -pl shaft-cli install -Dmaven.javadoc.skip=true\n"
+            "  win:\n"
+            "    runs-on: windows-2025\n"
+            "    steps:\n"
+            "      - name: Bash step OK\n"
+            "        shell: bash\n"
+            "        run: mvn -pl shaft-cli install -DskipTests -Dmaven.javadoc.skip=true\n"
+            "      - name: Quoted PowerShell OK\n"
+            "        run: mvn -pl shaft-cli install -DskipTests '-Djacoco.skip=true' '-Dmaven.source.skip=true'\n"
+        )
+        findings = gating.validate(root)
+        self.assertEqual(1, len(findings), findings)
+        self.assertIn("-Djacoco.skip=true", findings[0])
+        self.assertIn("Build CLI", findings[0])
+
     def test_repository_workflows_are_gated(self) -> None:
         self.assertEqual([], gating.validate())
 
