@@ -10,6 +10,7 @@ import tools.jackson.databind.node.ObjectNode;
 import com.shaft.driver.SHAFT;
 import com.shaft.gui.driver.BrowserActionsContract;
 import com.shaft.properties.internal.Properties;
+import com.shaft.tools.io.ReportManager;
 import com.shaft.validation.Validations;
 import com.sun.net.httpserver.HttpServer;
 import io.restassured.builder.RequestSpecBuilder;
@@ -27,6 +28,8 @@ import io.restassured.response.Response;
 import io.restassured.response.ResponseBody;
 import io.restassured.specification.FilterableRequestSpecification;
 import io.restassured.specification.RequestSpecification;
+import org.apache.logging.log4j.Level;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
@@ -508,6 +511,88 @@ public class RestActionsCoverageUnitTest {
 
         Assert.assertEquals(RestActions.getResponseJSONValue(users, "$[0].name"), "ali");
         Assert.assertEquals(RestActions.getResponseJSONValue(users, "name"), "[ali]");
+    }
+
+    @Test
+    public void getResponseJsonValueShouldNameThePathThatFindsNothingInTheResponse() {
+        assertIncorrectJsonPath("[{\"id\":1}]", "$.missing");
+        assertIncorrectJsonPath("[{\"id\":1}]", "$[9].id");
+        assertIncorrectJsonPath("[{\"id\":1}]", "$[*].missing");
+        assertIncorrectJsonPath("{\"items\":[]}", "$.items[*].id");
+        assertIncorrectJsonPath("Service Unavailable", "$.id");
+        assertIncorrectJsonPath("<html>{\"items\":[{\"id\":1}]}</html>", "$.missing");
+        assertIncorrectJsonPath("<html>{\"items\":[{\"id\":1}]}</html>", "$.items[?(@.id==9)].id");
+        assertIncorrectJsonPath("{\"id\":1}", "$.[");
+    }
+
+    private static void assertIncorrectJsonPath(String body, String jsonPath) {
+        Response response = Mockito.mock(Response.class);
+        Mockito.when(response.asPrettyString()).thenReturn(body);
+
+        assertFailureLog("Incorrect jsonPath \"" + jsonPath + "\"", jsonPath, () -> RestActions.getResponseJSONValue(response, jsonPath));
+        if (!body.startsWith("<")) {
+            assertFailureLog("Incorrect jsonPath \"" + jsonPath + "\"", jsonPath, () -> RestActions.getResponseJSONValue(body, jsonPath));
+        }
+    }
+
+    private static void assertFailureLog(String expectedLog, String jsonPath, Assert.ThrowingRunnable action) {
+        try (MockedStatic<ReportManager> reportManager = Mockito.mockStatic(ReportManager.class)) {
+            RuntimeException failure = Assert.expectThrows(RuntimeException.class, action);
+            Assert.assertTrue(String.valueOf(failure.getMessage()).contains(jsonPath), failure.toString());
+            reportManager.verify(() -> ReportManager.log(expectedLog, Level.ERROR));
+        }
+    }
+
+    @Test
+    public void getResponseJsonValueAsListShouldNameThePathThatFindsNothing() {
+        Response response = Mockito.mock(Response.class);
+        for (String body : List.of("[{\"id\":1}]", "Service Unavailable", "<html>{\"items\":[1,2]}</html>")) {
+            Mockito.when(response.asPrettyString()).thenReturn(body);
+            assertFailureLog("Incorrect jsonPath \"$.missing\"", "$.missing",
+                    () -> RestActions.getResponseJSONValueAsList(response, "$.missing"));
+        }
+        Assert.assertEquals(RestActions.getResponseJSONValueAsList(response, "$.items"), List.of(1, 2));
+    }
+
+    @Test
+    public void getResponseJsonValueShouldReportABodyThatIsNotJson() {
+        Response response = Mockito.mock(Response.class);
+        Mockito.when(response.asPrettyString()).thenReturn("} {");
+
+        assertFailureLog("Failed to parse the JSON document", "$.id", () -> RestActions.getResponseJSONValue(response, "$.id"));
+    }
+
+    @Test
+    public void getResponseJsonValueShouldReadListsAndKeysWithAQuestionMark() {
+        String json = "{\"what?\":\"yes\",\"none\":[],\"items\":[{\"id\":1},{\"id\":2}]}";
+        Response response = Mockito.mock(Response.class);
+        Mockito.when(response.asPrettyString()).thenReturn(json);
+
+        for (Object input : List.of(response, json, new org.json.JSONObject(json))) {
+            Assert.assertEquals(RestActions.getResponseJSONValue(input, "$['what?']"), "yes");
+            Assert.assertEquals(RestActions.getResponseJSONValue(input, "$.none"), "[]");
+            Assert.assertEquals(RestActions.getResponseJSONValue(input, "$.items[*].id"), "[1,2]");
+        }
+    }
+
+    @Test
+    public void getResponseJsonValueShouldReadRootPathsFromParsedObjects() {
+        org.json.JSONObject user = new org.json.JSONObject("{\"id\":7,\"tags\":[{\"id\":1,\"name\":\"qa\"}]}");
+        for (Object input : List.of(user, new java.util.HashMap<>(user.toMap()), new java.util.TreeMap<>(user.toMap()), Map.copyOf(user.toMap()))) {
+            Assert.assertEquals(RestActions.getResponseJSONValue(input, "id"), "7");
+            Assert.assertEquals(RestActions.getResponseJSONValue(input, "$.id"), "7");
+            Assert.assertEquals(RestActions.getResponseJSONValue(input, "$.tags[?(@.id==1)].name"), "qa");
+            Assert.assertNull(RestActions.getResponseJSONValue(input, "$.missing"));
+            assertFailureLog("Incorrect jsonPath \"null\"", "The jsonPath is null", () -> RestActions.getResponseJSONValue(input, null));
+        }
+
+        org.json.JSONArray users = new org.json.JSONArray().put(user);
+        for (Object input : List.of(users, users.toList())) {
+            Assert.assertEquals(RestActions.getResponseJSONValue(input, "$[?(@.id==7)].tags[0].name"), "qa");
+            Assert.assertEquals(RestActions.getResponseJSONValue(input, "$..name"), "[\"qa\"]");
+            Assert.assertNull(RestActions.getResponseJSONValue(input, "$[?(@.id==9)].id"));
+        }
+        Assert.assertNull(RestActions.getResponseJSONValue((Object) null, "$.id"));
     }
 
     @Test
