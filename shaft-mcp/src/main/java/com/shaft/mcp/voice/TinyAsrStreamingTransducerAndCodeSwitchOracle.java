@@ -176,7 +176,13 @@ public final class TinyAsrStreamingTransducerAndCodeSwitchOracle {
             prevStartMs = span.startMs();
         }
 
-        // 2. Compute median streaming update latency across updates
+        // 2. Reject negative telemetry latencies and compute median streaming update latency
+        for (StreamUpdateSample sample : safeUpdates) {
+            if (sample != null && sample.latencyMs() < 0L) {
+                violations.add(VIOLATION_STREAMING_LATENCY_EXCEEDED + ":negativeLatency=" + sample.latencyMs());
+                break;
+            }
+        }
         double medianLatencyMs = computeMedianLatency(safeUpdates);
         if (medianLatencyMs > MAX_MEDIAN_UPDATE_LATENCY_MS) {
             violations.add(VIOLATION_STREAMING_LATENCY_EXCEEDED + ":median=" + medianLatencyMs);
@@ -188,12 +194,12 @@ public final class TinyAsrStreamingTransducerAndCodeSwitchOracle {
             violations.add(VIOLATION_TRAILING_SILENCE_UNDERRUN + ":trailingSilenceMs=" + trailingSilenceMs);
         }
 
-        // 4. Flag unstripped synthetic trailing "..." on boundedClip commits when eouProbability <= 0.5
+        // 4. Flag unstripped synthetic trailing "..." on boundedClip commits when eouProbability <= 0.5 or non-finite
         if (boundedClip) {
             for (StreamUpdateSample sample : safeUpdates) {
                 if (sample != null
                         && "commit".equalsIgnoreCase(sample.eventType())
-                        && sample.eouProbability() <= 0.5
+                        && (!Double.isFinite(sample.eouProbability()) || sample.eouProbability() <= 0.5)
                         && sample.text().stripTrailing().endsWith("...")) {
                     violations.add(VIOLATION_OPEN_TURN_ELLIPSIS_LEAK);
                     break;
@@ -272,7 +278,7 @@ public final class TinyAsrStreamingTransducerAndCodeSwitchOracle {
         if (count % 2 == 1) {
             return latencies[mid];
         }
-        return (latencies[mid - 1] + latencies[mid]) / 2.0;
+        return ((double) latencies[mid - 1] + (double) latencies[mid]) / 2.0;
     }
 
     private static String stripEdgePunctuation(String raw) {

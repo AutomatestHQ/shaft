@@ -215,6 +215,7 @@ class ModernDatabaseActionsUnitTest {
         Mockito.verify(select).close();
         Mockito.verify(nullResultSelect).close();
         Mockito.verify(failingTimeoutStmt).close();
+        Mockito.verify(connection, Mockito.times(4)).close();
     }
 
     private static List<String> readNames(ResultSet result) throws SQLException {

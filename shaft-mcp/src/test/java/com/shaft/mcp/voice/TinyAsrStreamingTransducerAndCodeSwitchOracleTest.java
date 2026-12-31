@@ -96,6 +96,27 @@ class TinyAsrStreamingTransducerAndCodeSwitchOracleTest {
                 validWords(), evenUpdates, 800L, 1, 3.5, requiredAnchors(), true);
         Assertions.assertTrue(evenEval.passed(), () -> "Unexpected violations: " + evenEval.violations());
         Assertions.assertEquals(90.0, evenEval.medianUpdateLatencyMs(), 1e-6);
+
+        // Signed long overflow guard on even-sample median (Long.MAX_VALUE + Long.MAX_VALUE must not wrap negative)
+        List<StreamUpdateSample> overflowUpdates = List.of(
+                new StreamUpdateSample("partial", 200L, Long.MAX_VALUE, 0.2, "a"),
+                new StreamUpdateSample("commit", 400L, Long.MAX_VALUE, 0.9, "a b")
+        );
+        OracleEvaluation overflowEval = TinyAsrStreamingTransducerAndCodeSwitchOracle.evaluate(
+                validWords(), overflowUpdates, 850L, 4, 2.2, requiredAnchors(), false);
+        Assertions.assertFalse(overflowEval.passed());
+        Assertions.assertTrue(overflowEval.medianUpdateLatencyMs() > TinyAsrStreamingTransducerAndCodeSwitchOracle.MAX_MEDIAN_UPDATE_LATENCY_MS);
+        Assertions.assertTrue(hasViolationPrefix(overflowEval, TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_STREAMING_LATENCY_EXCEEDED));
+
+        // Negative latencyMs must fail closed even when paired with a positive value yielding median 0.0
+        List<StreamUpdateSample> negativeLatency = List.of(
+                new StreamUpdateSample("partial", 200L, -500L, 0.2, "a"),
+                new StreamUpdateSample("commit", 400L, 500L, 0.9, "a b")
+        );
+        OracleEvaluation negLatencyEval = TinyAsrStreamingTransducerAndCodeSwitchOracle.evaluate(
+                validWords(), negativeLatency, 850L, 4, 2.2, requiredAnchors(), false);
+        Assertions.assertFalse(negLatencyEval.passed());
+        Assertions.assertTrue(hasViolationPrefix(negLatencyEval, TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_STREAMING_LATENCY_EXCEEDED));
     }
 
     @Test
@@ -121,12 +142,38 @@ class TinyAsrStreamingTransducerAndCodeSwitchOracleTest {
         OracleEvaluation unbounded = TinyAsrStreamingTransducerAndCodeSwitchOracle.evaluate(
                 validWords(), leakyUpdates, 850L, 4, 2.2, requiredAnchors(), false);
         Assertions.assertTrue(unbounded.passed(), () -> "Expected unbounded clip to pass: " + unbounded.violations());
+
+        // Non-finite Double.NaN and exact boundary eouProbability == 0.5 must fail closed on bounded commit
+        List<StreamUpdateSample> nanEouCommit = List.of(
+                new StreamUpdateSample("commit", 900L, 85L, Double.NaN, "WebDriver...")
+        );
+        OracleEvaluation nanEouEval = TinyAsrStreamingTransducerAndCodeSwitchOracle.evaluate(
+                validWords(), nanEouCommit, 850L, 4, 2.2, requiredAnchors(), true);
+        Assertions.assertFalse(nanEouEval.passed());
+        Assertions.assertTrue(hasViolationPrefix(nanEouEval, TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_OPEN_TURN_ELLIPSIS_LEAK));
+
+        List<StreamUpdateSample> boundaryEouCommit = List.of(
+                new StreamUpdateSample("commit", 900L, 85L, 0.5, "WebDriver...")
+        );
+        OracleEvaluation boundaryEouEval = TinyAsrStreamingTransducerAndCodeSwitchOracle.evaluate(
+                validWords(), boundaryEouCommit, 850L, 4, 2.2, requiredAnchors(), true);
+        Assertions.assertFalse(boundaryEouEval.passed());
+        Assertions.assertTrue(hasViolationPrefix(boundaryEouEval, TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_OPEN_TURN_ELLIPSIS_LEAK));
+
+        // High-confidence commit (eouProbability > 0.5) and standalone partial with "..." are allowed
+        List<StreamUpdateSample> highEouAndPartial = List.of(
+                new StreamUpdateSample("partial", 400L, 80L, 0.25, "WebDriver..."),
+                new StreamUpdateSample("commit", 900L, 85L, 0.90, "WebDriver...")
+        );
+        OracleEvaluation highEouEval = TinyAsrStreamingTransducerAndCodeSwitchOracle.evaluate(
+                validWords(), highEouAndPartial, 850L, 8, 2.2, requiredAnchors(), true);
+        Assertions.assertTrue(highEouEval.passed(), () -> "Expected high-EOU commit & beam=8 to pass: " + highEouEval.violations());
     }
 
     @Test
     void beamOverexpansionAndContextBiasBoundsFail() {
         OracleEvaluation tooHigh = TinyAsrStreamingTransducerAndCodeSwitchOracle.evaluate(
-                validWords(), validUpdates(), 850L, 12, 2.2, requiredAnchors(), false);
+                validWords(), validUpdates(), 850L, 9, 2.2, requiredAnchors(), false);
         Assertions.assertFalse(tooHigh.passed());
         Assertions.assertTrue(hasViolationPrefix(tooHigh, TinyAsrStreamingTransducerAndCodeSwitchOracle.VIOLATION_BEAM_OVEREXPANSION));
 
@@ -151,6 +198,16 @@ class TinyAsrStreamingTransducerAndCodeSwitchOracleTest {
                 validWords(), validUpdates(), 850L, 4, Double.NaN, requiredAnchors(), false);
         Assertions.assertFalse(nanBias.passed());
         Assertions.assertFalse(nanBias.biasScoreClamped());
+
+        OracleEvaluation negZeroAndInfBias = TinyAsrStreamingTransducerAndCodeSwitchOracle.evaluate(
+                validWords(), validUpdates(), 850L, 4, -0.0, requiredAnchors(), false);
+        Assertions.assertFalse(negZeroAndInfBias.passed());
+        Assertions.assertFalse(negZeroAndInfBias.biasScoreClamped());
+
+        OracleEvaluation infBias = TinyAsrStreamingTransducerAndCodeSwitchOracle.evaluate(
+                validWords(), validUpdates(), 850L, 4, Double.POSITIVE_INFINITY, requiredAnchors(), false);
+        Assertions.assertFalse(infBias.passed());
+        Assertions.assertFalse(infBias.biasScoreClamped());
     }
 
     @Test
