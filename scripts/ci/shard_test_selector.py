@@ -52,7 +52,7 @@ def _surefire_glob_regex(pattern: str) -> re.Pattern[str]:
     parts: list[str] = ["^"]
     idx = 0
     while idx < len(normalized):
-        if normalized[idx:idx + 3] == "**/":
+        if normalized[idx:idx + 3] == "**/" and (idx == 0 or normalized[idx - 1] == "/"):
             parts.append("(?:.+/)?")
             idx += 3
         elif normalized[idx:idx + 2] == "**":

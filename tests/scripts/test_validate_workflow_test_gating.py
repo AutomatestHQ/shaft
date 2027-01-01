@@ -167,6 +167,22 @@ class WorkflowTestGatingTest(unittest.TestCase):
         self.assertEqual(3, len(missing_sel), missing_sel)
         self.assertTrue(any("missing a single-quoted" in f for f in missing_sel), missing_sel)
 
+        # Narrowed prefix path under shaft-engine/src/test/java must also fail closed.
+        (root / ".github/workflows/pr-gate.yml").write_text(
+            "jobs:\n"
+            "  unit-tests:\n"
+            "    steps:\n"
+            "      - name: Run shaft-engine unit tests\n"
+            "        run: |\n"
+            "          SHARD_TESTS=\"$(python3 scripts/ci/shard_test_selector.py --index 1 --total 5 --verify-test-root shaft-engine/src/test/java/com/shaft/test/unittests --selector \\\n"
+            "          '-Dtest=com/shaft/test/unittests/*, OmittedGuardUnitTest'\n"
+            "          )\"\n",
+            encoding="utf-8",
+        )
+        narrowed = gating.shaft_engine_selector_guard_findings(root)
+        self.assertEqual(1, len(narrowed), narrowed)
+        self.assertIn("--verify-test-root shaft-engine/src/test/java", narrowed[0])
+
     def test_repository_workflows_are_gated(self) -> None:
         self.assertEqual([], gating.validate())
 

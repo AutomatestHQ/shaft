@@ -282,7 +282,7 @@ def shaft_engine_selector_guard_findings(root: Path = ROOT) -> list[str]:
         return []
     run = str(step.get("run") or "")
     findings: list[str] = []
-    if "--verify-test-root shaft-engine/src/test/java" not in run:
+    if re.search(r"--verify-test-root(?:\s+|=)shaft-engine/src/test/java(?:\s|$)", run) is None:
         findings.append(
             "pr-gate.yml: 'Run shaft-engine unit tests' must pass "
             "--verify-test-root shaft-engine/src/test/java to scripts/ci/shard_test_selector.py "

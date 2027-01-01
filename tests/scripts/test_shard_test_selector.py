@@ -322,6 +322,13 @@ class ShardSelectorTest(unittest.TestCase):
                 [],
                 unselected_unit_test_classes("-Dtest=com/shaft/test/unittests/*, NestedUnitTest", root),
             )
+            # Non-segment **/ preserves mandatory slash (foo**/bar matches foo/bar, not foobar).
+            from scripts.ci.shard_test_selector import _surefire_glob_regex
+
+            pat = _surefire_glob_regex("foo**/bar")
+            self.assertIsNotNone(pat.fullmatch("foo/bar"))
+            self.assertIsNotNone(pat.fullmatch("fooX/sub/bar"))
+            self.assertIsNone(pat.fullmatch("foobar"))
 
     def test_pr_gate_unit_tests_step_enforces_verify_test_root_before_maven(self) -> None:
         job = yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]["unit-tests"]
