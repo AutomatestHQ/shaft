@@ -12,6 +12,7 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.Test;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.InputStreamReader;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
@@ -204,6 +205,32 @@ public class TerminalActionsStreamUnitTest {
                 }
             }
         }
+    }
+
+    @Test(description = "reading the output should not wait after the command has ended")
+    public void readingShouldNotWaitAfterTheCommandHasEnded() throws Exception {
+        Process ended = Mockito.mock(Process.class);
+        long startNanos = System.nanoTime();
+        for (int i = 0; i < 40; i++) {
+            StringWriter output = new StringWriter();
+            LocalProcessStreamReader.read(ended, new ByteArrayInputStream("done".getBytes(StandardCharsets.UTF_8)),
+                    output, new AtomicBoolean(false), output::append);
+            Assert.assertEquals(output.toString(), "done");
+        }
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+        Assert.assertTrue(elapsedMillis < 500, "Reading 40 ended commands took " + elapsedMillis + " ms");
+    }
+
+    @Test(description = "an interrupted reader should stop and keep the output it has read", timeOut = 5_000)
+    public void interruptedReaderShouldKeepTheOutputItHasRead() throws Exception {
+        Process running = Mockito.mock(Process.class);
+        Mockito.when(running.isAlive()).thenReturn(true);
+        Mockito.when(running.waitFor(Mockito.anyLong(), Mockito.any())).thenThrow(new InterruptedException());
+        StringWriter output = new StringWriter();
+        LocalProcessStreamReader.read(running, new ByteArrayInputStream("partial".getBytes(StandardCharsets.UTF_8)),
+                output, new AtomicBoolean(false), output::append);
+        Assert.assertTrue(Thread.interrupted(), "The interrupt flag should be kept");
+        Assert.assertEquals(output.toString(), "partial");
     }
 
     @Test(description = "getCompletedOutput should preserve partial output and restore interrupt flag on InterruptedException")
