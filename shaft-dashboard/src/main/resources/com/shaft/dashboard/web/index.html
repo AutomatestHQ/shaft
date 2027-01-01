@@ -467,6 +467,12 @@
                   </select>
                 </label>
               </div>
+              <div class="form-row-2" style="margin-top:8px;">
+                <label class="checkbox-inline">
+                  <input id="run-verbose-mobile-logs" type="checkbox">
+                  <span>Verbose Mobile / Appium Logs (<code>--log-level debug</code>, Xcode/iOS logs &amp; device log tail on failure)</span>
+                </label>
+              </div>
             </div>
           </details>
 
@@ -669,6 +675,7 @@
             <button type="button" id="btn-build-allure" class="btn btn-primary btn-sm">Generate Allure Report</button>
             <button type="button" id="btn-open-allure" class="btn btn-secondary btn-sm">Open Allure HTML</button>
             <button type="button" id="btn-export-allure-zip" class="btn btn-secondary btn-sm">Export Allure (.zip)</button>
+            <button type="button" id="btn-export-diagnostic-zip" class="btn btn-secondary btn-sm">Diagnostic Bundle (.zip)</button>
             <button type="button" id="btn-clear-console" class="btn btn-secondary btn-sm">Clear View</button>
           </div>
         </div>

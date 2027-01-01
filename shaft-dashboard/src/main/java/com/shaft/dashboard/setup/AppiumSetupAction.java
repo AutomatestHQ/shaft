@@ -1,5 +1,6 @@
 package com.shaft.dashboard.setup;
 
+import com.shaft.dashboard.internal.DashboardJson;
 import com.shaft.dashboard.internal.DashboardProcessStreamer;
 import com.shaft.dashboard.internal.HostEnvSupport;
 import com.shaft.dashboard.probe.SystemProbe;
@@ -13,9 +14,13 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Starts or stops the local Appium server on {@code 127.0.0.1:4723} across Windows and POSIX hosts.
+ * Starts or stops the local Appium server on {@code 127.0.0.1:4723} across Windows and POSIX hosts,
+ * always enabling {@code --log-timestamp} and explicit {@code --log-level} for deterministic diagnostics.
  */
-final class AppiumSetupAction implements SetupAction {
+public final class AppiumSetupAction implements SetupAction {
+
+    /** Repo-relative path to the local Appium server log managed by {@code shaft-dashboard}. */
+    public static final String APPIUM_LOG_REL_PATH = "target/shaft-dashboard/appium-4723.log";
 
     private final boolean start;
     private final SystemProbe systemProbe;
@@ -23,6 +28,22 @@ final class AppiumSetupAction implements SetupAction {
     AppiumSetupAction(boolean start, SystemProbe systemProbe) {
         this.start = start;
         this.systemProbe = systemProbe;
+    }
+
+    /**
+     * Ensures a local Appium server is listening on {@code 127.0.0.1:4723}, launching it with
+     * timestamped logs when absent.
+     *
+     * @param repoRoot repository root hosting {@value #APPIUM_LOG_REL_PATH}
+     * @param verbose  {@code true} to launch Appium with {@code --log-level debug} instead of {@code info:info}
+     * @param log      progress log sink
+     * @return {@code 0} when Appium is ready, non-zero otherwise
+     */
+    public static int ensureRunning(Path repoRoot, boolean verbose, Consumer<String> log)
+            throws IOException, InterruptedException {
+        SystemProbe probe = new SystemProbe(repoRoot);
+        AppiumSetupAction action = new AppiumSetupAction(true, probe);
+        return action.startAppium(repoRoot, HostEnvSupport.detectOsFamily(), verbose, log);
     }
 
     @Override
@@ -33,12 +54,19 @@ final class AppiumSetupAction implements SetupAction {
     @Override
     public int execute(Path repoRoot, Map<String, Object> request, Consumer<String> log) throws Exception {
         String osFamily = HostEnvSupport.detectOsFamily();
-        return start ? startAppium(repoRoot, osFamily, log) : stopAppium(repoRoot, osFamily, log);
+        boolean verbose = DashboardJson.bool(request, "verboseMobileLogs", false);
+        return start ? startAppium(repoRoot, osFamily, verbose, log) : stopAppium(repoRoot, osFamily, log);
     }
 
     int startAppium(Path repoRoot, String osFamily, Consumer<String> log) throws IOException, InterruptedException {
+        return startAppium(repoRoot, osFamily, false, log);
+    }
+
+    int startAppium(Path repoRoot, String osFamily, boolean verbose, Consumer<String> log)
+            throws IOException, InterruptedException {
         return startAppiumWithUrl(
-                repoRoot, osFamily, "http://127.0.0.1:4723", HostEnvSupport.resolveExecutable(osFamily, "appium"), log);
+                repoRoot, osFamily, "http://127.0.0.1:4723",
+                HostEnvSupport.resolveExecutable(osFamily, "appium"), verbose, log);
     }
 
     int startAppiumWithUrl(
@@ -47,22 +75,36 @@ final class AppiumSetupAction implements SetupAction {
             String appiumUrl,
             @org.jspecify.annotations.Nullable String appiumBin,
             Consumer<String> log) throws IOException, InterruptedException {
+        return startAppiumWithUrl(repoRoot, osFamily, appiumUrl, appiumBin, false, log);
+    }
+
+    int startAppiumWithUrl(
+            Path repoRoot,
+            String osFamily,
+            String appiumUrl,
+            @org.jspecify.annotations.Nullable String appiumBin,
+            boolean verbose,
+            Consumer<String> log) throws IOException, InterruptedException {
         Map<String, Object> status = systemProbe.probeAppiumStatus(appiumUrl);
         if (Boolean.TRUE.equals(status.get("ready"))) {
-            log.accept("Appium is already listening on 127.0.0.1:4723.");
+            if (verbose) {
+                log.accept("Appium is already listening on 127.0.0.1:4723 (restart Appium to switch an existing server to --log-level debug).");
+            } else {
+                log.accept("Appium is already listening on 127.0.0.1:4723.");
+            }
             return 0;
         }
         if (appiumBin == null) {
             log.accept("Appium executable not found on PATH. Install via `npm install -g appium`.");
             return 1;
         }
-        List<String> cmd = buildStartCommand(osFamily, appiumBin);
-        Path logFile = repoRoot.resolve("target/shaft-dashboard/appium-4723.log").normalize();
+        List<String> cmd = buildStartCommand(osFamily, appiumBin, verbose);
+        Path logFile = repoRoot.resolve(APPIUM_LOG_REL_PATH).normalize();
         Path logParent = logFile.getParent();
         if (logParent != null) {
             Files.createDirectories(logParent);
         }
-        log.accept("Starting Appium server: " + String.join(" ", cmd) + " (log: target/shaft-dashboard/appium-4723.log)");
+        log.accept("Starting Appium server: " + String.join(" ", cmd) + " (log: " + APPIUM_LOG_REL_PATH + ")");
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(repoRoot.toFile());
         pb.redirectErrorStream(true);
@@ -99,17 +141,25 @@ final class AppiumSetupAction implements SetupAction {
     }
 
     static List<String> buildStartCommand(String osFamily, String appiumBin) {
+        return buildStartCommand(osFamily, appiumBin, false);
+    }
+
+    static List<String> buildStartCommand(String osFamily, String appiumBin, boolean verbose) {
+        String logLevel = verbose ? "debug" : "info:info";
         String lower = appiumBin.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".js")) {
             String node = HostEnvSupport.resolveExecutable(osFamily, "node");
             return List.of(node != null ? node : "node", appiumBin,
-                    "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/");
+                    "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/",
+                    "--log-timestamp", "--log-level", logLevel);
         }
         if ("windows".equals(osFamily) && (lower.endsWith(".cmd") || lower.endsWith(".bat"))) {
             return List.of("cmd", "/c", appiumBin,
-                    "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/");
+                    "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/",
+                    "--log-timestamp", "--log-level", logLevel);
         }
         return List.of(appiumBin,
-                "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/");
+                "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/",
+                "--log-timestamp", "--log-level", logLevel);
     }
 }

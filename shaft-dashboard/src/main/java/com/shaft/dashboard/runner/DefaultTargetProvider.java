@@ -13,8 +13,10 @@ import com.shaft.dashboard.setup.AndroidAvdResolver;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +25,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Default {@link TargetProvider} delegating cloud targets to {@link CloudTargetResolver}
@@ -215,6 +218,10 @@ final class DefaultTargetProvider implements TargetProvider {
         props.add("-Dmobile_wdaLocalPort=" + resolveWdaLocalPort(params));
 
         appendIosDerivedDataProperties(repoRoot, mobileCfg, params, simOs, props);
+        if (DashboardJson.bool(params, "verboseMobileLogs", false)) {
+            props.add("-Dmobile_showXcodeLog=true");
+            props.add("-Dmobile_showIOSLog=true");
+        }
         props.add("-Dmobile_wdaLaunchTimeout=120000");
         props.add("-Dmobile_wdaStartupRetries=4");
         props.add("-Dmobile_wdaStartupRetryInterval=10000");
@@ -236,15 +243,15 @@ final class DefaultTargetProvider implements TargetProvider {
         return (wdaPort < 1024 || wdaPort > 65535) ? 8100 : wdaPort;
     }
 
+    private static final String DEFAULT_WDA_DERIVED_DATA_PATH = "target/wda-derived";
+
     private static void appendIosDerivedDataProperties(
             Path repoRoot,
             ShaftDashboardConfig.MobileConfig mobileCfg,
             Map<String, Object> params,
             String simOs,
             List<String> props) {
-        String derivedDataRaw = firstNonBlank(
-                DashboardJson.str(params, "derivedDataPath", ""),
-                mobileCfg.iosDerivedDataPrefix());
+        String derivedDataRaw = resolveWdaDerivedDataRaw(mobileCfg, params);
         String derivedData = expandHomePrefix(derivedDataRaw);
         if (!isSafeDerivedDataPath(derivedData)) {
             return;
@@ -254,6 +261,36 @@ final class DefaultTargetProvider implements TargetProvider {
         if (LocalMobileLifecycle.hasPrebuiltWda(ddPath, simOs.isEmpty() ? null : simOs)) {
             props.add("-Dmobile_usePrebuiltWDA=true");
         }
+    }
+
+    static String resolveWdaDerivedDataRaw(
+            ShaftDashboardConfig.MobileConfig mobileCfg, Map<String, Object> params) {
+        String paramOverride = DashboardJson.str(params, "derivedDataPath", "").trim();
+        if (!paramOverride.isEmpty()) {
+            return paramOverride;
+        }
+        String explicitWda = mobileCfg.iosWdaDerivedDataPath().trim();
+        if (!explicitWda.isEmpty()) {
+            return explicitWda;
+        }
+        String legacyPrefix = mobileCfg.iosDerivedDataPrefix().trim();
+        if (!legacyPrefix.isEmpty() && !looksLikeAppDerivedDataPrefix(legacyPrefix)) {
+            return legacyPrefix;
+        }
+        return DEFAULT_WDA_DERIVED_DATA_PATH;
+    }
+
+    static boolean looksLikeAppDerivedDataPrefix(String rawPath) {
+        String normalized = rawPath.replace('\\', '/').toLowerCase(Locale.ROOT);
+        while (normalized.endsWith("/") && normalized.length() > 1) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        if (!normalized.contains("/deriveddata/")) {
+            return false;
+        }
+        int lastSlash = normalized.lastIndexOf('/');
+        String base = lastSlash >= 0 ? normalized.substring(lastSlash + 1) : normalized;
+        return !base.contains("wda") && !base.contains("webdriveragent");
     }
 
     private static boolean isSafeDerivedDataPath(String derivedData) {
@@ -328,6 +365,112 @@ final class DefaultTargetProvider implements TargetProvider {
                 return rel.trim();
             }
         }
+        if ("ios".equals(platform)) {
+            return scanDerivedDataForSimulatorApp(cfg.mobile().iosDerivedDataPrefix());
+        }
         return "";
+    }
+
+    static String scanDerivedDataForSimulatorApp(String rawPrefix) {
+        Path prefixPath = resolveSafePrefixPath(rawPrefix);
+        if (prefixPath == null) {
+            return "";
+        }
+        Path parent = prefixPath.getParent();
+        Path fileName = prefixPath.getFileName();
+        if (parent == null || fileName == null || !Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS)) {
+            return "";
+        }
+        return findNewestAppAcrossDerivedDirs(parent, fileName.toString());
+    }
+
+    private static @org.jspecify.annotations.Nullable Path resolveSafePrefixPath(@org.jspecify.annotations.Nullable String rawPrefix) {
+        if (rawPrefix == null || rawPrefix.isBlank()) {
+            return null;
+        }
+        String expanded = expandHomePrefix(rawPrefix);
+        return isSafeDerivedDataPath(expanded) ? Paths.get(expanded).normalize() : null;
+    }
+
+    private static String findNewestAppAcrossDerivedDirs(Path parent, String prefixName) {
+        Path newestApp = null;
+        FileTime newestTime = null;
+        try (Stream<Path> dirs = Files.list(parent)) {
+            for (Path candidateDir : dirs.toList()) {
+                if (!isMatchingDerivedDataDir(candidateDir, prefixName)) {
+                    continue;
+                }
+                Path found = findNewestSimulatorAppInProducts(candidateDir.resolve("Build").resolve("Products"));
+                if (isNewerThan(found, newestApp, newestTime)) {
+                    newestApp = found;
+                    newestTime = safeLastModified(found);
+                }
+            }
+        } catch (IOException ignored) {
+            return "";
+        }
+        return newestApp != null ? newestApp.toAbsolutePath().normalize().toString() : "";
+    }
+
+    private static boolean isNewerThan(
+            @org.jspecify.annotations.Nullable Path candidate,
+            @org.jspecify.annotations.Nullable Path currentBest,
+            @org.jspecify.annotations.Nullable FileTime currentTime) {
+        if (candidate == null) {
+            return false;
+        }
+        if (currentBest == null) {
+            return true;
+        }
+        FileTime mtime = safeLastModified(candidate);
+        return mtime != null && (currentTime == null || mtime.compareTo(currentTime) > 0);
+    }
+
+    private static boolean isMatchingDerivedDataDir(Path candidateDir, String prefixName) {
+        if (!Files.isDirectory(candidateDir, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        String name = DashboardJson.fileNameOf(candidateDir);
+        return name.equals(prefixName) || name.startsWith(prefixName + "-");
+    }
+
+    private static @org.jspecify.annotations.Nullable Path findNewestSimulatorAppInProducts(Path productsDir) {
+        if (!Files.isDirectory(productsDir, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        Path newestApp = null;
+        FileTime newestTime = null;
+        try (Stream<Path> configs = Files.list(productsDir)) {
+            for (Path cfgDir : configs.toList()) {
+                String cfgName = DashboardJson.fileNameOf(cfgDir).toLowerCase(Locale.ROOT);
+                if (!cfgName.contains("iphonesimulator") || !Files.isDirectory(cfgDir, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+                try (Stream<Path> items = Files.list(cfgDir)) {
+                    for (Path app : items.toList()) {
+                        String appName = DashboardJson.fileNameOf(app);
+                        if (!appName.endsWith(".app") || !Files.isDirectory(app, LinkOption.NOFOLLOW_LINKS)) {
+                            continue;
+                        }
+                        FileTime mtime = safeLastModified(app);
+                        if (newestApp == null || (mtime != null && (newestTime == null || mtime.compareTo(newestTime) > 0))) {
+                            newestApp = app;
+                            newestTime = mtime;
+                        }
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            return null;
+        }
+        return newestApp;
+    }
+
+    private static @org.jspecify.annotations.Nullable FileTime safeLastModified(Path p) {
+        try {
+            return Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException ignored) {
+            return null;
+        }
     }
 }

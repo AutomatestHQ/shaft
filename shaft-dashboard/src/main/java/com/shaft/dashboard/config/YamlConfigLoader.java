@@ -423,6 +423,8 @@ public final class YamlConfigLoader {
                 map.get("iosBundleId"), "mobile.iosBundleId", strict, warnings);
         String iosDerivedDataPrefix = parseOptionalDerivedDataPath(
                 map.get("iosDerivedDataPrefix"), strict, warnings);
+        String iosWdaDerivedDataPath = parseOptionalDerivedDataPath(
+                map.get("iosWdaDerivedDataPath"), strict, warnings);
         String iosBuildWorkspace = parseOptionalRepoOrSiblingPath(
                 repoRoot, map.get("iosBuildWorkspace"), "mobile.iosBuildWorkspace", strict, warnings);
         List<String> iosBuildSchemes = parseIosSchemes(
@@ -433,7 +435,7 @@ public final class YamlConfigLoader {
                 map.get("androidBuildTask"), strict, warnings);
         return new MobileConfig(
                 androidAppPaths, androidPackageId, forbiddenPackageIds,
-                iosSimAppPaths, iosBundleId, iosDerivedDataPrefix,
+                iosSimAppPaths, iosBundleId, iosDerivedDataPrefix, iosWdaDerivedDataPath,
                 iosBuildWorkspace, iosBuildSchemes, androidBuildDir, androidBuildTask);
     }
 

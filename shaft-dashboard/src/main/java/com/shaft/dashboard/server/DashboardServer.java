@@ -723,6 +723,10 @@ public final class DashboardServer {
                 ApiRouteSupport.serveAllureReportZip(ex, ctx.repoRoot, qp.get("archive"), themeConfigPath);
                 yield true;
             }
+            case "/api/results/diagnostic-bundle" -> {
+                ApiRouteSupport.serveDiagnosticBundleZip(ex, ctx, qp.get("archive"), themeConfigPath);
+                yield true;
+            }
             default -> false;
         };
     }

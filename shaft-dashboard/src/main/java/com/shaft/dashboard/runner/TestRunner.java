@@ -13,19 +13,26 @@ import com.shaft.dashboard.internal.HostEnvSupport;
 import com.shaft.dashboard.results.ResultInspector;
 import com.shaft.dashboard.results.RunArchiver;
 import com.shaft.dashboard.secrets.SecretsStore;
+import com.shaft.dashboard.setup.AppiumSetupAction;
 import org.jspecify.annotations.Nullable;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -35,14 +42,23 @@ import java.util.stream.Stream;
  */
 public final class TestRunner {
 
+    static final String LAST_RUN_APPIUM_LOG_REL = "target/shaft-dashboard/last-run-appium.log";
+    static final String MOBILE_PREFLIGHT_LOG_REL = "target/shaft-dashboard/mobile-preflight.log";
+    static final int MAX_DIAGNOSTIC_LOG_BYTES = 2 * 1024 * 1024;
     private static final long PREFLIGHT_CACHE_TTL_MS = 20_000L;
     private static final Path MACOS_CAFFEINATE = Paths.get("/usr/bin/caffeinate");
 
     private record CachedPreflight(long fetchedAtMs, List<HookResult> results) {}
 
+    private record LocalMobilePrep(boolean ready, @Nullable String resolvedUdid) {}
+
     private record RunContext(String platform, String target, Map<String, Object> params) {
         boolean isLocalMobile() {
             return "local".equals(target) && ("android".equals(platform) || "ios".equals(platform));
+        }
+
+        boolean verboseMobileLogs() {
+            return DashboardJson.bool(params, "verboseMobileLogs", false);
         }
     }
 
@@ -53,6 +69,7 @@ public final class TestRunner {
     private final TargetProvider targetProvider;
     private final ExecutionPlanBuilder planBuilder;
     private final PreflightHookRunner hookRunner;
+    private final UnaryOperator<String> redactor;
     private final String mobileHostOsFamily;
     private final Map<String, CachedPreflight> preflightCache = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile Map<String, Object> lastRunParams = Map.of(
@@ -74,7 +91,9 @@ public final class TestRunner {
         this(repoRoot, streamer, resultInspector,
                 new DefaultTargetProvider(new CloudTargetResolver(secretsStore), secretsStore),
                 new DefaultExecutionPlanBuilder(resultInspector),
-                new PreflightHookRunner(repoRoot, secretsStore));
+                new PreflightHookRunner(repoRoot, secretsStore),
+                HostEnvSupport.detectOsFamily(),
+                secretsStore::redact);
     }
 
     /** Creates a test runner with explicit SPI implementations. */
@@ -86,7 +105,7 @@ public final class TestRunner {
             ExecutionPlanBuilder planBuilder,
             PreflightHookRunner hookRunner) {
         this(repoRoot, streamer, resultInspector, targetProvider, planBuilder, hookRunner,
-                HostEnvSupport.detectOsFamily());
+                HostEnvSupport.detectOsFamily(), UnaryOperator.identity());
     }
 
     TestRunner(
@@ -97,6 +116,19 @@ public final class TestRunner {
             ExecutionPlanBuilder planBuilder,
             PreflightHookRunner hookRunner,
             String mobileHostOsFamily) {
+        this(repoRoot, streamer, resultInspector, targetProvider, planBuilder, hookRunner,
+                mobileHostOsFamily, UnaryOperator.identity());
+    }
+
+    TestRunner(
+            Path repoRoot,
+            DashboardProcessStreamer streamer,
+            ResultInspector resultInspector,
+            TargetProvider targetProvider,
+            ExecutionPlanBuilder planBuilder,
+            PreflightHookRunner hookRunner,
+            String mobileHostOsFamily,
+            UnaryOperator<String> redactor) {
         this.repoRoot = repoRoot.toAbsolutePath().normalize();
         this.streamer = streamer;
         this.resultInspector = resultInspector;
@@ -104,6 +136,7 @@ public final class TestRunner {
         this.planBuilder = planBuilder;
         this.hookRunner = hookRunner;
         this.mobileHostOsFamily = mobileHostOsFamily;
+        this.redactor = redactor != null ? redactor : UnaryOperator.identity();
     }
 
     /** Returns the run archiver used for archiving and pruning {@code target/run-archive/}. */
@@ -227,23 +260,23 @@ public final class TestRunner {
             return 130;
         }
         int exitCode = 1;
+        Path appiumLog = repoRoot.resolve(AppiumSetupAction.APPIUM_LOG_REL_PATH).normalize();
+        long appiumStartOffset = captureAppiumOffsetIfLocalMobile(runCtx, appiumLog);
+        boolean diagnosticsFinalized = false;
         try {
             long preStart = System.currentTimeMillis();
-            for (HookResult hr : hooks) {
-                if (!hr.ok()) {
-                    log.accept("[preflight:" + hr.id() + "] " + hr.severity().toUpperCase(java.util.Locale.ROOT)
-                            + ": " + hr.message());
-                }
-            }
-            if (!prepareLocalMobileRun(taskInfo, runCtx, log)) {
+            logPreflightWarnings(hooks, log);
+            LocalMobilePrep prep = prepareLocalMobileRun(taskInfo, runCtx, log);
+            if (!prep.ready()) {
                 exitCode = 130;
                 return exitCode;
             }
+            List<String> effectiveCmd = applyLocalMobileCommandAndPreflight(execCmd, runCtx, prep.resolvedUdid());
             cleanRunResultDirs(log);
             taskInfo.preflightDurationSec = elapsedSec(preStart);
 
             long execStart = System.currentTimeMillis();
-            int rc = runStreamingProcess(taskInfo, execCmd, "", log);
+            int rc = runStreamingProcess(taskInfo, effectiveCmd, "", log);
             taskInfo.execDurationSec = elapsedSec(execStart);
             if (isStopped(taskInfo)) {
                 exitCode = 130;
@@ -251,11 +284,73 @@ public final class TestRunner {
             }
             ResultInspector.RunOutcome outcome = resultInspector.summarizeWorkspaceOutcome();
             recordOutcome(taskInfo, outcome, log);
-            exitCode = (rc != 0 || outcome.hasFailures()) ? (rc != 0 ? rc : 1) : 0;
+            exitCode = computeRunExitCode(rc, outcome);
+            diagnosticsFinalized = maybeFinalizeLocalMobileDiagnostics(
+                    appiumLog, appiumStartOffset, runCtx, prep.resolvedUdid(), exitCode, outcome, log);
             return exitCode;
         } finally {
+            sliceAppiumLogIfNeeded(runCtx, diagnosticsFinalized, appiumLog, appiumStartOffset);
             cleanupLocalMobileAfterFailureOrStop(taskInfo, runCtx, exitCode, log);
             restoreConfiguredPostRunPaths(log);
+        }
+    }
+
+    private static void logPreflightWarnings(List<HookResult> hooks, Consumer<String> log) {
+        for (HookResult hr : hooks) {
+            if (!hr.ok()) {
+                log.accept("[preflight:" + hr.id() + "] " + hr.severity().toUpperCase(java.util.Locale.ROOT)
+                        + ": " + hr.message());
+            }
+        }
+    }
+
+    private static long captureAppiumOffsetIfLocalMobile(RunContext runCtx, Path appiumLog) {
+        return runCtx.isLocalMobile() ? currentFileSize(appiumLog) : 0L;
+    }
+
+    private List<String> applyLocalMobileCommandAndPreflight(
+            List<String> execCmd, RunContext runCtx, @Nullable String resolvedUdid) {
+        if (!runCtx.isLocalMobile()) {
+            return execCmd;
+        }
+        List<String> effectiveCmd = injectBootedSimulatorUdid(execCmd, resolvedUdid);
+        writeMobilePreflightLog(
+                repoRoot.resolve(MOBILE_PREFLIGHT_LOG_REL).normalize(),
+                runCtx, resolvedUdid, effectiveCmd, redactor);
+        return effectiveCmd;
+    }
+
+    private static int computeRunExitCode(int rc, ResultInspector.RunOutcome outcome) {
+        if (rc != 0) {
+            return rc;
+        }
+        return outcome.hasFailures() ? 1 : 0;
+    }
+
+    private boolean maybeFinalizeLocalMobileDiagnostics(
+            Path appiumLog,
+            long appiumStartOffset,
+            RunContext runCtx,
+            @Nullable String resolvedUdid,
+            int exitCode,
+            ResultInspector.RunOutcome outcome,
+            Consumer<String> log) {
+        if (!runCtx.isLocalMobile()) {
+            return false;
+        }
+        finalizeLocalMobileDiagnostics(appiumLog, appiumStartOffset, runCtx, resolvedUdid, exitCode, outcome, log);
+        return true;
+    }
+
+    private void sliceAppiumLogIfNeeded(
+            RunContext runCtx, boolean diagnosticsFinalized, Path appiumLog, long appiumStartOffset) {
+        if (runCtx.isLocalMobile() && !diagnosticsFinalized) {
+            sliceAppiumLog(
+                    appiumLog,
+                    appiumStartOffset,
+                    repoRoot.resolve(LAST_RUN_APPIUM_LOG_REL).normalize(),
+                    redactor,
+                    MAX_DIAGNOSTIC_LOG_BYTES);
         }
     }
 
@@ -396,41 +491,59 @@ public final class TestRunner {
         taskInfo.batchFailed.set(0);
         String target = DashboardRunValidator.normalizeTarget(DashboardJson.str(params, "target", "local"));
         RunContext runCtx = new RunContext(platform, target, params != null ? new LinkedHashMap<>(params) : Map.of());
+        Path appiumLog = repoRoot.resolve(AppiumSetupAction.APPIUM_LOG_REL_PATH).normalize();
+        long appiumStartOffset = captureAppiumOffsetIfLocalMobile(runCtx, appiumLog);
         long[] execAccum = {0L};
         int overallExit = 0;
         try {
-            if (!prepareLocalMobileRun(taskInfo, runCtx, log)) {
+            LocalMobilePrep prep = prepareLocalMobileRun(taskInfo, runCtx, log);
+            if (!prep.ready()) {
                 overallExit = 130;
                 return overallExit;
             }
-            for (int idx = 0; idx < items.size(); idx++) {
-                if (isStopped(taskInfo)) {
-                    overallExit = 130;
-                    return overallExit;
-                }
-                BatchItemOutcome itemResult = executeBatchItem(
-                        taskInfo, params, items.get(idx), idx + 1, items.size(), platform, execAccum, log);
-                if (itemResult.stopped()) {
-                    overallExit = 130;
-                    return overallExit;
-                }
-                if (itemResult.exitCode() != 0) {
-                    overallExit = itemResult.exitCode();
-                    if (stopOnFailure) {
-                        break;
-                    }
-                }
-            }
+            applyLocalMobileCommandAndPreflight(List.of(), runCtx, prep.resolvedUdid());
+            overallExit = runBatchLoop(taskInfo, params, prep.resolvedUdid(), items, platform, stopOnFailure, execAccum, log);
             return overallExit;
         } finally {
+            sliceAppiumLogIfNeeded(runCtx, false, appiumLog, appiumStartOffset);
             cleanupLocalMobileAfterFailureOrStop(taskInfo, runCtx, overallExit, log);
             restoreConfiguredPostRunPaths(log);
         }
     }
 
+    private int runBatchLoop(
+            TaskInfo taskInfo,
+            @Nullable Map<String, Object> params,
+            @Nullable String resolvedUdid,
+            List<String> items,
+            String platform,
+            boolean stopOnFailure,
+            long[] execAccum,
+            Consumer<String> log) throws IOException {
+        int overallExit = 0;
+        for (int idx = 0; idx < items.size(); idx++) {
+            if (isStopped(taskInfo)) {
+                return 130;
+            }
+            BatchItemOutcome itemResult = executeBatchItem(
+                    taskInfo, params, resolvedUdid, items.get(idx), idx + 1, items.size(), platform, execAccum, log);
+            if (itemResult.stopped()) {
+                return 130;
+            }
+            if (itemResult.exitCode() != 0) {
+                overallExit = itemResult.exitCode();
+                if (stopOnFailure) {
+                    break;
+                }
+            }
+        }
+        return overallExit;
+    }
+
     private BatchItemOutcome executeBatchItem(
             TaskInfo taskInfo,
             @Nullable Map<String, Object> params,
+            @Nullable String resolvedUdid,
             String item,
             int index,
             int total,
@@ -442,8 +555,9 @@ public final class TestRunner {
         log.accept("=== Batch [" + index + "/" + total + "] " + item + " ===");
 
         Map<String, Object> itemPlan = buildMaterializedPlan(buildBatchItemParams(params, item));
-        List<String> execCmd = DashboardRunValidator.validateCommandArgs(
-                DashboardJson.asStringList(itemPlan.get("cmdArgs")));
+        List<String> execCmd = injectBootedSimulatorUdid(
+                DashboardRunValidator.validateCommandArgs(DashboardJson.asStringList(itemPlan.get("cmdArgs"))),
+                resolvedUdid);
         cleanRunResultDirs(log);
         long execStart = System.currentTimeMillis();
         int rc = runStreamingProcess(taskInfo, execCmd, "[" + sanitizeTag(item) + "] ", log);
@@ -466,25 +580,208 @@ public final class TestRunner {
         return new BatchItemOutcome(false, rc != 0 ? rc : 1);
     }
 
-    private boolean prepareLocalMobileRun(TaskInfo taskInfo, RunContext runCtx, Consumer<String> log) {
+    private LocalMobilePrep prepareLocalMobileRun(TaskInfo taskInfo, RunContext runCtx, Consumer<String> log) {
         if (!runCtx.isLocalMobile()) {
-            return true;
+            return new LocalMobilePrep(true, null);
         }
         if (!LocalMobileLifecycle.waitForActiveAutoPrepare(streamer, () -> isStopped(taskInfo), log)) {
-            return false;
+            return new LocalMobilePrep(false, null);
         }
+        ensureLocalAppiumRunning(runCtx.verboseMobileLogs(), log);
         int remainingSessions = LocalMobileLifecycle.cleanupOrphanAppiumSessions(log);
+        String resolvedUdid = null;
         if ("ios".equals(runCtx.platform())) {
             LocalMobileLifecycle.cleanupStaleWdaPort(repoRoot, mobileHostOsFamily, remainingSessions, log);
             String simDevice = DashboardJson.str(runCtx.params(), "simDevice", "").trim();
             String simOs = DashboardJson.str(runCtx.params(), "simOs", "").trim();
             String relApp = DefaultTargetProvider.findLocalMobileArtifact(repoRoot, "ios");
-            Path appPath = relApp.isEmpty() ? null : repoRoot.resolve(relApp).normalize();
-            LocalMobileLifecycle.ensureIosSimulatorReady(
+            Path appPath = relApp.isEmpty() ? null : resolveArtifactPath(relApp);
+            resolvedUdid = LocalMobileLifecycle.ensureIosSimulatorReady(
                     repoRoot, mobileHostOsFamily, simDevice.isEmpty() ? null : simDevice,
                     simOs.isEmpty() ? null : simOs, appPath, log);
+            if (resolvedUdid != null && !resolvedUdid.isBlank()) {
+                log.accept("Resolved iOS Simulator UDID for run: " + resolvedUdid);
+            }
         }
-        return !isStopped(taskInfo);
+        return new LocalMobilePrep(!isStopped(taskInfo), resolvedUdid);
+    }
+
+    private Path resolveArtifactPath(String rawPath) {
+        Path p = Paths.get(rawPath);
+        return p.isAbsolute() ? p.normalize() : repoRoot.resolve(p).normalize();
+    }
+
+    private void ensureLocalAppiumRunning(boolean verbose, Consumer<String> log) {
+        try {
+            int rc = AppiumSetupAction.ensureRunning(repoRoot, verbose, log);
+            if (rc != 0) {
+                log.accept("Warning: Appium auto-start returned exit=" + rc
+                        + "; proceeding so configured remote/external Appium errors surface explicitly.");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.accept("Interrupted while ensuring local Appium server.");
+        } catch (IOException | RuntimeException e) {
+            log.accept("Warning: could not auto-start local Appium server: " + e.getMessage());
+        }
+    }
+
+    static List<String> injectBootedSimulatorUdid(List<String> cmd, @Nullable String bootedUdid) {
+        if (bootedUdid == null || bootedUdid.isBlank()) {
+            return cmd;
+        }
+        String trimmed = bootedUdid.trim();
+        if (!DashboardRunValidator.SAFE_CLI_ARG.matcher(trimmed).matches()) {
+            return cmd;
+        }
+        for (String arg : cmd) {
+            if (arg.startsWith("-Dmobile_udid=")) {
+                return cmd;
+            }
+        }
+        List<String> updated = new ArrayList<>(cmd.size() + 1);
+        updated.addAll(cmd);
+        updated.add("-Dmobile_udid=" + trimmed);
+        return updated;
+    }
+
+    static long currentFileSize(Path path) {
+        try {
+            if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                return Files.size(path);
+            }
+        } catch (IOException ignored) {
+            // Treat missing/unreadable file as offset 0.
+        }
+        return 0L;
+    }
+
+    static void sliceAppiumLog(
+            Path sourceLog, long startOffset, Path destLog, UnaryOperator<String> redactor, int maxBytes) {
+        try {
+            if (!Files.isRegularFile(sourceLog, LinkOption.NOFOLLOW_LINKS)) {
+                return;
+            }
+            long fileLen = Files.size(sourceLog);
+            long effectiveStart = (startOffset >= 0L && startOffset <= fileLen) ? startOffset : 0L;
+            long delta = fileLen - effectiveStart;
+            if (delta <= 0L) {
+                return;
+            }
+            long readFrom = delta > maxBytes ? (fileLen - maxBytes) : effectiveStart;
+            int readLen = (int) (fileLen - readFrom);
+            byte[] buf = new byte[readLen];
+            try (RandomAccessFile raf = new RandomAccessFile(sourceLog.toFile(), "r")) {
+                raf.seek(readFrom);
+                raf.readFully(buf);
+            }
+            String text = new String(buf, StandardCharsets.UTF_8);
+            if (delta > maxBytes) {
+                text = "[truncated to last " + maxBytes + " bytes]\n" + text;
+            }
+            String safeText = redactor.apply(text);
+            Path parent = destLog.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.writeString(destLog, safeText, StandardCharsets.UTF_8);
+        } catch (IOException ignored) {
+            // Best-effort diagnostic log capture.
+        }
+    }
+
+    static void writeMobilePreflightLog(
+            Path destLog,
+            RunContext runCtx,
+            @Nullable String resolvedUdid,
+            List<String> execCmd,
+            UnaryOperator<String> redactor) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            sb.append("timestamp=").append(Instant.now()).append('\n');
+            sb.append("platform=").append(runCtx.platform()).append('\n');
+            sb.append("target=").append(runCtx.target()).append('\n');
+            sb.append("verboseMobileLogs=").append(runCtx.verboseMobileLogs()).append('\n');
+            sb.append("resolvedUdid=").append(resolvedUdid == null ? "" : resolvedUdid).append('\n');
+            for (String arg : execCmd) {
+                if (arg.startsWith("-Dmobile_")
+                        || arg.startsWith("-DexecutionAddress=")
+                        || arg.startsWith("-DtargetOperatingSystem=")) {
+                    sb.append(arg).append('\n');
+                }
+            }
+            Path parent = destLog.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.writeString(destLog, redactor.apply(sb.toString()), StandardCharsets.UTF_8);
+        } catch (IOException ignored) {
+            // Best-effort diagnostic log capture.
+        }
+    }
+
+    private void finalizeLocalMobileDiagnostics(
+            Path appiumLog,
+            long appiumStartOffset,
+            RunContext runCtx,
+            @Nullable String resolvedUdid,
+            int exitCode,
+            ResultInspector.RunOutcome outcome,
+            Consumer<String> log) {
+        Path lastRunAppium = repoRoot.resolve(LAST_RUN_APPIUM_LOG_REL).normalize();
+        sliceAppiumLog(appiumLog, appiumStartOffset, lastRunAppium, redactor, MAX_DIAGNOSTIC_LOG_BYTES);
+        if (runCtx.verboseMobileLogs() && exitCode != 0) {
+            appendDeviceLogTailOnFailure(runCtx, resolvedUdid, lastRunAppium, log);
+        }
+        boolean shouldAttach = outcome.hasFailures()
+                || outcome.broken() > 0
+                || outcome.skipped() > 0
+                || exitCode != 0
+                || runCtx.verboseMobileLogs();
+        if (shouldAttach && Files.isRegularFile(lastRunAppium, LinkOption.NOFOLLOW_LINKS)) {
+            Path allureDir = resultInspector.resolveWorkspaceAllureDir();
+            if (allureDir != null && Files.isDirectory(allureDir)) {
+                try {
+                    Files.copy(lastRunAppium, allureDir.resolve("appium-server.log"), StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException ignored) {
+                    // Best-effort attachment copy.
+                }
+            }
+        }
+    }
+
+    private void appendDeviceLogTailOnFailure(
+            RunContext runCtx, @Nullable String resolvedUdid, Path destLog, Consumer<String> log) {
+        List<String> cmd;
+        if ("ios".equals(runCtx.platform()) && "macos".equals(mobileHostOsFamily)) {
+            String simTarget = (resolvedUdid != null && !resolvedUdid.isBlank()) ? resolvedUdid : "booted";
+            cmd = List.of("xcrun", "simctl", "spawn", simTarget, "log", "show", "--last", "2m", "--style", "compact");
+        } else if ("android".equals(runCtx.platform())) {
+            cmd = List.of("adb", "logcat", "-d", "-t", "500");
+        } else {
+            return;
+        }
+        DashboardProcessStreamer.CommandResult res = DashboardProcessStreamer.execCapture(repoRoot, cmd, 15);
+        if (res.output().isBlank()) {
+            return;
+        }
+        try {
+            String existing = Files.isRegularFile(destLog, LinkOption.NOFOLLOW_LINKS)
+                    ? Files.readString(destLog, StandardCharsets.UTF_8)
+                    : "";
+            String combined = existing + "\n=== DEVICE LOG TAIL ===\n" + res.output();
+            if (combined.length() > MAX_DIAGNOSTIC_LOG_BYTES) {
+                combined = combined.substring(combined.length() - MAX_DIAGNOSTIC_LOG_BYTES);
+            }
+            Path parent = destLog.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.writeString(destLog, redactor.apply(combined), StandardCharsets.UTF_8);
+            log.accept("Captured device log tail into " + LAST_RUN_APPIUM_LOG_REL);
+        } catch (IOException ignored) {
+            // Best-effort device log capture.
+        }
     }
 
     private void cleanupLocalMobileAfterFailureOrStop(
