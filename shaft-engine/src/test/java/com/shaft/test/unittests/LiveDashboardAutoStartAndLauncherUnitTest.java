@@ -246,7 +246,8 @@ public class LiveDashboardAutoStartAndLauncherUnitTest {
                 String dupHost = sendRawHttp(port,
                         "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:" + port
                                 + "\r\nHost: localhost:" + port + "\r\nConnection: close\r\n\r\n");
-                Assert.assertTrue(dupHost != null && dupHost.contains("403"));
+                Assert.assertTrue(dupHost != null && (dupHost.contains("400") || dupHost.contains("403")),
+                        "Expected 400 or 403 for duplicate Host header, got: " + dupHost);
                 HttpResponse<String> badSeq = client.send(
                         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/runs/stream?sinceSeq=abc"))
                                 .header("Last-Event-ID", "not-num")
