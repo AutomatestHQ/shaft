@@ -138,7 +138,7 @@ public class SmartLocators {
         return xpath.toString();
     }
 
-    private static String xpathLiteral(String value) {
+    static String xpathLiteral(String value) {
         if (!value.contains("'")) {
             return "'" + value + "'";
         }

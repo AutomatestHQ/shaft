@@ -301,6 +301,15 @@ public class LocatorBuilderExtendedUnitTest {
                         + "before persisting them");
     }
 
+    @Test(description = "A value with double quotes should build a valid XPath")
+    public void doubleQuotesInAValueShouldBuildAValidXpath() {
+        By text = Locator.hasTagName("p").hasText("15\" screen").build();
+        By attribute = Locator.hasTagName("a").hasAttribute("title", "Sara's \"new\" phone").build();
+        Assert.assertEquals(text.toString(), "By.xpath: //p[.='15\" screen']");
+        Assert.assertEquals(attribute.toString(),
+                "By.xpath: //a[@title=concat('Sara', \"'\", 's \"new\" phone')]");
+    }
+
     @Test(description = "hasNormalizedText: locator should embed a normalize-space(.) XPath predicate")
     public void hasNormalizedTextShouldEmbedNormalizeSpacePredicate() {
         By locator = Locator.hasTagName("button").hasNormalizedText("Log in").build();
