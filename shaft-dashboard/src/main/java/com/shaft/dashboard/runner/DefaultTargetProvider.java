@@ -163,11 +163,17 @@ final class DefaultTargetProvider implements TargetProvider {
     }
 
     private static boolean isIosBundleInstalledOnSimulator(String simulatorTarget, String bundleId) {
-        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")) {
+        return isIosBundleInstalledOnSimulator(
+                System.getProperty("os.name", ""),
+                List.of("xcrun", "simctl", "get_app_container", simulatorTarget, bundleId));
+    }
+
+    static boolean isIosBundleInstalledOnSimulator(String osName, List<String> command) {
+        if (!osName.toLowerCase(Locale.ROOT).contains("mac")) {
             return false;
         }
         try {
-            ProcessBuilder pb = new ProcessBuilder("xcrun", "simctl", "get_app_container", simulatorTarget, bundleId);
+            ProcessBuilder pb = new ProcessBuilder(command);
             pb.redirectInput(ProcessBuilder.Redirect.from(new File("/dev/null")));
             pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             pb.redirectError(ProcessBuilder.Redirect.DISCARD);

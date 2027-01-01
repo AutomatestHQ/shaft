@@ -472,7 +472,10 @@ final class IosMobilePreflight {
             return Optional.of("Preflight warning: mobile_usePrebuiltWDA=true but mobile_derivedDataPath '"
                     + trimmedPath + "' is not a valid filesystem path.");
         }
-        if (Files.isSymbolicLink(productsDir) || !Files.isDirectory(productsDir, LinkOption.NOFOLLOW_LINKS)) {
+        Path buildDir = productsDir.getParent();
+        if ((buildDir != null && Files.isSymbolicLink(buildDir))
+                || Files.isSymbolicLink(productsDir)
+                || !Files.isDirectory(productsDir, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.of("Preflight warning: mobile_usePrebuiltWDA=true but Build/Products is missing under '"
                     + trimmedPath + "'; rebuild WebDriverAgent for iOS " + targetMajor + ".");
         }
@@ -531,7 +534,7 @@ final class IosMobilePreflight {
                     }
                 }
             }
-        } catch (IOException ignored) {
+        } catch (IOException | java.io.UncheckedIOException ignored) {
             return List.of();
         }
         return majors;
