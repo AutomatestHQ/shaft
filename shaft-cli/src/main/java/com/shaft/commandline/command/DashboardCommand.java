@@ -18,7 +18,8 @@ import java.util.concurrent.Callable;
 @Command(
         mixinStandardHelpOptions = true,
         name = "dashboard",
-        description = "Local execution dashboard: web UI on 127.0.0.1, test runner, environment probe, results diff, and CI/CD scheduler (--self-test | --list-schedules | --run-schedule <id> | --generate-allure).")
+        subcommands = {DashboardCommand.InitThemeSubcommand.class},
+        description = "Local execution dashboard: web UI on 127.0.0.1, test runner, environment probe, results diff, theme validation, and CI/CD scheduler (--self-test | --validate-theme <path> | init-theme | --list-schedules | --run-schedule <id> | --generate-allure).")
 public final class DashboardCommand implements Callable<Integer> {
 
     /** Default preferred loopback HTTP port. */
@@ -43,6 +44,10 @@ public final class DashboardCommand implements Callable<Integer> {
     @Option(names = "--theme-config",
             description = "Path to JSON custom brand/theme configuration file.")
     private @Nullable String themeConfig;
+
+    @Option(names = "--validate-theme",
+            description = "Strictly validate a custom theme JSON file against WCAG 2.2 AA & SC 1.4.11 and exit.")
+    private @Nullable String validateTheme;
 
     @Option(names = "--no-open",
             description = "Start without opening the default web browser.")
@@ -111,7 +116,45 @@ public final class DashboardCommand implements Callable<Integer> {
         if (runScheduleId != null) {
             return DashboardFacade.executeRunSchedule(repoRoot, runScheduleId, json, out, err);
         }
+        if (validateTheme != null) {
+            return DashboardFacade.executeValidateTheme(repoRoot, Path.of(validateTheme), json, out, err);
+        }
         return null;
+    }
+
+    /** Subcommand {@code shaft-cli dashboard init-theme} scaffolding a WCAG 2.2 AA Caliber v2.1 JSON theme (#8872). */
+    @Command(
+            mixinStandardHelpOptions = true,
+            name = "init-theme",
+            description = "Scaffold a WCAG 2.2 AA Caliber v2.1 custom theme JSON template.")
+    public static final class InitThemeSubcommand implements Callable<Integer> {
+
+        @Option(names = {"-o", "--output"}, defaultValue = "shaft-theme.json",
+                description = "Destination JSON file path (default: shaft-theme.json).")
+        private String output = "shaft-theme.json";
+
+        @Option(names = "--force",
+                description = "Overwrite the destination theme file if it already exists.")
+        private boolean force;
+
+        @Option(names = "--json",
+                description = "Emit machine-readable JSON output.")
+        private boolean json;
+
+        @SuppressWarnings("NullAway.Init")
+        @Spec
+        private CommandSpec spec;
+
+        /** Creates the {@code init-theme} subcommand. */
+        public InitThemeSubcommand() {
+        }
+
+        @Override
+        public Integer call() {
+            return DashboardFacade.executeInitTheme(
+                    Path.of(output), force, json,
+                    spec.commandLine().getOut(), spec.commandLine().getErr());
+        }
     }
 
     private static @Nullable Path optionalPath(@Nullable String raw) {

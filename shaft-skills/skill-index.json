@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "bytes": 14583,
+      "bytes": 14693,
       "hopDistance": 1,
       "keywords": [
         "cli",
@@ -10,7 +10,7 @@
         "digest"
       ],
       "path": "cache/cli-commands.digest.json",
-      "sha256": "a4a4dc3b08b058bb4428f4d34bc058965a1bbee3bbd90757c021dd6c506fe6d8",
+      "sha256": "668f93829e7228a088e33e1aa9ae4f89b3d65a5907ee6791fed9aaac85e60087",
       "tier": "L2"
     },
     {

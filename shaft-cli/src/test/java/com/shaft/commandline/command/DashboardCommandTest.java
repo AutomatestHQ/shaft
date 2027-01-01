@@ -260,4 +260,42 @@ class DashboardCommandTest {
                 .execute("--generate-allure", "--json", "--repo", repo.toString()));
         assertTrue(genJson.toString().contains("\"reportPath\""));
     }
+
+    @Test
+    void initThemeAndValidateThemeSubcommandsEnforceWcagContrast(@TempDir Path repo) throws Exception {
+        Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        Path themeFile = repo.resolve("brand-theme.json");
+
+        StringWriter initOut = new StringWriter();
+        StringWriter initErr = new StringWriter();
+        int initRc = new CommandLine(new DashboardCommand())
+                .setOut(new PrintWriter(initOut, true))
+                .setErr(new PrintWriter(initErr, true))
+                .execute("init-theme", "--output", themeFile.toString(), "--json");
+        assertEquals(0, initRc, initErr.toString());
+        assertTrue(Files.isRegularFile(themeFile));
+
+        StringWriter okOut = new StringWriter();
+        int okRc = new CommandLine(new DashboardCommand())
+                .setOut(new PrintWriter(okOut, true))
+                .execute("--validate-theme", themeFile.toString(), "--repo", repo.toString(), "--json");
+        assertEquals(0, okRc, okOut.toString());
+        assertTrue(okOut.toString().contains("\"valid\" : true"));
+
+        Path failingTheme = repo.resolve("low-contrast.json");
+        Files.writeString(failingTheme, "{\"accentColor\":\"#EEEEEE\",\"accentDarkColor\":\"#111827\"}",
+                StandardCharsets.UTF_8);
+        StringWriter badOut = new StringWriter();
+        int badRc = new CommandLine(new DashboardCommand())
+                .setOut(new PrintWriter(badOut, true))
+                .execute("--validate-theme", failingTheme.toString(), "--repo", repo.toString(), "--json");
+        assertEquals(1, badRc, badOut.toString());
+        assertTrue(badOut.toString().contains("\"valid\" : false"));
+
+        // Direct subcommand & SPI provider instantiation coverage
+        assertNotNull(new DashboardCommand.InitThemeSubcommand());
+        ShaftEngineAllureReportGenerator engineGenerator = new ShaftEngineAllureReportGenerator();
+        assertEquals(10, engineGenerator.priority());
+        assertTrue(engineGenerator.isAvailable());
+    }
 }

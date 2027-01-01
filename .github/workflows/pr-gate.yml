@@ -61,6 +61,7 @@ jobs:
       docs: ${{ steps.filter.outputs.docs }}
       mcp_installer: ${{ steps.filter.outputs.mcp_installer }}
       cli: ${{ steps.filter.outputs.cli }}
+      dashboard_ui: ${{ steps.filter.outputs.dashboard_ui }}
       capture: ${{ steps.filter.outputs.capture }}
       templates: ${{ steps.filter.outputs.templates }}
       javacore: ${{ steps.filter.outputs.javacore }}
@@ -304,6 +305,12 @@ jobs:
               - 'shaft-dashboard-maven-plugin/**'
               - 'shaft-infrastructure/**'
               - 'pom.xml'
+            dashboard_ui:
+              - 'shaft-dashboard/**'
+              - 'scripts/ci/check_dashboard_jar_size.py'
+              - 'scripts/ci/dashboard_ui_acceptance.py'
+              - 'tests/scripts/test_check_dashboard_jar_size.py'
+              - 'tests/scripts/test_dashboard_ui_acceptance.py'
             capture:
               - 'shaft-capture/**'
             templates:
@@ -1639,6 +1646,53 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: python3 scripts/ci/codecov_status_gate.py --sha "$HEAD_SHA" --pr "$PR_NUMBER" --timeout 360 --settle 60 --stale-pass-grace 90
 
+  # #8872 / #8874: slim shaft-dashboard standalone JAR size budget (<= 10 MiB)
+  # and real HTTP + headless Chromium WCAG 2.2 AA / Caliber v2.1 UI acceptance gate.
+  dashboard-ui-acceptance:
+    name: Dashboard UI & Slim JAR Acceptance
+    needs: changes
+    if: needs.changes.outputs.same_tree != 'true' && needs.changes.outputs.dashboard_ui == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Set up Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '25'
+          distribution: 'zulu'
+          check-latest: true
+      - name: Set up Maven
+        uses: stCarolas/setup-maven@12eb41b233df95d49b0c11fc1b5bc8312e5d4ce0 # v5.1
+        with:
+          maven-version: 3.10.3
+      - name: Cache Maven repository
+        uses: ./.github/actions/cache-maven-repo
+      - name: Run dashboard acceptance script unit tests
+        run: >-
+          python3 -m unittest
+          tests.scripts.test_check_dashboard_jar_size
+          tests.scripts.test_dashboard_ui_acceptance
+      - name: Package slim shaft-dashboard standalone JAR
+        run: >-
+          mvn --batch-mode --no-transfer-progress -pl shaft-dashboard -am package
+          -DskipTests -Dgpg.skip -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dcyclonedx.skip=true
+      - name: Enforce <= 10 MiB standalone JAR size budget
+        run: python3 scripts/ci/check_dashboard_jar_size.py
+      - name: Run live dashboard HTTP & Chromium WCAG 2.2 AA acceptance
+        run: python3 scripts/ci/dashboard_ui_acceptance.py --require-browser
+
   summary:
     name: PR Gate Summary
     needs:
@@ -1648,6 +1702,7 @@ jobs:
       - agent-guidance
       - installer-verify
       - cli
+      - dashboard-ui-acceptance
       - capture-e2e
       - unit-tests
       - template-coupling
@@ -1679,6 +1734,7 @@ jobs:
           AGENT_GUIDANCE_RESULT: ${{ needs.agent-guidance.result }}
           INTELLIJ_VERIFY_RESULT: ${{ needs.installer-verify.result }}
           CLI_RESULT: ${{ needs.cli.result }}
+          DASHBOARD_UI_RESULT: ${{ needs.dashboard-ui-acceptance.result }}
           CAPTURE_RESULT: ${{ needs.capture-e2e.result }}
           UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
           TEMPLATES_RESULT: ${{ needs.template-coupling.result }}
@@ -1706,6 +1762,7 @@ jobs:
             echo "| agent-guidance | ${AGENT_GUIDANCE_RESULT} |"
             echo "| installer-verify | ${INTELLIJ_VERIFY_RESULT} |"
             echo "| cli | ${CLI_RESULT} |"
+            echo "| dashboard-ui-acceptance | ${DASHBOARD_UI_RESULT} |"
             echo "| capture-e2e | ${CAPTURE_RESULT} |"
             echo "| unit-tests | ${UNIT_TESTS_RESULT} |"
             echo "| template-coupling | ${TEMPLATES_RESULT} |"
@@ -1729,7 +1786,7 @@ jobs:
           fi
 
           status=0
-            for result in "${DOCS_RESULT}" "${CHAOS_GAUGE_RESULT}" "${AGENT_GUIDANCE_RESULT}" "${INTELLIJ_VERIFY_RESULT}" "${CLI_RESULT}" "${CAPTURE_RESULT}" "${UNIT_TESTS_RESULT}" "${TEMPLATES_RESULT}" "${WORKFLOW_TIMEOUTS_RESULT}" "${API_COMPAT_RESULT}" "${BUG_ANALYSIS_RESULT}" "${WORKFLOW_SECURITY_RESULT}" "${MODULE_BOUNDARY_RESULT}" "${JAVADOC_COVERAGE_RESULT}" "${ORPHANED_SUITE_FILES_RESULT}" "${STATIC_ANALYSIS_RESULT}" "${PR_BODY_AUTOCLOSE_GUARD_RESULT}" "${DEPENDENCY_CHANGES_RESULT}" "${DEPENDENCY_REVIEW_RESULT}" "${CODECOV_GATE_RESULT}"; do
+            for result in "${DOCS_RESULT}" "${CHAOS_GAUGE_RESULT}" "${AGENT_GUIDANCE_RESULT}" "${INTELLIJ_VERIFY_RESULT}" "${CLI_RESULT}" "${DASHBOARD_UI_RESULT}" "${CAPTURE_RESULT}" "${UNIT_TESTS_RESULT}" "${TEMPLATES_RESULT}" "${WORKFLOW_TIMEOUTS_RESULT}" "${API_COMPAT_RESULT}" "${BUG_ANALYSIS_RESULT}" "${WORKFLOW_SECURITY_RESULT}" "${MODULE_BOUNDARY_RESULT}" "${JAVADOC_COVERAGE_RESULT}" "${ORPHANED_SUITE_FILES_RESULT}" "${STATIC_ANALYSIS_RESULT}" "${PR_BODY_AUTOCLOSE_GUARD_RESULT}" "${DEPENDENCY_CHANGES_RESULT}" "${DEPENDENCY_REVIEW_RESULT}" "${CODECOV_GATE_RESULT}"; do
             case "$result" in
               success|skipped) ;;
               *)

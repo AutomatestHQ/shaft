@@ -6,7 +6,11 @@ import com.shaft.dashboard.internal.DashboardJson;
 import com.shaft.dashboard.internal.DashboardRunValidator;
 import org.jspecify.annotations.Nullable;
 
+import java.io.BufferedReader;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,7 +29,6 @@ import java.util.stream.Stream;
  */
 public final class SuiteCatalog {
 
-    private static final long MAX_OVERVIEW_DOC_BYTES = 256L * 1024L;
     private static final Pattern MD_TABLE_SEP = Pattern.compile("^\\|?(\\s*:?-{2,}:?\\s*\\|)+(\\s*:?-{2,}:?\\s*)?\\|?$");
 
     private final Path repoRoot;
@@ -222,26 +225,80 @@ public final class SuiteCatalog {
                 continue;
             }
             try {
-                if (Files.size(safeFile) > MAX_OVERVIEW_DOC_BYTES) {
-                    continue;
-                }
-                String content = Files.readString(safeFile, StandardCharsets.UTF_8);
-                if ("markdown-table".equals(doc.type())) {
-                    Map<String, Object> panel = parseMarkdownTablePanel(doc.id(), doc.title(), content);
-                    if (panel != null) {
-                        panels.add(panel);
-                    }
-                } else if ("issues-digest".equals(doc.type())) {
-                    Map<String, Object> panel = parseIssuesDigestPanel(doc.id(), doc.title(), content);
-                    if (panel != null) {
-                        panels.add(panel);
-                    }
+                Map<String, Object> panel = streamOverviewPanel(safeFile, doc);
+                if (panel != null) {
+                    panels.add(panel);
                 }
             } catch (IOException ignored) {
                 // Unreadable overview doc skipped safely.
             }
         }
         return panels;
+    }
+
+    private static @Nullable Map<String, Object> streamOverviewPanel(
+            Path safeFile, ShaftDashboardConfig.OverviewDocConfig doc) throws IOException {
+        long totalBytes = Files.size(safeFile);
+        try (BoundedInputStream bounded = new BoundedInputStream(Files.newInputStream(safeFile), doc.maxBytes());
+                BufferedReader reader = new BufferedReader(new InputStreamReader(bounded, StandardCharsets.UTF_8))) {
+            if ("markdown-table".equals(doc.type())) {
+                return streamMarkdownTablePanel(doc, reader, bounded, totalBytes);
+            }
+            if ("issues-digest".equals(doc.type())) {
+                return streamIssuesDigestPanel(doc, reader, bounded, totalBytes);
+            }
+            return null;
+        }
+    }
+
+    /** Byte-bounded stream capping total UTF-8 bytes read before BufferedReader can buffer a single long line (#8914). */
+    private static final class BoundedInputStream extends FilterInputStream {
+        private final long maxBytes;
+        private long readCount;
+        private boolean exceeded;
+
+        BoundedInputStream(InputStream in, long maxBytes) {
+            super(in);
+            this.maxBytes = maxBytes;
+        }
+
+        boolean wasTruncated() {
+            return exceeded;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (readCount >= maxBytes) {
+                if (!exceeded && super.read() != -1) {
+                    exceeded = true;
+                }
+                return -1;
+            }
+            int b = super.read();
+            if (b != -1) {
+                readCount++;
+            }
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (len <= 0) {
+                return 0;
+            }
+            if (readCount >= maxBytes) {
+                if (!exceeded && super.read() != -1) {
+                    exceeded = true;
+                }
+                return -1;
+            }
+            int allowed = (int) Math.min(len, maxBytes - readCount);
+            int n = super.read(b, off, allowed);
+            if (n > 0) {
+                readCount += n;
+            }
+            return n;
+        }
     }
 
     private static @Nullable Path resolveSafeExistingFile(Path repoRoot, @Nullable String relPath) {
@@ -281,39 +338,66 @@ public final class SuiteCatalog {
         return realFile.startsWith(realRoot) && Files.isRegularFile(realFile);
     }
 
-    private static @Nullable Map<String, Object> parseMarkdownTablePanel(String id, String title, String markdown) {
-        String[] lines = markdown.split("\\r?\\n", -1);
-        for (int i = 0; i + 1 < lines.length; i++) {
-            String headerLine = lines[i].trim();
-            String sepLine = lines[i + 1].trim();
-            if (!headerLine.contains("|") || !MD_TABLE_SEP.matcher(sepLine).matches()) {
+    private static @Nullable Map<String, Object> streamMarkdownTablePanel(
+            ShaftDashboardConfig.OverviewDocConfig doc,
+            BufferedReader reader,
+            BoundedInputStream bounded,
+            long totalBytes) throws IOException {
+        long maxBytes = doc.maxBytes();
+        int maxRows = doc.maxRows();
+        boolean truncated = false;
+        String prevLine = null;
+        List<String> headers = List.of();
+        List<List<String>> rows = new ArrayList<>();
+        boolean inTable = false;
+
+        String rawLine;
+        while ((rawLine = reader.readLine()) != null) {
+            String trimmed = rawLine.trim();
+            if (!inTable) {
+                if (prevLine != null && prevLine.contains("|") && MD_TABLE_SEP.matcher(trimmed).matches()) {
+                    headers = splitMarkdownTableRow(prevLine);
+                    if (!headers.isEmpty()) {
+                        inTable = true;
+                    }
+                }
+                prevLine = trimmed;
                 continue;
             }
-            List<String> headers = splitMarkdownTableRow(headerLine);
-            if (headers.isEmpty()) {
-                continue;
+            if (trimmed.isEmpty() || !trimmed.contains("|")) {
+                break;
             }
-            List<List<String>> rows = new ArrayList<>();
-            for (int r = i + 2; r < lines.length; r++) {
-                String rowLine = lines[r].trim();
-                if (rowLine.isEmpty() || !rowLine.contains("|")) {
-                    break;
-                }
-                List<String> cells = splitMarkdownTableRow(rowLine);
-                while (cells.size() < headers.size()) {
-                    cells.add("");
-                }
-                rows.add(cells.size() > headers.size() ? new ArrayList<>(cells.subList(0, headers.size())) : cells);
+            if (rows.size() >= maxRows) {
+                truncated = true;
+                break;
             }
-            Map<String, Object> panel = new LinkedHashMap<>();
-            panel.put("id", id);
-            panel.put("title", title);
-            panel.put("type", "markdown-table");
-            panel.put("headers", headers);
-            panel.put("rows", rows);
-            return panel;
+            rows.add(normalizeTableCells(splitMarkdownTableRow(trimmed), headers.size()));
         }
-        return null;
+        if (!inTable) {
+            return null;
+        }
+        if (bounded.wasTruncated()) {
+            truncated = true;
+        }
+        Map<String, Object> panel = new LinkedHashMap<>();
+        panel.put("id", doc.id());
+        panel.put("title", doc.title());
+        panel.put("type", "markdown-table");
+        panel.put("headers", headers);
+        panel.put("rows", rows);
+        panel.put("truncated", truncated);
+        panel.put("shownRows", rows.size());
+        panel.put("totalBytes", totalBytes);
+        panel.put("maxRows", maxRows);
+        panel.put("maxBytes", maxBytes);
+        return panel;
+    }
+
+    private static List<String> normalizeTableCells(List<String> cells, int width) {
+        while (cells.size() < width) {
+            cells.add("");
+        }
+        return cells.size() > width ? new ArrayList<>(cells.subList(0, width)) : cells;
     }
 
     private static List<String> splitMarkdownTableRow(String rawLine) {
@@ -342,12 +426,21 @@ public final class SuiteCatalog {
         return cells;
     }
 
-    private static @Nullable Map<String, Object> parseIssuesDigestPanel(String id, String title, String markdown) {
-        String[] lines = markdown.split("\\r?\\n", -1);
+    private static @Nullable Map<String, Object> streamIssuesDigestPanel(
+            ShaftDashboardConfig.OverviewDocConfig doc,
+            BufferedReader reader,
+            BoundedInputStream bounded,
+            long totalBytes) throws IOException {
+        long maxBytes = doc.maxBytes();
+        int maxRows = doc.maxRows();
+        int shownItems = 0;
+        boolean truncated = false;
         List<Map<String, Object>> sections = new ArrayList<>();
-        String currentHeading = title;
+        String currentHeading = doc.title();
         List<String> currentItems = new ArrayList<>();
-        for (String raw : lines) {
+
+        String raw;
+        while ((raw = reader.readLine()) != null) {
             String trimmed = raw.trim();
             if (trimmed.startsWith("#")) {
                 if (!currentItems.isEmpty()) {
@@ -355,11 +448,16 @@ public final class SuiteCatalog {
                     currentItems = new ArrayList<>();
                 }
                 String h = trimmed.replaceFirst("^#+\\s*", "").trim();
-                currentHeading = h.isEmpty() ? title : h;
+                currentHeading = h.isEmpty() ? doc.title() : h;
             } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("+ ")) {
                 String item = trimmed.substring(2).trim();
                 if (!item.isEmpty()) {
+                    if (shownItems >= maxRows) {
+                        truncated = true;
+                        break;
+                    }
                     currentItems.add(item);
+                    shownItems++;
                 }
             }
         }
@@ -369,11 +467,19 @@ public final class SuiteCatalog {
         if (sections.isEmpty()) {
             return null;
         }
+        if (bounded.wasTruncated()) {
+            truncated = true;
+        }
         Map<String, Object> panel = new LinkedHashMap<>();
-        panel.put("id", id);
-        panel.put("title", title);
+        panel.put("id", doc.id());
+        panel.put("title", doc.title());
         panel.put("type", "issues-digest");
         panel.put("sections", sections);
+        panel.put("truncated", truncated);
+        panel.put("shownRows", shownItems);
+        panel.put("totalBytes", totalBytes);
+        panel.put("maxRows", maxRows);
+        panel.put("maxBytes", maxBytes);
         return panel;
     }
 

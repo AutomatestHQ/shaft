@@ -2,7 +2,6 @@ package com.shaft.dashboard.results;
 
 import com.shaft.dashboard.config.YamlConfigLoader;
 import com.shaft.dashboard.internal.DashboardJson;
-import com.shaft.driver.SHAFT;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -211,11 +210,12 @@ public final class ResultInspector {
                 return null;
             }
             Path outputDir = repoRoot.resolve("target/allure-report").normalize();
-            com.shaft.tools.io.AllureBatchReportHelper.BatchReportResult batch =
-                    com.shaft.tools.io.AllureBatchReportHelper.generateFromDirs(
-                            populated, outputDir, SHAFT.Report::generateAllureReport);
+            AllureBatchStager.BatchReportResult batch =
+                    AllureBatchStager.generateFromDirs(populated, outputDir, true, null);
             out.accept("[allure] Generated report -> " + batch.reportFile());
             return batch.reportFile();
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to generate Allure report: " + e.getMessage(), e);
         } finally {
             restoreProp("allure.automaticallyOpen", prevAutoOpen);
             restoreProp("allure.singleFile", prevSingle);

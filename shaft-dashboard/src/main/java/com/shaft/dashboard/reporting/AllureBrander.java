@@ -4,7 +4,7 @@ import com.shaft.dashboard.config.BrandPack;
 import com.shaft.dashboard.config.ShaftDashboardConfig;
 import com.shaft.dashboard.config.YamlConfigLoader;
 import com.shaft.dashboard.internal.DashboardJson;
-import com.shaft.tools.io.AllureBatchReportHelper;
+import com.shaft.dashboard.results.AllureBatchStager;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -29,7 +29,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Wraps {@link AllureBatchReportHelper#generateFromDirs(List, Path, boolean)} and applies optional
+ * Wraps {@link AllureBatchStager#generateFromDirs(List, Path, boolean, Function)} and applies optional
  * {@link BrandPack} styling ({@code brand.logo}, {@code brand.allureCss}, accent color, and report title)
  * into a self-contained single-file HTML report under {@code target/allure-report/}.
  */
@@ -81,9 +81,8 @@ public final class AllureBrander {
         Objects.requireNonNull(resultDirs, "resultDirs");
         Path outputDir = repoRoot.resolve("target/allure-report").normalize();
         Files.createDirectories(outputDir);
-        AllureBatchReportHelper.BatchReportResult batch = customGenerator != null
-                ? AllureBatchReportHelper.generateFromDirs(resultDirs, outputDir, customGenerator)
-                : AllureBatchReportHelper.generateFromDirs(resultDirs, outputDir, true);
+        AllureBatchStager.BatchReportResult batch =
+                AllureBatchStager.generateFromDirs(resultDirs, outputDir, true, customGenerator);
         Path reportFile = batch.reportFile();
         if (reportFile == null || !Files.isRegularFile(reportFile)) {
             throw new IllegalStateException("Allure report file was not generated");
@@ -353,8 +352,8 @@ public final class AllureBrander {
 
     private static Path buildTempBrandedReport(
             Path realRoot, Path resultsDir, Path tempBuildDir, @Nullable Path themeConfigPath) throws IOException {
-        AllureBatchReportHelper.BatchReportResult batch =
-                AllureBatchReportHelper.generateFromDirs(List.of(resultsDir), tempBuildDir, true);
+        AllureBatchStager.BatchReportResult batch =
+                AllureBatchStager.generateFromDirs(List.of(resultsDir), tempBuildDir, true, null);
         Path reportFile = batch.reportFile();
         if (reportFile == null || !Files.isRegularFile(reportFile)) {
             throw new NoSuchFileException("Unable to generate Allure report from allure-results");
