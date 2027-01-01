@@ -137,6 +137,7 @@ public class PropertiesHelper {
         Properties.baseCapture = ConfigFactory.create(Capture.class);
         Properties.baseOcr = ConfigFactory.create(Ocr.class);
         Properties.baseInfrastructure = ConfigFactory.create(Infrastructure.class);
+        Properties.baseDashboard = ConfigFactory.create(Dashboard.class);
         Properties.initialized = true;
     }
 

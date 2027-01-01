@@ -40,10 +40,14 @@ public final class DashboardProcessStreamer {
     /** Maximum number of buffered log entries retained in memory. */
     public static final int MAX_LOG_LINES = 1500;
 
+    /** Maximum number of completed/historical tasks retained in memory before LRU eviction. */
+    public static final int DEFAULT_MAX_RETAINED_TASKS = 200;
+
     private static final Pattern SUREFIRE_COUNTS = Pattern.compile(
             "Tests run:\\s*(\\d+),\\s*Failures:\\s*(\\d+),\\s*Errors:\\s*(\\d+),\\s*Skipped:\\s*(\\d+)");
 
     private final Path repoRoot;
+    private final int maxRetainedTasks;
     private final AtomicLong seq = new AtomicLong(1);
     private final AtomicLong logSeq = new AtomicLong(0);
     private final Object testRunLock = new Object();
@@ -187,9 +191,15 @@ public final class DashboardProcessStreamer {
         int run(TaskInfo task, Consumer<String> log) throws Exception;
     }
 
-    /** Creates a streamer bound to {@code repoRoot}. */
+    /** Creates a streamer bound to {@code repoRoot} with default bounded task retention. */
     public DashboardProcessStreamer(Path repoRoot) {
+        this(repoRoot, DEFAULT_MAX_RETAINED_TASKS);
+    }
+
+    /** Creates a streamer bound to {@code repoRoot} with explicit bounded task retention ({@code >= 1}). */
+    public DashboardProcessStreamer(Path repoRoot, int maxRetainedTasks) {
         this.repoRoot = repoRoot.toAbsolutePath().normalize();
+        this.maxRetainedTasks = Math.max(1, maxRetainedTasks);
     }
 
     /** Configures an optional secret redactor applied to all emitted log lines. */
@@ -336,6 +346,32 @@ public final class DashboardProcessStreamer {
         }
     }
 
+    /** Atomic snapshot of oldest retained sequence ID and entries strictly after a cursor. */
+    public record LogSlice(long oldestAvailableSeq, List<LogEntry> entries) {}
+
+    /** Returns the oldest retained global log sequence ID, or {@code 0} when empty. */
+    public long oldestAvailableSeq() {
+        synchronized (globalEntries) {
+            LogEntry first = globalEntries.peekFirst();
+            return first == null ? 0L : first.seq();
+        }
+    }
+
+    /** Atomically captures oldest retained sequence ID and all entries strictly after {@code afterSeq}. */
+    public LogSlice snapshotAfter(long afterSeq) {
+        synchronized (globalEntries) {
+            LogEntry first = globalEntries.peekFirst();
+            long oldest = first == null ? 0L : first.seq();
+            List<LogEntry> out = new ArrayList<>();
+            for (LogEntry e : globalEntries) {
+                if (e.seq() > afterSeq) {
+                    out.add(e);
+                }
+            }
+            return new LogSlice(oldest, List.copyOf(out));
+        }
+    }
+
     /** Returns log entries strictly after {@code afterSeq} for duplicate-free SSE reconnection. */
     public List<LogEntry> recentEntriesAfter(long afterSeq) {
         synchronized (globalEntries) {
@@ -381,7 +417,10 @@ public final class DashboardProcessStreamer {
             String name, String kind, TaskRunnerBody body, @Nullable Runnable onFinish) {
         String id = "task-" + seq.getAndIncrement();
         TaskInfo task = new TaskInfo(id, name, kind);
-        tasks.put(id, task);
+        synchronized (tasks) {
+            tasks.put(id, task);
+            evictExcessFinishedTasksLocked();
+        }
         Thread worker = new Thread(
                 () -> executeTaskThread(task, id, name, kind, body, onFinish),
                 "shaft-dash-" + id);
@@ -441,6 +480,22 @@ public final class DashboardProcessStreamer {
         appendGlobal(
                 "[" + task.finishedAt + "] [" + id + "] END status=" + task.status + " exit=" + task.exitCode,
                 "end", id, name, kind, task.status);
+        synchronized (tasks) {
+            evictExcessFinishedTasksLocked();
+        }
+    }
+
+    private void evictExcessFinishedTasksLocked() {
+        if (tasks.size() <= maxRetainedTasks) {
+            return;
+        }
+        var it = tasks.entrySet().iterator();
+        while (tasks.size() > maxRetainedTasks && it.hasNext()) {
+            TaskInfo candidate = it.next().getValue();
+            if (!"running".equals(candidate.status) && !candidate.cleanupInProgress) {
+                it.remove();
+            }
+        }
     }
 
     /** Stops a running task and terminates its process tree. */

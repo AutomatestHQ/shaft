@@ -1,5 +1,6 @@
 package com.shaft.commandline.command;
 
+import com.shaft.commandline.dashboard.AgentDashboardInspector;
 import com.shaft.dashboard.DashboardFacade;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine.Command;
@@ -7,7 +8,10 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
+import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
 
@@ -18,8 +22,11 @@ import java.util.concurrent.Callable;
 @Command(
         mixinStandardHelpOptions = true,
         name = "dashboard",
-        subcommands = {DashboardCommand.InitThemeSubcommand.class},
-        description = "Local execution dashboard: web UI on 127.0.0.1, test runner, environment probe, results diff, theme validation, and CI/CD scheduler (--self-test | --validate-theme <path> | init-theme | --list-schedules | --run-schedule <id> | --generate-allure).")
+        subcommands = {
+                DashboardCommand.InitThemeSubcommand.class,
+                DashboardCommand.InspectSubcommand.class
+        },
+        description = "Local execution dashboard: web UI on 127.0.0.1, test runner, environment probe, results diff, theme validation, agent inspect, and CI/CD scheduler (--self-test | --validate-theme <path> | init-theme | inspect | --list-schedules | --run-schedule <id> | --generate-allure).")
 public final class DashboardCommand implements Callable<Integer> {
 
     /** Default preferred loopback HTTP port. */
@@ -154,6 +161,62 @@ public final class DashboardCommand implements Callable<Integer> {
             return DashboardFacade.executeInitTheme(
                     Path.of(output), force, json,
                     spec.commandLine().getOut(), spec.commandLine().getErr());
+        }
+    }
+
+    /** Subcommand {@code shaft-cli dashboard inspect} slicing {@code events.ndjson} for AI agents (#8865). */
+    @Command(
+            mixinStandardHelpOptions = true,
+            name = "inspect",
+            description = "Inspect a live events.ndjson stream without a browser (summary | failures | heals | diff | gate).")
+    public static final class InspectSubcommand implements Callable<Integer> {
+
+        @Option(names = {"-f", "--file"}, required = true,
+                description = "Path to events.ndjson file.")
+        private String file = "";
+
+        @Option(names = {"-m", "--mode"}, defaultValue = "summary",
+                description = "Inspection slice mode: summary, failures, heals, diff, or gate (default: summary).")
+        private String mode = "summary";
+
+        @Option(names = "--json",
+                description = "Emit machine-readable JSON output.")
+        private boolean json;
+
+        @SuppressWarnings("NullAway.Init")
+        @Spec
+        private CommandSpec spec;
+
+        /** Creates the {@code inspect} subcommand. */
+        public InspectSubcommand() {
+        }
+
+        @Override
+        public Integer call() {
+            PrintWriter out = spec.commandLine().getOut();
+            PrintWriter err = spec.commandLine().getErr();
+            Path target;
+            try {
+                target = Path.of(file);
+            } catch (InvalidPathException e) {
+                err.println("Invalid events.ndjson path: " + e.getMessage());
+                return 2;
+            }
+            if (!Files.isRegularFile(target)) {
+                err.println("events.ndjson file not found: " + target);
+                return 2;
+            }
+            try {
+                AgentDashboardInspector.InspectionReport report = AgentDashboardInspector.inspectFile(target, mode);
+                out.print(json ? report.json() + "\n" : report.markdown());
+                if ("gate".equals(report.mode()) && !report.gatePassed()) {
+                    return 1;
+                }
+                return 0;
+            } catch (IOException e) {
+                err.println("Failed to read events.ndjson: " + e.getMessage());
+                return 1;
+            }
         }
     }
 

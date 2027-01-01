@@ -69,6 +69,8 @@ public class Properties {
     static Capture baseCapture;
     static Ocr baseOcr;
     static Infrastructure baseInfrastructure;
+    @SuppressWarnings("NullAway.Init")
+    static Dashboard baseDashboard;
 
     // -------------------------------------------------------------------------
     // Thread-local override configs – updated by set() calls on each thread.
@@ -97,6 +99,7 @@ public class Properties {
     static final ThreadLocal<Capture> captureOverride = new ThreadLocal<>();
     static final ThreadLocal<Ocr> ocrOverride = new ThreadLocal<>();
     static final ThreadLocal<Infrastructure> infrastructureOverride = new ThreadLocal<>();
+    static final ThreadLocal<Dashboard> dashboardOverride = new ThreadLocal<>();
 
     // -------------------------------------------------------------------------
     // Public proxy fields – fully API-compatible with the previous static fields.
@@ -131,6 +134,8 @@ public class Properties {
     public static final Ocr ocr = createProxy(Ocr.class, ocrOverride, () -> baseOcr);
     public static final Infrastructure infrastructure = createProxy(Infrastructure.class,
             infrastructureOverride, () -> baseInfrastructure);
+    public static final Dashboard dashboard = createProxy(Dashboard.class,
+            dashboardOverride, () -> baseDashboard);
 
     // Read-only properties – not mutable after initialisation, no proxy needed.
     public static Internal internal;
@@ -261,6 +266,7 @@ public class Properties {
         captureOverride.remove();
         ocrOverride.remove();
         infrastructureOverride.remove();
+        dashboardOverride.remove();
         synchronized (Properties.class) {
             if (pristineBaseFlags != null) {
                 baseFlags = pristineBaseFlags;

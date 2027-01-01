@@ -1554,6 +1554,124 @@
       "type": "String"
     },
     {
+      "category": "dashboard",
+      "defaultValue": "127.0.0.1",
+      "description": "Returns loopback bind address (fail-closed to loopback hosts by default).",
+      "enumValues": [],
+      "key": "dashboard.bind",
+      "ownerInterface": "Dashboard",
+      "secret": false,
+      "type": "String"
+    },
+    {
+      "category": "dashboard",
+      "defaultValue": "false",
+      "description": "Returns whether the in-process live dashboard cockpit auto-starts during test execution.",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "dashboard.enabled",
+      "ownerInterface": "Dashboard",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "dashboard",
+      "defaultValue": "false",
+      "description": "Returns explicit override allowing browser auto-open even when CI=true.",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "dashboard.forceOpenInCi",
+      "ownerInterface": "Dashboard",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "dashboard",
+      "defaultValue": "120",
+      "description": "Returns seconds to keep the live cockpit open after run completion (120 local, 0 CI).",
+      "enumValues": [],
+      "key": "dashboard.keepAliveSeconds",
+      "ownerInterface": "Dashboard",
+      "secret": false,
+      "type": "int"
+    },
+    {
+      "category": "dashboard",
+      "defaultValue": "true",
+      "description": "Returns whether live SSE/NDJSON event streaming is active.",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "dashboard.liveStream",
+      "ownerInterface": "Dashboard",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "dashboard",
+      "defaultValue": "true",
+      "description": "Returns whether to open the default browser automatically on local runs (auto-disabled in CI).",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "dashboard.openBrowser",
+      "ownerInterface": "Dashboard",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "dashboard",
+      "defaultValue": "18765",
+      "description": "Returns HTTP bind port (0 picks an ephemeral port written to .shaft-dashboard/live-endpoint.json).",
+      "enumValues": [],
+      "key": "dashboard.port",
+      "ownerInterface": "Dashboard",
+      "secret": false,
+      "type": "int"
+    },
+    {
+      "category": "dashboard",
+      "defaultValue": "false",
+      "description": "Returns whether quality gate evaluation runs automatically at end of execution.",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "dashboard.qualityGateEnabled",
+      "ownerInterface": "Dashboard",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "dashboard",
+      "defaultValue": "false",
+      "description": "Returns whether hybrid flake quarantine evaluation is active.",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "dashboard.quarantineEnabled",
+      "ownerInterface": "Dashboard",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "dashboard",
+      "defaultValue": "30",
+      "description": "Returns maximum bounded LRU runs retained in memory (1..500).",
+      "enumValues": [],
+      "key": "dashboard.retentionRuns",
+      "ownerInterface": "Dashboard",
+      "secret": false,
+      "type": "int"
+    },
+    {
       "category": "timeouts",
       "defaultValue": "30",
       "description": "Timeout in seconds for database login. Default: 30. Unit: seconds.",
@@ -5767,6 +5885,6 @@
       "type": "String"
     }
   ],
-  "propertyCount": 501,
+  "propertyCount": 511,
   "schemaVersion": "1.0"
 }

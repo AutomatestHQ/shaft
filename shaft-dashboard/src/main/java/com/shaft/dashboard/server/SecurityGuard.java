@@ -124,12 +124,17 @@ final class SecurityGuard {
             return false;
         }
         String normalized = host.trim().toLowerCase(Locale.ROOT);
-        return normalized.equals("127.0.0.1:" + actualPort)
+        if (normalized.equals("127.0.0.1:" + actualPort)
                 || normalized.equals("localhost:" + actualPort)
-                || normalized.equals("[::1]:" + actualPort)
-                || normalized.equals("127.0.0.1")
-                || normalized.equals("localhost")
-                || normalized.equals("[::1]");
+                || normalized.equals("[::1]:" + actualPort)) {
+            return true;
+        }
+        if (actualPort == 80 || actualPort == 443) {
+            return normalized.equals("127.0.0.1")
+                    || normalized.equals("localhost")
+                    || normalized.equals("[::1]");
+        }
+        return false;
     }
 
     boolean isAllowedOrigin(Headers headers, int actualPort) {
@@ -184,7 +189,8 @@ final class SecurityGuard {
                 return false;
             }
             int port = uri.getPort();
-            return port == -1 || port == actualPort;
+            int effectivePort = port == -1 ? ("https".equalsIgnoreCase(scheme) ? 443 : 80) : port;
+            return effectivePort == actualPort;
         } catch (IllegalArgumentException e) {
             return false;
         }

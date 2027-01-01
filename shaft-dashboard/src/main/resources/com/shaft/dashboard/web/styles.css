@@ -622,3 +622,30 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
   *, *::before, *::after { animation-duration: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0ms !important; }
   .btn:active { transform: none !important; }
 }
+
+/* Caliber v2.1 time-travel step scrubber & amber SELF_HEAL_RECEIPT badges (#8865) */
+.self-heal-receipt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 3px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border: 1px solid var(--shaft-control-border);
+  font-size: 12px;
+  font-weight: 700;
+}
+.step-scrubber-panel {
+  margin-block: 12px;
+  padding-block: 12px;
+  padding-inline: 14px;
+  background: var(--shaft-surface-alt);
+  border: 1px solid var(--shaft-control-border);
+  border-radius: 10px;
+}
+.step-scrubber-range {
+  inline-size: 100%;
+  accent-color: var(--shaft-link);
+}

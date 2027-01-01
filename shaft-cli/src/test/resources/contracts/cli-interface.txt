@@ -130,6 +130,12 @@ shaft-cli dashboard init-theme
   option -V,--version arity=0
   option -h,--help arity=0
   option -o,--output arity=1
+shaft-cli dashboard inspect
+  option --json arity=0
+  option -V,--version arity=0
+  option -f,--file arity=1 required
+  option -h,--help arity=0
+  option -m,--mode arity=1
 shaft-cli db
   option --args arity=1
   option --auto-session arity=0

@@ -251,11 +251,7 @@ final class ApiRouteSupport {
             @Nullable String query,
             DashboardProcessStreamer streamer,
             BooleanSupplier serverRunning) throws IOException {
-        Map<String, String> qp = parseQueryParams(query);
-        long afterSeq = parseLongParam(qp.get("after"), -1L);
-        if (afterSeq < 0L) {
-            afterSeq = parseLongParam(ex.getRequestHeaders().getFirst("Last-Event-ID"), 0L);
-        }
+        long afterSeq = resolveSseAfterSeq(ex, query);
         Headers h = ex.getResponseHeaders();
         SecurityGuard.applyStandardHeaders(h, false);
         h.set("Content-Type", "text/event-stream; charset=utf-8");
@@ -264,40 +260,11 @@ final class ApiRouteSupport {
         ex.sendResponseHeaders(200, 0);
 
         BlockingQueue<LogEntry> queue = new LinkedBlockingQueue<>(500);
-        Consumer<LogEntry> listener = entry -> {
-            if (!queue.offer(entry)) {
-                queue.poll();
-                if (!queue.offer(entry)) {
-                    // Drop oldest entry when slow subscriber cannot keep up.
-                    return;
-                }
-            }
-        };
+        Consumer<LogEntry> listener = entry -> enqueueSseEntry(queue, entry);
         streamer.addListener(listener);
         try (OutputStream os = ex.getResponseBody()) {
-            os.write(": connected\n\n".getBytes(StandardCharsets.UTF_8));
-            long lastSentSeq = afterSeq;
-            for (LogEntry existing : streamer.recentEntriesAfter(afterSeq)) {
-                writeSseEntry(os, existing);
-                lastSentSeq = Math.max(lastSentSeq, existing.seq());
-            }
-            os.flush();
-            long keepaliveDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
-            while (serverRunning.getAsBoolean()) {
-                LogEntry next = queue.poll(500, TimeUnit.MILLISECONDS);
-                if (next == null) {
-                    if (serverRunning.getAsBoolean() && System.nanoTime() - keepaliveDeadlineNanos >= 0) {
-                        os.write(": keepalive\n\n".getBytes(StandardCharsets.UTF_8));
-                        os.flush();
-                        keepaliveDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
-                    }
-                } else if (next.seq() > lastSentSeq) {
-                    writeSseEntry(os, next);
-                    lastSentSeq = next.seq();
-                    os.flush();
-                    keepaliveDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
-                }
-            }
+            long lastSentSeq = writeInitialSseBacklog(os, streamer, afterSeq);
+            drainLiveSseLoop(os, queue, serverRunning, lastSentSeq);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (IOException ignored) {
@@ -305,6 +272,78 @@ final class ApiRouteSupport {
         } finally {
             streamer.removeListener(listener);
         }
+    }
+
+    private static long resolveSseAfterSeq(HttpExchange ex, @Nullable String query) {
+        Map<String, String> qp = parseQueryParams(query);
+        long afterSeq = parseLongParam(qp.get("after"), -1L);
+        return afterSeq >= 0L ? afterSeq : parseLongParam(ex.getRequestHeaders().getFirst("Last-Event-ID"), 0L);
+    }
+
+    private static void enqueueSseEntry(BlockingQueue<LogEntry> queue, LogEntry entry) {
+        if (!queue.offer(entry)) {
+            queue.poll();
+            queue.offer(entry);
+        }
+    }
+
+    private static long writeInitialSseBacklog(
+            OutputStream os, DashboardProcessStreamer streamer, long afterSeq) throws IOException {
+        os.write(": connected\n\n".getBytes(StandardCharsets.UTF_8));
+        DashboardProcessStreamer.LogSlice snapshot = streamer.snapshotAfter(afterSeq);
+        long oldestSeq = snapshot.oldestAvailableSeq();
+        if (afterSeq > 0L && oldestSeq > afterSeq + 1L) {
+            writeSseGap(os, oldestSeq - afterSeq - 1L, oldestSeq);
+        }
+        long lastSentSeq = afterSeq;
+        for (LogEntry existing : snapshot.entries()) {
+            writeSseEntry(os, existing);
+            lastSentSeq = Math.max(lastSentSeq, existing.seq());
+        }
+        os.flush();
+        return lastSentSeq;
+    }
+
+    private static void drainLiveSseLoop(
+            OutputStream os,
+            BlockingQueue<LogEntry> queue,
+            BooleanSupplier serverRunning,
+            long initialLastSentSeq) throws IOException, InterruptedException {
+        long lastSentSeq = initialLastSentSeq;
+        long keepaliveDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (serverRunning.getAsBoolean()) {
+            LogEntry next = queue.poll(500, TimeUnit.MILLISECONDS);
+            if (next == null) {
+                keepaliveDeadlineNanos = maybeWriteKeepalive(os, serverRunning, keepaliveDeadlineNanos);
+            } else if (next.seq() > lastSentSeq) {
+                if (lastSentSeq > 0L && next.seq() > lastSentSeq + 1L) {
+                    writeSseGap(os, next.seq() - lastSentSeq - 1L, next.seq());
+                }
+                writeSseEntry(os, next);
+                lastSentSeq = next.seq();
+                os.flush();
+                keepaliveDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+            }
+        }
+    }
+
+    private static long maybeWriteKeepalive(
+            OutputStream os, BooleanSupplier serverRunning, long deadlineNanos) throws IOException {
+        if (serverRunning.getAsBoolean() && System.nanoTime() - deadlineNanos >= 0) {
+            os.write(": keepalive\n\n".getBytes(StandardCharsets.UTF_8));
+            os.flush();
+            return System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        }
+        return deadlineNanos;
+    }
+
+    private static void writeSseGap(OutputStream os, long droppedCount, long oldestAvailableSeq) throws IOException {
+        String gapFrame = "event: gap\ndata: "
+                + DashboardJson.stringify(Map.of(
+                        "droppedCount", droppedCount,
+                        "oldestAvailableSeq", oldestAvailableSeq))
+                + "\n\n";
+        os.write(gapFrame.getBytes(StandardCharsets.UTF_8));
     }
 
     private static void writeSseEntry(OutputStream os, LogEntry entry) throws IOException {

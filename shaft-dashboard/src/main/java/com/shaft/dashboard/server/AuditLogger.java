@@ -5,6 +5,7 @@ import com.shaft.dashboard.internal.HostEnvSupport;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,13 +25,20 @@ public final class AuditLogger {
 
     private static final int DEFAULT_LIMIT = 100;
     private static final int MAX_LIMIT = 1000;
+    static final int DEFAULT_TAIL_MAX_BYTES = 512 * 1024;
 
     private final Path auditFile;
+    private final int maxTailBytes;
     private final Object writeLock = new Object();
 
     /** Creates an audit logger storing events under {@code <repoRoot>/.shaft-dashboard/audit.jsonl}. */
     public AuditLogger(Path repoRoot) {
+        this(repoRoot, DEFAULT_TAIL_MAX_BYTES);
+    }
+
+    AuditLogger(Path repoRoot, int maxTailBytes) {
         this.auditFile = repoRoot.toAbsolutePath().normalize().resolve(".shaft-dashboard/audit.jsonl");
+        this.maxTailBytes = Math.max(64, maxTailBytes);
     }
 
     /** Returns the backing audit JSONL file path. */
@@ -107,13 +115,60 @@ public final class AuditLogger {
             if (!Files.isRegularFile(auditFile) || Files.isSymbolicLink(auditFile)) {
                 return List.of();
             }
-            try {
-                return Files.readAllLines(auditFile, StandardCharsets.UTF_8);
+            try (RandomAccessFile raf = new RandomAccessFile(auditFile.toFile(), "r")) {
+                return decodeTailSlice(raf, maxTailBytes);
             } catch (IOException ignored) {
                 // Unreadable log returns empty list.
                 return List.of();
             }
         }
+    }
+
+    private static List<String> decodeTailSlice(RandomAccessFile raf, int limitBytes) throws IOException {
+        long len = raf.length();
+        if (len <= 0L) {
+            return List.of();
+        }
+        long start = Math.max(0L, len - limitBytes);
+        boolean startsAtBoundary = isLineBoundary(raf, start);
+        byte[] buf = new byte[(int) (len - start)];
+        raf.seek(start);
+        raf.readFully(buf);
+        int offset = findLineStartOffset(buf, startsAtBoundary);
+        if (offset < 0) {
+            return List.of();
+        }
+        return splitNonBlankLines(new String(buf, offset, buf.length - offset, StandardCharsets.UTF_8));
+    }
+
+    private static boolean isLineBoundary(RandomAccessFile raf, long start) throws IOException {
+        if (start == 0L) {
+            return true;
+        }
+        raf.seek(start - 1L);
+        return raf.readByte() == '\n';
+    }
+
+    private static int findLineStartOffset(byte[] buf, boolean startsAtBoundary) {
+        if (startsAtBoundary) {
+            return 0;
+        }
+        for (int i = 0; i < buf.length; i++) {
+            if (buf[i] == '\n') {
+                return i + 1;
+            }
+        }
+        return -1;
+    }
+
+    private static List<String> splitNonBlankLines(String text) {
+        List<String> lines = new ArrayList<>();
+        for (String line : text.split("\\R", -1)) {
+            if (!line.isBlank()) {
+                lines.add(line);
+            }
+        }
+        return lines;
     }
 
     private static List<Map<String, Object>> parseRecentEntries(List<String> lines, int limit) {
