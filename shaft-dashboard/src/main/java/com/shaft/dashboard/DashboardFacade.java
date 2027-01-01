@@ -406,11 +406,11 @@ public final class DashboardFacade {
             return 1;
         }
         String url = server.getUrl();
+        logContrastWarningsOnStartup(repoRoot, themeConfig, err);
         out.println("SHAFT Execution Dashboard running at " + url
                 + " (bind=" + validated.bindHost() + ", auth=" + validated.authMode() + ")");
         out.println("Repository root: " + repoRoot);
         out.flush();
-        logContrastWarningsOnStartup(repoRoot, themeConfig, err);
 
         CountDownLatch latch = new CountDownLatch(1);
         SwingControlWindow miniWindow = openInteractiveUi(
