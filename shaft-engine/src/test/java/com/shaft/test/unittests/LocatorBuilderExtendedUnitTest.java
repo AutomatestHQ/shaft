@@ -316,6 +316,13 @@ public class LocatorBuilderExtendedUnitTest {
 
     // ─── combined attribute chaining with axis ─────────────────────────────────
 
+    @Test(description = "An index before byAxis() should only apply to the element before the axis")
+    public void indexBeforeAnAxisShouldNotApplyToTheElementAfterIt() {
+        By locator = Locator.hasTagName("tr").hasIndex(2)
+                .byAxis().descendant("button").hasText("Edit").build();
+        Assert.assertEquals(locator.toString(), "By.xpath: (//tr)[2]//descendant::button[.=\"Edit\"]");
+    }
+
     @Test(description = "Axis followed by attribute predicate should produce compound expression")
     public void axisThenAttributePredicateShouldProduceCompoundExpression() {
         By locator = Locator.hasTagName("label")

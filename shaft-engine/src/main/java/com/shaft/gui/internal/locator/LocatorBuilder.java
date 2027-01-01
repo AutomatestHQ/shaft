@@ -139,6 +139,7 @@ public class LocatorBuilder {
     public XpathAxis byAxis() {
         mode.set(Locators.XPATH);
         partialXpath = buildXpathExpression();
+        order = ""; // the index belongs to the element before the axis
         return new XpathAxis(this);
     }
 
