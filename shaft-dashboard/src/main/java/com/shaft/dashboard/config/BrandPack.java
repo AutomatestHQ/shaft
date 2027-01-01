@@ -140,6 +140,11 @@ public record BrandPack(
         return new BrandPack(DEFAULT_ACCENT_COLOR, null, null, null);
     }
 
+    /** Validates configured color tokens against WCAG 2.2 AA and SC 1.4.11 contrast rules (#8872). */
+    public List<BrandPackContrastValidator.ContrastFinding> validateContrast() {
+        return BrandPackContrastValidator.validate(this);
+    }
+
     /** Validates {@code #RRGGBB} hex color or throws {@link IllegalArgumentException}. */
     public static String validateAccentColor(@Nullable String raw) {
         if (raw == null || raw.isBlank()) {
@@ -565,6 +570,10 @@ public record BrandPack(
         m.put("heroTitle", heroTitle);
         m.put("heroSubtitle", heroSubtitle);
         m.put("allureLogoFilePattern", allureLogoFilePattern);
+        List<Map<String, Object>> contrastWarnings = validateContrast().stream()
+                .map(BrandPackContrastValidator.ContrastFinding::toMap)
+                .toList();
+        m.put("contrastWarnings", contrastWarnings);
         return m;
     }
 

@@ -1,6 +1,7 @@
 package com.shaft.dashboard;
 
 import com.shaft.dashboard.config.BrandPack;
+import com.shaft.dashboard.config.BrandPackContrastValidator;
 import com.shaft.dashboard.config.ShaftDashboardConfig;
 import com.shaft.dashboard.config.YamlConfigLoader;
 import com.shaft.dashboard.internal.DashboardJson;
@@ -18,8 +19,12 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -405,6 +410,7 @@ public final class DashboardFacade {
                 + " (bind=" + validated.bindHost() + ", auth=" + validated.authMode() + ")");
         out.println("Repository root: " + repoRoot);
         out.flush();
+        logContrastWarningsOnStartup(repoRoot, themeConfig, err);
 
         CountDownLatch latch = new CountDownLatch(1);
         SwingControlWindow miniWindow = openInteractiveUi(
@@ -456,6 +462,118 @@ public final class DashboardFacade {
                 // JVM shutdown already in progress.
             }
         }
+    }
+
+    /**
+     * Strictly validates a custom theme JSON file for schema, containment, and WCAG 2.2 AA / SC 1.4.11
+     * contrast compliance (#8872). Exits {@code 0} when compliant and {@code 1} on any violation.
+     */
+    public static int executeValidateTheme(
+            Path repoRoot, Path themeConfigPath, boolean json, PrintWriter out, PrintWriter err) {
+        Path normalizedRoot = repoRoot.toAbsolutePath().normalize();
+        try {
+            BrandPack brand = BrandPack.fromJsonFile(normalizedRoot, themeConfigPath);
+            List<BrandPackContrastValidator.ContrastFinding> findings = brand.validateContrast();
+            if (json) {
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("valid", findings.isEmpty());
+                payload.put("themeConfig", themeConfigPath.toAbsolutePath().normalize().toString());
+                payload.put("findingCount", findings.size());
+                payload.put("findings", findings.stream()
+                        .map(BrandPackContrastValidator.ContrastFinding::toMap)
+                        .toList());
+                out.println(DashboardJson.pretty(payload));
+                out.flush();
+            } else if (findings.isEmpty()) {
+                out.println("Theme OK (WCAG 2.2 AA & SC 1.4.11 compliant): " + themeConfigPath);
+                out.flush();
+            } else {
+                err.println("Theme validation FAILED (" + findings.size() + " contrast violation(s)):");
+                for (BrandPackContrastValidator.ContrastFinding f : findings) {
+                    err.println("  - " + f.message());
+                }
+                err.flush();
+            }
+            return findings.isEmpty() ? 0 : 1;
+        } catch (IOException | RuntimeException e) {
+            if (json) {
+                out.println(DashboardJson.pretty(Map.of(
+                        "valid", false,
+                        "themeConfig", themeConfigPath.toString(),
+                        "error", String.valueOf(e.getMessage()))));
+                out.flush();
+            } else {
+                err.println("Theme validation FAILED: " + e.getMessage());
+                err.flush();
+            }
+            return 1;
+        }
+    }
+
+    /**
+     * Scaffolds a WCAG 2.2 AA Caliber v2.1 compliant theme JSON template at {@code outputPath} (#8872).
+     */
+    public static int executeInitTheme(
+            Path outputPath, boolean force, boolean json, PrintWriter out, PrintWriter err) {
+        Path target = outputPath.toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(target)) {
+            return emitInitThemeError(target, "Refusing to write theme template through symbolic link: " + target,
+                    json, out, err);
+        }
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS) && !force) {
+            return emitInitThemeError(target, "Theme file already exists (pass --force to overwrite): " + target,
+                    json, out, err);
+        }
+        try {
+            Path parent = target.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            StandardOpenOption[] openOpts = force
+                    ? new StandardOpenOption[]{
+                            StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE}
+                    : new StandardOpenOption[]{StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE};
+            Files.writeString(
+                    target, BrandPackContrastValidator.defaultThemeTemplateJson(), StandardCharsets.UTF_8, openOpts);
+            if (json) {
+                out.println(DashboardJson.pretty(Map.of(
+                        "created", true,
+                        "path", target.toString(),
+                        "wcagCompliant", true)));
+                out.flush();
+            } else {
+                out.println("Created WCAG 2.2 AA Caliber v2.1 theme template: " + target);
+                out.flush();
+            }
+            return 0;
+        } catch (IOException e) {
+            return emitInitThemeError(target, "Failed to write theme template: " + e.getMessage(), json, out, err);
+        }
+    }
+
+    private static int emitInitThemeError(
+            Path target, String msg, boolean json, PrintWriter out, PrintWriter err) {
+        if (json) {
+            out.println(DashboardJson.pretty(Map.of("created", false, "path", target.toString(), "error", msg)));
+            out.flush();
+        } else {
+            err.println(msg);
+            err.flush();
+        }
+        return 1;
+    }
+
+    private static void logContrastWarningsOnStartup(
+            Path repoRoot, @Nullable Path themeConfig, PrintWriter err) {
+        ShaftDashboardConfig cfg = YamlConfigLoader.loadOrDefault(repoRoot, themeConfig);
+        List<BrandPackContrastValidator.ContrastFinding> findings = cfg.brand().validateContrast();
+        if (findings.isEmpty()) {
+            return;
+        }
+        for (BrandPackContrastValidator.ContrastFinding finding : findings) {
+            err.println("[theme-contrast-warning] " + finding.message());
+        }
+        err.flush();
     }
 
     private static void closeQuietly(@Nullable SwingControlWindow window) {

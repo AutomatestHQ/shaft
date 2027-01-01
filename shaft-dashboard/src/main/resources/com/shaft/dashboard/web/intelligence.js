@@ -24,6 +24,14 @@
     const contentEl = document.getElementById('intel-content');
     if (!summaryEl || !contentEl || !data) return;
 
+    if (data.doctorAvailable === false) {
+      summaryEl.innerHTML = `<div class="info-banner" data-doctor-unavailable="true" style="grid-column:1 / -1;">
+        <strong>Slim Core Mode:</strong> ${esc(data.doctorUnavailableHint || 'Install shaft-cli or add shaft-doctor to the classpath to enable Doctor failure intelligence.')}
+      </div>`;
+      contentEl.innerHTML = `<div class="info-banner">${esc(data.doctorUnavailableHint || 'Doctor analytics unavailable in slim core mode.')}</div>`;
+      return;
+    }
+
     const flakes = data.flakes || { rows: [] };
     const clusters = data.errorClusters || { clusters: [] };
     const tags = data.smartTags || { rows: [] };

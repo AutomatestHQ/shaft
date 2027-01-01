@@ -212,6 +212,20 @@ class DoctorAnalyticsBridgeTest {
         assertNotNull(new DoctorAnalyticsBridge(emptyRepo).analyze(null, 5, 2).get("flakes"));
     }
 
+    @Test
+    void degradesGracefullyWhenDoctorSpiProviderIsAbsent(@TempDir Path repo) {
+        DoctorAnalyticsBridge slimBridge = new DoctorAnalyticsBridge(repo, null);
+        assertFalse(slimBridge.isDoctorAvailable());
+        Map<String, Object> payload = slimBridge.analyze(null, 10, 3);
+        assertEquals(false, payload.get("doctorAvailable"));
+        assertTrue(String.valueOf(payload.get("doctorUnavailableHint")).contains("shaft-doctor"));
+        assertNotNull(payload.get("flakes"));
+        assertNotNull(payload.get("errorClusters"));
+        assertNotNull(payload.get("healInsights"));
+        assertThrows(IllegalStateException.class, () -> slimBridge.confirmLabel("sig", "TEST"));
+        assertThrows(IllegalStateException.class, () -> slimBridge.updateMute(Map.of("action", "mute", "testId", "t1")));
+    }
+
     private static void createArchive(Path repo, String folder, String flakyStatus, String alwaysStatus)
             throws Exception {
         Path dir = Files.createDirectories(repo.resolve("target/run-archive/" + folder + "/allure-results"));

@@ -136,15 +136,28 @@ public final class ShaftDashboardConfig {
         }
     }
 
-    /** Declarative overview documentation card sourced from a repo-contained markdown file. */
-    public record OverviewDocConfig(String id, String title, String path, String type) {
+    /** Default maximum parsed rows/items streamed per overview documentation panel. */
+    public static final int DEFAULT_OVERVIEW_MAX_ROWS = 500;
+    /** Default maximum UTF-8 bytes streamed per overview documentation panel (1 MiB). */
+    public static final long DEFAULT_OVERVIEW_MAX_BYTES = 1024L * 1024L;
 
-        /** Normalizes nullable strings. */
+    /** Declarative overview documentation card sourced from a repo-contained markdown file. */
+    public record OverviewDocConfig(
+            String id, String title, String path, String type, int maxRows, long maxBytes) {
+
+        /** Backward-compatible 4-arg constructor using default row and byte budgets. */
+        public OverviewDocConfig(String id, String title, String path, String type) {
+            this(id, title, path, type, DEFAULT_OVERVIEW_MAX_ROWS, DEFAULT_OVERVIEW_MAX_BYTES);
+        }
+
+        /** Normalizes nullable strings and non-positive row/byte budgets. */
         public OverviewDocConfig {
             id = id == null ? "" : id;
             title = title == null ? "" : title;
             path = path == null ? "" : path;
             type = type == null ? "markdown-table" : type;
+            maxRows = maxRows <= 0 ? DEFAULT_OVERVIEW_MAX_ROWS : maxRows;
+            maxBytes = maxBytes <= 0L ? DEFAULT_OVERVIEW_MAX_BYTES : maxBytes;
         }
     }
 

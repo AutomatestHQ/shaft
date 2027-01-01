@@ -141,11 +141,29 @@
     });
   }
 
+  function linearizeChannel(byteVal) {
+    const c = byteVal / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+
   function hexLuminance(hex) {
-    const r = parseInt(hex.slice(1, 3), 16) / 255;
-    const g = parseInt(hex.slice(3, 5), 16) / 255;
-    const b = parseInt(hex.slice(5, 7), 16) / 255;
+    const r = linearizeChannel(parseInt(hex.slice(1, 3), 16));
+    const g = linearizeChannel(parseInt(hex.slice(3, 5), 16));
+    const b = linearizeChannel(parseInt(hex.slice(5, 7), 16));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function contrastRatio(hexA, hexB) {
+    const l1 = hexLuminance(hexA);
+    const l2 = hexLuminance(hexB);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+
+  function formatByteSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MiB`;
+    if (n >= 1024) return `${(n / 1024).toFixed(1)} KiB`;
+    return `${n} B`;
   }
 
   function isValidHex(val) {
@@ -172,7 +190,9 @@
 
     if (effectiveAccent) {
       rootStyle.setProperty('--shaft-accent', effectiveAccent);
-      rootStyle.setProperty('--shaft-on-accent', hexLuminance(effectiveAccent) > 0.45 ? '#0F172A' : '#FFFFFF');
+      const onAccent = contrastRatio(effectiveAccent, '#0F172A') >= contrastRatio(effectiveAccent, '#FFFFFF')
+        ? '#0F172A' : '#FFFFFF';
+      rootStyle.setProperty('--shaft-on-accent', onAccent);
       if (isDark && accentDark) {
         rootStyle.setProperty('--shaft-link', accentDark);
         rootStyle.removeProperty('--shaft-focus-ring');
@@ -298,6 +318,18 @@
     if (heroTitleEl && brand.heroTitle) {
       heroTitleEl.textContent = brand.heroTitle;
     }
+    const themeWarnPill = document.getElementById('pill-theme-warn');
+    if (themeWarnPill) {
+      const contrastWarns = Array.isArray(brand.contrastWarnings) ? brand.contrastWarnings : [];
+      if (contrastWarns.length > 0) {
+        themeWarnPill.textContent = `Theme: ${contrastWarns.length} contrast warning${contrastWarns.length > 1 ? 's' : ''}`;
+        themeWarnPill.title = contrastWarns.map(w => w.message || '').filter(Boolean).join('\n');
+        themeWarnPill.classList.remove('hidden');
+      } else {
+        themeWarnPill.classList.add('hidden');
+        themeWarnPill.removeAttribute('title');
+      }
+    }
     const heroSubtitleEl = document.getElementById('hero-subtitle');
     if (heroSubtitleEl && brand.heroSubtitle) {
       heroSubtitleEl.textContent = brand.heroSubtitle;
@@ -412,6 +444,9 @@
     }
     wrap.classList.remove('hidden');
     wrap.innerHTML = panels.map(p => {
+      const truncNotice = p.truncated
+        ? `<div class="info-banner" data-overview-truncated="true">Showing first ${esc(String(p.shownRows ?? 0))} item(s) (document size ${esc(formatByteSize(p.totalBytes || 0))}; configure <code>maxRows</code> / <code>maxBytes</code> in <code>shaft-dashboard.yaml</code> to adjust).</div>`
+        : '';
       if (p.type === 'markdown-table') {
         const headers = (p.headers || []).map(h => `<th>${esc(h)}</th>`).join('');
         const rows = (p.rows || []).map(row =>
@@ -419,6 +454,7 @@
         ).join('') || `<tr><td colspan="${Math.max(1, (p.headers || []).length)}" class="muted">No rows.</td></tr>`;
         return `<div class="card" data-overview-panel="${esc(p.id)}">
           <div class="card-header"><div><h2>${esc(p.title || p.id)}</h2></div><span class="badge badge-info">Table</span></div>
+          ${truncNotice}
           <div class="table-wrap"><table class="data-table"><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table></div>
         </div>`;
       }
@@ -431,6 +467,7 @@
         `).join('') || '<div class="muted">No digest items.</div>';
         return `<div class="card" data-overview-panel="${esc(p.id)}">
           <div class="card-header"><div><h2>${esc(p.title || p.id)}</h2></div><span class="badge badge-warn">Digest</span></div>
+          ${truncNotice}
           ${sections}
         </div>`;
       }

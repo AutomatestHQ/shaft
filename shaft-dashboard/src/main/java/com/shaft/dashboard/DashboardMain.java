@@ -71,6 +71,19 @@ public final class DashboardMain {
     private static int dispatchCommand(
             ParsedArgs parsed, PrintWriter out, PrintWriter err, boolean allowSwingMiniWindow) {
         Path repoRoot = DashboardFacade.resolveRepoRoot(parsed.repo);
+        Integer oneShot = dispatchOneShotCommand(parsed, repoRoot, out, err);
+        if (oneShot != null) {
+            return oneShot;
+        }
+        Path authConfigPath = parsed.authConfig != null ? Path.of(parsed.authConfig) : null;
+        Path themeConfigPath = parsed.themeConfig != null ? Path.of(parsed.themeConfig) : null;
+        return DashboardFacade.startServerAndBlock(
+                repoRoot, parsed.port, parsed.noOpen, allowSwingMiniWindow,
+                parsed.bind, parsed.authMode, authConfigPath, themeConfigPath, out, err);
+    }
+
+    private static @Nullable Integer dispatchOneShotCommand(
+            ParsedArgs parsed, Path repoRoot, PrintWriter out, PrintWriter err) {
         if (parsed.selfTest) {
             return DashboardFacade.runSelfCheck(repoRoot, parsed.json, out, err);
         }
@@ -83,24 +96,38 @@ public final class DashboardMain {
         if (parsed.runScheduleId != null) {
             return DashboardFacade.executeRunSchedule(repoRoot, parsed.runScheduleId, parsed.json, out, err);
         }
-        Path authConfigPath = parsed.authConfig != null ? Path.of(parsed.authConfig) : null;
-        Path themeConfigPath = parsed.themeConfig != null ? Path.of(parsed.themeConfig) : null;
-        return DashboardFacade.startServerAndBlock(
-                repoRoot, parsed.port, parsed.noOpen, allowSwingMiniWindow,
-                parsed.bind, parsed.authMode, authConfigPath, themeConfigPath, out, err);
+        return dispatchThemeCommand(parsed, repoRoot, out, err);
     }
 
-    private static final Map<String, Consumer<ParsedArgs>> BOOLEAN_FLAGS = Map.of(
-            "-h", opts -> opts.help = true,
-            "--help", opts -> opts.help = true,
-            "-V", opts -> opts.version = true,
-            "--version", opts -> opts.version = true,
-            "--no-open", opts -> opts.noOpen = true,
-            "--self-test", opts -> opts.selfTest = true,
-            "--list-schedules", opts -> opts.listSchedules = true,
-            "--generate-allure", opts -> opts.generateAllure = true,
-            "--brand-allure", opts -> opts.generateAllure = true,
-            "--json", opts -> opts.json = true);
+    private static @Nullable Integer dispatchThemeCommand(
+            ParsedArgs parsed, Path repoRoot, PrintWriter out, PrintWriter err) {
+        if (parsed.validateTheme != null) {
+            return DashboardFacade.executeValidateTheme(
+                    repoRoot, Path.of(parsed.validateTheme), parsed.json, out, err);
+        }
+        if (parsed.initTheme) {
+            Path target = parsed.initThemeOutput != null
+                    ? Path.of(parsed.initThemeOutput)
+                    : repoRoot.resolve("shaft-theme.json");
+            return DashboardFacade.executeInitTheme(target, parsed.force, parsed.json, out, err);
+        }
+        return null;
+    }
+
+    private static final Map<String, Consumer<ParsedArgs>> BOOLEAN_FLAGS = Map.ofEntries(
+            Map.entry("-h", opts -> opts.help = true),
+            Map.entry("--help", opts -> opts.help = true),
+            Map.entry("-V", opts -> opts.version = true),
+            Map.entry("--version", opts -> opts.version = true),
+            Map.entry("--no-open", opts -> opts.noOpen = true),
+            Map.entry("--self-test", opts -> opts.selfTest = true),
+            Map.entry("--list-schedules", opts -> opts.listSchedules = true),
+            Map.entry("--generate-allure", opts -> opts.generateAllure = true),
+            Map.entry("--brand-allure", opts -> opts.generateAllure = true),
+            Map.entry("init-theme", opts -> opts.initTheme = true),
+            Map.entry("--init-theme", opts -> opts.initTheme = true),
+            Map.entry("--force", opts -> opts.force = true),
+            Map.entry("--json", opts -> opts.json = true));
 
     private static final Map<String, BiConsumer<ParsedArgs, String>> VALUE_FLAGS = Map.of(
             "--port", (opts, val) -> opts.port = parseIntArg(val, "--port"),
@@ -109,7 +136,10 @@ public final class DashboardMain {
             "--bind", (opts, val) -> opts.bind = val,
             "--auth-mode", (opts, val) -> opts.authMode = val,
             "--auth-config", (opts, val) -> opts.authConfig = val,
-            "--theme-config", (opts, val) -> opts.themeConfig = val);
+            "--theme-config", (opts, val) -> opts.themeConfig = val,
+            "--validate-theme", (opts, val) -> opts.validateTheme = val,
+            "-o", (opts, val) -> opts.initThemeOutput = val,
+            "--output", (opts, val) -> opts.initThemeOutput = val);
 
     private static ParsedArgs parseArgs(String[] args) {
         ParsedArgs opts = new ParsedArgs();
@@ -159,6 +189,8 @@ public final class DashboardMain {
         out.println("  --auth-mode <mode>      Authentication mode: loopback|token|basic|oidc (default: loopback)");
         out.println("  --auth-config <path>    Path to JSON auth config file for token|basic|oidc modes");
         out.println("  --theme-config <path>   Path to JSON custom brand/theme config file");
+        out.println("  --validate-theme <path> Validate custom theme JSON against WCAG 2.2 AA & SC 1.4.11 and exit");
+        out.println("  init-theme [--output <path>] [--force]  Scaffold a WCAG-compliant Caliber v2.1 theme JSON template");
         out.println("  --no-open               Start without opening browser or mini control window");
         out.println("  --repo <path>           Target Maven/Gradle repository root (default: .)");
         out.println("  --self-test             Run isolated security, config, secrets, scheduler, and diff self-tests");
@@ -178,6 +210,10 @@ public final class DashboardMain {
         String authMode = AuthProviderFactory.DEFAULT_AUTH_MODE;
         @Nullable String authConfig;
         @Nullable String themeConfig;
+        @Nullable String validateTheme;
+        boolean initTheme;
+        @Nullable String initThemeOutput;
+        boolean force;
         boolean noOpen;
         String repo = ".";
         boolean selfTest;

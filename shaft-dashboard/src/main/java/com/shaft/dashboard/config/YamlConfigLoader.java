@@ -94,6 +94,9 @@ public final class YamlConfigLoader {
         } catch (IOException | RuntimeException e) {
             extraWarnings.add("Ignored invalid brand system property override: " + e.getMessage());
         }
+        for (BrandPackContrastValidator.ContrastFinding finding : brand.validateContrast()) {
+            extraWarnings.add(finding.message());
+        }
         return (brand.equals(base.brand()) && extraWarnings.isEmpty())
                 ? base
                 : base.withBrand(brand, extraWarnings);
@@ -559,9 +562,50 @@ public final class YamlConfigLoader {
                 failOrWarnSecurity(strict, warnings, "Overview doc path escapes repoRoot: " + path);
                 continue;
             }
-            out.add(new OverviewDocConfig(id, title, path, type));
+            int maxRows = parsePositiveInt(
+                    row.get("maxRows"), ShaftDashboardConfig.DEFAULT_OVERVIEW_MAX_ROWS,
+                    "overview.docs." + id + ".maxRows", strict, warnings);
+            long maxBytes = parsePositiveLong(
+                    row.get("maxBytes"), ShaftDashboardConfig.DEFAULT_OVERVIEW_MAX_BYTES,
+                    "overview.docs." + id + ".maxBytes", strict, warnings);
+            out.add(new OverviewDocConfig(id, title, path, type, maxRows, maxBytes));
         }
         return out;
+    }
+
+    private static int parsePositiveInt(
+            @Nullable Object raw, int defaultVal, String field, boolean strict, List<String> warnings) {
+        if (raw == null) {
+            return defaultVal;
+        }
+        int parsed = DashboardJson.intVal(raw, -1);
+        if (parsed <= 0) {
+            failOrWarnArg(strict, warnings, "Invalid positive integer for " + field + ": " + raw);
+            return defaultVal;
+        }
+        return parsed;
+    }
+
+    private static long parsePositiveLong(
+            @Nullable Object raw, long defaultVal, String field, boolean strict, List<String> warnings) {
+        if (raw == null) {
+            return defaultVal;
+        }
+        long parsed = -1L;
+        if (raw instanceof Number n) {
+            parsed = n.longValue();
+        } else {
+            try {
+                parsed = Long.parseLong(String.valueOf(raw).trim());
+            } catch (NumberFormatException ignored) {
+                parsed = -1L;
+            }
+        }
+        if (parsed <= 0L) {
+            failOrWarnArg(strict, warnings, "Invalid positive byte limit for " + field + ": " + raw);
+            return defaultVal;
+        }
+        return parsed;
     }
 
     private static SecretsConfig parseSecretsConfig(
