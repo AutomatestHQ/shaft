@@ -52,7 +52,7 @@ public final class TestRunner {
 
     private record LocalMobilePrep(boolean ready, @Nullable String resolvedUdid) {}
 
-    private record RunContext(String platform, String target, Map<String, Object> params) {
+    record RunContext(String platform, String target, Map<String, Object> params) {
         boolean isLocalMobile() {
             return "local".equals(target) && ("android".equals(platform) || "ios".equals(platform));
         }
@@ -720,7 +720,7 @@ public final class TestRunner {
         }
     }
 
-    private void finalizeLocalMobileDiagnostics(
+    void finalizeLocalMobileDiagnostics(
             Path appiumLog,
             long appiumStartOffset,
             RunContext runCtx,

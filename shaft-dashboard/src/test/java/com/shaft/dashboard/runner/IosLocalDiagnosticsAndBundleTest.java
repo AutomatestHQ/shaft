@@ -3,14 +3,19 @@ package com.shaft.dashboard.runner;
 import com.shaft.dashboard.config.ShaftDashboardConfig;
 import com.shaft.dashboard.config.YamlConfigLoader;
 import com.shaft.dashboard.internal.DashboardProcessStreamer;
+import com.shaft.dashboard.results.ResultInspector;
 import com.shaft.dashboard.results.RunArchiver;
 import com.shaft.dashboard.secrets.SecretsStore;
 import com.shaft.dashboard.server.DashboardServer;
 import com.shaft.dashboard.setup.AppiumSetupAction;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayInputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -95,23 +100,123 @@ class IosLocalDiagnosticsAndBundleTest {
     }
 
     @Test
-    void injectsBootedUdidAndBuildsTimestampedAppiumCommands() throws Exception {
+    void injectsBootedUdidAndEnsuresAppiumRunning(@TempDir Path temp) throws Exception {
         // Booted UDID appended only when missing and safe
         List<String> base = List.of("mvn", "test", "-DtargetOperatingSystem=IOS");
         List<String> injected = TestRunner.injectBootedSimulatorUdid(base, "38010B4A-1EE8-461E-BF07-E895430CE42D");
         assertTrue(injected.contains("-Dmobile_udid=38010B4A-1EE8-461E-BF07-E895430CE42D"));
+        assertEquals(base, TestRunner.injectBootedSimulatorUdid(base, null));
+        assertEquals(base, TestRunner.injectBootedSimulatorUdid(base, "   "));
         List<String> alreadySet = List.of("mvn", "test", "-Dmobile_udid=EXISTING-UDID");
         assertEquals(alreadySet, TestRunner.injectBootedSimulatorUdid(alreadySet, "OTHER-UDID"));
         assertEquals(base, TestRunner.injectBootedSimulatorUdid(base, "bad;udid"));
 
-        // Appium start command flags (uses reflection-free package access via SetupManager? Call static helper!)
-        Path fakeCmd = Path.of("/usr/bin/appium");
+        // Directly call public AppiumSetupAction.ensureRunning against a loopback stub if port 4723 is free
         assertTrue(AppiumSetupAction.APPIUM_LOG_REL_PATH.endsWith("appium-4723.log"));
-        // Verify ensureRunning returns cleanly when executable is absent or server offline without throwing
-        List<String> logs = new java.util.ArrayList<>();
-        // Just verify static build behavior via command inspection in SetupManagerAndAvdResolverTest as well
-        assertNotNull(fakeCmd);
-        assertTrue(logs.isEmpty());
+        HttpServer stub = null;
+        try {
+            stub = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 4723), 0);
+            stub.createContext("/status", exchange -> {
+                byte[] body = "{\"value\":{\"ready\":true}}".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(body);
+                }
+            });
+            stub.start();
+            List<String> logs = new java.util.ArrayList<>();
+            int rc = AppiumSetupAction.ensureRunning(temp, true, logs::add);
+            assertEquals(0, rc);
+            assertTrue(logs.stream().anyMatch(line -> line.contains("already listening")), logs.toString());
+        } catch (java.net.BindException portBusy) {
+            // If a real Appium instance already owns 4723 on the host, ensureRunning still succeeds without spawning.
+            List<String> logs = new java.util.ArrayList<>();
+            int rc = AppiumSetupAction.ensureRunning(temp, false, logs::add);
+            assertEquals(0, rc);
+        } finally {
+            if (stub != null) {
+                stub.stop(0);
+            }
+        }
+    }
+
+    @Test
+    void coversDerivedDataEdgeCasesAndPreflightLogHelpers(@TempDir Path temp) throws Exception {
+        assertEquals("", DefaultTargetProvider.scanDerivedDataForSimulatorApp(null));
+        assertEquals("", DefaultTargetProvider.scanDerivedDataForSimulatorApp("   "));
+        assertEquals("", DefaultTargetProvider.scanDerivedDataForSimulatorApp(temp.resolve("missing/Demo").toString()));
+
+        Path derivedRoot = Files.createDirectories(temp.resolve("Library/Developer/Xcode/DerivedData"));
+        Files.createDirectories(derivedRoot.resolve("Unrelated-hash/Build/Products/Debug-iphonesimulator/No.app"));
+        Files.createDirectories(derivedRoot.resolve("Demo-hash/Build/Products/Debug-iphoneos/DeviceOnly.app"));
+        assertEquals("", DefaultTargetProvider.scanDerivedDataForSimulatorApp(derivedRoot.resolve("Demo").toString()));
+
+        // Backward-compatible 10-arg MobileConfig constructor defaults iosWdaDerivedDataPath to empty
+        ShaftDashboardConfig.MobileConfig legacy = new ShaftDashboardConfig.MobileConfig(
+                List.of(), "com.example.android", List.of(), List.of(), "com.example.ios",
+                "wda-rel", "", List.of(), "", "");
+        assertEquals("", legacy.iosWdaDerivedDataPath());
+
+        // currentFileSize & sliceAppiumLog edge cases
+        Path missing = temp.resolve("does-not-exist.log");
+        assertEquals(0L, TestRunner.currentFileSize(missing));
+        Path dest = temp.resolve("out/sliced.log");
+        TestRunner.sliceAppiumLog(missing, 0L, dest, s -> s, 64);
+        assertFalse(Files.exists(dest));
+
+        Path src = temp.resolve("appium.log");
+        Files.writeString(src, "0123456789abcdefghijklmnopqrstuvwxyz", StandardCharsets.UTF_8);
+        TestRunner.sliceAppiumLog(src, Files.size(src), dest, s -> s, 64);
+        assertFalse(Files.exists(dest), "Zero-delta slice should write nothing");
+        TestRunner.sliceAppiumLog(src, 9999L, dest, s -> s, 10);
+        String truncated = Files.readString(dest, StandardCharsets.UTF_8);
+        assertTrue(truncated.contains("[truncated to last 10 bytes]"), truncated);
+        assertTrue(truncated.endsWith("qrstuvwxyz"), truncated);
+
+        // writeMobilePreflightLog filters relevant flags and redacts secrets
+        String secretVal = "preflight_" + "tok_" + "88";
+        Path preflight = temp.resolve("out/mobile-preflight.log");
+        TestRunner.writeMobilePreflightLog(
+                preflight,
+                new TestRunner.RunContext("ios", "local", Map.of("verboseMobileLogs", true)),
+                null,
+                List.of("mvn", "test", "-DtargetOperatingSystem=IOS",
+                        "-DexecutionAddress=127.0.0.1:4723",
+                        "-Dmobile_token=" + secretVal,
+                        "-DignoredProp=nope"),
+                s -> s.replace(secretVal, "***"));
+        String pfText = Files.readString(preflight, StandardCharsets.UTF_8);
+        assertTrue(pfText.contains("platform=ios"));
+        assertTrue(pfText.contains("verboseMobileLogs=true"));
+        assertTrue(pfText.contains("resolvedUdid=\n"));
+        assertTrue(pfText.contains("-DtargetOperatingSystem=IOS"));
+        assertTrue(pfText.contains("-DexecutionAddress=127.0.0.1:4723"));
+        assertTrue(pfText.contains("-Dmobile_token=***"));
+        assertFalse(pfText.contains(secretVal));
+        assertFalse(pfText.contains("-DignoredProp"));
+
+        // finalizeLocalMobileDiagnostics copies appium-server.log to allure-results on skipped/failure/verbose
+        Path repo = Files.createDirectories(temp.resolve("finalize-repo"));
+        Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        Path allureDir = Files.createDirectories(repo.resolve("allure-results"));
+        Path appiumLog = repo.resolve(AppiumSetupAction.APPIUM_LOG_REL_PATH);
+        Files.createDirectories(appiumLog.getParent());
+        Files.writeString(appiumLog, "line1\n", StandardCharsets.UTF_8);
+        TestRunner runner = new TestRunner(repo, new DashboardProcessStreamer(repo));
+        ResultInspector.RunOutcome skippedOutcome = new ResultInspector.RunOutcome(0, 0, 0, 1, 0);
+        runner.finalizeLocalMobileDiagnostics(
+                appiumLog, 0L, new TestRunner.RunContext("ios", "local", Map.of()),
+                "SIM-1", 0, skippedOutcome, line -> {});
+        assertTrue(Files.isRegularFile(allureDir.resolve("appium-server.log")));
+
+        // Clean run without verboseMobileLogs does not overwrite/create appium-server.log in allure-results
+        Files.deleteIfExists(allureDir.resolve("appium-server.log"));
+        ResultInspector.RunOutcome cleanOutcome = new ResultInspector.RunOutcome(1, 0, 0, 0, 0);
+        runner.finalizeLocalMobileDiagnostics(
+                appiumLog, 0L, new TestRunner.RunContext("ios", "local", Map.of()),
+                "SIM-1", 0, cleanOutcome, line -> {});
+        assertFalse(Files.exists(allureDir.resolve("appium-server.log")));
     }
 
     @Test
@@ -176,6 +281,19 @@ class IosLocalDiagnosticsAndBundleTest {
             assertTrue(entries.contains("appium-server.log"), entries.toString());
             assertTrue(entries.contains("mobile-preflight.log"), entries.toString());
             assertTrue(entries.contains("dashboard-console.log"), entries.toString());
+
+            // Also exercise workspace fallback (no ?archive= query) and missing archive (404)
+            HttpResponse<byte[]> currentResp = http.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/results/diagnostic-bundle"))
+                            .GET().build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, currentResp.statusCode());
+
+            HttpResponse<String> missingResp = http.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/results/diagnostic-bundle?archive=nonexistent-run"))
+                            .GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(404, missingResp.statusCode());
 
             // Reject traversal
             HttpResponse<String> bad = http.send(

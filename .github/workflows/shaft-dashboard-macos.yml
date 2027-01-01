@@ -30,11 +30,20 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+
       - name: Set up Node.js and Appium XCUITest driver
         run: |
           set -euo pipefail
-          if ! command -v appium >/dev/null 2>&1; then
-            npm install -g appium@3.1.0
+          APPIUM_MAJOR=""
+          if command -v appium >/dev/null 2>&1; then
+            APPIUM_MAJOR=$(appium -v | cut -d. -f1 || true)
+          fi
+          if [ -z "$APPIUM_MAJOR" ] || [ "$APPIUM_MAJOR" -lt 4 ] 2>/dev/null; then
+            npm install -g appium@4.2.0
           fi
           if ! appium driver list --installed --json | python3 -c "import json,sys; sys.exit(0 if 'xcuitest' in json.load(sys.stdin) else 1)"; then
             appium driver install xcuitest

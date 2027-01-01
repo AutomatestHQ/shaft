@@ -401,7 +401,7 @@ final class DefaultTargetProvider implements TargetProvider {
                     continue;
                 }
                 Path found = findNewestSimulatorAppInProducts(candidateDir.resolve("Build").resolve("Products"));
-                if (isNewerThan(found, newestApp, newestTime)) {
+                if (found != null && isNewerThan(found, newestApp, newestTime)) {
                     newestApp = found;
                     newestTime = safeLastModified(found);
                 }
@@ -442,26 +442,34 @@ final class DefaultTargetProvider implements TargetProvider {
         FileTime newestTime = null;
         try (Stream<Path> configs = Files.list(productsDir)) {
             for (Path cfgDir : configs.toList()) {
-                String cfgName = DashboardJson.fileNameOf(cfgDir).toLowerCase(Locale.ROOT);
-                if (!cfgName.contains("iphonesimulator") || !Files.isDirectory(cfgDir, LinkOption.NOFOLLOW_LINKS)) {
-                    continue;
-                }
-                try (Stream<Path> items = Files.list(cfgDir)) {
-                    for (Path app : items.toList()) {
-                        String appName = DashboardJson.fileNameOf(app);
-                        if (!appName.endsWith(".app") || !Files.isDirectory(app, LinkOption.NOFOLLOW_LINKS)) {
-                            continue;
-                        }
-                        FileTime mtime = safeLastModified(app);
-                        if (newestApp == null || (mtime != null && (newestTime == null || mtime.compareTo(newestTime) > 0))) {
-                            newestApp = app;
-                            newestTime = mtime;
-                        }
-                    }
+                Path candidate = findNewestAppInConfigDir(cfgDir);
+                if (candidate != null && isNewerThan(candidate, newestApp, newestTime)) {
+                    newestApp = candidate;
+                    newestTime = safeLastModified(candidate);
                 }
             }
         } catch (IOException ignored) {
             return null;
+        }
+        return newestApp;
+    }
+
+    private static @org.jspecify.annotations.Nullable Path findNewestAppInConfigDir(Path cfgDir) throws IOException {
+        String cfgName = DashboardJson.fileNameOf(cfgDir).toLowerCase(Locale.ROOT);
+        if (!cfgName.contains("iphonesimulator") || !Files.isDirectory(cfgDir, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        Path newestApp = null;
+        FileTime newestTime = null;
+        try (Stream<Path> items = Files.list(cfgDir)) {
+            for (Path app : items.toList()) {
+                if (DashboardJson.fileNameOf(app).endsWith(".app")
+                        && Files.isDirectory(app, LinkOption.NOFOLLOW_LINKS)
+                        && isNewerThan(app, newestApp, newestTime)) {
+                    newestApp = app;
+                    newestTime = safeLastModified(app);
+                }
+            }
         }
         return newestApp;
     }
