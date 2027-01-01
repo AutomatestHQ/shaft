@@ -3,6 +3,7 @@ com.shaft.api.internal
 com.shaft.cli
 com.shaft.coverage.journey
 com.shaft.cucumber
+com.shaft.dashboard.live
 com.shaft.db
 com.shaft.driver
 com.shaft.driver.internal

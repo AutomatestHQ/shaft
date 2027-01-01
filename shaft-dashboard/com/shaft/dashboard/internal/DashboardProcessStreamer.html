@@ -53,11 +53,13 @@
 <li><a href="#field-detail" tabindex="0">Field Details</a>
 <ol class="toc-list">
 <li><a href="#MAX_LOG_LINES" tabindex="0">MAX_LOG_LINES</a></li>
+<li><a href="#DEFAULT_MAX_RETAINED_TASKS" tabindex="0">DEFAULT_MAX_RETAINED_TASKS</a></li>
 </ol>
 </li>
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
 <ol class="toc-list">
 <li><a href="#%3Cinit%3E(java.nio.file.Path)" tabindex="0">DashboardProcessStreamer(Path)</a></li>
+<li><a href="#%3Cinit%3E(java.nio.file.Path,int)" tabindex="0">DashboardProcessStreamer(Path, int)</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
@@ -69,6 +71,8 @@
 <li><a href="#emitTaskLine(com.shaft.dashboard.internal.DashboardProcessStreamer.TaskInfo,java.lang.String,boolean)" tabindex="0">emitTaskLine(DashboardProcessStreamer.TaskInfo, String, boolean)</a></li>
 <li><a href="#consumeStreamWithCrCoalescing(java.io.InputStream,java.util.function.BooleanSupplier,java.lang.Runnable,com.shaft.dashboard.internal.DashboardProcessStreamer.FrameConsumer)" tabindex="0">consumeStreamWithCrCoalescing(InputStream, BooleanSupplier, Runnable, DashboardProcessStreamer.FrameConsumer)</a></li>
 <li><a href="#recentLogs()" tabindex="0">recentLogs()</a></li>
+<li><a href="#oldestAvailableSeq()" tabindex="0">oldestAvailableSeq()</a></li>
+<li><a href="#snapshotAfter(long)" tabindex="0">snapshotAfter(long)</a></li>
 <li><a href="#recentEntriesAfter(long)" tabindex="0">recentEntriesAfter(long)</a></li>
 <li><a href="#tryReserveTestRun()" tabindex="0">tryReserveTestRun()</a></li>
 <li><a href="#releaseTestRunReservation()" tabindex="0">releaseTestRunReservation()</a></li>
@@ -132,14 +136,19 @@ duplicate-free SSE reconnection.</div>
 <div class="col-last even-row-color">
 <div class="block">Immutable log event emitted to SSE subscribers and retained in the bounded ring buffer.</div>
 </div>
-<div class="col-first odd-row-color"><code>static final class&nbsp;</code></div>
-<div class="col-second odd-row-color"><code><a href="DashboardProcessStreamer.TaskInfo.html" class="type-name-link" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer.TaskInfo</a></code></div>
+<div class="col-first odd-row-color"><code>static final record&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="DashboardProcessStreamer.LogSlice.html" class="type-name-link" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer.LogSlice</a></code></div>
 <div class="col-last odd-row-color">
+<div class="block">Atomic snapshot of oldest retained sequence ID and entries strictly after a cursor.</div>
+</div>
+<div class="col-first even-row-color"><code>static final class&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="DashboardProcessStreamer.TaskInfo.html" class="type-name-link" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer.TaskInfo</a></code></div>
+<div class="col-last even-row-color">
 <div class="block">Mutable execution state and telemetry for a single background task.</div>
 </div>
-<div class="col-first even-row-color"><code>static interface&nbsp;</code></div>
-<div class="col-second even-row-color"><code><a href="DashboardProcessStreamer.TaskRunnerBody.html" class="type-name-link" title="interface in com.shaft.dashboard.internal">DashboardProcessStreamer.TaskRunnerBody</a></code></div>
-<div class="col-last even-row-color">
+<div class="col-first odd-row-color"><code>static interface&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="DashboardProcessStreamer.TaskRunnerBody.html" class="type-name-link" title="interface in com.shaft.dashboard.internal">DashboardProcessStreamer.TaskRunnerBody</a></code></div>
+<div class="col-last odd-row-color">
 <div class="block">Callback interface for Java background tasks receiving task metadata and a logger.</div>
 </div>
 </div>
@@ -155,8 +164,13 @@ duplicate-free SSE reconnection.</div>
 <div class="table-header col-second">Field</div>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color"><code>static final int</code></div>
-<div class="col-second even-row-color"><code><a href="#MAX_LOG_LINES" class="member-name-link">MAX_LOG_LINES</a></code></div>
+<div class="col-second even-row-color"><code><a href="#DEFAULT_MAX_RETAINED_TASKS" class="member-name-link">DEFAULT_MAX_RETAINED_TASKS</a></code></div>
 <div class="col-last even-row-color">
+<div class="block">Maximum number of completed/historical tasks retained in memory before LRU eviction.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final int</code></div>
+<div class="col-second odd-row-color"><code><a href="#MAX_LOG_LINES" class="member-name-link">MAX_LOG_LINES</a></code></div>
+<div class="col-last odd-row-color">
 <div class="block">Maximum number of buffered log entries retained in memory.</div>
 </div>
 </div>
@@ -172,7 +186,12 @@ duplicate-free SSE reconnection.</div>
 <div class="table-header col-last">Description</div>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(java.nio.file.Path)" class="member-name-link">DashboardProcessStreamer</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot)</code></div>
 <div class="col-last even-row-color">
-<div class="block">Creates a streamer bound to <code>repoRoot</code>.</div>
+<div class="block">Creates a streamer bound to <code>repoRoot</code> with default bounded task retention.</div>
+</div>
+<div class="col-constructor-name odd-row-color"><code><a href="#%3Cinit%3E(java.nio.file.Path,int)" class="member-name-link">DashboardProcessStreamer</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ int&nbsp;maxRetainedTasks)</code></div>
+<div class="col-last odd-row-color">
+<div class="block">Creates a streamer bound to <code>repoRoot</code> with explicit bounded task retention (<code>&gt;= 1</code>).</div>
 </div>
 </div>
 </section>
@@ -259,30 +278,40 @@ deduplicating by filename across directories.</div>
 <div class="block">Returns a <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ProcessBuilder.Redirect.html" title="class or interface in java.lang" class="external-link"><code>ProcessBuilder.Redirect</code></a> backed by the platform null device
 (<code>/dev/null</code> on POSIX, <code>NUL</code> on Windows) so child processes never block on stdin.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="DashboardProcessStreamer.LogEntry.html" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer.LogEntry</a>&gt;</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#recentEntriesAfter(long)" class="member-name-link">recentEntriesAfter</a><wbr>(long&nbsp;afterSeq)</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>long</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#oldestAvailableSeq()" class="member-name-link">oldestAvailableSeq</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the oldest retained global log sequence ID, or <code>0</code> when empty.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="DashboardProcessStreamer.LogEntry.html" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer.LogEntry</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#recentEntriesAfter(long)" class="member-name-link">recentEntriesAfter</a><wbr>(long&nbsp;afterSeq)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns log entries strictly after <code>afterSeq</code> for duplicate-free SSE reconnection.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#recentLogs()" class="member-name-link">recentLogs</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#recentLogs()" class="member-name-link">recentLogs</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns recent log lines for initial console hydration.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#releaseTestRunReservation()" class="member-name-link">releaseTestRunReservation</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#releaseTestRunReservation()" class="member-name-link">releaseTestRunReservation</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Releases a previously acquired reservation if launch failed before starting.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#removeListener(java.util.function.Consumer)" class="member-name-link">removeListener</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Consumer.html" title="class or interface in java.util.function" class="external-link">Consumer</a>&lt;<a href="DashboardProcessStreamer.LogEntry.html" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer.LogEntry</a>&gt;&nbsp;listener)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#removeListener(java.util.function.Consumer)" class="member-name-link">removeListener</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Consumer.html" title="class or interface in java.util.function" class="external-link">Consumer</a>&lt;<a href="DashboardProcessStreamer.LogEntry.html" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer.LogEntry</a>&gt;&nbsp;listener)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Removes a previously registered log listener.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setRedactor(java.util.function.UnaryOperator)" class="member-name-link">setRedactor</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/UnaryOperator.html" title="class or interface in java.util.function" class="external-link">UnaryOperator</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;redactor)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setRedactor(java.util.function.UnaryOperator)" class="member-name-link">setRedactor</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/UnaryOperator.html" title="class or interface in java.util.function" class="external-link">UnaryOperator</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;redactor)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Configures an optional secret redactor applied to all emitted log lines.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="DashboardProcessStreamer.LogSlice.html" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer.LogSlice</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#snapshotAfter(long)" class="member-name-link">snapshotAfter</a><wbr>(long&nbsp;afterSeq)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Atomically captures oldest retained sequence ID and all entries strictly after <code>afterSeq</code>.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="DashboardProcessStreamer.TaskInfo.html" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer.TaskInfo</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#startJavaTaskWithInfo(java.lang.String,java.lang.String,com.shaft.dashboard.internal.DashboardProcessStreamer.TaskRunnerBody,java.lang.Runnable)" class="member-name-link">startJavaTaskWithInfo</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name,
@@ -348,6 +377,23 @@ deduplicating by filename across directories.</div>
 </div>
 </section>
 </li>
+<li>
+<section class="detail" id="DEFAULT_MAX_RETAINED_TASKS">
+<h3>DEFAULT_MAX_RETAINED_TASKS</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">DEFAULT_MAX_RETAINED_TASKS</span></div>
+<div class="block">Maximum number of completed/historical tasks retained in memory before LRU eviction.</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../constant-values.html#com.shaft.dashboard.internal.DashboardProcessStreamer.DEFAULT_MAX_RETAINED_TASKS">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
 </ul>
 </section>
 </li>
@@ -361,7 +407,17 @@ deduplicating by filename across directories.</div>
 <h3>DashboardProcessStreamer</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DashboardProcessStreamer</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot)</span></div>
-<div class="block">Creates a streamer bound to <code>repoRoot</code>.</div>
+<div class="block">Creates a streamer bound to <code>repoRoot</code> with default bounded task retention.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="&lt;init&gt;(java.nio.file.Path,int)">
+<h3>DashboardProcessStreamer</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DashboardProcessStreamer</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ int&nbsp;maxRetainedTasks)</span></div>
+<div class="block">Creates a streamer bound to <code>repoRoot</code> with explicit bounded task retention (<code>&gt;= 1</code>).</div>
 </div>
 </section>
 </li>
@@ -444,6 +500,24 @@ while committing <code>\n</code> / <code>\r\n</code> lines normally.</div>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">recentLogs</span>()</div>
 <div class="block">Returns recent log lines for initial console hydration.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="oldestAvailableSeq()">
+<h3>oldestAvailableSeq</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">long</span>&nbsp;<span class="element-name">oldestAvailableSeq</span>()</div>
+<div class="block">Returns the oldest retained global log sequence ID, or <code>0</code> when empty.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="snapshotAfter(long)">
+<h3>snapshotAfter</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="DashboardProcessStreamer.LogSlice.html" title="class in com.shaft.dashboard.internal">DashboardProcessStreamer.LogSlice</a></span>&nbsp;<span class="element-name">snapshotAfter</span><wbr><span class="parameters">(long&nbsp;afterSeq)</span></div>
+<div class="block">Atomically captures oldest retained sequence ID and all entries strictly after <code>afterSeq</code>.</div>
 </div>
 </section>
 </li>
