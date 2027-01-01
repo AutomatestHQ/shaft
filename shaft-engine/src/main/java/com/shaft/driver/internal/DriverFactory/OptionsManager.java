@@ -476,7 +476,8 @@ public class OptionsManager {
 
     private static boolean isStrippedAppiumCapability(
             String capabilityName, String targetPlatform, boolean isManagedCloud) {
-        if ("mobile_platformName".equals(capabilityName)) {
+        if ("mobile_platformName".equals(capabilityName)
+                || "mobile_cleanupOrphanedSessions".equals(capabilityName)) {
             return true;
         }
         boolean isIosTarget = "ios".equalsIgnoreCase(targetPlatform);
@@ -580,8 +581,16 @@ public class OptionsManager {
     }
 
     private void applyIosSessionDefaults(MobilePlatformResolver.MobilePlatform resolvedPlatform) {
-        if (resolvedPlatform != MobilePlatformResolver.MobilePlatform.IOS
-                || isFlutterMobileSession()
+        if (resolvedPlatform != MobilePlatformResolver.MobilePlatform.IOS) {
+            return;
+        }
+        // #8915: when mobile_usePrebuiltWDA=true, default appium:useNewWDA=false unless explicitly overridden.
+        if (isTruthyCapability("appium:usePrebuiltWDA", "usePrebuiltWDA")
+                && appiumCapabilities.getCapability("appium:useNewWDA") == null
+                && appiumCapabilities.getCapability("useNewWDA") == null) {
+            appiumCapabilities.setCapability("appium:useNewWDA", false);
+        }
+        if (isFlutterMobileSession()
                 || !isLocalMobileExecutionAddress(Properties.platform.executionAddress())) {
             return;
         }
@@ -591,6 +600,17 @@ public class OptionsManager {
                 DEFAULT_WDA_STARTUP_RETRY_INTERVAL_MS);
         setDefaultIosCapability("appium:simulatorStartupTimeout", "simulatorStartupTimeout",
                 DEFAULT_SIMULATOR_STARTUP_TIMEOUT_MS);
+    }
+
+    private boolean isTruthyCapability(String appiumKey, String bareKey) {
+        Object val = appiumCapabilities.getCapability(appiumKey);
+        if (val == null) {
+            val = appiumCapabilities.getCapability(bareKey);
+        }
+        if (val instanceof Boolean b) {
+            return b;
+        }
+        return val != null && "true".equalsIgnoreCase(String.valueOf(val).trim());
     }
 
     private void setDefaultIosCapability(String appiumKey, String bareKey, int defaultValue) {

@@ -3046,6 +3046,29 @@
     },
     {
       "category": "mobile",
+      "defaultValue": "false",
+      "description": "When true, queries a local Appium server before creating a new session and deletes any orphaned sessions (GET /appium/sessions with /sessions fallback) (#8871). Intended for sequential/single-session local runs; leave false when running parallel tests against a shared local Appium server so active sibling sessions are not terminated.",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "mobile_cleanupOrphanedSessions",
+      "ownerInterface": "Mobile",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "mobile",
+      "defaultValue": "",
+      "description": "Custom Xcode DerivedData path containing prebuilt WebDriverAgent artifacts for iOS Simulator reuse (appium:derivedDataPath) (#8915).",
+      "enumValues": [],
+      "key": "mobile_derivedDataPath",
+      "ownerInterface": "Mobile",
+      "secret": false,
+      "type": "String"
+    },
+    {
+      "category": "mobile",
       "defaultValue": "",
       "description": "You can add any property from the List of Appium Capabilities directly to your .property files or via CLI arguments, just make sure to add mobile_ as a prefix. Possible values: example: ANDROID_EMULATOR.",
       "enumValues": [],
@@ -3053,6 +3076,19 @@
       "ownerInterface": "Mobile",
       "secret": false,
       "type": "String"
+    },
+    {
+      "category": "mobile",
+      "defaultValue": "false",
+      "description": "Keeps the app running between Appium resets when true (appium:dontStopAppOnReset) (#8915).",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "mobile_dontStopAppOnReset",
+      "ownerInterface": "Mobile",
+      "secret": false,
+      "type": "boolean"
     },
     {
       "category": "mobile",
@@ -3099,6 +3135,19 @@
     },
     {
       "category": "mobile",
+      "defaultValue": "false",
+      "description": "When true, uninstalls and resets app state before starting an Appium session (appium:fullReset) (#8915).",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "mobile_fullReset",
+      "ownerInterface": "Mobile",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "mobile",
       "defaultValue": "",
       "description": "Language the Appium session should run the app in, sent as the appium:language capability. Unlike an adb app-locale change, it survives Appium's default app reset and also works on BrowserStack. Leave empty to keep the device language. Possible values: example: ar, en.",
       "enumValues": [
@@ -3120,6 +3169,19 @@
       "ownerInterface": "Mobile",
       "secret": false,
       "type": "String"
+    },
+    {
+      "category": "mobile",
+      "defaultValue": "false",
+      "description": "When true, preserves app state between Appium sessions without reinstalling (appium:noReset) (#8915).",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "mobile_noReset",
+      "ownerInterface": "Mobile",
+      "secret": false,
+      "type": "boolean"
     },
     {
       "category": "mobile",
@@ -3173,6 +3235,32 @@
       "ownerInterface": "Mobile",
       "secret": false,
       "type": "String"
+    },
+    {
+      "category": "mobile",
+      "defaultValue": "false",
+      "description": "Controls whether Appium XCUITest forces a fresh WebDriverAgent build on each session (appium:useNewWDA) (#8915).",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "mobile_useNewWDA",
+      "ownerInterface": "Mobile",
+      "secret": false,
+      "type": "boolean"
+    },
+    {
+      "category": "mobile",
+      "defaultValue": "false",
+      "description": "Reuses a prebuilt WebDriverAgent bundle from #derivedDataPath() instead of rebuilding WDA on every iOS session (appium:usePrebuiltWDA) (#8915).",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "mobile_usePrebuiltWDA",
+      "ownerInterface": "Mobile",
+      "secret": false,
+      "type": "boolean"
     },
     {
       "category": "mobile",
@@ -5679,6 +5767,6 @@
       "type": "String"
     }
   ],
-  "propertyCount": 494,
+  "propertyCount": 501,
   "schemaVersion": "1.0"
 }

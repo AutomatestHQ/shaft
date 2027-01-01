@@ -10,6 +10,8 @@ import com.shaft.dashboard.internal.HostEnvSupport;
 import com.shaft.dashboard.secrets.SecretsStore;
 import com.shaft.dashboard.setup.AndroidAvdResolver;
 
+import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -18,6 +20,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 
 /**
@@ -92,20 +96,101 @@ final class DefaultTargetProvider implements TargetProvider {
 
     static List<String> buildLocalMobileProperties(
             Path repoRoot, String platform, Map<String, Object> params) {
+        return buildLocalMobileProperties(repoRoot, platform, params, DefaultTargetProvider::isIosBundleInstalledOnSimulator);
+    }
+
+    static List<String> buildLocalMobileProperties(
+            Path repoRoot,
+            String platform,
+            Map<String, Object> params,
+            BiPredicate<String, String> iosBundleInstalledChecker) {
         ShaftDashboardConfig cfg = YamlConfigLoader.loadOrDefault(repoRoot);
         List<String> props = new ArrayList<>();
         props.add("-DexecutionAddress=127.0.0.1:4723");
         props.add("-DremoteServerConnectionAttemptTimeout=240");
+        boolean skipAppInstall = false;
         if ("ios".equals(platform)) {
             appendLocalIosProperties(repoRoot, cfg.mobile(), params, props);
+            skipAppInstall = shouldSkipIosAppInstall(cfg.mobile(), params, iosBundleInstalledChecker);
+            if (skipAppInstall) {
+                props.add("-Dmobile_noReset=true");
+            }
         } else {
             appendLocalAndroidProperties(params, props);
         }
-        String artifact = findLocalMobileArtifact(repoRoot, platform);
-        if (!artifact.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(artifact).matches()) {
-            props.add("-Dmobile_app=" + artifact);
+        if (!skipAppInstall) {
+            String artifact = findLocalMobileArtifact(repoRoot, platform);
+            if (!artifact.isEmpty() && DashboardRunValidator.SAFE_CLI_ARG.matcher(artifact).matches()) {
+                props.add("-Dmobile_app=" + artifact);
+            }
         }
         return props;
+    }
+
+    private static boolean shouldSkipIosAppInstall(
+            ShaftDashboardConfig.MobileConfig mobileCfg,
+            Map<String, Object> params,
+            BiPredicate<String, String> iosBundleInstalledChecker) {
+        boolean fastReuse = DashboardJson.bool(params, "fastReuse", false)
+                || DashboardJson.bool(params, "skipInstallIfPresent", false);
+        if (!fastReuse || hasExplicitCleanResetOverride(params)) {
+            return false;
+        }
+        String bundleId = firstNonBlank(
+                DashboardJson.str(params, "iosBundleId", ""),
+                DashboardJson.str(params, "bundleId", ""),
+                mobileCfg.iosBundleId());
+        if (bundleId.isEmpty() || bundleId.startsWith("-")
+                || !DashboardRunValidator.SAFE_CLI_ARG.matcher(bundleId).matches()) {
+            return false;
+        }
+        String udid = DashboardJson.str(params, "mobileUdid", "").trim();
+        String targetSim = (!udid.isEmpty() && !udid.startsWith("-")
+                && DashboardRunValidator.SAFE_CLI_ARG.matcher(udid).matches())
+                ? udid : "booted";
+        return iosBundleInstalledChecker.test(targetSim, bundleId);
+    }
+
+    private static boolean hasExplicitCleanResetOverride(Map<String, Object> params) {
+        if (DashboardJson.bool(params, "fullReset", false)
+                || DashboardJson.bool(params, "mobile_fullReset", false)) {
+            return true;
+        }
+        if (params.containsKey("noReset") && !DashboardJson.bool(params, "noReset", true)) {
+            return true;
+        }
+        return params.containsKey("mobile_noReset") && !DashboardJson.bool(params, "mobile_noReset", true);
+    }
+
+    private static boolean isIosBundleInstalledOnSimulator(String simulatorTarget, String bundleId) {
+        return isIosBundleInstalledOnSimulator(
+                System.getProperty("os.name", ""),
+                List.of("xcrun", "simctl", "get_app_container", simulatorTarget, bundleId));
+    }
+
+    static boolean isIosBundleInstalledOnSimulator(String osName, List<String> command) {
+        if (!osName.toLowerCase(Locale.ROOT).contains("mac")) {
+            return false;
+        }
+        try {
+            ProcessBuilder pb = new ProcessBuilder(command);
+            pb.redirectInput(ProcessBuilder.Redirect.from(new File("/dev/null")));
+            pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            pb.redirectError(ProcessBuilder.Redirect.DISCARD);
+            Process proc = pb.start();
+            boolean done = proc.waitFor(5L, TimeUnit.SECONDS);
+            if (!done) {
+                proc.destroyForcibly();
+                proc.waitFor(2L, TimeUnit.SECONDS);
+                return false;
+            }
+            return proc.exitValue() == 0;
+        } catch (IOException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     private static void appendLocalIosProperties(

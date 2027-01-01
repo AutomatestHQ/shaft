@@ -1,7 +1,11 @@
 package com.shaft.driver.internal.DriverFactory;
 
+import com.shaft.driver.DriverFactory;
 import com.shaft.driver.SHAFT;
+import com.shaft.properties.internal.MobileProcessArguments;
 import com.shaft.properties.internal.Properties;
+import com.shaft.properties.internal.ThreadLocalPropertiesManager;
+import org.openqa.selenium.MutableCapabilities;
 import org.openqa.selenium.SessionNotCreatedException;
 import org.testng.Assert;
 import org.testng.annotations.Test;
@@ -13,6 +17,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 public class MobilePreflightUnitTest {
@@ -630,6 +635,291 @@ public class MobilePreflightUnitTest {
             Files.deleteIfExists(sliceApp.resolve("SliceSim"));
             Files.deleteIfExists(sliceApp.resolve("Info.plist"));
             Files.deleteIfExists(sliceApp);
+        }
+    }
+
+    @Test(description = "Covers #8915 typed Mobile iOS fast-reuse properties and #8871 MobileProcessArguments builder")
+    public void mobileTypedFastReusePropertiesAndProcessArgumentsBuilderRoundTrip() {
+        try {
+            MobileProcessArguments emptyArgs = MobileProcessArguments.builder().build();
+            Assert.assertTrue(emptyArgs.isEmpty());
+            Assert.assertTrue(emptyArgs.args().isEmpty());
+            Assert.assertTrue(emptyArgs.env().isEmpty());
+            Assert.assertEquals(emptyArgs.toJson(), "{}");
+
+            Assert.expectThrows(NullPointerException.class, () -> MobileProcessArguments.builder().arg(null));
+            Assert.expectThrows(IllegalArgumentException.class, () -> MobileProcessArguments.builder().arg("  "));
+            Assert.expectThrows(NullPointerException.class, () -> MobileProcessArguments.builder().args(null));
+            Assert.expectThrows(NullPointerException.class, () -> MobileProcessArguments.builder().env(null, "1"));
+            Assert.expectThrows(NullPointerException.class, () -> MobileProcessArguments.builder().env("K", null));
+            Assert.expectThrows(IllegalArgumentException.class, () -> MobileProcessArguments.builder().env(" ", "1"));
+            Assert.expectThrows(NullPointerException.class, () -> MobileProcessArguments.builder().env((Map<String, String>) null));
+
+            MobileProcessArguments argsOnly = MobileProcessArguments.builder().arg("-UITest").build();
+            Assert.assertFalse(argsOnly.isEmpty());
+            Assert.assertEquals(argsOnly.args(), List.of("-UITest"));
+            Assert.assertTrue(argsOnly.toJson().contains("\"args\""));
+            Assert.assertFalse(argsOnly.toJson().contains("\"env\""));
+
+            MobileProcessArguments envOnly = MobileProcessArguments.builder().env("  MODE ", "ci").build();
+            Assert.assertFalse(envOnly.isEmpty());
+            Assert.assertEquals(envOnly.env(), Map.of("MODE", "ci"));
+            Assert.assertFalse(envOnly.toJson().contains("\"args\""));
+            Assert.assertTrue(envOnly.toJson().contains("\"env\""));
+
+            MobileProcessArguments procArgs = MobileProcessArguments.builder()
+                    .arg("-AppleLanguages")
+                    .args(List.of("(en)", "-UITestMode"))
+                    .env("ENV", "staging")
+                    .env(Map.of("SKIP_ONBOARDING", "1"))
+                    .build();
+
+            Properties.mobile.set()
+                    .noReset(true)
+                    .fullReset(false)
+                    .useNewWDA(false)
+                    .usePrebuiltWDA(true)
+                    .derivedDataPath("/tmp/wda-dd")
+                    .dontStopAppOnReset(true)
+                    .cleanupOrphanedSessions(true)
+                    .processArguments(procArgs);
+
+            Assert.assertTrue(Properties.mobile.noReset());
+            Assert.assertFalse(Properties.mobile.fullReset());
+            Assert.assertFalse(Properties.mobile.useNewWDA());
+            Assert.assertTrue(Properties.mobile.usePrebuiltWDA());
+            Assert.assertEquals(Properties.mobile.derivedDataPath(), "/tmp/wda-dd");
+            Assert.assertTrue(Properties.mobile.dontStopAppOnReset());
+            Assert.assertTrue(Properties.mobile.cleanupOrphanedSessions());
+            Assert.expectThrows(NullPointerException.class, () -> Properties.mobile.set().processArguments(null));
+
+            Object coerced = OptionsManager.coerceAppiumCapabilityValue("appium:processArguments", procArgs.toJson());
+            Assert.assertTrue(coerced instanceof Map<?, ?>);
+            Map<?, ?> map = (Map<?, ?>) coerced;
+            Assert.assertEquals(map.get("args"), List.of("-AppleLanguages", "(en)", "-UITestMode"));
+            Assert.assertEquals(((Map<?, ?>) map.get("env")).get("ENV"), "staging");
+        } finally {
+            ThreadLocalPropertiesManager.clear();
+        }
+    }
+
+    @Test(description = "Covers #8915 useNewWDA=false default when usePrebuiltWDA=true and #8871 capability stripping")
+    public void optionsManagerDefaultsUseNewWdaFalseWhenUsePrebuiltWdaIsTrueUnlessOverridden() {
+        try {
+            Properties.platform.set()
+                    .targetPlatform("IOS")
+                    .executionAddress("http://127.0.0.1:4723");
+            Properties.mobile.set()
+                    .bundleId("com.example.ios")
+                    .usePrebuiltWDA(true)
+                    .cleanupOrphanedSessions(true);
+
+            OptionsManager om = new OptionsManager();
+            om.setDriverOptions(DriverFactory.DriverType.APPIUM_MOBILE_NATIVE, new MutableCapabilities());
+            om.initializeMobileDesiredCapabilities();
+            Assert.assertEquals(om.getAppiumCapabilities().getCapability("appium:usePrebuiltWDA"), Boolean.TRUE);
+            Assert.assertEquals(om.getAppiumCapabilities().getCapability("appium:useNewWDA"), Boolean.FALSE);
+            Assert.assertNull(om.getAppiumCapabilities().getCapability("appium:cleanupOrphanedSessions"));
+
+            // Explicit override mobile_useNewWDA=true is preserved
+            Properties.mobile.set().useNewWDA(true);
+            OptionsManager overridden = new OptionsManager();
+            overridden.setDriverOptions(DriverFactory.DriverType.APPIUM_MOBILE_NATIVE, new MutableCapabilities());
+            overridden.initializeMobileDesiredCapabilities();
+            Assert.assertEquals(overridden.getAppiumCapabilities().getCapability("appium:useNewWDA"), Boolean.TRUE);
+
+            // Bare custom capability "usePrebuiltWDA" = "true" also triggers default useNewWDA=false
+            ThreadLocalPropertiesManager.clear();
+            Properties.platform.set()
+                    .targetPlatform("IOS")
+                    .executionAddress("http://127.0.0.1:4723");
+            MutableCapabilities bareCaps = new MutableCapabilities();
+            bareCaps.setCapability("usePrebuiltWDA", "true");
+            OptionsManager bareOm = new OptionsManager();
+            bareOm.setDriverOptions(DriverFactory.DriverType.APPIUM_MOBILE_NATIVE, bareCaps);
+            bareOm.initializeMobileDesiredCapabilities();
+            Assert.assertEquals(bareOm.getAppiumCapabilities().getCapability("appium:useNewWDA"), Boolean.FALSE);
+        } finally {
+            ThreadLocalPropertiesManager.clear();
+        }
+    }
+
+    @Test(description = "Covers #8871 opt-in orphaned local Appium 3/2 session cleanup endpoints and error handling")
+    public void orphanedSessionCleanupSupportsAppium3AndAppium2Fallback() {
+        Assert.assertEquals(MobilePreflight.cleanupOrphanedSessions(null, (m, u) -> {
+            throw new AssertionError("null url");
+        }), 0);
+        Assert.assertEquals(MobilePreflight.cleanupOrphanedSessions("   ", (m, u) -> {
+            throw new AssertionError("blank url");
+        }), 0);
+        Assert.assertEquals(MobilePreflight.cleanupOrphanedSessions("https://hub-cloud.browserstack.com/wd/hub",
+                (m, u) -> {
+                    throw new AssertionError("Remote hub must not be queried");
+                }), 0);
+
+        List<String> callsV3 = new ArrayList<>();
+        int deletedV3 = MobilePreflight.cleanupOrphanedSessions("http://127.0.0.1:4723/",
+                (method, uri) -> stubAppiumV3Cleanup(callsV3, method, uri));
+        Assert.assertEquals(deletedV3, 2);
+        Assert.assertEquals(callsV3, List.of(
+                "GET /appium/sessions",
+                "DELETE /session/sess-1",
+                "DELETE /session/sess-2",
+                "DELETE /session/sess-3",
+                "DELETE /session/sess-4"));
+
+        List<String> callsV2 = new ArrayList<>();
+        int deletedV2 = MobilePreflight.cleanupOrphanedSessions("http://127.0.0.1:4723",
+                (method, uri) -> stubAppiumV2Cleanup(callsV2, method, uri));
+        Assert.assertEquals(deletedV2, 1);
+        Assert.assertEquals(callsV2, List.of("GET /appium/sessions", "GET /sessions", "DELETE /session/legacy-42"));
+
+        int deletedV2MethodNotAllowed = MobilePreflight.cleanupOrphanedSessions("http://localhost:4723",
+                (m, u) -> "/appium/sessions".equals(u.getPath())
+                        ? new MobilePreflight.Response(405, "")
+                        : new MobilePreflight.Response(500, "err"));
+        Assert.assertEquals(deletedV2MethodNotAllowed, 0);
+
+        Assert.assertEquals(MobilePreflight.cleanupOrphanedSessions(LOCAL, (m, u) -> new MobilePreflight.Response(200, "{\"value\":{}}")), 0);
+        Assert.assertEquals(MobilePreflight.cleanupOrphanedSessions(LOCAL, (m, u) -> new MobilePreflight.Response(200, "{bad-json")), 0);
+        Assert.assertEquals(MobilePreflight.cleanupOrphanedSessions(LOCAL, (m, u) -> {
+            throw new java.io.IOException("connection reset");
+        }), 0);
+    }
+
+    private static MobilePreflight.Response stubAppiumV3Cleanup(
+            List<String> calls, String method, java.net.URI uri) throws java.io.IOException {
+        calls.add(method + " " + uri.getPath());
+        if ("GET".equals(method) && "/appium/sessions".equals(uri.getPath())) {
+            return new MobilePreflight.Response(200,
+                    "{\"value\":[{\"id\":\"sess-1\"},{\"sessionId\":\"sess-2\"},{\"id\":\"sess-1\"},"
+                            + "{\"id\":\"../bad\"},{\"id\":\"  \"},{\"id\":\"sess-3\"},{\"id\":\"sess-4\"}]}");
+        }
+        if ("DELETE".equals(method) && "/session/sess-2".equals(uri.getPath())) {
+            throw new java.io.IOException("simulated transient reset on sess-2");
+        }
+        if ("DELETE".equals(method) && "/session/sess-4".equals(uri.getPath())) {
+            return new MobilePreflight.Response(500, "{\"error\":\"boom\"}");
+        }
+        return new MobilePreflight.Response(200, "{\"value\":null}");
+    }
+
+    private static MobilePreflight.Response stubAppiumV2Cleanup(
+            List<String> calls, String method, java.net.URI uri) {
+        calls.add(method + " " + uri.getPath());
+        if ("GET".equals(method) && "/appium/sessions".equals(uri.getPath())) {
+            return new MobilePreflight.Response(404, "{}");
+        }
+        if ("GET".equals(method) && "/sessions".equals(uri.getPath())) {
+            return new MobilePreflight.Response(200, "{\"value\":[{\"id\":\"legacy-42\"}]}");
+        }
+        return new MobilePreflight.Response(200, "{}");
+    }
+
+    @Test(description = "Covers #8871 live HTTP DELETE orphaned session cleanup and beforeSession cached re-entry")
+    public void orphanedSessionCleanupExercisesLiveHttpAndBeforeSessionCache() throws Exception {
+        List<String> serverHits = new ArrayList<>();
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            serverHits.add(exchange.getRequestMethod() + " " + path);
+            String payload = "/status".equals(path)
+                    ? "{\"value\":{\"ready\":true}}"
+                    : "/appium/sessions".equals(path)
+                            ? "{\"value\":[{\"id\":\"live-orphan\"}]}"
+                            : "{\"value\":null}";
+            byte[] bytes = payload.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            int liveDeleted = MobilePreflight.cleanupOrphanedSessions(baseUrl, MobilePreflight::exchangeHttp);
+            Assert.assertEquals(liveDeleted, 1);
+            Assert.assertTrue(serverHits.contains("GET /appium/sessions"));
+            Assert.assertTrue(serverHits.contains("DELETE /session/live-orphan"));
+
+            serverHits.clear();
+            Properties.mobile.set().cleanupOrphanedSessions(true);
+            MobilePreflight.check(baseUrl, "MAC", "", "", "", "", "", "", READY, cmd -> Optional.empty());
+            Assert.assertTrue(serverHits.contains("DELETE /session/live-orphan"));
+
+            serverHits.clear();
+            MobilePreflight.beforeSession(baseUrl, "MAC", "", "", "", "", "", "");
+            MobilePreflight.beforeSession(baseUrl, "MAC", "", "", "", "", "", "");
+            long deleteCount = serverHits.stream().filter("DELETE /session/live-orphan"::equals).count();
+            Assert.assertTrue(deleteCount >= 2, "Expected cleanup on initial and cached beforeSession calls: " + serverHits);
+        } finally {
+            ThreadLocalPropertiesManager.clear();
+            server.stop(0);
+        }
+    }
+
+    @Test(description = "Covers #8871 prebuilt-WDA .xctestrun SDK mismatch detection and edge branches")
+    public void prebuiltWdaXctestrunSdkMismatchIsDetected() throws Exception {
+        Assert.assertTrue(IosMobilePreflight.checkPrebuiltWdaSdkMismatch("/tmp/any", false, "27.0").isEmpty());
+        Assert.assertTrue(IosMobilePreflight.checkPrebuiltWdaSdkMismatch("", true, "27.0").isEmpty());
+        Assert.assertTrue(IosMobilePreflight.checkPrebuiltWdaSdkMismatch("/tmp/any", true, "").isEmpty());
+        Assert.assertTrue(IosMobilePreflight.checkPrebuiltWdaSdkMismatch("/tmp/any", true, "abc").isEmpty());
+
+        Optional<String> invalidPath = IosMobilePreflight.checkPrebuiltWdaSdkMismatch("bad\0path", true, "27.0");
+        Assert.assertTrue(invalidPath.isPresent(), "Malformed derivedDataPath must warn instead of throwing");
+
+        Path dd = Files.createTempDirectory("shaft-wda-dd-");
+        try {
+            Optional<String> missingProducts = IosMobilePreflight.checkPrebuiltWdaSdkMismatch(dd.toString(), true, "27.0");
+            Assert.assertTrue(missingProducts.isPresent(), "Missing Build/Products must warn");
+            Assert.assertTrue(missingProducts.get().contains("Build/Products is missing"));
+
+            Path products = Files.createDirectories(dd.resolve("Build/Products"));
+            Assert.assertTrue(IosMobilePreflight.checkPrebuiltWdaSdkMismatch(dd.toString(), true, "27.0").isEmpty(),
+                    "Empty Build/Products has no conflicting xctestrun");
+
+            Files.writeString(products.resolve("README.txt"), "ignore");
+            Files.writeString(products.resolve("Other_iphoneos26.0.xctestrun"), "<plist/>");
+            Files.writeString(products.resolve("WebDriverAgentRunner_iphonesimulator26.0-arm64.xctestrun"), "<plist/>");
+            Files.writeString(products.resolve("WebDriverAgentRunner_iphonesimulator26.1-x86_64.xctestrun"), "<plist/>");
+
+            Optional<String> match = IosMobilePreflight.checkPrebuiltWdaSdkMismatch(dd.toString(), true, "26.2");
+            Assert.assertTrue(match.isEmpty(), "Matching major SDK 26 must not warn: " + match);
+
+            Optional<String> mismatch = IosMobilePreflight.checkPrebuiltWdaSdkMismatch(dd.toString(), true, "27.0");
+            Assert.assertTrue(mismatch.isPresent(), "Mismatched SDK 26 vs 27 must emit warning");
+            Assert.assertTrue(mismatch.get().contains("iphonesimulator SDK major(s) [26]"), mismatch.get());
+            Assert.assertTrue(mismatch.get().contains("27.0"), mismatch.get());
+
+            // Tilde expansion path exercises ~/ branch cleanly (warns when Build/Products absent under home)
+            Optional<String> tildeWarn = IosMobilePreflight.checkPrebuiltWdaSdkMismatch(
+                    "~/nonexistent-shaft-wda-dd-check-8871", true, "26.0");
+            Assert.assertTrue(tildeWarn.isPresent());
+
+            // Also cover checkLocalIosDevice wiring with usePrebuiltWDA=true + mismatched derivedDataPath
+            Properties.mobile.set().usePrebuiltWDA(true).derivedDataPath(dd.toString());
+            try {
+                String simJson = """
+                        {"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-0":[
+                          {"udid":"11111111-1111-1111-1111-111111111111","name":"iPhone 17","state":"Booted","isAvailable":true}
+                        ]}}""";
+                MobilePreflight.Resolution iosRes = MobilePreflight.check(
+                        LOCAL, "iOS", "", "iPhone 17", "", "27.0", "", "", READY,
+                        cmd -> switch (cmd[0]) {
+                            case "xcode-select" -> Optional.of("/Applications/Xcode.app/Contents/Developer");
+                            case "xcodebuild" -> Optional.of("");
+                            case "xcrun" -> Optional.of(simJson);
+                            default -> Optional.empty();
+                        });
+                Assert.assertEquals(iosRes.udid(), "11111111-1111-1111-1111-111111111111");
+            } finally {
+                ThreadLocalPropertiesManager.clear();
+            }
+        } finally {
+            try (var walk = Files.walk(dd)) {
+                for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(p);
+                }
+            }
         }
     }
 }
