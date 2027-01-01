@@ -29,23 +29,19 @@ final class LocalProcessStreamReader {
                        AtomicBoolean stopReading, Consumer<String> lineConsumer) throws IOException {
         LineDecoder lineDecoder = new LineDecoder(lineConsumer);
         byte[] raw = new byte[READ_BUFFER_SIZE];
-        boolean postExitDrained = false;
 
         try {
             while (true) {
+                // checked before reading, so the last read gets everything written before the exit
+                boolean exited = !process.isAlive();
                 int status = drainAvailableBytes(stream, raw, lineDecoder);
                 if (status < 0) {
                     break;
                 }
                 if (status > 0) {
-                    postExitDrained = false;
                     continue;
                 }
-                if (shouldStopPolling(process, stopReading, postExitDrained)) {
-                    break;
-                }
-                postExitDrained = !process.isAlive();
-                if (!sleepPollInterval(postExitDrained ? 25L : 10L)) {
+                if (exited || stopReading.get() || !waitForNextPoll(process)) {
                     break;
                 }
             }
@@ -93,15 +89,9 @@ final class LocalProcessStreamReader {
         return bytesRead;
     }
 
-    private static boolean shouldStopPolling(Process process, AtomicBoolean stopReading, boolean postExitDrained) {
-        return stopReading.get()
-                || Thread.currentThread().isInterrupted()
-                || (!process.isAlive() && postExitDrained);
-    }
-
-    private static boolean sleepPollInterval(long millis) {
+    private static boolean waitForNextPoll(Process process) {
         try {
-            TimeUnit.MILLISECONDS.sleep(millis);
+            process.waitFor(10, TimeUnit.MILLISECONDS);
             return true;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
