@@ -22,7 +22,7 @@ NODE = shutil.which("node")
 NPM = shutil.which("npm")
 BUNDLES = ("appium", "appium-ios", "appium-windows")
 INSTALLED_FLOORS = {
-    "glob": (14, 0, 6),
+    "glob": (15, 0, 14),
     "minimatch": (11, 0, 25),
     "follow-redirects": (1, 16, 2),
     "shell-quote": (1, 11, 0),
@@ -226,6 +226,26 @@ class ValidateNpmLockAdvisoriesTest(unittest.TestCase):
 
             lock_path.write_text(
                 json.dumps({"packages": {"node_modules/minimatch": {"version": "11.0.25"}}}),
+                encoding="utf-8",
+            )
+            self.assertEqual([], advisories.audit_lock(lock_path, root))
+
+    def test_glob_below_15_0_14_fails_validator(self):
+        """Glob <15.0.14 fails the lock audit across pinned lockfiles (#8901)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lock_path = root / "package-lock.json"
+            lock_path.write_text(
+                json.dumps({"packages": {"node_modules/glob": {"version": "15.0.5"}}}),
+                encoding="utf-8",
+            )
+            errors = advisories.audit_lock(lock_path, root)
+            self.assertEqual(1, len(errors), errors)
+            self.assertIn("glob@15.0.5", errors[0])
+            self.assertIn(">=15.0.14", errors[0])
+
+            lock_path.write_text(
+                json.dumps({"packages": {"node_modules/glob": {"version": "15.0.21"}}}),
                 encoding="utf-8",
             )
             self.assertEqual([], advisories.audit_lock(lock_path, root))

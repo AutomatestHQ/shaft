@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
-  "name": "io.github.ShaftHQ/shaft-mcp",
+  "name": "io.github.AutomatestHQ/shaft-mcp",
   "title": "shaft-mcp",
   "description": "SHAFT browser automation, capture, and offline deterministic failure diagnosis",
   "version": "@project.version@",
@@ -12,7 +12,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/shafthq/shaft-engine-mcp:@project.version@",
+      "identifier": "ghcr.io/automatesthq/shaft-engine-mcp:@project.version@",
       "transport": {
         "type": "stdio"
       }

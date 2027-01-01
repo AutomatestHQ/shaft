@@ -573,7 +573,7 @@ jobs:
           RELEASE_URL: ${{ steps.create_release.outputs.html_url }}
         run: |
           python3 scripts/ci/verify_user_guide_dispatch.py \
-            --repo ShaftHQ/shafthq.github.io \
+            --repo AutomatestHQ/docs \
             --event-type shaft-engine-release \
             --payload-json "{\"tag_name\":\"${RELEASE_VERSION}\",\"version\":\"${RELEASE_VERSION}\",\"release_url\":\"${RELEASE_URL}\"}"
       - name: Announce Release on Slack
