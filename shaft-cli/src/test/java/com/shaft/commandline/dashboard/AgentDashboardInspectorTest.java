@@ -56,10 +56,27 @@ class AgentDashboardInspectorTest {
         var empty = AgentDashboardInspector.inspectLines(null, null);
         assertEquals("summary", empty.mode());
         assertEquals(0, empty.totalEvents());
+
+        var escaped = AgentDashboardInspector.inspectLines(
+                java.util.Arrays.asList(
+                        "",
+                        null,
+                        "{\"eventType\":\"TEST_COMPLETED\",\"testId\":\"TC\\\"1\\\\a\\nb\\rc\\td\\x\",\"status\":\"FAILED\"}",
+                        "{\"eventType\":\"TEST_COMPLETED\",\"testId\":\"TC\u00072\",\"status\":\"FAILED\"}"),
+                "failures");
+        assertEquals(2, escaped.failed());
+        assertTrue(escaped.json().contains("\"failedTests\":["));
+        assertTrue(escaped.json().contains("\\u0007"));
     }
 
     @Test
     void cliDashboardInspectSubcommandHandlesPassFailJsonAndMissingFile(@TempDir Path dir) throws Exception {
+        StringWriter errInvalid = new StringWriter();
+        int rcInvalid = new CommandLine(new ShaftCli())
+                .setOut(new PrintWriter(new StringWriter()))
+                .setErr(new PrintWriter(errInvalid))
+                .execute("dashboard", "inspect", "--file", "bad\u0000path");
+        assertEquals(2, rcInvalid);
         Path failing = dir.resolve("fail.ndjson");
         Files.writeString(failing,
                 "{\"eventType\":\"TEST_COMPLETED\",\"testId\":\"TC-1\",\"status\":\"FAILED\"}\n",

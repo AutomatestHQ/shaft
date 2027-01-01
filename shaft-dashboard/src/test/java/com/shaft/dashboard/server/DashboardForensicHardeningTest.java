@@ -47,8 +47,16 @@ class DashboardForensicHardeningTest {
     }
 
     @Test
-    void auditLoggerUsesBoundedTailWindow(@TempDir Path repo) {
+    void auditLoggerUsesBoundedTailWindow(@TempDir Path repo) throws Exception {
         AuditLogger logger = new AuditLogger(repo, 256);
+        assertEquals(0, ((Number) Objects.requireNonNull(logger.readRecent(10).get("count"))).intValue());
+        Files.createDirectories(logger.getAuditFile().getParent());
+        Files.writeString(logger.getAuditFile(), "", StandardCharsets.UTF_8);
+        assertEquals(0, ((Number) Objects.requireNonNull(logger.readRecent(10).get("count"))).intValue());
+        Files.writeString(logger.getAuditFile(), "{\"actor\":\"" + "x".repeat(400) + "\"}", StandardCharsets.UTF_8);
+        assertEquals(0, ((Number) Objects.requireNonNull(logger.readRecent(10).get("count"))).intValue());
+        Files.deleteIfExists(logger.getAuditFile());
+
         for (int i = 0; i < 25; i++) {
             logger.record("user-" + i, "ADMIN", "GET /api/health", "target-" + i, 200, "ALLOW");
         }
@@ -113,6 +121,29 @@ class DashboardForensicHardeningTest {
                 String text = head.toString();
                 assertTrue(text.contains("event: gap"), "Expected explicit event: gap frame, got:\n" + text);
                 assertTrue(text.contains("\"droppedCount\":"), "Expected droppedCount in gap frame, got:\n" + text);
+            }
+
+            // Live SSE drain path: connect at latest seq, then emit a live log line
+            long currentSeq = streamer.snapshotAfter(0).entries().getLast().seq();
+            HttpRequest liveReq = HttpRequest.newBuilder(
+                            URI.create("http://127.0.0.1:" + port + "/api/logs/stream"))
+                    .header("Last-Event-ID", String.valueOf(currentSeq))
+                    .GET().build();
+            HttpResponse<java.io.InputStream> liveResp = http.send(liveReq, HttpResponse.BodyHandlers.ofInputStream());
+            assertEquals(200, liveResp.statusCode());
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(liveResp.body(), StandardCharsets.UTF_8))) {
+                assertEquals(": connected", br.readLine());
+                br.readLine();
+                streamer.logSystem("live-after-connect");
+                StringBuilder liveOut = new StringBuilder();
+                for (int i = 0; i < 3; i++) {
+                    String l = br.readLine();
+                    if (l != null) {
+                        liveOut.append(l).append('\n');
+                    }
+                }
+                assertTrue(liveOut.toString().contains("live-after-connect"),
+                        "Expected live streamed line, got: " + liveOut);
             }
         } finally {
             server.stop();

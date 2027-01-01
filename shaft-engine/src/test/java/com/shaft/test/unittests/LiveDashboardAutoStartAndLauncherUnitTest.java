@@ -120,6 +120,12 @@ public class LiveDashboardAutoStartAndLauncherUnitTest {
             Assert.assertFalse(LiveDashboardEventBus.redactSecrets("{\"Authorization\":\"" + basicScheme + " fixtureB64\"}").contains("fixtureB64"));
 
             Path audit = tmp.resolve("audit.jsonl");
+            Files.writeString(audit, "", StandardCharsets.UTF_8);
+            Assert.assertTrue(LiveDashboardEventBus.AuditTailReader.readTailLines(audit, 64).isEmpty());
+            Files.writeString(audit, "{\"big\":\"" + "z".repeat(200) + "\"}", StandardCharsets.UTF_8);
+            Assert.assertTrue(LiveDashboardEventBus.AuditTailReader.readTailLines(audit, 64).isEmpty());
+            Assert.assertEquals(LiveDashboardEventBus.redactSecrets(null), "");
+            Assert.assertThrows(IllegalStateException.class, () -> new LiveDashboardEventBus(null, 2, 4).runEventsPath("r1"));
             StringBuilder big = new StringBuilder();
             for (int i = 0; i < 40; i++) {
                 big.append("{\"idx\":").append(i).append(",\"pad\":\"0123456789abcdef\"}\n");
@@ -221,6 +227,32 @@ public class LiveDashboardAutoStartAndLauncherUnitTest {
                         "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:" + port
                                 + "\r\nOrigin: http://127.0.0.1\r\nConnection: close\r\n\r\n");
                 Assert.assertTrue(badOrigin != null && badOrigin.contains("403"));
+                String badOriginScheme = sendRawHttp(port,
+                        "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                                + "\r\nOrigin: ftp://127.0.0.1:" + port + "\r\nConnection: close\r\n\r\n");
+                Assert.assertTrue(badOriginScheme != null && badOriginScheme.contains("403"));
+                String badOriginHost = sendRawHttp(port,
+                        "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                                + "\r\nOrigin: http://evil.example:" + port + "\r\nConnection: close\r\n\r\n");
+                Assert.assertTrue(badOriginHost != null && badOriginHost.contains("403"));
+                String badOriginUri = sendRawHttp(port,
+                        "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                                + "\r\nOrigin: ://not-a-uri\r\nConnection: close\r\n\r\n");
+                Assert.assertTrue(badOriginUri != null && badOriginUri.contains("403"));
+                String goodReferer = sendRawHttp(port,
+                        "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                                + "\r\nReferer: http://127.0.0.1:" + port + "/\r\nConnection: close\r\n\r\n");
+                Assert.assertTrue(goodReferer != null && goodReferer.contains("200"));
+                String dupHost = sendRawHttp(port,
+                        "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:" + port
+                                + "\r\nHost: localhost:" + port + "\r\nConnection: close\r\n\r\n");
+                Assert.assertTrue(dupHost != null && dupHost.contains("403"));
+                HttpResponse<String> badSeq = client.send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/runs/stream?sinceSeq=abc"))
+                                .header("Last-Event-ID", "not-num")
+                                .GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                Assert.assertEquals(badSeq.statusCode(), 200);
             }
 
             ZeroDepLiveCockpitServer.main(new String[]{

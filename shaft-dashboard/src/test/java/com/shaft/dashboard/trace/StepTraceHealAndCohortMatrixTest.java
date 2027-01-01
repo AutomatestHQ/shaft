@@ -64,11 +64,15 @@ class StepTraceHealAndCohortMatrixTest {
         assertEquals("FAILED", row.get("ios-en"));
         assertTrue(StepTraceScrubberAndHealAudit.buildCohortMatrix(null).isEmpty());
 
-        String planJson = StepTraceScrubberAndHealAudit.buildAllureRerunPlanJson(List.of("LoginTest#bad", "CartTest#slow"));
+        String planJson = StepTraceScrubberAndHealAudit.buildAllureRerunPlanJson(
+                java.util.Arrays.asList(null, " ", "LoginTest#bad", "CartTest#slow", "X\\\"Y\n\r\t\u0007"));
         assertTrue(planJson.contains("LoginTest#bad"));
         assertTrue(planJson.contains("CartTest#slow"));
+        assertTrue(planJson.contains("\\u0007"));
         assertEquals("mvn test -Dtest=LoginTest#bad,CartTest#slow",
-                StepTraceScrubberAndHealAudit.buildMavenRerunCommand(List.of("LoginTest#bad", "CartTest#slow")));
+                StepTraceScrubberAndHealAudit.buildMavenRerunCommand(
+                        java.util.Arrays.asList(null, " ", "LoginTest#bad", "CartTest#slow")));
+        assertEquals("", StepTraceScrubberAndHealAudit.buildMavenRerunCommand(java.util.Arrays.asList(null, " ")));
         assertEquals("", StepTraceScrubberAndHealAudit.buildMavenRerunCommand(List.of()));
         assertEquals("", StepTraceScrubberAndHealAudit.buildMavenRerunCommand(null));
         assertThrows(IllegalArgumentException.class,
