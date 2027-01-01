@@ -1,0 +1,71 @@
+package com.shaft.tools.io.internal;
+
+import org.testng.Assert;
+import org.testng.annotations.Test;
+
+/**
+ * Unit tests for {@link CaliberTerminalTheme} 5-tier adaptive banners, moat geometry, OSC 8 links,
+ * DEC-2026 detection, and canonical URL rendering.
+ */
+public class CaliberTerminalThemeTest {
+
+    @Test(description = "Default 18x20 Caliber moat matrix preserves zero orthogonal vortex-core touches")
+    public void defaultMoatMatrixPreservesZeroTouches() {
+        String[] matrix = CaliberTerminalTheme.defaultMoatMatrix();
+        Assert.assertEquals(matrix.length, 20);
+        Assert.assertEquals(CaliberTerminalTheme.countMoatTouches(matrix), 0);
+    }
+
+    @Test(description = "5-tier banner router selects expected tier across width, TTY, screen-reader, and NO_COLOR signals")
+    public void bannerRouterSelectsExpectedTiers() {
+        Assert.assertEquals(CaliberTerminalTheme.selectBannerTier(120, true, true, false, false), 1);
+        Assert.assertEquals(CaliberTerminalTheme.selectBannerTier(72, true, true, false, false), 2);
+        Assert.assertEquals(CaliberTerminalTheme.selectBannerTier(44, true, true, false, false), 3);
+        Assert.assertEquals(CaliberTerminalTheme.selectBannerTier(120, false, true, false, false), 4);
+        Assert.assertEquals(CaliberTerminalTheme.selectBannerTier(120, false, false, false, false), 5);
+        Assert.assertEquals(CaliberTerminalTheme.selectBannerTier(120, true, true, true, false), 5);
+        Assert.assertEquals(CaliberTerminalTheme.selectBannerTier(120, true, true, false, true), 5);
+    }
+
+    @Test(description = "Startup and closure banners enforce Space-Separated Title Case, zero magenta, and canonical URLs")
+    public void startupAndClosureBannersEnforceCaliberBrandAndUrls() {
+        String tier1 = CaliberTerminalTheme.renderStartupBannerForTier("10.1.20270101", 1, true, true);
+        Assert.assertTrue(tier1.contains("SHAFT Engine"));
+        Assert.assertTrue(tier1.contains("https://docs.automatest.org/"));
+        Assert.assertTrue(tier1.contains("https://www.automatest.org/"));
+        Assert.assertFalse(tier1.contains("shafthq.github.io"));
+        Assert.assertFalse(tier1.contains("\u001b[1;35m"));
+
+        String tier5 = CaliberTerminalTheme.renderStartupBannerForTier("10.1.20270101", 5, false, false);
+        Assert.assertFalse(tier5.contains("\u001b"));
+        Assert.assertEquals(CaliberTerminalTheme.stripTerminalEscapes(tier1).contains("SHAFT Engine"), true);
+
+        String closure = CaliberTerminalTheme.formatClosureBanner("10.1.20270101", false);
+        Assert.assertTrue(closure.contains("https://docs.automatest.org/"));
+        Assert.assertFalse(closure.contains("shafthq.github.io"));
+        Assert.assertFalse(closure.contains("\u001b[1;35m"));
+    }
+
+    @Test(description = "DEC-2026 and tabular case counter helpers behave deterministically")
+    public void dec2026AndCaseCounterHelpersBehaveDeterministically() {
+        Assert.assertTrue(CaliberTerminalTheme.supportsDec2026("xterm-ghostty", null, null));
+        Assert.assertTrue(CaliberTerminalTheme.supportsDec2026("xterm-256color", "ChaosTerminal", null));
+        Assert.assertFalse(CaliberTerminalTheme.supportsDec2026("xterm-256color", null, null));
+        Assert.assertTrue(CaliberTerminalTheme.supportsDec2026("xterm-256color", null, "1"));
+        Assert.assertEquals(CaliberTerminalTheme.formatCaseCounter(3, 12), "03/12");
+        Assert.assertEquals(CaliberTerminalTheme.formatCaseCounter(7, 125), "007/125");
+    }
+
+    @Test(description = "OSC 8 hyperlinks and escape sanitizer handle interactive and plain fallback modes cleanly")
+    public void osc8HyperlinksAndEscapeSanitizerBehaveDeterministically() {
+        String osc8 = CaliberTerminalTheme.formatLink("https://docs.automatest.org/", "Docs", true, true);
+        Assert.assertTrue(osc8.contains("\u001b]8;;https://docs.automatest.org/\u001b\\Docs\u001b]8;;\u001b\\"));
+        Assert.assertEquals(CaliberTerminalTheme.stripTerminalEscapes(osc8), "Docs");
+
+        String plain = CaliberTerminalTheme.formatLink("https://docs.automatest.org/", "Docs", false, false);
+        Assert.assertEquals(plain, "https://docs.automatest.org/");
+
+        String framed = CaliberTerminalTheme.DEC_SYNC_START + "\u001b[36;1mSHAFT\u001b[0m" + CaliberTerminalTheme.DEC_SYNC_END;
+        Assert.assertEquals(CaliberTerminalTheme.stripTerminalEscapes(framed), "SHAFT");
+    }
+}

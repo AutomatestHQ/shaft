@@ -74,12 +74,12 @@ public interface Log4j extends EngineProperties<Log4j> {
      * Automatically disables ANSI colors when output isn't attached to a real console (e.g. redirected
      * to a file).
      *
-     * <p>Default: {@code false}. Possible values: true, false.
+     * <p>Default: {@code true}. Possible values: true, false.
      *
      * @return the configured value of {@code appender.console.layout.noConsoleNoAnsi}
      */
     @Key("appender.console.layout.noConsoleNoAnsi")
-    @DefaultValue("false")
+    @DefaultValue("true")
     boolean appenderConsoleLayoutNoConsoleNoAnsi();
 
     /**
@@ -96,14 +96,14 @@ public interface Log4j extends EngineProperties<Log4j> {
     /**
      * Log4j2 pattern layout reference.
      *
-     * <p>Default: {@code %highlight{[%p]}{FATAL=red blink, ERROR=red bold, WARN=yellow bold,
-     * INFO=fg_#005596 bold, DEBUG=fg_#43b02a bold, TRACE=black} %style{%d{HH:mm:ss}}{bright_black}
-     * %style{|}{bright_black} %m%n}.
+     * <p>Default: {@code %highlight{[%5p]}{FATAL=red bold, ERROR=red bold, WARN=yellow bold,
+     * INFO=fg_#005596 bold, DEBUG=cyan bold, TRACE=bright_black} %style{%d{HH:mm:ss}}{bright_black}
+     * %style{\u2502}{bright_black} %m%n}.
      *
      * @return the configured value of {@code appender.console.layout.pattern}
      */
     @Key("appender.console.layout.pattern")
-    @DefaultValue("%highlight{[%p]}{FATAL=red blink, ERROR=red bold, WARN=yellow bold, INFO=fg_#005596 bold, DEBUG=fg_#43b02a bold, TRACE=black} %style{%d{HH:mm:ss}}{bright_black} %style{|}{bright_black} %m%n")
+    @DefaultValue("%highlight{[%5p]}{FATAL=red bold, ERROR=red bold, WARN=yellow bold, INFO=fg_#005596 bold, DEBUG=cyan bold, TRACE=bright_black} %style{%d{HH:mm:ss}}{bright_black} %style{\u2502}{bright_black} %m%n")
     String appenderConsoleLayoutPattern();
 
     /**
@@ -131,12 +131,12 @@ public interface Log4j extends EngineProperties<Log4j> {
     /**
      * Log4j2 appender type for the rolling log file (RollingFile).
      *
-     * <p>Default: {@code File}.
+     * <p>Default: {@code RollingFile}.
      *
      * @return the configured value of {@code appender.file.type}
      */
     @Key("appender.file.type")
-    @DefaultValue("File")
+    @DefaultValue("RollingFile")
     String appenderFileType();
 
     /**

@@ -301,7 +301,7 @@ public class AllureManagerCoverageUnitTest {
         Assert.assertEquals(html.split("rel=\"noopener\"", -1).length - 1, 2, html);
         Assert.assertEquals(html.split("class=\"shaft-header-brand\"", -1).length - 1, 1, html);
         Assert.assertEquals(html.split("alt=\"SHAFT logo\"", -1).length - 1, 1, html);
-        Assert.assertEquals(html.split("src=\"data:image/png;base64,", -1).length - 1, 1, html);
+        Assert.assertEquals(html.split(java.util.regex.Pattern.quote("src=\"data:image/svg+xml;base64,"), -1).length - 1, 2, html);
         Assert.assertTrue(html.contains(":root[data-theme=\"dark\"] .shaft-header-brand"), html);
         Assert.assertFalse(html.contains("filter: brightness(0) invert(1)"), html);
         Assert.assertTrue(html.contains("User Guide"), html);

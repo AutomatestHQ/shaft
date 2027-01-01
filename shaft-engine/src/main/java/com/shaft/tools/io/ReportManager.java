@@ -18,7 +18,7 @@ import static com.shaft.tools.io.internal.ReportManagerHelper.*;
  * <p>This is a utility class and cannot be instantiated.
  *
  * @see com.shaft.driver.SHAFT.Report
- * @see <a href="https://shafthq.github.io/">SHAFT User Guide</a>
+ * @see <a href="https://docs.automatest.org/">SHAFT User Guide</a>
  */
 public class ReportManager {
 

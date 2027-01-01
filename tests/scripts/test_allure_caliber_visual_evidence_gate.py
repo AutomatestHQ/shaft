@@ -1,0 +1,65 @@
+"""Unit tests for scripts/ci/allure_caliber_visual_evidence_gate.py."""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from scripts.ci import allure_caliber_visual_evidence_gate as gate
+
+
+class AllureCaliberVisualEvidenceGateTests(unittest.TestCase):
+    def test_unwatched_files_pass_without_screenshots(self) -> None:
+        changed = ["shaft-engine/src/main/java/com/shaft/api/RestActions.java"]
+        self.assertFalse(gate.touches_watched_theme_surface(changed))
+        self.assertEqual([], gate.validate_pr_body_visual_evidence("Plain summary.", changed))
+
+    def test_watched_theme_change_fails_closed_when_screenshots_missing(self) -> None:
+        changed = ["shaft-engine/src/main/java/com/shaft/tools/io/internal/AllureManagerThemePatches.java"]
+        self.assertTrue(gate.touches_watched_theme_surface(changed))
+        errors = gate.validate_pr_body_visual_evidence("Updated Allure Caliber styles.", changed)
+        self.assertEqual(3, len(errors))
+
+    def test_watched_theme_change_passes_with_light_and_dark_before_after_screenshots(self) -> None:
+        changed = ["shaft-engine/src/main/java/com/shaft/tools/io/internal/CaliberTerminalTheme.java"]
+        body = (
+            "## Evidence\n"
+            "Side-by-side Before and After screenshots across Light and Dark themes:\n"
+            "![Light Before vs After](https://github.com/user-attachments/assets/11111111-1111-1111-1111-111111111111)\n"
+            "![Dark Before vs After](https://github.com/user-attachments/assets/22222222-2222-2222-2222-222222222222)\n"
+        )
+        self.assertEqual([], gate.validate_pr_body_visual_evidence(body, changed))
+
+    def test_cli_verify_pr_body_returns_nonzero_when_missing_evidence(self) -> None:
+        with mock.patch.dict(os.environ, {"PR_BODY": "No screenshots."}, clear=False):
+            rc = gate.main([
+                "--verify-pr-body",
+                "--changed-file",
+                "shaft-engine/src/main/java/com/shaft/tools/io/internal/AllureManagerThemePatches.java",
+            ])
+        self.assertEqual(1, rc)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL") is not None, "Pillow not installed in stdlib-only environment")
+    def test_stitch_side_by_side_png_outputs_expected_dimensions(self) -> None:
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory(prefix="shaft-caliber-stitch-") as tmp:
+            tmp_path = Path(tmp)
+            before = tmp_path / "before.png"
+            after = tmp_path / "after.png"
+            out = tmp_path / "out.png"
+            Image.new("RGB", (120, 80), (255, 255, 255)).save(before)
+            Image.new("RGB", (120, 80), (15, 23, 42)).save(after)
+            rc = gate.main(["--before", str(before), "--after", str(after), "--out", str(out), "--label", "Dark"])
+            self.assertEqual(0, rc)
+            self.assertTrue(out.is_file())
+            with Image.open(out) as stitched:
+                self.assertEqual((120 * 2 + 12, 80 + 48), stitched.size)
+
+
+if __name__ == "__main__":
+    unittest.main()
