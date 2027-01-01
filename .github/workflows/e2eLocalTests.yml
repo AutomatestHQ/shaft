@@ -118,7 +118,7 @@ jobs:
 
   MacOSX_Safari_Local_1:
     if: github.event_name != 'workflow_dispatch' || github.event.inputs.jobs == '' || github.event.inputs.jobs == 'all' || contains(format(',{0},', github.event.inputs.jobs), ',MacOSX_Safari_Local,')
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 120
     outputs:
       job: ${{ steps.post_test_report.outputs.job }}
@@ -163,7 +163,7 @@ jobs:
 
   MacOSX_Safari_Local_2:
     if: (github.event_name != 'workflow_dispatch' || github.event.inputs.jobs == '' || github.event.inputs.jobs == 'all' || contains(format(',{0},', github.event.inputs.jobs), ',MacOSX_Safari_Local,')) && (github.event_name != 'workflow_dispatch' || github.event.inputs.tests == '')
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 120
     outputs:
       job: ${{ steps.post_test_report.outputs.job }}
@@ -478,7 +478,7 @@ jobs:
 
   MacOSX_Chrome_Local:
     if: github.event_name != 'workflow_dispatch' || github.event.inputs.jobs == '' || github.event.inputs.jobs == 'all' || contains(format(',{0},', github.event.inputs.jobs), ',MacOSX_Chrome_Local,')
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 90
     outputs:
       job: ${{ steps.post_test_report.outputs.job }}

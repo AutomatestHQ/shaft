@@ -61,6 +61,23 @@ public class PropertyContractCoverageUnitTest {
         roundTrip(SHAFT.Properties.capture::urlIncludeGlobs, SHAFT.Properties.capture.set()::urlIncludeGlobs);
     }
 
+    @Test(description = "Dashboard properties read their defaults and round-trip through set()")
+    public void dashboardPropertiesRoundTrip() {
+        Assert.assertEquals(SHAFT.Properties.dashboard.toContract(java.util.Map.of("CI", "true")).keepAliveSeconds(), 0);
+        roundTrip(SHAFT.Properties.dashboard::enabled, SHAFT.Properties.dashboard.set()::enabled);
+        roundTrip(SHAFT.Properties.dashboard::port, SHAFT.Properties.dashboard.set()::port);
+        roundTrip(SHAFT.Properties.dashboard::bind, SHAFT.Properties.dashboard.set()::bind);
+        roundTrip(SHAFT.Properties.dashboard::openBrowser, SHAFT.Properties.dashboard.set()::openBrowser);
+        roundTrip(SHAFT.Properties.dashboard::forceOpenInCi, SHAFT.Properties.dashboard.set()::forceOpenInCi);
+        roundTrip(SHAFT.Properties.dashboard::liveStream, SHAFT.Properties.dashboard.set()::liveStream);
+        roundTrip(SHAFT.Properties.dashboard::keepAliveSeconds, SHAFT.Properties.dashboard.set()::keepAliveSeconds);
+        roundTrip(SHAFT.Properties.dashboard::retentionRuns, SHAFT.Properties.dashboard.set()::retentionRuns);
+        roundTrip(SHAFT.Properties.dashboard::qualityGateEnabled, SHAFT.Properties.dashboard.set()::qualityGateEnabled);
+        roundTrip(SHAFT.Properties.dashboard::quarantineEnabled, SHAFT.Properties.dashboard.set()::quarantineEnabled);
+        Assert.assertEquals(SHAFT.Properties.dashboard.toContract(java.util.Map.of()).bind(), "127.0.0.1");
+        Assert.assertEquals(SHAFT.Properties.dashboard.toContract(java.util.Map.of("CI", "true")).keepAliveSeconds(), 120);
+    }
+
     @Test(description = "Healing properties read their defaults and round-trip through set()")
     public void healingPropertiesRoundTrip() {
         roundTrip(SHAFT.Properties.healing::ambiguityMargin, SHAFT.Properties.healing.set()::ambiguityMargin);

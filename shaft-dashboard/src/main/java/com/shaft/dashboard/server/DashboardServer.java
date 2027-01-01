@@ -53,6 +53,7 @@ public final class DashboardServer {
     private volatile WorkspaceContext activeContext;
     private volatile @Nullable HttpServer server;
     private volatile @Nullable ExecutorService httpExecutor;
+    private volatile java.util.concurrent.@Nullable Semaphore sseSlots;
     private volatile int boundPort;
 
     /** Creates a loopback-only dashboard server bound to {@code repoRoot}. */
@@ -227,7 +228,9 @@ public final class DashboardServer {
         this.server = created;
         this.boundPort = created.getAddress().getPort();
         AtomicInteger threadSeq = new AtomicInteger(0);
-        ExecutorService pool = Executors.newCachedThreadPool(r -> {
+        int poolSize = Math.max(8, Math.min(32, Runtime.getRuntime().availableProcessors() * 4));
+        this.sseSlots = new java.util.concurrent.Semaphore(Math.max(4, poolSize / 2));
+        ExecutorService pool = Executors.newFixedThreadPool(poolSize, r -> {
             Thread t = new Thread(r, "shaft-dash-http-" + threadSeq.incrementAndGet());
             t.setDaemon(true);
             return t;
@@ -275,6 +278,10 @@ public final class DashboardServer {
     /** Returns the per-session CSRF token required on mutating loopback requests. */
     public String getSessionToken() {
         return guard.token();
+    }
+
+    WorkspaceContext getActiveContextForTest() {
+        return activeContext;
     }
 
     /** Returns the root HTTP URL of this running dashboard server. */
@@ -536,7 +543,7 @@ public final class DashboardServer {
                 yield true;
             }
             case "/api/logs/stream" -> {
-                ApiRouteSupport.streamSse(ex, query, ctx.streamer, () -> server != null);
+                serveSseStream(ex, query, ctx);
                 yield true;
             }
             default -> {
@@ -547,6 +554,21 @@ public final class DashboardServer {
                 yield false;
             }
         };
+    }
+
+    private void serveSseStream(HttpExchange ex, @Nullable String query, WorkspaceContext ctx) throws IOException {
+        java.util.concurrent.Semaphore slots = this.sseSlots;
+        if (slots != null && !slots.tryAcquire()) {
+            ApiRouteSupport.sendJson(ex, 503, Map.of("error", "Too many concurrent SSE streams"));
+            return;
+        }
+        try {
+            ApiRouteSupport.streamSse(ex, query, ctx.streamer, () -> server != null);
+        } finally {
+            if (slots != null) {
+                slots.release();
+            }
+        }
     }
 
     private boolean dispatchConfigAndCloudGet(

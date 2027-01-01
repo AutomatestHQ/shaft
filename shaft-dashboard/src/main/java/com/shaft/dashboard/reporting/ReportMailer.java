@@ -14,6 +14,7 @@ import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URLEncoder;
@@ -385,15 +386,7 @@ public final class ReportMailer {
         appendBodyPart(msg, htmlOrTextBody, isHtml);
         msg.append("\r\n");
 
-        String safeFileName = stripCrlf(attachment.fileName()).replace("\"", "").replace("\\", "");
-        StringBuilder cleanedName = new StringBuilder(safeFileName.length());
-        for (int i = 0; i < safeFileName.length(); i++) {
-            char ch = safeFileName.charAt(i);
-            if (ch > 0x1F && ch != 0x7F) {
-                cleanedName.append(ch);
-            }
-        }
-        safeFileName = cleanedName.toString();
+        String safeFileName = CidStakeholderDigestPlanner.sanitizeMimeFilename(attachment.fileName());
         msg.append("--").append(boundary).append("\r\n");
         msg.append("Content-Type: application/zip; name=\"").append(safeFileName).append("\"\r\n");
         msg.append("Content-Disposition: attachment; filename=\"").append(safeFileName).append("\"\r\n");
@@ -614,7 +607,7 @@ public final class ReportMailer {
             for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(p);
             }
-        } catch (IOException ignored) {
+        } catch (IOException | UncheckedIOException ignored) {
             // Best-effort cleanup of temp mail zip directory.
         }
     }

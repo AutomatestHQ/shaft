@@ -124,12 +124,23 @@ final class SecurityGuard {
             return false;
         }
         String normalized = host.trim().toLowerCase(Locale.ROOT);
-        return normalized.equals("127.0.0.1:" + actualPort)
-                || normalized.equals("localhost:" + actualPort)
-                || normalized.equals("[::1]:" + actualPort)
-                || normalized.equals("127.0.0.1")
-                || normalized.equals("localhost")
-                || normalized.equals("[::1]");
+        if (matchesLoopbackHostWithPort(normalized, actualPort)) {
+            return true;
+        }
+        return (actualPort == 80 || actualPort == 443) && isBareLoopbackHost(normalized);
+    }
+
+    private static boolean matchesLoopbackHostWithPort(String normalized, int port) {
+        String suffix = ":" + port;
+        return normalized.equals("127.0.0.1" + suffix)
+                || normalized.equals("localhost" + suffix)
+                || normalized.equals("[::1]" + suffix);
+    }
+
+    private static boolean isBareLoopbackHost(String normalized) {
+        return "127.0.0.1".equals(normalized)
+                || "localhost".equals(normalized)
+                || "[::1]".equals(normalized);
     }
 
     boolean isAllowedOrigin(Headers headers, int actualPort) {
@@ -184,7 +195,8 @@ final class SecurityGuard {
                 return false;
             }
             int port = uri.getPort();
-            return port == -1 || port == actualPort;
+            int effectivePort = port == -1 ? ("https".equalsIgnoreCase(scheme) ? 443 : 80) : port;
+            return effectivePort == actualPort;
         } catch (IllegalArgumentException e) {
             return false;
         }

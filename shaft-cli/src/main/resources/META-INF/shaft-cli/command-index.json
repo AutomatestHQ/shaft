@@ -27,7 +27,7 @@
     },
     {
       "name": "dashboard",
-      "description": "Local execution dashboard: web UI on 127.0.0.1, test runner, environment probe, results diff, theme validation, and CI/CD scheduler (--self-test | --validate-theme <path> | init-theme | --list-schedules | --run-schedule <id> | --generate-allure)."
+      "description": "Local execution dashboard: web UI on 127.0.0.1, test runner, environment probe, results diff, theme validation, agent inspect, and CI/CD scheduler (--self-test | --validate-theme <path> | init-theme | inspect | --list-schedules | --run-schedule <id> | --generate-allure)."
     },
     {
       "name": "db",

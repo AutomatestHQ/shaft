@@ -22,9 +22,9 @@ import java.util.TreeSet;
 public final class UnknownPropertyKeys {
     /** Every SHAFT property interface; {@code UnknownPropertyKeysTest} keeps this list complete. */
     static final List<Class<?>> PROPERTY_INTERFACES = List.of(API.class, Allure.class, BrowserStack.class,
-            Capture.class, Cucumber.class, Flags.class, Healenium.class, Healing.class, Infrastructure.class,
-            Internal.class, Jira.class, LambdaTest.class, Log4j.class, ManagedLocalAi.class, Mobile.class,
-            NaturalActions.class, Ocr.class, Paths.class, Pattern.class, Performance.class, Pilot.class,
+            Capture.class, Cucumber.class, Dashboard.class, Flags.class, Healenium.class, Healing.class,
+            Infrastructure.class, Internal.class, Jira.class, LambdaTest.class, Log4j.class, ManagedLocalAi.class,
+            Mobile.class, NaturalActions.class, Ocr.class, Paths.class, Pattern.class, Performance.class, Pilot.class,
             Platform.class, Playwright.class, Reporting.class, TestNG.class, Timeouts.class, Tinkey.class,
             Visuals.class, Web.class);
     /** Files that hold third-party keys, not SHAFT keys. */
