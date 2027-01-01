@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,6 +34,8 @@ import java.util.zip.ZipFile;
 final class IosMobilePreflight {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern IOS_RUNTIME_PATTERN = Pattern.compile("SimRuntime\\.iOS-([0-9-]+)$");
+    private static final Pattern XCTESTRUN_SIM_SDK_PATTERN =
+            Pattern.compile("iphonesimulator(\\d+)(?:\\.\\d+)?", Pattern.CASE_INSENSITIVE);
     private static final Pattern CF_BUNDLE_EXECUTABLE_XML =
             Pattern.compile("<key>CFBundleExecutable</key>\\s*<string>([^<]+)</string>");
     private static final int MAX_PLIST_BYTES = 2_000_000;
@@ -449,6 +453,88 @@ final class IosMobilePreflight {
         int minor = parts.length > 1 ? parsePositiveInt(parts[1]) : 0;
         int patch = parts.length > 2 ? parsePositiveInt(parts[2]) : 0;
         return new int[]{major, minor, patch};
+    }
+
+    /**
+     * Validates that any prebuilt WebDriverAgent {@code .xctestrun} files under {@code derivedDataPath}
+     * match the target iOS Simulator major SDK version (#8871). Returns a remediation warning when
+     * mismatched or {@link Optional#empty()} when compatible or not applicable.
+     */
+    static Optional<String> checkPrebuiltWdaSdkMismatch(
+            String derivedDataPath, boolean usePrebuiltWda, String simulatorPlatformVersion) {
+        int targetMajor = resolvePrebuiltWdaTargetMajor(derivedDataPath, usePrebuiltWda, simulatorPlatformVersion);
+        if (targetMajor <= 0) {
+            return Optional.empty();
+        }
+        String trimmedPath = derivedDataPath.trim();
+        Path productsDir = resolveDerivedDataProductsDir(trimmedPath);
+        if (productsDir == null) {
+            return Optional.of("Preflight warning: mobile_usePrebuiltWDA=true but mobile_derivedDataPath '"
+                    + trimmedPath + "' is not a valid filesystem path.");
+        }
+        if (Files.isSymbolicLink(productsDir) || !Files.isDirectory(productsDir, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of("Preflight warning: mobile_usePrebuiltWDA=true but Build/Products is missing under '"
+                    + trimmedPath + "'; rebuild WebDriverAgent for iOS " + targetMajor + ".");
+        }
+        List<Integer> foundMajors = collectXctestrunSdkMajors(productsDir);
+        if (foundMajors.isEmpty() || foundMajors.contains(targetMajor)) {
+            return Optional.empty();
+        }
+        return Optional.of("Preflight warning: prebuilt WDA .xctestrun under '" + trimmedPath
+                + "' targets iphonesimulator SDK major(s) " + foundMajors
+                + " which mismatches target Simulator iOS " + simulatorPlatformVersion.trim()
+                + " (major " + targetMajor + "). Rebuild WDA for iOS " + targetMajor
+                + " or unset mobile_usePrebuiltWDA=true.");
+    }
+
+    private static int resolvePrebuiltWdaTargetMajor(
+            String derivedDataPath, boolean usePrebuiltWda, String simulatorPlatformVersion) {
+        if (!usePrebuiltWda || derivedDataPath == null || derivedDataPath.isBlank()
+                || simulatorPlatformVersion == null || simulatorPlatformVersion.isBlank()) {
+            return 0;
+        }
+        return parseSemver(simulatorPlatformVersion.trim())[0];
+    }
+
+    private static @javax.annotation.Nullable Path resolveDerivedDataProductsDir(String rawPath) {
+        String expanded = rawPath;
+        if (expanded.equals("~") || expanded.startsWith("~/")) {
+            String home = System.getProperty("user.home", "");
+            if (!home.isBlank()) {
+                expanded = home + expanded.substring(1);
+            }
+        }
+        try {
+            return Path.of(expanded).resolve("Build").resolve("Products");
+        } catch (InvalidPathException e) {
+            return null;
+        }
+    }
+
+    private static List<Integer> collectXctestrunSdkMajors(Path productsDir) {
+        List<Integer> majors = new ArrayList<>();
+        try (var stream = Files.walk(productsDir, 5)) {
+            for (Path entry : stream.toList()) {
+                if (Files.isSymbolicLink(entry) || !Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+                Path fn = entry.getFileName();
+                String name = fn == null ? "" : fn.toString();
+                if (!name.endsWith(".xctestrun")) {
+                    continue;
+                }
+                Matcher m = XCTESTRUN_SIM_SDK_PATTERN.matcher(name);
+                if (m.find()) {
+                    int sdkMajor = parsePositiveInt(m.group(1));
+                    if (sdkMajor > 0 && !majors.contains(sdkMajor)) {
+                        majors.add(sdkMajor);
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            return List.of();
+        }
+        return majors;
     }
 
     private static int parsePositiveInt(String part) {

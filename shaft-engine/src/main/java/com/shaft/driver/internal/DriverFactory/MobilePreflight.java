@@ -2,9 +2,12 @@ package com.shaft.driver.internal.DriverFactory;
 
 import com.shaft.infrastructure.AndroidAvdMetadata;
 import com.shaft.infrastructure.ShaftCachePaths;
+import com.shaft.properties.internal.Properties;
 import com.shaft.tools.io.internal.ReportManagerHelper;
 import org.apache.logging.log4j.Level;
 import org.openqa.selenium.SessionNotCreatedException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.net.ConnectException;
@@ -31,11 +34,18 @@ final class MobilePreflight {
     private static final Pattern READY_TRUE = Pattern.compile("\"ready\"\\s*:\\s*true");
     private static final Pattern READY_FALSE = Pattern.compile("\"ready\"\\s*:\\s*false");
     private static final Pattern SAFE_HOST = Pattern.compile("[A-Za-z0-9.-]{1,253}");
+    private static final Pattern SAFE_SESSION_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final java.util.Map<String, Resolution> PASSED = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Fetches a URL and returns the status code and body. */
     interface StatusFetcher {
         Response fetch(URI uri) throws IOException;
+    }
+
+    /** Executes an HTTP method (GET/DELETE) against a local Appium endpoint (#8871). */
+    interface HttpExchanger {
+        Response exchange(String method, URI uri) throws IOException;
     }
 
     record Response(int statusCode, String body) {
@@ -63,12 +73,19 @@ final class MobilePreflight {
             String platformVersion,
             String appPath,
             String resolveHosts) {
+        boolean cleanupOrphans = Properties.mobile != null && Properties.mobile.cleanupOrphanedSessions();
+        boolean usePrebuiltWda = Properties.mobile != null && Properties.mobile.usePrebuiltWDA();
+        String derivedDataPath = Properties.mobile != null ? String.valueOf(Properties.mobile.derivedDataPath()) : "";
         String key = String.join("|",
                 String.valueOf(appiumUrl), String.valueOf(platformName), String.valueOf(udid),
                 String.valueOf(deviceName), String.valueOf(avdName), String.valueOf(platformVersion),
-                String.valueOf(appPath), String.valueOf(resolveHosts));
+                String.valueOf(appPath), String.valueOf(resolveHosts),
+                String.valueOf(cleanupOrphans), String.valueOf(usePrebuiltWda), derivedDataPath);
         Resolution cached = PASSED.get(key);
         if (cached != null) {
+            if (cleanupOrphans && appiumUrl != null && !appiumUrl.isBlank()) {
+                cleanupOrphanedSessions(appiumUrl.trim().replaceAll("/+$", ""), MobilePreflight::exchangeHttp);
+            }
             return cached;
         }
         Resolution resolved = check(appiumUrl, platformName, udid, deviceName, avdName, platformVersion,
@@ -106,9 +123,94 @@ final class MobilePreflight {
         URI statusUri = URI.create(endpoint.replaceAll("/+$", "") + "/status");
         checkAppiumStatus(statusUri, DriverFactoryHelperSupport.redactUriCredentials(endpoint), fetcher);
         if (isLocal(statusUri)) {
+            if (Properties.mobile != null && Properties.mobile.cleanupOrphanedSessions()) {
+                cleanupOrphanedSessions(endpoint.replaceAll("/+$", ""), MobilePreflight::exchangeHttp);
+            }
             return checkLocalDevice(platformName, udid, deviceName, avdName, platformVersion, appPath, resolveHosts, runner);
         }
         return Resolution.EMPTY;
+    }
+
+    /**
+     * Queries a local Appium 3 ({@code GET /appium/sessions}) or Appium 2 ({@code GET /sessions}
+     * fallback on HTTP 404/405) endpoint and deletes every active orphaned session (#8871).
+     *
+     * @return number of orphaned sessions deleted
+     */
+    static int cleanupOrphanedSessions(String baseUrl, HttpExchanger exchanger) {
+        String normalizedBase = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
+        if (normalizedBase.isEmpty()) {
+            return 0;
+        }
+        try {
+            if (!isLocal(URI.create(normalizedBase))) {
+                return 0;
+            }
+            List<String> sessionIds = fetchOrphanedSessionIds(normalizedBase, exchanger);
+            int deleted = deleteOrphanedSessions(normalizedBase, sessionIds, exchanger);
+            if (deleted > 0) {
+                ReportManagerHelper.logDiscrete(
+                        "Mobile preflight cleaned up " + deleted + " orphaned local Appium session(s).", Level.INFO);
+            }
+            return deleted;
+        } catch (IOException | IllegalArgumentException e) {
+            ReportManagerHelper.logDiscrete(
+                    "Mobile preflight skipped orphaned session cleanup: " + e.getMessage(), Level.DEBUG);
+            return 0;
+        }
+    }
+
+    private static List<String> fetchOrphanedSessionIds(
+            String normalizedBase, HttpExchanger exchanger) throws IOException {
+        Response listing = exchanger.exchange("GET", URI.create(normalizedBase + "/appium/sessions"));
+        if (listing.statusCode() == 404 || listing.statusCode() == 405) {
+            listing = exchanger.exchange("GET", URI.create(normalizedBase + "/sessions"));
+        }
+        if (listing.statusCode() != 200 || listing.body() == null || listing.body().isBlank()) {
+            return List.of();
+        }
+        return extractSessionIds(listing.body());
+    }
+
+    private static int deleteOrphanedSessions(
+            String normalizedBase, List<String> sessionIds, HttpExchanger exchanger) {
+        int deleted = 0;
+        for (String sessionId : sessionIds) {
+            try {
+                Response del = exchanger.exchange("DELETE", URI.create(normalizedBase + "/session/" + sessionId));
+                if (del.statusCode() >= 200 && del.statusCode() < 300) {
+                    deleted++;
+                }
+            } catch (IOException | IllegalArgumentException e) {
+                ReportManagerHelper.logDiscrete(
+                        "Mobile preflight could not delete orphaned session '" + sessionId + "': " + e.getMessage(),
+                        Level.DEBUG);
+            }
+        }
+        return deleted;
+    }
+
+    private static List<String> extractSessionIds(String jsonBody) {
+        List<String> ids = new ArrayList<>();
+        try {
+            JsonNode root = JSON.readTree(jsonBody);
+            JsonNode value = root.path("value");
+            if (!value.isArray()) {
+                return List.of();
+            }
+            for (JsonNode entry : value) {
+                String id = entry.path("id").asText("").trim();
+                if (id.isEmpty()) {
+                    id = entry.path("sessionId").asText("").trim();
+                }
+                if (!id.isEmpty() && SAFE_SESSION_ID.matcher(id).matches() && !ids.contains(id)) {
+                    ids.add(id);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+        return ids;
     }
 
     private static void checkAppiumStatus(URI statusUri, String redacted, StatusFetcher fetcher) {
@@ -341,6 +443,13 @@ final class MobilePreflight {
             return Resolution.EMPTY;
         }
         var sel = resolved.get();
+        if (Properties.mobile != null) {
+            IosMobilePreflight.checkPrebuiltWdaSdkMismatch(
+                    Properties.mobile.derivedDataPath(),
+                    Properties.mobile.usePrebuiltWDA(),
+                    sel.platformVersion())
+                    .ifPresent(warning -> ReportManagerHelper.logDiscrete(warning, Level.WARN));
+        }
         return new Resolution(sel.udid(), sel.name(), sel.platformVersion());
     }
 
@@ -413,13 +522,22 @@ final class MobilePreflight {
     }
 
     static Response fetchStatus(URI uri) throws IOException {
+        return exchangeHttp("GET", uri);
+    }
+
+    static Response exchangeHttp(String method, URI uri) throws IOException {
         try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
-            HttpResponse<String> response = client.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString());
+            HttpRequest.Builder req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10));
+            if ("DELETE".equalsIgnoreCase(method)) {
+                req.DELETE();
+            } else {
+                req.GET();
+            }
+            HttpResponse<String> response = client.send(req.build(), HttpResponse.BodyHandlers.ofString());
             return new Response(response.statusCode(), response.body());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while reading " + uri, e);
+            throw new IOException("Interrupted while sending " + method + " to " + uri, e);
         }
     }
 

@@ -268,6 +268,78 @@ public interface Mobile extends EngineProperties<Mobile> {
     int simulatorStartupTimeout();
 
     /**
+     * When {@code true}, preserves app state between Appium sessions without reinstalling
+     * ({@code appium:noReset}) (#8915).
+     *
+     * @return the configured value of {@code mobile_noReset}
+     */
+    @Key("mobile_noReset")
+    @DefaultValue("false")
+    boolean noReset();
+
+    /**
+     * When {@code true}, uninstalls and resets app state before starting an Appium session
+     * ({@code appium:fullReset}) (#8915).
+     *
+     * @return the configured value of {@code mobile_fullReset}
+     */
+    @Key("mobile_fullReset")
+    @DefaultValue("false")
+    boolean fullReset();
+
+    /**
+     * Controls whether Appium XCUITest forces a fresh WebDriverAgent build on each session
+     * ({@code appium:useNewWDA}) (#8915).
+     *
+     * @return the configured value of {@code mobile_useNewWDA}
+     */
+    @Key("mobile_useNewWDA")
+    @DefaultValue("false")
+    boolean useNewWDA();
+
+    /**
+     * Reuses a prebuilt WebDriverAgent bundle from {@link #derivedDataPath()} instead of rebuilding
+     * WDA on every iOS session ({@code appium:usePrebuiltWDA}) (#8915).
+     *
+     * @return the configured value of {@code mobile_usePrebuiltWDA}
+     */
+    @Key("mobile_usePrebuiltWDA")
+    @DefaultValue("false")
+    boolean usePrebuiltWDA();
+
+    /**
+     * Custom Xcode DerivedData path containing prebuilt WebDriverAgent artifacts for iOS Simulator
+     * reuse ({@code appium:derivedDataPath}) (#8915).
+     *
+     * @return the configured value of {@code mobile_derivedDataPath}
+     */
+    @Key("mobile_derivedDataPath")
+    @DefaultValue("")
+    String derivedDataPath();
+
+    /**
+     * Keeps the app running between Appium resets when {@code true}
+     * ({@code appium:dontStopAppOnReset}) (#8915).
+     *
+     * @return the configured value of {@code mobile_dontStopAppOnReset}
+     */
+    @Key("mobile_dontStopAppOnReset")
+    @DefaultValue("false")
+    boolean dontStopAppOnReset();
+
+    /**
+     * When {@code true}, queries a local Appium server before creating a new session and deletes
+     * any orphaned sessions ({@code GET /appium/sessions} with {@code /sessions} fallback) (#8871).
+     * Intended for sequential/single-session local runs; leave {@code false} when running parallel
+     * tests against a shared local Appium server so active sibling sessions are not terminated.
+     *
+     * @return the configured value of {@code mobile_cleanupOrphanedSessions}
+     */
+    @Key("mobile_cleanupOrphanedSessions")
+    @DefaultValue("false")
+    boolean cleanupOrphanedSessions();
+
+    /**
      * Starts a fluent, thread-local override of these properties for the current test thread.
      *
      * @return a new {@link SetProperty} builder
@@ -589,6 +661,95 @@ public interface Mobile extends EngineProperties<Mobile> {
          */
         public SetProperty simulatorStartupTimeout(int value) {
             setProperty("mobile_simulatorStartupTimeout", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides the {@code mobile_noReset} property at runtime (#8915).
+         *
+         * @param value whether to preserve app state between sessions
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty noReset(boolean value) {
+            setProperty("mobile_noReset", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides the {@code mobile_fullReset} property at runtime (#8915).
+         *
+         * @param value whether to perform a full reset before sessions
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty fullReset(boolean value) {
+            setProperty("mobile_fullReset", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides the {@code mobile_useNewWDA} property at runtime (#8915).
+         *
+         * @param value whether to force a new WebDriverAgent build
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty useNewWDA(boolean value) {
+            setProperty("mobile_useNewWDA", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides the {@code mobile_usePrebuiltWDA} property at runtime (#8915).
+         *
+         * @param value whether to reuse a prebuilt WebDriverAgent bundle
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty usePrebuiltWDA(boolean value) {
+            setProperty("mobile_usePrebuiltWDA", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides the {@code mobile_derivedDataPath} property at runtime (#8915).
+         *
+         * @param value custom Xcode DerivedData path
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty derivedDataPath(String value) {
+            setProperty("mobile_derivedDataPath", value);
+            return this;
+        }
+
+        /**
+         * Overrides the {@code mobile_dontStopAppOnReset} property at runtime (#8915).
+         *
+         * @param value whether to keep the app running on reset
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty dontStopAppOnReset(boolean value) {
+            setProperty("mobile_dontStopAppOnReset", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides the {@code mobile_cleanupOrphanedSessions} property at runtime (#8871).
+         *
+         * @param value whether to delete orphaned local Appium sessions during preflight
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty cleanupOrphanedSessions(boolean value) {
+            setProperty("mobile_cleanupOrphanedSessions", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides {@code mobile_processArguments} from a typed {@link MobileProcessArguments} builder (#8871).
+         *
+         * @param value typed launch arguments and environment variables
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty processArguments(MobileProcessArguments value) {
+            java.util.Objects.requireNonNull(value, "processArguments");
+            setProperty("mobile_processArguments", value.toJson());
             return this;
         }
     }
