@@ -132,6 +132,20 @@ public class YAMLFileManagerUnitTest {
         Assert.assertTrue(result.isNaN(), "Expected NaN");
     }
 
+    @Test(description = "getDouble: whole numbers are returned as doubles, also inside a list")
+    public void wholeNumbersShouldBeReadAsDoubles() throws IOException {
+        Path file = Files.createTempFile("shaft-numbers", ".yaml");
+        try {
+            Files.writeString(file, "price: 10\nviews: 3000000000\nprices: [10, 12.5]\n");
+            var numbers = new SHAFT.TestData.YAML(file.toString());
+            Assert.assertEquals(numbers.getDouble("price"), 10.0);
+            Assert.assertEquals(numbers.getDouble("views"), 3000000000.0);
+            Assert.assertEquals(numbers.getListAs("prices", Double.class), List.of(10.0, 12.5));
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
     // ─── getLong ─────────────────────────────────────────────────────────────
 
     @Test(description = "getLong: long key with trailing L returns correct Long")
