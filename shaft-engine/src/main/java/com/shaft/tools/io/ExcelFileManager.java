@@ -133,7 +133,7 @@ public class ExcelFileManager {
             cell = row.getCell(colNum);
 
             // return cell value given the different cell types
-            return getCellData();
+            return getCellValue(cell);
 
         } catch (Exception e) {
             FailureReporter.fail(this.getClass(), "Failed to read data from row [" + rowName + "] and column [" + columnName
@@ -236,7 +236,7 @@ public class ExcelFileManager {
                 // get the first cell of each row, and compare it to rowName
                 // if they match then that's the row we want
 
-                if (row != null && row.getCell(0).getStringCellValue().equals(rowName)) {
+                if (row != null && getCellValue(row.getCell(0)).equals(rowName)) {
                     return i;
                 }
                 // in certain cases if the row is empty, its value is set to null, and hence a
@@ -268,7 +268,7 @@ public class ExcelFileManager {
                 for (int i = 0; i < row.getLastCellNum(); i++) {
                     // get the first cell of each column, and compare it to columnName
                     // if they match then that's the column we want
-                    if (row.getCell(i).getStringCellValue().equals(columnName)) {
+                    if (getCellValue(row.getCell(i)).equals(columnName)) {
                         return i;
                     }
                 }
@@ -290,7 +290,7 @@ public class ExcelFileManager {
         }
     }
 
-    private String getCellData() {
+    private static String getCellValue(XSSFCell cell) {
         try {
             // a formula cell is read by the type of its calculated value
             CellType cellType = cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
