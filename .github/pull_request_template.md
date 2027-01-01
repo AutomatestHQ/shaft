@@ -85,7 +85,7 @@ retrieve:
 
 ## Documentation Site
 
-> Link the matching `ShaftHQ/shafthq.github.io` pull request, or explain
+> Link the matching `AutomatestHQ/docs` pull request, or explain
 > concretely why this change does not require public documentation.
 
 - Documentation PR:

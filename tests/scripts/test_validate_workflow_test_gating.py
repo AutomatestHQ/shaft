@@ -99,6 +99,37 @@ class WorkflowTestGatingTest(unittest.TestCase):
         self.assertIn("-Djacoco.skip=true", findings[0])
         self.assertIn("Build CLI", findings[0])
 
+    def test_windows_powershell_mid_token_hash_and_negated_runner_os_are_flagged(self) -> None:
+        root = self._root(
+            "jobs:\n"
+            "  win:\n"
+            "    runs-on: windows-2025\n"
+            "    steps:\n"
+            "      - name: Mid-token hash test selector\n"
+            "        run: mvn test -Dtest=MyClass#myMethod -Djacoco.skip=true # trailing -Dignored.prop=1\n"
+            "      - name: Quoted-prefix mid-token hash test selector\n"
+            "        run: mvn test -Dtest=\"MyClass\"#myMethod -Dmaven.test.failure.ignore=false\n"
+            "      - name: Negated Linux guard\n"
+            "        if: \"!(runner.os == 'Linux')\"\n"
+            "        run: mvn test -Dmaven.javadoc.skip=true\n"
+            "      - name: Negated compound guard\n"
+            "        if: always() && !(steps.a.outputs.b == '1' && runner.os == 'macOS')\n"
+            "        run: mvn test -Dmaven.source.skip=true\n"
+            "      - name: Positive Linux compound guard OK\n"
+            "        if: ${{ always() && (runner.os == 'Linux') }}\n"
+            "        run: mvn test -Dmaven.javadoc.skip=true\n"
+        )
+        findings = gating.validate(root)
+        self.assertEqual(4, len(findings), findings)
+        joined = "\n".join(findings)
+        self.assertIn("Mid-token hash test selector", joined)
+        self.assertIn("Quoted-prefix mid-token hash test selector", joined)
+        self.assertIn("-Dmaven.test.failure.ignore=false", joined)
+        self.assertIn("-Djacoco.skip=true", joined)
+        self.assertNotIn("-Dignored.prop=1", joined)
+        self.assertIn("Negated Linux guard", joined)
+        self.assertIn("Negated compound guard", joined)
+
     def test_repository_workflows_are_gated(self) -> None:
         self.assertEqual([], gating.validate())
 
