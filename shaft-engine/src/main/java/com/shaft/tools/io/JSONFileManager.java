@@ -188,7 +188,9 @@ public class JSONFileManager {
         try {
             BasicFileAttributes attributes = Files.readAttributes(resolvedJsonFilePath, BasicFileAttributes.class);
             byte[] raw = Files.readAllBytes(resolvedJsonFilePath);
-            cachedJsonContent = new String(raw, StandardCharsets.UTF_8);
+            String content = new String(raw, StandardCharsets.UTF_8);
+            // the byte order mark that some editors add is not valid JSON
+            cachedJsonContent = content.startsWith("\uFEFF") ? content.substring(1) : content;
             cachedFileSize = attributes.size();
             cachedLastModifiedTime = attributes.lastModifiedTime();
             reader.remove();
