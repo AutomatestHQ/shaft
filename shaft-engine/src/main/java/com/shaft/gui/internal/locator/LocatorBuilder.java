@@ -8,10 +8,8 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.support.locators.RelativeLocator;
 
 import java.util.ArrayList;
-import java.util.Locale;
 
 public class LocatorBuilder {
-    private static final ThreadLocal<Locators> mode = new ThreadLocal<>();
     @Getter
     static ThreadLocal<By> iFrameLocator = new ThreadLocal<>();
     @Getter
@@ -26,7 +24,6 @@ public class LocatorBuilder {
      * in long-running or parallel test environments.
      */
     public static void cleanup() {
-        mode.remove();
         iFrameLocator.remove();
         shadowDomLocator.remove();
     }
@@ -37,7 +34,6 @@ public class LocatorBuilder {
     }
 
     private LocatorBuilder(String tagName, ArrayList<String> parameters, @SuppressWarnings("SameParameterValue") String order) {
-        mode.set(Locators.XPATH);
         this.tagName = tagName;
         this.parameters = parameters;
         this.order = order;
@@ -137,13 +133,11 @@ public class LocatorBuilder {
     }
 
     public XpathAxis byAxis() {
-        mode.set(Locators.XPATH);
         partialXpath = buildXpathExpression();
         return new XpathAxis(this);
     }
 
     public static LocatorBuilder byRole(Role ariaRole) {
-        mode.set(Locators.XPATH);
         var builder = new LocatorBuilder("", new ArrayList<>(), "");
         switch (ariaRole) {
             case BUTTON:
@@ -198,15 +192,7 @@ public class LocatorBuilder {
     }
 
     public ShaftLocator buildPortable() {
-        boolean isShadowElement = parameters.stream().anyMatch(parameter -> parameter.toLowerCase(Locale.ROOT).contains("shadow"));
-        ShaftLocator locator;
-        if (mode.get() == Locators.CSS || isShadowElement) {
-            locator = ShaftLocator.css(buildSelectorExpression());
-        } else {
-            locator = ShaftLocator.xpath(buildXpathExpression());
-        }
-        mode.set(Locators.XPATH);
-        return locator;
+        return ShaftLocator.xpath(buildXpathExpression());
     }
 
     public Locator buildForPlaywright(Page page) {
@@ -249,13 +235,12 @@ public class LocatorBuilder {
     }
 
     public ShadowLocatorBuilder insideShadowDom(By shadowDomLocator) {
-        mode.set(Locators.CSS);
         return new ShadowLocatorBuilder(shadowDomLocator, By.cssSelector(buildSelectorExpression()));
     }
 
     /**
      * Converts an XPath predicate parameter into its CSS selector equivalent.
-     * Needed because insideShadowDom() forces CSS mode, but all builder methods
+     * Needed because insideShadowDom() builds a CSS selector, but all builder methods
      * (containsClass, containsAttribute, etc.) store parameters as XPath predicates.
      */
     private String convertXpathParameterToCss(String parameter) {

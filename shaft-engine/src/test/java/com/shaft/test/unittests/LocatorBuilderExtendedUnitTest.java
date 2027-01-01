@@ -8,6 +8,8 @@ import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.Test;
 
+import java.util.List;
+
 /**
  * Extended unit tests for {@link LocatorBuilder}, {@link Locator}, {@link Role}, and
  * {@code XpathAxis} covering builder methods not included in the existing
@@ -312,6 +314,18 @@ public class LocatorBuilderExtendedUnitTest {
         String expected = "By.xpath: (//button | //input[@type='button'] | //input[@type='submit'] "
                 + "| //input[@type='reset'] | //a[contains(@class,'button')])[normalize-space(.)=\"Log in\"]";
         Assert.assertEquals(locator.toString(), expected);
+    }
+
+    @Test(description = "A value that contains the word shadow should keep its text and index conditions")
+    public void shadowInAValueShouldNotDropTextAndIndexConditions() {
+        org.jsoup.nodes.Document page = org.jsoup.Jsoup.parse("""
+                <a id="home">Home</a><a id="game">Shadow of the Colossus</a>
+                <div><button class="shadow-lg" id="cancel">Cancel</button></div>
+                <div><button class="shadow-lg" id="save">Save</button></div>""");
+        By link = Locator.hasTagName("a").hasText("Shadow of the Colossus").build();
+        By button = Locator.hasTagName("button").containsClass("shadow-lg").hasIndex(2).build();
+        Assert.assertEquals(page.selectXpath(link.toString().replace("By.xpath: ", "")).eachAttr("id"), List.of("game"));
+        Assert.assertEquals(page.selectXpath(button.toString().replace("By.xpath: ", "")).eachAttr("id"), List.of("save"));
     }
 
     // ─── combined attribute chaining with axis ─────────────────────────────────
