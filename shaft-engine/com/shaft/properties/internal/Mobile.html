@@ -75,6 +75,13 @@
 <li><a href="#wdaStartupRetryInterval()" tabindex="0">wdaStartupRetryInterval()</a></li>
 <li><a href="#wdaLocalPort()" tabindex="0">wdaLocalPort()</a></li>
 <li><a href="#simulatorStartupTimeout()" tabindex="0">simulatorStartupTimeout()</a></li>
+<li><a href="#noReset()" tabindex="0">noReset()</a></li>
+<li><a href="#fullReset()" tabindex="0">fullReset()</a></li>
+<li><a href="#useNewWDA()" tabindex="0">useNewWDA()</a></li>
+<li><a href="#usePrebuiltWDA()" tabindex="0">usePrebuiltWDA()</a></li>
+<li><a href="#derivedDataPath()" tabindex="0">derivedDataPath()</a></li>
+<li><a href="#dontStopAppOnReset()" tabindex="0">dontStopAppOnReset()</a></li>
+<li><a href="#cleanupOrphanedSessions()" tabindex="0">cleanupOrphanedSessions()</a></li>
 <li><a href="#set()" tabindex="0">set()</a></li>
 </ol>
 </li>
@@ -174,31 +181,55 @@ or via CLI arguments, just make sure to add mobile_ as a prefix.</div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">iOS bundle identifier for launching an already installed app without providing mobile_app.</div>
 </div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#cleanupOrphanedSessions()" class="member-name-link">cleanupOrphanedSessions</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">When <code>true</code>, queries a local Appium server before creating a new session and deletes
+any orphaned sessions (<code>GET /appium/sessions</code> with <code>/sessions</code> fallback) (#8871).</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#derivedDataPath()" class="member-name-link">derivedDataPath</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Custom Xcode DerivedData path containing prebuilt WebDriverAgent artifacts for iOS Simulator
+reuse (<code>appium:derivedDataPath</code>) (#8915).</div>
+</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#deviceName()" class="member-name-link">deviceName</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">You can add any property from the List of Appium Capabilities directly to your .property files
 or via CLI arguments, just make sure to add mobile_ as a prefix.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#flutterElementWaitTimeout()" class="member-name-link">flutterElementWaitTimeout</a>()</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#dontStopAppOnReset()" class="member-name-link">dontStopAppOnReset</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
-<div class="block">Maximum time in seconds to wait for a Flutter element.</div>
-</div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#flutterEnableMockCamera()" class="member-name-link">flutterEnableMockCamera</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
-<div class="block">Whether Flutter tests use a mocked camera instead of the device camera.</div>
-</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#flutterServerLaunchTimeout()" class="member-name-link">flutterServerLaunchTimeout</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
-<div class="block">Maximum time in seconds to wait for the Flutter driver server to start.</div>
+<div class="block">Keeps the app running between Appium resets when <code>true</code>
+(<code>appium:dontStopAppOnReset</code>) (#8915).</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#flutterSystemPort()" class="member-name-link">flutterSystemPort</a>()</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#flutterElementWaitTimeout()" class="member-name-link">flutterElementWaitTimeout</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Maximum time in seconds to wait for a Flutter element.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#flutterEnableMockCamera()" class="member-name-link">flutterEnableMockCamera</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Whether Flutter tests use a mocked camera instead of the device camera.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#flutterServerLaunchTimeout()" class="member-name-link">flutterServerLaunchTimeout</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Maximum time in seconds to wait for the Flutter driver server to start.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#flutterSystemPort()" class="member-name-link">flutterSystemPort</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Local system port used by the Flutter driver; zero lets the driver choose.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#fullReset()" class="member-name-link">fullReset</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">When <code>true</code>, uninstalls and resets app state before starting an Appium session
+(<code>appium:fullReset</code>) (#8915).</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#language()" class="member-name-link">language</a>()</code></div>
@@ -212,69 +243,87 @@ capability.</div>
 <div class="block">Locale (region) the Appium session should run the app in, sent as the <code>appium:locale</code>
 capability.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#platformName()" class="member-name-link">platformName</a>()</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#noReset()" class="member-name-link">noReset</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
-<div class="block">Raw Appium platformName capability.</div>
+<div class="block">When <code>true</code>, preserves app state between Appium sessions without reinstalling
+(<code>appium:noReset</code>) (#8915).</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#platformVersion()" class="member-name-link">platformVersion</a>()</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#platformName()" class="member-name-link">platformName</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Raw Appium platformName capability.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#platformVersion()" class="member-name-link">platformVersion</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">You can add any property from the List of Appium Capabilities directly to your .property files
 or via CLI arguments, just make sure to add mobile_ as a prefix.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#preflight()" class="member-name-link">preflight</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#preflight()" class="member-name-link">preflight</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Runs a cheap preflight before each new native mobile session endpoint: Appium <code>/status</code>
 is ready and, for a local Appium with <code>adb</code>, the device finished booting and resolves every
 host in <a href="#preflightResolveHosts()"><code>preflightResolveHosts()</code></a>.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#preflightResolveHosts()" class="member-name-link">preflightResolveHosts</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#preflightResolveHosts()" class="member-name-link">preflightResolveHosts</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Comma-separated host names the device must resolve before the first mobile session, checked with
 <code>adb shell ping</code> by its <code>PING host (ip)</code> header.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code>default <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code><a href="#set()" class="member-name-link">set</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code>default <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code><a href="#set()" class="member-name-link">set</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
 <div class="block">Starts a fluent, thread-local override of these properties for the current test thread.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#simulatorStartupTimeout()" class="member-name-link">simulatorStartupTimeout</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#simulatorStartupTimeout()" class="member-name-link">simulatorStartupTimeout</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Maximum time in milliseconds to wait for iOS Simulator startup.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#udid()" class="member-name-link">udid</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#udid()" class="member-name-link">udid</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Unique device identifier of the connected physical device (leave empty if not applicable).</div>
 </div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#useNewWDA()" class="member-name-link">useNewWDA</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Controls whether Appium XCUITest forces a fresh WebDriverAgent build on each session
+(<code>appium:useNewWDA</code>) (#8915).</div>
+</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#verifyRunningLocale()" class="member-name-link">verifyRunningLocale</a>()</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#usePrebuiltWDA()" class="member-name-link">usePrebuiltWDA</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Reuses a prebuilt WebDriverAgent bundle from <a href="#derivedDataPath()"><code>derivedDataPath()</code></a> instead of rebuilding
+WDA on every iOS session (<code>appium:usePrebuiltWDA</code>) (#8915).</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#verifyRunningLocale()" class="member-name-link">verifyRunningLocale</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">After an Android session starts with <a href="#language()"><code>language()</code></a> set, reads the running locale from
 <code>mobile: deviceInfo</code> and fails fast when the device still runs another language.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#wdaLaunchTimeout()" class="member-name-link">wdaLaunchTimeout</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#wdaLaunchTimeout()" class="member-name-link">wdaLaunchTimeout</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Maximum time in milliseconds to wait for WebDriverAgent to launch on iOS.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#wdaLocalPort()" class="member-name-link">wdaLocalPort</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#wdaLocalPort()" class="member-name-link">wdaLocalPort</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Local forwarded port for WebDriverAgent on iOS; zero lets Appium pick the default port.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#wdaStartupRetries()" class="member-name-link">wdaStartupRetries</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#wdaStartupRetries()" class="member-name-link">wdaStartupRetries</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Number of retries when starting WebDriverAgent on iOS.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#wdaStartupRetryInterval()" class="member-name-link">wdaStartupRetryInterval</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#wdaStartupRetryInterval()" class="member-name-link">wdaStartupRetryInterval</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Delay in milliseconds between WebDriverAgent startup retries on iOS.</div>
 </div>
 </div>
@@ -678,6 +727,120 @@ host in <a href="#preflightResolveHosts()"><code>preflightResolveHosts()</code><
 @DefaultValue("180000")
 </span><span class="return-type">int</span>&nbsp;<span class="element-name">simulatorStartupTimeout</span>()</div>
 <div class="block">Maximum time in milliseconds to wait for iOS Simulator startup.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="noReset()">
+<h3>noReset</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("mobile_noReset")
+@DefaultValue("false")
+</span><span class="return-type">boolean</span>&nbsp;<span class="element-name">noReset</span>()</div>
+<div class="block">When <code>true</code>, preserves app state between Appium sessions without reinstalling
+(<code>appium:noReset</code>) (#8915).</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the configured value of <code>mobile_noReset</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="fullReset()">
+<h3>fullReset</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("mobile_fullReset")
+@DefaultValue("false")
+</span><span class="return-type">boolean</span>&nbsp;<span class="element-name">fullReset</span>()</div>
+<div class="block">When <code>true</code>, uninstalls and resets app state before starting an Appium session
+(<code>appium:fullReset</code>) (#8915).</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the configured value of <code>mobile_fullReset</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="useNewWDA()">
+<h3>useNewWDA</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("mobile_useNewWDA")
+@DefaultValue("false")
+</span><span class="return-type">boolean</span>&nbsp;<span class="element-name">useNewWDA</span>()</div>
+<div class="block">Controls whether Appium XCUITest forces a fresh WebDriverAgent build on each session
+(<code>appium:useNewWDA</code>) (#8915).</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the configured value of <code>mobile_useNewWDA</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="usePrebuiltWDA()">
+<h3>usePrebuiltWDA</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("mobile_usePrebuiltWDA")
+@DefaultValue("false")
+</span><span class="return-type">boolean</span>&nbsp;<span class="element-name">usePrebuiltWDA</span>()</div>
+<div class="block">Reuses a prebuilt WebDriverAgent bundle from <a href="#derivedDataPath()"><code>derivedDataPath()</code></a> instead of rebuilding
+WDA on every iOS session (<code>appium:usePrebuiltWDA</code>) (#8915).</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the configured value of <code>mobile_usePrebuiltWDA</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="derivedDataPath()">
+<h3>derivedDataPath</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("mobile_derivedDataPath")
+@DefaultValue("")
+</span><span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">derivedDataPath</span>()</div>
+<div class="block">Custom Xcode DerivedData path containing prebuilt WebDriverAgent artifacts for iOS Simulator
+reuse (<code>appium:derivedDataPath</code>) (#8915).</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the configured value of <code>mobile_derivedDataPath</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="dontStopAppOnReset()">
+<h3>dontStopAppOnReset</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("mobile_dontStopAppOnReset")
+@DefaultValue("false")
+</span><span class="return-type">boolean</span>&nbsp;<span class="element-name">dontStopAppOnReset</span>()</div>
+<div class="block">Keeps the app running between Appium resets when <code>true</code>
+(<code>appium:dontStopAppOnReset</code>) (#8915).</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the configured value of <code>mobile_dontStopAppOnReset</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="cleanupOrphanedSessions()">
+<h3>cleanupOrphanedSessions</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Key("mobile_cleanupOrphanedSessions")
+@DefaultValue("false")
+</span><span class="return-type">boolean</span>&nbsp;<span class="element-name">cleanupOrphanedSessions</span>()</div>
+<div class="block">When <code>true</code>, queries a local Appium server before creating a new session and deletes
+any orphaned sessions (<code>GET /appium/sessions</code> with <code>/sessions</code> fallback) (#8871).
+Intended for sequential/single-session local runs; leave <code>false</code> when running parallel
+tests against a shared local Appium server so active sibling sessions are not terminated.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the configured value of <code>mobile_cleanupOrphanedSessions</code></dd>
+</dl>
 </div>
 </section>
 </li>

@@ -83,6 +83,14 @@
 <li><a href="#wdaStartupRetryInterval(int)" tabindex="0">wdaStartupRetryInterval(int)</a></li>
 <li><a href="#wdaLocalPort(int)" tabindex="0">wdaLocalPort(int)</a></li>
 <li><a href="#simulatorStartupTimeout(int)" tabindex="0">simulatorStartupTimeout(int)</a></li>
+<li><a href="#noReset(boolean)" tabindex="0">noReset(boolean)</a></li>
+<li><a href="#fullReset(boolean)" tabindex="0">fullReset(boolean)</a></li>
+<li><a href="#useNewWDA(boolean)" tabindex="0">useNewWDA(boolean)</a></li>
+<li><a href="#usePrebuiltWDA(boolean)" tabindex="0">usePrebuiltWDA(boolean)</a></li>
+<li><a href="#derivedDataPath(java.lang.String)" tabindex="0">derivedDataPath(String)</a></li>
+<li><a href="#dontStopAppOnReset(boolean)" tabindex="0">dontStopAppOnReset(boolean)</a></li>
+<li><a href="#cleanupOrphanedSessions(boolean)" tabindex="0">cleanupOrphanedSessions(boolean)</a></li>
+<li><a href="#processArguments(com.shaft.properties.internal.MobileProcessArguments)" tabindex="0">processArguments(MobileProcessArguments)</a></li>
 </ol>
 </li>
 </ol>
@@ -172,29 +180,49 @@ implements <a href="EngineProperties.SetProperty.html" title="interface in com.s
 an already installed app without providing mobile_app.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#cleanupOrphanedSessions(boolean)" class="member-name-link">cleanupOrphanedSessions</a><wbr>(boolean&nbsp;value)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Overrides the <code>mobile_cleanupOrphanedSessions</code> property at runtime (#8871).</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#derivedDataPath(java.lang.String)" class="member-name-link">derivedDataPath</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Overrides the <code>mobile_derivedDataPath</code> property at runtime (#8915).</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#deviceName(java.lang.String)" class="member-name-link">deviceName</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>mobile_deviceName</code> property at runtime.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#flutterElementWaitTimeout(int)" class="member-name-link">flutterElementWaitTimeout</a><wbr>(int&nbsp;value)</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#dontStopAppOnReset(boolean)" class="member-name-link">dontStopAppOnReset</a><wbr>(boolean&nbsp;value)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Overrides the <code>mobile_dontStopAppOnReset</code> property at runtime (#8915).</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#flutterElementWaitTimeout(int)" class="member-name-link">flutterElementWaitTimeout</a><wbr>(int&nbsp;value)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>mobile_flutterElementWaitTimeout</code> property at runtime.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#flutterEnableMockCamera(boolean)" class="member-name-link">flutterEnableMockCamera</a><wbr>(boolean&nbsp;value)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#flutterEnableMockCamera(boolean)" class="member-name-link">flutterEnableMockCamera</a><wbr>(boolean&nbsp;value)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>mobile_flutterEnableMockCamera</code> property at runtime.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#flutterServerLaunchTimeout(int)" class="member-name-link">flutterServerLaunchTimeout</a><wbr>(int&nbsp;value)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#flutterServerLaunchTimeout(int)" class="member-name-link">flutterServerLaunchTimeout</a><wbr>(int&nbsp;value)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>mobile_flutterServerLaunchTimeout</code> property at runtime.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#flutterSystemPort(int)" class="member-name-link">flutterSystemPort</a><wbr>(int&nbsp;value)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#flutterSystemPort(int)" class="member-name-link">flutterSystemPort</a><wbr>(int&nbsp;value)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>mobile_flutterSystemPort</code> property at runtime.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#fullReset(boolean)" class="member-name-link">fullReset</a><wbr>(boolean&nbsp;value)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Overrides the <code>mobile_fullReset</code> property at runtime (#8915).</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#language(java.lang.String)" class="member-name-link">language</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
@@ -209,24 +237,34 @@ capability.</div>
 capability.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#platformName(java.lang.String)" class="member-name-link">platformName</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#noReset(boolean)" class="member-name-link">noReset</a><wbr>(boolean&nbsp;value)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Overrides the <code>mobile_noReset</code> property at runtime (#8915).</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#platformName(java.lang.String)" class="member-name-link">platformName</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>platformName</code> property at runtime.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#platformVersion(java.lang.String)" class="member-name-link">platformVersion</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#platformVersion(java.lang.String)" class="member-name-link">platformVersion</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>mobile_platformVersion</code> property at runtime.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#preflight(boolean)" class="member-name-link">preflight</a><wbr>(boolean&nbsp;value)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#preflight(boolean)" class="member-name-link">preflight</a><wbr>(boolean&nbsp;value)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>mobile_preflight</code> property at runtime.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#preflightResolveHosts(java.lang.String)" class="member-name-link">preflightResolveHosts</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#preflightResolveHosts(java.lang.String)" class="member-name-link">preflightResolveHosts</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>mobile_preflightResolveHosts</code> property at runtime.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#processArguments(com.shaft.properties.internal.MobileProcessArguments)" class="member-name-link">processArguments</a><wbr>(<a href="MobileProcessArguments.html" title="class in com.shaft.properties.internal">MobileProcessArguments</a>&nbsp;value)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Overrides <code>mobile_processArguments</code> from a typed <a href="MobileProcessArguments.html" title="class in com.shaft.properties.internal"><code>MobileProcessArguments</code></a> builder (#8871).</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#selfManaged(boolean)" class="member-name-link">selfManaged</a><wbr>(boolean&nbsp;value)</code></div>
@@ -247,6 +285,16 @@ capability.</div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#udid(java.lang.String)" class="member-name-link">udid</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Overrides the <code>mobile_udid</code> property at runtime.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#useNewWDA(boolean)" class="member-name-link">useNewWDA</a><wbr>(boolean&nbsp;value)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Overrides the <code>mobile_useNewWDA</code> property at runtime (#8915).</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#usePrebuiltWDA(boolean)" class="member-name-link">usePrebuiltWDA</a><wbr>(boolean&nbsp;value)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Overrides the <code>mobile_usePrebuiltWDA</code> property at runtime (#8915).</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#verifyRunningLocale(boolean)" class="member-name-link">verifyRunningLocale</a><wbr>(boolean&nbsp;value)</code></div>
@@ -725,6 +773,126 @@ mock camera.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>value</code> - timeout in milliseconds</dd>
+<dt>Returns:</dt>
+<dd>this <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal"><code>Mobile.SetProperty</code></a> instance for chaining</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="noReset(boolean)">
+<h3>noReset</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></span>&nbsp;<span class="element-name">noReset</span><wbr><span class="parameters">(boolean&nbsp;value)</span></div>
+<div class="block">Overrides the <code>mobile_noReset</code> property at runtime (#8915).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>value</code> - whether to preserve app state between sessions</dd>
+<dt>Returns:</dt>
+<dd>this <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal"><code>Mobile.SetProperty</code></a> instance for chaining</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="fullReset(boolean)">
+<h3>fullReset</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></span>&nbsp;<span class="element-name">fullReset</span><wbr><span class="parameters">(boolean&nbsp;value)</span></div>
+<div class="block">Overrides the <code>mobile_fullReset</code> property at runtime (#8915).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>value</code> - whether to perform a full reset before sessions</dd>
+<dt>Returns:</dt>
+<dd>this <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal"><code>Mobile.SetProperty</code></a> instance for chaining</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="useNewWDA(boolean)">
+<h3>useNewWDA</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></span>&nbsp;<span class="element-name">useNewWDA</span><wbr><span class="parameters">(boolean&nbsp;value)</span></div>
+<div class="block">Overrides the <code>mobile_useNewWDA</code> property at runtime (#8915).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>value</code> - whether to force a new WebDriverAgent build</dd>
+<dt>Returns:</dt>
+<dd>this <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal"><code>Mobile.SetProperty</code></a> instance for chaining</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="usePrebuiltWDA(boolean)">
+<h3>usePrebuiltWDA</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></span>&nbsp;<span class="element-name">usePrebuiltWDA</span><wbr><span class="parameters">(boolean&nbsp;value)</span></div>
+<div class="block">Overrides the <code>mobile_usePrebuiltWDA</code> property at runtime (#8915).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>value</code> - whether to reuse a prebuilt WebDriverAgent bundle</dd>
+<dt>Returns:</dt>
+<dd>this <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal"><code>Mobile.SetProperty</code></a> instance for chaining</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="derivedDataPath(java.lang.String)">
+<h3>derivedDataPath</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></span>&nbsp;<span class="element-name">derivedDataPath</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;value)</span></div>
+<div class="block">Overrides the <code>mobile_derivedDataPath</code> property at runtime (#8915).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>value</code> - custom Xcode DerivedData path</dd>
+<dt>Returns:</dt>
+<dd>this <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal"><code>Mobile.SetProperty</code></a> instance for chaining</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="dontStopAppOnReset(boolean)">
+<h3>dontStopAppOnReset</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></span>&nbsp;<span class="element-name">dontStopAppOnReset</span><wbr><span class="parameters">(boolean&nbsp;value)</span></div>
+<div class="block">Overrides the <code>mobile_dontStopAppOnReset</code> property at runtime (#8915).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>value</code> - whether to keep the app running on reset</dd>
+<dt>Returns:</dt>
+<dd>this <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal"><code>Mobile.SetProperty</code></a> instance for chaining</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="cleanupOrphanedSessions(boolean)">
+<h3>cleanupOrphanedSessions</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></span>&nbsp;<span class="element-name">cleanupOrphanedSessions</span><wbr><span class="parameters">(boolean&nbsp;value)</span></div>
+<div class="block">Overrides the <code>mobile_cleanupOrphanedSessions</code> property at runtime (#8871).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>value</code> - whether to delete orphaned local Appium sessions during preflight</dd>
+<dt>Returns:</dt>
+<dd>this <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal"><code>Mobile.SetProperty</code></a> instance for chaining</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="processArguments(com.shaft.properties.internal.MobileProcessArguments)">
+<h3>processArguments</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal">Mobile.SetProperty</a></span>&nbsp;<span class="element-name">processArguments</span><wbr><span class="parameters">(<a href="MobileProcessArguments.html" title="class in com.shaft.properties.internal">MobileProcessArguments</a>&nbsp;value)</span></div>
+<div class="block">Overrides <code>mobile_processArguments</code> from a typed <a href="MobileProcessArguments.html" title="class in com.shaft.properties.internal"><code>MobileProcessArguments</code></a> builder (#8871).</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>value</code> - typed launch arguments and environment variables</dd>
 <dt>Returns:</dt>
 <dd>this <a href="Mobile.SetProperty.html" title="class in com.shaft.properties.internal"><code>Mobile.SetProperty</code></a> instance for chaining</dd>
 </dl>
