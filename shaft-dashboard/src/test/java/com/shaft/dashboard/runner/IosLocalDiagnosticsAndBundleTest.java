@@ -217,6 +217,28 @@ class IosLocalDiagnosticsAndBundleTest {
                 appiumLog, 0L, new TestRunner.RunContext("ios", "local", Map.of()),
                 "SIM-1", 0, cleanOutcome, line -> {});
         assertFalse(Files.exists(allureDir.resolve("appium-server.log")));
+
+        // Verbose failure triggers device-log-tail path (no-op off macOS for iOS) and still copies appium-server.log
+        runner.finalizeLocalMobileDiagnostics(
+                appiumLog, 0L, new TestRunner.RunContext("ios", "local", Map.of("verboseMobileLogs", true)),
+                "SIM-1", 1, cleanOutcome, line -> {});
+        assertTrue(Files.isRegularFile(allureDir.resolve("appium-server.log")));
+
+        // Direct checks on resolveWdaDerivedDataRaw & looksLikeAppDerivedDataPrefix branches
+        assertTrue(DefaultTargetProvider.looksLikeAppDerivedDataPrefix("/Users/a/Library/Developer/Xcode/DerivedData/HRSD/"));
+        assertFalse(DefaultTargetProvider.looksLikeAppDerivedDataPrefix("/Users/a/Library/Developer/Xcode/DerivedData/WDA"));
+        assertFalse(DefaultTargetProvider.looksLikeAppDerivedDataPrefix("/Users/a/Library/Developer/Xcode/DerivedData/WebDriverAgentRunner"));
+        assertFalse(DefaultTargetProvider.looksLikeAppDerivedDataPrefix("wda-rel"));
+        assertEquals("param-wda", DefaultTargetProvider.resolveWdaDerivedDataRaw(legacy, Map.of("derivedDataPath", "param-wda")));
+        assertEquals("wda-rel", DefaultTargetProvider.resolveWdaDerivedDataRaw(legacy, Map.of()));
+        assertEquals("target/wda-derived", DefaultTargetProvider.resolveWdaDerivedDataRaw(ShaftDashboardConfig.MobileConfig.empty(), Map.of()));
+
+        // buildLocalMobileProperties with invalid wdaLocalPort & unsafe derivedDataPath falls back cleanly
+        List<String> iosFallbackProps = DefaultTargetProvider.buildLocalMobileProperties(
+                repo, "ios", Map.of("wdaLocalPort", 80, "derivedDataPath", "../bad", "simOs", "18.2", "simDevice", "iPhone 16", "mobileUdid", "SIM-1"),
+                (sim, bundle) -> false);
+        assertTrue(iosFallbackProps.contains("-Dmobile_wdaLocalPort=8100"), iosFallbackProps.toString());
+        assertFalse(iosFallbackProps.stream().anyMatch(p -> p.startsWith("-Dmobile_derivedDataPath=")));
     }
 
     @Test
@@ -282,12 +304,22 @@ class IosLocalDiagnosticsAndBundleTest {
             assertTrue(entries.contains("mobile-preflight.log"), entries.toString());
             assertTrue(entries.contains("dashboard-console.log"), entries.toString());
 
-            // Also exercise workspace fallback (no ?archive= query) and missing archive (404)
+            // Also exercise workspace fallback (no ?archive= query), oversized log truncation, and missing archive (404)
+            Files.writeString(repo.resolve(TestRunner.LAST_RUN_APPIUM_LOG_REL), "x".repeat(2 * 1024 * 1024 + 32), StandardCharsets.UTF_8);
             HttpResponse<byte[]> currentResp = http.send(
                     HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/results/diagnostic-bundle"))
                             .GET().build(),
                     HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(200, currentResp.statusCode());
+            try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(currentResp.body()))) {
+                ZipEntry ze;
+                while ((ze = zis.getNextEntry()) != null) {
+                    if ("appium-server.log".equals(ze.getName())) {
+                        String body = new String(zis.readAllBytes(), StandardCharsets.UTF_8);
+                        assertTrue(body.startsWith("[truncated to last "), "Oversized diagnostic log must be truncated");
+                    }
+                }
+            }
 
             HttpResponse<String> missingResp = http.send(
                     HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/results/diagnostic-bundle?archive=nonexistent-run"))
