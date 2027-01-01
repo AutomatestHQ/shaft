@@ -413,6 +413,10 @@ public class YAMLFileManager {
      * @return the value as {@link T}
      */
     private <T> T parseObjectTo(Object obj, Class<T> clazz) {
+        // YAML reads 10 as an Integer and 3000000000 as a Long, but both are valid doubles
+        if (clazz == Double.class && (obj instanceof Integer || obj instanceof Long)) {
+            return clazz.cast(((Number) obj).doubleValue());
+        }
         T v;
         try {
             v = clazz.cast(obj);
