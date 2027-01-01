@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends google-chrome-stable \
     && rm -rf /var/lib/apt/lists/*
 
-LABEL io.modelcontextprotocol.server.name="io.github.ShaftHQ/shaft-mcp"
+LABEL io.modelcontextprotocol.server.name="io.github.AutomatestHQ/shaft-mcp"
 
 WORKDIR /app
 COPY --from=builder /build/shaft-mcp.jar /app/shaft-mcp.jar

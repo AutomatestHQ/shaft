@@ -8,6 +8,9 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -222,6 +225,21 @@ public class YAMLFileManagerUnitTest {
     @Test(description = "get: non-existent key throws RuntimeException")
     public void getNonExistentKeyThrowsException() {
         Assert.assertThrows(RuntimeException.class, () -> yaml.get("non-existent-key-xyz"));
+    }
+
+    @Test(description = "get: a missing nested key fails like a missing top-level key")
+    public void getMissingNestedKeyShouldFail() throws IOException {
+        Path file = Files.createTempFile("shaft-nested", ".yaml");
+        try {
+            Files.writeString(file, "user:\n  name: Sara\n  phone: null\n");
+            var nested = new SHAFT.TestData.YAML(file.toString());
+            Assert.assertEquals(nested.get("user.name"), "Sara");
+            Assert.assertNull(nested.get("user.phone"));
+            var failure = Assert.expectThrows(RuntimeException.class, () -> nested.get("user.email"));
+            Assert.assertTrue(failure.getMessage().contains("[user.email]"), failure.getMessage());
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     @Test(description = "direct YAMLFileManager(String) constructor reads test data")

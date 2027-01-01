@@ -367,7 +367,7 @@ def _validate_dockerfiles(root: Path) -> list[str]:
         content = dockerfile.read_text(encoding="utf-8")
         if "repo1.maven.org" in content or "shaft-mcp/10." in content:
             errors.append(f"{dockerfile.name} must build from the reactor without a hardcoded release")
-        if not re.search(r"^FROM ghcr\.io/shafthq/shaft-engine-mcp[:@]", content, re.MULTILINE):
+        if not re.search(r"^FROM ghcr\.io/automatesthq/shaft-engine-mcp[:@]", content, re.MULTILINE):
             if "-pl shaft-mcp -am" not in content:
                 errors.append(f"{dockerfile.name} must build shaft-mcp from the root reactor")
             if "-pl shaft-mcp -am install" not in content:

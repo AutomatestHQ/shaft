@@ -6,10 +6,13 @@ import com.shaft.tools.io.internal.FailureReporter;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
+import org.apache.commons.io.input.BOMInputStream;
 import org.apache.logging.log4j.Level;
 
-import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
@@ -28,12 +31,12 @@ import java.util.*;
  */
 @SuppressWarnings("unused")
 public class CSVFileManager {
-    private FileReader reader;
+    private Reader reader;
     private List<String[]> rows;
     private Map<String, List<String>> ColumnWithRows;
     private CSVParser records;
     private String csvFilePath;
-    private FileReader RowReader;
+    private Reader RowReader;
     private Iterable<CSVRecord> RowRecords;
 
 
@@ -49,9 +52,9 @@ public class CSVFileManager {
         csvFilePath = JavaHelper.appendTestDataToRelativePath(csvFilePath);
         this.csvFilePath = csvFilePath;
         try {
-            reader = new FileReader(csvFilePath, java.nio.charset.StandardCharsets.UTF_8);
+            reader = openFile(csvFilePath);
             records = CSVFormat.DEFAULT.withFirstRecordAsHeader().parse(reader);
-            RowReader = new FileReader(csvFilePath, java.nio.charset.StandardCharsets.UTF_8);
+            RowReader = openFile(csvFilePath);
             RowRecords = CSVFormat.DEFAULT.withFirstRecordAsHeader().parse(RowReader);
             ReportManager.logDiscrete("Reading CSV test data from \"" + this.csvFilePath + "\".", Level.DEBUG);
         } catch (IOException | OutOfMemoryError e) {
@@ -370,6 +373,11 @@ public class CSVFileManager {
             ReportManager.logDiscrete("Could not calculate count for column: " + getColumns().get(columnIndex) + ". " + e.getMessage(), Level.ERROR);
             return 0;
         }
+    }
+
+    // Excel starts its "CSV UTF-8" files with a byte order mark, which is not part of the first column name
+    private static Reader openFile(String filePath) throws IOException {
+        return new InputStreamReader(BOMInputStream.builder().setFile(filePath).get(), StandardCharsets.UTF_8);
     }
 
     private void initializeVariables() {

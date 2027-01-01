@@ -17,6 +17,10 @@ ROOT = Path(__file__).resolve().parents[2]
 _MAVEN_TEST = re.compile(r"\bmvnw?\b[^\n]*\s(test|verify)\b")
 _MAVEN_CMD = re.compile(r"\bmvnw?\b")
 _QUOTED_SEGMENT = re.compile(r"'[^']*'|\"[^\"]*\"")
+_COMMENT_START = re.compile(r"(?:^|[\s;])#")
+_NON_WINDOWS_CONJUNCT = re.compile(
+    r"^runner\.os\s*(?:==\s*'(?:linux|macos)'|!=\s*'windows')$"
+)
 _UNQUOTED_DOTTED_MAVEN_PROP = re.compile(r"(?:^|\s)(-D[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+(?:=[^\s;`|&]+)?)")
 _MATRIX_KEY = re.compile(r"matrix\.([A-Za-z0-9_-]+)")
 _GRADLE_TEST = re.compile(r"\bgradlew?\b[^\n]*\stest\b")
@@ -140,15 +144,62 @@ def _job_may_run_on_windows(job: dict) -> bool:
     return True
 
 
+def _strip_outer_parens(expr: str) -> str:
+    s = expr.strip()
+    while s.startswith("(") and s.endswith(")"):
+        depth = 0
+        in_quote = False
+        wraps = True
+        for idx, ch in enumerate(s):
+            if ch == "'":
+                in_quote = not in_quote
+            elif not in_quote:
+                depth += 1 if ch == "(" else (-1 if ch == ")" else 0)
+                if depth == 0 and idx < len(s) - 1:
+                    wraps = False
+                    break
+        if not wraps or depth != 0:
+            break
+        s = s[1:-1].strip()
+    return s
+
+
+def _split_top_level_and(expr: str) -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    in_quote = False
+    start = 0
+    idx = 0
+    while idx < len(expr):
+        ch = expr[idx]
+        if ch == "'":
+            in_quote = not in_quote
+        elif not in_quote:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif depth == 0 and expr[idx:idx + 2] == "&&":
+                parts.append(expr[start:idx])
+                idx += 2
+                start = idx
+                continue
+        idx += 1
+    parts.append(expr[start:])
+    return parts
+
+
 def _step_excludes_windows(step_if: str) -> bool:
     """Whether a step `if:` expression restricts execution strictly to non-Windows runners."""
-    normalized = step_if.replace('"', "'").lower()
+    normalized = step_if.strip()
+    if normalized.startswith("${{") and normalized.endswith("}}"):
+        normalized = normalized[3:-2].strip()
+    normalized = _strip_outer_parens(normalized.replace('"', "'").lower())
     if "||" in normalized:
         return False
-    return (
-        "runner.os == 'linux'" in normalized
-        or "runner.os == 'macos'" in normalized
-        or "runner.os != 'windows'" in normalized
+    return any(
+        _NON_WINDOWS_CONJUNCT.fullmatch(_strip_outer_parens(part)) is not None
+        for part in _split_top_level_and(normalized)
     )
 
 
@@ -183,8 +234,8 @@ def windows_powershell_maven_property_findings(
         logical_lines: list[str] = []
         buf = ""
         for raw_line in run.splitlines():
-            stripped_quotes = _QUOTED_SEGMENT.sub(" ", raw_line)
-            code_part = stripped_quotes.split("#", 1)[0].rstrip()
+            stripped_quotes = _QUOTED_SEGMENT.sub("_", raw_line)
+            code_part = _COMMENT_START.split(stripped_quotes, maxsplit=1)[0].rstrip()
             if code_part.endswith(("`", "\\")):
                 buf += code_part[:-1] + " "
             else:

@@ -106,15 +106,8 @@ public class YAMLFileManager {
             value = getValueFromKeys(data, keys);
         else if (keyHasList.test(key))
             value = getValueFromKeyList(data, key);
-        else {
-            if (data.containsKey(key))
-                value = data.get(key);
-            else {
-                FailureReporter.fail("This key [" + key + "] is not exist");
-                // unreachable because previous method throws AssertionError
-                throw new RuntimeException();
-            }
-        }
+        else
+            value = getExistingValue(data, key, key);
 
         return value;
     }
@@ -294,14 +287,31 @@ public class YAMLFileManager {
                 if (isLastItem) break;
 
             } else
-                value = parseObjectToMap(value, Object.class)
-                        .get(keys.get(i));
+                value = getExistingValue(
+                        parseObjectToMap(value, Object.class),
+                        keys.get(i),
+                        String.join(".", keys.subList(0, i + 1)));
 
             if (!isLastItem)
                 value = parseObjectToMap(value, Object.class);
         }
 
         return value;
+    }
+
+    /**
+     * Used internally to fetch the value of a key that has to be in the map; the value itself can be null
+     *
+     * @param map  the map wanted to fetch data form
+     * @param key  the key that points on the value
+     * @param path the path of the key inside the file, used in the failure message
+     * @return the wanted value as {@link Object}
+     */
+    private Object getExistingValue(Map<String, Object> map, String key, String path) {
+        if (!map.containsKey(key)) {
+            FailureReporter.fail("This key [" + path + "] is not exist");
+        }
+        return map.get(key);
     }
 
     /**

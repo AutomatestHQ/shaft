@@ -9,6 +9,9 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -181,5 +184,16 @@ public class JSONFileManagerUnitTest {
     public void getTestDataAsJsonPrimitiveKeyReturnsValue() {
         Object jsonValue = jsonData.getTestDataAsJson("version");
         Assert.assertNotNull(jsonValue, "getTestDataAsJson must not return null for a primitive key");
+    }
+
+    @Test(description = "getTestData: a file that starts with a byte order mark is read")
+    public void getTestDataShouldReadAFileWithAByteOrderMark() throws IOException {
+        Path file = Files.createTempFile("shaft-bom", ".json");
+        try {
+            Files.writeString(file, "\uFEFF{\"id\": 7}");
+            Assert.assertEquals(new JSONFileManager(file.toString()).getTestData("id"), "7");
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 }

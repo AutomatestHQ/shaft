@@ -27,6 +27,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET  # nosec B314 - Maven metadata from HTTPS URLs this installer builds
 import zipfile
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from hashlib import sha1, sha256
 from pathlib import Path
@@ -4440,7 +4441,7 @@ def configure_codex(
         if existed:
             read_toml_mapping(configuration)
         text = replace_or_append_grok_section(
-            existing, grok_shaft_mcp_section(java, args_file, toolsets=toolsets)
+            existing, grok_shaft_mcp_section(java, args_file, toolsets=toolsets), keep_subtables=True
         )
         write_text_atomically(configuration, text if text.endswith("\n") else text + "\n")
 
@@ -4636,19 +4637,45 @@ def read_toml_mapping(path: Path) -> dict[str, Any]:
     return value
 
 
-def replace_or_append_grok_section(text: str, section: str) -> str:
-    header = _GROK_SERVER_HEADER.search(text)
-    if not header:
-        prefix = text
-        if prefix and not prefix.endswith("\n"):
-            prefix += "\n"
-        if prefix and not prefix.endswith("\n\n"):
-            prefix += "\n"
-        return prefix + section
-    next_header = re.search(r"(?m)^\s*(?:\[|# SHAFT-GROK-LEAN:START\b)", text[header.end():])
-    section_end = header.end() + next_header.start() if next_header else len(text)
-    remainder = text[section_end:].lstrip("\n")
-    return text[:header.start()] + section + (("\n" + remainder) if remainder else "")
+def _toml_sections(text: str) -> Iterator[str]:
+    """Split validated TOML without reformatting unrelated tables."""
+    start = 0
+    for match in re.finditer(r"(?m)^[ \t]*(?:\[|# SHAFT-GROK-LEAN:START\b)", text):
+        part = text[start:match.start()]
+        try:
+            tomllib.loads(part)
+        except tomllib.TOMLDecodeError:
+            # A line inside a multiline string or array can look like a header.
+            continue
+        yield part
+        start = match.start()
+    yield text[start:]
+
+
+def replace_or_append_grok_section(text: str, section: str, *, keep_subtables: bool = False) -> str:
+    parts = []
+    replaced = False
+    for part in _toml_sections(text):
+        # Decode just the header. A subtable may be quoted, or separated from
+        # its parent by another server that must stay exactly as written.
+        header = part.partition("\n")[0].lstrip()
+        servers = tomllib.loads(header).get("mcp_servers") if header.startswith("[") else None
+        if not isinstance(servers, dict) or SERVER_NAME not in servers:
+            parts.append(part)
+        elif servers[SERVER_NAME]:
+            # Codex can keep user-defined per-tool restrictions here.
+            if keep_subtables:
+                parts.append(part)
+        else:
+            parts.append(section)
+            replaced = True
+    if replaced:
+        return "".join(parts)
+    if text and not text.endswith("\n"):
+        text += "\n"
+    if text and not text.endswith("\n\n"):
+        text += "\n"
+    return text + section
 
 
 def verify_grok_entry(path: Path, java: Path, args_file: Path) -> None:

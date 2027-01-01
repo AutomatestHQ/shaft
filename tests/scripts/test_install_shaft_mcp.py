@@ -344,6 +344,42 @@ class InstallShaftMcpTest(unittest.TestCase):
             self.assertEqual("npx", parsed["mcp_servers"]["other"]["command"])
             self.assertEqual("secret-do-not-touch", parsed["mcp_servers"]["other"]["api_key"])
 
+    def test_configure_grok_replaces_server_subtables(self):
+        sibling = (
+            '[mcp_servers.shaft-mcp-extra]\ncommand = "keep"\n'
+            '[mcp_servers.shaft-mcp-extra.env]\nCOLOR = "green"\n'
+        )
+        for name in ("shaft-mcp", '"shaft-mcp"'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp_dir:
+                root = Path(temp_dir)
+                with isolated_grok_env(root) as (grok_home, _home, _cwd):
+                    config = grok_home / "config.toml"
+                    config.write_text(
+                        f'[mcp_servers.{name}]\ncommand = "old"\n'
+                        f'[mcp_servers.{name}.env]\nOLD = "obsolete"\n'
+                        + sibling
+                        + f'[mcp_servers.{name}.options.nested]\nretries = 2\n'
+                        '[ui]\ntheme = "dark"\n',
+                        encoding="utf-8",
+                    )
+                    MODULE.configure_grok(root / "java", root / "args")
+                    text = config.read_text(encoding="utf-8")
+                    parsed = tomllib.loads(text)
+                    entry = parsed["mcp_servers"]["shaft-mcp"]
+                    self.assertEqual({"SHAFT_MCP_TOOLSETS": "gateway"}, entry["env"])
+                    self.assertNotIn("options", entry)
+                    self.assertIn(sibling, text)
+                    self.assertEqual("dark", parsed["ui"]["theme"])
+                    MODULE.configure_grok(root / "java", root / "args")
+                    self.assertEqual(text, config.read_text(encoding="utf-8"))
+
+    def test_replace_grok_section_preserves_header_text_in_multiline_values(self):
+        notes = 'notes = """\n[mcp_servers.shaft-mcp.env]\nexample\n"""\n'
+        section = MODULE.grok_shaft_mcp_section(Path("java"), Path("args"))
+        original = notes + '[mcp_servers.shaft-mcp]\nargs = [\n  ["old"]\n]\n'
+        updated = MODULE.replace_or_append_grok_section(original, section)
+        self.assertEqual(notes + section, updated)
+
     def test_configure_grok_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -2396,6 +2432,17 @@ class ConsumerInstallerContractTest(unittest.TestCase):
         probed = MODULE.parse_args(["--claude", "--verify-client"])
         self.assertFalse(plain.verify_client)
         self.assertTrue(probed.verify_client)
+
+    def test_configure_codex_keeps_per_tool_settings(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            with isolated_client_home(root) as (fake_home, _cwd):
+                config = fake_home / ".codex" / "config.toml"
+                config.parent.mkdir(parents=True)
+                tools = '[mcp_servers.shaft-mcp.tools.example]\nenabled = false\n'
+                config.write_text('[mcp_servers.shaft-mcp]\ncommand = "old"\n' + tools, encoding="utf-8")
+                MODULE.configure_codex(root / "java", root / "args")
+                self.assertIn(tools, config.read_text(encoding="utf-8"))
 
     def test_configure_codex_merges_toml_without_binary_and_rolls_back(self):
         with tempfile.TemporaryDirectory() as temp_dir:

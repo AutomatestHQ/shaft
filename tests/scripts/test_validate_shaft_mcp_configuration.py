@@ -642,7 +642,7 @@ class ValidateShaftMcpConfigurationFullContractTest(unittest.TestCase):
             _write_minimal_mcp_root(root)
             _write_text(
                 root / "shaft-mcp/Dockerfile.derived",
-                "FROM ghcr.io/shafthq/shaft-engine-mcp:latest\n"
+                "FROM ghcr.io/automatesthq/shaft-engine-mcp:latest\n"
                 'CMD ["java", "-DheadlessExecution=true", "-cp", "/app/shaft-mcp.jar:/app/lib/*", "x"]\n',
             )
 
@@ -654,13 +654,26 @@ class ValidateShaftMcpConfigurationFullContractTest(unittest.TestCase):
             _write_minimal_mcp_root(root)
             _write_text(
                 root / "shaft-mcp/Dockerfile.derived",
-                'FROM ghcr.io/shafthq/shaft-engine-mcp:latest\nCMD ["java", "-jar", "x.jar"]\n',
+                'FROM ghcr.io/automatesthq/shaft-engine-mcp:latest\nCMD ["java", "-jar", "x.jar"]\n',
             )
 
             errors = MODULE.validate(root)
 
         self.assertIn("Dockerfile.derived must launch Chrome headlessly in its container", errors)
         self.assertIn("Dockerfile.derived must launch the thin shaft-mcp classpath, not java -jar", errors)
+
+    def test_mcp_distributions_use_automatesthq_namespace(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/publish-shaft-mcp.yml").read_text(encoding="utf-8")
+        server_json = (root / "shaft-mcp/server.json").read_text(encoding="utf-8")
+        self.assertIn("ghcr.io/automatesthq/shaft-engine-mcp", workflow)
+        self.assertNotIn("ghcr.io/shafthq/shaft-engine-mcp", workflow)
+        self.assertIn('"name": "io.github.AutomatestHQ/shaft-mcp"', server_json)
+        self.assertIn("ghcr.io/automatesthq/shaft-engine-mcp:@project.version@", server_json)
+        for dockerfile in sorted((root / "shaft-mcp").glob("Dockerfile*")):
+            content = dockerfile.read_text(encoding="utf-8")
+            self.assertNotIn("io.github.ShaftHQ/shaft-mcp", content, dockerfile.name)
+            self.assertNotIn("ghcr.io/shafthq/shaft-engine-mcp", content, dockerfile.name)
 
 
 if __name__ == "__main__":
