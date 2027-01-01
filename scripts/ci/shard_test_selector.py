@@ -13,9 +13,15 @@ the 484 s single-leg test step.
 from __future__ import annotations
 
 import argparse
+from fnmatch import fnmatchcase
 import json
 from pathlib import Path
 import sys
+
+try:
+    from scripts.ci.unit_test_discovery import iter_shardable_unit_test_sources
+except ImportError:  # pragma: no cover - direct script invocation (python3 scripts/ci/shard_test_selector.py)
+    from unit_test_discovery import iter_shardable_unit_test_sources
 
 PREFIX = "-Dtest="
 DEFAULT_TIMING_WEIGHT = 5.0
@@ -38,6 +44,45 @@ def entries(selector: str) -> list[str]:
 
 def is_glob(entry: str) -> bool:
     return "*" in entry or "/" in entry
+
+
+def _selector_matches_relative(
+    relative: str,
+    stem: str,
+    globs: list[str],
+    named_simple: set[str],
+    named_fqn: set[str],
+) -> bool:
+    if stem in named_simple:
+        return True
+    no_ext = relative.removesuffix(".java")
+    if no_ext.replace("/", ".") in named_fqn:
+        return True
+    for pattern in globs:
+        if pattern.endswith("/*") and relative.startswith(pattern[:-1]):
+            return True
+        if fnmatchcase(no_ext, pattern):
+            return True
+    return False
+
+
+def unselected_unit_test_classes(selector: str, test_root: Path) -> list[str]:
+    """Return shardable unit-test classes under ``test_root`` omitted from ``selector`` (#8949).
+
+    Uses case-sensitive discovery from ``unit_test_discovery.iter_shardable_unit_test_sources``
+    so every ``*UnitTest.java`` and non-allowlisted ``*Test.java`` must be matched by either a
+    positive glob (such as ``com/shaft/test/unittests/*``) or an explicit positive class name.
+    """
+    positives = [entry for entry in entries(selector) if not entry.startswith("!")]
+    globs = [entry for entry in positives if is_glob(entry)]
+    named_simple = {entry for entry in positives if not is_glob(entry) and "." not in entry}
+    named_fqn = {entry for entry in positives if not is_glob(entry) and "." in entry}
+    missing: list[str] = []
+    for path in iter_shardable_unit_test_sources(test_root):
+        relative = path.relative_to(test_root).as_posix()
+        if not _selector_matches_relative(relative, path.stem, globs, named_simple, named_fqn):
+            missing.append(relative)
+    return missing
 
 
 def load_timings(path: Path) -> dict[str, float]:
@@ -104,7 +149,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--total", type=int, required=True)
     parser.add_argument("--selector", required=True)
     parser.add_argument("--timings", type=Path, default=None)
+    parser.add_argument(
+        "--verify-test-root",
+        type=Path,
+        default=None,
+        help="Fail closed if any shardable *UnitTest.java/*Test.java under this root is omitted from --selector.",
+    )
     args = parser.parse_args(argv)
+    if args.verify_test_root is not None:
+        if not args.verify_test_root.is_dir():
+            print(
+                f"::error::--verify-test-root directory does not exist: {args.verify_test_root}",
+                file=sys.stderr,
+            )
+            return 1
+        missing = unselected_unit_test_classes(args.selector, args.verify_test_root)
+        if missing:
+            listed = ", ".join(missing)
+            print(
+                f"::error::Unregistered unit test classes omitted from -Dtest selector ({len(missing)}): {listed}. "
+                "Add each class name to the -Dtest selector of 'Run shaft-engine unit tests' in "
+                ".github/workflows/pr-gate.yml (and matching !%regex[.*Name.*] exclusions in "
+                "e2eTests.yml and e2eLocalTests.yml).",
+                file=sys.stderr,
+            )
+            return 1
     timings = load_timings(args.timings) if args.timings is not None else None
     print(",".join(shard_entries(args.selector, args.index, args.total, timings=timings)))
     return 0
