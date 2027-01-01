@@ -101,7 +101,7 @@
       "supportsStateless": true
     },
     {
-      "description": "Local execution dashboard: web UI on 127.0.0.1, test runner, environment probe, results diff, and CI/CD scheduler (--self-test | --list-schedules | --run-schedule <id> | --generate-allure).",
+      "description": "Local execution dashboard: web UI on 127.0.0.1, test runner, environment probe, results diff, theme validation, and CI/CD scheduler (--self-test | --validate-theme <path> | init-theme | --list-schedules | --run-schedule <id> | --generate-allure).",
       "name": "dashboard",
       "subcommands": [
         "init-theme"
@@ -503,7 +503,7 @@
       "supportsStateless": true
     }
   ],
-  "digestSha256": "b31d4054d557b4a5a97e6e2e3db5aeaa23bb21cac6f0b4db09ca57f7bf614638",
+  "digestSha256": "72a3a42c7df41d0b1bf0da35e36114140d31d001a2d528dea2434ce173c9a1b2",
   "displayModes": [
     "headless",
     "headed"
@@ -533,5 +533,5 @@
     "visual_baselines_resolve"
   ],
   "schemaVersion": "3.0",
-  "sourceCommandIndexSha256": "aacc9b16caee80d059ba4d2daede0b24624d8991464f0b44e968ddc45718c3dc"
+  "sourceCommandIndexSha256": "7e00c1a94b723f4936c1604662e56bd814a7e6ee584c659084f2832f34343904"
 }
