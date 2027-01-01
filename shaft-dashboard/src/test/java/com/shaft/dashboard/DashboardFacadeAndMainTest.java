@@ -193,4 +193,103 @@ class DashboardFacadeAndMainTest {
             }
         }
     }
+
+    @Test
+    void runsThemeInitValidateAndStartupContrastWarning(@TempDir Path repo) throws Exception {
+        Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+
+        // init-theme / --init-theme, --output / -o, --force, and --validate-theme CLI & facade flows (#8872)
+        Path themeFile = repo.resolve("brand/theme.json");
+        StringWriter initText = new StringWriter();
+        assertEquals(0, DashboardMain.run(
+                new String[]{"init-theme", "--output=" + themeFile, "--repo", repo.toString()},
+                new PrintWriter(initText, true), new PrintWriter(new StringWriter(), true), false));
+        assertTrue(initText.toString().contains("Created WCAG 2.2 AA"));
+
+        // Existing file without --force fails in both text and JSON modes
+        StringWriter initDupErr = new StringWriter();
+        assertEquals(1, DashboardMain.run(
+                new String[]{"--init-theme", "-o", themeFile.toString(), "--repo", repo.toString()},
+                new PrintWriter(new StringWriter(), true), new PrintWriter(initDupErr, true), false));
+        assertTrue(initDupErr.toString().contains("--force"));
+
+        StringWriter initDupJson = new StringWriter();
+        assertEquals(1, DashboardMain.run(
+                new String[]{"--init-theme", "--output", themeFile.toString(), "--json", "--repo", repo.toString()},
+                new PrintWriter(initDupJson, true), new PrintWriter(new StringWriter(), true), false));
+        assertTrue(initDupJson.toString().replace(" ", "").contains("\"created\":false"), initDupJson.toString());
+
+        // --force overwrites and emits JSON when requested
+        StringWriter initForceJson = new StringWriter();
+        assertEquals(0, DashboardMain.run(
+                new String[]{"--init-theme", "-o=" + themeFile, "--force", "--json", "--repo", repo.toString()},
+                new PrintWriter(initForceJson, true), new PrintWriter(new StringWriter(), true), false));
+        assertTrue(initForceJson.toString().replace(" ", "").contains("\"wcagCompliant\":true"), initForceJson.toString());
+
+        // Valid theme passes --validate-theme in both text and JSON modes
+        StringWriter valOkText = new StringWriter();
+        assertEquals(0, DashboardMain.run(
+                new String[]{"--validate-theme=" + themeFile, "--repo", repo.toString()},
+                new PrintWriter(valOkText, true), new PrintWriter(new StringWriter(), true), false));
+        assertTrue(valOkText.toString().contains("Theme OK"));
+
+        StringWriter valOkJson = new StringWriter();
+        assertEquals(0, DashboardMain.run(
+                new String[]{"--validate-theme", themeFile.toString(), "--json", "--repo", repo.toString()},
+                new PrintWriter(valOkJson, true), new PrintWriter(new StringWriter(), true), false));
+        assertTrue(valOkJson.toString().replace(" ", "").contains("\"valid\":true"), valOkJson.toString());
+
+        // Low-contrast theme fails --validate-theme in both text and JSON modes
+        Path badContrast = repo.resolve("brand/low-contrast.json");
+        Files.writeString(badContrast,
+                "{\"accentColor\":\"#FFFFFF\",\"lightBg\":\"#FFFFFF\",\"lightSurface\":\"#FFFFFF\",\"lightText\":\"#EEEEEE\"}",
+                StandardCharsets.UTF_8);
+        StringWriter valFailErr = new StringWriter();
+        assertEquals(1, DashboardMain.run(
+                new String[]{"--validate-theme", badContrast.toString(), "--repo", repo.toString()},
+                new PrintWriter(new StringWriter(), true), new PrintWriter(valFailErr, true), false));
+        assertTrue(valFailErr.toString().contains("FAILED"));
+
+        StringWriter valFailJson = new StringWriter();
+        assertEquals(1, DashboardMain.run(
+                new String[]{"--validate-theme", badContrast.toString(), "--json", "--repo", repo.toString()},
+                new PrintWriter(valFailJson, true), new PrintWriter(new StringWriter(), true), false));
+        assertTrue(valFailJson.toString().replace(" ", "").contains("\"valid\":false"), valFailJson.toString());
+
+        // Missing theme file fails --validate-theme cleanly in text and JSON modes
+        Path missingTheme = repo.resolve("brand/missing.json");
+        assertEquals(1, DashboardFacade.executeValidateTheme(
+                repo, missingTheme, false, new PrintWriter(new StringWriter(), true), new PrintWriter(new StringWriter(), true)));
+        StringWriter missingJson = new StringWriter();
+        assertEquals(1, DashboardFacade.executeValidateTheme(
+                repo, missingTheme, true, new PrintWriter(missingJson, true), new PrintWriter(new StringWriter(), true)));
+        assertTrue(missingJson.toString().contains("\"error\""));
+
+        // Startup with low-contrast theme emits contrast warning on stderr without refusing boot
+        java.util.concurrent.CountDownLatch warnLatch = new java.util.concurrent.CountDownLatch(1);
+        StringWriter warnErr = new StringWriter();
+        java.io.Writer warnWatching = new java.io.Writer() {
+            final StringBuilder buf = new StringBuilder();
+            @Override
+            public void write(char[] cbuf, int off, int len) {
+                buf.append(cbuf, off, len);
+                if (buf.toString().contains("SHAFT Execution Dashboard running at")) {
+                    warnLatch.countDown();
+                }
+            }
+            @Override
+            public void flush() { }
+            @Override
+            public void close() { }
+        };
+        Thread warnSrv = new Thread(() -> DashboardMain.run(
+                new String[]{"--port", "0", "--no-open", "--theme-config=" + badContrast, "--repo", repo.toString()},
+                new PrintWriter(warnWatching, true), new PrintWriter(warnErr, true), false), "dash-warn-srv");
+        warnSrv.setDaemon(true);
+        warnSrv.start();
+        assertTrue(warnLatch.await(10, java.util.concurrent.TimeUnit.SECONDS));
+        warnSrv.interrupt();
+        warnSrv.join(5000);
+        assertTrue(warnErr.toString().contains("[theme-contrast-warning]"));
+    }
 }

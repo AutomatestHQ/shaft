@@ -250,6 +250,7 @@ def _wait_for_cdp_ws(cdp_port: int, timeout_sec: float = 15.0) -> str:
                         return str(t["webSocketDebuggerUrl"])
         except OSError:
             # CDP port not listening yet; retry until deadline.
+            time.sleep(0.2)
             continue
         time.sleep(0.2)
     raise RuntimeError(f"Timed out waiting for headless Chromium CDP on port {cdp_port}")

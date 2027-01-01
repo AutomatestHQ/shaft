@@ -145,7 +145,11 @@ public final class AllureBatchStager {
 
     private static Path invokeAllureCli(Path stagingDir, Path outputDir, boolean singleFile) throws IOException {
         boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
-        String exe = windows ? "allure.bat" : "allure";
+        return invokeAllureCli(windows ? "allure.bat" : "allure", stagingDir, outputDir, singleFile);
+    }
+
+    static Path invokeAllureCli(String exe, Path stagingDir, Path outputDir, boolean singleFile) throws IOException {
+        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         List<String> cmd = new ArrayList<>();
         cmd.add(exe);
         cmd.add("generate");
