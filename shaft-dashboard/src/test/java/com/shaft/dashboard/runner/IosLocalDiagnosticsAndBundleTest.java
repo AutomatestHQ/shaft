@@ -1,7 +1,9 @@
 package com.shaft.dashboard.runner;
 
+import com.shaft.dashboard.cloud.CloudTargetResolver;
 import com.shaft.dashboard.config.ShaftDashboardConfig;
 import com.shaft.dashboard.config.YamlConfigLoader;
+import com.shaft.dashboard.hooks.PreflightHookRunner;
 import com.shaft.dashboard.internal.DashboardProcessStreamer;
 import com.shaft.dashboard.results.ResultInspector;
 import com.shaft.dashboard.results.RunArchiver;
@@ -285,6 +287,153 @@ class IosLocalDiagnosticsAndBundleTest {
         List<String> homePrefixProps = DefaultTargetProvider.buildLocalMobileProperties(
                 repo, "ios", Map.of(), (sim, bundle) -> false);
         assertTrue(homePrefixProps.contains("-Dmobile_derivedDataPath=target/wda-derived"), homePrefixProps.toString());
+
+        // Additional branch coverage for scanDerivedDataForSimulatorApp & helper edge cases
+        assertEquals("", DefaultTargetProvider.scanDerivedDataForSimulatorApp(derivedRoot.resolve("../escape").toString()));
+        Path exactDir = Files.createDirectories(derivedRoot.resolve("ExactDemo/Build/Products/Debug-iphonesimulator"));
+        Path olderExact = Files.createDirectories(exactDir.resolve("Older.app"));
+        Path newerExact = Files.createDirectories(exactDir.resolve("Newer.app"));
+        Files.setLastModifiedTime(olderExact, FileTime.from(Instant.parse("2026-10-01T00:00:00Z")));
+        Files.setLastModifiedTime(newerExact, FileTime.from(Instant.parse("2026-11-01T00:00:00Z")));
+        Files.writeString(exactDir.resolve("NotADir.app"), "x", StandardCharsets.UTF_8);
+        Files.writeString(exactDir.resolve("PlainFile.txt"), "x", StandardCharsets.UTF_8);
+        Files.writeString(derivedRoot.resolve("ExactDemo-file"), "x", StandardCharsets.UTF_8);
+        Files.createDirectories(derivedRoot.resolve("ExactDemo-noproducts/Build"));
+        assertEquals(newerExact.toAbsolutePath().normalize().toString(),
+                DefaultTargetProvider.scanDerivedDataForSimulatorApp(derivedRoot.resolve("ExactDemo").toString()));
+        assertTrue(DefaultTargetProvider.looksLikeAppDerivedDataPrefix("/tmp/DerivedData/MyApp"));
+        assertEquals("target/wda-derived",
+                DefaultTargetProvider.resolveWdaDerivedDataRaw(
+                        new ShaftDashboardConfig.MobileConfig(
+                                List.of(), "a", List.of(), List.of(), "b",
+                                "/Users/a/Library/Developer/Xcode/DerivedData/HRSD", "", List.of(), "", ""),
+                        Map.of()));
+        assertEquals("target/wda-derived",
+                DefaultTargetProvider.resolveWdaDerivedDataRaw(
+                        new ShaftDashboardConfig.MobileConfig(
+                                List.of(), "a", List.of(), List.of(), "b",
+                                "", "", List.of(), "", ""),
+                        Map.of("derivedDataPath", "   ")));
+        assertEquals("explicit-wda",
+                DefaultTargetProvider.resolveWdaDerivedDataRaw(
+                        new ShaftDashboardConfig.MobileConfig(
+                                List.of(), "a", List.of(), List.of(), "b",
+                                "", "explicit-wda", "", List.of(), "", ""),
+                        Map.of()));
+
+        // Additional TestRunner sliceAppiumLog, writeMobilePreflightLog, currentFileSize & finalize branches
+        assertEquals(0L, TestRunner.currentFileSize(exactDir));
+        Path negOffsetOut = temp.resolve("neg-offset.log");
+        TestRunner.sliceAppiumLog(src, -5L, negOffsetOut, s -> s, 1024);
+        assertEquals("0123456789abcdefghijklmnopqrstuvwxyz", Files.readString(negOffsetOut, StandardCharsets.UTF_8));
+        Path pfWithUdid = temp.resolve("pf-udid.log");
+        TestRunner.writeMobilePreflightLog(
+                pfWithUdid,
+                new TestRunner.RunContext("android", "local", Map.of()),
+                "emulator-5554",
+                List.of("mvn", "-Dmobile_udid=emulator-5554"),
+                s -> s);
+        assertTrue(Files.readString(pfWithUdid, StandardCharsets.UTF_8).contains("resolvedUdid=emulator-5554"));
+
+        // Non-existent allure dir and missing appium log branches in finalizeLocalMobileDiagnostics
+        Path bareRepo = Files.createDirectories(temp.resolve("bare-finalize-repo"));
+        Files.writeString(bareRepo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        TestRunner bareRunner = new TestRunner(bareRepo, new DashboardProcessStreamer(bareRepo));
+        bareRunner.finalizeLocalMobileDiagnostics(
+                bareRepo.resolve("missing.log"), 0L,
+                new TestRunner.RunContext("ios", "local", Map.of()),
+                null, 0, new ResultInspector.RunOutcome(1, 0, 0, 0, 0), line -> {});
+        bareRunner.finalizeLocalMobileDiagnostics(
+                appiumLog, 0L,
+                new TestRunner.RunContext("ios", "local", Map.of("verboseMobileLogs", true)),
+                "SIM-1", 0, new ResultInspector.RunOutcome(1, 0, 0, 0, 0), line -> {});
+        // Exercise ios device-log-tail path off macOS and android with empty adb fallback
+        Path tailTarget = bareRepo.resolve("target/shaft-dashboard/tail-check.log");
+        bareRunner.appendDeviceLogTailOnFailure(
+                new TestRunner.RunContext("ios", "local", Map.of("verboseMobileLogs", true)),
+                "", tailTarget, line -> {});
+        // Exercise archive fallback & empty/oversized console snapshot in ApiRouteSupport
+        Files.createDirectories(bareRepo.resolve("target/run-archive/empty-arch"));
+        Files.createDirectories(bareRepo.resolve("target/shaft-dashboard"));
+        Files.writeString(bareRepo.resolve("target/shaft-dashboard/appium-4723.log"), "fallback-appium\n", StandardCharsets.UTF_8);
+        DashboardProcessStreamer bigStreamer = new DashboardProcessStreamer(bareRepo);
+        bigStreamer.logSystem("c".repeat(1024 * 1024 + 64));
+        DashboardServer bareServer = new DashboardServer(bareRepo);
+        int barePort = bareServer.start(0);
+        try {
+            HttpClient http2 = HttpClient.newHttpClient();
+            HttpResponse<byte[]> fbResp = http2.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + barePort + "/api/results/diagnostic-bundle?archive=empty-arch"))
+                            .GET().build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, fbResp.statusCode());
+            Set<String> fbEntries = new HashSet<>();
+            try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(fbResp.body()))) {
+                ZipEntry ze;
+                while ((ze = zis.getNextEntry()) != null) {
+                    fbEntries.add(ze.getName());
+                }
+            }
+            assertTrue(fbEntries.contains("appium-server.log"), fbEntries.toString());
+            assertTrue(fbEntries.contains("dashboard-console.log"), fbEntries.toString());
+            // RunArchiver archives diagnostic-only runs when last-run-appium.log exists, and returns null when empty
+            assertNotNull(new RunArchiver().archiveRunResults(bareRepo, "diag-only", "ios", null));
+            Path trulyEmpty = Files.createDirectories(temp.resolve("truly-empty-repo"));
+            assertEquals(null, new RunArchiver().archiveRunResults(trulyEmpty, "none", "ios", null));
+
+            // Additional branch coverage for ApiRouteSupport validation/symlinks
+            assertEquals(200, http2.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + barePort + "/api/results/diagnostic-bundle?archive=%20%20"))
+                            .GET().build(),
+                    HttpResponse.BodyHandlers.ofByteArray()).statusCode());
+            assertEquals(403, http2.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + barePort + "/api/results/diagnostic-bundle?archive=a%5Cb"))
+                            .GET().build(),
+                    HttpResponse.BodyHandlers.ofString()).statusCode());
+            Path symArch = Files.createDirectories(bareRepo.resolve("target/run-archive/sym-arch"));
+            Files.createSymbolicLink(symArch.resolve("appium-server.log"), bareRepo.resolve("target/shaft-dashboard/appium-4723.log"));
+            assertEquals(200, http2.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + barePort + "/api/results/diagnostic-bundle?archive=sym-arch"))
+                            .GET().build(),
+                    HttpResponse.BodyHandlers.ofByteArray()).statusCode());
+        } finally {
+            bareServer.stop();
+        }
+
+        // Additional branch coverage for TestRunner null redactor, IOException guards, macOS tail command, and DefaultTargetProvider
+        assertTrue(DefaultTargetProvider.looksLikeAppDerivedDataPrefix("/tmp/DerivedData/MyApp///"));
+        assertFalse(DefaultTargetProvider.looksLikeAppDerivedDataPrefix("just-a-relative-name"));
+        TestRunner.sliceAppiumLog(src, 0L, exactDir, s -> s, 1024);
+        TestRunner.writeMobilePreflightLog(
+                exactDir,
+                new TestRunner.RunContext("ios", "local", Map.of()),
+                "SIM-1",
+                List.of("mvn"),
+                s -> s);
+        Path copyErrRepo = Files.createDirectories(temp.resolve("copy-err-repo"));
+        Files.writeString(copyErrRepo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        Path copyErrAllure = Files.createDirectories(copyErrRepo.resolve("allure-results"));
+        Path blockingDir = Files.createDirectories(copyErrAllure.resolve("appium-server.log"));
+        Files.writeString(blockingDir.resolve("keep"), "x", StandardCharsets.UTF_8);
+        SecretsStore copySecrets = new SecretsStore(copyErrRepo);
+        ResultInspector copyInspector = new ResultInspector(copyErrRepo);
+        TestRunner macNullRedactorRunner = new TestRunner(
+                copyErrRepo,
+                new DashboardProcessStreamer(copyErrRepo),
+                copyInspector,
+                new DefaultTargetProvider(new CloudTargetResolver(copySecrets), copySecrets),
+                new DefaultExecutionPlanBuilder(copyInspector),
+                new PreflightHookRunner(copyErrRepo, copySecrets),
+                "macos",
+                null);
+        macNullRedactorRunner.finalizeLocalMobileDiagnostics(
+                appiumLog, 0L,
+                new TestRunner.RunContext("ios", "local", Map.of("verboseMobileLogs", true)),
+                "", 1, new ResultInspector.RunOutcome(0, 0, 1, 0, 0), line -> {});
+        macNullRedactorRunner.finalizeLocalMobileDiagnostics(
+                appiumLog, 0L,
+                new TestRunner.RunContext("ios", "local", Map.of("verboseMobileLogs", true)),
+                "SIM-42", 1, new ResultInspector.RunOutcome(0, 0, 1, 0, 0), line -> {});
     }
 
     @Test
