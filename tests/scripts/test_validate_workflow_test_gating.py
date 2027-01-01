@@ -150,9 +150,22 @@ class WorkflowTestGatingTest(unittest.TestCase):
         findings = gating.shaft_engine_selector_guard_findings(root)
         self.assertEqual(3, len(findings), findings)
         joined = "\n".join(findings)
-        self.assertIn("--verify-test-root", joined)
+        self.assertIn("--verify-test-root shaft-engine/src/test/java", joined)
         self.assertIn("shell variable", joined)
         self.assertIn("com/shaft/foo/OmittedGuardUnitTest.java", joined)
+
+        # Missing single-quoted '-Dtest=...' selector and unquoted -Dtest=$(...) also fail closed.
+        (root / ".github/workflows/pr-gate.yml").write_text(
+            "jobs:\n"
+            "  unit-tests:\n"
+            "    steps:\n"
+            "      - name: Run shaft-engine unit tests\n"
+            "        run: mvn -pl shaft-engine test -Dtest=$(python3 scripts/ci/shard_test_selector.py --verify-test-root /tmp)\n",
+            encoding="utf-8",
+        )
+        missing_sel = gating.shaft_engine_selector_guard_findings(root)
+        self.assertEqual(3, len(missing_sel), missing_sel)
+        self.assertTrue(any("missing a single-quoted" in f for f in missing_sel), missing_sel)
 
     def test_repository_workflows_are_gated(self) -> None:
         self.assertEqual([], gating.validate())

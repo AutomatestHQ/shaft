@@ -300,6 +300,29 @@ class ShardSelectorTest(unittest.TestCase):
             self.assertEqual(1, proc.returncode)
             self.assertIn("com/x/UnregisteredGuardUnitTest.java", proc.stderr)
 
+    def test_single_star_glob_does_not_match_nested_subpackage_like_surefire(self) -> None:
+        """#8949: Surefire TestListResolver treats `pkg/*` as single-directory, not recursive."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in (
+                "com/shaft/test/unittests/TopLevelUnitTest.java",
+                "com/shaft/test/unittests/sub/NestedUnitTest.java",
+            ):
+                (root / relative).parent.mkdir(parents=True, exist_ok=True)
+                (root / relative).write_text("class X {}", encoding="utf-8")
+            self.assertEqual(
+                ["com/shaft/test/unittests/sub/NestedUnitTest.java"],
+                unselected_unit_test_classes("-Dtest=com/shaft/test/unittests/*", root),
+            )
+            self.assertEqual(
+                [],
+                unselected_unit_test_classes("-Dtest=com/shaft/test/unittests/**", root),
+            )
+            self.assertEqual(
+                [],
+                unselected_unit_test_classes("-Dtest=com/shaft/test/unittests/*, NestedUnitTest", root),
+            )
+
     def test_pr_gate_unit_tests_step_enforces_verify_test_root_before_maven(self) -> None:
         job = yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]["unit-tests"]
         step = next(s for s in job["steps"] if s.get("name") == "Run shaft-engine unit tests")

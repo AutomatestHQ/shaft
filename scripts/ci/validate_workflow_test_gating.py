@@ -282,25 +282,31 @@ def shaft_engine_selector_guard_findings(root: Path = ROOT) -> list[str]:
         return []
     run = str(step.get("run") or "")
     findings: list[str] = []
-    if "--verify-test-root" not in run:
+    if "--verify-test-root shaft-engine/src/test/java" not in run:
         findings.append(
-            "pr-gate.yml: 'Run shaft-engine unit tests' must pass --verify-test-root to "
-            "scripts/ci/shard_test_selector.py so omitted *UnitTest.java files fail closed (#8949)"
+            "pr-gate.yml: 'Run shaft-engine unit tests' must pass "
+            "--verify-test-root shaft-engine/src/test/java to scripts/ci/shard_test_selector.py "
+            "so omitted *UnitTest.java files fail closed (#8949)"
         )
-    if re.search(r'"-Dtest=\$\(\s*python3\s+scripts/ci/shard_test_selector\.py', run):
+    if re.search(r'-Dtest=["\']?\$\(', run) or 'SHARD_TESTS="$(python3 scripts/ci/shard_test_selector.py' not in run:
         findings.append(
             "pr-gate.yml: 'Run shaft-engine unit tests' must capture shard_test_selector.py output "
             "in a shell variable before invoking Maven so bash set -e does not swallow selector failures (#8949)"
         )
     selector_match = re.search(r"'(-Dtest=[^']*)'", run)
-    test_root = root / "shaft-engine/src/test/java"
-    if selector_match and test_root.is_dir():
-        missing = unselected_unit_test_classes(selector_match.group(1), test_root)
-        if missing:
-            findings.append(
-                "pr-gate.yml: 'Run shaft-engine unit tests' -Dtest selector omits shardable unit tests: "
-                + ", ".join(missing)
-            )
+    if selector_match is None:
+        findings.append(
+            "pr-gate.yml: 'Run shaft-engine unit tests' is missing a single-quoted '-Dtest=...' selector (#8949)"
+        )
+    else:
+        test_root = root / "shaft-engine/src/test/java"
+        if test_root.is_dir():
+            missing = unselected_unit_test_classes(selector_match.group(1), test_root)
+            if missing:
+                findings.append(
+                    "pr-gate.yml: 'Run shaft-engine unit tests' -Dtest selector omits shardable unit tests: "
+                    + ", ".join(missing)
+                )
     return findings
 
 

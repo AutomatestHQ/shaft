@@ -13,9 +13,9 @@ the 484 s single-leg test step.
 from __future__ import annotations
 
 import argparse
-from fnmatch import fnmatchcase
 import json
 from pathlib import Path
+import re
 import sys
 
 try:
@@ -46,10 +46,35 @@ def is_glob(entry: str) -> bool:
     return "*" in entry or "/" in entry
 
 
+def _surefire_glob_regex(pattern: str) -> re.Pattern[str]:
+    """Translate a Surefire/Ant path glob into a regex where `*` never crosses `/` (#8949)."""
+    normalized = pattern.replace("\\", "/").removesuffix(".java").removesuffix(".class")
+    parts: list[str] = ["^"]
+    idx = 0
+    while idx < len(normalized):
+        if normalized[idx:idx + 3] == "**/":
+            parts.append("(?:.+/)?")
+            idx += 3
+        elif normalized[idx:idx + 2] == "**":
+            parts.append(".*")
+            idx += 2
+        elif normalized[idx] == "*":
+            parts.append("[^/]*")
+            idx += 1
+        elif normalized[idx] == "?":
+            parts.append("[^/]")
+            idx += 1
+        else:
+            parts.append(re.escape(normalized[idx]))
+            idx += 1
+    parts.append("$")
+    return re.compile("".join(parts))
+
+
 def _selector_matches_relative(
     relative: str,
     stem: str,
-    globs: list[str],
+    glob_patterns: list[re.Pattern[str]],
     named_simple: set[str],
     named_fqn: set[str],
 ) -> bool:
@@ -58,29 +83,25 @@ def _selector_matches_relative(
     no_ext = relative.removesuffix(".java")
     if no_ext.replace("/", ".") in named_fqn:
         return True
-    for pattern in globs:
-        if pattern.endswith("/*") and relative.startswith(pattern[:-1]):
-            return True
-        if fnmatchcase(no_ext, pattern):
-            return True
-    return False
+    return any(pattern.fullmatch(no_ext) is not None for pattern in glob_patterns)
 
 
 def unselected_unit_test_classes(selector: str, test_root: Path) -> list[str]:
     """Return shardable unit-test classes under ``test_root`` omitted from ``selector`` (#8949).
 
     Uses case-sensitive discovery from ``unit_test_discovery.iter_shardable_unit_test_sources``
-    so every ``*UnitTest.java`` and non-allowlisted ``*Test.java`` must be matched by either a
+    and Surefire 3.7.0 path-glob semantics (single ``*`` never crosses ``/``) so every
+    ``*UnitTest.java`` and non-allowlisted ``*Test.java`` must be matched by either a
     positive glob (such as ``com/shaft/test/unittests/*``) or an explicit positive class name.
     """
     positives = [entry for entry in entries(selector) if not entry.startswith("!")]
-    globs = [entry for entry in positives if is_glob(entry)]
+    glob_patterns = [_surefire_glob_regex(entry) for entry in positives if is_glob(entry)]
     named_simple = {entry for entry in positives if not is_glob(entry) and "." not in entry}
     named_fqn = {entry for entry in positives if not is_glob(entry) and "." in entry}
     missing: list[str] = []
     for path in iter_shardable_unit_test_sources(test_root):
         relative = path.relative_to(test_root).as_posix()
-        if not _selector_matches_relative(relative, path.stem, globs, named_simple, named_fqn):
+        if not _selector_matches_relative(relative, path.stem, glob_patterns, named_simple, named_fqn):
             missing.append(relative)
     return missing
 
