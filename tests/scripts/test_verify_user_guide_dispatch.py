@@ -32,7 +32,7 @@ class VerifyUserGuideDispatchTest(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "No active workflow"):
             mod.dispatch_and_verify(
-                "ShaftHQ/shafthq.github.io",
+                "AutomatestHQ/docs",
                 "shaft-engine-release",
                 {"version": "10.5.0"},
                 api_caller=caller,
@@ -55,7 +55,7 @@ class VerifyUserGuideDispatchTest(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "no workflow run started"):
             mod.dispatch_and_verify(
-                "ShaftHQ/shafthq.github.io",
+                "AutomatestHQ/docs",
                 "shaft-engine-release",
                 {"version": "10.5.0"},
                 timeout_seconds=1,
@@ -81,7 +81,7 @@ class VerifyUserGuideDispatchTest(unittest.TestCase):
             return _ok({"workflow_runs": [{"id": 987654321}]})
 
         run_id = mod.dispatch_and_verify(
-            "ShaftHQ/shafthq.github.io",
+            "AutomatestHQ/docs",
             "shaft-engine-release",
             {"version": "10.5.0"},
             api_caller=caller,
@@ -92,6 +92,8 @@ class VerifyUserGuideDispatchTest(unittest.TestCase):
     def test_release_workflow_enforces_dispatch_verification(self) -> None:
         workflow = (ROOT / ".github/workflows/mavenCentral_cd.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/ci/verify_user_guide_dispatch.py", workflow)
+        self.assertIn("--repo AutomatestHQ/docs", workflow)
+        self.assertNotIn("ShaftHQ/shafthq.github.io", workflow)
         self.assertNotIn("peter-evans/repository-dispatch", workflow)
 
 

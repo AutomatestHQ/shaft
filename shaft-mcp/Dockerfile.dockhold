@@ -1,4 +1,6 @@
-FROM ghcr.io/shafthq/shaft-engine-mcp:latest@sha256:e22dfc30ae41e7a77ac02f3c23c3cb306e290fa5bcefe18c266db10c48aa9f71
+# Re-pin to @sha256:<digest> after the first AutomatestHQ OIDC publish creates ghcr.io/automatesthq/shaft-engine-mcp (#8916).
+# hadolint ignore=DL3007
+FROM ghcr.io/automatesthq/shaft-engine-mcp:latest
 
 # Let the server run as a non-root user. SHAFT writes its properties and
 # reports under the working directory, and the MCP runtime falls back to
@@ -7,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends dumb-init \
     && rm -rf /var/lib/apt/lists/* \
     && chgrp 0 /app && chmod g+rwx /app
 
-LABEL io.modelcontextprotocol.server.name="io.github.ShaftHQ/shaft-mcp"
+LABEL io.modelcontextprotocol.server.name="io.github.AutomatestHQ/shaft-mcp"
 
 EXPOSE 8081
 ENV HOME=/tmp

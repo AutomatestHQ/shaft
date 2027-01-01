@@ -143,10 +143,10 @@ class BundledAppiumSecurityOverridesTest {
         String root = "/com/shaft/infrastructure/" + bundle + "/";
         JsonNode ov = JSON.readTree(read(root + "package.json")).path("overrides");
         assertTrue(compareVersions(ov.path("minimatch").asText("0.0.0"), "11.0.25") >= 0, bundle + " minimatch override");
-        assertTrue(compareVersions(ov.path("glob").asText("0.0.0"), "14.0.6") >= 0, bundle + " glob override");
+        assertTrue(compareVersions(ov.path("glob").asText("0.0.0"), "15.0.14") >= 0, bundle + " glob override");
 
         JsonNode packages = JSON.readTree(read(root + "package-lock.json")).path("packages");
-        List<String> below = copiesBelowFloor(packages, "glob", "14.0.6");
+        List<String> below = copiesBelowFloor(packages, "glob", "15.0.14");
         below.addAll(copiesBelowFloor(packages, "minimatch", "11.0.25"));
         if ("reporting".equals(bundle)) {
             assertTrue(compareVersions(ov.path("dompurify").asText("0.0.0"), "3.5.0") >= 0, "reporting dompurify override");
