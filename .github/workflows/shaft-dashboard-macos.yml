@@ -257,13 +257,22 @@ jobs:
                   boot_task = run_setup_action({"action": "boot-simulator", "simDevice": sim_udid}, 180)
                   assert boot_task.get("status") == "succeeded" and boot_task.get("exitCode") == 0, boot_task
 
-                  booted_proc = subprocess.run(
-                      ["xcrun", "simctl", "list", "devices", "booted", "--json"],
-                      capture_output=True,
-                      text=True,
-                      check=True,
-                      timeout=20,
-                  )
+                  booted_proc = None
+                  for attempt in range(1, 4):
+                      try:
+                          booted_proc = subprocess.run(
+                              ["xcrun", "simctl", "list", "devices", "booted", "--json"],
+                              capture_output=True,
+                              text=True,
+                              check=True,
+                              timeout=60,
+                          )
+                          break
+                      except subprocess.TimeoutExpired:
+                          print(f"simctl list booted timed out on attempt {attempt}/3; retrying in 5s...")
+                          if attempt == 3:
+                              raise
+                          time.sleep(5)
                   booted_devices = json.loads(booted_proc.stdout).get("devices", {})
                   booted_udids = {
                       d.get("udid")
