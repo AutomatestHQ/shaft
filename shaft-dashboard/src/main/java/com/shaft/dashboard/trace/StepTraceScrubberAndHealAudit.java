@@ -24,7 +24,7 @@ public final class StepTraceScrubberAndHealAudit {
             "(?i)(Authorization|Cookie|Set-Cookie)(\"?\\s*[:=]\\s*\"?)([^\\r\\n\"'}]+)");
     private static final Pattern KV_SECRET_RE = Pattern.compile(
             "(?i)(apiKey|password|token)(\"?\\s*[:=]\\s*[\"']?)([^\\s\"'&;,}]+)");
-    private static final Pattern SAFE_DTEST_SELECTOR = Pattern.compile("^[A-Za-z0-9_.#$*?+-]+$");
+    private static final Pattern SAFE_DTEST_SELECTOR = Pattern.compile("^[A-Za-z0-9_.#*?+-]+$");
 
     /** Human review state for auto-healed locators. */
     public enum ReviewState {

@@ -249,9 +249,11 @@ public final class DashboardProcessStreamer {
             @Nullable String taskKind,
             @Nullable String taskStatus,
             boolean replaceLast) {
-        LogEntry entry = new LogEntry(
-                logSeq.incrementAndGet(), redactLine(line), eventType, taskId, taskName, taskKind, taskStatus);
+        String safeLine = redactLine(line);
+        LogEntry entry;
         synchronized (globalEntries) {
+            entry = new LogEntry(
+                    logSeq.incrementAndGet(), safeLine, eventType, taskId, taskName, taskKind, taskStatus);
             if (replaceLast && !globalEntries.isEmpty() && taskId != null) {
                 LogEntry tail = globalEntries.peekLast();
                 if (tail != null && taskId.equals(tail.taskId()) && tail.eventType() == null) {

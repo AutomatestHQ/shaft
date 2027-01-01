@@ -260,11 +260,12 @@ final class ApiRouteSupport {
         ex.sendResponseHeaders(200, 0);
 
         BlockingQueue<LogEntry> queue = new LinkedBlockingQueue<>(500);
-        Consumer<LogEntry> listener = entry -> enqueueSseEntry(queue, entry);
+        java.util.concurrent.atomic.AtomicLong queueDropped = new java.util.concurrent.atomic.AtomicLong(0L);
+        Consumer<LogEntry> listener = entry -> enqueueSseEntry(queue, entry, queueDropped);
         streamer.addListener(listener);
         try (OutputStream os = ex.getResponseBody()) {
             long lastSentSeq = writeInitialSseBacklog(os, streamer, afterSeq);
-            drainLiveSseLoop(os, queue, serverRunning, lastSentSeq);
+            drainLiveSseLoop(os, queue, queueDropped, serverRunning, lastSentSeq);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (IOException ignored) {
@@ -280,10 +281,15 @@ final class ApiRouteSupport {
         return afterSeq >= 0L ? afterSeq : parseLongParam(ex.getRequestHeaders().getFirst("Last-Event-ID"), 0L);
     }
 
-    private static void enqueueSseEntry(BlockingQueue<LogEntry> queue, LogEntry entry) {
+    private static void enqueueSseEntry(
+            BlockingQueue<LogEntry> queue, LogEntry entry, java.util.concurrent.atomic.AtomicLong queueDropped) {
         if (!queue.offer(entry)) {
-            queue.poll();
-            queue.offer(entry);
+            if (queue.poll() != null) {
+                queueDropped.incrementAndGet();
+            }
+            if (!queue.offer(entry)) {
+                queueDropped.incrementAndGet();
+            }
         }
     }
 
@@ -307,6 +313,7 @@ final class ApiRouteSupport {
     private static void drainLiveSseLoop(
             OutputStream os,
             BlockingQueue<LogEntry> queue,
+            java.util.concurrent.atomic.AtomicLong queueDropped,
             BooleanSupplier serverRunning,
             long initialLastSentSeq) throws IOException, InterruptedException {
         long lastSentSeq = initialLastSentSeq;
@@ -316,8 +323,9 @@ final class ApiRouteSupport {
             if (next == null) {
                 keepaliveDeadlineNanos = maybeWriteKeepalive(os, serverRunning, keepaliveDeadlineNanos);
             } else if (next.seq() > lastSentSeq) {
-                if (lastSentSeq > 0L && next.seq() > lastSentSeq + 1L) {
-                    writeSseGap(os, next.seq() - lastSentSeq - 1L, next.seq());
+                long dropped = queueDropped.getAndSet(0L);
+                if (dropped > 0L) {
+                    writeSseGap(os, dropped, next.seq());
                 }
                 writeSseEntry(os, next);
                 lastSentSeq = next.seq();

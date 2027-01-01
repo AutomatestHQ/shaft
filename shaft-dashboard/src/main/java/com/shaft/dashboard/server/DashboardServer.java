@@ -543,18 +543,7 @@ public final class DashboardServer {
                 yield true;
             }
             case "/api/logs/stream" -> {
-                java.util.concurrent.Semaphore slots = this.sseSlots;
-                if (slots != null && !slots.tryAcquire()) {
-                    ApiRouteSupport.sendJson(ex, 503, Map.of("error", "Too many concurrent SSE streams"));
-                    yield true;
-                }
-                try {
-                    ApiRouteSupport.streamSse(ex, query, ctx.streamer, () -> server != null);
-                } finally {
-                    if (slots != null) {
-                        slots.release();
-                    }
-                }
+                serveSseStream(ex, query, ctx);
                 yield true;
             }
             default -> {
@@ -565,6 +554,21 @@ public final class DashboardServer {
                 yield false;
             }
         };
+    }
+
+    private void serveSseStream(HttpExchange ex, @Nullable String query, WorkspaceContext ctx) throws IOException {
+        java.util.concurrent.Semaphore slots = this.sseSlots;
+        if (slots != null && !slots.tryAcquire()) {
+            ApiRouteSupport.sendJson(ex, 503, Map.of("error", "Too many concurrent SSE streams"));
+            return;
+        }
+        try {
+            ApiRouteSupport.streamSse(ex, query, ctx.streamer, () -> server != null);
+        } finally {
+            if (slots != null) {
+                slots.release();
+            }
+        }
     }
 
     private boolean dispatchConfigAndCloudGet(

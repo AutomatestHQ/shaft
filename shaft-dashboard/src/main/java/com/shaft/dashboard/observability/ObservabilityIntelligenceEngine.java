@@ -358,11 +358,16 @@ public final class ObservabilityIntelligenceEngine {
     private static final class StepBoundedCharSequence implements CharSequence {
         private final CharSequence delegate;
         private final int maxOps;
-        private int ops;
+        private final int[] ops;
 
         StepBoundedCharSequence(CharSequence delegate, int maxOps) {
+            this(delegate, maxOps, new int[1]);
+        }
+
+        private StepBoundedCharSequence(CharSequence delegate, int maxOps, int[] ops) {
             this.delegate = delegate;
             this.maxOps = maxOps;
+            this.ops = ops;
         }
 
         @Override
@@ -372,7 +377,7 @@ public final class ObservabilityIntelligenceEngine {
 
         @Override
         public char charAt(int index) {
-            if (++ops > maxOps) {
+            if (++ops[0] > maxOps) {
                 throw new RegexStepLimitExceededException();
             }
             return delegate.charAt(index);
@@ -380,7 +385,7 @@ public final class ObservabilityIntelligenceEngine {
 
         @Override
         public CharSequence subSequence(int start, int end) {
-            return new StepBoundedCharSequence(delegate.subSequence(start, end), maxOps - ops);
+            return new StepBoundedCharSequence(delegate.subSequence(start, end), maxOps, ops);
         }
     }
 }

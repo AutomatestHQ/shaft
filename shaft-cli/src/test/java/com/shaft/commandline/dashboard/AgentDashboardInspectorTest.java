@@ -93,6 +93,6 @@ class AgentDashboardInspectorTest {
                 .execute("dashboard", "inspect", "--file", dir.resolve("missing.ndjson").toString());
         assertEquals(2, rcMissing);
         assertTrue(errMissing.toString().contains("not found"));
-        assertTrue(new DashboardCommand.InspectSubcommand() != null);
+        assertEquals(DashboardCommand.InspectSubcommand.class, new DashboardCommand.InspectSubcommand().getClass());
     }
 }

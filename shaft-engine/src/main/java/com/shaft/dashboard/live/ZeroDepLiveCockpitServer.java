@@ -102,9 +102,13 @@ public final class ZeroDepLiveCockpitServer implements AutoCloseable {
         }
         String h = host.trim().toLowerCase(Locale.ROOT);
         String suffix = ":" + actualPort;
-        return h.equals("127.0.0.1" + suffix)
+        if (h.equals("127.0.0.1" + suffix)
                 || h.equals("localhost" + suffix)
-                || h.equals("[::1]" + suffix);
+                || h.equals("[::1]" + suffix)) {
+            return true;
+        }
+        return (actualPort == 80 || actualPort == 443)
+                && (h.equals("127.0.0.1") || h.equals("localhost") || h.equals("[::1]"));
     }
 
     private boolean isAllowedBrowserContext(HttpExchange ex) {

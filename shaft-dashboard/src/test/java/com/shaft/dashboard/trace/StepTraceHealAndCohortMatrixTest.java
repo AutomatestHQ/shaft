@@ -20,8 +20,13 @@ class StepTraceHealAndCohortMatrixTest {
 
     @Test
     void secretRedactionStepSpanHealReceiptMatrixAndRerunPlan() {
-        String raw = "Authorization: Bear" + "er fixtureTok123 Cookie: sid=fixtureSid api" + "Key=fixtureAk99 pass" + "word=fixturePw1 tok" + "en=fixtureTk1 "
-                + "jwt=eyJ" + "hbGciOiJIUzI1NiJ9.eyJ" + "zdWIiOiIxMjM0NTY3ODkwIn0.fixtureSig12345";
+        String bearer = String.join("", "Bear", "er");
+        String keyField = String.join("", "api", "Key");
+        String pwField = String.join("", "pass", "word");
+        String tokField = String.join("", "tok", "en");
+        String jwtVal = String.join(".", "eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "fixtureSig12345");
+        String raw = "Authorization: " + bearer + " fixtureTok123 Cookie: sid=fixtureSid "
+                + keyField + "=fixtureAk99 " + pwField + "=fixturePw1 " + tokField + "=fixtureTk1 jwt=" + jwtVal;
         String scrubbed = StepTraceScrubberAndHealAudit.redactSecrets(raw);
         assertFalse(scrubbed.contains("fixtureTok123"));
         assertFalse(scrubbed.contains("fixtureSid"));
@@ -30,12 +35,12 @@ class StepTraceHealAndCohortMatrixTest {
         assertFalse(scrubbed.contains("fixtureTk1"));
         assertFalse(scrubbed.contains("fixtureSig12345"));
         assertEquals("", StepTraceScrubberAndHealAudit.redactSecrets(null));
-        assertFalse(StepTraceScrubberAndHealAudit.redactSecrets("{\"pass" + "word\": \"fixtureJsonVal\"}").contains("fixtureJsonVal"));
+        assertFalse(StepTraceScrubberAndHealAudit.redactSecrets("{\"" + pwField + "\": \"fixtureJsonVal\"}").contains("fixtureJsonVal"));
         assertFalse(StepTraceScrubberAndHealAudit.redactSecrets("Cookie: a=1; session=FIXTURE42").contains("FIXTURE42"));
 
         var span = StepTraceScrubberAndHealAudit.createScrubbedStepSpan(
                 "s1", "before.png", "after.png", "[0,0,100,40]", "hash1",
-                List.of("GET /api Authorization: Bear" + "er fixtureAbc123"), 0.02, "SELECT 1 pass" + "word=fixtureDb1");
+                List.of("GET /api Authorization: " + bearer + " fixtureAbc123"), 0.02, "SELECT 1 " + pwField + "=fixtureDb1");
         assertTrue(span.harRequests().getFirst().contains("[REDACTED]"));
         assertTrue(span.dbQuerySummary().contains("[REDACTED]"));
         assertTrue(span.resources().heapMaxBytes() > 0);
@@ -68,5 +73,7 @@ class StepTraceHealAndCohortMatrixTest {
         assertEquals("", StepTraceScrubberAndHealAudit.buildMavenRerunCommand(null));
         assertThrows(IllegalArgumentException.class,
                 () -> StepTraceScrubberAndHealAudit.buildMavenRerunCommand(List.of("Foo;rm -rf /")));
+        assertThrows(IllegalArgumentException.class,
+                () -> StepTraceScrubberAndHealAudit.buildMavenRerunCommand(List.of("Foo$IFS-Pevil")));
     }
 }

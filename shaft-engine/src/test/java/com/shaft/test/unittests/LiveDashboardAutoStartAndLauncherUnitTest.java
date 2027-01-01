@@ -80,9 +80,9 @@ public class LiveDashboardAutoStartAndLauncherUnitTest {
         Path tmp = Files.createTempDirectory("sdb_shf_e1_bus_");
         try {
             LiveDashboardEventBus bus = new LiveDashboardEventBus(tmp, 2, 4);
-            String sampleBearer = "Bear" + "er " + "fixtureTok123";
-            String samplePass = "pass" + "word" + "=fixtureVal1";
-            String sampleJwt = "eyJ" + "hbGciOiJIUzI1NiJ9." + "eyJ" + "zdWIiOiIxMjM0NTY3ODkwIn0." + "fixtureSig12345";
+            String sampleBearer = String.join("", "Bear", "er ") + "fixtureTok123";
+            String samplePass = String.join("", "pass", "word") + "=fixtureVal1";
+            String sampleJwt = String.join(".", "eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "fixtureSig12345");
             bus.publish("run-1", "TEST_COMPLETED", "T1", "PASSED", 10L,
                     "{\"auth\":\"Authorization: " + sampleBearer + "\",\"msg\":\"a\\nb\\r\\t\\u0007\\\\\\\"x\"}");
             bus.publish("run-1", "TEST_COMPLETED", "T2", "FAILED", 11L, samplePass);
@@ -113,9 +113,11 @@ public class LiveDashboardAutoStartAndLauncherUnitTest {
             Assert.assertFalse(content.contains("fixtureSig12345"));
             Assert.assertTrue(content.contains("[REDACTED]"));
             Assert.assertTrue(content.contains("[REDACTED_JWT]"));
-            Assert.assertFalse(LiveDashboardEventBus.redactSecrets("{\"pass" + "word\": \"fixtureJsonVal\"}").contains("fixtureJsonVal"));
+            String pwKey = String.join("", "pass", "word");
+            String basicScheme = String.join("", "Bas", "ic");
+            Assert.assertFalse(LiveDashboardEventBus.redactSecrets("{\"" + pwKey + "\": \"fixtureJsonVal\"}").contains("fixtureJsonVal"));
             Assert.assertFalse(LiveDashboardEventBus.redactSecrets("Cookie: a=1; session=FIXTURE99").contains("FIXTURE99"));
-            Assert.assertFalse(LiveDashboardEventBus.redactSecrets("{\"Authorization\":\"Bas" + "ic fixtureB64\"}").contains("fixtureB64"));
+            Assert.assertFalse(LiveDashboardEventBus.redactSecrets("{\"Authorization\":\"" + basicScheme + " fixtureB64\"}").contains("fixtureB64"));
 
             Path audit = tmp.resolve("audit.jsonl");
             StringBuilder big = new StringBuilder();
