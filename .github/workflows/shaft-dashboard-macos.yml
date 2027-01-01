@@ -228,16 +228,22 @@ jobs:
                   sims = sys_info.get("runtime", {}).get("simulators") or []
                   assert sims, "Expected non-empty runtime.simulators from xcrun simctl"
                   udid_re = re.compile(r"^[A-Za-z0-9_.-]+$")
-                  chosen = next(
-                      (s for s in sims if "iphone" in str(s.get("name", "")).lower() and udid_re.match(str(s.get("udid", "")))),
-                      None,
-                  )
+                  ios_detail = str(checks_by_id.get("ios", {}).get("detail", ""))
+                  iphone_sims = [
+                      s for s in sims
+                      if "iphone" in str(s.get("name", "")).lower() and udid_re.match(str(s.get("udid", "")))
+                  ]
+                  chosen = None
+                  if "Xcode_16" in ios_detail:
+                      chosen = next((s for s in iphone_sims if str(s.get("osVersion", "")).startswith("18.")), None)
+                  if chosen is None:
+                      chosen = next(iter(iphone_sims), None)
                   assert chosen is not None, f"No available iPhone simulator with safe UDID in {sims}"
                   sim_udid = chosen["udid"]
                   sim_name = chosen.get("name", "")
                   export_env("SIM_UDID", sim_udid)
                   export_env("SIM_NAME", sim_name)
-                  print(f"Selected simulator: {sim_name} ({sim_udid})")
+                  print(f"Selected simulator: {sim_name} iOS {chosen.get('osVersion', '?')} ({sim_udid})")
 
                   def run_setup_action(payload: dict, max_wait_s: int) -> dict:
                       st, ack = http_post_json("/api/setup/action", payload, token)
@@ -283,11 +289,29 @@ jobs:
                   }
                   assert sim_udid in booted_udids, f"{sim_udid} not in booted simulators: {booted_udids}"
 
+                  # Clear any pre-existing listener on port 4723 so start-appium spawns a fresh server writing appium-4723.log.
+                  import socket
+                  pre_stop = run_setup_action({"action": "stop-appium"}, 30)
+                  print(f"Pre-clean stop-appium: status={pre_stop.get('status')} exit={pre_stop.get('exitCode')}")
+                  subprocess.run(["pkill", "-f", "appium.*4723"], check=False)
+                  for _ in range(10):
+                      with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                          sock.settimeout(0.5)
+                          if sock.connect_ex(("127.0.0.1", 4723)) != 0:
+                              break
+                      time.sleep(0.5)
+
                   appium_task = run_setup_action({"action": "start-appium", "verboseMobileLogs": True}, 90)
                   assert appium_task.get("status") == "succeeded" and appium_task.get("exitCode") == 0, appium_task
 
                   appium_log_file = temp_repo / "target" / "shaft-dashboard" / "appium-4723.log"
-                  assert appium_log_file.is_file() and appium_log_file.stat().st_size > 0, "Expected timestamped appium-4723.log"
+                  for _ in range(10):
+                      if appium_log_file.is_file() and appium_log_file.stat().st_size > 0:
+                          break
+                      time.sleep(0.5)
+                  assert appium_log_file.is_file() and appium_log_file.stat().st_size > 0, (
+                      f"Expected timestamped appium-4723.log (task={appium_task})"
+                  )
                   (proof_dir / "appium-server.log").write_text(
                       appium_log_file.read_text(encoding="utf-8", errors="replace")[-65536:], encoding="utf-8"
                   )

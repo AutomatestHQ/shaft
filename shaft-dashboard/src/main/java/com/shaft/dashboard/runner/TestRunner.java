@@ -606,7 +606,7 @@ public final class TestRunner {
         return new LocalMobilePrep(!isStopped(taskInfo), resolvedUdid);
     }
 
-    private Path resolveArtifactPath(String rawPath) {
+    Path resolveArtifactPath(String rawPath) {
         Path p = Paths.get(rawPath);
         return p.isAbsolute() ? p.normalize() : repoRoot.resolve(p).normalize();
     }
@@ -750,7 +750,7 @@ public final class TestRunner {
         }
     }
 
-    private void appendDeviceLogTailOnFailure(
+    void appendDeviceLogTailOnFailure(
             RunContext runCtx, @Nullable String resolvedUdid, Path destLog, Consumer<String> log) {
         List<String> cmd;
         if ("ios".equals(runCtx.platform()) && "macos".equals(mobileHostOsFamily)) {

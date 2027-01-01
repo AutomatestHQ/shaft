@@ -239,6 +239,52 @@ class IosLocalDiagnosticsAndBundleTest {
                 (sim, bundle) -> false);
         assertTrue(iosFallbackProps.contains("-Dmobile_wdaLocalPort=8100"), iosFallbackProps.toString());
         assertFalse(iosFallbackProps.stream().anyMatch(p -> p.startsWith("-Dmobile_derivedDataPath=")));
+
+        // findLocalMobileArtifact for android & ios (missing vs present) + resolveArtifactPath
+        assertEquals("", DefaultTargetProvider.findLocalMobileArtifact(repo, "android"));
+        Path apk = Files.createDirectories(repo.resolve("target/apk")).resolve("app-under-test.apk");
+        Files.writeString(apk, "apk", StandardCharsets.UTF_8);
+        assertEquals("target/apk/app-under-test.apk", DefaultTargetProvider.findLocalMobileArtifact(repo, "android"));
+        assertEquals("", DefaultTargetProvider.findLocalMobileArtifact(repo, "ios"));
+        Path iosApp = Files.createDirectories(repo.resolve("target/ios/app.app"));
+        assertEquals("target/ios/app.app", DefaultTargetProvider.findLocalMobileArtifact(repo, "ios"));
+        assertEquals(iosApp.toAbsolutePath().normalize(), runner.resolveArtifactPath("target/ios/app.app"));
+        assertEquals(iosApp.toAbsolutePath().normalize(), runner.resolveArtifactPath(iosApp.toAbsolutePath().toString()));
+
+        // finalizeLocalMobileDiagnostics covers broken, hasFailures, exitCode != 0, and appendDeviceLogTailOnFailure branches
+        Files.deleteIfExists(allureDir.resolve("appium-server.log"));
+        runner.finalizeLocalMobileDiagnostics(
+                appiumLog, 0L, new TestRunner.RunContext("ios", "local", Map.of()),
+                "SIM-1", 0, new ResultInspector.RunOutcome(0, 0, 1, 0, 0), line -> {});
+        assertTrue(Files.isRegularFile(allureDir.resolve("appium-server.log")));
+        Files.deleteIfExists(allureDir.resolve("appium-server.log"));
+        runner.finalizeLocalMobileDiagnostics(
+                appiumLog, 0L, new TestRunner.RunContext("ios", "local", Map.of()),
+                "SIM-1", 0, new ResultInspector.RunOutcome(0, 1, 0, 0, 0), line -> {});
+        assertTrue(Files.isRegularFile(allureDir.resolve("appium-server.log")));
+        Files.deleteIfExists(allureDir.resolve("appium-server.log"));
+        runner.finalizeLocalMobileDiagnostics(
+                appiumLog, 0L, new TestRunner.RunContext("ios", "local", Map.of()),
+                "SIM-1", 2, cleanOutcome, line -> {});
+        assertTrue(Files.isRegularFile(allureDir.resolve("appium-server.log")));
+        runner.appendDeviceLogTailOnFailure(
+                new TestRunner.RunContext("web", "local", Map.of("verboseMobileLogs", true)),
+                null, repo.resolve("target/shaft-dashboard/noop.log"), line -> {});
+        assertFalse(Files.exists(repo.resolve("target/shaft-dashboard/noop.log")));
+        runner.appendDeviceLogTailOnFailure(
+                new TestRunner.RunContext("android", "local", Map.of("verboseMobileLogs", true)),
+                null, repo.resolve("target/shaft-dashboard/android-tail.log"), line -> {});
+
+        // expandHomePrefix branch via iosDerivedDataPrefix starting with ~/
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                mobile:
+                  iosBundleId: com.example.demo
+                  iosDerivedDataPrefix: "~/Library/Developer/Xcode/DerivedData/NonExistentDemo"
+                """, StandardCharsets.UTF_8);
+        List<String> homePrefixProps = DefaultTargetProvider.buildLocalMobileProperties(
+                repo, "ios", Map.of(), (sim, bundle) -> false);
+        assertTrue(homePrefixProps.contains("-Dmobile_derivedDataPath=target/wda-derived"), homePrefixProps.toString());
     }
 
     @Test
@@ -333,6 +379,35 @@ class IosLocalDiagnosticsAndBundleTest {
                             .GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(403, bad.statusCode());
+
+            // Also cover null-log path (missing appium/preflight logs) and present allure-results export path
+            Path emptyRepo = Files.createDirectories(temp.resolve("empty-diag-repo"));
+            Files.writeString(emptyRepo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+            Path emptyAllure = Files.createDirectories(emptyRepo.resolve("allure-results"));
+            Files.writeString(emptyAllure.resolve("one-result.json"),
+                    "{\"uuid\":\"u1\",\"name\":\"t1\",\"status\":\"passed\",\"stage\":\"finished\",\"start\":1,\"stop\":2}",
+                    StandardCharsets.UTF_8);
+            DashboardServer emptyServer = new DashboardServer(emptyRepo);
+            int emptyPort = emptyServer.start(0);
+            try {
+                HttpResponse<byte[]> emptyResp = http.send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + emptyPort + "/api/results/diagnostic-bundle"))
+                                .GET().build(),
+                        HttpResponse.BodyHandlers.ofByteArray());
+                assertEquals(200, emptyResp.statusCode());
+                Set<String> emptyEntries = new HashSet<>();
+                try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(emptyResp.body()))) {
+                    ZipEntry ze;
+                    while ((ze = zis.getNextEntry()) != null) {
+                        emptyEntries.add(ze.getName());
+                    }
+                }
+                assertTrue(emptyEntries.contains("dashboard-console.log"), emptyEntries.toString());
+                assertFalse(emptyEntries.contains("appium-server.log"), emptyEntries.toString());
+                assertFalse(emptyEntries.contains("mobile-preflight.log"), emptyEntries.toString());
+            } finally {
+                emptyServer.stop();
+            }
         } finally {
             server.stop();
         }
