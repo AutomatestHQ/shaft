@@ -13,6 +13,11 @@ from pathlib import Path
 
 import yaml
 
+try:
+    from scripts.ci.shard_test_selector import unselected_unit_test_classes
+except ImportError:  # pragma: no cover - direct script invocation
+    from shard_test_selector import unselected_unit_test_classes
+
 ROOT = Path(__file__).resolve().parents[2]
 _MAVEN_TEST = re.compile(r"\bmvnw?\b[^\n]*\s(test|verify)\b")
 _MAVEN_CMD = re.compile(r"\bmvnw?\b")
@@ -256,6 +261,55 @@ def windows_powershell_maven_property_findings(
     return findings
 
 
+def shaft_engine_selector_guard_findings(root: Path = ROOT) -> list[str]:
+    """Fail closed when pr-gate.yml's shaft-engine unit-test selector drops its guard or omits tests (#8949)."""
+    pr_gate = root / ".github/workflows/pr-gate.yml"
+    if not pr_gate.is_file():
+        return []
+    doc = yaml.safe_load(pr_gate.read_text(encoding="utf-8")) or {}
+    unit_job = (doc.get("jobs") or {}).get("unit-tests")
+    if not isinstance(unit_job, dict):
+        return []
+    step = next(
+        (
+            item
+            for item in (unit_job.get("steps") or [])
+            if isinstance(item, dict) and item.get("name") == "Run shaft-engine unit tests"
+        ),
+        None,
+    )
+    if step is None:
+        return []
+    run = str(step.get("run") or "")
+    findings: list[str] = []
+    if re.search(r"--verify-test-root(?:\s+|=)shaft-engine/src/test/java(?:\s|$)", run) is None:
+        findings.append(
+            "pr-gate.yml: 'Run shaft-engine unit tests' must pass "
+            "--verify-test-root shaft-engine/src/test/java to scripts/ci/shard_test_selector.py "
+            "so omitted *UnitTest.java files fail closed (#8949)"
+        )
+    if re.search(r'-Dtest=["\']?\$\(', run) or 'SHARD_TESTS="$(python3 scripts/ci/shard_test_selector.py' not in run:
+        findings.append(
+            "pr-gate.yml: 'Run shaft-engine unit tests' must capture shard_test_selector.py output "
+            "in a shell variable before invoking Maven so bash set -e does not swallow selector failures (#8949)"
+        )
+    selector_match = re.search(r"'(-Dtest=[^']*)'", run)
+    if selector_match is None:
+        findings.append(
+            "pr-gate.yml: 'Run shaft-engine unit tests' is missing a single-quoted '-Dtest=...' selector (#8949)"
+        )
+    else:
+        test_root = root / "shaft-engine/src/test/java"
+        if test_root.is_dir():
+            missing = unselected_unit_test_classes(selector_match.group(1), test_root)
+            if missing:
+                findings.append(
+                    "pr-gate.yml: 'Run shaft-engine unit tests' -Dtest selector omits shardable unit tests: "
+                    + ", ".join(missing)
+                )
+    return findings
+
+
 def validate(root: Path = ROOT) -> list[str]:
     """Return every masked test step or unquoted Windows PowerShell Maven property across .github/workflows."""
     findings = []
@@ -269,6 +323,7 @@ def validate(root: Path = ROOT) -> list[str]:
                     windows_powershell_maven_property_findings(path.name, job_name, job, workflow_defaults)
                 )
     findings.extend(pr_gate_path_filter_findings(root))
+    findings.extend(shaft_engine_selector_guard_findings(root))
     return findings
 
 

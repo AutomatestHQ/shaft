@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 import yaml
 
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
-from scripts.ci.shard_test_selector import entries, shard_entries
-from scripts.ci.unit_test_discovery import iter_shardable_unit_test_sources
+from scripts.ci.shard_test_selector import entries, main as shard_selector_main, shard_entries, unselected_unit_test_classes as _unselected_unit_test_classes
 from scripts.ci.validate_quality_configuration import _pr_gate_unit_selectors
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,21 +37,8 @@ UNIT_TEST_ROOT = ROOT / "shaft-engine/src/test/java"
 
 
 def unselected_unit_test_classes(selector: str, test_root: Path = UNIT_TEST_ROOT) -> list[str]:
-    """Return unit-test classes no PR Gate shard runs (#7310, #8309).
-
-    Classes under ``com/shaft/test/unittests`` ride the shard-1 glob; any other
-    ``*UnitTest`` or non-allowlisted ``*Test`` class runs only when the selector
-    names it. Discovery keeps a case-sensitive ``Test.java`` suffix so Windows
-    ``rglob`` cannot misclassify non-matching suffixes (#7627).
-    """
-    named = {entry.strip().rsplit(".", 1)[-1] for entry in selector.removeprefix("-Dtest=").split(",")}
-    missing = []
-    for path in iter_shardable_unit_test_sources(test_root):
-        relative = path.relative_to(test_root).as_posix()
-        if relative.startswith("com/shaft/test/unittests/") or path.stem in named:
-            continue
-        missing.append(relative)
-    return missing
+    """Delegate to ``scripts.ci.shard_test_selector.unselected_unit_test_classes`` (#7310, #8309, #8949)."""
+    return _unselected_unit_test_classes(selector, test_root)
 
 
 class ShardSelectorTest(unittest.TestCase):
@@ -242,6 +233,110 @@ class ShardSelectorTest(unittest.TestCase):
         timings = {f"Z{i}": 0.0 for i in range(1, 7)}
         counts = [len(shard_entries(selector, idx, 3, timings=timings)) for idx in (1, 2, 3)]
         self.assertEqual([2, 2, 2], counts)
+
+    def test_verify_test_root_cli_fails_closed_on_unregistered_unit_test(self) -> None:
+        """#8949: shard_test_selector --verify-test-root fails closed before Maven runs."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in (
+                "com/shaft/test/unittests/GlobbedUnitTest.java",
+                "com/x/NamedUnitTest.java",
+                "com/x/UnregisteredGuardUnitTest.java",
+            ):
+                (root / relative).parent.mkdir(parents=True, exist_ok=True)
+                (root / relative).write_text("class X {}", encoding="utf-8")
+
+            stdout_fail = io.StringIO()
+            stderr_fail = io.StringIO()
+            with contextlib.redirect_stdout(stdout_fail), contextlib.redirect_stderr(stderr_fail):
+                rc = shard_selector_main([
+                    "--index", "1",
+                    "--total", "5",
+                    "--verify-test-root", str(root),
+                    "--selector", "-Dtest=com/shaft/test/unittests/*, NamedUnitTest",
+                ])
+            self.assertEqual(1, rc)
+            self.assertEqual("", stdout_fail.getvalue())
+            self.assertIn("com/x/UnregisteredGuardUnitTest.java", stderr_fail.getvalue())
+
+            stdout_ok = io.StringIO()
+            stderr_ok = io.StringIO()
+            with contextlib.redirect_stdout(stdout_ok), contextlib.redirect_stderr(stderr_ok):
+                rc_ok = shard_selector_main([
+                    "--index", "1",
+                    "--total", "5",
+                    "--verify-test-root", str(root),
+                    "--selector", "-Dtest=com/shaft/test/unittests/*, NamedUnitTest, UnregisteredGuardUnitTest",
+                ])
+            self.assertEqual(0, rc_ok)
+            self.assertIn("com/shaft/test/unittests/*", stdout_ok.getvalue())
+            self.assertEqual("", stderr_ok.getvalue())
+
+            stderr_missing_dir = io.StringIO()
+            with contextlib.redirect_stderr(stderr_missing_dir):
+                rc_missing = shard_selector_main([
+                    "--index", "1",
+                    "--total", "5",
+                    "--verify-test-root", str(root / "does-not-exist"),
+                    "--selector=-Dtest=com/shaft/test/unittests/*",
+                ])
+            self.assertEqual(1, rc_missing)
+            self.assertIn("does not exist", stderr_missing_dir.getvalue())
+
+            # Direct subprocess execution under bash -e mirrors pr-gate.yml's Run shaft-engine unit tests step.
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts/ci/shard_test_selector.py"),
+                    "--index", "1",
+                    "--total", "5",
+                    "--verify-test-root", str(root),
+                    "--selector", "-Dtest=com/shaft/test/unittests/*, NamedUnitTest",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(1, proc.returncode)
+            self.assertIn("com/x/UnregisteredGuardUnitTest.java", proc.stderr)
+
+    def test_single_star_glob_does_not_match_nested_subpackage_like_surefire(self) -> None:
+        """#8949: Surefire TestListResolver treats `pkg/*` as single-directory, not recursive."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in (
+                "com/shaft/test/unittests/TopLevelUnitTest.java",
+                "com/shaft/test/unittests/sub/NestedUnitTest.java",
+            ):
+                (root / relative).parent.mkdir(parents=True, exist_ok=True)
+                (root / relative).write_text("class X {}", encoding="utf-8")
+            self.assertEqual(
+                ["com/shaft/test/unittests/sub/NestedUnitTest.java"],
+                unselected_unit_test_classes("-Dtest=com/shaft/test/unittests/*", root),
+            )
+            self.assertEqual(
+                [],
+                unselected_unit_test_classes("-Dtest=com/shaft/test/unittests/**", root),
+            )
+            self.assertEqual(
+                [],
+                unselected_unit_test_classes("-Dtest=com/shaft/test/unittests/*, NestedUnitTest", root),
+            )
+            # Non-segment **/ preserves mandatory slash (foo**/bar matches foo/bar, not foobar).
+            from scripts.ci.shard_test_selector import _surefire_glob_regex
+
+            pat = _surefire_glob_regex("foo**/bar")
+            self.assertIsNotNone(pat.fullmatch("foo/bar"))
+            self.assertIsNotNone(pat.fullmatch("fooX/sub/bar"))
+            self.assertIsNone(pat.fullmatch("foobar"))
+
+    def test_pr_gate_unit_tests_step_enforces_verify_test_root_before_maven(self) -> None:
+        job = yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]["unit-tests"]
+        step = next(s for s in job["steps"] if s.get("name") == "Run shaft-engine unit tests")
+        run = step["run"]
+        self.assertIn("--verify-test-root shaft-engine/src/test/java", run)
+        self.assertIn('SHARD_TESTS="$(python3 scripts/ci/shard_test_selector.py', run)
+        self.assertIn('"-Dtest=$SHARD_TESTS"', run)
 
     def test_capture_and_template_jobs_use_the_shared_maven_cache(self) -> None:
         jobs = yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]

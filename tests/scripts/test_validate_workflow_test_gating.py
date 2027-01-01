@@ -130,6 +130,59 @@ class WorkflowTestGatingTest(unittest.TestCase):
         self.assertIn("Negated Linux guard", joined)
         self.assertIn("Negated compound guard", joined)
 
+    def test_shaft_engine_selector_guard_flags_missing_verify_inline_subshell_and_unregistered_test(self) -> None:
+        root = self._root("jobs:\n  x:\n    steps: []\n")
+        ut = root / "shaft-engine/src/test/java/com/shaft/foo/OmittedGuardUnitTest.java"
+        ut.parent.mkdir(parents=True)
+        ut.write_text("class OmittedGuardUnitTest {}", encoding="utf-8")
+        (root / ".github/workflows/pr-gate.yml").write_text(
+            "jobs:\n"
+            "  unit-tests:\n"
+            "    steps:\n"
+            "      - name: Run shaft-engine unit tests\n"
+            "        run: >-\n"
+            "          bash scripts/ci/mvn_offline_probe.sh -pl shaft-engine test\n"
+            "          \"-Dtest=$(python3 scripts/ci/shard_test_selector.py --index 1 --total 5 --selector\n"
+            "          '-Dtest=com/shaft/test/unittests/*'\n"
+            "          )\"\n",
+            encoding="utf-8",
+        )
+        findings = gating.shaft_engine_selector_guard_findings(root)
+        self.assertEqual(3, len(findings), findings)
+        joined = "\n".join(findings)
+        self.assertIn("--verify-test-root shaft-engine/src/test/java", joined)
+        self.assertIn("shell variable", joined)
+        self.assertIn("com/shaft/foo/OmittedGuardUnitTest.java", joined)
+
+        # Missing single-quoted '-Dtest=...' selector and unquoted -Dtest=$(...) also fail closed.
+        (root / ".github/workflows/pr-gate.yml").write_text(
+            "jobs:\n"
+            "  unit-tests:\n"
+            "    steps:\n"
+            "      - name: Run shaft-engine unit tests\n"
+            "        run: mvn -pl shaft-engine test -Dtest=$(python3 scripts/ci/shard_test_selector.py --verify-test-root /tmp)\n",
+            encoding="utf-8",
+        )
+        missing_sel = gating.shaft_engine_selector_guard_findings(root)
+        self.assertEqual(3, len(missing_sel), missing_sel)
+        self.assertTrue(any("missing a single-quoted" in f for f in missing_sel), missing_sel)
+
+        # Narrowed prefix path under shaft-engine/src/test/java must also fail closed.
+        (root / ".github/workflows/pr-gate.yml").write_text(
+            "jobs:\n"
+            "  unit-tests:\n"
+            "    steps:\n"
+            "      - name: Run shaft-engine unit tests\n"
+            "        run: |\n"
+            "          SHARD_TESTS=\"$(python3 scripts/ci/shard_test_selector.py --index 1 --total 5 --verify-test-root shaft-engine/src/test/java/com/shaft/test/unittests --selector \\\n"
+            "          '-Dtest=com/shaft/test/unittests/*, OmittedGuardUnitTest'\n"
+            "          )\"\n",
+            encoding="utf-8",
+        )
+        narrowed = gating.shaft_engine_selector_guard_findings(root)
+        self.assertEqual(1, len(narrowed), narrowed)
+        self.assertIn("--verify-test-root shaft-engine/src/test/java", narrowed[0])
+
     def test_repository_workflows_are_gated(self) -> None:
         self.assertEqual([], gating.validate())
 
