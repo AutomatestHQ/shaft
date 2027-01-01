@@ -67,6 +67,8 @@
 <li><a href="#startServerAndBlock(java.nio.file.Path,int,boolean,boolean,java.io.PrintWriter,java.io.PrintWriter)" tabindex="0">startServerAndBlock(Path, int, boolean, boolean, PrintWriter, PrintWriter)</a></li>
 <li><a href="#startServerAndBlock(java.nio.file.Path,int,boolean,boolean,java.lang.String,java.lang.String,java.nio.file.Path,java.io.PrintWriter,java.io.PrintWriter)" tabindex="0">startServerAndBlock(Path, int, boolean, boolean, String, String, Path, PrintWriter, PrintWriter)</a></li>
 <li><a href="#startServerAndBlock(java.nio.file.Path,int,boolean,boolean,java.lang.String,java.lang.String,java.nio.file.Path,java.nio.file.Path,java.io.PrintWriter,java.io.PrintWriter)" tabindex="0">startServerAndBlock(Path, int, boolean, boolean, String, String, Path, Path, PrintWriter, PrintWriter)</a></li>
+<li><a href="#executeValidateTheme(java.nio.file.Path,java.nio.file.Path,boolean,java.io.PrintWriter,java.io.PrintWriter)" tabindex="0">executeValidateTheme(Path, Path, boolean, PrintWriter, PrintWriter)</a></li>
+<li><a href="#executeInitTheme(java.nio.file.Path,boolean,boolean,java.io.PrintWriter,java.io.PrintWriter)" tabindex="0">executeInitTheme(Path, boolean, boolean, PrintWriter, PrintWriter)</a></li>
 </ol>
 </li>
 </ol>
@@ -127,20 +129,39 @@ standalone invocations, and programmatic callers.</div>
 <div class="block">Executes CLI mode for <code>--generate-allure</code>.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#executeListSchedules(java.nio.file.Path,boolean,java.io.PrintWriter)" class="member-name-link">executeListSchedules</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#executeInitTheme(java.nio.file.Path,boolean,boolean,java.io.PrintWriter,java.io.PrintWriter)" class="member-name-link">executeInitTheme</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;outputPath,
+ boolean&nbsp;force,
  boolean&nbsp;json,
- <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;out)</code></div>
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;out,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;err)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Executes CLI mode for <code>--list-schedules</code>.</div>
+<div class="block">Scaffolds a WCAG 2.2 AA Caliber v2.1 compliant theme JSON template at <code>outputPath</code> (#8872).</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#executeRunSchedule(java.nio.file.Path,java.lang.String,boolean,java.io.PrintWriter,java.io.PrintWriter)" class="member-name-link">executeRunSchedule</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#executeListSchedules(java.nio.file.Path,boolean,java.io.PrintWriter)" class="member-name-link">executeListSchedules</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ boolean&nbsp;json,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;out)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Executes CLI mode for <code>--list-schedules</code>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#executeRunSchedule(java.nio.file.Path,java.lang.String,boolean,java.io.PrintWriter,java.io.PrintWriter)" class="member-name-link">executeRunSchedule</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;id,
  boolean&nbsp;json,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;out,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;err)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Executes CLI mode for <code>--run-schedule &lt;id&gt;</code>.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#executeValidateTheme(java.nio.file.Path,java.nio.file.Path,boolean,java.io.PrintWriter,java.io.PrintWriter)" class="member-name-link">executeValidateTheme</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath,
+ boolean&nbsp;json,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;out,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;err)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Strictly validates a custom theme JSON file for schema, containment, and WCAG 2.2 AA / SC 1.4.11
+contrast compliance (#8872).</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#generateAllureReport(java.nio.file.Path,java.util.function.Consumer)" class="member-name-link">generateAllureReport</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
@@ -522,6 +543,33 @@ non-loopback binds with exit code <code>2</code> BEFORE opening any listening so
 <dt>Returns:</dt>
 <dd>exit code (<code>0</code> on clean exit, <code>1</code> on bind/IO failure, <code>2</code> on fail-closed config error)</dd>
 </dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="executeValidateTheme(java.nio.file.Path,java.nio.file.Path,boolean,java.io.PrintWriter,java.io.PrintWriter)">
+<h3>executeValidateTheme</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">executeValidateTheme</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;themeConfigPath,
+ boolean&nbsp;json,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;out,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;err)</span></div>
+<div class="block">Strictly validates a custom theme JSON file for schema, containment, and WCAG 2.2 AA / SC 1.4.11
+contrast compliance (#8872). Exits <code>0</code> when compliant and <code>1</code> on any violation.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="executeInitTheme(java.nio.file.Path,boolean,boolean,java.io.PrintWriter,java.io.PrintWriter)">
+<h3>executeInitTheme</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">executeInitTheme</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;outputPath,
+ boolean&nbsp;force,
+ boolean&nbsp;json,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;out,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html" title="class or interface in java.io" class="external-link">PrintWriter</a>&nbsp;err)</span></div>
+<div class="block">Scaffolds a WCAG 2.2 AA Caliber v2.1 compliant theme JSON template at <code>outputPath</code> (#8872).</div>
 </div>
 </section>
 </li>

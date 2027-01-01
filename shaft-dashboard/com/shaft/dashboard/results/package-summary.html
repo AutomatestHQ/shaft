@@ -72,17 +72,32 @@
 </li>
 <li>
 <div id="class-summary">
-<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="class-summary-tab0" role="tab" aria-selected="true" aria-controls="class-summary.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary', 2)" class="active-table-tab">All Classes and Interfaces</button><button id="class-summary-tab2" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab2', 2)" class="table-tab">Classes</button><button id="class-summary-tab4" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab4', 2)" class="table-tab">Record Classes</button></div>
+<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="class-summary-tab0" role="tab" aria-selected="true" aria-controls="class-summary.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary', 2)" class="active-table-tab">All Classes and Interfaces</button><button id="class-summary-tab1" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab1', 2)" class="table-tab">Interfaces</button><button id="class-summary-tab2" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab2', 2)" class="table-tab">Classes</button><button id="class-summary-tab4" role="tab" aria-selected="false" aria-controls="class-summary.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('class-summary', 'class-summary-tab4', 2)" class="table-tab">Record Classes</button></div>
 <div id="class-summary.tabpanel" role="tabpanel" aria-labelledby="class-summary-tab0">
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Class</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="DoctorAnalyticsBridge.html" title="class in com.shaft.dashboard.results">DoctorAnalyticsBridge</a></div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="AllureBatchStager.html" title="class in com.shaft.dashboard.results">AllureBatchStager</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
-<div class="block">Offline failure-intelligence bridge delegating directly to canonical <code>shaft-doctor</code> APIs
-(<a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/AllureHistoryIngestor.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>AllureHistoryIngestor</code></a>, <a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/DualFlakeComputer.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>DualFlakeComputer</code></a>, <a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/UniqueErrorClusterer.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>UniqueErrorClusterer</code></a>,
-<a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/SmartTagsComputer.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>SmartTagsComputer</code></a>, <a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/label/ConfirmedCauseLabelStore.html" title="class or interface in com.shaft.doctor.label" class="external-link"><code>ConfirmedCauseLabelStore</code></a>, <a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/LocalMuteStore.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>LocalMuteStore</code></a>, and
-<a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/HealInsightsAggregator.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>HealInsightsAggregator</code></a>).</div>
+<div class="block">Zero-engine-dependency batch stager for Allure results (#8874).</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab4"><a href="AllureBatchStager.BatchReportResult.html" title="class in com.shaft.dashboard.results">AllureBatchStager.BatchReportResult</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab4">
+<div class="block">Result of staging and generating a consolidated Allure HTML report.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab1"><a href="AllureReportGenerator.html" title="interface in com.shaft.dashboard.results">AllureReportGenerator</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab1">
+<div class="block">Optional <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ServiceLoader.html" title="class or interface in java.util" class="external-link"><code>ServiceLoader</code></a> SPI for generating an Allure HTML report from a staged
+<code>allure-results</code> directory without requiring <code>shaft-engine</code> on the slim dashboard classpath.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="DoctorAnalyticsBridge.html" title="class in com.shaft.dashboard.results">DoctorAnalyticsBridge</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Offline failure-intelligence bridge backed by an optional <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ServiceLoader.html" title="class or interface in java.util" class="external-link"><code>ServiceLoader</code></a>-discovered
+<a href="DoctorAnalyticsProvider.html" title="interface in com.shaft.dashboard.results"><code>DoctorAnalyticsProvider</code></a> (#8874).</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab1"><a href="DoctorAnalyticsProvider.html" title="interface in com.shaft.dashboard.results">DoctorAnalyticsProvider</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab1">
+<div class="block">Optional <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ServiceLoader.html" title="class or interface in java.util" class="external-link"><code>ServiceLoader</code></a> SPI for <code>shaft-doctor</code> failure intelligence (#8874).</div>
 </div>
 <div class="col-first odd-row-color class-summary class-summary-tab2"><a href="HarWaterfallParser.html" title="class in com.shaft.dashboard.results">HarWaterfallParser</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
@@ -122,6 +137,18 @@ resolves sandboxed attachments, and generates consolidated Allure HTML reports.<
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Manages collision-safe archival and retention pruning of test run artifacts under
 <code>target/run-archive/</code>.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="ShaftDoctorAnalyticsProvider.html" title="class in com.shaft.dashboard.results">ShaftDoctorAnalyticsProvider</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ServiceLoader.html" title="class or interface in java.util" class="external-link"><code>ServiceLoader</code></a> bridge activating <code>ShaftDoctorAnalyticsDelegate</code> only when
+<code>shaft-doctor</code> classes are present on the runtime classpath (#8874).</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="ShaftReflectiveAllureReportGenerator.html" title="class in com.shaft.dashboard.results">ShaftReflectiveAllureReportGenerator</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Reflection-backed <a href="AllureReportGenerator.html" title="interface in com.shaft.dashboard.results"><code>AllureReportGenerator</code></a> SPI provider that bridges to
+<code>com.shaft.driver.SHAFT$Report#generateAllureReport(Path)</code> whenever <code>shaft-engine</code>
+is present on the runtime classpath, while keeping zero compile/runtime coupling for the slim
+standalone <code>shaft-dashboard</code> JAR (#8874).</div>
 </div>
 </div>
 </div>

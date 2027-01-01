@@ -46,8 +46,14 @@
 <div class="toc-header">Contents&nbsp;<input type="text" class="filter-input" disabled placeholder="Filter contents (type .)" aria-label="Filter table of contents" autocomplete="off" spellcheck="false"><input type="reset" class="reset-filter" disabled tabindex="-1" value="Reset"></div>
 <ol class="toc-list" tabindex="-1">
 <li><a href="#" tabindex="0">Description</a></li>
+<li><a href="#field-summary" tabindex="0">Field Summary</a></li>
 <li><a href="#constructor-summary" tabindex="0">Constructor Summary</a></li>
 <li><a href="#method-summary" tabindex="0">Method Summary</a></li>
+<li><a href="#field-detail" tabindex="0">Field Details</a>
+<ol class="toc-list">
+<li><a href="#UNAVAILABLE_HINT" tabindex="0">UNAVAILABLE_HINT</a></li>
+</ol>
+</li>
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
 <ol class="toc-list">
 <li><a href="#%3Cinit%3E(java.nio.file.Path)" tabindex="0">DoctorAnalyticsBridge(Path)</a></li>
@@ -55,6 +61,7 @@
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
+<li><a href="#isDoctorAvailable()" tabindex="0">isDoctorAvailable()</a></li>
 <li><a href="#analyze(java.lang.String,int,int)" tabindex="0">analyze(String, int, int)</a></li>
 <li><a href="#confirmLabel(java.lang.String,java.lang.String)" tabindex="0">confirmLabel(String, String)</a></li>
 <li><a href="#updateMute(java.util.Map)" tabindex="0">updateMute(Map)</a></li>
@@ -75,14 +82,31 @@
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">DoctorAnalyticsBridge</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
-<div class="block">Offline failure-intelligence bridge delegating directly to canonical <code>shaft-doctor</code> APIs
-(<a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/AllureHistoryIngestor.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>AllureHistoryIngestor</code></a>, <a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/DualFlakeComputer.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>DualFlakeComputer</code></a>, <a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/UniqueErrorClusterer.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>UniqueErrorClusterer</code></a>,
-<a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/SmartTagsComputer.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>SmartTagsComputer</code></a>, <a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/label/ConfirmedCauseLabelStore.html" title="class or interface in com.shaft.doctor.label" class="external-link"><code>ConfirmedCauseLabelStore</code></a>, <a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/LocalMuteStore.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>LocalMuteStore</code></a>, and
-<a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/HealInsightsAggregator.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>HealInsightsAggregator</code></a>). Strictly read-only on <code>src/</code>.</div>
+<div class="block">Offline failure-intelligence bridge backed by an optional <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ServiceLoader.html" title="class or interface in java.util" class="external-link"><code>ServiceLoader</code></a>-discovered
+<a href="DoctorAnalyticsProvider.html" title="interface in com.shaft.dashboard.results"><code>DoctorAnalyticsProvider</code></a> (#8874). When <code>shaft-doctor</code> is on the classpath
+(such as via <code>shaft-cli</code>), delegates to full Doctor analytics; in the slim standalone
+dashboard JAR (&lt; 5 MB), degrades gracefully with a clear UI status indicator and hint.</div>
 </div>
 </section>
 <section class="summary">
 <ul class="summary-list">
+<!-- =========== FIELD SUMMARY =========== -->
+<li>
+<section class="field-summary" id="field-summary">
+<h2>Field Summary</h2>
+<div class="caption"><span>Fields</span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Field</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="#UNAVAILABLE_HINT" class="member-name-link">UNAVAILABLE_HINT</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">User-facing guidance surfaced when <code>shaft-doctor</code> is absent from the runtime classpath.</div>
+</div>
+</div>
+</section>
+</li>
 <!-- ======== CONSTRUCTOR SUMMARY ======== -->
 <li>
 <section class="constructor-summary" id="constructor-summary">
@@ -93,7 +117,7 @@
 <div class="table-header col-last">Description</div>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(java.nio.file.Path)" class="member-name-link">DoctorAnalyticsBridge</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot)</code></div>
 <div class="col-last even-row-color">
-<div class="block">Creates a Doctor/Heal analytics bridge rooted at <code>repoRoot</code>.</div>
+<div class="block">Creates a Doctor/Heal analytics bridge rooted at <code>repoRoot</code>, discovering providers via <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ServiceLoader.html" title="class or interface in java.util" class="external-link"><code>ServiceLoader</code></a>.</div>
 </div>
 </div>
 </section>
@@ -114,7 +138,8 @@
  int&nbsp;window,
  int&nbsp;threshold)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Computes unified failure intelligence for the current workspace or an archived run.</div>
+<div class="block">Computes unified failure intelligence for the current workspace or an archived run,
+or returns a graceful unavailable payload when <code>shaft-doctor</code> is absent.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#confirmLabel(java.lang.String,java.lang.String)" class="member-name-link">confirmLabel</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;signature,
@@ -122,10 +147,15 @@
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Persists a user-confirmed Doctor cause category into <code>.shaft/doctor-confirmed-labels.json</code>.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#updateMute(java.util.Map)" class="member-name-link">updateMute</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;body)</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#isDoctorAvailable()" class="member-name-link">isDoctorAvailable</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Adds, removes, or observes a local test mute via <a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/LocalMuteStore.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>LocalMuteStore</code></a>.</div>
+<div class="block">Returns whether a <code>shaft-doctor</code> <a href="DoctorAnalyticsProvider.html" title="interface in com.shaft.dashboard.results"><code>DoctorAnalyticsProvider</code></a> is active on this classpath.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#updateMute(java.util.Map)" class="member-name-link">updateMute</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;body)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Adds, removes, or observes a local test mute.</div>
 </div>
 </div>
 </div>
@@ -139,6 +169,31 @@
 </section>
 <section class="details">
 <ul class="details-list">
+<!-- ============ FIELD DETAIL =========== -->
+<li>
+<section class="field-details" id="field-detail">
+<h2>Field Details</h2>
+<ul class="member-list">
+<li>
+<section class="detail" id="UNAVAILABLE_HINT">
+<h3>UNAVAILABLE_HINT</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">UNAVAILABLE_HINT</span></div>
+<div class="block">User-facing guidance surfaced when <code>shaft-doctor</code> is absent from the runtime classpath.</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../constant-values.html#com.shaft.dashboard.results.DoctorAnalyticsBridge.UNAVAILABLE_HINT">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</div>
+</section>
+</li>
+</ul>
+</section>
+</li>
 <!-- ========= CONSTRUCTOR DETAIL ======== -->
 <li>
 <section class="constructor-details" id="constructor-detail">
@@ -149,7 +204,7 @@
 <h3>DoctorAnalyticsBridge</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">DoctorAnalyticsBridge</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;repoRoot)</span></div>
-<div class="block">Creates a Doctor/Heal analytics bridge rooted at <code>repoRoot</code>.</div>
+<div class="block">Creates a Doctor/Heal analytics bridge rooted at <code>repoRoot</code>, discovering providers via <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ServiceLoader.html" title="class or interface in java.util" class="external-link"><code>ServiceLoader</code></a>.</div>
 </div>
 </section>
 </li>
@@ -162,13 +217,23 @@
 <h2>Method Details</h2>
 <ul class="member-list">
 <li>
+<section class="detail" id="isDoctorAvailable()">
+<h3>isDoctorAvailable</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">isDoctorAvailable</span>()</div>
+<div class="block">Returns whether a <code>shaft-doctor</code> <a href="DoctorAnalyticsProvider.html" title="interface in com.shaft.dashboard.results"><code>DoctorAnalyticsProvider</code></a> is active on this classpath.</div>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="analyze(java.lang.String,int,int)">
 <h3>analyze</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">analyze</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;archiveFolder,
  int&nbsp;window,
  int&nbsp;threshold)</span></div>
-<div class="block">Computes unified failure intelligence for the current workspace or an archived run.</div>
+<div class="block">Computes unified failure intelligence for the current workspace or an archived run,
+or returns a graceful unavailable payload when <code>shaft-doctor</code> is absent.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>archiveFolder</code> - optional archive folder under <code>target/run-archive/</code></dd>
@@ -195,8 +260,7 @@
 <h3>updateMute</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">updateMute</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;body)</span></div>
-<div class="block">Adds, removes, or observes a local test mute via <a href="https://docs.automatest.org/shaft/shaft-doctor/apidocs/com/shaft/doctor/history/LocalMuteStore.html" title="class or interface in com.shaft.doctor.history" class="external-link"><code>LocalMuteStore</code></a>.
-Never modifies Maven Surefire excludes.</div>
+<div class="block">Adds, removes, or observes a local test mute. Never modifies Maven Surefire excludes.</div>
 </div>
 </section>
 </li>

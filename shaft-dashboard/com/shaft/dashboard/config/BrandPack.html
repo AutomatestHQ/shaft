@@ -69,6 +69,7 @@
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#defaults()" tabindex="0">defaults()</a></li>
+<li><a href="#validateContrast()" tabindex="0">validateContrast()</a></li>
 <li><a href="#validateAccentColor(java.lang.String)" tabindex="0">validateAccentColor(String)</a></li>
 <li><a href="#validateOptionalHexColor(java.lang.String,java.lang.String)" tabindex="0">validateOptionalHexColor(String, String)</a></li>
 <li><a href="#validateDirection(java.lang.String)" tabindex="0">validateDirection(String)</a></li>
@@ -424,20 +425,25 @@ optional external theme JSON (<code>--theme-config</code>), and JVM system prope
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Validates <code>#RRGGBB</code> hex color or throws <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IllegalArgumentException.html" title="class or interface in java.lang" class="external-link"><code>IllegalArgumentException</code></a>.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateDefaultTheme(java.lang.String)" class="member-name-link">validateDefaultTheme</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;raw)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Validates optional default color theme (<code>system</code>, <code>light</code>, or <code>dark</code>).</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="BrandPackContrastValidator.ContrastFinding.html" title="class in com.shaft.dashboard.config">BrandPackContrastValidator.ContrastFinding</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#validateContrast()" class="member-name-link">validateContrast</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Validates configured color tokens against WCAG 2.2 AA and SC 1.4.11 contrast rules (#8872).</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateDirection(java.lang.String)" class="member-name-link">validateDirection</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;raw)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateDefaultTheme(java.lang.String)" class="member-name-link">validateDefaultTheme</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;raw)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Validates optional text direction (<code>ltr</code>, <code>rtl</code>, or <code>auto</code>).</div>
+<div class="block">Validates optional default color theme (<code>system</code>, <code>light</code>, or <code>dark</code>).</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateOptionalHexColor(java.lang.String,java.lang.String)" class="member-name-link">validateOptionalHexColor</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;raw,
- <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;fieldName)</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateDirection(java.lang.String)" class="member-name-link">validateDirection</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;raw)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Validates optional text direction (<code>ltr</code>, <code>rtl</code>, or <code>auto</code>).</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#validateOptionalHexColor(java.lang.String,java.lang.String)" class="member-name-link">validateOptionalHexColor</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;raw,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;fieldName)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
 <div class="block">Validates an optional <code>#RRGGBB</code> hex color or returns <code>null</code> when blank.</div>
 </div>
 </div>
@@ -641,6 +647,15 @@ optional external theme JSON (<code>--theme-config</code>), and JVM system prope
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="BrandPack.html" title="class in com.shaft.dashboard.config">BrandPack</a></span>&nbsp;<span class="element-name">defaults</span>()</div>
 <div class="block">Returns the default zero-config brand pack.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="validateContrast()">
+<h3>validateContrast</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="BrandPackContrastValidator.ContrastFinding.html" title="class in com.shaft.dashboard.config">BrandPackContrastValidator.ContrastFinding</a>&gt;</span>&nbsp;<span class="element-name">validateContrast</span>()</div>
+<div class="block">Validates configured color tokens against WCAG 2.2 AA and SC 1.4.11 contrast rules (#8872).</div>
 </div>
 </section>
 </li>
