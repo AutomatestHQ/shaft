@@ -53,37 +53,37 @@ public class LocatorBuilder {
     }
 
     public LocatorBuilder hasAttribute(String attribute, String value) {
-        parameters.add("[@" + attribute + "=\"" + value + "\"]");
+        parameters.add("[@" + attribute + "=" + quote(value) + "]");
         return this;
     }
 
     public LocatorBuilder containsAttribute(String attribute, String value) {
-        parameters.add("[contains(@" + attribute + ",\"" + value + "\")]");
+        parameters.add("[contains(@" + attribute + "," + quote(value) + ")]");
         return this;
     }
 
     public LocatorBuilder hasId(String id) {
-        parameters.add("[@id=\"" + id + "\"]");
+        parameters.add("[@id=" + quote(id) + "]");
         return this;
     }
 
     public LocatorBuilder containsId(String id) {
-        parameters.add("[contains(@id,\"" + id + "\")]");
+        parameters.add("[contains(@id," + quote(id) + ")]");
         return this;
     }
 
     public LocatorBuilder hasClass(String className) {
-        parameters.add("[@class=\"" + className + "\"]");
+        parameters.add("[@class=" + quote(className) + "]");
         return this;
     }
 
     public LocatorBuilder containsClass(String className) {
-        parameters.add("[contains(@class,\"" + className + "\")]");
+        parameters.add("[contains(@class," + quote(className) + ")]");
         return this;
     }
 
     public LocatorBuilder hasText(String text) {
-        parameters.add("[.=\"" + text + "\"]");
+        parameters.add("[.=" + quote(text) + "]");
         return this;
     }
 
@@ -99,12 +99,12 @@ public class LocatorBuilder {
      * @return self reference to continue building the locator
      */
     public LocatorBuilder hasNormalizedText(String text) {
-        parameters.add("[normalize-space(.)=\"" + text + "\"]");
+        parameters.add("[normalize-space(.)=" + quote(text) + "]");
         return this;
     }
 
     public LocatorBuilder containsText(String text) {
-        parameters.add("[contains(.,\"" + text + "\")]");
+        parameters.add("[contains(.," + quote(text) + ")]");
         return this;
     }
 
@@ -251,6 +251,10 @@ public class LocatorBuilder {
     public ShadowLocatorBuilder insideShadowDom(By shadowDomLocator) {
         mode.set(Locators.CSS);
         return new ShadowLocatorBuilder(shadowDomLocator, By.cssSelector(buildSelectorExpression()));
+    }
+
+    private static String quote(String value) {
+        return value != null && value.contains("\"") ? SmartLocators.xpathLiteral(value) : "\"" + value + "\"";
     }
 
     /**
