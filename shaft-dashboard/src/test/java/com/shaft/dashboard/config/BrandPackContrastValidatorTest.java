@@ -109,5 +109,13 @@ class BrandPackContrastValidatorTest {
         assertEquals(0, DashboardFacade.executeValidateTheme(
                 repo, theme, false, new PrintWriter(out, true), new PrintWriter(err, true)));
         assertTrue(out.toString().contains("Theme OK"));
+
+        // Direct validator helper coverage
+        assertTrue(BrandPackContrastValidator.validatePalette(
+                "#005596", "#003F70", "#38BDF8",
+                "#005596", "#003F70", "#0F172A", "#1E293B", "#0284C7").isEmpty());
+        String suggested = BrandPackContrastValidator.suggestNearestCompliantHex("#EEEEEE", "#FFFFFF", 4.5);
+        assertTrue(BrandPackContrastValidator.contrastRatio(suggested, "#FFFFFF") >= 4.5);
+        assertTrue(BrandPackContrastValidator.defaultThemeTemplateJson().contains("#005596"));
     }
 }

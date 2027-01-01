@@ -142,7 +142,15 @@ public record BrandPack(
 
     /** Validates configured color tokens against WCAG 2.2 AA and SC 1.4.11 contrast rules (#8872). */
     public List<BrandPackContrastValidator.ContrastFinding> validateContrast() {
-        return BrandPackContrastValidator.validate(this);
+        return BrandPackContrastValidator.validatePalette(
+                accentColor,
+                accentHoverColor,
+                accentDarkColor,
+                headerStartColor,
+                headerEndColor,
+                darkHeaderStartColor,
+                darkHeaderEndColor,
+                highlightColor);
     }
 
     /** Validates {@code #RRGGBB} hex color or throws {@link IllegalArgumentException}. */

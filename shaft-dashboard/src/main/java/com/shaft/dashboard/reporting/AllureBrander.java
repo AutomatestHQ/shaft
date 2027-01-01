@@ -4,6 +4,7 @@ import com.shaft.dashboard.config.BrandPack;
 import com.shaft.dashboard.config.ShaftDashboardConfig;
 import com.shaft.dashboard.config.YamlConfigLoader;
 import com.shaft.dashboard.internal.DashboardJson;
+import com.shaft.dashboard.results.AllureBatchStager;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;

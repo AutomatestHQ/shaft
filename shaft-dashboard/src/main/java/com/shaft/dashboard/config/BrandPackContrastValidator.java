@@ -8,13 +8,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * WCAG 2.2 AA ({@code >= 4.5:1} text) and SC 1.4.11 ({@code >= 3.0:1} non-text UI/focus borders)
- * relative-luminance contrast validator and nearest-shade advisor for {@link BrandPack} (#8872).
+ * relative-luminance contrast validator and nearest-shade advisor for dashboard themes (#8872).
  */
 public final class BrandPackContrastValidator {
 
+    /** Default SHAFT Krypton Sapphire accent hex. */
+    public static final String DEFAULT_ACCENT = "#005596";
     /** Light mode canonical canvas hex. */
     public static final String LIGHT_CANVAS = "#FFFFFF";
     /** Dark mode canonical Caliber v2.1 Obsidian canvas hex. */
@@ -25,6 +28,7 @@ public final class BrandPackContrastValidator {
     public static final double MIN_NON_TEXT_CONTRAST = 3.0;
     /** Banned legacy/non-Caliber hexes forbidden in SHAFT partition themes. */
     public static final Set<String> BANNED_HEXES = Set.of("#C4162A", "#526378");
+    private static final Pattern HEX_PATTERN = Pattern.compile("^#[0-9A-Fa-f]{6}$");
 
     /** One contrast or Caliber palette violation with nearest compliant shade hint. */
     public record ContrastFinding(
@@ -55,21 +59,29 @@ public final class BrandPackContrastValidator {
     }
 
     /**
-     * Evaluates all configured color tokens in {@code brand} against WCAG 2.2 AA, SC 1.4.11, and
-     * Caliber v2.1 banned-hex rules.
+     * Evaluates a dashboard color palette against WCAG 2.2 AA, SC 1.4.11, and Caliber v2.1 banned-hex rules.
      */
-    public static List<ContrastFinding> validate(BrandPack brand) {
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    public static List<ContrastFinding> validatePalette(
+            @Nullable String accentColor,
+            @Nullable String accentHoverColor,
+            @Nullable String accentDarkColor,
+            @Nullable String headerStartColor,
+            @Nullable String headerEndColor,
+            @Nullable String darkHeaderStartColor,
+            @Nullable String darkHeaderEndColor,
+            @Nullable String highlightColor) {
         List<ContrastFinding> findings = new ArrayList<>();
-        checkBannedAndRatio(findings, "accentColor", brand.accentColor(), LIGHT_CANVAS, MIN_TEXT_CONTRAST);
-        checkBannedAndRatio(findings, "accentHoverColor", brand.accentHoverColor(), LIGHT_CANVAS, MIN_TEXT_CONTRAST);
-        checkBannedAndRatio(findings, "accentDarkColor", brand.accentDarkColor(), DARK_CANVAS, MIN_TEXT_CONTRAST);
-        checkBannedAndRatio(findings, "headerStartColor", brand.headerStartColor(), LIGHT_CANVAS, MIN_TEXT_CONTRAST);
-        checkBannedAndRatio(findings, "headerEndColor", brand.headerEndColor(), LIGHT_CANVAS, MIN_TEXT_CONTRAST);
+        checkBannedAndRatio(findings, "accentColor", accentColor, LIGHT_CANVAS, MIN_TEXT_CONTRAST);
+        checkBannedAndRatio(findings, "accentHoverColor", accentHoverColor, LIGHT_CANVAS, MIN_TEXT_CONTRAST);
+        checkBannedAndRatio(findings, "accentDarkColor", accentDarkColor, DARK_CANVAS, MIN_TEXT_CONTRAST);
+        checkBannedAndRatio(findings, "headerStartColor", headerStartColor, LIGHT_CANVAS, MIN_TEXT_CONTRAST);
+        checkBannedAndRatio(findings, "headerEndColor", headerEndColor, LIGHT_CANVAS, MIN_TEXT_CONTRAST);
         checkBannedAndRatio(
-                findings, "darkHeaderStartColor", brand.darkHeaderStartColor(), LIGHT_CANVAS, MIN_TEXT_CONTRAST);
+                findings, "darkHeaderStartColor", darkHeaderStartColor, LIGHT_CANVAS, MIN_TEXT_CONTRAST);
         checkBannedAndRatio(
-                findings, "darkHeaderEndColor", brand.darkHeaderEndColor(), LIGHT_CANVAS, MIN_TEXT_CONTRAST);
-        checkBannedAndDualNonText(findings, "highlightColor", brand.highlightColor());
+                findings, "darkHeaderEndColor", darkHeaderEndColor, LIGHT_CANVAS, MIN_TEXT_CONTRAST);
+        checkBannedAndDualNonText(findings, "highlightColor", highlightColor);
         return List.copyOf(findings);
     }
 
@@ -84,7 +96,7 @@ public final class BrandPackContrastValidator {
         }
         String norm = hex.trim().toUpperCase(Locale.ROOT);
         if (BANNED_HEXES.contains(norm)) {
-            String replacement = DARK_CANVAS.equals(background) ? "#38BDF8" : BrandPack.DEFAULT_ACCENT_COLOR;
+            String replacement = DARK_CANVAS.equals(background) ? "#38BDF8" : DEFAULT_ACCENT;
             double ratio = contrastRatio(norm, background);
             findings.add(new ContrastFinding(
                     field, norm, background, ratio, minRatio, replacement,
@@ -229,7 +241,7 @@ public final class BrandPackContrastValidator {
 
     private static int[] parseRgb(String hex) {
         String clean = hex == null ? "" : hex.trim();
-        if (!BrandPack.HEX_COLOR.matcher(clean).matches()) {
+        if (!HEX_PATTERN.matcher(clean).matches()) {
             throw new IllegalArgumentException("Expected #RRGGBB hex color: " + hex);
         }
         return new int[]{

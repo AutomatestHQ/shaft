@@ -224,6 +224,12 @@ class DoctorAnalyticsBridgeTest {
         assertNotNull(payload.get("healInsights"));
         assertThrows(IllegalStateException.class, () -> slimBridge.confirmLabel("sig", "TEST"));
         assertThrows(IllegalStateException.class, () -> slimBridge.updateMute(Map.of("action", "mute", "testId", "t1")));
+
+        // Verify SPI provider constructors and availability contracts directly
+        ShaftDoctorAnalyticsProvider doctorProvider = new ShaftDoctorAnalyticsProvider();
+        assertTrue(doctorProvider.isAvailable());
+        ShaftReflectiveAllureReportGenerator reflectiveAllure = new ShaftReflectiveAllureReportGenerator();
+        assertEquals(0, reflectiveAllure.priority());
     }
 
     private static void createArchive(Path repo, String folder, String flakyStatus, String alwaysStatus)

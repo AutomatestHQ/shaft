@@ -2,7 +2,6 @@ package com.shaft.dashboard.results;
 
 import com.shaft.dashboard.config.YamlConfigLoader;
 import com.shaft.dashboard.internal.DashboardJson;
-import com.shaft.dashboard.reporting.AllureBatchStager;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;

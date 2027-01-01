@@ -103,6 +103,9 @@
     {
       "description": "Local execution dashboard: web UI on 127.0.0.1, test runner, environment probe, results diff, and CI/CD scheduler (--self-test | --list-schedules | --run-schedule <id> | --generate-allure).",
       "name": "dashboard",
+      "subcommands": [
+        "init-theme"
+      ],
       "supportsSession": false,
       "supportsStateless": true
     },
@@ -500,7 +503,7 @@
       "supportsStateless": true
     }
   ],
-  "digestSha256": "e6820a62cebcba3f0fb2f9b07796fc6a6578dd62d20587e27a14f1c405d06a1c",
+  "digestSha256": "b31d4054d557b4a5a97e6e2e3db5aeaa23bb21cac6f0b4db09ca57f7bf614638",
   "displayModes": [
     "headless",
     "headed"

@@ -291,5 +291,11 @@ class DashboardCommandTest {
                 .execute("--validate-theme", failingTheme.toString(), "--repo", repo.toString(), "--json");
         assertEquals(1, badRc, badOut.toString());
         assertTrue(badOut.toString().contains("\"valid\" : false"));
+
+        // Direct subcommand & SPI provider instantiation coverage
+        assertNotNull(new DashboardCommand.InitThemeSubcommand());
+        ShaftEngineAllureReportGenerator engineGenerator = new ShaftEngineAllureReportGenerator();
+        assertEquals(10, engineGenerator.priority());
+        assertTrue(engineGenerator.isAvailable());
     }
 }

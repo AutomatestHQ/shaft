@@ -1,6 +1,6 @@
 package com.shaft.commandline.command;
 
-import com.shaft.dashboard.reporting.AllureReportGenerator;
+import com.shaft.dashboard.results.AllureReportGenerator;
 import com.shaft.driver.SHAFT;
 import org.jspecify.annotations.Nullable;
 

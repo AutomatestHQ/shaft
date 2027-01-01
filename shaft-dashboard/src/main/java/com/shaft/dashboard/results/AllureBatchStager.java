@@ -1,4 +1,4 @@
-package com.shaft.dashboard.reporting;
+package com.shaft.dashboard.results;
 
 import com.shaft.dashboard.internal.DashboardJson;
 import org.jspecify.annotations.Nullable;
