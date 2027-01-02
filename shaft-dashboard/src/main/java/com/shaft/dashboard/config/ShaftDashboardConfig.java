@@ -72,10 +72,28 @@ public final class ShaftDashboardConfig {
             List<String> iosSimAppPaths,
             String iosBundleId,
             String iosDerivedDataPrefix,
+            String iosWdaDerivedDataPath,
             String iosBuildWorkspace,
             List<String> iosBuildSchemes,
             String androidBuildDir,
             String androidBuildTask) {
+
+        /** Backward-compatible 10-arg constructor leaving {@code iosWdaDerivedDataPath} empty. */
+        public MobileConfig(
+                List<String> androidAppPaths,
+                String androidPackageId,
+                List<String> forbiddenPackageIds,
+                List<String> iosSimAppPaths,
+                String iosBundleId,
+                String iosDerivedDataPrefix,
+                String iosBuildWorkspace,
+                List<String> iosBuildSchemes,
+                String androidBuildDir,
+                String androidBuildTask) {
+            this(androidAppPaths, androidPackageId, forbiddenPackageIds,
+                    iosSimAppPaths, iosBundleId, iosDerivedDataPrefix, "",
+                    iosBuildWorkspace, iosBuildSchemes, androidBuildDir, androidBuildTask);
+        }
 
         /** Defensively copies lists and normalizes nullable strings. */
         public MobileConfig {
@@ -85,6 +103,7 @@ public final class ShaftDashboardConfig {
             iosSimAppPaths = iosSimAppPaths == null ? List.of() : List.copyOf(iosSimAppPaths);
             iosBundleId = iosBundleId == null ? "" : iosBundleId;
             iosDerivedDataPrefix = iosDerivedDataPrefix == null ? "" : iosDerivedDataPrefix;
+            iosWdaDerivedDataPath = iosWdaDerivedDataPath == null ? "" : iosWdaDerivedDataPath;
             iosBuildWorkspace = iosBuildWorkspace == null ? "" : iosBuildWorkspace;
             iosBuildSchemes = iosBuildSchemes == null ? List.of() : List.copyOf(iosBuildSchemes);
             androidBuildDir = androidBuildDir == null ? "" : androidBuildDir;
@@ -93,7 +112,7 @@ public final class ShaftDashboardConfig {
 
         /** Returns an empty zero-config {@link MobileConfig}. */
         public static MobileConfig empty() {
-            return new MobileConfig(List.of(), "", List.of(), List.of(), "", "", "", List.of(), "", "");
+            return new MobileConfig(List.of(), "", List.of(), List.of(), "", "", "", "", List.of(), "", "");
         }
     }
 

@@ -34,6 +34,7 @@ public class BrowserStackHelper {
     private static final String hubUrl = "hub-cloud.browserstack.com/wd/hub";
     private static final String serviceUri = "https://api-cloud.browserstack.com/";
     private static final String appUploadServiceName = "app-automate/upload";
+    private static final String ACCEPT_INSECURE_CERTS_KEY = "browserStack.acceptInsecureCerts";
 
     /**
      * Creates a new Selenium WebDriver instance using BrowserStack, use this to test Native Mobile apps over BrowserStack.
@@ -60,6 +61,7 @@ public class BrowserStackHelper {
                 }
                 // Generate browserstack.yml from the final resolved SHAFT properties for SDK integration
                 BrowserStackSdkHelper.generateBrowserStackYml();
+                BrowserStackOrphanSessionCleaner.cleanupIfEnabled(false);
                 helper.initializeDriver(browserStackOptions);
             } else {
                 // this is the new native app scenario
@@ -71,6 +73,7 @@ public class BrowserStackHelper {
                         browserStackOptions));
                 // Generate browserstack.yml after app upload updates app capability property
                 BrowserStackSdkHelper.generateBrowserStackYml();
+                BrowserStackOrphanSessionCleaner.cleanupIfEnabled(true);
                 helper.initializeDriver(DriverFactory.DriverType.APPIUM_MOBILE_NATIVE, browserStackOptions);
             }
         } else {
@@ -82,6 +85,7 @@ public class BrowserStackHelper {
                     browserStackOptions));
             // Generate browserstack.yml from the final resolved SHAFT properties for SDK integration
             BrowserStackSdkHelper.generateBrowserStackYml();
+            BrowserStackOrphanSessionCleaner.cleanupIfEnabled(true);
             helper.initializeDriver(DriverFactory.DriverType.APPIUM_MOBILE_NATIVE, browserStackOptions);
         }
         return helper;
@@ -242,6 +246,8 @@ public class BrowserStackHelper {
 
         browserstackOptions.put("projectName", BrowserStackSdkHelper.resolveProjectName());
         browserstackOptions.put("buildName", BrowserStackSdkHelper.resolveBuildName());
+        resolveExplicitAcceptInsecureCerts()
+                .ifPresent(value -> browserstackOptions.put("acceptInsecureCerts", value));
 
         browserStackCapabilities.setCapability("bstack:options", browserstackOptions);
 
@@ -285,6 +291,8 @@ public class BrowserStackHelper {
 
         browserstackOptions.put("projectName", BrowserStackSdkHelper.resolveProjectName());
         browserstackOptions.put("buildName", BrowserStackSdkHelper.resolveBuildName());
+        resolveExplicitAcceptInsecureCerts()
+                .ifPresent(value -> browserstackOptions.put("acceptInsecureCerts", value));
 
         browserStackCapabilities.setCapability("bstack:options", browserstackOptions);
 
@@ -300,8 +308,9 @@ public class BrowserStackHelper {
         com.shaft.properties.internal.Properties.mobile.set().app(appUrl);
         MutableCapabilities browserStackCapabilities = new MutableCapabilities();
         HashMap<String, Object> browserstackOptions = PropertyFileManager.getCustomBrowserstackCapabilities();
+        browserstackOptions.remove("cleanupOrphanSessions");
         browserstackOptions.put("appiumVersion", com.shaft.properties.internal.Properties.browserStack.appiumVersion());
-        browserstackOptions.put("acceptInsecureCerts", com.shaft.properties.internal.Properties.browserStack.acceptInsecureCerts());
+        applyNativeAcceptInsecureCerts(browserstackOptions);
         browserstackOptions.put("debug", com.shaft.properties.internal.Properties.browserStack.debug());
         browserstackOptions.put("interactiveDebugging", com.shaft.properties.internal.Properties.browserStack.debug());
         browserstackOptions.put("networkLogs", com.shaft.properties.internal.Properties.browserStack.networkLogs());
@@ -313,6 +322,28 @@ public class BrowserStackHelper {
 
         browserStackCapabilities.setCapability("bstack:options", browserstackOptions);
         return browserStackCapabilities;
+    }
+
+    private static Optional<Boolean> resolveExplicitAcceptInsecureCerts() {
+        String raw = ThreadLocalPropertiesManager.getProperty(ACCEPT_INSECURE_CERTS_KEY);
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(Boolean.parseBoolean(raw.trim()));
+    }
+
+    private static void applyNativeAcceptInsecureCerts(Map<String, Object> browserstackOptions) {
+        Optional<Boolean> explicit = resolveExplicitAcceptInsecureCerts();
+        if (explicit.isPresent()) {
+            browserstackOptions.put("acceptInsecureCerts", explicit.get());
+            return;
+        }
+        if (browserstackOptions.containsKey("acceptInsecureCerts")) {
+            Object existing = browserstackOptions.get("acceptInsecureCerts");
+            if (!(existing instanceof Boolean)) {
+                browserstackOptions.put("acceptInsecureCerts", Boolean.parseBoolean(String.valueOf(existing).trim()));
+            }
+        }
     }
 
     private static void suppressLocalOnlyMobileProperties() {

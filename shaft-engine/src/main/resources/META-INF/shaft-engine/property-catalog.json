@@ -916,7 +916,7 @@
     {
       "category": "browserstack",
       "defaultValue": "true",
-      "description": "Whether to accept insecure SSL certificates during test execution on BrowserStack. Property key: browserStack.acceptInsecureCerts — default: true",
+      "description": "Whether to accept insecure SSL certificates during test execution on BrowserStack. Property key: browserStack.acceptInsecureCerts — default: true Web vs. native mobile behavior: the true default applies to web sessions and generated browserstack.yml configuration. On native mobile app sessions (App Automate), acceptInsecureCerts is omitted from bstack:options unless this property is explicitly configured (via system property, properties file, or SetProperty#acceptInsecureCerts(boolean)), preventing BrowserStack's SSL MITM proxy from breaking SSL-pinned native apps.",
       "enumValues": [
         "true",
         "false"
@@ -1008,6 +1008,19 @@
       "ownerInterface": "BrowserStack",
       "secret": false,
       "type": "String"
+    },
+    {
+      "category": "browserstack",
+      "defaultValue": "false",
+      "description": "Whether to clean up stale running BrowserStack sessions that match BOTH the configured #projectName() and #buildName() before creating a new session. Property key: browserStack.cleanupOrphanSessions — default: false Fail-closed safety: when enabled, cleanup is skipped unless both projectName and buildName are non-blank, so unrelated sessions on a shared account are never touched.",
+      "enumValues": [
+        "true",
+        "false"
+      ],
+      "key": "browserStack.cleanupOrphanSessions",
+      "ownerInterface": "BrowserStack",
+      "secret": false,
+      "type": "boolean"
     },
     {
       "category": "browserstack",
@@ -5885,6 +5898,6 @@
       "type": "String"
     }
   ],
-  "propertyCount": 511,
+  "propertyCount": 512,
   "schemaVersion": "1.0"
 }

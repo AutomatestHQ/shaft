@@ -206,6 +206,7 @@ public class MobileNamespaceTest {
                 "keyboard[]->MobileKeyboardActionsContract",
                 "lock[]->MobileDeviceActionsContract",
                 "lock[class java.time.Duration]->MobileDeviceActionsContract",
+                "navigateBack[]->MobileDeviceActionsContract",
                 "orientation[]->ScreenOrientation",
                 "orientation[class org.openqa.selenium.ScreenOrientation]->MobileDeviceActionsContract",
                 "time[]->String",

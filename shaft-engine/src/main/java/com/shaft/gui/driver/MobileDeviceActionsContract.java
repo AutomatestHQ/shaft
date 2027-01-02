@@ -39,6 +39,11 @@ public interface MobileDeviceActionsContract {
     /** Returns text clipboard controls. */
     MobileClipboardActionsContract clipboard();
 
+    /** Navigates back in the active mobile application. */
+    default MobileDeviceActionsContract navigateBack() {
+        throw new UnsupportedOperationException("The live Appium session does not support native back navigation.");
+    }
+
     /**
      * Returns the mobile actions to chain the next action.
      */

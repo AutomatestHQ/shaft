@@ -187,14 +187,14 @@ fingerprints:
   rule_id: AE1
   file: SKILL.md
   reason: 'Accepted: SkillSpector partial coverage on large intentional QC helpers/cards;
-    not evasion. Fingerprint refreshed after Carl M1–M3. Revisit when analyzer budgets
+    not evasion. Fingerprint refreshed after design M1–M3. Revisit when analyzer budgets
     rise; fingerprint refreshed CE 2026.10.31.6.'
   semantic_id: AE1:SKILL.md
 - hash: sha256:d2ba37ab2be9d7cbfae81c0cbea913f5b048c905e40a57d1664a900551117e7b
   rule_id: AE1
   file: SKILL.md
   reason: 'Accepted: SkillSpector partial coverage on large intentional QC helpers/cards;
-    not evasion. Fingerprint refreshed after Carl M1–M3. Revisit when analyzer budgets
+    not evasion. Fingerprint refreshed after design M1–M3. Revisit when analyzer budgets
     rise; fingerprint refreshed CE 2026.10.31.6.'
   semantic_id: AE1:SKILL.md
 - hash: sha256:5763257869368e91aa035bda6e6d9f9683ad167d407f2075e10960ac81dc5285

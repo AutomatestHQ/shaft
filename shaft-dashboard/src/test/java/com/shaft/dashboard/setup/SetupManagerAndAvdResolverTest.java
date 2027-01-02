@@ -114,7 +114,13 @@ class SetupManagerAndAvdResolverTest {
         assertTrue(macEmu.contains("auto"));
         assertFalse(macEmu.contains("-no-window"));
 
-        assertTrue(AppiumSetupAction.buildStartCommand("linux", "/usr/bin/appium").contains("4723"));
+        List<String> defaultAppium = AppiumSetupAction.buildStartCommand("linux", "/usr/bin/appium");
+        assertTrue(defaultAppium.contains("4723"));
+        assertTrue(defaultAppium.contains("--log-timestamp"));
+        assertTrue(defaultAppium.contains("info:info"));
+        List<String> verboseAppium = AppiumSetupAction.buildStartCommand("linux", "/usr/bin/appium", true);
+        assertTrue(verboseAppium.contains("--log-timestamp"));
+        assertTrue(verboseAppium.contains("debug"));
         assertTrue(AppiumSetupAction.buildStartCommand("windows", "appium.cmd").stream().anyMatch(s -> s.contains("cmd")));
 
         List<String> logs = new java.util.ArrayList<>();
@@ -147,8 +153,8 @@ class SetupManagerAndAvdResolverTest {
             assertEquals(1, new EmulatorSetupAction(true).execute(repo, Map.of(), logs::add));
         }
         if (com.shaft.dashboard.internal.HostEnvSupport.resolveExecutable(os, "appium") == null
-                && !Objects.equals(true, probe.probeAppiumStatus().get("ready"))) {
-            assertEquals(1, new AppiumSetupAction(true, probe).execute(repo, Map.of(), logs::add));
+                && !Objects.equals(true, probe.probeAppiumStatus("http://127.0.0.1:1").get("ready"))) {
+            assertEquals(1, new AppiumSetupAction(true, probe, "http://127.0.0.1:1").execute(repo, Map.of(), logs::add));
         }
 
         // Action aliases, MobileRemediationActions.tuneAvdConfigIni (target=android-0 heal + RAM/CPU), and iOS Simulator UDID resolver
@@ -234,7 +240,16 @@ class SetupManagerAndAvdResolverTest {
         assertEquals("Pixel", EmulatorSetupAction.resolveAvdNameForBoot(avdHome, "", logs::add));
         assertNull(EmulatorSetupAction.resolveAvdNameForBoot(repo.resolve("empty-avd-home"), "", logs::add));
         assertTrue(AppiumSetupAction.buildStartCommand("linux", "/opt/appium/main.js").contains("--base-path"));
-        assertEquals(0, AppiumSetupAction.stopAppium(repo, "linux", logs::add));
+        assertEquals(List.of("pkill", "-f", "appium.*4723"), AppiumSetupAction.buildStopCommand("linux"));
+        assertEquals("powershell", AppiumSetupAction.buildStopCommand("windows").get(0));
+        java.util.concurrent.atomic.AtomicReference<List<String>> capturedStopCmd =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        assertEquals(0, AppiumSetupAction.stopAppium(repo, "linux", logs::add, (dir, cmd) -> {
+            assertEquals(repo, dir);
+            capturedStopCmd.set(cmd);
+            return new DashboardProcessStreamer.CommandResult(0, "", false);
+        }));
+        assertEquals(List.of("pkill", "-f", "appium.*4723"), capturedStopCmd.get());
 
         if (!"windows".equals(os)) {
             Path okBin = repo.resolve("fake-ok.sh");

@@ -42,7 +42,8 @@ class AppiumSetupActionOverrideTest {
     void buildStartCommandOmitsSessionOverrideWhenExplicitlyDisabled() {
         String prev = System.getProperty(AppiumSetupAction.SESSION_OVERRIDE_PROPERTY);
         try {
-            assertFalse(AppiumSetupAction.buildStartCommand("linux", "/usr/bin/appium", false)
+            assertFalse(AppiumSetupAction.buildStartCommand(
+                    "linux", "/usr/bin/appium", new AppiumSetupAction.AppiumStartOptions(false, false))
                     .contains("--session-override"));
 
             System.setProperty(AppiumSetupAction.SESSION_OVERRIDE_PROPERTY, "false");

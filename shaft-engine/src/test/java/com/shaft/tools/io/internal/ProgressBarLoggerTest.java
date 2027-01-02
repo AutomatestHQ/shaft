@@ -177,7 +177,7 @@ public class ProgressBarLoggerTest {
         Assert.assertTrue(milestones.getLast().contains("completed in 31s"), milestones.getLast());
     }
 
-    @Test(description = "Timeout renders explicit [TIMEOUT after Xs] instead of 100% in TTY and milestone modes")
+    @Test(description = "Overrun renders explicit [SLOW >Xs, still running] instead of 100% in TTY and milestone modes")
     public void timeoutRendersExplicitTimeoutMarkerNever100Percent() {
         ByteArrayOutputStream ttyOut = new ByteArrayOutputStream();
         List<String> ttyMilestones = new ArrayList<>();
@@ -189,7 +189,8 @@ public class ProgressBarLoggerTest {
         ttyRenderer.finish(10_000L);
 
         String ttyText = ttyOut.toString(StandardCharsets.UTF_8);
-        Assert.assertTrue(ttyText.contains("[TIMEOUT after 10s]"), ttyText);
+        Assert.assertTrue(ttyText.contains("[SLOW >10s, still running]"), ttyText);
+        Assert.assertFalse(ttyText.contains("[TIMEOUT after"), ttyText);
         Assert.assertFalse(ttyText.contains("100%"), ttyText);
         Assert.assertFalse(ttyText.endsWith(AdaptiveProgressRenderer.CLEAR_LINE));
         Assert.assertTrue(ttyMilestones.isEmpty(), ttyMilestones.toString());
@@ -208,8 +209,36 @@ public class ProgressBarLoggerTest {
 
         Assert.assertEquals(milestoneLogs.size(), 1, milestoneLogs.toString());
         Assert.assertEquals(milestoneLevels.getFirst(), Level.WARN);
-        Assert.assertTrue(milestoneLogs.getFirst().contains("[TIMEOUT after 10s]"));
+        Assert.assertTrue(milestoneLogs.getFirst().contains("[SLOW >10s, still running]"));
+        Assert.assertFalse(milestoneLogs.getFirst().contains("[TIMEOUT after"));
         Assert.assertFalse(milestoneLogs.getFirst().contains("100%"));
+    }
+
+    @Test(description = "Slow post-wait work after close() never emits timeout or slow overrun markers")
+    public void slowPostWaitReportingAfterCloseNeverEmitsOverrunMarker() {
+        ByteArrayOutputStream ttyOut = new ByteArrayOutputStream();
+        List<String> milestoneLogs = Collections.synchronizedList(new ArrayList<>());
+        AdaptiveProgressRenderer renderer = new AdaptiveProgressRenderer(
+                "Asserting...", "milestone", "modern", 76, nonInteractiveEnv(),
+                new PrintStream(ttyOut, true, StandardCharsets.UTF_8),
+                (lvl, msg) -> milestoneLogs.add(msg));
+
+        ProgressBarLogger logger = new ProgressBarLogger(1, 0, renderer);
+        ProgressBarLogger previous = ProgressBarLogger.pushActive(logger);
+        try {
+            ProgressBarLogger.closeActiveIfPresent();
+            // Simulate a late overrun tick arriving during post-wait reporting (e.g., screenshot capture).
+            renderer.renderTimeout(1);
+        } finally {
+            ProgressBarLogger.popActive(logger, previous);
+            logger.close();
+        }
+
+        Assert.assertEquals(ttyOut.size(), 0);
+        Assert.assertTrue(milestoneLogs.stream().noneMatch(msg -> msg.contains("[TIMEOUT after")),
+                milestoneLogs.toString());
+        Assert.assertTrue(milestoneLogs.stream().noneMatch(msg -> msg.contains("[SLOW >")),
+                milestoneLogs.toString());
     }
 
     @Test(description = "Fast operations finishing before 1500ms debounce never spawn a virtual thread or render")

@@ -30,6 +30,9 @@ import io.appium.java_client.flutter.commands.LongPressParameter;
 import io.appium.java_client.flutter.commands.ScrollParameter;
 import io.appium.java_client.flutter.commands.WaitParameter;
 import io.appium.java_client.android.AndroidDriver;
+import io.appium.java_client.android.nativekey.AndroidKey;
+import io.appium.java_client.android.nativekey.KeyEvent;
+import io.appium.java_client.android.nativekey.PressesKey;
 import io.appium.java_client.ios.IOSDriver;
 import org.openqa.selenium.*;
 import org.openqa.selenium.interactions.*;
@@ -1303,6 +1306,32 @@ public class TouchActions extends FluentWebDriverAction {
             elementActionsHelper.passAction(driver, null, Thread.currentThread().getStackTrace()[1].getMethodName(), filePath, null, null);
         } catch (Exception rootCauseException) {
             elementActionsHelper.failAction(driver, filePath, null, rootCauseException);
+        }
+        return this;
+    }
+
+    /**
+     * Navigates back using the active mobile driver's native back command, falling back to
+     * {@link AndroidKey#BACK} when an Android session rejects {@code navigate().back()}.
+     *
+     * @return a self-reference to be used to chain actions
+     */
+    public TouchActions navigateBack() {
+        WebDriver driver = driverFactoryHelper.getDriver();
+        try {
+            try {
+                driver.navigate().back();
+            } catch (UnsupportedCommandException unsupported) {
+                if (driver instanceof PressesKey pressesKey) {
+                    pressesKey.pressKey(new KeyEvent(AndroidKey.BACK));
+                } else {
+                    throw unsupported;
+                }
+            }
+            elementActionsHelper.passAction(driver, null,
+                    Thread.currentThread().getStackTrace()[1].getMethodName(), "Navigate BACK", null, null);
+        } catch (Exception rootCauseException) {
+            elementActionsHelper.failAction(driver, "Navigate BACK", null, rootCauseException);
         }
         return this;
     }

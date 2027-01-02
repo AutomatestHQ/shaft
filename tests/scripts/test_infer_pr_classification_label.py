@@ -644,6 +644,40 @@ class InferPrClassificationLabelTest(unittest.TestCase):
                 self.assertNotIn("${{", step["run"])
                 self.assertIn("--workflow-run-event", step["run"])
 
+    def test_apply_labels_surfaces_sanitized_stderr_and_governance_has_pr_write(self) -> None:
+        wf = yaml.safe_load((ROOT / ".github/workflows/release-note-governance.yml").read_text(encoding="utf-8"))
+        self.assertEqual(
+            "write",
+            wf["jobs"]["release-governance"]["permissions"]["pull-requests"],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            stub_bin = Path(tmp) / "bin"
+            stub_bin.mkdir()
+            stub_gh = stub_bin / "gh"
+            stub_gh.write_text("#!/bin/sh\necho 'HTTP 403:\nResource not accessible' >&2\nexit 1\n", encoding="utf-8")
+            stub_gh.chmod(0o755)
+            old_path = os.environ.get("PATH", "")
+            os.environ["PATH"] = f"{stub_bin}{os.pathsep}{old_path}"
+            try:
+                snippet = (
+                    "from scripts.ci.infer_pr_classification_label import apply_labels; "
+                    "import sys; sys.exit(0 if not apply_labels('AutomatestHQ/shaft', 1, ('bug',)) else 2)"
+                )
+                proc = subprocess.run(
+                    [sys.executable, "-c", snippet],
+                    cwd=ROOT,
+                    env=os.environ.copy(),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+            finally:
+                os.environ["PATH"] = old_path
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        self.assertIn("gh exit 1", proc.stderr)
+        self.assertIn("HTTP 403: Resource not accessible", proc.stderr)
+        self.assertNotIn("\nResource not accessible", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

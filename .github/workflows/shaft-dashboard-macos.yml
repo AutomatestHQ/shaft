@@ -4,6 +4,16 @@ on:
   schedule:
     - cron: '45 1 * * *'
   workflow_dispatch:
+    inputs:
+      runner_label:
+        description: 'GitHub-hosted macOS runner label (fallback if macos-15 pool is starved)'
+        required: false
+        default: 'macos-15'
+        type: choice
+        options:
+          - 'macos-15'
+          - 'macos-14'
+          - 'macos-latest'
 
 permissions:
   contents: read
@@ -14,9 +24,9 @@ concurrency:
 
 jobs:
   dashboard-macos-proof:
-    name: Dashboard standalone and simulator proof (macos-15)
-    runs-on: macos-15
-    timeout-minutes: 25
+    name: Dashboard standalone and simulator proof (${{ inputs.runner_label || 'macos-15' }})
+    runs-on: ${{ inputs.runner_label || 'macos-15' }}
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,6 +39,27 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+
+      - name: Set up Node.js and Appium XCUITest driver
+        run: |
+          set -euo pipefail
+          APPIUM_MAJOR=""
+          if command -v appium >/dev/null 2>&1; then
+            APPIUM_MAJOR=$(appium -v | cut -d. -f1 || true)
+          fi
+          if [ -z "$APPIUM_MAJOR" ] || [ "$APPIUM_MAJOR" -lt 4 ] 2>/dev/null; then
+            npm install -g appium@4.2.0
+          fi
+          if ! appium driver list --installed --json | python3 -c "import json,sys; sys.exit(0 if 'xcuitest' in json.load(sys.stdin) else 1)"; then
+            appium driver install xcuitest
+          fi
+          appium -v
+          appium driver list --installed
 
       - name: Build, test, and package shaft-dashboard standalone JAR
         run: |
@@ -207,16 +238,22 @@ jobs:
                   sims = sys_info.get("runtime", {}).get("simulators") or []
                   assert sims, "Expected non-empty runtime.simulators from xcrun simctl"
                   udid_re = re.compile(r"^[A-Za-z0-9_.-]+$")
-                  chosen = next(
-                      (s for s in sims if "iphone" in str(s.get("name", "")).lower() and udid_re.match(str(s.get("udid", "")))),
-                      None,
-                  )
+                  ios_detail = str(checks_by_id.get("ios", {}).get("detail", ""))
+                  iphone_sims = [
+                      s for s in sims
+                      if "iphone" in str(s.get("name", "")).lower() and udid_re.match(str(s.get("udid", "")))
+                  ]
+                  chosen = None
+                  if "Xcode_16" in ios_detail:
+                      chosen = next((s for s in iphone_sims if str(s.get("osVersion", "")).startswith("18.")), None)
+                  if chosen is None:
+                      chosen = next(iter(iphone_sims), None)
                   assert chosen is not None, f"No available iPhone simulator with safe UDID in {sims}"
                   sim_udid = chosen["udid"]
                   sim_name = chosen.get("name", "")
                   export_env("SIM_UDID", sim_udid)
                   export_env("SIM_NAME", sim_name)
-                  print(f"Selected simulator: {sim_name} ({sim_udid})")
+                  print(f"Selected simulator: {sim_name} iOS {chosen.get('osVersion', '?')} ({sim_udid})")
 
                   def run_setup_action(payload: dict, max_wait_s: int) -> dict:
                       st, ack = http_post_json("/api/setup/action", payload, token)
@@ -236,13 +273,22 @@ jobs:
                   boot_task = run_setup_action({"action": "boot-simulator", "simDevice": sim_udid}, 180)
                   assert boot_task.get("status") == "succeeded" and boot_task.get("exitCode") == 0, boot_task
 
-                  booted_proc = subprocess.run(
-                      ["xcrun", "simctl", "list", "devices", "booted", "--json"],
-                      capture_output=True,
-                      text=True,
-                      check=True,
-                      timeout=20,
-                  )
+                  booted_proc = None
+                  for attempt in range(1, 4):
+                      try:
+                          booted_proc = subprocess.run(
+                              ["xcrun", "simctl", "list", "devices", "booted", "--json"],
+                              capture_output=True,
+                              text=True,
+                              check=True,
+                              timeout=60,
+                          )
+                          break
+                      except subprocess.TimeoutExpired:
+                          print(f"simctl list booted timed out on attempt {attempt}/3; retrying in 5s...")
+                          if attempt == 3:
+                              raise
+                          time.sleep(5)
                   booted_devices = json.loads(booted_proc.stdout).get("devices", {})
                   booted_udids = {
                       d.get("udid")
@@ -252,6 +298,98 @@ jobs:
                       if isinstance(d, dict) and d.get("state") == "Booted"
                   }
                   assert sim_udid in booted_udids, f"{sim_udid} not in booted simulators: {booted_udids}"
+
+                  # Clear any pre-existing listener on port 4723 so start-appium spawns a fresh server writing appium-4723.log.
+                  import socket
+                  pre_stop = run_setup_action({"action": "stop-appium"}, 30)
+                  print(f"Pre-clean stop-appium: status={pre_stop.get('status')} exit={pre_stop.get('exitCode')}")
+                  subprocess.run(["pkill", "-f", "appium.*4723"], check=False)
+                  for _ in range(10):
+                      with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                          sock.settimeout(0.5)
+                          if sock.connect_ex(("127.0.0.1", 4723)) != 0:
+                              break
+                      time.sleep(0.5)
+
+                  appium_task = run_setup_action({"action": "start-appium", "verboseMobileLogs": True}, 90)
+                  assert appium_task.get("status") == "succeeded" and appium_task.get("exitCode") == 0, appium_task
+
+                  appium_log_file = temp_repo / "target" / "shaft-dashboard" / "appium-4723.log"
+                  for _ in range(10):
+                      if appium_log_file.is_file() and appium_log_file.stat().st_size > 0:
+                          break
+                      time.sleep(0.5)
+                  assert appium_log_file.is_file() and appium_log_file.stat().st_size > 0, (
+                      f"Expected timestamped appium-4723.log (task={appium_task})"
+                  )
+                  (proof_dir / "appium-server.log").write_text(
+                      appium_log_file.read_text(encoding="utf-8", errors="replace")[-65536:], encoding="utf-8"
+                  )
+
+                  wda_dd = temp_repo / "target" / "wda-derived"
+                  wda_dd.mkdir(parents=True, exist_ok=True)
+                  session_payload = {
+                      "capabilities": {
+                          "alwaysMatch": {
+                              "platformName": "iOS",
+                              "appium:automationName": "XCUITest",
+                              "appium:udid": sim_udid,
+                              "appium:bundleId": "com.apple.Preferences",
+                              "appium:derivedDataPath": str(wda_dd),
+                              "appium:wdaLaunchTimeout": 180000,
+                              "appium:newCommandTimeout": 60,
+                          }
+                      }
+                  }
+                  sess_req = urllib.request.Request(
+                      "http://127.0.0.1:4723/session",
+                      data=json.dumps(session_payload).encode("utf-8"),
+                      headers={"Content-Type": "application/json"},
+                      method="POST",
+                  )
+                  session_id = None
+                  try:
+                      with urllib.request.urlopen(sess_req, timeout=240) as sresp:
+                          sbody = json.loads(sresp.read().decode("utf-8"))
+                      session_id = sbody.get("value", {}).get("sessionId") or sbody.get("sessionId")
+                      assert session_id, f"Appium did not return sessionId: {sbody}"
+                      with urllib.request.urlopen(f"http://127.0.0.1:4723/session/{session_id}/source", timeout=60) as src_resp:
+                          src_json = json.loads(src_resp.read().decode("utf-8"))
+                      page_src = str(src_json.get("value", ""))
+                      assert "XCUIElementType" in page_src, f"Unexpected Settings page source length={len(page_src)}"
+                      print(f"Real XCUITest session verified on {sim_name} ({sim_udid}), source={len(page_src)} chars")
+                  finally:
+                      if session_id:
+                          try:
+                              del_req = urllib.request.Request(f"http://127.0.0.1:4723/session/{session_id}", method="DELETE")
+                              urllib.request.urlopen(del_req, timeout=30).read()
+                          except Exception as exc:
+                              print(f"Warning deleting Appium session {session_id}: {exc}")
+                      (proof_dir / "appium-server.log").write_text(
+                          appium_log_file.read_text(encoding="utf-8", errors="replace")[-131072:], encoding="utf-8"
+                      )
+
+                  (temp_repo / "target" / "shaft-dashboard" / "mobile-preflight.log").write_text(
+                      f"platform=ios\ntarget=local\nresolvedUdid={sim_udid}\n-Dmobile_derivedDataPath={wda_dd}\n",
+                      encoding="utf-8",
+                  )
+                  (temp_repo / "target" / "shaft-dashboard" / "last-run-appium.log").write_text(
+                      appium_log_file.read_text(encoding="utf-8", errors="replace")[-131072:],
+                      encoding="utf-8",
+                  )
+
+                  diag_status, _, diag_zip = http_get("/api/results/diagnostic-bundle", timeout_s=120)
+                  assert diag_status == 200 and len(diag_zip) > 0, f"Diagnostic bundle failed: HTTP {diag_status}"
+                  with zipfile.ZipFile(io.BytesIO(diag_zip), "r") as dzf:
+                      assert dzf.testzip() is None, "Corrupt entry in diagnostic bundle ZIP"
+                      dnames = set(dzf.namelist())
+                      assert "appium-server.log" in dnames, dnames
+                      assert "mobile-preflight.log" in dnames, dnames
+                      assert "dashboard-console.log" in dnames, dnames
+                  print(f"Diagnostic bundle ZIP verified ({len(diag_zip)} bytes, entries={sorted(dnames)})")
+
+                  stop_appium_task = run_setup_action({"action": "stop-appium"}, 30)
+                  assert stop_appium_task.get("status") == "succeeded", stop_appium_task
 
                   shut_task = run_setup_action({"action": "shutdown-simulator", "simDevice": sim_udid}, 90)
                   assert shut_task.get("status") == "succeeded" and shut_task.get("exitCode") == 0, shut_task
@@ -297,6 +435,7 @@ jobs:
         if: always()
         run: |
           set +e
+          pkill -f 'appium.*4723' 2>/dev/null || true
           if [ -n "${DASHBOARD_PID:-}" ]; then
             kill "$DASHBOARD_PID" 2>/dev/null || true
           fi

@@ -13,10 +13,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+ALLURE_MANAGER_PATH = "shaft-engine/src/main/java/com/shaft/tools/io/internal/AllureManager.java"
 WATCHED_PREFIXES = (
     "shaft-engine/src/main/java/com/shaft/tools/io/internal/AllureCaliberThemeAssets.java",
     "shaft-engine/src/main/java/com/shaft/tools/io/internal/AllureManagerThemePatches.java",
-    "shaft-engine/src/main/java/com/shaft/tools/io/internal/AllureManager.java",
+    ALLURE_MANAGER_PATH,
     "shaft-engine/src/main/java/com/shaft/tools/io/internal/CaliberTerminalTheme.java",
     "shaft-engine/src/main/java/com/shaft/tools/internal/support/ReportHtmlTheme.java",
     "shaft-engine/src/main/java/com/shaft/tools/internal/support/HTMLHelper.java",
@@ -25,23 +26,53 @@ WATCHED_PREFIXES = (
     "shaft-engine/src/main/resources/images/shaft-lockup-",
     "shaft-engine/src/main/resources/images/shaft-symbol",
 )
+VISUAL_DIFF_CUE_RE = re.compile(
+    r"(theme|logo|caliber|html|style|css|svg|favicon|brand|"
+    r"patch(?:generated|allure|report|html|theme)|allurerc|font|color|"
+    r"customlogo|customtitle|header|footer|banner|indexmarker|"
+    r"overviewpanel|previewfix|previewscript|reportlogo|datauri|mime|awesome)",
+    re.I,
+)
 MARKDOWN_IMAGE_RE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+\x22[^\x22]*\x22)?\)|<img\b[^>]*\bsrc=[\x22\x27]([^\x22\x27]+)[\x22\x27]", re.I)
 BEFORE_AFTER_CUE_RE = re.compile(r"\bbefore\b[\s\S]{0,400}\bafter\b|\bside[- ]by[- ]side\b", re.I)
 LIGHT_DARK_CUE_RE = re.compile(r"\blight\b[\s\S]{0,600}\bdark\b|\bdark\b[\s\S]{0,600}\blight\b", re.I)
 
 
-def touches_watched_theme_surface(changed_paths: list[str]) -> bool:
+def allure_manager_diff_touches_visual_surface(diff_text: str | None) -> bool:
+    """Return True when AllureManager.java diff touches branding/theme/HTML lines (fails closed on None)."""
+    if diff_text is None:
+        return True
+    for line in diff_text.splitlines():
+        if line.startswith(("+++", "---")):
+            continue
+        if line.startswith(("+", "-", "@@")) and VISUAL_DIFF_CUE_RE.search(line):
+            return True
+    return False
+
+
+def touches_watched_theme_surface(
+    changed_paths: list[str],
+    allure_manager_diff: str | None = None,
+) -> bool:
     """Return True when any changed path modifies Allure or Caliber terminal branding surfaces."""
     for raw in changed_paths:
         norm = raw.strip().replace("\\", "/")
+        if norm == ALLURE_MANAGER_PATH:
+            if allure_manager_diff_touches_visual_surface(allure_manager_diff):
+                return True
+            continue
         if any(norm == p or norm.startswith(p) for p in WATCHED_PREFIXES):
             return True
     return False
 
 
-def validate_pr_body_visual_evidence(pr_body: str, changed_paths: list[str]) -> list[str]:
+def validate_pr_body_visual_evidence(
+    pr_body: str,
+    changed_paths: list[str],
+    allure_manager_diff: str | None = None,
+) -> list[str]:
     """Fail closed when watched theme files change without side-by-side Light/Dark Before/After screenshots."""
-    if not touches_watched_theme_surface(changed_paths):
+    if not touches_watched_theme_surface(changed_paths, allure_manager_diff=allure_manager_diff):
         return []
     body = pr_body or ""
     errors: list[str] = []
@@ -82,6 +113,21 @@ def _git_changed_paths(base_ref: str) -> list[str]:
         detail = (proc.stderr or proc.stdout or "").strip()
         raise RuntimeError(f"git diff --name-only {resolved}...HEAD failed (rc={proc.returncode}): {detail}")
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _git_file_diff(base_ref: str, rel_path: str) -> str:
+    resolved = _normalize_base_ref(base_ref)
+    proc = subprocess.run(
+        ["git", "diff", "-U0", f"{resolved}...HEAD", "--", rel_path],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        raise RuntimeError(f"git diff {resolved}...HEAD -- {rel_path} failed (rc={proc.returncode}): {detail}")
+    return proc.stdout
 
 
 def resolve_chromium_binary() -> str | None:
@@ -182,16 +228,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.verify_pr_body:
         try:
             changed = args.changed_file or _git_changed_paths(args.base_ref)
+            allure_diff: str | None = None
+            if not args.changed_file and ALLURE_MANAGER_PATH in {p.strip().replace("\\", "/") for p in changed}:
+                allure_diff = _git_file_diff(args.base_ref, ALLURE_MANAGER_PATH)
         except RuntimeError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 1
         pr_body = os.environ.get("PR_BODY", "")
-        errors = validate_pr_body_visual_evidence(pr_body, changed)
+        errors = validate_pr_body_visual_evidence(pr_body, changed, allure_manager_diff=allure_diff)
         if errors:
             for err in errors:
                 print(f"ERROR: {err}", file=sys.stderr)
             return 1
-        print(json.dumps({"status": "ok", "watchedChanged": touches_watched_theme_surface(changed)}))
+        print(json.dumps({"status": "ok", "watchedChanged": touches_watched_theme_surface(changed, allure_manager_diff=allure_diff)}))
         return 0
 
     if args.before or args.after or args.out:

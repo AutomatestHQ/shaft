@@ -182,9 +182,11 @@ def apply_labels(repository: str, pr_number: int, labels: tuple[str, ...]) -> bo
         check=False,
     )
     if completed.returncode != 0:
+        err_line = " ".join((completed.stderr or "").splitlines()).strip()[:200]
+        detail = f": {err_line}" if err_line else ""
         print(
             f"Warning: failed to apply release-note labels to {repository}#{pr_number} "
-            f"(gh exit {completed.returncode})",
+            f"(gh exit {completed.returncode}){detail}",
             file=sys.stderr,
         )
         return False
