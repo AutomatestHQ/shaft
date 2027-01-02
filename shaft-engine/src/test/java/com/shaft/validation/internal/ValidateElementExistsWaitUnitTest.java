@@ -314,20 +314,20 @@ public class ValidateElementExistsWaitUnitTest {
         ValidationsHelper helper = new ValidationsHelper(ValidationEnums.ValidationCategory.HARD_ASSERT);
 
         try (MockedConstruction<ScreenshotManager> screenshots = Mockito.mockConstruction(ScreenshotManager.class,
-                (mock, context) -> when(mock.takeScreenshot(any(), any(), any(), anyString(), anyBoolean()))
+                (mock, context) -> when(mock.takeScreenshot(any(), any(), anyString(), anyBoolean()))
                         .thenReturn(List.of()))) {
             helper.validateElementExists(driver, multiLocator, ValidationEnums.ValidationType.POSITIVE);
-            verify(screenshots.constructed().getFirst()).takeScreenshot(eq(driver), eq(multiLocator), isNull(), eq("Assert"), eq(true));
+            verify(screenshots.constructed().getFirst()).takeScreenshot(eq(driver), eq(multiLocator), eq("Assert"), eq(true));
         }
 
         By absentLocator = By.id("absent");
         when(driver.findElements(absentLocator)).thenReturn(List.of());
         when(driver.findElement(absentLocator)).thenThrow(new NoSuchElementException("absent"));
         try (MockedConstruction<ScreenshotManager> screenshots = Mockito.mockConstruction(ScreenshotManager.class,
-                (mock, context) -> when(mock.takeScreenshot(any(), any(), any(), anyString(), anyBoolean()))
+                (mock, context) -> when(mock.takeScreenshot(any(), any(), anyString(), anyBoolean()))
                         .thenReturn(List.of()))) {
             helper.validateElementExists(driver, absentLocator, ValidationEnums.ValidationType.NEGATIVE);
-            verify(screenshots.constructed().getFirst()).takeScreenshot(eq(driver), isNull(), isNull(), eq("Assert"), eq(true));
+            verify(screenshots.constructed().getFirst()).takeScreenshot(eq(driver), isNull(), eq("Assert"), eq(true));
         }
     }
 }
