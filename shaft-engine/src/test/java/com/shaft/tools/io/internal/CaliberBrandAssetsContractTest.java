@@ -471,7 +471,31 @@ class CaliberBrandAssetsContractTest {
                 "Patched Allure HTML must apply tabular-nums slashed-zero to numeric badges");
         Assertions.assertTrue(lower.contains("0ms !important"),
                 "Patched Allure HTML must clamp reduced-motion durations to 0ms !important");
-        Assertions.assertTrue(lower.contains("src=\"data:image/png;base64,"), "Header brand logo must be inline data URI");
+        Assertions.assertTrue(lower.contains("src=\"data:image/svg+xml;base64,"),
+                "Header brand lockups must be inline SVG data URIs");
+        Assertions.assertTrue(lower.contains("shaft-header-lockup--light") && lower.contains("shaft-header-lockup--dark"),
+                "Header must embed paired zero-CLS light and dark Caliber vector lockups");
+        Assertions.assertTrue(lower.contains("data:font/woff2;base64,"),
+                "Patched Allure HTML must inline Caliber Duo WOFF2 @font-face rules offline");
+        Assertions.assertTrue(lower.contains("--color-status-passed-text: #14804a;")
+                && lower.contains("--color-status-passed-text: #68d391;"),
+                "Patched Allure HTML must map light and dark semantic status tokens");
+        Assertions.assertTrue(lower.contains("margin-inline-end: auto;")
+                && lower.contains("padding-inline: 24px;")
+                && lower.contains("text-align: start;")
+                && lower.contains("line-height: 0;"),
+                "Patched Allure header must enforce RTL logical spacing and zero-drift optical alignment");
+        Assertions.assertTrue(lower.contains("data-caliber-state=\"pending\"")
+                && lower.contains("data-caliber-state=\"confirmed\""),
+                "Patched Allure HTML must wire CaliberAsyncAction 4-phase zero-deformation states");
+        Assertions.assertTrue(patched.contains("var lightFavicon = 'data:image/svg+xml,"),
+                "Theme script must embed light SVG favicon data URI");
+        Assertions.assertFalse(
+                Pattern.compile("var (?:light|dark)(?:Favicon|Symbol) = '[^']*\\n").matcher(patched).find(),
+                "Theme script data-URI string literals must remain single-line valid JavaScript");
+        Assertions.assertFalse(
+                patched.contains("var lightFavicon = 'data:image/svg+xml,%3Csvg xmlns='http://"),
+                "Theme script lightFavicon literal must escape embedded single quotes to avoid JS SyntaxError");
         Assertions.assertFalse(lower.contains("filter: brightness(0) invert(1)"),
                 "Dark theme must preserve #FFFFFF-plated Caliber tile without destructive invert filter");
         Assertions.assertFalse(lower.contains("rgba(16, 42, 49"),

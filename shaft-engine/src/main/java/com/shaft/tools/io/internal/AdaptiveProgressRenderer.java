@@ -22,7 +22,8 @@ import java.util.function.BiConsumer;
  * instead discrete newline-delimited heartbeats are logged every 15s or 25% budget increment.</p>
  */
 final class AdaptiveProgressRenderer {
-    static final String ANSI_BRIGHT_GREEN = "\u001b[32;1m";
+    static final String ANSI_CALIBER_ACCENT = "\u001b[36;1m";
+    static final String ANSI_BRIGHT_GREEN = ANSI_CALIBER_ACCENT;
     static final String ANSI_DIM = "\u001b[2m";
     static final String ANSI_AMBER = "\u001b[33;1m";
     static final String ANSI_RESET = "\u001b[0m";
@@ -52,7 +53,22 @@ final class AdaptiveProgressRenderer {
             String noColor,
             boolean cucumberAnsiDisabled,
             int detectedColumns,
-            Charset consoleCharset) {
+            Charset consoleCharset,
+            String termProgram,
+            String dec2026Override) {
+
+        TerminalEnvironment(
+                boolean hasConsole,
+                String term,
+                String ci,
+                String subprocessHud,
+                String noColor,
+                boolean cucumberAnsiDisabled,
+                int detectedColumns,
+                Charset consoleCharset) {
+            this(hasConsole, term, ci, subprocessHud, noColor, cucumberAnsiDisabled,
+                    detectedColumns, consoleCharset, null, null);
+        }
 
         // System.console() can return null when redirected (JDK 25+); isTerminal() guards JDK 22-24 non-null non-TTY consoles.
         @SuppressWarnings("SystemConsoleNull")
@@ -77,7 +93,9 @@ final class AdaptiveProgressRenderer {
                     System.getenv("NO_COLOR"),
                     ansiDisabled,
                     parsePositiveInt(System.getenv("COLUMNS"), 80),
-                    charset);
+                    charset,
+                    System.getenv("TERM_PROGRAM"),
+                    System.getenv("SHAFT_DEC2026"));
         }
     }
 
@@ -86,6 +104,7 @@ final class AdaptiveProgressRenderer {
     private final Mode mode;
     private final Style style;
     private final boolean ansiColorEnabled;
+    private final boolean dec2026SyncEnabled;
     private final int maxWidth;
     private final PrintStream ttyOut;
     private final BiConsumer<Level, String> milestoneOut;
@@ -119,6 +138,9 @@ final class AdaptiveProgressRenderer {
         this.mode = resolveMode(configuredMode, effectiveEnv);
         this.style = resolveStyle(configuredStyle, effectiveEnv.consoleCharset());
         this.ansiColorEnabled = isAnsiColorEnabled(effectiveEnv);
+        this.dec2026SyncEnabled = this.mode == Mode.TTY && this.ansiColorEnabled
+                && CaliberTerminalTheme.supportsDec2026(
+                effectiveEnv.term(), effectiveEnv.termProgram(), effectiveEnv.dec2026Override());
         this.maxWidth = resolveMaxWidth(effectiveEnv.detectedColumns(), configuredMaxWidth);
         this.ttyOut = Objects.requireNonNull(ttyOut, "ttyOut");
         this.milestoneOut = Objects.requireNonNull(milestoneOut, "milestoneOut");
@@ -184,7 +206,10 @@ final class AdaptiveProgressRenderer {
                 return;
             }
             if (mode == Mode.TTY) {
-                ttyOut.print(CLEAR_LINE + formatTtyFrame(elapsedMillis, timeoutSeconds, tickIndex));
+                String rawFrame = CLEAR_LINE + formatTtyFrame(elapsedMillis, timeoutSeconds, tickIndex);
+                ttyOut.print(dec2026SyncEnabled
+                        ? CaliberTerminalTheme.DEC_SYNC_START + rawFrame + CaliberTerminalTheme.DEC_SYNC_END
+                        : rawFrame);
                 ttyOut.flush();
                 renderedAnyTtyFrame = true;
             } else {
@@ -236,11 +261,12 @@ final class AdaptiveProgressRenderer {
         char spinner = style == Style.ASCII
                 ? ASCII_SPINNER[Math.floorMod(tickIndex, ASCII_SPINNER.length)]
                 : BRAILLE_SPINNER[Math.floorMod(tickIndex, BRAILLE_SPINNER.length)];
-        String suffix = " " + pct + "% (" + elapsedSec + "s/" + Math.max(1, timeoutSeconds) + "s)";
+        String formattedPct = String.format(Locale.ROOT, "%3d%%", pct);
+        String suffix = " " + formattedPct + " (" + elapsedSec + "s/" + Math.max(1, timeoutSeconds) + "s)";
 
         int availableAfterEnds = maxWidth - 2 - suffix.length();
         if (availableAfterEnds < 8) {
-            String compact = spinner + " " + pct + "% (" + elapsedSec + "s/" + Math.max(1, timeoutSeconds) + "s)";
+            String compact = spinner + " " + formattedPct + " (" + elapsedSec + "s/" + Math.max(1, timeoutSeconds) + "s)";
             return truncateVisible(compact, maxWidth);
         }
 

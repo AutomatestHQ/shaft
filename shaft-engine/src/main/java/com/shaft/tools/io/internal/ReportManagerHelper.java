@@ -59,10 +59,6 @@ public class ReportManagerHelper {
     private static final String ANSI_BOLD_OFF = "\033[22m";
     private static final String ANSI_UNDERLINE = "\033[4m";
     private static final String ANSI_UNDERLINE_OFF = "\033[24m";
-    private static final String ANSI_BOLD_UNDERLINE = "\033[1;4m";
-    private static final String ANSI_BOLD_UNDERLINE_OFF = "\033[22;24m";
-    private static final String ANSI_BOLD_MAGENTA = "\033[1;35m";
-    private static final String ANSI_BOLD_MAGENTA_OFF = "\033[22;39m";
     private static final String ANSI_GREEN = "\033[32m";
     private static final String ANSI_RED = "\033[31m";
     private static final String ANSI_YELLOW = "\033[33m";
@@ -380,23 +376,13 @@ public class ReportManagerHelper {
         }
         System.setOut(new PrintStream(new LogRedirector(logger, Level.INFO)));
         System.setErr(new PrintStream(new LogRedirector(logger, Level.WARN)));
-        String engineVersion = "⚡ Powered by " + ANSI_BOLD_MAGENTA + "SHAFT Engine" + ANSI_BOLD_MAGENTA_OFF
-                + " v." + ANSI_BOLD + com.shaft.properties.internal.Properties.internal.shaftEngineVersion() + ANSI_BOLD_OFF
-                + " by Automatest (https://www.automatest.org/)";
-        createImportantReportEntry(engineVersion + "\n" + "Visit SHAFT's user guide "
-                + ANSI_UNDERLINE + "https://shafthq.github.io/" + ANSI_UNDERLINE_OFF + " to learn more");
+        String ver = com.shaft.properties.internal.Properties.internal.shaftEngineVersion();
+        createImportantReportEntry(CaliberTerminalTheme.formatStartupBanner(ver, isNoColor()));
     }
 
     public static void logEngineClosure() {
-        // https://stackoverflow.com/questions/4842424/list-of-ansi-color-escape-sequences
-        String copyrights = "⚡ This test run was powered by "
-                + ANSI_BOLD_MAGENTA + "SHAFT Engine" + ANSI_BOLD_MAGENTA_OFF
-                + " v." + ANSI_BOLD + com.shaft.properties.internal.Properties.internal.shaftEngineVersion() + ANSI_BOLD_OFF
-                + " by Automatest (https://www.automatest.org/)\n"
-                + "SHAFT " + ANSI_BOLD_UNDERLINE + "is and will always be 100% FREE" + ANSI_BOLD_UNDERLINE_OFF + " for commercial and private use\n"
-                + "in compliance with the " + ANSI_BOLD + "MIT license" + ANSI_BOLD_OFF + "\n"
-                + "Visit SHAFT's user guide " + ANSI_UNDERLINE + "https://shafthq.github.io/" + ANSI_UNDERLINE_OFF + " to learn more";
-        createImportantReportEntry(copyrights);
+        String ver = com.shaft.properties.internal.Properties.internal.shaftEngineVersion();
+        createImportantReportEntry(CaliberTerminalTheme.formatClosureBanner(ver, isNoColor()));
     }
 
     public static void logTestInformation(String className, String testMethodName,
@@ -405,19 +391,14 @@ public class ReportManagerHelper {
         StringBuilder reportMessage = new StringBuilder();
 
         if (totalNumberOfTests > 0) {
-            reportMessage.append("▶ Starting Execution: '");
-            reportMessage.append(currentCount);
-            reportMessage.append(" of ");
-            reportMessage.append(totalNumberOfTests);
-            reportMessage.append("' test cases in the current suite");
+            reportMessage.append("▶ [")
+                    .append(CaliberTerminalTheme.formatCaseCounter(currentCount, totalNumberOfTests))
+                    .append("] ").append(className).append('.').append(testMethodName);
         } else {
-            //it should never be ZERO
-            reportMessage.append("▶ Starting Dynamic Test Suite Execution: ");
+            reportMessage.append("▶ [Dynamic] ").append(className).append('.').append(testMethodName);
         }
-        reportMessage.append("\nTest Method: '").append(className).append(".").append(testMethodName).append("'");
-
         if (!testDescription.isEmpty()) {
-            reportMessage.append("\nTest Description: '").append(testDescription).append("'");
+            reportMessage.append("\nDescription: '").append(testDescription).append("'");
         }
 
         createImportantReportEntry(reportMessage.toString());
@@ -439,12 +420,11 @@ public class ReportManagerHelper {
     }
 
     static boolean isNoColor() {
-        String noColorEnv = System.getenv("NO_COLOR");
-        return (noColorEnv != null && !noColorEnv.isBlank()) || Boolean.getBoolean("shaft.noColor");
+        return CaliberTerminalTheme.isNoColorEnvironment(System.getenv("NO_COLOR"), System.getenv("TERM"));
     }
 
     static String stripAnsi(String value) {
-        return value == null ? "" : ANSI_ESCAPE_PATTERN.matcher(value).replaceAll("");
+        return value == null ? "" : CaliberTerminalTheme.stripTerminalEscapes(ANSI_ESCAPE_PATTERN.matcher(value).replaceAll(""));
     }
 
     static String consoleVerbosityMode() {
@@ -956,21 +936,7 @@ public class ReportManagerHelper {
     }
 
     private static String addSpacing(String log) {
-        StringBuilder augmentedText = new StringBuilder();
-
-        augmentedText.append(LINE_SEPARATOR);
-        for (String line : log.split("\n", 0)) {
-            String trimmed = line.trim();
-            var spaces = Math.round((float) (SEPARATOR_WIDTH - trimmed.length()) / 2);
-            if (spaces > 0) {
-                String padding = " ".repeat(spaces);
-                augmentedText.append(padding).append(trimmed).append(padding);
-            } else {
-                augmentedText.append(trimmed);
-            }
-            augmentedText.append(LINE_SEPARATOR);
-        }
-        return augmentedText.toString();
+        return CaliberTerminalTheme.formatReportSpacing(log, SEPARATOR_WIDTH, LINE_SEPARATOR);
     }
 
     private static String createSeparator(char ch) {
@@ -995,7 +961,7 @@ public class ReportManagerHelper {
             default -> ANSI_BOLD_CYAN;
         };
         String reset = noColor ? "" : ANSI_RESET;
-        String safeLogText = redactReportText(logText == null ? "" : logText.trim());
+        String safeLogText = redactReportText(logText == null ? "" : logText.strip());
         String rawBody = noColor ? stripAnsi(safeLogText) : safeLogText;
 
         String log = System.lineSeparator() +

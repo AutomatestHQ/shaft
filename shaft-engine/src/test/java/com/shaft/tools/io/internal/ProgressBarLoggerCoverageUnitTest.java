@@ -29,8 +29,8 @@ public class ProgressBarLoggerCoverageUnitTest {
     }
 
     @Test
-    public void progressAnsiColorShouldUsePositiveProgressGreen() {
-        Assert.assertEquals(ProgressBarLogger.progressAnsiColor(), "\u001b[32;1m");
+    public void progressAnsiColorShouldUseCaliberProgressAccent() {
+        Assert.assertEquals(ProgressBarLogger.progressAnsiColor(), "\u001b[36;1m");
         Assert.assertFalse(ProgressBarLogger.progressAnsiColor().contains("[31"));
     }
 
@@ -59,5 +59,27 @@ public class ProgressBarLoggerCoverageUnitTest {
     public void defaultConstructorShouldInitializeAndClose() {
         ProgressBarLogger logger = new ProgressBarLogger("default-constructor-coverage");
         logger.close();
+    }
+
+    @Test
+    public void adaptiveProgressRendererShouldEmitDec2026AndKeepFixedPercentageColumnWidth() {
+        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+        java.io.PrintStream out = new java.io.PrintStream(buffer, true, java.nio.charset.StandardCharsets.UTF_8);
+        AdaptiveProgressRenderer.TerminalEnvironment env = new AdaptiveProgressRenderer.TerminalEnvironment(
+                true, "xterm-ghostty", null, null, null, false, 100, java.nio.charset.StandardCharsets.UTF_8);
+        AdaptiveProgressRenderer renderer = new AdaptiveProgressRenderer(
+                "Caliber progress", "tty", "modern", 76, env, out, (lvl, msg) -> {});
+
+        String frame5 = renderer.formatTtyFrame(5_000L, 100, 1);
+        String frame10 = renderer.formatTtyFrame(10_000L, 100, 2);
+        String frame99 = renderer.formatTtyFrame(99_000L, 100, 3);
+        Assert.assertTrue(frame5.contains("  5%"), frame5);
+        Assert.assertTrue(frame10.contains(" 10%"), frame10);
+        Assert.assertTrue(frame99.contains(" 99%"), frame99);
+
+        renderer.renderTick(10_000L, 100, 2);
+        String emitted = buffer.toString(java.nio.charset.StandardCharsets.UTF_8);
+        Assert.assertTrue(emitted.startsWith(CaliberTerminalTheme.DEC_SYNC_START), emitted);
+        Assert.assertTrue(emitted.endsWith(CaliberTerminalTheme.DEC_SYNC_END), emitted);
     }
 }

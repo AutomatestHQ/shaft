@@ -14,7 +14,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -173,190 +172,13 @@ final class AllureManagerThemePatches {
             </script>
             """;
 
-    static final String ALLURE_THEME_COLORS_STYLE = """
-            <style id="shaft-allure-theme-colors">
-            :root {
-              color-scheme: light dark;
-              --caliber-font-text: 'Caliber Text', 'IBM Plex Sans', 'Lato', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-              --caliber-font-mono: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-            }
-            :root[data-theme="light"] {
-              color-scheme: light;
-            }
-            :root:not([data-theme="dark"]) {
-              --caliber-surface-l0: #ffffff;
-              --caliber-surface-l1: #f8fafc;
-              --caliber-surface-l2: #f1f5f9;
-              --color-text-primary: #00335c;
-              --color-text-secondary: #0f172a;
-              --color-text-muted: #475569;
-              --color-text-inverse: #ffffff;
-              --color-text-inverse-secondary: #cbd5e1;
-              --color-text-on-accent: #ffffff;
-              --color-icon-primary: #00335c;
-              --color-icon-secondary: #475569;
-              --color-icon-muted: #64748b;
-              --color-border-subtle: rgba(0, 51, 92, 0.10);
-              --color-border-default: rgba(0, 51, 92, 0.18);
-              --color-border-medium: #64748b;
-              --color-border-control: #64748b;
-              --color-border-strong: #00335c;
-              --color-focus-ring: #005596;
-              --color-control-bg: rgba(203, 213, 225, 0.55);
-              --color-control-bg-hover: rgba(203, 213, 225, 0.75);
-              --color-control-bg-active: rgba(203, 213, 225, 0.92);
-              --color-control-bg-ghost-hover: rgba(0, 85, 150, 0.08);
-              --color-control-bg-ghost-active: rgba(0, 85, 150, 0.14);
-              --color-nav-item-bg-hover: rgba(0, 85, 150, 0.08);
-              --color-nav-item-bg-active: rgba(0, 85, 150, 0.14);
-              --color-nav-item-bg-active-hover: rgba(0, 85, 150, 0.20);
-              --color-nav-item-text-active: #005596;
-              --color-nav-item-icon-active: #005596;
-              --color-row-bg-hover: rgba(0, 85, 150, 0.06);
-              --color-row-bg-selected: rgba(0, 85, 150, 0.10);
-              --color-row-bg-selected-hover: rgba(0, 85, 150, 0.14);
-              --color-sorter-fg-active: #005596;
-              --color-link-text: #005596;
-              --color-link-text-hover: #005596;
-              --color-link-text-active: #00335c;
-              --color-intent-primary-bg: #005596;
-              --color-intent-primary-bg-hover: #00335c;
-              --color-intent-primary-bg-active: #0f172a;
-              --color-intent-primary-text: #005596;
-              --color-intent-primary-on-bg: #ffffff;
-              --color-chart-categorical-1: #005596;
-              --color-chart-categorical-2: #00335c;
-              --color-chart-categorical-3: #94a3b8;
-              --color-chart-categorical-4: #0f172a;
-              --color-chart-categorical-5: #cbd5e1;
-              --color-tag-default-bg: rgba(203, 213, 225, 0.65);
-              --color-tag-default-text: #00335c;
-            }
-            @media (prefers-color-scheme: dark) {
-              :root:not([data-theme="light"]) {
-                color-scheme: dark;
-                --caliber-surface-l0: #0f172a;
-                --caliber-surface-l1: #162033;
-                --caliber-surface-l2: #1e293b;
-                --color-text-primary: #ffffff;
-                --color-text-secondary: #cbd5e1;
-                --color-text-muted: #94a3b8;
-                --color-text-inverse: #ffffff;
-                --color-text-inverse-secondary: #cbd5e1;
-                --color-text-on-accent: #ffffff;
-                --color-icon-primary: #ffffff;
-                --color-icon-secondary: #cbd5e1;
-                --color-icon-muted: #94a3b8;
-                --color-border-subtle: rgba(203, 213, 225, 0.12);
-                --color-border-default: #334155;
-                --color-border-medium: #64748b;
-                --color-border-control: #64748b;
-                --color-border-strong: #cbd5e1;
-                --color-focus-ring: #38bdf8;
-                --color-control-bg: rgba(203, 213, 225, 0.08);
-                --color-control-bg-hover: rgba(203, 213, 225, 0.14);
-                --color-control-bg-active: #1e293b;
-                --color-control-bg-ghost-hover: rgba(0, 85, 150, 0.18);
-                --color-control-bg-ghost-active: rgba(0, 85, 150, 0.28);
-                --color-nav-item-bg-hover: rgba(0, 85, 150, 0.18);
-                --color-nav-item-bg-active: rgba(0, 85, 150, 0.28);
-                --color-nav-item-bg-active-hover: rgba(0, 85, 150, 0.36);
-                --color-nav-item-text-active: #ffffff;
-                --color-nav-item-icon-active: #ffffff;
-                --color-row-bg-hover: rgba(203, 213, 225, 0.06);
-                --color-row-bg-selected: rgba(0, 85, 150, 0.24);
-                --color-row-bg-selected-hover: rgba(0, 85, 150, 0.32);
-                --color-sorter-fg-active: #ffffff;
-                --color-link-text: #38bdf8;
-                --color-link-text-hover: #cbd5e1;
-                --color-link-text-active: #94a3b8;
-                --color-intent-primary-bg: #005596;
-                --color-intent-primary-bg-hover: #1e293b;
-                --color-intent-primary-bg-active: #162033;
-                --color-intent-primary-text: #ffffff;
-                --color-intent-primary-on-bg: #ffffff;
-                --color-chart-categorical-1: #005596;
-                --color-chart-categorical-2: #cbd5e1;
-                --color-chart-categorical-3: #1e293b;
-                --color-chart-categorical-4: #ffffff;
-                --color-chart-categorical-5: #94a3b8;
-                --color-tag-default-bg: #1e293b;
-                --color-tag-default-text: #ffffff;
-              }
-            }
-            :root[data-theme="dark"] {
-              color-scheme: dark;
-              --caliber-surface-l0: #0f172a;
-              --caliber-surface-l1: #162033;
-              --caliber-surface-l2: #1e293b;
-              --color-text-primary: #ffffff;
-              --color-text-secondary: #cbd5e1;
-              --color-text-muted: #94a3b8;
-              --color-text-inverse: #ffffff;
-              --color-text-inverse-secondary: #cbd5e1;
-              --color-text-on-accent: #ffffff;
-              --color-icon-primary: #ffffff;
-              --color-icon-secondary: #cbd5e1;
-              --color-icon-muted: #94a3b8;
-              --color-border-subtle: rgba(203, 213, 225, 0.12);
-              --color-border-default: #334155;
-              --color-border-medium: #64748b;
-              --color-border-control: #64748b;
-              --color-border-strong: #cbd5e1;
-              --color-focus-ring: #38bdf8;
-              --color-control-bg: rgba(203, 213, 225, 0.08);
-              --color-control-bg-hover: rgba(203, 213, 225, 0.14);
-              --color-control-bg-active: #1e293b;
-              --color-control-bg-ghost-hover: rgba(0, 85, 150, 0.18);
-              --color-control-bg-ghost-active: rgba(0, 85, 150, 0.28);
-              --color-nav-item-bg-hover: rgba(0, 85, 150, 0.18);
-              --color-nav-item-bg-active: rgba(0, 85, 150, 0.28);
-              --color-nav-item-bg-active-hover: rgba(0, 85, 150, 0.36);
-              --color-nav-item-text-active: #ffffff;
-              --color-nav-item-icon-active: #ffffff;
-              --color-row-bg-hover: rgba(203, 213, 225, 0.06);
-              --color-row-bg-selected: rgba(0, 85, 150, 0.24);
-              --color-row-bg-selected-hover: rgba(0, 85, 150, 0.32);
-              --color-sorter-fg-active: #ffffff;
-              --color-link-text: #38bdf8;
-              --color-link-text-hover: #cbd5e1;
-              --color-link-text-active: #94a3b8;
-              --color-intent-primary-bg: #005596;
-              --color-intent-primary-bg-hover: #1e293b;
-              --color-intent-primary-bg-active: #162033;
-              --color-intent-primary-text: #ffffff;
-              --color-intent-primary-on-bg: #ffffff;
-              --color-chart-categorical-1: #005596;
-              --color-chart-categorical-2: #cbd5e1;
-              --color-chart-categorical-3: #1e293b;
-              --color-chart-categorical-4: #ffffff;
-              --color-chart-categorical-5: #94a3b8;
-              --color-tag-default-bg: #1e293b;
-              --color-tag-default-text: #ffffff;
-            }
-            @keyframes caliberConfirmPulse {
-              0% { transform: scale(0.97); opacity: 0.85; }
-              60% { transform: scale(1.02); opacity: 1; }
-              100% { transform: scale(1); opacity: 1; }
-            }
-            @keyframes caliberOpticalIconSwap {
-              0% { opacity: 0; transform: scale(0.9); }
-              100% { opacity: 1; transform: scale(1); }
-            }
-            .caliber-confirm-pulse {
-              animation: caliberConfirmPulse 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-            }
-            .caliber-optical-icon-swap {
-              animation: caliberOpticalIconSwap 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
-            }
-            </style>
-            """;
+    static final String ALLURE_THEME_COLORS_STYLE = AllureCaliberThemeAssets.ALLURE_THEME_COLORS_STYLE;
 
     private static final String ALLURE_OVERVIEW_PANEL_STYLE = """
             <style id="shaft-overview-panel-style">
             #shaft-overview-toggle-wrap {
                 position: fixed;
-                right: 20px;
+                inset-inline-end: 20px;
                 bottom: max(16px, env(safe-area-inset-bottom));
                 z-index: 2147483000;
             }
@@ -422,7 +244,7 @@ final class AllureManagerThemePatches {
             #shaft-overview-close {
                 position: absolute;
                 top: 8px;
-                right: 8px;
+                inset-inline-end: 8px;
                 z-index: 1;
                 width: 40px;
                 height: 40px;
@@ -527,205 +349,6 @@ final class AllureManagerThemePatches {
             </script>
             """;
 
-    private static final String ALLURE_HEADER_BUTTONS_STYLE = """
-            <style id="shaft-header-buttons-style">
-            html, body {
-              max-width: 100%;
-              overflow-x: clip;
-              min-height: 100svh;
-            }
-
-            code,
-            pre,
-            [class*="stacktrace"],
-            [class*="stack-trace"],
-            [data-testid*="stacktrace"] {
-              font-family: var(--caliber-font-mono, 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace);
-            }
-
-            .duration,
-            .summary-widget__stats,
-            .statistic__value,
-            .tree__duration,
-            [class*="duration"],
-            [class*="statistic"],
-            [data-testid*="duration"],
-            [data-testid*="count"] {
-              font-variant-numeric: tabular-nums slashed-zero;
-            }
-
-            #shaft-header-buttons {
-              display: flex;
-              justify-content: flex-end;
-              align-items: center;
-              flex-wrap: wrap;
-              gap: 8px;
-              box-sizing: border-box;
-              padding: 10px 24px;
-              font-family: inherit;
-              background: var(--caliber-surface-l0, #ffffff);
-              border-bottom: 1px solid var(--color-border-subtle, rgba(0, 51, 92, 0.10));
-            }
-
-            :root[data-theme="light"] #shaft-header-buttons {
-              background: var(--caliber-surface-l0, #ffffff);
-              border-bottom-color: rgba(0, 51, 92, 0.10);
-            }
-
-            .shaft-header-brand {
-              display: block;
-              width: 32px;
-              height: 32px;
-              margin-right: auto;
-              border-radius: 7.5px;
-              border: 1px solid #cbd5e1;
-              background: #ffffff;
-              object-fit: contain;
-            }
-
-            @media (prefers-color-scheme: dark) {
-              :root:not([data-theme="light"]) #shaft-header-buttons {
-                background: var(--caliber-surface-l0, #0f172a);
-                border-bottom-color: #334155;
-              }
-
-              :root:not([data-theme="light"]) .shaft-header-brand {
-                background: #ffffff;
-                border-color: rgba(255, 255, 255, 0.24);
-              }
-            }
-
-            :root[data-theme="dark"] #shaft-header-buttons {
-              background: var(--caliber-surface-l0, #0f172a);
-              border-bottom-color: #334155;
-            }
-
-            :root[data-theme="dark"] .shaft-header-brand {
-              background: #ffffff;
-              border-color: rgba(255, 255, 255, 0.24);
-            }
-
-            .shaft-theme-select {
-              padding: 5px 10px;
-              border-radius: 999px;
-              font-family: inherit;
-              font-size: 13px;
-              font-weight: 600;
-              line-height: 1.2;
-              background: var(--color-control-bg, rgba(203, 213, 225, 0.55));
-              color: var(--color-text-primary, #00335c);
-              border: 1px solid var(--color-border-control, #64748b);
-              cursor: pointer;
-            }
-
-            .shaft-theme-select:focus-visible {
-              outline: 2px solid var(--color-focus-ring, #005596);
-              outline-offset: 2px;
-            }
-
-            .shaft-theme-select option {
-              background: var(--caliber-surface-l0, #ffffff);
-              color: #0f172a;
-            }
-
-            @media (prefers-color-scheme: dark) {
-              :root:not([data-theme="light"]) .shaft-theme-select option {
-                background: var(--caliber-surface-l1, #162033);
-                color: #ffffff;
-              }
-            }
-
-            :root[data-theme="dark"] .shaft-theme-select option {
-              background: var(--caliber-surface-l1, #162033);
-              color: #ffffff;
-            }
-
-            .shaft-header-btn {
-              display: inline-flex;
-              align-items: center;
-              gap: 6px;
-              padding: 6px 14px;
-              border-radius: 999px;
-              font-family: var(--caliber-font-text, inherit);
-              font-size: 13px;
-              font-weight: 600;
-              line-height: 1.2;
-              white-space: nowrap;
-              text-decoration: none;
-              cursor: pointer;
-              transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 100ms cubic-bezier(0.22, 1, 0.36, 1);
-            }
-
-            .shaft-header-btn:active {
-              transform: scale(0.97);
-            }
-
-            .shaft-header-btn:focus-visible {
-              outline: 2px solid var(--color-focus-ring, #005596);
-              outline-offset: 2px;
-            }
-
-            .shaft-header-btn--primary {
-              background: var(--color-intent-primary-bg, #005596);
-              color: var(--color-intent-primary-on-bg, #ffffff);
-              border: 1px solid var(--color-border-control, #64748b);
-            }
-
-            .shaft-header-btn--primary:active {
-              background: var(--color-intent-primary-bg-active, #0f172a);
-            }
-
-            .shaft-header-btn--secondary {
-              background: var(--color-control-bg, rgba(203, 213, 225, 0.55));
-              color: var(--color-text-primary, #00335c);
-              border: 1px solid var(--color-border-control, #64748b);
-            }
-
-            .shaft-header-btn--secondary:active {
-              background: var(--color-control-bg-active, rgba(203, 213, 225, 0.92));
-            }
-
-            @media (hover: hover) and (pointer: fine) {
-              .shaft-header-btn--primary:hover {
-                background: var(--color-intent-primary-bg-hover, #00335c);
-              }
-
-              .shaft-header-btn--secondary:hover {
-                background: var(--color-control-bg-hover, rgba(203, 213, 225, 0.75));
-              }
-            }
-
-            .shaft-header-btn-star {
-              font-size: 13px;
-              line-height: 1;
-            }
-
-            @media (max-width: 480px) {
-              #shaft-header-buttons {
-                padding: 8px 12px;
-                gap: 6px;
-                max-width: 100%;
-              }
-
-              .shaft-theme-select,
-              .shaft-header-btn {
-                min-height: 40px;
-                max-width: 100%;
-                padding: 5px 10px;
-                font-size: 12px;
-              }
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-              *, *::before, *::after {
-                animation-duration: 0ms !important;
-                animation-iteration-count: 1 !important;
-                transition-duration: 0ms !important;
-              }
-            }
-            </style>
-            """;
-
     static String allureOverviewPanelPatch() {
         String overviewHtml = CheckpointCounter.overviewReportHtml();
         if (overviewHtml.isEmpty()) {
@@ -745,120 +368,24 @@ final class AllureManagerThemePatches {
                 + ALLURE_OVERVIEW_PANEL_SCRIPT;
     }
 
-    private static final String ALLURE_THEME_SCRIPT = """
-            <script id="shaft-theme-script">
-            (function () {
-              var root = document.documentElement;
-              var select = document.getElementById('shaft-theme-select');
-              var key = 'shaft-report-theme';
-              var frameSelector = '#shaft-overview-frame, iframe.attachment__iframe, iframe.shaft-allure-html-preview';
-              function currentMode() {
-                var attr = root.getAttribute('data-theme');
-                return (attr === 'dark' || attr === 'light') ? attr : 'system';
-              }
-              function syncOverviewFrame(mode) {
-                var frame = document.getElementById('shaft-overview-frame');
-                try {
-                  if (frame && frame.contentDocument && frame.contentDocument.documentElement) {
-                    var docRoot = frame.contentDocument.documentElement;
-                    if (mode === 'system') { docRoot.removeAttribute('data-theme'); }
-                    else { docRoot.setAttribute('data-theme', mode); }
-                  }
-                } catch (e) {}
-              }
-              function postThemeToFrame(frame, mode) {
-                var effective = mode === 'system'
-                  ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-                  : mode;
-                try {
-                  if (frame && frame.contentWindow) {
-                    frame.contentWindow.postMessage({ shaftTraceTheme: effective }, '*');
-                  }
-                } catch (e) {}
-              }
-              function bindFrameSync(frame) {
-                if (!frame || frame.getAttribute('data-shaft-theme-bound') === 'true') { return; }
-                frame.setAttribute('data-shaft-theme-bound', 'true');
-                var syncOne = function () {
-                  var m = currentMode();
-                  if (frame.id === 'shaft-overview-frame') { syncOverviewFrame(m); }
-                  else { postThemeToFrame(frame, m); }
-                };
-                frame.addEventListener('load', syncOne);
-                syncOne();
-              }
-              function syncAllFrames(mode) {
-                var activeMode = mode || currentMode();
-                syncOverviewFrame(activeMode);
-                document.querySelectorAll(frameSelector).forEach(function (frame) {
-                  bindFrameSync(frame);
-                  if (frame.id !== 'shaft-overview-frame') { postThemeToFrame(frame, activeMode); }
-                });
-              }
-              function applyMode(mode) {
-                var valid = (mode === 'dark' || mode === 'light') ? mode : 'system';
-                if (valid === 'system') { root.removeAttribute('data-theme'); }
-                else { root.setAttribute('data-theme', valid); }
-                if (select) { select.value = valid; }
-                syncAllFrames(valid);
-                return valid;
-              }
-              window.shaftSyncThemeFrames = syncAllFrames;
-              var initial = 'system';
-              try { initial = localStorage.getItem(key) || 'system'; } catch (e) {}
-              applyMode(initial);
-              if (select) {
-                select.addEventListener('change', function () {
-                  var next = applyMode(select.value);
-                  try { localStorage.setItem(key, next); } catch (e) {}
-                });
-              }
-              document.addEventListener('DOMContentLoaded', function () { syncAllFrames(); });
-              if (window.MutationObserver) {
-                new MutationObserver(function () {
-                  document.querySelectorAll(frameSelector).forEach(bindFrameSync);
-                }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-              }
-              if (window.matchMedia) {
-                var mq = window.matchMedia('(prefers-color-scheme: dark)');
-                var onChange = function () {
-                  if (!root.hasAttribute('data-theme')) { applyMode('system'); }
-                };
-                if (mq.addEventListener) { mq.addEventListener('change', onChange); }
-                else if (mq.addListener) { mq.addListener(onChange); }
-              }
-            })();
-            </script>
-            """;
-
     static String allureHeaderButtonsPatch() {
-        return ALLURE_HEADER_BUTTONS_STYLE
-                + "<div id=\"" + ALLURE_HEADER_BUTTONS_ID + "\">"
-                + "<img class=\"shaft-header-brand\" src=\"" + shaftHeaderLogoDataUri()
-                + "\" width=\"32\" height=\"32\" alt=\"SHAFT logo\">"
-                + "<select id=\"shaft-theme-select\" class=\"shaft-theme-select\" aria-label=\"Color theme mode\">"
-                + "<option value=\"system\">Theme: System</option>"
-                + "<option value=\"light\">Theme: Light</option>"
-                + "<option value=\"dark\">Theme: Dark</option>"
-                + "</select>"
-                + "<a class=\"shaft-header-btn shaft-header-btn--primary\" href=\"https://docs.automatest.org\""
-                + " target=\"_blank\" rel=\"noopener\">User Guide</a>"
-                + "<a class=\"shaft-header-btn shaft-header-btn--secondary\" href=\"https://github.com/AutomatestHQ/shaft\""
-                + " target=\"_blank\" rel=\"noopener\" aria-label=\"Star SHAFT on GitHub\">"
-                + "<span class=\"shaft-header-btn-star\" aria-hidden=\"true\">&#9733;</span> Star SHAFT</a>"
-                + "</div>"
-                + ALLURE_THEME_SCRIPT;
+        return AllureCaliberThemeAssets.allureHeaderButtonsPatch();
     }
 
-    static String shaftHeaderLogoDataUri() {
-        try (InputStream logo = AllureManagerThemePatches.class.getResourceAsStream("/images/shaft_report_logo.png")) {
-            if (logo == null) {
-                throw new IllegalStateException("Bundled SHAFT report logo is missing.");
-            }
-            return "data:image/png;base64," + Base64.getEncoder().encodeToString(logo.readAllBytes());
-        } catch (IOException exception) {
-            throw new IllegalStateException("Failed to embed the SHAFT report logo.", exception);
-        }
+    static String shaftLockupLightDataUri() {
+        return AllureCaliberThemeAssets.shaftLockupLightDataUri();
+    }
+
+    static String shaftLockupDarkDataUri() {
+        return AllureCaliberThemeAssets.shaftLockupDarkDataUri();
+    }
+
+    static String shaftCaliberSymbolLightDataUri() {
+        return AllureCaliberThemeAssets.shaftCaliberSymbolLightDataUri();
+    }
+
+    static String shaftCaliberSymbolDarkDataUri() {
+        return AllureCaliberThemeAssets.shaftCaliberSymbolDarkDataUri();
     }
 
     record RawScanResult(boolean previewFixPresent, boolean previewScriptPresent, boolean themeColorsPresent,

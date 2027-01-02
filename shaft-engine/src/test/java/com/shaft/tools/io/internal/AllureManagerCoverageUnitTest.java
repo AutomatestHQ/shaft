@@ -301,7 +301,7 @@ public class AllureManagerCoverageUnitTest {
         Assert.assertEquals(html.split("rel=\"noopener\"", -1).length - 1, 2, html);
         Assert.assertEquals(html.split("class=\"shaft-header-brand\"", -1).length - 1, 1, html);
         Assert.assertEquals(html.split("alt=\"SHAFT logo\"", -1).length - 1, 1, html);
-        Assert.assertEquals(html.split("src=\"data:image/png;base64,", -1).length - 1, 1, html);
+        Assert.assertEquals(html.split(java.util.regex.Pattern.quote("src=\"data:image/svg+xml;base64,"), -1).length - 1, 2, html);
         Assert.assertTrue(html.contains(":root[data-theme=\"dark\"] .shaft-header-brand"), html);
         Assert.assertFalse(html.contains("filter: brightness(0) invert(1)"), html);
         Assert.assertTrue(html.contains("User Guide"), html);
@@ -842,6 +842,20 @@ public class AllureManagerCoverageUnitTest {
         Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli("not-semver"));
         Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli("1.2.3-"));
         Assert.assertFalse(AllureManagerCliHelper.tryProvisionAllureCli("1.2.3-a-b"));
+    }
+
+    @Test
+    public void resolveReportLogoAndCaliberSvgDataUrisShouldResolveOffline() {
+        String caliber = AllureManager.resolveReportLogo("caliber");
+        String legacy = AllureManager.resolveReportLogo(
+                "https://raw.githubusercontent.com/AutomatestHQ/shaft/main/shaft-engine/src/main/resources/images/shaft_report_logo.png");
+        Assert.assertTrue(caliber.startsWith("data:image/svg+xml;base64,"), caliber);
+        Assert.assertEquals(legacy, caliber);
+        Assert.assertEquals(AllureManager.resolveReportLogo("https://example.org/logo.svg"), "https://example.org/logo.svg");
+        Assert.assertTrue(AllureManagerThemePatches.shaftLockupLightDataUri().startsWith("data:image/svg+xml;base64,"));
+        Assert.assertTrue(AllureManagerThemePatches.shaftLockupDarkDataUri().startsWith("data:image/svg+xml;base64,"));
+        Assert.assertTrue(AllureManagerThemePatches.shaftCaliberSymbolLightDataUri().startsWith("data:image/svg+xml;base64,"));
+        Assert.assertTrue(AllureManagerThemePatches.shaftCaliberSymbolDarkDataUri().startsWith("data:image/svg+xml;base64,"));
     }
 
     private static void restoreSysProp(String key, @org.jspecify.annotations.Nullable String value) {

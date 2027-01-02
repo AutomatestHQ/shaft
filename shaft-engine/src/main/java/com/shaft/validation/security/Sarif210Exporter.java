@@ -138,7 +138,7 @@ public final class Sarif210Exporter {
         sb.append("      \"tool\": {\n");
         sb.append("        \"driver\": {\n");
         sb.append("          \"name\": \"SHAFT-DAST\",\n");
-        sb.append("          \"informationUri\": \"https://shafthq.github.io/\"\n");
+        sb.append("          \"informationUri\": \"https://docs.automatest.org/\"\n");
         sb.append("        }\n");
         sb.append("      },\n");
         sb.append("      \"results\": [");

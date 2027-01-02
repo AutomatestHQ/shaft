@@ -169,13 +169,14 @@ public interface Allure extends EngineProperties<Allure> {
     boolean generateReport();
 
     /**
-     * URL pointing to a custom logo image that replaces the default SHAFT logo in the Allure report.
-     * <p>Property key: {@code allure.customLogo} — default: SHAFT report logo on GitHub
+     * Logo token, file path, data URI, or URL displayed in the generated Allure report sidebar.
+     * <p>Property key: {@code allure.customLogo} — default: {@code caliber} (resolves offline to
+     * SHAFT's embedded Caliber squircle vector mark with zero external network fetches).
      *
-     * @return a URL string for the custom logo image
+     * @return configured logo identifier, path, or URL string
      */
     @Key("allure.customLogo")
-    @DefaultValue("https://raw.githubusercontent.com/AutomatestHQ/shaft/main/shaft-engine/src/main/resources/images/shaft_report_logo.png")
+    @DefaultValue("caliber")
     String customLogo();
 
     /**

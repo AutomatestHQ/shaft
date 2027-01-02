@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * or emit progress output. Longer operations render either an in-place single-line {@code tty} bar
  * or discrete {@code milestone} heartbeats depending on runtime mode and environment.</p>
  *
- * @see <a href="https://shafthq.github.io/">SHAFT User Guide</a>
+ * @see <a href="https://docs.automatest.org/">SHAFT User Guide</a>
  */
 public class ProgressBarLogger implements AutoCloseable {
     private static final int DEFAULT_TIMEOUT_SECONDS = 30;
@@ -177,7 +177,7 @@ public class ProgressBarLogger implements AutoCloseable {
     }
 
     static String progressAnsiColor() {
-        return AdaptiveProgressRenderer.ANSI_BRIGHT_GREEN;
+        return AdaptiveProgressRenderer.ANSI_CALIBER_ACCENT;
     }
 
     /**

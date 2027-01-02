@@ -186,12 +186,26 @@ public class AllureManager {
         }
     }
 
+    private static final String LEGACY_GITHUB_REPORT_LOGO_URL =
+            "https://raw.githubusercontent.com/automatesthq/shaft/main/shaft-engine/src/main/resources/images/shaft_report_logo.png";
+
+    private static boolean isDefaultCaliberLogoToken(String lower) {
+        return "caliber".equals(lower) || LEGACY_GITHUB_REPORT_LOGO_URL.equals(lower);
+    }
+
+    private static boolean isExternalOrInlineLogoUri(String lower) {
+        return lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("data:");
+    }
+
     static String resolveReportLogo(String logo) {
         if (logo == null || logo.isBlank()) {
             return logo;
         }
         String lower = logo.trim().toLowerCase(Locale.ROOT);
-        if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("data:")) {
+        if (isDefaultCaliberLogoToken(lower)) {
+            return AllureManagerThemePatches.shaftCaliberSymbolLightDataUri();
+        }
+        if (isExternalOrInlineLogoUri(lower)) {
             return logo;
         }
         try {

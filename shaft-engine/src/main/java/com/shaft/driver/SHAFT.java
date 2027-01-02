@@ -44,7 +44,7 @@ import java.util.function.Consumer;
  * {@link Auth}, {@link Contracts}, {@link CLI}, {@link DB}, {@link Validations},
  * {@link TestData}, {@link Properties}, {@link Infrastructure}, and {@link Report}.</p>
  *
- * @see <a href="https://shafthq.github.io/">SHAFT User Guide</a>
+ * @see <a href="https://docs.automatest.org/">SHAFT User Guide</a>
  * @see GUI.WebDriver
  * @see API
  */
@@ -75,7 +75,7 @@ public class SHAFT {
          * for browser navigation, element interaction, touch gestures, alert
          * handling, and assertions.
          *
-         * @see <a href="https://shafthq.github.io/">SHAFT User Guide</a>
+         * @see <a href="https://docs.automatest.org/">SHAFT User Guide</a>
          */
         public static class WebDriver implements Driver {
             DriverFactoryHelper helper;
@@ -535,7 +535,7 @@ public class SHAFT {
      * and executing HTTP, GraphQL, and gRPC requests.
      *
      * @see RequestBuilder
-     * @see <a href="https://shafthq.github.io/">SHAFT User Guide &ndash; API Testing</a>
+     * @see <a href="https://docs.automatest.org/">SHAFT User Guide &ndash; API Testing</a>
      */
     @SuppressWarnings("deprecation")
     public static class API {
