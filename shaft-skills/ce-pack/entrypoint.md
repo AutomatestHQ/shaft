@@ -4,7 +4,7 @@ Follow `.chaos-engine/skills/chaos-engine/SKILL.md`; [profile.json](profile.json
 
 - `AutomatestHQ/shaft` (`main`); Task branches use `ChaosEngine/*` off fetched `origin/main`; done = merged.
 - Keys, owner email attribution, sharing: `~/.config/chaos-engine/authorizations.md`; else ask before signing as, attributing to, or sharing for the owner.
-- Never trigger `E2E Tests`/`Local E2E Tests`; user-facing edits open a PR on `ShaftHQ/shafthq.github.io` (`master`).
+- Never trigger `E2E Tests`/`Local E2E Tests`; user-facing edits open a PR on `AutomatestHQ/docs` (`main`).
 - Routes: [references](references/routing.md); local: [workstation local coding agent](references/playbooks/workstation-local-coding-agent.md).
 
 ## Multi-ticket assignment orchestration

@@ -39,8 +39,8 @@
   "companionRepositories": [
     {
       "purpose": "public-documentation",
-      "repository": "ShaftHQ/shafthq.github.io",
-      "defaultBranch": "master"
+      "repository": "AutomatestHQ/docs",
+      "defaultBranch": "main"
     }
   ]
 }
