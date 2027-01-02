@@ -75,15 +75,6 @@ public final class BrowserStackOrphanSessionCleaner {
      * @param buildName     exact BrowserStack build name (required, non-blank)
      * @return the number of orphaned running sessions terminated with HTTP 2xx
      */
-    private record CleanupScope(
-            String apiBaseUrl,
-            HttpClient httpClient,
-            String userName,
-            String accessKey,
-            String projectName,
-            String buildName) {
-    }
-
     public static int cleanupOrphanSessions(
             @Nullable String apiBaseUrl,
             @Nullable HttpClient httpClient,
@@ -388,5 +379,14 @@ public final class BrowserStackOrphanSessionCleaner {
         return HttpClient.newBuilder()
                 .connectTimeout(timeout)
                 .build();
+    }
+
+    private record CleanupScope(
+            String apiBaseUrl,
+            HttpClient httpClient,
+            String userName,
+            String accessKey,
+            String projectName,
+            String buildName) {
     }
 }
