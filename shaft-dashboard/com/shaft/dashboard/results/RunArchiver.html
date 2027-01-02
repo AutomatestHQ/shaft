@@ -112,9 +112,10 @@
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;platform,
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Consumer.html" title="class or interface in java.util.function" class="external-link">Consumer</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;logger)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Archives <code>allure-results/</code> (or <code>target/allure-results/</code>) and
-<code>target/surefire-reports/TEST-*.xml</code> into a collision-safe folder under
-<code>target/run-archive/</code>.</div>
+<div class="block">Archives <code>allure-results/</code> (or <code>target/allure-results/</code>),
+<code>target/surefire-reports/TEST-*.xml</code>, and any per-run mobile diagnostic logs
+(<code>last-run-appium.log</code>, <code>mobile-preflight.log</code>) into a collision-safe folder
+under <code>target/run-archive/</code>.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#pruneArchives(java.nio.file.Path,int)" class="member-name-link">pruneArchives</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;rootDir,
@@ -165,9 +166,10 @@ and safely deletes older directories without following symlinks.</div>
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;scopeTag,
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;platform,
  @Nullable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/Consumer.html" title="class or interface in java.util.function" class="external-link">Consumer</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&nbsp;logger)</span></div>
-<div class="block">Archives <code>allure-results/</code> (or <code>target/allure-results/</code>) and
-<code>target/surefire-reports/TEST-*.xml</code> into a collision-safe folder under
-<code>target/run-archive/</code>.</div>
+<div class="block">Archives <code>allure-results/</code> (or <code>target/allure-results/</code>),
+<code>target/surefire-reports/TEST-*.xml</code>, and any per-run mobile diagnostic logs
+(<code>last-run-appium.log</code>, <code>mobile-preflight.log</code>) into a collision-safe folder
+under <code>target/run-archive/</code>.</div>
 </div>
 </section>
 </li>
