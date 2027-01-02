@@ -659,13 +659,12 @@ class InferPrClassificationLabelTest(unittest.TestCase):
             old_path = os.environ.get("PATH", "")
             os.environ["PATH"] = f"{stub_bin}{os.pathsep}{old_path}"
             try:
+                snippet = (
+                    "from scripts.ci.infer_pr_classification_label import apply_labels; "
+                    "import sys; sys.exit(0 if not apply_labels('AutomatestHQ/shaft', 1, ('bug',)) else 2)"
+                )
                 proc = subprocess.run(
-                    [
-                        sys.executable,
-                        "-c",
-                        "from scripts.ci.infer_pr_classification_label import apply_labels; "
-                        "import sys; sys.exit(0 if not apply_labels('AutomatestHQ/shaft', 1, ('bug',)) else 2)",
-                    ],
+                    [sys.executable, "-c", snippet],
                     cwd=ROOT,
                     env=os.environ.copy(),
                     capture_output=True,
