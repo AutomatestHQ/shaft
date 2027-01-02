@@ -171,7 +171,7 @@ public class DriverFactoryHelper {
         if (previous != null && previous != driver) {
             liveDrivers.remove(previous);
             boolean wrappedByNewDriver = driver instanceof SelfHealingDriver selfHealing
-                    && selfHealing.getDelegate() == previous;
+                    && java.util.Objects.equals(selfHealing.getDelegate(), previous);
             if (!wrappedByNewDriver) {
                 RemoteSessionShutdownHook.unregister(previous);
             }
