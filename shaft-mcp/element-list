@@ -1,4 +1,6 @@
 com.shaft.mcp
+com.shaft.mcp.aib
+com.shaft.mcp.audio
 com.shaft.mcp.design
 com.shaft.mcp.evidence
 com.shaft.mcp.fleet
@@ -7,6 +9,7 @@ com.shaft.mcp.governance
 com.shaft.mcp.guard
 com.shaft.mcp.motion
 com.shaft.mcp.oracles
+com.shaft.mcp.rag
 com.shaft.mcp.toolset
 com.shaft.mcp.ui
 com.shaft.mcp.visual
