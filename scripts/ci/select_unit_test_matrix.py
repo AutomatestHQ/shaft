@@ -59,6 +59,7 @@ FULL_FANOUT_EXACT_FILES: frozenset[str] = frozenset(
         "scripts/ci/build_retry.sh",
         "scripts/ci/flaky_report.py",
         "scripts/ci/shard_test_selector.py",
+        "scripts/ci/unit-test-scope.txt",
         "scripts/ci/unit_test_discovery.py",
         "scripts/ci/select_unit_test_matrix.py",
         "scripts/ci/mvn_offline_probe.sh",

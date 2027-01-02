@@ -165,7 +165,28 @@ class WorkflowTestGatingTest(unittest.TestCase):
         )
         missing_sel = gating.shaft_engine_selector_guard_findings(root)
         self.assertEqual(3, len(missing_sel), missing_sel)
-        self.assertTrue(any("missing a single-quoted" in f for f in missing_sel), missing_sel)
+        self.assertTrue(any("--scope-file/--test-root pair" in f for f in missing_sel), missing_sel)
+
+        # --scope-file pointing at a missing manifest fails closed; valid manifest + test-root passes.
+        (root / ".github/workflows/pr-gate.yml").write_text(
+            "jobs:\n"
+            "  unit-tests:\n"
+            "    steps:\n"
+            "      - name: Run shaft-engine unit tests\n"
+            "        run: |\n"
+            '          SHARD_TESTS="$(python3 scripts/ci/shard_test_selector.py --index 1 --total 5 '
+            "--scope-file scripts/ci/unit-test-scope.txt --test-root shaft-engine/src/test/java "
+            '--verify-test-root shaft-engine/src/test/java)"\n',
+            encoding="utf-8",
+        )
+        missing_manifest = gating.shaft_engine_selector_guard_findings(root)
+        self.assertEqual(1, len(missing_manifest), missing_manifest)
+        self.assertIn("missing --scope-file", missing_manifest[0])
+
+        scope_file = root / "scripts/ci/unit-test-scope.txt"
+        scope_file.parent.mkdir(parents=True)
+        scope_file.write_text("com/shaft/test/unittests/*\n", encoding="utf-8")
+        self.assertEqual([], gating.shaft_engine_selector_guard_findings(root))
 
         # Narrowed prefix path under shaft-engine/src/test/java must also fail closed.
         (root / ".github/workflows/pr-gate.yml").write_text(

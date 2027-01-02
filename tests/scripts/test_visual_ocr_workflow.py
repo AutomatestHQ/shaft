@@ -192,7 +192,9 @@ class VisualOcrWorkflowTest(unittest.TestCase):
         for grid_job in ("Ubuntu_Firefox_Grid", "Ubuntu_Chrome_Grid", "Ubuntu_MicrosoftEdge_Grid"):
             test_step = next(step for step in e2e["jobs"][grid_job]["steps"] if "-Dtest=" in step.get("run", ""))
             self.assertEqual("${{ github.event.inputs.tests }}", test_step.get("env", {}).get("INPUT_TESTS"))
-            self.assertIn('"-Dtest=${INPUT_TESTS:-${GLOBAL_TESTING_SCOPE}}"', test_step["run"])
+            self.assertIn('--e2e-exclusions', test_step["run"])
+            self.assertIn('--base-scope "$GLOBAL_TESTING_SCOPE"', test_step["run"])
+            self.assertIn('"-Dtest=${TEST_SELECTOR}"', test_step["run"])
 
         local_e2e = yaml.safe_load(LOCAL_WORKFLOW.read_text(encoding="utf-8"))
         for job_name, job in local_e2e.get("jobs", {}).items():
@@ -488,8 +490,8 @@ class WindowsLocalCommandLineTest(unittest.TestCase):
                 # The selector may live in step env so the shell does not interpolate ${{ }}.
                 # build_retry.sh prefixes the same mvn line (#8108) and must stay on bash.
                 maven_scope = "GLOBAL_TESTING_SCOPE" in f"{run}\n{env_values}" and (
-                    stripped.startswith("mvn")
-                    or stripped.startswith("bash scripts/ci/build_retry.sh ")
+                    "bash scripts/ci/build_retry.sh " in run
+                    or stripped.startswith("mvn")
                 )
                 if maven_scope:
                     checked += 1
