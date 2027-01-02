@@ -393,6 +393,7 @@
       customMethod: document.getElementById('run-custom-method').value || '',
       browser: document.getElementById('run-browser').value,
       headless: document.getElementById('run-headless').checked,
+      verboseMobileLogs: Boolean(document.getElementById('run-verbose-mobile-logs')?.checked),
       profile: document.getElementById('run-profile').value || '',
       parameters,
       batchMode: state.batchMode,

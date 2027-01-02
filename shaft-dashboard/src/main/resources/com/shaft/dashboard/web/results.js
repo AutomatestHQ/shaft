@@ -506,6 +506,45 @@
     });
   });
 
+  document.getElementById('btn-export-diagnostic-zip')?.addEventListener('click', ev => {
+    const btn = ev.currentTarget;
+    const arch = state.selectedArchive || '';
+    const url = arch
+      ? `/api/results/diagnostic-bundle?archive=${encodeURIComponent(arch)}`
+      : '/api/results/diagnostic-bundle';
+    D.runCaliberAsyncAction(btn, {
+      pendingLabel: 'Bundling...',
+      successLabel: 'Downloaded Bundle',
+      action: async () => {
+        const res = await fetch(url, { headers: D.authHeaders() });
+        if (res.status === 401) {
+          window.ShaftDash?.openAuthModal?.();
+          throw new Error('Unauthorized (HTTP 401)');
+        }
+        if (!res.ok) {
+          let msg = `Diagnostic bundle failed (HTTP ${res.status})`;
+          try { const d = await res.json(); if (d.error) msg = d.error; } catch (_) {}
+          throw new Error(msg);
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get('Content-Disposition') || '';
+        const match = cd.match(/filename="([^"]+)"/);
+        const fileName = match ? match[1] : `diagnostic-bundle-${arch || 'current'}.zip`;
+        const objUrl = URL.createObjectURL(blob);
+        try {
+          const a = document.createElement('a');
+          a.href = objUrl;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        } finally {
+          setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+        }
+      }
+    });
+  });
+
   document.getElementById('btn-clear-console')?.addEventListener('click', () => {
     state.logLines = [];
     document.getElementById('console-output').textContent = '';

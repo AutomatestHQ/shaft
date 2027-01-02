@@ -35,17 +35,22 @@ public final class RunArchiver {
     }
 
     /**
-     * Archives {@code allure-results/} (or {@code target/allure-results/}) and
-     * {@code target/surefire-reports/TEST-*.xml} into a collision-safe folder under
-     * {@code target/run-archive/}.
+     * Archives {@code allure-results/} (or {@code target/allure-results/}),
+     * {@code target/surefire-reports/TEST-*.xml}, and any per-run mobile diagnostic logs
+     * ({@code last-run-appium.log}, {@code mobile-preflight.log}) into a collision-safe folder
+     * under {@code target/run-archive/}.
      */
     public @Nullable String archiveRunResults(
             Path repoRoot, @Nullable String scopeTag, @Nullable String platform, @Nullable Consumer<String> logger) {
         Path allureDir = resolvePopulatedAllureDir(repoRoot);
         Path surefireDir = repoRoot.resolve("target/surefire-reports");
+        Path appiumLog = repoRoot.resolve("target/shaft-dashboard/last-run-appium.log");
+        Path preflightLog = repoRoot.resolve("target/shaft-dashboard/mobile-preflight.log");
         boolean hasAllure = allureDir != null;
         boolean hasSurefire = hasSurefireXmls(surefireDir);
-        if (!hasAllure && !hasSurefire) {
+        boolean hasAppiumLog = isRegularNoSymlink(appiumLog);
+        boolean hasPreflightLog = isRegularNoSymlink(preflightLog);
+        if (!hasAllure && !hasSurefire && !hasAppiumLog && !hasPreflightLog) {
             return null;
         }
 
@@ -61,6 +66,12 @@ public final class RunArchiver {
                 copyDirectoryNoSymlinks(allureDir, staging.resolve("allure-results"));
             }
             copySurefireXmls(surefireDir, staging.resolve("surefire-reports"));
+            if (hasAppiumLog) {
+                Files.copy(appiumLog, staging.resolve("appium-server.log"), StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (hasPreflightLog) {
+                Files.copy(preflightLog, staging.resolve("mobile-preflight.log"), StandardCopyOption.REPLACE_EXISTING);
+            }
             String moved = moveStagingIntoArchive(archiveRoot, staging, baseName);
             staging = null;
             return moved;
@@ -74,6 +85,10 @@ public final class RunArchiver {
                 deleteDirectoryRecursively(staging);
             }
         }
+    }
+
+    private static boolean isRegularNoSymlink(Path p) {
+        return Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(p);
     }
 
     /**

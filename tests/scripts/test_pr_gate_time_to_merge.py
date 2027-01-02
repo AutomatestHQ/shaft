@@ -242,7 +242,7 @@ class MacosInstallerScopingTest(unittest.TestCase):
         dash_crons = [entry["cron"] for entry in dashboard_macos["on"]["schedule"]]
         self.assertIn("45 1 * * *", dash_crons)
         self.assertEqual("macos-15", dashboard_macos["jobs"]["dashboard-macos-proof"]["runs-on"])
-        self.assertEqual(25, dashboard_macos["jobs"]["dashboard-macos-proof"]["timeout-minutes"])
+        self.assertEqual(35, dashboard_macos["jobs"]["dashboard-macos-proof"]["timeout-minutes"])
 
 
 if __name__ == "__main__":

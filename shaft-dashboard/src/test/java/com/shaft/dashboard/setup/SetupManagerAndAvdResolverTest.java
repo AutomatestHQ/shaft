@@ -114,7 +114,13 @@ class SetupManagerAndAvdResolverTest {
         assertTrue(macEmu.contains("auto"));
         assertFalse(macEmu.contains("-no-window"));
 
-        assertTrue(AppiumSetupAction.buildStartCommand("linux", "/usr/bin/appium").contains("4723"));
+        List<String> defaultAppium = AppiumSetupAction.buildStartCommand("linux", "/usr/bin/appium");
+        assertTrue(defaultAppium.contains("4723"));
+        assertTrue(defaultAppium.contains("--log-timestamp"));
+        assertTrue(defaultAppium.contains("info:info"));
+        List<String> verboseAppium = AppiumSetupAction.buildStartCommand("linux", "/usr/bin/appium", true);
+        assertTrue(verboseAppium.contains("--log-timestamp"));
+        assertTrue(verboseAppium.contains("debug"));
         assertTrue(AppiumSetupAction.buildStartCommand("windows", "appium.cmd").stream().anyMatch(s -> s.contains("cmd")));
 
         List<String> logs = new java.util.ArrayList<>();
