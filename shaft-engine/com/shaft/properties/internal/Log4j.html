@@ -338,12 +338,12 @@ third-party logger).</div>
 <h3>appenderConsoleLayoutNoConsoleNoAnsi</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="annotations">@Key("appender.console.layout.noConsoleNoAnsi")
-@DefaultValue("false")
+@DefaultValue("true")
 </span><span class="return-type">boolean</span>&nbsp;<span class="element-name">appenderConsoleLayoutNoConsoleNoAnsi</span>()</div>
 <div class="block">Automatically disables ANSI colors when output isn't attached to a real console (e.g. redirected
 to a file).
 
-<p>Default: <code>false</code>. Possible values: true, false.</div>
+<p>Default: <code>true</code>. Possible values: true, false.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>the configured value of <code>appender.console.layout.noConsoleNoAnsi</code></dd>
@@ -373,13 +373,13 @@ to a file).
 <h3>appenderConsoleLayoutPattern</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="annotations">@Key("appender.console.layout.pattern")
-@DefaultValue("%highlight{[%p]}{FATAL=red blink, ERROR=red bold, WARN=yellow bold, INFO=fg_#005596 bold, DEBUG=fg_#43b02a bold, TRACE=black} %style{%d{HH:mm:ss}}{bright_black} %style{|}{bright_black} %m%n")
+@DefaultValue("%highlight{[%5p]}{FATAL=red bold, ERROR=red bold, WARN=yellow bold, INFO=fg_#005596 bold, DEBUG=cyan bold, TRACE=bright_black} %style{%d{HH:mm:ss}}{bright_black} %style{\u2502}{bright_black} %m%n")
 </span><span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">appenderConsoleLayoutPattern</span>()</div>
 <div class="block">Log4j2 pattern layout reference.
 
-<p>Default: <code>%highlight{[%p]}{FATAL=red blink, ERROR=red bold, WARN=yellow bold,
-INFO=fg_#005596 bold, DEBUG=fg_#43b02a bold, TRACE=black} %style{%d{HH:mm:ss}}{bright_black}
-%style{|}{bright_black} %m%n</code>.</div>
+<p>Default: <code>%highlight{[%5p]}{FATAL=red bold, ERROR=red bold, WARN=yellow bold,
+INFO=fg_#005596 bold, DEBUG=cyan bold, TRACE=bright_black} %style{%d{HH:mm:ss}}{bright_black}
+%style{│}{bright_black} %m%n</code>.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>the configured value of <code>appender.console.layout.pattern</code></dd>
@@ -426,11 +426,11 @@ INFO=fg_#005596 bold, DEBUG=fg_#43b02a bold, TRACE=black} %style{%d{HH:mm:ss}}{b
 <h3>appenderFileType</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="annotations">@Key("appender.file.type")
-@DefaultValue("File")
+@DefaultValue("RollingFile")
 </span><span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">appenderFileType</span>()</div>
 <div class="block">Log4j2 appender type for the rolling log file (RollingFile).
 
-<p>Default: <code>File</code>.</div>
+<p>Default: <code>RollingFile</code>.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>the configured value of <code>appender.file.type</code></dd>

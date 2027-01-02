@@ -172,7 +172,7 @@ when launching the Node-based Allure 3 CLI (#8279).</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#customLogo()" class="member-name-link">customLogo</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
-<div class="block">URL pointing to a custom logo image that replaces the default SHAFT logo in the Allure report.</div>
+<div class="block">Logo token, file path, data URI, or URL displayed in the generated Allure report sidebar.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#customTitle()" class="member-name-link">customTitle</a>()</code></div>
@@ -503,13 +503,14 @@ and must avoid generated report files.
 <h3>customLogo</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="annotations">@Key("allure.customLogo")
-@DefaultValue("https://raw.githubusercontent.com/AutomatestHQ/shaft/main/shaft-engine/src/main/resources/images/shaft_report_logo.png")
+@DefaultValue("caliber")
 </span><span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">customLogo</span>()</div>
-<div class="block">URL pointing to a custom logo image that replaces the default SHAFT logo in the Allure report.
-<p>Property key: <code>allure.customLogo</code> — default: SHAFT report logo on GitHub</div>
+<div class="block">Logo token, file path, data URI, or URL displayed in the generated Allure report sidebar.
+<p>Property key: <code>allure.customLogo</code> — default: <code>caliber</code> (resolves offline to
+SHAFT's embedded Caliber squircle vector mark with zero external network fetches).</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>a URL string for the custom logo image</dd>
+<dd>configured logo identifier, path, or URL string</dd>
 </dl>
 </div>
 </section>
