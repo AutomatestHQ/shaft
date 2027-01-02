@@ -67,5 +67,35 @@ public class CaliberTerminalThemeTest {
 
         String framed = CaliberTerminalTheme.DEC_SYNC_START + "\u001b[36;1mSHAFT\u001b[0m" + CaliberTerminalTheme.DEC_SYNC_END;
         Assert.assertEquals(CaliberTerminalTheme.stripTerminalEscapes(framed), "SHAFT");
+        Assert.assertEquals(CaliberTerminalTheme.stripTerminalEscapes(null), "");
+        Assert.assertTrue(CaliberTerminalTheme.formatLink("https://docs.automatest.org/", null, false, true)
+                .contains(CaliberTerminalTheme.ANSI_UNDERLINE));
+    }
+
+    @Test(description = "Additional banner tiers, environment probes, and moat edge validation behave deterministically")
+    public void additionalTiersAndEnvironmentProbesBehaveDeterministically() {
+        Assert.assertTrue(CaliberTerminalTheme.renderStartupBannerForTier(null, 2, true, false).contains("vdev"));
+        Assert.assertTrue(CaliberTerminalTheme.renderStartupBannerForTier("10.1", 3, true, false).contains("SHAFT Engine"));
+        Assert.assertTrue(CaliberTerminalTheme.renderStartupBannerForTier("10.1", 4, true, false).contains("User Guide"));
+        Assert.assertFalse(CaliberTerminalTheme.formatClosureBanner("10.1", true).contains("\u001b"));
+        Assert.assertTrue(CaliberTerminalTheme.formatStartupBanner("10.1", true).contains("[SHAFT Engine]"));
+        Assert.assertEquals(CaliberTerminalTheme.formatCaseCounter(5, 0), "5");
+
+        Assert.assertTrue(CaliberTerminalTheme.isNoColorEnvironment("1", "xterm-256color"));
+        Assert.assertTrue(CaliberTerminalTheme.isNoColorEnvironment(null, "dumb"));
+        Assert.assertFalse(CaliberTerminalTheme.isNoColorEnvironment("", "xterm-256color"));
+        Assert.assertTrue(CaliberTerminalTheme.isScreenReaderEnabled("true"));
+        Assert.assertFalse(CaliberTerminalTheme.isScreenReaderEnabled(null));
+        Assert.assertTrue(CaliberTerminalTheme.supportsOsc8(true, false, "Ghostty"));
+        Assert.assertFalse(CaliberTerminalTheme.supportsOsc8(false, false, "Ghostty"));
+        Assert.assertFalse(CaliberTerminalTheme.supportsOsc8(true, true, "Ghostty"));
+
+        String[] touching = CaliberTerminalTheme.defaultMoatMatrix();
+        touching[1] = "..vvvvvvvs.ssssss.".substring(0, 18);
+        Assert.assertTrue(CaliberTerminalTheme.countMoatTouches(touching) > 0);
+        Assert.assertThrows(IllegalArgumentException.class, () -> CaliberTerminalTheme.countMoatTouches(null));
+        String[] badRow = CaliberTerminalTheme.defaultMoatMatrix();
+        badRow[0] = "short";
+        Assert.assertThrows(IllegalArgumentException.class, () -> CaliberTerminalTheme.countMoatTouches(badRow));
     }
 }

@@ -6,8 +6,8 @@ import importlib.util
 import os
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from scripts.ci import allure_caliber_visual_evidence_gate as gate
 
@@ -35,7 +35,7 @@ class AllureCaliberVisualEvidenceGateTests(unittest.TestCase):
         self.assertEqual([], gate.validate_pr_body_visual_evidence(body, changed))
 
     def test_cli_verify_pr_body_returns_nonzero_when_missing_evidence(self) -> None:
-        with mock.patch.dict(os.environ, {"PR_BODY": "No screenshots."}, clear=False):
+        with unittest.mock.patch.dict(os.environ, {"PR_BODY": "No screenshots."}, clear=False):
             rc = gate.main([
                 "--verify-pr-body",
                 "--changed-file",

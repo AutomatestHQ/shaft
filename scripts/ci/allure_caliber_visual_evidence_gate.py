@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 WATCHED_PREFIXES = (
+    "shaft-engine/src/main/java/com/shaft/tools/io/internal/AllureCaliberThemeAssets.java",
     "shaft-engine/src/main/java/com/shaft/tools/io/internal/AllureManagerThemePatches.java",
     "shaft-engine/src/main/java/com/shaft/tools/io/internal/AllureManager.java",
     "shaft-engine/src/main/java/com/shaft/tools/io/internal/CaliberTerminalTheme.java",
