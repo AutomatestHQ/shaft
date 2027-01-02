@@ -560,5 +560,44 @@ class SecretsStoreTest {
         String updatedVal = "fixture_" + "cacheinv_" + "999";
         store.updateSecrets(Map.of("LIVE_SECRET", updatedVal));
         assertFalse(store.redact("line with " + updatedVal).contains(updatedVal));
+
+        // YAML configured sessionFiles + nested properties + single-quoted CLI flags + safe values + dotted/dashD keys
+        Path customDir = Files.createDirectories(repo.resolve("custom"));
+        String configuredSessVal = "fixture_" + "yaml_sess_" + "555";
+        String nestedPropSessVal = "fixture_" + "nested_prop_" + "666";
+        Files.writeString(customDir.resolve("cfg-session.json"),
+                "{\"customTok\":\"" + configuredSessVal + "\"}", StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("login-nested.json"),
+                "{\"properties\":{\"token\":\"" + nestedPropSessVal + "\"}}", StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("login-bad.json"), "{not-json", StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                secrets:
+                  sessionFiles:
+                    - path: custom/cfg-session.json
+                      field: customTok
+                    - path: ../escape.json
+                      field: token
+                """, StandardCharsets.UTF_8);
+        String sqCliVal = "fixture_" + "sqcli_" + "77";
+        String dashDVal = "fixture_" + "dashd_" + "88";
+        String dotVal = "fixture_" + "dot_" + "99";
+        SecretsStore freshStore = new SecretsStore(repo);
+        String extraLine = String.join("\n",
+                "cfg=" + configuredSessVal + " nested=" + nestedPropSessVal,
+                "cmd --token '" + sqCliVal + "' --password *** --token ${ENV_TOK}",
+                "-Dmobile.token=" + dashDVal + " auth.secret=" + dotVal,
+                "{\"token\": \"***\", \"password\": \"${PW}\", \"safe\": \"ok\"}");
+        String extraRedacted = freshStore.redact(extraLine);
+        assertFalse(extraRedacted.contains(configuredSessVal), extraRedacted);
+        assertFalse(extraRedacted.contains(nestedPropSessVal), extraRedacted);
+        assertFalse(extraRedacted.contains(sqCliVal), extraRedacted);
+        assertFalse(extraRedacted.contains(dashDVal), extraRedacted);
+        assertFalse(extraRedacted.contains(dotVal), extraRedacted);
+        assertTrue(extraRedacted.contains("--token '***'"), extraRedacted);
+        assertTrue(extraRedacted.contains("--token ${ENV_TOK}"), extraRedacted);
+        assertTrue(extraRedacted.contains("\"password\": \"${PW}\""), extraRedacted);
+        // Second call hits 5s cache with identical secrets.properties mtime
+        assertEquals(extraRedacted, freshStore.redact(extraLine));
     }
 }

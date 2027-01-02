@@ -342,10 +342,10 @@ public final class TransientSuiteXmlBuilder {
         List<String> values = new ArrayList<>();
         NodeList children = testEl.getChildNodes();
         for (int i = 0; i < children.getLength(); i++) {
-            if (children.item(i) instanceof Element el && "parameter".equalsIgnoreCase(el.getTagName())) {
-                if (paramName.equalsIgnoreCase(el.getAttribute("name"))) {
-                    values.add(el.getAttribute("value").trim());
-                }
+            if (children.item(i) instanceof Element el
+                    && "parameter".equalsIgnoreCase(el.getTagName())
+                    && paramName.equalsIgnoreCase(el.getAttribute("name"))) {
+                values.add(el.getAttribute("value").trim());
             }
         }
         return values;

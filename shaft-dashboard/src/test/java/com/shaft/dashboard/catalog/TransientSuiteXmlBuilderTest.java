@@ -392,6 +392,7 @@ class TransientSuiteXmlBuilderTest {
         // while word-boundary tokens like "Checkout - EN" DO match.
         Files.writeString(suitesDir.resolve("no-param.xml"), """
                 <suite name="NoParamSuite">
+                  <test name=""><classes><class name="com.example.BlankNameTest"/></classes></test>
                   <test name="Sample Scenarios"><classes><class name="com.example.NoMatchTest"/></classes></test>
                   <test name="Checkout - EN"><classes><class name="com.example.TokenEnTest"/></classes></test>
                 </suite>
@@ -401,5 +402,6 @@ class TransientSuiteXmlBuilderTest {
                 Map.of(), Map.of(), Map.of("language", "en"), List.of(), List.of());
         assertTrue(tokenXml.contains("TokenEnTest"));
         assertFalse(tokenXml.contains("NoMatchTest"));
+        assertFalse(tokenXml.contains("BlankNameTest"));
     }
 }

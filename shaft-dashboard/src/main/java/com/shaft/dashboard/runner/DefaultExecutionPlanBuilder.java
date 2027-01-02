@@ -133,47 +133,32 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
     }
 
     private static void validateOptionalOverrideFields(Map<String, Object> cfg) {
-        String branch = DashboardJson.str(cfg, "branch", "").trim();
-        if (!branch.isEmpty() && (branch.contains("..") || branch.startsWith("-")
-                || !DashboardRunValidator.SAFE_BRANCH.matcher(branch).matches())) {
-            throw new IllegalArgumentException("Invalid branch: contains disallowed characters");
+        validateOptionalField(cfg, "branch", DashboardRunValidator.SAFE_BRANCH, true, true);
+        validateOptionalField(cfg, "emulatorAvd", DashboardRunValidator.SAFE_DEVICE_NAME, true, false);
+        validateOptionalField(cfg, "cloudAppUrl", DashboardRunValidator.SAFE_CLI_ARG, false, true);
+        validateOptionalField(cfg, "simDevice", DashboardRunValidator.SAFE_DEVICE_NAME, true, true);
+        validateOptionalField(cfg, "simOs", DashboardRunValidator.SAFE_TOKEN, false, false);
+        validateOptionalField(cfg, "cloudDevice", DashboardRunValidator.SAFE_CLI_ARG, false, false);
+        validateOptionalField(cfg, "cloudOsVersion", DashboardRunValidator.SAFE_CLI_ARG, false, false);
+        validateOptionalField(cfg, "mobileUdid", DashboardRunValidator.SAFE_CLI_ARG, true, false);
+        validateOptionalField(cfg, "siblingRepo", DashboardRunValidator.SAFE_CLI_ARG, false, false);
+    }
+
+    private static void validateOptionalField(
+            Map<String, Object> cfg,
+            String field,
+            java.util.regex.Pattern allowedPattern,
+            boolean disallowLeadingDash,
+            boolean disallowTraversal) {
+        String value = DashboardJson.str(cfg, field, "").trim();
+        if (value.isEmpty()) {
+            return;
         }
-        String avd = DashboardJson.str(cfg, "emulatorAvd", "").trim();
-        if (!avd.isEmpty() && (avd.startsWith("-")
-                || !DashboardRunValidator.SAFE_DEVICE_NAME.matcher(avd).matches())) {
-            throw new IllegalArgumentException("Invalid emulatorAvd: contains disallowed characters");
-        }
-        String cloudAppUrl = DashboardJson.str(cfg, "cloudAppUrl", "").trim();
-        if (!cloudAppUrl.isEmpty() && (cloudAppUrl.contains("..")
-                || !DashboardRunValidator.SAFE_CLI_ARG.matcher(cloudAppUrl).matches())) {
-            throw new IllegalArgumentException("Invalid cloudAppUrl: contains disallowed characters");
-        }
-        String simDevice = DashboardJson.str(cfg, "simDevice", "").trim();
-        if (!simDevice.isEmpty() && (simDevice.startsWith("-") || simDevice.contains("..")
-                || !DashboardRunValidator.SAFE_DEVICE_NAME.matcher(simDevice).matches())) {
-            throw new IllegalArgumentException("Invalid simDevice: contains disallowed characters");
-        }
-        String simOs = DashboardJson.str(cfg, "simOs", "").trim();
-        if (!simOs.isEmpty() && !DashboardRunValidator.SAFE_TOKEN.matcher(simOs).matches()) {
-            throw new IllegalArgumentException("Invalid simOs: contains disallowed characters");
-        }
-        String cloudDevice = DashboardJson.str(cfg, "cloudDevice", "").trim();
-        if (!cloudDevice.isEmpty() && !DashboardRunValidator.SAFE_CLI_ARG.matcher(cloudDevice).matches()) {
-            throw new IllegalArgumentException("Invalid cloudDevice: contains disallowed characters");
-        }
-        String cloudOsVersion = DashboardJson.str(cfg, "cloudOsVersion", "").trim();
-        if (!cloudOsVersion.isEmpty() && !DashboardRunValidator.SAFE_CLI_ARG.matcher(cloudOsVersion).matches()) {
-            throw new IllegalArgumentException("Invalid cloudOsVersion: contains disallowed characters");
-        }
-        String mobileUdid = DashboardJson.str(cfg, "mobileUdid", "").trim();
-        if (!mobileUdid.isEmpty() && (mobileUdid.startsWith("-")
-                || !DashboardRunValidator.SAFE_CLI_ARG.matcher(mobileUdid).matches())) {
-            throw new IllegalArgumentException("Invalid mobileUdid: contains disallowed characters");
-        }
-        String siblingRepo = DashboardJson.str(cfg, "siblingRepo", "").trim();
-        if (!siblingRepo.isEmpty() && (siblingRepo.indexOf('\0') >= 0
-                || !DashboardRunValidator.SAFE_CLI_ARG.matcher(siblingRepo).matches())) {
-            throw new IllegalArgumentException("Invalid siblingRepo: contains disallowed characters");
+        boolean invalid = (disallowLeadingDash && value.startsWith("-"))
+                || (disallowTraversal && value.contains(".."))
+                || !allowedPattern.matcher(value).matches();
+        if (invalid) {
+            throw new IllegalArgumentException("Invalid " + field + ": contains disallowed characters");
         }
     }
 

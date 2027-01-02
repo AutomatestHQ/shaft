@@ -556,34 +556,41 @@ public final class SecretsStore {
         if (rawKey == null || rawKey.isBlank()) {
             return false;
         }
-        String orig = rawKey.trim();
-        boolean hadDashD = orig.startsWith("-D") && orig.length() > 2;
-        if (hadDashD) {
-            orig = orig.substring(2);
-        } else {
-            while (orig.startsWith("-")) {
-                orig = orig.substring(1);
-            }
-        }
+        String orig = stripKeyPrefix(rawKey.trim());
         String normalized = orig.toLowerCase(Locale.ROOT).replace('-', '_');
-        if (SENSITIVE_KEY_EXACT.contains(normalized)) {
-            return true;
+        return SENSITIVE_KEY_EXACT.contains(normalized) || matchesSensitiveSuffix(orig, normalized);
+    }
+
+    private static String stripKeyPrefix(String trimmed) {
+        if (trimmed.startsWith("-D") && trimmed.length() > 2) {
+            return trimmed.substring(2);
         }
+        int start = 0;
+        while (start < trimmed.length() && trimmed.charAt(start) == '-') {
+            start++;
+        }
+        return start > 0 ? trimmed.substring(start) : trimmed;
+    }
+
+    private static boolean matchesSensitiveSuffix(String orig, String normalized) {
+        boolean sameLength = orig.length() == normalized.length();
         for (String sensitive : SENSITIVE_KEY_EXACT) {
             if (normalized.length() > sensitive.length() && normalized.endsWith(sensitive)) {
                 int suffixStart = normalized.length() - sensitive.length();
-                char prev = orig.charAt(suffixStart - 1);
-                if (prev == '_' || prev == '-' || prev == '.') {
+                char prev = normalized.charAt(suffixStart - 1);
+                if (prev == '_' || prev == '.') {
                     return true;
                 }
-                char firstOfSuffix = orig.charAt(suffixStart);
-                if ((Character.isLowerCase(prev) || Character.isDigit(prev))
-                        && Character.isUpperCase(firstOfSuffix)) {
+                if (sameLength && isCamelBoundary(orig.charAt(suffixStart - 1), orig.charAt(suffixStart))) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    private static boolean isCamelBoundary(char prev, char next) {
+        return (Character.isLowerCase(prev) || Character.isDigit(prev)) && Character.isUpperCase(next);
     }
 
     /** Discovers JWT session files and parses {@code exp}/{@code iat} metadata without exposing tokens. */
