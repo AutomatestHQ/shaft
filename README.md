@@ -116,6 +116,19 @@ shaft-cli dashboard
 
 Explore full configuration, RBAC, and theming options in the [Execution Dashboard guide & walkthrough video](https://docs.automatest.org/shaft/guides/execution-dashboard).
 
+## Video Walkthroughs
+
+**100-second overview** — install, write a test, and inspect unified Allure evidence:
+
+https://github.com/user-attachments/assets/d27c0768-8925-4c31-90c2-72c5e1dcd293
+
+<details>
+<summary>3.5-minute full walkthrough — multi-surface execution and business value</summary>
+
+https://github.com/user-attachments/assets/cbf6a1fd-b9fe-463b-9aca-53dbff754d30
+
+</details>
+
 ## Automatest Ecosystem
 
 **SHAFT Engine** is built by **[Automatest](https://www.automatest.org/)** ([GitHub @AutomatestHQ](https://github.com/AutomatestHQ) · [Docs Portal](https://docs.automatest.org/)) alongside:
