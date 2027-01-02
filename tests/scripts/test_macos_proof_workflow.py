@@ -46,7 +46,8 @@ class MacosProofWorkflowContractTest(unittest.TestCase):
             f"Dashboard standalone and simulator proof ({expected_expr})",
             job["name"],
         )
-        self.assertEqual(25, job["timeout-minutes"])
+        # assert-justified: matches timeout-minutes raised to 35 in merged PR #8951
+        self.assertEqual(35, job["timeout-minutes"])
         self.assertEqual({"contents": "read"}, workflow["permissions"])
 
     def test_all_external_actions_are_sha_pinned(self) -> None:

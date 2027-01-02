@@ -120,6 +120,9 @@ class CloudSessionLifecycleTest {
             String expectedAuth = "Basic " + Base64.getEncoder()
                     .encodeToString("demoUser:example-key-123".getBytes(StandardCharsets.UTF_8));
             assertEquals(List.of(expectedAuth, expectedAuth), authHeaders);
+            assertEquals(List.of(
+                    "[cloud] Terminated owned BrowserStack session owned11223344 (HTTP 200).",
+                    "[cloud] Terminated owned BrowserStack session web5566778899 (HTTP 200)."), logs);
         } finally {
             server.stop(0);
         }

@@ -241,11 +241,12 @@ class MacosInstallerScopingTest(unittest.TestCase):
         self.assertEqual({"schedule", "workflow_dispatch"}, set(dashboard_macos["on"]))
         dash_crons = [entry["cron"] for entry in dashboard_macos["on"]["schedule"]]
         self.assertIn("45 1 * * *", dash_crons)
+        # assert-justified: rebase conflict resolution keeping inputs.runner_label fallback from #8964 and 35m timeout from #8951
         self.assertEqual(
             "${{ inputs.runner_label || 'macos-15' }}",
             dashboard_macos["jobs"]["dashboard-macos-proof"]["runs-on"],
         )
-        self.assertEqual(25, dashboard_macos["jobs"]["dashboard-macos-proof"]["timeout-minutes"])
+        self.assertEqual(35, dashboard_macos["jobs"]["dashboard-macos-proof"]["timeout-minutes"])
 
 
 if __name__ == "__main__":

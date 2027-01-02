@@ -10,6 +10,7 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import org.jspecify.annotations.Nullable;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -20,14 +21,20 @@ import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.zip.Deflater;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * Shared HTTP serialization, static asset, brand asset, attachment, and SSE helpers
@@ -170,6 +177,128 @@ final class ApiRouteSupport {
         } finally {
             Files.deleteIfExists(tempZip);
         }
+    }
+
+    private static final int MAX_BUNDLE_LOG_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_BUNDLE_CONSOLE_BYTES = 1024 * 1024;
+
+    static void serveDiagnosticBundleZip(
+            HttpExchange ex, WorkspaceContext ctx, @Nullable String archiveFolder, @Nullable Path themeConfigPath)
+            throws IOException {
+        Path archiveDir = null;
+        String safeSource = "current";
+        if (archiveFolder != null && !archiveFolder.isBlank()) {
+            String trimmed = archiveFolder.trim();
+            if (trimmed.contains("..") || trimmed.contains("/") || trimmed.contains("\\") || trimmed.indexOf('\0') >= 0) {
+                throw new SecurityException("Invalid archive folder path");
+            }
+            Path archiveRoot = ctx.repoRoot.resolve("target/run-archive").normalize();
+            Path candidate = archiveRoot.resolve(trimmed).normalize();
+            if (!candidate.startsWith(archiveRoot) || !Files.isDirectory(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                throw new NoSuchFileException("Archive folder not found: " + trimmed);
+            }
+            archiveDir = candidate;
+            safeSource = trimmed.replaceAll("[^A-Za-z0-9._-]", "_");
+            if (safeSource.isEmpty()) {
+                safeSource = "archive";
+            }
+        }
+        Path tempZip = Files.createTempFile("shaft-diag-bundle-", ".zip");
+        try {
+            try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(tempZip))) {
+                zos.setLevel(Deflater.DEFAULT_COMPRESSION);
+                addBestEffortAllureEntry(zos, ctx.repoRoot, archiveFolder, safeSource, themeConfigPath);
+                addDiagnosticTextEntry(zos, "appium-server.log",
+                        resolveDiagnosticLog(ctx.repoRoot, archiveDir, "appium-server.log",
+                                List.of("target/shaft-dashboard/last-run-appium.log",
+                                        "target/shaft-dashboard/appium-4723.log")),
+                        ctx.secretsStore::redact, MAX_BUNDLE_LOG_BYTES);
+                addDiagnosticTextEntry(zos, "mobile-preflight.log",
+                        resolveDiagnosticLog(ctx.repoRoot, archiveDir, "mobile-preflight.log",
+                                List.of("target/shaft-dashboard/mobile-preflight.log")),
+                        ctx.secretsStore::redact, MAX_BUNDLE_LOG_BYTES);
+                addConsoleSnapshotEntry(zos, ctx.streamer.recentLogs(), ctx.secretsStore::redact);
+            }
+            long size = Files.size(tempZip);
+            Headers h = ex.getResponseHeaders();
+            SecurityGuard.applyStandardHeaders(h, false);
+            h.set("Content-Type", "application/zip");
+            h.set("Content-Disposition", "attachment; filename=\"diagnostic-bundle-" + safeSource + ".zip\"");
+            h.set("Cache-Control", "no-store");
+            ex.sendResponseHeaders(200, size);
+            try (InputStream is = Files.newInputStream(tempZip); OutputStream os = ex.getResponseBody()) {
+                is.transferTo(os);
+            }
+        } finally {
+            Files.deleteIfExists(tempZip);
+        }
+    }
+
+    private static void addBestEffortAllureEntry(
+            ZipOutputStream zos, Path repoRoot, @Nullable String archiveFolder, String safeSource,
+            @Nullable Path themeConfigPath) throws IOException {
+        ByteArrayOutputStream allureBuf = new ByteArrayOutputStream();
+        try {
+            AllureBrander.writeReportArchiveZip(
+                    repoRoot, archiveFolder, allureBuf, AllureBrander.MAX_EXPORT_ZIP_BYTES, themeConfigPath);
+            zos.putNextEntry(new ZipEntry("allure-report-" + safeSource + ".zip"));
+            zos.write(allureBuf.toByteArray());
+            zos.closeEntry();
+        } catch (NoSuchFileException | IllegalStateException ignored) {
+            // Still serve Appium, preflight, and console diagnostics when no Allure results exist yet.
+        }
+    }
+
+    private static @Nullable Path resolveDiagnosticLog(
+            Path repoRoot, @Nullable Path archiveDir, String archivedName, List<String> workspaceFallbacks) {
+        if (archiveDir != null) {
+            Path archived = archiveDir.resolve(archivedName).normalize();
+            if (Files.isRegularFile(archived, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(archived)) {
+                return archived;
+            }
+        }
+        for (String rel : workspaceFallbacks) {
+            Path candidate = repoRoot.resolve(rel).normalize();
+            if (candidate.startsWith(repoRoot)
+                    && Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)
+                    && !Files.isSymbolicLink(candidate)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static void addDiagnosticTextEntry(
+            ZipOutputStream zos,
+            String entryName,
+            @Nullable Path file,
+            java.util.function.UnaryOperator<String> redactor,
+            int maxBytes) throws IOException {
+        if (file == null) {
+            return;
+        }
+        byte[] raw = Files.readAllBytes(file);
+        String text = raw.length > maxBytes
+                ? "[truncated to last " + maxBytes + " bytes]\n"
+                        + new String(raw, raw.length - maxBytes, maxBytes, StandardCharsets.UTF_8)
+                : new String(raw, StandardCharsets.UTF_8);
+        byte[] safeBytes = redactor.apply(text).getBytes(StandardCharsets.UTF_8);
+        zos.putNextEntry(new ZipEntry(entryName));
+        zos.write(safeBytes);
+        zos.closeEntry();
+    }
+
+    private static void addConsoleSnapshotEntry(
+            ZipOutputStream zos, List<String> lines, java.util.function.UnaryOperator<String> redactor)
+            throws IOException {
+        String joined = lines.isEmpty() ? "" : String.join("\n", lines) + "\n";
+        if (joined.length() > MAX_BUNDLE_CONSOLE_BYTES) {
+            joined = joined.substring(joined.length() - MAX_BUNDLE_CONSOLE_BYTES);
+        }
+        byte[] safeBytes = redactor.apply(joined).getBytes(StandardCharsets.UTF_8);
+        zos.putNextEntry(new ZipEntry("dashboard-console.log"));
+        zos.write(safeBytes);
+        zos.closeEntry();
     }
 
     static void serveAttachment(HttpExchange ex, ResultInspector.AttachmentFile att) throws IOException {

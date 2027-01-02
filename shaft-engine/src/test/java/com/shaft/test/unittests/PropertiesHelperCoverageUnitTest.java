@@ -99,13 +99,23 @@ public class PropertiesHelperCoverageUnitTest {
             String fallbackLog4j = System.getProperty("log4j.configurationFile");
             Assert.assertNotNull(fallbackLog4j);
             Assert.assertTrue(fallbackLog4j.endsWith("log4j2.properties"));
+
+            // Caller override for allure.testng.hide.configuration.failures must be preserved (Issue #8943 / HRSD)
+            System.setProperty("allure.testng.hide.configuration.failures", "false");
+            PropertiesHelper.setKeySystemProperties();
+            Assert.assertEquals(System.getProperty("allure.testng.hide.configuration.failures"), "false");
+            Assert.assertEquals(
+                    ThreadLocalPropertiesManager.getGlobalOverrides().get("allure.testng.hide.configuration.failures"),
+                    "false");
         } finally {
+            System.clearProperty("allure.testng.hide.configuration.failures");
             if (previousLog4j == null) {
                 System.clearProperty("log4j.configurationFile");
                 PropertiesHelper.setKeySystemProperties();
             } else {
                 System.setProperty("log4j.configurationFile", previousLog4j);
                 ThreadLocalPropertiesManager.setGlobalProperty("log4j.configurationFile", previousLog4j);
+                PropertiesHelper.setKeySystemProperties();
             }
         }
     }

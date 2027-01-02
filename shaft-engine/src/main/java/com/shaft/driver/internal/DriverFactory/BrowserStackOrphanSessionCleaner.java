@@ -75,6 +75,15 @@ public final class BrowserStackOrphanSessionCleaner {
      * @param buildName     exact BrowserStack build name (required, non-blank)
      * @return the number of orphaned running sessions terminated with HTTP 2xx
      */
+    private record CleanupScope(
+            String apiBaseUrl,
+            HttpClient httpClient,
+            String userName,
+            String accessKey,
+            String projectName,
+            String buildName) {
+    }
+
     public static int cleanupOrphanSessions(
             @Nullable String apiBaseUrl,
             @Nullable HttpClient httpClient,
@@ -84,36 +93,36 @@ public final class BrowserStackOrphanSessionCleaner {
             @Nullable String accessKey,
             @Nullable String projectName,
             @Nullable String buildName) {
-        if (!hasRequiredScope(apiBaseUrl, httpClient, userName, accessKey, projectName, buildName)
-                || apiBaseUrl == null || httpClient == null
-                || userName == null || accessKey == null
-                || projectName == null || buildName == null) {
+        CleanupScope scope = resolveScope(apiBaseUrl, httpClient, userName, accessKey, projectName, buildName);
+        if (scope == null) {
             return 0;
         }
         Duration effectiveTimeout = timeout != null ? timeout : DEFAULT_TIMEOUT;
         long deadlineNanos = System.nanoTime() + Duration.ofSeconds(15).toNanos();
-        String base = stripTrailingSlashes(apiBaseUrl.trim());
+        String base = stripTrailingSlashes(scope.apiBaseUrl().trim());
         String product = isAppAutomate ? "app-automate" : "automate";
-        String authHeader = buildBasicAuthHeader(userName, accessKey);
+        String authHeader = buildBasicAuthHeader(scope.userName(), scope.accessKey());
 
         List<String> buildIds = findMatchingRunningBuildIds(
-                httpClient, effectiveTimeout, base, product, authHeader, projectName, buildName);
+                scope.httpClient(), effectiveTimeout, base, product, authHeader, scope.projectName(), scope.buildName());
         int deleted = 0;
         for (String buildId : buildIds) {
             if (System.nanoTime() >= deadlineNanos) {
                 break;
             }
             deleted += cleanupBuildSessions(
-                    httpClient, effectiveTimeout, deadlineNanos, base, product, authHeader, buildId, projectName, buildName);
+                    scope.httpClient(), effectiveTimeout, deadlineNanos, base, product, authHeader, buildId,
+                    scope.projectName(), scope.buildName());
         }
         if (deleted > 0) {
             ReportManager.logDiscrete("Cleaned up " + deleted + " orphaned BrowserStack " + product
-                    + " session(s) for project '" + projectName + "', build '" + buildName + "'.", Level.INFO);
+                    + " session(s) for project '" + scope.projectName() + "', build '" + scope.buildName() + "'.", Level.INFO);
         }
         return deleted;
     }
 
-    private static boolean hasRequiredScope(
+    @Nullable
+    private static CleanupScope resolveScope(
             @Nullable String apiBaseUrl,
             @Nullable HttpClient httpClient,
             @Nullable String userName,
@@ -124,19 +133,19 @@ public final class BrowserStackOrphanSessionCleaner {
             ReportManager.logDiscrete(
                     "Skipping BrowserStack orphan session cleanup: both browserStack.projectName and "
                             + "browserStack.buildName must be non-blank.", Level.WARN);
-            return false;
+            return null;
         }
         if (userName == null || userName.isBlank() || accessKey == null || accessKey.isBlank()) {
             ReportManager.logDiscrete(
                     "Skipping BrowserStack orphan session cleanup: BrowserStack credentials are blank.", Level.WARN);
-            return false;
+            return null;
         }
         if (apiBaseUrl == null || apiBaseUrl.isBlank() || httpClient == null) {
             ReportManager.logDiscrete(
                     "Skipping BrowserStack orphan session cleanup: invalid API base URL or HTTP client.", Level.WARN);
-            return false;
+            return null;
         }
-        return true;
+        return new CleanupScope(apiBaseUrl, httpClient, userName, accessKey, projectName, buildName);
     }
 
     private static List<String> findMatchingRunningBuildIds(

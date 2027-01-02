@@ -159,8 +159,12 @@ public class PropertiesHelper {
                 : PropertyFileManager.getLog4jConfigPath();
         ThreadLocalPropertiesManager.setGlobalProperty("log4j.configurationFile", log4jConfigPath);
         System.setProperty("log4j.configurationFile", log4jConfigPath);
-        ThreadLocalPropertiesManager.setGlobalProperty("allure.testng.hide.configuration.failures", "true");
-        System.setProperty("allure.testng.hide.configuration.failures", "true");
+        String hideConfigFailures = System.getProperty("allure.testng.hide.configuration.failures");
+        String effectiveHideConfigFailures = (hideConfigFailures == null || hideConfigFailures.isBlank())
+                ? "true"
+                : hideConfigFailures.trim();
+        ThreadLocalPropertiesManager.setGlobalProperty("allure.testng.hide.configuration.failures", effectiveHideConfigFailures);
+        System.setProperty("allure.testng.hide.configuration.failures", effectiveHideConfigFailures);
         ThreadLocalPropertiesManager.setGlobalProperty("allure.testng.hide.disabled.tests", "true");
         System.setProperty("allure.testng.hide.disabled.tests", "true");
     }

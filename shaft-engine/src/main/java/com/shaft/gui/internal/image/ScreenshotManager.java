@@ -110,7 +110,7 @@ public class ScreenshotManager {
 
     public List<Object> takeScreenshot(WebDriver driver, By elementLocator, @Nullable WebElement preLocatedElement,
                                        String actionName, boolean passFailStatus) {
-        return internalCaptureScreenShot(driver, elementLocator, preLocatedElement, actionName,
+        return captureAndPrepareScreenshot(driver, elementLocator, preLocatedElement, actionName,
                 shouldAttachScreenshot(actionName, passFailStatus), shouldCaptureAnimatedGifFrame(actionName), passFailStatus);
     }
 
@@ -280,10 +280,10 @@ public class ScreenshotManager {
         return null;
     }
 
-    private List<Object> internalCaptureScreenShot(WebDriver driver, By elementLocator,
-                                                   @Nullable WebElement preLocatedElement, String actionName,
-                                                   boolean shouldAttachScreenshot, boolean shouldCaptureAnimatedGifFrame,
-                                                   boolean isPass) {
+    private List<Object> captureAndPrepareScreenshot(WebDriver driver, By elementLocator,
+                                                     @Nullable WebElement preLocatedElement, String actionName,
+                                                     boolean shouldAttachScreenshot, boolean shouldCaptureAnimatedGifFrame,
+                                                     boolean isPass) {
         long profilerStart = (shouldAttachScreenshot || shouldCaptureAnimatedGifFrame) && FlakeProfiler.isEnabled()
                 ? System.nanoTime()
                 : 0L;
