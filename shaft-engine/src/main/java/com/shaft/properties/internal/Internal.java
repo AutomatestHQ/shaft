@@ -20,12 +20,12 @@ public interface Internal extends EngineProperties<Internal> {
     /**
      * Engine version used by update checks, telemetry metadata, and internal tooling.
      *
-     * <p>Default: {@code 10.1.20270101}. Possible values: version string.
+     * <p>Default: {@code 10.1.20270102}. Possible values: version string.
      *
      * @return the configured value of {@code shaftEngineVersion}
      */
     @Key("shaftEngineVersion")
-    @DefaultValue("10.1.20270101")
+    @DefaultValue("10.1.20270102")
     String shaftEngineVersion();
 
     /**
@@ -89,7 +89,7 @@ public interface Internal extends EngineProperties<Internal> {
      * Appium UiAutomator2 driver npm package version used by SHAFT MCP for Android.
      */
     @Key("appiumUiAutomator2DriverVersion")
-    @DefaultValue("10.13.4")
+    @DefaultValue("10.13.5")
     String appiumUiAutomator2DriverVersion();
 
     /**
@@ -97,7 +97,7 @@ public interface Internal extends EngineProperties<Internal> {
      * and recording flows on macOS.
      */
     @Key("appiumXcuitestDriverVersion")
-    @DefaultValue("13.17.10")
+    @DefaultValue("13.17.11")
     String appiumXcuitestDriverVersion();
 
     /**
