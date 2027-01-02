@@ -151,6 +151,62 @@ public class ElementActions extends FluentWebDriverAction implements com.shaft.g
     }
 
     /**
+     * Fetches the current page source once, parses the XML once, and returns match counts for every
+     * locator in {@code elementLocators} in insertion order.
+     *
+     * @param elementLocators one or more id, name, accessibility id, or xpath locators
+     * @return unmodifiable insertion-ordered map of locator to match count
+     */
+    @Override
+    public Map<By, Integer> getPageSourceElementsCounts(By... elementLocators) {
+        if (elementLocators == null || elementLocators.length == 0) {
+            throw new IllegalArgumentException("At least one locator is required.");
+        }
+        String pageSource = driverFactoryHelper.getDriver().getPageSource();
+        return PageSourcePresence.countAll(pageSource, Arrays.asList(elementLocators));
+    }
+
+    /**
+     * Fetches the current page source once and reports whether every locator in
+     * {@code elementLocators} matches at least one node (including {@code displayed=false}).
+     *
+     * @param elementLocators one or more id, name, accessibility id, or xpath locators
+     * @return {@code true} when all locators matched at least one node
+     */
+    @Override
+    public boolean areAllPresentInPageSource(By... elementLocators) {
+        if (elementLocators == null || elementLocators.length == 0) {
+            throw new IllegalArgumentException("At least one locator is required.");
+        }
+        String pageSource = driverFactoryHelper.getDriver().getPageSource();
+        return PageSourcePresence.missing(pageSource, Arrays.asList(elementLocators)).isEmpty();
+    }
+
+    /**
+     * Fetches and parses the current page source once and asserts that every locator in
+     * {@code elementLocators} matches at least one node, listing every missing locator in one
+     * {@link AssertionError} when any are absent.
+     *
+     * @param elementLocators one or more id, name, accessibility id, or xpath locators
+     * @return this instance for fluent chaining
+     */
+    @Override
+    public com.shaft.gui.driver.ElementActionsContract assertAllPresentInPageSource(By... elementLocators) {
+        if (elementLocators == null || elementLocators.length == 0) {
+            throw new IllegalArgumentException("At least one locator is required.");
+        }
+        String pageSource = driverFactoryHelper.getDriver().getPageSource();
+        List<By> missing = PageSourcePresence.missing(pageSource, Arrays.asList(elementLocators));
+        if (!missing.isEmpty()) {
+            throw new AssertionError(
+                    "Missing " + missing.size() + " of " + elementLocators.length
+                            + " locator(s) in page-source snapshot: " + missing);
+        }
+        ReportManager.log("Verified all " + elementLocators.length + " locator(s) present in single page-source snapshot.");
+        return this;
+    }
+
+    /**
      * Fast single-probe presence check with WebDriver implicit waits temporarily set to zero (#8336).
      *
      * @param elementLocator the target element locator

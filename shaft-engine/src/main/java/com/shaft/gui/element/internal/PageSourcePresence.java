@@ -17,13 +17,116 @@ import javax.xml.xpath.XPathFactory;
 import javax.xml.xpath.XPathNodes;
 import java.io.IOException;
 import java.io.StringReader;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Counts nodes in the current page-source document, including nodes whose
  * {@code displayed} attribute is {@code false}. {@code findElements} is not used.
+ * Prefer {@link #parseSnapshot(String)} when evaluating multiple locators against
+ * the same page source so the XML is parsed once.
  */
 public final class PageSourcePresence {
     private PageSourcePresence() {
+    }
+
+    /**
+     * Immutable view over a single parsed page-source XML document for batch presence queries.
+     */
+    public static final class Snapshot {
+        private static final Snapshot EMPTY = new Snapshot(null);
+
+        @Nullable
+        private final Document document;
+
+        private Snapshot(@Nullable Document document) {
+            this.document = document;
+        }
+
+        /**
+         * Returns {@code true} when the snapshot was created from {@code null} or blank page source.
+         *
+         * @return {@code true} if no XML document is present
+         */
+        public boolean isEmpty() {
+            return document == null;
+        }
+
+        /**
+         * Counts nodes matching {@code locator} in this pre-parsed document.
+         *
+         * @param locator an id, name, accessibility id, or xpath locator
+         * @return match count, or {@code 0} when this snapshot is empty
+         */
+        public int count(By locator) {
+            ParsedLocator parsed = parsedLocator(locator);
+            if (document == null) {
+                return 0;
+            }
+            return select(document, parsed);
+        }
+
+        /**
+         * Returns {@code true} when at least one node matches {@code locator} in this snapshot.
+         *
+         * @param locator an id, name, accessibility id, or xpath locator
+         * @return {@code true} when {@link #count(By)} is greater than zero
+         */
+        public boolean isPresent(By locator) {
+            return count(locator) > 0;
+        }
+
+        /**
+         * Counts matches for every locator in {@code locators}, preserving insertion order.
+         *
+         * @param locators ordered list of locators to evaluate against this single document
+         * @return unmodifiable insertion-ordered map of locator to match count
+         */
+        public Map<By, Integer> countAll(List<By> locators) {
+            if (locators == null) {
+                throw new IllegalArgumentException("A locator list is required.");
+            }
+            Map<By, Integer> counts = new LinkedHashMap<>();
+            for (By locator : locators) {
+                counts.put(locator, count(locator));
+            }
+            return Collections.unmodifiableMap(counts);
+        }
+
+        /**
+         * Returns every locator from {@code locators} whose match count is zero in this snapshot.
+         *
+         * @param locators ordered list of locators to evaluate against this single document
+         * @return unmodifiable list of missing locators in input order
+         */
+        public List<By> missing(List<By> locators) {
+            if (locators == null) {
+                throw new IllegalArgumentException("A locator list is required.");
+            }
+            List<By> absent = new ArrayList<>();
+            for (By locator : locators) {
+                if (count(locator) == 0) {
+                    absent.add(locator);
+                }
+            }
+            return Collections.unmodifiableList(absent);
+        }
+    }
+
+    /**
+     * Parses {@code pageSource} once into a reusable {@link Snapshot}.
+     *
+     * @param pageSource the driver page source, or {@code null}/blank when the session has none
+     * @return a reusable snapshot (empty when {@code pageSource} is {@code null} or blank)
+     */
+    public static Snapshot parseSnapshot(@Nullable String pageSource) {
+        if (blank(pageSource)) {
+            return Snapshot.EMPTY;
+        }
+        return new Snapshot(parse(pageSource));
     }
 
     /**
@@ -33,12 +136,30 @@ public final class PageSourcePresence {
      * @param locator    an id, name, accessibility id, or xpath locator
      * @return how many elements in {@code pageSource} match {@code locator}
      */
-    public static int count(String pageSource, By locator) {
-        if (blank(pageSource)) {
-            return 0;
-        }
-        ParsedLocator parsed = parsedLocator(locator);
-        return select(parse(pageSource), parsed);
+    public static int count(@Nullable String pageSource, By locator) {
+        return parseSnapshot(pageSource).count(locator);
+    }
+
+    /**
+     * Parses {@code pageSource} once and counts matches for every locator in {@code locators}.
+     *
+     * @param pageSource the driver page source, or {@code null}/blank when the session has none
+     * @param locators   ordered list of locators to evaluate
+     * @return unmodifiable insertion-ordered map of locator to match count
+     */
+    public static Map<By, Integer> countAll(@Nullable String pageSource, List<By> locators) {
+        return parseSnapshot(pageSource).countAll(locators);
+    }
+
+    /**
+     * Parses {@code pageSource} once and returns every locator in {@code locators} with zero matches.
+     *
+     * @param pageSource the driver page source, or {@code null}/blank when the session has none
+     * @param locators   ordered list of locators to evaluate
+     * @return unmodifiable list of missing locators in input order
+     */
+    public static List<By> missing(@Nullable String pageSource, List<By> locators) {
+        return parseSnapshot(pageSource).missing(locators);
     }
 
     private static int select(Document document, ParsedLocator parsed) {

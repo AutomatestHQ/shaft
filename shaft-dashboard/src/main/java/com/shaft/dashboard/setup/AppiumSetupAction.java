@@ -8,6 +8,7 @@ import com.shaft.dashboard.probe.SystemProbe;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,6 +25,9 @@ public final class AppiumSetupAction implements SetupAction {
     public static final String APPIUM_LOG_REL_PATH = "target/shaft-dashboard/appium-4723.log";
 
     static final String DEFAULT_APPIUM_URL = "http://127.0.0.1:4723";
+
+    static final String SESSION_OVERRIDE_PROPERTY = "dashboard.appiumSessionOverride";
+    static final String SESSION_OVERRIDE_ENV = "SHAFT_DASHBOARD_APPIUM_SESSION_OVERRIDE";
 
     private final boolean start;
     private final SystemProbe systemProbe;
@@ -119,9 +123,9 @@ public final class AppiumSetupAction implements SetupAction {
         Map<String, Object> status = systemProbe.probeAppiumStatus(appiumUrl);
         if (Boolean.TRUE.equals(status.get("ready"))) {
             if (verbose) {
-                log.accept("Appium is already listening on 127.0.0.1:4723 (restart Appium to switch an existing server to --log-level debug).");
+                log.accept("Appium is already listening on 127.0.0.1:4723 (reusing externally-started server; managed flags such as --session-override and --relaxed-security may not be active, and restart Appium to switch an existing server to --log-level debug).");
             } else {
-                log.accept("Appium is already listening on 127.0.0.1:4723.");
+                log.accept("Appium is already listening on 127.0.0.1:4723 (reusing externally-started server; managed flags such as --session-override and --relaxed-security may not be active).");
             }
             return 0;
         }
@@ -183,26 +187,57 @@ public final class AppiumSetupAction implements SetupAction {
         return 0;
     }
 
+    static boolean isSessionOverrideEnabled() {
+        String raw = System.getProperty(SESSION_OVERRIDE_PROPERTY);
+        if (raw == null || raw.isBlank()) {
+            raw = System.getenv(SESSION_OVERRIDE_ENV);
+        }
+        if (raw == null || raw.isBlank()) {
+            return true;
+        }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        return !("false".equals(normalized) || "0".equals(normalized) || "no".equals(normalized));
+    }
+
     static List<String> buildStartCommand(String osFamily, String appiumBin) {
-        return buildStartCommand(osFamily, appiumBin, false);
+        return buildStartCommand(osFamily, appiumBin, new AppiumStartOptions(false, isSessionOverrideEnabled()));
     }
 
     static List<String> buildStartCommand(String osFamily, String appiumBin, boolean verbose) {
-        String logLevel = verbose ? "debug" : "info:info";
+        return buildStartCommand(osFamily, appiumBin, new AppiumStartOptions(verbose, isSessionOverrideEnabled()));
+    }
+
+    static List<String> buildStartCommand(String osFamily, String appiumBin, AppiumStartOptions options) {
+        String logLevel = options.verbose() ? "debug" : "info:info";
         String lower = appiumBin.toLowerCase(Locale.ROOT);
+        List<String> cmd = new ArrayList<>();
         if (lower.endsWith(".js")) {
             String node = HostEnvSupport.resolveExecutable(osFamily, "node");
-            return List.of(node != null ? node : "node", appiumBin,
-                    "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/",
-                    "--log-timestamp", "--log-level", logLevel);
+            cmd.add(node != null ? node : "node");
+            cmd.add(appiumBin);
+        } else if ("windows".equals(osFamily) && (lower.endsWith(".cmd") || lower.endsWith(".bat"))) {
+            cmd.add("cmd");
+            cmd.add("/c");
+            cmd.add(appiumBin);
+        } else {
+            cmd.add(appiumBin);
         }
-        if ("windows".equals(osFamily) && (lower.endsWith(".cmd") || lower.endsWith(".bat"))) {
-            return List.of("cmd", "/c", appiumBin,
-                    "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/",
-                    "--log-timestamp", "--log-level", logLevel);
+        cmd.add("--address");
+        cmd.add("127.0.0.1");
+        cmd.add("--port");
+        cmd.add("4723");
+        cmd.add("--relaxed-security");
+        if (options.sessionOverride()) {
+            cmd.add("--session-override");
         }
-        return List.of(appiumBin,
-                "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/",
-                "--log-timestamp", "--log-level", logLevel);
+        cmd.add("--base-path");
+        cmd.add("/");
+        cmd.add("--log-timestamp");
+        cmd.add("--log-level");
+        cmd.add(logLevel);
+        return List.copyOf(cmd);
+    }
+
+    record AppiumStartOptions(boolean verbose, boolean sessionOverride) {
     }
 }
