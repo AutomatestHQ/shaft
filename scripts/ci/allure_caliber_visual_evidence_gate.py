@@ -62,6 +62,8 @@ def _normalize_base_ref(raw_ref: str) -> str:
     ref = (raw_ref or "").strip()
     if not ref:
         return "origin/main"
+    if ref.startswith("-"):
+        raise RuntimeError(f"Invalid --base-ref starting with '-': {ref!r}")
     if "/" not in ref and not re.fullmatch(r"[0-9a-fA-F]{7,40}", ref) and not ref.startswith("HEAD"):
         return f"origin/{ref}"
     return ref

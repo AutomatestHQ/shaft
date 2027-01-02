@@ -72,13 +72,13 @@ final class AllureCaliberThemeAssets {
               --color-intent-danger-border: #feb2b2;
               --color-intent-danger-text: #feb2b2;
               --color-intent-danger-on-bg: #ffffff;
-              --color-intent-warning-bg: #b7791f;
-              --color-intent-warning-bg-hover: #975a16;
-              --color-intent-warning-bg-active: #744210;
+              --color-intent-warning-bg: #8a5a0a;
+              --color-intent-warning-bg-hover: #744210;
+              --color-intent-warning-bg-active: #5c340c;
               --color-intent-warning-bg-subtle: rgba(246, 224, 94, 0.16);
               --color-intent-warning-border: #f6e05e;
               --color-intent-warning-text: #f6e05e;
-              --color-intent-warning-on-bg: #0f172a;
+              --color-intent-warning-on-bg: #ffffff;
               --color-intent-info-bg: #005596;
               --color-intent-info-bg-hover: #1e293b;
               --color-intent-info-bg-active: #162033;
@@ -100,12 +100,12 @@ final class AllureCaliberThemeAssets {
               --color-status-failed-chart-fill: rgba(248, 113, 113, 0.24);
               --color-status-failed-on-bg: #ffffff;
               --color-status-failed-text: #feb2b2;
-              --color-status-broken-bg: #b7791f;
+              --color-status-broken-bg: #8a5a0a;
               --color-status-broken-bg-subtle: rgba(246, 224, 94, 0.16);
               --color-status-broken-border: #f6e05e;
               --color-status-broken-chart: #f6e05e;
               --color-status-broken-chart-fill: rgba(246, 224, 94, 0.22);
-              --color-status-broken-on-bg: #0f172a;
+              --color-status-broken-on-bg: #ffffff;
               --color-status-broken-text: #f6e05e;
               --color-status-skipped-bg: #334155;
               --color-status-skipped-bg-subtle: rgba(203, 213, 225, 0.14);
@@ -215,13 +215,13 @@ final class AllureCaliberThemeAssets {
               --color-intent-danger-border: #c53030;
               --color-intent-danger-text: #c53030;
               --color-intent-danger-on-bg: #ffffff;
-              --color-intent-warning-bg: #b7791f;
-              --color-intent-warning-bg-hover: #975a16;
-              --color-intent-warning-bg-active: #744210;
+              --color-intent-warning-bg: #8a5a0a;
+              --color-intent-warning-bg-hover: #744210;
+              --color-intent-warning-bg-active: #5c340c;
               --color-intent-warning-bg-subtle: rgba(183, 121, 31, 0.14);
               --color-intent-warning-border: #b7791f;
               --color-intent-warning-text: #8a5a0a;
-              --color-intent-warning-on-bg: #0f172a;
+              --color-intent-warning-on-bg: #ffffff;
               --color-intent-info-bg: #005596;
               --color-intent-info-bg-hover: #00335c;
               --color-intent-info-bg-active: #0f172a;
@@ -243,12 +243,12 @@ final class AllureCaliberThemeAssets {
               --color-status-failed-chart-fill: rgba(197, 48, 48, 0.22);
               --color-status-failed-on-bg: #ffffff;
               --color-status-failed-text: #c53030;
-              --color-status-broken-bg: #b7791f;
+              --color-status-broken-bg: #8a5a0a;
               --color-status-broken-bg-subtle: rgba(183, 121, 31, 0.14);
               --color-status-broken-border: #b7791f;
               --color-status-broken-chart: #b7791f;
               --color-status-broken-chart-fill: rgba(183, 121, 31, 0.22);
-              --color-status-broken-on-bg: #0f172a;
+              --color-status-broken-on-bg: #ffffff;
               --color-status-broken-text: #8a5a0a;
               --color-status-skipped-bg: #475569;
               --color-status-skipped-bg-subtle: rgba(71, 85, 105, 0.12);
@@ -664,6 +664,7 @@ final class AllureCaliberThemeAssets {
                   var shaftKey = 'shaft-report-theme';
                   var allureKey = 'theme';
                   var syncing = false;
+                  var themeObserver = null;
                   var lightFavicon = '__SHAFT_LIGHT_FAVICON__';
                   var darkFavicon = '__SHAFT_DARK_FAVICON__';
                   var lightSymbol = '__SHAFT_LIGHT_SYMBOL__';
@@ -785,6 +786,7 @@ final class AllureCaliberThemeAssets {
                       if (persist) { persistTheme(valid); }
                       syncAllFrames(valid);
                     } finally {
+                      if (themeObserver) { themeObserver.takeRecords(); }
                       syncing = false;
                     }
                     return valid;
@@ -828,7 +830,7 @@ final class AllureCaliberThemeAssets {
                   }, true);
                   document.addEventListener('DOMContentLoaded', function () { syncAllFrames(); });
                   if (window.MutationObserver) {
-                    new MutationObserver(function (records) {
+                    themeObserver = new MutationObserver(function (records) {
                       if (!syncing) {
                         for (var i = 0; i < records.length; i++) {
                           if (records[i].type === 'attributes' && records[i].target === root && records[i].attributeName === 'data-theme') {
@@ -848,7 +850,8 @@ final class AllureCaliberThemeAssets {
                       }
                       syncBrandChrome(currentMode());
                       document.querySelectorAll(frameSelector).forEach(bindFrameSync);
-                    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-theme'] });
+                    });
+                    themeObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-theme'] });
                   }
                   if (window.matchMedia) {
                     var mq = window.matchMedia('(prefers-color-scheme: dark)');
