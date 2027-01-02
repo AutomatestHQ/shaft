@@ -120,6 +120,7 @@ class FullDuplexVoiceAndVisualAsrContractOracleTest {
         assertEquals(0, FullDuplexVoiceAndVisualAsrContractOracle.computeBillableTtsChars(""));
         assertEquals(0, FullDuplexVoiceAndVisualAsrContractOracle.computeBillableTtsChars("<break time=\"200ms\"/>"));
         assertEquals(9, FullDuplexVoiceAndVisualAsrContractOracle.computeBillableTtsChars("你\u3400あ한a"));
+        assertEquals(4096, FullDuplexVoiceAndVisualAsrContractOracle.computeBillableTtsChars("<".repeat(4096)));
     }
 
     @Test

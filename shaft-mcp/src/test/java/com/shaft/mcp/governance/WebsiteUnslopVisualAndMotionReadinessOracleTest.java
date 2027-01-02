@@ -115,6 +115,12 @@ class WebsiteUnslopVisualAndMotionReadinessOracleTest {
         assertEquals(List.of("DAG:empty_executed_passes"),
                 WebsiteUnslopVisualAndMotionReadinessOracle.evaluate(emptyPasses).violations());
 
+        List<String> mutablePasses = new ArrayList<>(Arrays.asList("P0_SUBTRACT", null));
+        Telemetry defensiveTelemetry = new Telemetry(
+                2, false, 2.2, 4.5, 60.0, 0.72, 0.045, true, 0.0, 320.0, 120.0, false, mutablePasses);
+        mutablePasses.clear();
+        assertEquals(Arrays.asList("P0_SUBTRACT", null), defensiveTelemetry.executedPasses());
+
         List<String> mutable = new ArrayList<>(List.of("US02:max_card_nesting_depth_gt_2"));
         Verdict verdict = new Verdict(false, mutable);
         mutable.clear();

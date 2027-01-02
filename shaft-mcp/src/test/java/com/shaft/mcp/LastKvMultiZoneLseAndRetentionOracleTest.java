@@ -84,6 +84,22 @@ class LastKvMultiZoneLseAndRetentionOracleTest {
         assertTrue(clean.passed());
         assertTrue(clean.violations().isEmpty());
 
+        AuditReport nanAll = LastKvMultiZoneLseAndRetentionOracle.auditRulerAndThroughputHonesty(
+                Double.NaN, Double.NaN, Double.NaN, Double.NaN, 100L, 100L,
+                740.0, Double.NaN, Double.NaN, Double.NaN);
+        assertFalse(nanAll.passed());
+        assertEquals(5, nanAll.violations().size());
+
+        AuditReport infFailClosed = LastKvMultiZoneLseAndRetentionOracle.auditRulerAndThroughputHonesty(
+                95.0, Double.POSITIVE_INFINITY, 94.0, Double.POSITIVE_INFINITY, 100L, -1L,
+                740.0, Double.POSITIVE_INFINITY, 1.0, Double.NEGATIVE_INFINITY);
+        assertFalse(infFailClosed.passed());
+        assertEquals(5, infFailClosed.violations().size());
+
+        AuditReport zeroColdPrefill = LastKvMultiZoneLseAndRetentionOracle.auditRulerAndThroughputHonesty(
+                95.0, 94.2, 94.0, 93.1, 100L, 100L, 740.0, 740.0, 1.0, 0.0);
+        assertEquals(List.of("COLD_PREFILL_LATENCY_CLIFF"), zeroColdPrefill.violations());
+
         assertThrows(IllegalArgumentException.class,
                 () -> LastKvMultiZoneLseAndRetentionOracle.auditRulerAndThroughputHonesty(
                         95.0, 95.0, 95.0, 95.0, 0L, 100L, 740.0, 740.0, 1.0, 1.0));

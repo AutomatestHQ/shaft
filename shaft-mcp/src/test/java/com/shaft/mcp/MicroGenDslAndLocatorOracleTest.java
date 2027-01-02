@@ -38,6 +38,9 @@ class MicroGenDslAndLocatorOracleTest {
         Files.createDirectory(dir);
         assertThrows(IllegalArgumentException.class, () -> MicroGenDslAndLocatorOracle.verifyCartridgeNoFollow(dir));
 
+        Path missing = tmp.resolve("missing.cmg1");
+        assertThrows(IllegalArgumentException.class, () -> MicroGenDslAndLocatorOracle.verifyCartridgeNoFollow(missing));
+
         Path symlink = tmp.resolve("link.cmg1");
         boolean symlinkCreated = false;
         try {
@@ -60,6 +63,9 @@ class MicroGenDslAndLocatorOracleTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> MicroGenDslAndLocatorOracle.shannonEntropyBits(new double[]{-0.1, 1.1}));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> MicroGenDslAndLocatorOracle.shannonEntropyBits(new double[]{1.5}));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> MicroGenDslAndLocatorOracle.shannonEntropyBits(new double[]{Double.NaN}));

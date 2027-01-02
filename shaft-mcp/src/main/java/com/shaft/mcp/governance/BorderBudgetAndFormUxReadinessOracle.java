@@ -83,6 +83,11 @@ public final class BorderBudgetAndFormUxReadinessOracle {
             int mobileMinHitTargetPx,
             double modalOpenLayoutJumpPx,
             @Nullable List<InputProbe> inputs) {
+
+        /** Defensively copies {@code inputs} when non-null to prevent external mutation. */
+        public PanelSnapshot {
+            inputs = inputs == null ? null : List.copyOf(inputs);
+        }
     }
 
     /**
@@ -120,7 +125,9 @@ public final class BorderBudgetAndFormUxReadinessOracle {
     public static AuditVerdict evaluate(PanelSnapshot snap) {
         Objects.requireNonNull(snap, "snap");
         List<String> findings = new ArrayList<>();
-        double ratio = snap.interGroupGapPx() / Math.max(1.0, snap.intraGroupGapPx());
+        double ratio = Double.isFinite(snap.interGroupGapPx()) && Double.isFinite(snap.intraGroupGapPx())
+                ? snap.interGroupGapPx() / Math.max(1.0, snap.intraGroupGapPx())
+                : Double.NaN;
         evaluateSurfaceHierarchy(snap, ratio, findings);
         evaluateDividersAndTables(snap, findings);
         evaluateStatesAndViewport(snap, findings);
@@ -179,8 +186,8 @@ public final class BorderBudgetAndFormUxReadinessOracle {
             return;
         }
         for (InputProbe inp : inputs) {
-            double minContrast = Math.min(inp.restingBorderContrastOuter(), inp.restingBorderContrastInner());
-            if (belowMin(minContrast, 3.0)) {
+            if (belowMin(inp.restingBorderContrastOuter(), 3.0)
+                    || belowMin(inp.restingBorderContrastInner(), 3.0)) {
                 findings.add("UXE_R8_INPUT_BOUNDARY_CONTRAST_BELOW_3_TO_1:" + inp.id());
             }
             if (!inp.retainedDirtyValueAfterNetworkFault()) {

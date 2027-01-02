@@ -222,22 +222,46 @@ public final class LastKvMultiZoneLseAndRetentionOracle {
             throw new IllegalArgumentException("Baseline metrics must be positive");
         }
         List<String> violations = new ArrayList<>();
-        if ((baselineVt - candidateVt) > MAX_VT_DROP_PP) {
+        if (exceedsRetentionDrop(baselineVt, candidateVt)) {
             violations.add("RULER_VT_VARIABLE_TRACKING_DROP_EXCEEDED");
         }
-        if ((baselineAll6 - candidateAll6) > MAX_VT_DROP_PP) {
+        if (exceedsRetentionDrop(baselineAll6, candidateAll6)) {
             violations.add("RULER_ALL6_DROP_EXCEEDED");
         }
-        double actualTokenRatio = (double) candidateTokens / (double) baselineTokens;
-        if (Math.abs(claimedOutputRatio - actualTokenRatio) > MAX_BADGE_RATIO_DRIFT) {
+        if (hasBadgeRatioMismatch(baselineTokens, candidateTokens, claimedOutputRatio)) {
             violations.add("DECODED_TOKEN_BADGE_ARITHMETIC_MISMATCH");
         }
-        if (candidateTokPerSec < baselineTokPerSec) {
+        if (hasThroughputRegression(baselineTokPerSec, candidateTokPerSec)) {
             violations.add("DECODE_THROUGHPUT_REGRESSION");
         }
-        if (coldPrefillRatio > MAX_COLD_PREFILL_RATIO) {
+        if (hasColdPrefillCliff(coldPrefillRatio)) {
             violations.add("COLD_PREFILL_LATENCY_CLIFF");
         }
         return new AuditReport(violations.isEmpty(), violations);
+    }
+
+    private static boolean hasThroughputRegression(double baselineTokPerSec, double candidateTokPerSec) {
+        return !Double.isFinite(candidateTokPerSec) || candidateTokPerSec < baselineTokPerSec;
+    }
+
+    private static boolean hasColdPrefillCliff(double coldPrefillRatio) {
+        return !Double.isFinite(coldPrefillRatio)
+                || coldPrefillRatio <= 0.0
+                || coldPrefillRatio > MAX_COLD_PREFILL_RATIO;
+    }
+
+    private static boolean exceedsRetentionDrop(double baseline, double candidate) {
+        return !Double.isFinite(baseline)
+                || !Double.isFinite(candidate)
+                || (baseline - candidate) > MAX_VT_DROP_PP;
+    }
+
+    private static boolean hasBadgeRatioMismatch(
+            long baselineTokens, long candidateTokens, double claimedOutputRatio) {
+        if (candidateTokens < 0L || !Double.isFinite(claimedOutputRatio)) {
+            return true;
+        }
+        double actualTokenRatio = (double) candidateTokens / (double) baselineTokens;
+        return Math.abs(claimedOutputRatio - actualTokenRatio) > MAX_BADGE_RATIO_DRIFT;
     }
 }

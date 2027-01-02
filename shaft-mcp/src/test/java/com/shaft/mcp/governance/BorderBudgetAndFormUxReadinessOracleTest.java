@@ -111,6 +111,20 @@ class BorderBudgetAndFormUxReadinessOracleTest {
         assertThrows(UnsupportedOperationException.class, () -> verdict.findings().add("x"));
         assertThrows(NullPointerException.class, () -> new AuditVerdict(true, 3.0, null));
         assertThrows(NullPointerException.class, () -> BorderBudgetAndFormUxReadinessOracle.evaluate(null));
+
+        InputProbe infContrast = new InputProbe("inf", "email", "email", "email", Double.POSITIVE_INFINITY, 3.5, true);
+        List<InputProbe> mutableInputs = new ArrayList<>(List.of(infContrast));
+        PanelSnapshot infSnap = new PanelSnapshot(
+                Double.NEGATIVE_INFINITY, 40.0, 0, 0.04, true, 0, 0.07, 0.07, 0,
+                0.0, 0.0, false, 0, 2, 0,
+                true, 0, 48, 0.0, mutableInputs);
+        mutableInputs.clear();
+        AuditVerdict infRes = BorderBudgetAndFormUxReadinessOracle.evaluate(infSnap);
+        assertFalse(infRes.ready());
+        assertEquals(0.0, infRes.proximityRatio(), 1e-6);
+        assertEquals(List.of(
+                "UXE_R1_PROXIMITY_RATIO_BELOW_2_5X",
+                "UXE_R8_INPUT_BOUNDARY_CONTRAST_BELOW_3_TO_1:inf"), infRes.findings());
     }
 
     @Test

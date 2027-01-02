@@ -1,6 +1,7 @@
 package com.shaft.mcp.governance;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -77,7 +78,26 @@ public final class WebsiteUnslopVisualAndMotionReadinessOracle {
             double staggerTotalMs,
             double reducedMotionMaxMs,
             boolean reducedMotionHasTranslate,
-            @Nullable List<String> executedPasses) {
+            @Nullable List<@Nullable String> executedPasses) {
+
+        /** Defensively copies {@code executedPasses} when non-null while preserving null entries for validation. */
+        public Telemetry {
+            executedPasses = executedPasses == null
+                    ? null
+                    : Collections.unmodifiableList(new ArrayList<>(executedPasses));
+        }
+
+        /**
+         * Returns an unmodifiable defensive copy of {@code executedPasses}, or {@code null} when absent.
+         *
+         * @return unmodifiable list of executed pass identifiers, or {@code null}
+         */
+        @Override
+        public @Nullable List<@Nullable String> executedPasses() {
+            return executedPasses == null
+                    ? null
+                    : Collections.unmodifiableList(new ArrayList<>(executedPasses));
+        }
     }
 
     /**
@@ -165,7 +185,7 @@ public final class WebsiteUnslopVisualAndMotionReadinessOracle {
         }
     }
 
-    private static void validatePassDagOrder(@Nullable List<String> passes, List<String> violations) {
+    private static void validatePassDagOrder(@Nullable List<@Nullable String> passes, List<String> violations) {
         if (passes == null || passes.isEmpty()) {
             violations.add("DAG:empty_executed_passes");
             return;

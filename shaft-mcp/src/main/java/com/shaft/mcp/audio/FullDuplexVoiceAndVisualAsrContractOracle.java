@@ -40,7 +40,7 @@ public final class FullDuplexVoiceAndVisualAsrContractOracle {
     private static final double MAX_SMOOTH_TURN_LATENCY_MS = 900.0;
     private static final double MAX_BACKGROUND_FALSE_TRIGGER_RATE = 0.15;
     private static final double MIN_VISUAL_HOTWORD_RECALL = 0.90;
-    private static final Pattern SSML_TAG_PATTERN = Pattern.compile("<[^>]+>");
+    private static final Pattern SSML_TAG_PATTERN = Pattern.compile("<[^<>]+>");
 
     private FullDuplexVoiceAndVisualAsrContractOracle() {
     }

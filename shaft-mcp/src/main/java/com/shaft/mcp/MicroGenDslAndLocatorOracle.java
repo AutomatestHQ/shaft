@@ -3,7 +3,9 @@ package com.shaft.mcp;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,10 +33,16 @@ public final class MicroGenDslAndLocatorOracle {
      */
     public static long verifyCartridgeNoFollow(Path path) throws IOException {
         Objects.requireNonNull(path, "path");
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+        BasicFileAttributes attrs;
+        try {
+            attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException ex) {
+            throw new IllegalArgumentException("Cartridge must be a regular non-symlink file", ex);
+        }
+        if (!attrs.isRegularFile()) {
             throw new IllegalArgumentException("Cartridge must be a regular non-symlink file");
         }
-        long size = Files.size(path);
+        long size = attrs.size();
         if (size <= 0L || size >= MAX_CARTRIDGE_BYTES) {
             throw new IllegalArgumentException("Cartridge size out of bounds (1..1048575 B)");
         }
@@ -43,18 +51,18 @@ public final class MicroGenDslAndLocatorOracle {
 
     /**
      * Computes Shannon entropy in bits for a discrete probability vector.
-     * Non-finite or negative probabilities fail closed with {@link IllegalArgumentException}.
+     * Non-finite, negative, or greater-than-one probabilities fail closed with {@link IllegalArgumentException}.
      *
-     * @param probs non-negative finite probability entries
+     * @param probs finite probability entries in {@code [0.0, 1.0]}
      * @return entropy in bits
-     * @throws IllegalArgumentException if any entry is negative or non-finite
+     * @throws IllegalArgumentException if any entry is outside {@code [0.0, 1.0]} or non-finite
      */
     public static double shannonEntropyBits(double[] probs) {
         Objects.requireNonNull(probs, "probs");
         double h = 0.0;
         for (double p : probs) {
-            if (!Double.isFinite(p) || p < 0.0) {
-                throw new IllegalArgumentException("Probabilities must be finite and non-negative");
+            if (!Double.isFinite(p) || p < 0.0 || p > 1.0) {
+                throw new IllegalArgumentException("Probabilities must be finite and within [0.0, 1.0]");
             }
             if (p > 1e-12) {
                 h -= p * (Math.log(p) / Math.log(2.0));
