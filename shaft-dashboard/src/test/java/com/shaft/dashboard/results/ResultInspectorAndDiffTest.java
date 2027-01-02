@@ -277,4 +277,23 @@ class ResultInspectorAndDiffTest {
             // Symlink creation may be restricted on some filesystems.
         }
     }
+
+    @Test
+    void skipsReportWithoutResultJsonAndWarnsWhenResultsPredateRun(@TempDir Path repo) throws Exception {
+        Path envOnlyDir = Files.createDirectories(repo.resolve("allure-results"));
+        Files.writeString(envOnlyDir.resolve("environment.xml"), "<environment/>", StandardCharsets.UTF_8);
+        List<String> noResultLogs = new java.util.ArrayList<>();
+        assertNull(ResultInspector.generateAllureReport(repo, null, java.time.Instant.now(), noResultLogs::add));
+        assertTrue(noResultLogs.stream().anyMatch(l -> l.contains("[allure][WARN]") && l.contains("*-result.json")));
+
+        Path staleResult = envOnlyDir.resolve("stale-result.json");
+        Files.writeString(staleResult,
+                "{\"uuid\":\"s1\",\"name\":\"oldTest\",\"status\":\"passed\"}", StandardCharsets.UTF_8);
+        java.time.Instant oldTime = java.time.Instant.parse("2025-01-01T00:00:00Z");
+        Files.setLastModifiedTime(staleResult, java.nio.file.attribute.FileTime.from(oldTime));
+        List<String> staleLogs = new java.util.ArrayList<>();
+        assertNotNull(ResultInspector.generateAllureReport(
+                repo, null, java.time.Instant.parse("2026-01-01T00:00:00Z"), staleLogs::add));
+        assertTrue(staleLogs.stream().anyMatch(l -> l.contains("[allure][WARN]") && l.contains("predate")));
+    }
 }

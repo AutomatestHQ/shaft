@@ -454,6 +454,7 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         }
         args.add("-DheadlessExecution=" + rt.headless());
         args.add("-Dallure.automaticallyOpen=false");
+        args.add("-Dshaft.executionOrigin=dashboard");
         if (!rt.browser().isEmpty()) {
             args.add("-DtargetBrowserName=" + rt.browser());
         }

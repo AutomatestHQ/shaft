@@ -1,5 +1,7 @@
 package com.shaft.integration.browserstack;
 
+import com.shaft.properties.internal.Properties;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
@@ -12,6 +14,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BrowserStackModuleTest {
+    @AfterEach
+    void cleanupProperties() {
+        Properties.clearForCurrentThread();
+    }
+
+    @Test
+    void cleanupOrphanSessionsIfEnabledDelegatesSafelyWhenDisabledOrUnscoped() {
+        Properties.clearForCurrentThread();
+        assertEquals(0, BrowserStackModule.cleanupOrphanSessionsIfEnabled(true));
+        Properties.browserStack.set().cleanupOrphanSessions(true).projectName("").buildName("");
+        assertEquals(0, BrowserStackModule.cleanupOrphanSessionsIfEnabled(false));
+    }
+
     @Test
     void constructorRejectsInstantiation() throws Exception {
         Constructor<BrowserStackModule> constructor = BrowserStackModule.class.getDeclaredConstructor();

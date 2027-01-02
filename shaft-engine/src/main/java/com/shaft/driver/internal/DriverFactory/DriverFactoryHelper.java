@@ -170,6 +170,11 @@ public class DriverFactoryHelper {
         this.driver = driver;
         if (previous != null && previous != driver) {
             liveDrivers.remove(previous);
+            boolean wrappedByNewDriver = driver instanceof SelfHealingDriver selfHealing
+                    && java.util.Objects.equals(selfHealing.getDelegate(), previous);
+            if (!wrappedByNewDriver) {
+                RemoteSessionShutdownHook.unregister(previous);
+            }
         }
         if (driver == null) {
             activeDriver.remove();
@@ -201,6 +206,7 @@ public class DriverFactoryHelper {
             details.append(leakedDriver.getClass().getSimpleName()).append(System.lineSeparator());
             boolean liveAttached = BrowserLiveAttachResolver.isLiveAttached(leakedDriver);
             BrowserLiveAttachResolver.clearAttachMode(leakedDriver);
+            RemoteSessionShutdownHook.unregister(leakedDriver);
             if (quit && !liveAttached) {
                 try {
                     leakedDriver.quit();
@@ -602,6 +608,7 @@ public class DriverFactoryHelper {
             } finally {
                 BrowserLiveAttachResolver.clearAttachMode(driver);
                 liveDrivers.remove(driver);
+                RemoteSessionShutdownHook.unregister(driver);
                 if (browserNetworkInterceptor != null && browserNetworkInterceptor.owns(driver)) {
                     closeBrowserNetworkInterceptor();
                     browserNetworkInterceptor = null;
@@ -858,6 +865,7 @@ public class DriverFactoryHelper {
             remoteWebDriver.setFileDetector(new LocalFileDetector());
 //            driver =ThreadGuard.protect(remoteWebDriver));
             setDriver(remoteWebDriver);
+            RemoteSessionShutdownHook.register(remoteWebDriver, null);
             String successMessageDockerized = "Started Docker WebDriver session for " + JavaHelper.convertToSentenceCase(driverType.getValue()) + ".";
             List<Object> launchScreenshotDockerized = captureLaunchScreenshot();
             if (launchScreenshotDockerized != null) {
@@ -963,6 +971,7 @@ public class DriverFactoryHelper {
         try (ProgressBarLogger pblogger = new ProgressBarLogger("Instantiating...", (int) remoteServerInstanceCreationTimeout)) {
             preflightPermit = RemoteGridPreflight.beforeSession(getTargetHubUrl(), capabilities);
             setDriver(attemptRemoteServerConnection(capabilities));
+            RemoteSessionShutdownHook.register(driver, getTargetHubUrl());
             remoteGridPreflightPermit = preflightPermit;
             preflightPermit = RemoteGridPreflight.SessionPermit.noop();
             // Appium java-client 11: AppiumDriver no longer extends RemoteWebDriver and exposes no

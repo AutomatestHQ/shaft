@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /**
@@ -22,12 +23,20 @@ public final class AppiumSetupAction implements SetupAction {
     /** Repo-relative path to the local Appium server log managed by {@code shaft-dashboard}. */
     public static final String APPIUM_LOG_REL_PATH = "target/shaft-dashboard/appium-4723.log";
 
+    static final String DEFAULT_APPIUM_URL = "http://127.0.0.1:4723";
+
     private final boolean start;
     private final SystemProbe systemProbe;
+    private final String appiumBaseUrl;
 
     AppiumSetupAction(boolean start, SystemProbe systemProbe) {
+        this(start, systemProbe, DEFAULT_APPIUM_URL);
+    }
+
+    AppiumSetupAction(boolean start, SystemProbe systemProbe, String appiumBaseUrl) {
         this.start = start;
         this.systemProbe = systemProbe;
+        this.appiumBaseUrl = appiumBaseUrl;
     }
 
     /**
@@ -41,9 +50,31 @@ public final class AppiumSetupAction implements SetupAction {
      */
     public static int ensureRunning(Path repoRoot, boolean verbose, Consumer<String> log)
             throws IOException, InterruptedException {
+        String osFamily = HostEnvSupport.detectOsFamily();
+        return ensureRunning(
+                repoRoot,
+                DEFAULT_APPIUM_URL,
+                HostEnvSupport.resolveExecutable(osFamily, "appium"),
+                verbose,
+                log);
+    }
+
+    /**
+     * Ensures an Appium server is listening at {@code appiumBaseUrl}, optionally launching {@code appiumBin}
+     * when absent. Passing {@code null} for {@code appiumBin} probes {@code appiumBaseUrl} without spawning
+     * a host process (used by isolated unit tests).
+     */
+    public static int ensureRunning(
+            Path repoRoot,
+            String appiumBaseUrl,
+            @org.jspecify.annotations.Nullable String appiumBin,
+            boolean verbose,
+            Consumer<String> log)
+            throws IOException, InterruptedException {
         SystemProbe probe = new SystemProbe(repoRoot);
-        AppiumSetupAction action = new AppiumSetupAction(true, probe);
-        return action.startAppium(repoRoot, HostEnvSupport.detectOsFamily(), verbose, log);
+        AppiumSetupAction action = new AppiumSetupAction(true, probe, appiumBaseUrl);
+        return action.startAppiumWithUrl(
+                repoRoot, HostEnvSupport.detectOsFamily(), appiumBaseUrl, appiumBin, verbose, log);
     }
 
     @Override
@@ -65,7 +96,7 @@ public final class AppiumSetupAction implements SetupAction {
     int startAppium(Path repoRoot, String osFamily, boolean verbose, Consumer<String> log)
             throws IOException, InterruptedException {
         return startAppiumWithUrl(
-                repoRoot, osFamily, "http://127.0.0.1:4723",
+                repoRoot, osFamily, appiumBaseUrl,
                 HostEnvSupport.resolveExecutable(osFamily, "appium"), verbose, log);
     }
 
@@ -127,15 +158,27 @@ public final class AppiumSetupAction implements SetupAction {
         return 1;
     }
 
-    static int stopAppium(Path repoRoot, String osFamily, Consumer<String> log) {
-        List<String> cmd = "windows".equals(osFamily)
+    static List<String> buildStopCommand(String osFamily) {
+        return "windows".equals(osFamily)
                 ? List.of("powershell", "-NoProfile", "-Command",
                         "Get-NetTCPConnection -LocalPort 4723 -ErrorAction SilentlyContinue "
                                 + "| Select-Object -ExpandProperty OwningProcess -Unique "
                                 + "| ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }")
                 : List.of("pkill", "-f", "appium.*4723");
-        DashboardProcessStreamer.CommandResult res =
-                DashboardProcessStreamer.execCapture(repoRoot, cmd, 5);
+    }
+
+    static int stopAppium(Path repoRoot, String osFamily, Consumer<String> log) {
+        return stopAppium(repoRoot, osFamily, log,
+                (dir, cmd) -> DashboardProcessStreamer.execCapture(dir, cmd, 5));
+    }
+
+    static int stopAppium(
+            Path repoRoot,
+            String osFamily,
+            Consumer<String> log,
+            BiFunction<Path, List<String>, DashboardProcessStreamer.CommandResult> executor) {
+        List<String> cmd = buildStopCommand(osFamily);
+        DashboardProcessStreamer.CommandResult res = executor.apply(repoRoot, cmd);
         log.accept("Stop Appium signal issued (exit=" + res.exitCode() + ").");
         return 0;
     }

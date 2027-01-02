@@ -35,6 +35,32 @@ class AllureCaliberVisualEvidenceGateTests(unittest.TestCase):
         )
         self.assertEqual([], gate.validate_pr_body_visual_evidence(body, changed))
 
+    def test_allure_manager_non_visual_diff_skips_visual_gate_while_branding_diff_fails_closed(self) -> None:
+        changed = [gate.ALLURE_MANAGER_PATH]
+        non_visual_diff = (
+            "@@ -964,0 +965,4 @@ static void writeEnvironmentVariablesToAllureResultsDirectory() {\n"
+            "+AllureProvenanceHelper.Provenance provenance = AllureProvenanceHelper.capture(root);\n"
+            "+writeExecutorJsonSafely(resultsPath, provenance);\n"
+        )
+        self.assertFalse(gate.touches_watched_theme_surface(changed, allure_manager_diff=non_visual_diff))
+        self.assertEqual([], gate.validate_pr_body_visual_evidence("Plain summary.", changed, allure_manager_diff=non_visual_diff))
+
+        branding_diff = (
+            "@@ -200,1 +200,1 @@ private static String resolveCustomLogo() {\n"
+            "+return \"caliber-logo.svg\";\n"
+        )
+        self.assertTrue(gate.touches_watched_theme_surface(changed, allure_manager_diff=branding_diff))
+        self.assertEqual(3, len(gate.validate_pr_body_visual_evidence("Plain summary.", changed, allure_manager_diff=branding_diff)))
+        # CamelCase branding identifiers in AllureManager.java must also fail closed.
+        for camel_diff in (
+            "@@ -500,1 +500,0 @@\n-AllureManagerThemePatches.patchGeneratedAllureReportIndex(reportDirectory);\n",
+            "@@ -180,1 +180,1 @@\n+String t = normalizeAllureTheme(raw);\n",
+            "@@ -210,1 +210,1 @@\n+String s = resolveReportLogo();\n",
+        ):
+            self.assertTrue(gate.touches_watched_theme_surface(changed, allure_manager_diff=camel_diff), camel_diff)
+        # Fail closed when diff context is absent.
+        self.assertTrue(gate.touches_watched_theme_surface(changed, allure_manager_diff=None))
+
     def test_cli_verify_pr_body_returns_nonzero_when_missing_evidence(self) -> None:
         with unittest.mock.patch.dict(os.environ, {"PR_BODY": "No screenshots."}, clear=False):
             rc = gate.main([

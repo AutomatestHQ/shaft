@@ -31,6 +31,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -60,6 +61,10 @@ public final class TestRunner {
         boolean verboseMobileLogs() {
             return DashboardJson.bool(params, "verboseMobileLogs", false);
         }
+
+        boolean isCloud() {
+            return !"local".equals(target);
+        }
     }
 
     private final Path repoRoot;
@@ -71,6 +76,8 @@ public final class TestRunner {
     private final PreflightHookRunner hookRunner;
     private final UnaryOperator<String> redactor;
     private final String mobileHostOsFamily;
+    private final String appiumBaseUrl;
+    private final CloudSessionLifecycle cloudSessionLifecycle;
     private final Map<String, CachedPreflight> preflightCache = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile Map<String, Object> lastRunParams = Map.of(
             "testScope", "all",
@@ -93,7 +100,9 @@ public final class TestRunner {
                 new DefaultExecutionPlanBuilder(resultInspector),
                 new PreflightHookRunner(repoRoot, secretsStore),
                 HostEnvSupport.detectOsFamily(),
-                secretsStore::redact);
+                secretsStore::redact,
+                LocalMobileLifecycle.DEFAULT_APPIUM_URL,
+                new CloudSessionLifecycle(secretsStore));
     }
 
     /** Creates a test runner with explicit SPI implementations. */
@@ -105,7 +114,10 @@ public final class TestRunner {
             ExecutionPlanBuilder planBuilder,
             PreflightHookRunner hookRunner) {
         this(repoRoot, streamer, resultInspector, targetProvider, planBuilder, hookRunner,
-                HostEnvSupport.detectOsFamily(), UnaryOperator.identity());
+                HostEnvSupport.detectOsFamily(),
+                UnaryOperator.identity(),
+                LocalMobileLifecycle.DEFAULT_APPIUM_URL,
+                new CloudSessionLifecycle(new SecretsStore(repoRoot)));
     }
 
     TestRunner(
@@ -117,7 +129,10 @@ public final class TestRunner {
             PreflightHookRunner hookRunner,
             String mobileHostOsFamily) {
         this(repoRoot, streamer, resultInspector, targetProvider, planBuilder, hookRunner,
-                mobileHostOsFamily, UnaryOperator.identity());
+                mobileHostOsFamily,
+                UnaryOperator.identity(),
+                LocalMobileLifecycle.DEFAULT_APPIUM_URL,
+                new CloudSessionLifecycle(new SecretsStore(repoRoot)));
     }
 
     TestRunner(
@@ -129,6 +144,41 @@ public final class TestRunner {
             PreflightHookRunner hookRunner,
             String mobileHostOsFamily,
             UnaryOperator<String> redactor) {
+        this(repoRoot, streamer, resultInspector, targetProvider, planBuilder, hookRunner,
+                mobileHostOsFamily,
+                redactor,
+                LocalMobileLifecycle.DEFAULT_APPIUM_URL,
+                new CloudSessionLifecycle(new SecretsStore(repoRoot)));
+    }
+
+    TestRunner(
+            Path repoRoot,
+            DashboardProcessStreamer streamer,
+            ResultInspector resultInspector,
+            TargetProvider targetProvider,
+            ExecutionPlanBuilder planBuilder,
+            PreflightHookRunner hookRunner,
+            String mobileHostOsFamily,
+            String appiumBaseUrl,
+            CloudSessionLifecycle cloudSessionLifecycle) {
+        this(repoRoot, streamer, resultInspector, targetProvider, planBuilder, hookRunner,
+                mobileHostOsFamily,
+                UnaryOperator.identity(),
+                appiumBaseUrl,
+                cloudSessionLifecycle);
+    }
+
+    TestRunner(
+            Path repoRoot,
+            DashboardProcessStreamer streamer,
+            ResultInspector resultInspector,
+            TargetProvider targetProvider,
+            ExecutionPlanBuilder planBuilder,
+            PreflightHookRunner hookRunner,
+            String mobileHostOsFamily,
+            UnaryOperator<String> redactor,
+            String appiumBaseUrl,
+            CloudSessionLifecycle cloudSessionLifecycle) {
         this.repoRoot = repoRoot.toAbsolutePath().normalize();
         this.streamer = streamer;
         this.resultInspector = resultInspector;
@@ -137,6 +187,8 @@ public final class TestRunner {
         this.hookRunner = hookRunner;
         this.mobileHostOsFamily = mobileHostOsFamily;
         this.redactor = redactor != null ? redactor : UnaryOperator.identity();
+        this.appiumBaseUrl = appiumBaseUrl;
+        this.cloudSessionLifecycle = cloudSessionLifecycle;
     }
 
     /** Returns the run archiver used for archiving and pruning {@code target/run-archive/}. */
@@ -259,6 +311,7 @@ public final class TestRunner {
         if (isStopped(taskInfo)) {
             return 130;
         }
+        Set<String> ownedCloudSessions = java.util.concurrent.ConcurrentHashMap.newKeySet();
         int exitCode = 1;
         Path appiumLog = repoRoot.resolve(AppiumSetupAction.APPIUM_LOG_REL_PATH).normalize();
         long appiumStartOffset = captureAppiumOffsetIfLocalMobile(runCtx, appiumLog);
@@ -275,8 +328,15 @@ public final class TestRunner {
             cleanRunResultDirs(log);
             taskInfo.preflightDurationSec = elapsedSec(preStart);
 
+            List<String> runCmd = withExecutionOriginAndRunId(effectiveCmd, taskInfo.id);
+            Consumer<String> lineSink = runCtx.isCloud()
+                    ? line -> {
+                        CloudSessionLifecycle.captureSessionIds(line, ownedCloudSessions);
+                        log.accept(line);
+                    }
+                    : log;
             long execStart = System.currentTimeMillis();
-            int rc = runStreamingProcess(taskInfo, effectiveCmd, "", log);
+            int rc = runStreamingProcess(taskInfo, runCmd, "", lineSink);
             taskInfo.execDurationSec = elapsedSec(execStart);
             if (isStopped(taskInfo)) {
                 exitCode = 130;
@@ -290,6 +350,10 @@ public final class TestRunner {
             return exitCode;
         } finally {
             sliceAppiumLogIfNeeded(runCtx, diagnosticsFinalized, appiumLog, appiumStartOffset);
+            if (isStopped(taskInfo) && runCtx.isCloud() && !ownedCloudSessions.isEmpty()) {
+                cloudSessionLifecycle.terminateOwnedCloudSessions(
+                        runCtx.target(), runCtx.platform(), Set.copyOf(ownedCloudSessions), log);
+            }
             cleanupLocalMobileAfterFailureOrStop(taskInfo, runCtx, exitCode, log);
             restoreConfiguredPostRunPaths(log);
         }
@@ -376,7 +440,10 @@ public final class TestRunner {
         }
         if (autoAllure) {
             long alStart = System.currentTimeMillis();
-            ResultInspector.generateAllureReport(repoRoot, null, streamer::logSystem);
+            Instant minResultTimestamp = latest != null
+                    ? Instant.ofEpochMilli((latest.startedEpochMs / 1000L) * 1000L)
+                    : null;
+            ResultInspector.generateAllureReport(repoRoot, null, minResultTimestamp, streamer::logSystem);
             if (latest != null) {
                 latest.allureDurationSec = elapsedSec(alStart);
             }
@@ -493,6 +560,13 @@ public final class TestRunner {
         RunContext runCtx = new RunContext(platform, target, params != null ? new LinkedHashMap<>(params) : Map.of());
         Path appiumLog = repoRoot.resolve(AppiumSetupAction.APPIUM_LOG_REL_PATH).normalize();
         long appiumStartOffset = captureAppiumOffsetIfLocalMobile(runCtx, appiumLog);
+        Set<String> ownedCloudSessions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        Consumer<String> itemSink = runCtx.isCloud()
+                ? line -> {
+                    CloudSessionLifecycle.captureSessionIds(line, ownedCloudSessions);
+                    log.accept(line);
+                }
+                : log;
         long[] execAccum = {0L};
         int overallExit = 0;
         try {
@@ -502,10 +576,14 @@ public final class TestRunner {
                 return overallExit;
             }
             applyLocalMobileCommandAndPreflight(List.of(), runCtx, prep.resolvedUdid());
-            overallExit = runBatchLoop(taskInfo, params, prep.resolvedUdid(), items, platform, stopOnFailure, execAccum, log);
+            overallExit = runBatchLoop(taskInfo, params, prep.resolvedUdid(), items, platform, stopOnFailure, execAccum, itemSink);
             return overallExit;
         } finally {
             sliceAppiumLogIfNeeded(runCtx, false, appiumLog, appiumStartOffset);
+            if (isStopped(taskInfo) && runCtx.isCloud() && !ownedCloudSessions.isEmpty()) {
+                cloudSessionLifecycle.terminateOwnedCloudSessions(
+                        runCtx.target(), runCtx.platform(), Set.copyOf(ownedCloudSessions), log);
+            }
             cleanupLocalMobileAfterFailureOrStop(taskInfo, runCtx, overallExit, log);
             restoreConfiguredPostRunPaths(log);
         }
@@ -555,9 +633,11 @@ public final class TestRunner {
         log.accept("=== Batch [" + index + "/" + total + "] " + item + " ===");
 
         Map<String, Object> itemPlan = buildMaterializedPlan(buildBatchItemParams(params, item));
-        List<String> execCmd = injectBootedSimulatorUdid(
-                DashboardRunValidator.validateCommandArgs(DashboardJson.asStringList(itemPlan.get("cmdArgs"))),
-                resolvedUdid);
+        List<String> execCmd = withExecutionOriginAndRunId(
+                injectBootedSimulatorUdid(
+                        DashboardRunValidator.validateCommandArgs(DashboardJson.asStringList(itemPlan.get("cmdArgs"))),
+                        resolvedUdid),
+                taskInfo.id);
         cleanRunResultDirs(log);
         long execStart = System.currentTimeMillis();
         int rc = runStreamingProcess(taskInfo, execCmd, "[" + sanitizeTag(item) + "] ", log);
@@ -588,7 +668,7 @@ public final class TestRunner {
             return new LocalMobilePrep(false, null);
         }
         ensureLocalAppiumRunning(runCtx.verboseMobileLogs(), log);
-        int remainingSessions = LocalMobileLifecycle.cleanupOrphanAppiumSessions(log);
+        int remainingSessions = LocalMobileLifecycle.cleanupOrphanAppiumSessions(appiumBaseUrl, log);
         String resolvedUdid = null;
         if ("ios".equals(runCtx.platform())) {
             LocalMobileLifecycle.cleanupStaleWdaPort(repoRoot, mobileHostOsFamily, remainingSessions, log);
@@ -613,7 +693,9 @@ public final class TestRunner {
 
     private void ensureLocalAppiumRunning(boolean verbose, Consumer<String> log) {
         try {
-            int rc = AppiumSetupAction.ensureRunning(repoRoot, verbose, log);
+            int rc = LocalMobileLifecycle.DEFAULT_APPIUM_URL.equals(appiumBaseUrl)
+                    ? AppiumSetupAction.ensureRunning(repoRoot, verbose, log)
+                    : AppiumSetupAction.ensureRunning(repoRoot, appiumBaseUrl, null, verbose, log);
             if (rc != 0) {
                 log.accept("Warning: Appium auto-start returned exit=" + rc
                         + "; proceeding so configured remote/external Appium errors surface explicitly.");
@@ -792,7 +874,7 @@ public final class TestRunner {
         if (!isStopped(taskInfo) && exitCode == 0) {
             return;
         }
-        int remainingSessions = LocalMobileLifecycle.cleanupOrphanAppiumSessions(log);
+        int remainingSessions = LocalMobileLifecycle.cleanupOrphanAppiumSessions(appiumBaseUrl, log);
         if ("ios".equals(runCtx.platform())) {
             LocalMobileLifecycle.cleanupStaleWdaPort(
                     repoRoot, mobileHostOsFamily, remainingSessions, log);
@@ -904,7 +986,37 @@ public final class TestRunner {
         clearDirectoryContents(repoRoot.resolve("allure-results"));
         clearDirectoryContents(repoRoot.resolve("target/allure-results"));
         clearDirectoryContents(repoRoot.resolve("target/surefire-reports"));
-        logger.accept("Cleared workspace allure-results/ and target/surefire-reports/ before run.");
+        clearDirectoryContents(repoRoot.resolve("allure-report"));
+        clearDirectoryContents(repoRoot.resolve("target/allure-report"));
+        logger.accept("Cleared workspace allure-results/, target/surefire-reports/, and allure-report/ before run.");
+    }
+
+    static List<String> withExecutionOriginAndRunId(List<String> execCmd, @Nullable String taskId) {
+        boolean hasOrigin = false;
+        boolean hasRunId = false;
+        for (String arg : execCmd) {
+            if (arg.startsWith("-Dshaft.executionOrigin=")) {
+                hasOrigin = true;
+            } else if (arg.startsWith("-Dshaft.executionRunId=")) {
+                hasRunId = true;
+            }
+        }
+        String runIdFlag = (taskId != null && !taskId.isBlank())
+                ? "-Dshaft.executionRunId=" + taskId.trim()
+                : "";
+        boolean addRunId = !hasRunId && !runIdFlag.isEmpty()
+                && DashboardRunValidator.SAFE_CLI_ARG.matcher(runIdFlag).matches();
+        if (hasOrigin && !addRunId) {
+            return execCmd;
+        }
+        List<String> out = new ArrayList<>(execCmd);
+        if (!hasOrigin) {
+            out.add("-Dshaft.executionOrigin=dashboard");
+        }
+        if (addRunId) {
+            out.add(runIdFlag);
+        }
+        return out;
     }
 
     private static void clearDirectoryContents(Path dir) throws IOException {

@@ -108,6 +108,7 @@ class TestRunnerAndMatrixTest {
                 "customMethod", "checksHealth"));
         assertEquals("gradle", gradlePreview.get("buildTool"));
         assertTrue(String.valueOf(gradlePreview.get("commandPreview")).contains("--tests com.example.ApiTest.checksHealth"));
+        assertTrue(String.valueOf(gradlePreview.get("commandPreview")).contains("-Dshaft.executionOrigin=dashboard"));
         assertTrue(String.valueOf(gradleRunner.preview(Map.of("testScope", "group", "scopeId", "smoke")).get("commandPreview"))
                 .contains("-Dgroups=smoke"));
         assertTrue(Boolean.FALSE.equals(gradleRunner.preview(Map.of("testScope", "suite")).get("suiteValid")));
@@ -128,6 +129,7 @@ class TestRunnerAndMatrixTest {
         String classCmd = String.valueOf(classPlan.get("commandPreview"));
         assertTrue(classCmd.contains("-Dtest=com.example.LoginTest#canSignIn"));
         assertTrue(classCmd.contains("-DtargetBrowserName=chrome"));
+        assertTrue(classCmd.contains("-Dshaft.executionOrigin=dashboard"));
         assertTrue(classCmd.contains("-DpropertiesFolderPath=src/main/resources/properties/staging"));
 
         Map<String, Object> badProfilePlan = desktopLinux.buildPlan(repo, Map.of(
@@ -696,7 +698,7 @@ class TestRunnerAndMatrixTest {
         TestRunner passRunner = new TestRunner(
                 passRepo, passStreamer, passInspector, readyTargets,
                 new DefaultExecutionPlanBuilder(passInspector), new PreflightHookRunner(passRepo, passSecrets),
-                "linux");
+                "linux", "http://127.0.0.1:1", new CloudSessionLifecycle(null));
 
         // startRun(null) + warn-level preflight log
         CountDownLatch nullDone = latchForTaskEnd(passStreamer);
@@ -730,7 +732,7 @@ class TestRunnerAndMatrixTest {
                 failRepo, failStreamer, failInspector, readyTargets,
                 new DefaultExecutionPlanBuilder(failInspector),
                 new PreflightHookRunner(failRepo, new SecretsStore(failRepo)),
-                "linux");
+                "linux", "http://127.0.0.1:1", new CloudSessionLifecycle(null));
 
         for (String plat : List.of("android", "ios")) {
             CountDownLatch failDone = latchForTaskEnd(failStreamer);
@@ -792,7 +794,10 @@ class TestRunnerAndMatrixTest {
         TestRunner runner = new TestRunner(
                 repo, streamer, inspector, readyTargets,
                 new DefaultExecutionPlanBuilder(inspector),
-                new PreflightHookRunner(repo, new SecretsStore(repo)));
+                new PreflightHookRunner(repo, new SecretsStore(repo)),
+                com.shaft.dashboard.internal.HostEnvSupport.detectOsFamily(),
+                "http://127.0.0.1:1",
+                new CloudSessionLifecycle(null));
 
         CountDownLatch setupStarted = new CountDownLatch(1);
         CountDownLatch releaseSetup = new CountDownLatch(1);
@@ -846,6 +851,171 @@ class TestRunnerAndMatrixTest {
         } finally {
             releaseSetup.countDown();
         }
+    }
+
+    @Test
+    void routesLocalMobileOrphanCleanupToInjectedUrlInjectsOriginRunIdAndClearsStaleReports(@TempDir Path temp)
+            throws Exception {
+        Path repo = Files.createDirectories(temp.resolve("injected-appium-repo"));
+        Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        Path mvnw = repo.resolve("mvnw");
+        Files.writeString(mvnw, String.join("\n",
+                "#!/bin/sh",
+                "echo \"ARGS=$*\"",
+                "mkdir -p allure-results",
+                "printf '{\"uuid\":\"r1\",\"name\":\"sample\",\"status\":\"passed\"}' > allure-results/r1-result.json",
+                "echo 'Tests run: 1, Failures: 0, Errors: 0, Skipped: 0'",
+                "exit 0") + "\n", StandardCharsets.UTF_8);
+        assertTrue(mvnw.toFile().setExecutable(true));
+        Files.writeString(repo.resolve("mvnw.cmd"), String.join("\r\n",
+                "@echo off",
+                "echo ARGS=%*",
+                "if not exist allure-results mkdir allure-results",
+                "echo {\"uuid\":\"r1\",\"name\":\"sample\",\"status\":\"passed\"} > allure-results\\r1-result.json",
+                "echo Tests run: 1, Failures: 0, Errors: 0, Skipped: 0",
+                "exit /b 0") + "\r\n", StandardCharsets.UTF_8);
+
+        Path staleRootReport = Files.createDirectories(repo.resolve("allure-report")).resolve("index.html");
+        Path staleTargetReport = Files.createDirectories(repo.resolve("target/allure-report")).resolve("index.html");
+        Files.writeString(staleRootReport, "stale-root", StandardCharsets.UTF_8);
+        Files.writeString(staleTargetReport, "stale-target", StandardCharsets.UTF_8);
+
+        List<String> appiumRequests = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        com.sun.net.httpserver.HttpServer mockAppium = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+        mockAppium.createContext("/appium/sessions", ex -> {
+            appiumRequests.add(ex.getRequestMethod() + " " + ex.getRequestURI().getPath());
+            byte[] body = "{\"value\":[{\"id\":\"sess-orphan-1\"}]}".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, body.length);
+            ex.getResponseBody().write(body);
+            ex.close();
+        });
+        mockAppium.createContext("/session/", ex -> {
+            appiumRequests.add(ex.getRequestMethod() + " " + ex.getRequestURI().getPath());
+            byte[] body = "{\"value\":null}".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, body.length);
+            ex.getResponseBody().write(body);
+            ex.close();
+        });
+        mockAppium.start();
+        try {
+            String mockUrl = "http://127.0.0.1:" + mockAppium.getAddress().getPort();
+            DashboardProcessStreamer streamer = new DashboardProcessStreamer(repo);
+            ResultInspector inspector = new ResultInspector(repo);
+            TargetProvider readyTargets = new TargetProvider() {
+                @Override
+                public Map<String, Object> resolveTarget(Path r, String platform, String target) {
+                    return Map.of("ready", true, "target", target);
+                }
+
+                @Override
+                public List<String> targetSystemProperties(
+                        Path r, String platform, String target, Map<String, Object> params) {
+                    return List.of();
+                }
+            };
+            TestRunner runner = new TestRunner(
+                    repo, streamer, inspector, readyTargets,
+                    new DefaultExecutionPlanBuilder(inspector),
+                    new PreflightHookRunner(repo, new SecretsStore(repo)),
+                    "linux",
+                    mockUrl,
+                    new CloudSessionLifecycle(null));
+
+            CountDownLatch done = latchForTaskEnd(streamer);
+            Map<String, Object> started = runner.startRun(Map.of(
+                    "targetPlatform", "android",
+                    "target", "local",
+                    "autoAllure", false));
+            assertTrue(done.await(15, TimeUnit.SECONDS));
+            String taskId = String.valueOf(started.get("taskId"));
+            DashboardProcessStreamer.TaskInfo task = streamer.getTask(taskId);
+            assertNotNull(task);
+            assertEquals("succeeded", task.status);
+            assertTrue(appiumRequests.contains("GET /appium/sessions"));
+            assertTrue(appiumRequests.contains("DELETE /session/sess-orphan-1"));
+            assertFalse(Files.exists(staleRootReport));
+            assertFalse(Files.exists(staleTargetReport));
+            String combinedLogs = String.join("\n", task.snapshotLines());
+            assertTrue(combinedLogs.contains("-Dshaft.executionOrigin=dashboard"));
+            assertTrue(combinedLogs.contains("-Dshaft.executionRunId=" + taskId));
+        } finally {
+            mockAppium.stop(0);
+        }
+    }
+
+    @Test
+    void coversExecutionOriginRunIdBranchesPublicConstructorsAndCleanRunResultDirs(@TempDir Path temp)
+            throws Exception {
+        // Both missing + clean taskId -> appends both
+        List<String> base = List.of("mvn", "test");
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionOrigin=dashboard", "-Dshaft.executionRunId=task-42"),
+                TestRunner.withExecutionOriginAndRunId(base, "task-42"));
+
+        // Blank, null, and unsafe taskId -> appends only executionOrigin
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionOrigin=dashboard"),
+                TestRunner.withExecutionOriginAndRunId(base, null));
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionOrigin=dashboard"),
+                TestRunner.withExecutionOriginAndRunId(base, "   "));
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionOrigin=dashboard"),
+                TestRunner.withExecutionOriginAndRunId(base, "bad;id"));
+
+        // Already contains origin + runId -> returns exact list without duplicating
+        List<String> bothPresent = List.of(
+                "mvn", "test", "-Dshaft.executionOrigin=ci", "-Dshaft.executionRunId=existing-1");
+        assertEquals(bothPresent, TestRunner.withExecutionOriginAndRunId(bothPresent, "task-99"));
+
+        // Already contains origin only + blank/unsafe taskId -> returns unchanged
+        List<String> originOnly = List.of("mvn", "test", "-Dshaft.executionOrigin=ci");
+        assertEquals(originOnly, TestRunner.withExecutionOriginAndRunId(originOnly, "  "));
+        assertEquals(originOnly, TestRunner.withExecutionOriginAndRunId(originOnly, "bad;id"));
+
+        // Already contains origin only + clean taskId -> appends only runId
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionOrigin=ci", "-Dshaft.executionRunId=task-7"),
+                TestRunner.withExecutionOriginAndRunId(originOnly, "task-7"));
+
+        // Already contains runId only -> appends only origin
+        List<String> runIdOnly = List.of("mvn", "test", "-Dshaft.executionRunId=existing-2");
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionRunId=existing-2", "-Dshaft.executionOrigin=dashboard"),
+                TestRunner.withExecutionOriginAndRunId(runIdOnly, "task-8"));
+
+        // Public 6-arg and package-private 7-arg constructors + cleanRunResultDirs missing vs nested
+        Path repo = Files.createDirectories(temp.resolve("clean-dirs-repo"));
+        DashboardProcessStreamer streamer = new DashboardProcessStreamer(repo);
+        ResultInspector inspector = new ResultInspector(repo);
+        SecretsStore secrets = new SecretsStore(repo);
+        TargetProvider targets = new DefaultTargetProvider(new CloudTargetResolver(secrets), secrets);
+        DefaultExecutionPlanBuilder planBuilder = new DefaultExecutionPlanBuilder(inspector);
+        PreflightHookRunner hooks = new PreflightHookRunner(repo, secrets);
+        TestRunner sixArgRunner = new TestRunner(repo, streamer, inspector, targets, planBuilder, hooks);
+        TestRunner sevenArgRunner = new TestRunner(repo, streamer, inspector, targets, planBuilder, hooks, "linux");
+        assertNotNull(sixArgRunner.getRunArchiver());
+        assertNotNull(sevenArgRunner.getRunArchiver());
+
+        List<String> logs = new java.util.ArrayList<>();
+        sixArgRunner.cleanRunResultDirs(logs::add);
+        assertTrue(logs.stream().anyMatch(l -> l.contains("allure-report/")));
+
+        Path nestedRoot = Files.createDirectories(repo.resolve("allure-report/nested")).resolve("a.html");
+        Path nestedTarget = Files.createDirectories(repo.resolve("target/allure-report/widgets"))
+                .resolve("summary.json");
+        Path nestedResults = Files.createDirectories(repo.resolve("allure-results/sub")).resolve("r.json");
+        Files.writeString(nestedRoot, "root", StandardCharsets.UTF_8);
+        Files.writeString(nestedTarget, "{}", StandardCharsets.UTF_8);
+        Files.writeString(nestedResults, "{}", StandardCharsets.UTF_8);
+
+        sevenArgRunner.cleanRunResultDirs(logs::add);
+        assertFalse(Files.exists(nestedRoot));
+        assertFalse(Files.exists(nestedTarget));
+        assertFalse(Files.exists(nestedResults));
+        assertTrue(Files.isDirectory(repo.resolve("allure-report")));
+        assertTrue(Files.isDirectory(repo.resolve("target/allure-report")));
     }
 
     private static CountDownLatch latchForTaskEnd(DashboardProcessStreamer streamer) {

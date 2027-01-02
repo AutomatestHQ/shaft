@@ -134,6 +134,7 @@ public class BrowserStackHelperUnitTest {
         Map<String, Object> options = (Map<String, Object>) capabilities.getCapability("bstack:options");
         Assert.assertEquals(options.get("interactiveDebugging"), true);
         Assert.assertEquals(options.get("networkLogs"), true);
+        Assert.assertEquals(options.get("acceptInsecureCerts"), true);
         Assert.assertEquals(options.get("sessionName"), "native-session");
         Assert.assertEquals(options.get("enableBiometric"), "true");
         Assert.assertEquals(options.get("local"), false);
@@ -463,6 +464,123 @@ public class BrowserStackHelperUnitTest {
             Assert.assertEquals(restActionsConstruction.constructed().size(), 0);
             Assert.assertEquals(helperConstruction.constructed().size(), 1);
             Assert.assertEquals(SHAFT.Properties.mobile.app(), "bs://explicit-user-app");
+        }
+    }
+
+    @Test(description = "#8956: native mobile omits acceptInsecureCerts from bstack:options when not explicitly configured")
+    public void nativeMobileOmitsAcceptInsecureCertsByDefault() throws Exception {
+        String previousSystemValue = System.getProperty("browserStack.acceptInsecureCerts");
+        System.clearProperty("browserStack.acceptInsecureCerts");
+        try {
+            Properties.clearForCurrentThread();
+            SHAFT.Properties.browserStack.set().appiumVersion("2.0.0").cleanupOrphanSessions(true);
+            MutableCapabilities capabilities = (MutableCapabilities) invokePrivate("setupNativeAppExecution",
+                    new Class[]{String.class, String.class, String.class, String.class, String.class},
+                    "user", "key", "Pixel 8", "14.0", "bs://ssl-pinned-app");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> options = (Map<String, Object>) capabilities.getCapability("bstack:options");
+            Assert.assertFalse(options.containsKey("acceptInsecureCerts"),
+                    "Native mobile default must omit acceptInsecureCerts to avoid breaking SSL pinning: " + options);
+            Assert.assertFalse(options.containsKey("cleanupOrphanSessions"),
+                    "SHAFT-only cleanupOrphanSessions flag must not be forwarded in bstack:options: " + options);
+        } finally {
+            restoreSystemProperty("browserStack.acceptInsecureCerts", previousSystemValue);
+        }
+    }
+
+    @Test(description = "#8956: native mobile honors explicit browserStack.acceptInsecureCerts=true and false")
+    public void nativeMobileHonorsExplicitAcceptInsecureCerts() throws Exception {
+        String previousSystemValue = System.getProperty("browserStack.acceptInsecureCerts");
+        System.clearProperty("browserStack.acceptInsecureCerts");
+        try {
+            Properties.clearForCurrentThread();
+            SHAFT.Properties.browserStack.set().acceptInsecureCerts(true);
+            MutableCapabilities trueCaps = (MutableCapabilities) invokePrivate("setupNativeAppExecution",
+                    new Class[]{String.class, String.class, String.class, String.class, String.class},
+                    "user", "key", "Pixel 8", "14.0", "bs://app-true");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> trueOptions = (Map<String, Object>) trueCaps.getCapability("bstack:options");
+            Assert.assertEquals(trueOptions.get("acceptInsecureCerts"), Boolean.TRUE);
+
+            Properties.clearForCurrentThread();
+            SHAFT.Properties.browserStack.set().acceptInsecureCerts(false);
+            MutableCapabilities falseCaps = (MutableCapabilities) invokePrivate("setupNativeAppExecution",
+                    new Class[]{String.class, String.class, String.class, String.class, String.class},
+                    "user", "key", "Pixel 8", "14.0", "bs://app-false");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> falseOptions = (Map<String, Object>) falseCaps.getCapability("bstack:options");
+            Assert.assertEquals(falseOptions.get("acceptInsecureCerts"), Boolean.FALSE);
+        } finally {
+            restoreSystemProperty("browserStack.acceptInsecureCerts", previousSystemValue);
+        }
+    }
+
+    @Test(description = "#8956: native mobile preserves acceptInsecureCerts already present in customBrowserstackCapabilities")
+    public void nativeMobilePreservesCustomCapabilityAcceptInsecureCerts() throws Exception {
+        String previousSystemValue = System.getProperty("browserStack.acceptInsecureCerts");
+        System.clearProperty("browserStack.acceptInsecureCerts");
+        try (MockedStatic<PropertyFileManager> pfmMock = Mockito.mockStatic(PropertyFileManager.class)) {
+            HashMap<String, Object> customCaps = new HashMap<>();
+            customCaps.put("acceptInsecureCerts", "false");
+            customCaps.put("sessionName", "custom-cap");
+            pfmMock.when(PropertyFileManager::getCustomBrowserstackCapabilities).thenReturn(customCaps);
+
+            Properties.clearForCurrentThread();
+            MutableCapabilities capabilities = (MutableCapabilities) invokePrivate("setBrowserStackProperties",
+                    new Class[]{String.class, String.class, String.class, String.class, String.class},
+                    "user", "key", "iPhone 15", "17.0", "bs://custom-app");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> options = (Map<String, Object>) capabilities.getCapability("bstack:options");
+            Assert.assertEquals(options.get("acceptInsecureCerts"), Boolean.FALSE);
+            Assert.assertEquals(options.get("sessionName"), "custom-cap");
+        } finally {
+            restoreSystemProperty("browserStack.acceptInsecureCerts", previousSystemValue);
+        }
+    }
+
+    @Test(description = "#8956: desktop and mobile web paths preserve default behavior and honor explicit overrides")
+    public void webPathsPreserveDefaultAndHonorExplicitAcceptInsecureCerts() throws Exception {
+        String previousSystemValue = System.getProperty("browserStack.acceptInsecureCerts");
+        System.clearProperty("browserStack.acceptInsecureCerts");
+        try {
+            Properties.clearForCurrentThread();
+            SHAFT.Properties.browserStack.set().userName("user").accessKey("key").osVersion("11");
+            SHAFT.Properties.platform.set().targetPlatform("windows");
+            SHAFT.Properties.web.set().targetBrowserName("Chrome");
+            MutableCapabilities desktopDefault = (MutableCapabilities) invokePrivate("setupDesktopWebExecution", new Class[]{});
+            @SuppressWarnings("unchecked")
+            Map<String, Object> desktopDefaultOptions = (Map<String, Object>) desktopDefault.getCapability("bstack:options");
+            Assert.assertFalse(desktopDefaultOptions.containsKey("acceptInsecureCerts"));
+
+            SHAFT.Properties.browserStack.set().acceptInsecureCerts(false);
+            MutableCapabilities desktopExplicit = (MutableCapabilities) invokePrivate("setupDesktopWebExecution", new Class[]{});
+            @SuppressWarnings("unchecked")
+            Map<String, Object> desktopExplicitOptions = (Map<String, Object>) desktopExplicit.getCapability("bstack:options");
+            Assert.assertEquals(desktopExplicitOptions.get("acceptInsecureCerts"), Boolean.FALSE);
+
+            Properties.clearForCurrentThread();
+            SHAFT.Properties.browserStack.set().userName("user").accessKey("key").osVersion("14.0").deviceName("Pixel 8");
+            SHAFT.Properties.platform.set().targetPlatform("android");
+            MutableCapabilities mobileDefault = (MutableCapabilities) invokePrivate("setupMobileWebExecution", new Class[]{});
+            @SuppressWarnings("unchecked")
+            Map<String, Object> mobileDefaultOptions = (Map<String, Object>) mobileDefault.getCapability("bstack:options");
+            Assert.assertFalse(mobileDefaultOptions.containsKey("acceptInsecureCerts"));
+
+            SHAFT.Properties.browserStack.set().acceptInsecureCerts(true);
+            MutableCapabilities mobileExplicit = (MutableCapabilities) invokePrivate("setupMobileWebExecution", new Class[]{});
+            @SuppressWarnings("unchecked")
+            Map<String, Object> mobileExplicitOptions = (Map<String, Object>) mobileExplicit.getCapability("bstack:options");
+            Assert.assertEquals(mobileExplicitOptions.get("acceptInsecureCerts"), Boolean.TRUE);
+        } finally {
+            restoreSystemProperty("browserStack.acceptInsecureCerts", previousSystemValue);
+        }
+    }
+
+    private static void restoreSystemProperty(String key, String previousValue) {
+        if (previousValue == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, previousValue);
         }
     }
 

@@ -1,6 +1,7 @@
 package com.shaft.listeners.internal;
 
 import com.shaft.properties.internal.Properties;
+import com.shaft.tools.io.internal.AllureProvenanceHelper;
 import io.qameta.allure.model.Label;
 import io.qameta.allure.model.TestResult;
 
@@ -9,9 +10,10 @@ import java.util.Locale;
 
 /**
  * Default Allure labels derived from the run configuration (#7053): target operating system ({@code os}),
- * software-under-test type ({@code sut}) and execution location ({@code location}). Each value is added as a
- * dedicated label and as a {@code key:value} tag so merged reports can filter and group runs. Labels a test
- * already set by hand are kept and not duplicated. Disable with {@code allure.automaticRunLabels=false}.
+ * software-under-test type ({@code sut}), execution location ({@code location}), and execution origin
+ * ({@code origin}). Each value is added as a dedicated label and as a {@code key:value} tag so merged reports
+ * can filter and group runs. Labels a test already set by hand are kept and not duplicated. Disable with
+ * {@code allure.automaticRunLabels=false}.
  */
 public final class AutomaticRunLabels {
     private AutomaticRunLabels() {
@@ -36,9 +38,16 @@ public final class AutomaticRunLabels {
     }
 
     static void apply(TestResult result, String os, String sut, String location) {
+        apply(result, os, sut, location, AllureProvenanceHelper.resolveExecutionOrigin());
+    }
+
+    static void apply(TestResult result, String os, String sut, String location, String origin) {
         add(result, "os", os);
         add(result, "sut", sut);
         add(result, "location", location);
+        if (origin != null && !origin.isBlank()) {
+            add(result, "origin", origin);
+        }
     }
 
     /**

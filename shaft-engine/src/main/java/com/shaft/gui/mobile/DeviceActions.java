@@ -11,11 +11,15 @@ import io.appium.java_client.HasDeviceTime;
 import io.appium.java_client.HasOnScreenKeyboard;
 import io.appium.java_client.HidesKeyboard;
 import io.appium.java_client.LocksDevice;
+import io.appium.java_client.android.nativekey.AndroidKey;
+import io.appium.java_client.android.nativekey.KeyEvent;
+import io.appium.java_client.android.nativekey.PressesKey;
 import io.appium.java_client.battery.BatteryInfo;
 import io.appium.java_client.battery.HasBattery;
 import io.appium.java_client.clipboard.HasClipboard;
 import io.appium.java_client.remote.SupportsRotation;
 import org.openqa.selenium.ScreenOrientation;
+import org.openqa.selenium.UnsupportedCommandException;
 
 import java.time.Duration;
 import java.util.List;
@@ -95,6 +99,22 @@ final class DeviceActions implements MobileDeviceActionsContract {
     @Override
     public MobileClipboardActionsContract clipboard() {
         return new Clipboard(this);
+    }
+
+    @Override
+    public MobileDeviceActionsContract navigateBack() {
+        return perform("navigate-back", "", () -> {
+            var driver = mobile.driver();
+            try {
+                driver.navigate().back();
+            } catch (UnsupportedCommandException unsupported) {
+                if (driver instanceof PressesKey pressesKey) {
+                    pressesKey.pressKey(new KeyEvent(AndroidKey.BACK));
+                    return;
+                }
+                throw unsupported;
+            }
+        });
     }
 
     @Override

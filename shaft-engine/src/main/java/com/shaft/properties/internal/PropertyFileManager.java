@@ -300,7 +300,7 @@ public final class PropertyFileManager {
         HashMap<String, Object> browserstackOptions = new HashMap<>();
         java.util.Properties props = ThreadLocalPropertiesManager.getEffectiveProperties();
         String prefix = "browserStack.";
-        Set<String> excludedKeys = Set.of("appName", "appUrl", "appRelativeFilePath", "forceLocal");
+        Set<String> excludedKeys = Set.of("appName", "appUrl", "appRelativeFilePath", "forceLocal", "cleanupOrphanSessions");
         props.forEach((key, value) -> {
             String k = String.valueOf(key);
             if (k.startsWith(prefix) && k.length() > prefix.length() && !String.valueOf(value).isBlank()) {

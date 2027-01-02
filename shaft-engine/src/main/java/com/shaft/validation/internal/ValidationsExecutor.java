@@ -265,8 +265,13 @@ public class ValidationsExecutor {
         ReportManager.logDiscrete(this.validationCategoryString + " that " + this.customReportMessage);
         String progressTaskName = this.validationCategoryString.equals("Assert") ? "Asserting..." : "Verifying...";
         try {
-            try (ProgressBarLogger ignored = new ProgressBarLogger(progressTaskName)) {
-                performValidation();
+            try (ProgressBarLogger progressBar = new ProgressBarLogger(progressTaskName)) {
+                ProgressBarLogger previous = ProgressBarLogger.pushActive(progressBar);
+                try {
+                    performValidation();
+                } finally {
+                    ProgressBarLogger.popActive(progressBar, previous);
+                }
             }
         } finally {
             if (generatedCustomReportMessage) {
