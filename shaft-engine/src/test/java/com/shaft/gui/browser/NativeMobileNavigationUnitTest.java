@@ -18,6 +18,7 @@ import org.mockito.MockedConstruction;
 import org.mockito.Mockito;
 import org.openqa.selenium.UnsupportedCommandException;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.Test;
@@ -194,5 +195,57 @@ public class NativeMobileNavigationUnitTest {
         verify(navigation).back();
         verify(browserActionsHelper).waitUntilUrlIsNot(driver, "https://example.com/page2");
         verify(browserActionsHelper).passAction(driver, "Navigate BACK to https://example.com/page1");
+    }
+
+    @Test(description = "Native iOS BACK invokes failAction on UnsupportedCommandException and WebDriverException")
+    public void nativeIosBackFailsActionOnUnsupportedAndWebDriverException() {
+        enableNativeMobile("iOS");
+        IOSDriver driver = mock(IOSDriver.class);
+        WebDriver.Navigation navigation = mock(WebDriver.Navigation.class);
+        when(driver.navigate()).thenReturn(navigation);
+        BrowserActionsHelper browserActionsHelper = mock(BrowserActionsHelper.class);
+
+        UnsupportedCommandException unsupported = new UnsupportedCommandException("unsupported ios back");
+        doThrow(unsupported).when(navigation).back();
+        NativeMobileNavigationSupport.perform(driver, browserActionsHelper, NavigationAction.BACK);
+        verify(browserActionsHelper).failAction(driver, "", unsupported);
+
+        WebDriverException wdError = new WebDriverException("session error");
+        doThrow(wdError).when(navigation).back();
+        NativeMobileNavigationSupport.perform(driver, browserActionsHelper, NavigationAction.BACK);
+        verify(browserActionsHelper).failAction(driver, "", wdError);
+    }
+
+    @Test(description = "TouchActions.navigateBack() calls failAction when iOS throws UnsupportedCommandException or WebDriverException")
+    public void touchActionsNavigateBackFailsActionOnIosWebDriverException() {
+        enableNativeMobile("iOS");
+        IOSDriver driver = mock(IOSDriver.class);
+        WebDriver.Navigation navigation = mock(WebDriver.Navigation.class);
+        when(driver.navigate()).thenReturn(navigation);
+        UnsupportedCommandException unsupported = new UnsupportedCommandException("ios back unsupported");
+        WebDriverException wdError = new WebDriverException("ios back failed");
+        doThrow(unsupported).doThrow(wdError).when(navigation).back();
+
+        try (MockedConstruction<ElementActionsHelper> helpers = Mockito.mockConstruction(ElementActionsHelper.class)) {
+            TouchActions touch = new TouchActions(mockHelper(driver));
+            Assert.assertSame(touch.navigateBack(), touch);
+            Assert.assertSame(touch.navigateBack(), touch);
+
+            Assert.assertFalse(helpers.constructed().isEmpty());
+            verify(helpers.constructed().getFirst()).failAction(driver, "Navigate BACK", null, unsupported);
+            verify(helpers.constructed().getFirst()).failAction(driver, "Navigate BACK", null, wdError);
+        }
+    }
+
+    @Test(description = "DeviceActions.navigateBack() propagates UnsupportedCommandException on non-PressesKey iOS driver")
+    public void deviceActionsNavigateBackPropagatesUnsupportedOnIos() {
+        IOSDriver driver = mock(IOSDriver.class);
+        WebDriver.Navigation navigation = mock(WebDriver.Navigation.class);
+        when(driver.getSessionId()).thenReturn(new SessionId("ios-back"));
+        when(driver.navigate()).thenReturn(navigation);
+        doThrow(new UnsupportedCommandException("ios back unsupported")).when(navigation).back();
+
+        MobileDeviceActionsContract device = new SHAFT.GUI.WebDriver(driver).mobile().device();
+        Assert.expectThrows(UnsupportedCommandException.class, device::navigateBack);
     }
 }

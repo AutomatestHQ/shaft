@@ -944,6 +944,80 @@ class TestRunnerAndMatrixTest {
         }
     }
 
+    @Test
+    void coversExecutionOriginRunIdBranchesPublicConstructorsAndCleanRunResultDirs(@TempDir Path temp)
+            throws Exception {
+        // Both missing + clean taskId -> appends both
+        List<String> base = List.of("mvn", "test");
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionOrigin=dashboard", "-Dshaft.executionRunId=task-42"),
+                TestRunner.withExecutionOriginAndRunId(base, "task-42"));
+
+        // Blank, null, and unsafe taskId -> appends only executionOrigin
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionOrigin=dashboard"),
+                TestRunner.withExecutionOriginAndRunId(base, null));
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionOrigin=dashboard"),
+                TestRunner.withExecutionOriginAndRunId(base, "   "));
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionOrigin=dashboard"),
+                TestRunner.withExecutionOriginAndRunId(base, "bad;id"));
+
+        // Already contains origin + runId -> returns exact list without duplicating
+        List<String> bothPresent = List.of(
+                "mvn", "test", "-Dshaft.executionOrigin=ci", "-Dshaft.executionRunId=existing-1");
+        assertEquals(bothPresent, TestRunner.withExecutionOriginAndRunId(bothPresent, "task-99"));
+
+        // Already contains origin only + blank/unsafe taskId -> returns unchanged
+        List<String> originOnly = List.of("mvn", "test", "-Dshaft.executionOrigin=ci");
+        assertEquals(originOnly, TestRunner.withExecutionOriginAndRunId(originOnly, "  "));
+        assertEquals(originOnly, TestRunner.withExecutionOriginAndRunId(originOnly, "bad;id"));
+
+        // Already contains origin only + clean taskId -> appends only runId
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionOrigin=ci", "-Dshaft.executionRunId=task-7"),
+                TestRunner.withExecutionOriginAndRunId(originOnly, "task-7"));
+
+        // Already contains runId only -> appends only origin
+        List<String> runIdOnly = List.of("mvn", "test", "-Dshaft.executionRunId=existing-2");
+        assertEquals(
+                List.of("mvn", "test", "-Dshaft.executionRunId=existing-2", "-Dshaft.executionOrigin=dashboard"),
+                TestRunner.withExecutionOriginAndRunId(runIdOnly, "task-8"));
+
+        // Public 6-arg and package-private 7-arg constructors + cleanRunResultDirs missing vs nested
+        Path repo = Files.createDirectories(temp.resolve("clean-dirs-repo"));
+        DashboardProcessStreamer streamer = new DashboardProcessStreamer(repo);
+        ResultInspector inspector = new ResultInspector(repo);
+        SecretsStore secrets = new SecretsStore(repo);
+        TargetProvider targets = new DefaultTargetProvider(new CloudTargetResolver(secrets), secrets);
+        DefaultExecutionPlanBuilder planBuilder = new DefaultExecutionPlanBuilder(inspector);
+        PreflightHookRunner hooks = new PreflightHookRunner(repo, secrets);
+        TestRunner sixArgRunner = new TestRunner(repo, streamer, inspector, targets, planBuilder, hooks);
+        TestRunner sevenArgRunner = new TestRunner(repo, streamer, inspector, targets, planBuilder, hooks, "linux");
+        assertNotNull(sixArgRunner.getRunArchiver());
+        assertNotNull(sevenArgRunner.getRunArchiver());
+
+        List<String> logs = new java.util.ArrayList<>();
+        sixArgRunner.cleanRunResultDirs(logs::add);
+        assertTrue(logs.stream().anyMatch(l -> l.contains("allure-report/")));
+
+        Path nestedRoot = Files.createDirectories(repo.resolve("allure-report/nested")).resolve("a.html");
+        Path nestedTarget = Files.createDirectories(repo.resolve("target/allure-report/widgets"))
+                .resolve("summary.json");
+        Path nestedResults = Files.createDirectories(repo.resolve("allure-results/sub")).resolve("r.json");
+        Files.writeString(nestedRoot, "root", StandardCharsets.UTF_8);
+        Files.writeString(nestedTarget, "{}", StandardCharsets.UTF_8);
+        Files.writeString(nestedResults, "{}", StandardCharsets.UTF_8);
+
+        sevenArgRunner.cleanRunResultDirs(logs::add);
+        assertFalse(Files.exists(nestedRoot));
+        assertFalse(Files.exists(nestedTarget));
+        assertFalse(Files.exists(nestedResults));
+        assertTrue(Files.isDirectory(repo.resolve("allure-report")));
+        assertTrue(Files.isDirectory(repo.resolve("target/allure-report")));
+    }
+
     private static CountDownLatch latchForTaskEnd(DashboardProcessStreamer streamer) {
         CountDownLatch latch = new CountDownLatch(1);
         streamer.addListener(entry -> {

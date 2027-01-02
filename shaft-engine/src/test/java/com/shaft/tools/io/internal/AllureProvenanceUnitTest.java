@@ -3,6 +3,7 @@ package com.shaft.tools.io.internal;
 import com.shaft.driver.SHAFT;
 import com.shaft.listeners.internal.AutomaticRunLabels;
 import com.shaft.properties.internal.Properties;
+import com.shaft.properties.internal.ThreadLocalPropertiesManager;
 import io.qameta.allure.model.Label;
 import io.qameta.allure.model.TestResult;
 import org.testng.Assert;
@@ -24,6 +25,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -242,6 +244,161 @@ public class AllureProvenanceUnitTest {
         var doc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
         Assert.assertEquals(doc.getDocumentElement().getTagName(), "environment");
         Assert.assertEquals(findEnvironmentValue(doc, "executionRunId"), rawRunId);
+    }
+
+    @Test
+    public void resolveBuildUrlHonorsPriorityAndPartialGitHubEnv() {
+        Assert.assertEquals(AllureProvenanceHelper.resolveBuildUrl(null), "");
+        Assert.assertEquals(AllureProvenanceHelper.resolveBuildUrl(Map.of()), "");
+        Assert.assertEquals(
+                AllureProvenanceHelper.resolveBuildUrl(Map.of(
+                        "BUILD_URL", "https://jenkins.test/job/1",
+                        "CI_JOB_URL", "https://gitlab.test/job/2")),
+                "https://jenkins.test/job/1");
+        Assert.assertEquals(
+                AllureProvenanceHelper.resolveBuildUrl(Map.of("CI_JOB_URL", "https://gitlab.test/job/2")),
+                "https://gitlab.test/job/2");
+        Assert.assertEquals(
+                AllureProvenanceHelper.resolveBuildUrl(Map.of(
+                        "GITHUB_SERVER_URL", "https://github.com",
+                        "GITHUB_REPOSITORY", "AutomatestHQ/shaft",
+                        "GITHUB_RUN_ID", "42")),
+                "https://github.com/AutomatestHQ/shaft/actions/runs/42");
+        Assert.assertEquals(
+                AllureProvenanceHelper.resolveBuildUrl(Map.of(
+                        "GITHUB_SERVER_URL", "https://github.com",
+                        "GITHUB_REPOSITORY", "AutomatestHQ/shaft")),
+                "");
+        Assert.assertEquals(
+                AllureProvenanceHelper.resolveBuildUrl(Map.of(
+                        "GITHUB_SERVER_URL", "https://github.com",
+                        "GITHUB_RUN_ID", "42")),
+                "");
+        Assert.assertEquals(
+                AllureProvenanceHelper.resolveBuildUrl(Map.of(
+                        "GITHUB_REPOSITORY", "AutomatestHQ/shaft",
+                        "GITHUB_RUN_ID", "42")),
+                "");
+    }
+
+    @Test
+    public void resolveGitCommitHandlesAdditionalEnvKeysInvalidInputsAndRefGuards() throws IOException {
+        Path root = Objects.requireNonNull(tempRoot);
+        String sha1 = "1111111111111111111111111111111111111111";
+        String sha2 = "2222222222222222222222222222222222222222";
+        String sha3 = "3333333333333333333333333333333333333333";
+
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(root, Map.of("CI_COMMIT_SHA", sha1)), sha1);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(root, Map.of("GIT_COMMIT", sha2)), sha2);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(root, Map.of("BUILD_VCS_NUMBER", sha3)), sha3);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(null, Map.of("GITHUB_SHA", "not-a-sha")), "");
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(null, null), "");
+
+        Path badPointerRepo = Files.createDirectories(root.resolve("bad-pointer"));
+        Files.writeString(badPointerRepo.resolve(".git"), "invalid-pointer\n", StandardCharsets.UTF_8);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(badPointerRepo, Map.of()), "");
+
+        Path blankGitDirRepo = Files.createDirectories(root.resolve("blank-gitdir"));
+        Files.writeString(blankGitDirRepo.resolve(".git"), "gitdir:   \n", StandardCharsets.UTF_8);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(blankGitDirRepo, Map.of()), "");
+
+        Path nulGitDirRepo = Files.createDirectories(root.resolve("nul-gitdir"));
+        Files.writeString(nulGitDirRepo.resolve(".git"), "gitdir: some\0dir\n", StandardCharsets.UTF_8);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(nulGitDirRepo, Map.of()), "");
+
+        Path noHeadRepo = Files.createDirectories(root.resolve("no-head"));
+        Files.createDirectories(noHeadRepo.resolve(".git"));
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(noHeadRepo, Map.of()), "");
+
+        Path badDetachedRepo = Files.createDirectories(root.resolve("bad-detached"));
+        Path badDetachedGit = Files.createDirectories(badDetachedRepo.resolve(".git"));
+        Files.writeString(badDetachedGit.resolve("HEAD"), "zzzz-invalid\n", StandardCharsets.UTF_8);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(badDetachedRepo, Map.of()), "");
+
+        for (String unsafeRef : List.of("../evil", "/abs/ref", "a\\b", "")) {
+            Path unsafeRepo = Files.createDirectories(root.resolve("unsafe-" + Math.abs(unsafeRef.hashCode())));
+            Path unsafeGit = Files.createDirectories(unsafeRepo.resolve(".git"));
+            Files.writeString(unsafeGit.resolve("HEAD"), "ref: " + unsafeRef + "\n", StandardCharsets.UTF_8);
+            Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(unsafeRepo, Map.of()), "");
+        }
+
+        Path packedRepo = Files.createDirectories(root.resolve("packed-local"));
+        Path packedGit = Files.createDirectories(packedRepo.resolve(".git"));
+        String peeledSha = "4444444444444444444444444444444444444444";
+        Files.writeString(packedGit.resolve("HEAD"), "ref: refs/heads/release\n", StandardCharsets.UTF_8);
+        Files.writeString(packedGit.resolve("packed-refs"),
+                "# pack-refs\n\n" + peeledSha + " refs/heads/release\n^" + sha1 + "\n",
+                StandardCharsets.UTF_8);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(packedRepo, Map.of()), peeledSha);
+
+        Path missingCommonRepo = Files.createDirectories(root.resolve("missing-common"));
+        Path missingCommonGit = Files.createDirectories(missingCommonRepo.resolve(".git"));
+        Files.writeString(missingCommonGit.resolve("HEAD"), "ref: refs/heads/missing\n", StandardCharsets.UTF_8);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(missingCommonRepo, Map.of()), "");
+
+        Files.writeString(missingCommonGit.resolve("commondir"), "   \n", StandardCharsets.UTF_8);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(missingCommonRepo, Map.of()), "");
+
+        Files.writeString(missingCommonGit.resolve("commondir"), "bad\0path\n", StandardCharsets.UTF_8);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(missingCommonRepo, Map.of()), "");
+
+        Files.writeString(missingCommonGit.resolve("commondir"), "does-not-exist\n", StandardCharsets.UTF_8);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(missingCommonRepo, Map.of()), "");
+
+        Path commonDir = Files.createDirectories(root.resolve("common-loose"));
+        Path commonRefDir = Files.createDirectories(commonDir.resolve("refs/heads"));
+        Files.writeString(commonRefDir.resolve("missing"), sha2 + "\n", StandardCharsets.UTF_8);
+        Files.writeString(missingCommonGit.resolve("commondir"), commonDir + "\n", StandardCharsets.UTF_8);
+        Assert.assertEquals(AllureProvenanceHelper.resolveGitCommit(missingCommonRepo, Map.of()), sha2);
+    }
+
+    @Test
+    public void escapeJsonAndNormalizeOriginCoverAllControlAndPunctuationBranches() {
+        Assert.assertEquals(AllureProvenanceHelper.escapeJson(null), "");
+        Assert.assertEquals(AllureProvenanceHelper.escapeJson(""), "");
+        Assert.assertEquals(
+                AllureProvenanceHelper.escapeJson("\\\"\b\f\n\r\t\u0001abc"),
+                "\\\\\\\"\\b\\f\\n\\r\\t\\u0001abc");
+
+        Assert.assertEquals(AllureProvenanceHelper.resolveExecutionOrigin("---Foo Bar---", Map.of()), "foo-bar");
+        Assert.assertEquals(AllureProvenanceHelper.resolveExecutionOrigin("!!!", Map.of("CI", "true")), "ci");
+        Assert.assertEquals(AllureProvenanceHelper.resolveExecutionOrigin("!!!", Map.of()), "cli");
+        Assert.assertEquals(AllureProvenanceHelper.resolveExecutionOrigin(null, null), "cli");
+    }
+
+    @Test
+    public void environmentXmlStripsInvalidControlCharsAndWriteAllureReportWarnsWhenEmpty() throws IOException {
+        Path activeResultsDir = Objects.requireNonNull(resultsDir);
+        Path root = Objects.requireNonNull(tempRoot);
+        ThreadLocalPropertiesManager.setProperty("shaft.test.xmlControl", "a\u0001\t\n\rb");
+        AllureManager.writeEnvironmentVariablesToAllureResultsDirectory();
+        String envXml = Files.readString(activeResultsDir.resolve("environment.xml"), StandardCharsets.UTF_8);
+        Assert.assertTrue(envXml.contains("<key>shaft.test.xmlControl</key>"), envXml);
+        Assert.assertFalse(envXml.contains("\u0001"), "Control char U+0001 must be stripped from XML");
+
+        String previousPrefix = AllureManager.allureCommandPrefix();
+        boolean previousGenerate = SHAFT.Properties.allure.generateReport();
+        try {
+            AllureManager.allureCommandPrefix("");
+            SHAFT.Properties.allure.set().generateReport(true);
+            AllureManager.openAllureReportAfterExecution();
+
+            Path nonResult = activeResultsDir.resolve("notes.txt");
+            Files.writeString(nonResult, "not a result", StandardCharsets.UTF_8);
+            AllureManager.openAllureReportAfterExecution();
+
+            Path fakeResult = activeResultsDir.resolve("sample-result.json");
+            Files.writeString(fakeResult, "{}", StandardCharsets.UTF_8);
+            AllureManager.openAllureReportAfterExecution();
+
+            Path missingResults = root.resolve("does-not-exist-results");
+            AllureManager.allureResultsFolder(missingResults + File.separator);
+            SHAFT.Properties.paths.set().allureResults(missingResults + File.separator);
+            AllureManager.openAllureReportAfterExecution();
+        } finally {
+            AllureManager.allureCommandPrefix(previousPrefix);
+            SHAFT.Properties.allure.set().generateReport(previousGenerate);
+        }
     }
 
     @Nullable

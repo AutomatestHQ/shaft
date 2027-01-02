@@ -1,5 +1,6 @@
 package com.shaft.driver.internal.DriverFactory;
 
+import com.epam.healenium.SelfHealingDriver;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.appium.java_client.AppiumDriver;
@@ -18,6 +19,7 @@ import org.testng.annotations.Test;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.URL;
 import java.net.http.HttpClient;
@@ -38,6 +40,7 @@ public class RemoteSessionShutdownHookUnitTest {
     private List<RecordedRequest> recordedRequests = new CopyOnWriteArrayList<>();
     private AtomicBoolean blockResponse = new AtomicBoolean(false);
     private CountDownLatch releaseSlowResponse = new CountDownLatch(1);
+    private int responseStatus = 200;
 
     private record RecordedRequest(String method, String path, String authorization) {
     }
@@ -48,6 +51,7 @@ public class RemoteSessionShutdownHookUnitTest {
         recordedRequests = new CopyOnWriteArrayList<>();
         blockResponse = new AtomicBoolean(false);
         releaseSlowResponse = new CountDownLatch(1);
+        responseStatus = 200;
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", this::handleRequest);
         server.start();
@@ -171,7 +175,117 @@ public class RemoteSessionShutdownHookUnitTest {
         Assert.assertEquals(recordedRequests.size(), 1);
     }
 
-    private static RemoteWebDriver mockRemoteDriver(String sessionId, URL executorUrl) {
+    @Test(description = "#8957: null/unknown register and unregister calls are safe no-ops")
+    public void nullAndUnknownDriversAreHandledSafely() {
+        RemoteSessionShutdownHook.register(null, baseUrl);
+        RemoteSessionShutdownHook.unregister(null);
+        RemoteSessionShutdownHook.unregister(Mockito.mock(WebDriver.class));
+
+        RemoteWebDriver remote = mockRemoteDriver("sess-no-hub-unreg", null);
+        RemoteSessionShutdownHook.register(remote, baseUrl);
+        // Different wrapper without executor URL cannot resolve hub URI for fallback removal.
+        RemoteWebDriver sameIdNoHub = mockRemoteDriver("sess-no-hub-unreg", null);
+        RemoteSessionShutdownHook.unregister(sameIdNoHub);
+
+        Assert.assertEquals(RemoteSessionShutdownHook.registeredCount(), 1);
+        Assert.assertEquals(RemoteSessionShutdownHook.runShutdownCleanup(), 1);
+    }
+
+    @Test(description = "#8957: unregister falls back to sessionId when driver instance differs from registered key")
+    public void unregisterRemovesByExtractedSessionIdWhenNotInIdentityMap() throws Exception {
+        URL hubUrl = URI.create(baseUrl).toURL();
+        RemoteWebDriver registered = mockRemoteDriver("sess-id-fallback", hubUrl);
+        RemoteSessionShutdownHook.register(registered, null);
+        Assert.assertEquals(RemoteSessionShutdownHook.registeredCount(), 1);
+
+        RemoteWebDriver sameSessionOtherRef = mockRemoteDriver("sess-id-fallback", hubUrl);
+        RemoteSessionShutdownHook.unregister(sameSessionOtherRef);
+
+        Assert.assertEquals(RemoteSessionShutdownHook.registeredCount(), 0);
+        Assert.assertEquals(RemoteSessionShutdownHook.runShutdownCleanup(), 0);
+        Assert.assertTrue(recordedRequests.isEmpty());
+    }
+
+    @Test(description = "#8957: invalid schemes, malformed URIs, missing hosts, null/blank sessionIds are ignored")
+    public void invalidUrisAndMissingSessionIdsAreIgnored() {
+        RemoteWebDriver d1 = mockRemoteDriver("sess-invalid-1", null);
+        RemoteSessionShutdownHook.register(d1, "ftp://example.test/wd/hub");
+        RemoteSessionShutdownHook.register(d1, "http://[bad");
+        RemoteSessionShutdownHook.register(d1, "http:///wd/hub");
+        RemoteSessionShutdownHook.register(d1, "   ");
+
+        RemoteWebDriver nullSession = Mockito.mock(RemoteWebDriver.class);
+        Mockito.when(nullSession.getSessionId()).thenReturn(null);
+        RemoteSessionShutdownHook.register(nullSession, baseUrl);
+
+        RemoteWebDriver blankSession = Mockito.mock(RemoteWebDriver.class);
+        Mockito.when(blankSession.getSessionId()).thenReturn(new SessionId("   "));
+        RemoteSessionShutdownHook.register(blankSession, baseUrl);
+
+        AppiumDriver nullAppiumSession = Mockito.mock(AppiumDriver.class);
+        Mockito.when(nullAppiumSession.getSessionId()).thenReturn(null);
+        Mockito.when(nullAppiumSession.getRemoteAddress()).thenReturn(null);
+        RemoteSessionShutdownHook.register(nullAppiumSession, null);
+        RemoteSessionShutdownHook.register(nullAppiumSession, baseUrl);
+
+        Assert.assertEquals(RemoteSessionShutdownHook.registeredCount(), 0);
+    }
+
+    @Test(description = "#8957: buildDeleteSessionUri handles IPv6, empty path, and trailing slash; basicAuth returns null without userInfo")
+    public void uriBuilderAndBasicAuthEdgeCases() {
+        Assert.assertEquals(
+                RemoteSessionShutdownHook.buildDeleteSessionUri(URI.create("http://[::1]:4444/wd/hub"), "s1").toString(),
+                "http://[::1]:4444/wd/hub/session/s1");
+        Assert.assertEquals(
+                RemoteSessionShutdownHook.buildDeleteSessionUri(URI.create("http://127.0.0.1:4444"), "s2").toString(),
+                "http://127.0.0.1:4444/session/s2");
+        Assert.assertEquals(
+                RemoteSessionShutdownHook.buildDeleteSessionUri(URI.create("http://127.0.0.1/wd/hub/"), "s 3").toString(),
+                "http://127.0.0.1/wd/hub/session/s%203");
+        Assert.assertNull(RemoteSessionShutdownHook.extractBasicAuthHeader(URI.create("http://127.0.0.1:4444/wd/hub")));
+        Assert.assertNull(RemoteSessionShutdownHook.extractBasicAuthHeader(URI.create("http://@127.0.0.1:4444/wd/hub")));
+    }
+
+    @Test(description = "#8957: SelfHealingDriver unwraps delegate and WrapsDriver cycle guard terminates")
+    public void selfHealingUnwrapAndCycleGuard() {
+        RemoteWebDriver remote = mockRemoteDriver("sess-healed", null);
+        SelfHealingDriver selfHealing = Mockito.mock(SelfHealingDriver.class);
+        Mockito.when(selfHealing.getDelegate()).thenReturn(remote);
+        RemoteSessionShutdownHook.register(selfHealing, baseUrl);
+        Assert.assertEquals(RemoteSessionShutdownHook.registeredCount(), 1);
+        Assert.assertEquals(RemoteSessionShutdownHook.runShutdownCleanup(), 1);
+
+        WebDriver cyclic = Mockito.mock(WebDriver.class, Mockito.withSettings().extraInterfaces(WrapsDriver.class));
+        Mockito.when(((WrapsDriver) cyclic).getWrappedDriver()).thenReturn(cyclic);
+        RemoteSessionShutdownHook.register(cyclic, baseUrl);
+        Assert.assertEquals(RemoteSessionShutdownHook.registeredCount(), 0);
+    }
+
+    @Test(description = "#8957: non-2xx DELETE, IOException on closed port, and default client empty registry return 0")
+    public void deleteFailureClosedPortAndEmptyDefaultClientReturnZero() throws IOException {
+        Assert.assertEquals(RemoteSessionShutdownHook.runShutdownCleanup(), 0);
+
+        responseStatus = 500;
+        RemoteWebDriver status500 = mockRemoteDriver("sess-500", null);
+        RemoteSessionShutdownHook.register(status500, baseUrl);
+        Assert.assertEquals(RemoteSessionShutdownHook.runShutdownCleanup(), 0);
+
+        responseStatus = 404;
+        RemoteWebDriver status404 = mockRemoteDriver("sess-404", null);
+        RemoteSessionShutdownHook.register(status404, baseUrl);
+        Assert.assertEquals(RemoteSessionShutdownHook.runShutdownCleanup(), 0);
+
+        int closedPort;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            closedPort = socket.getLocalPort();
+        }
+        RemoteSessionShutdownHook.configureForTests(null, Duration.ofMillis(300));
+        RemoteWebDriver unreachable = mockRemoteDriver("sess-io", null);
+        RemoteSessionShutdownHook.register(unreachable, "http://127.0.0.1:" + closedPort + "/wd/hub");
+        Assert.assertEquals(RemoteSessionShutdownHook.runShutdownCleanup(), 0);
+    }
+
+    private static RemoteWebDriver mockRemoteDriver(String sessionId, @Nullable URL executorUrl) {
         RemoteWebDriver driver = Mockito.mock(RemoteWebDriver.class);
         Mockito.when(driver.getSessionId()).thenReturn(new SessionId(sessionId));
         if (executorUrl != null) {
@@ -196,7 +310,7 @@ public class RemoteSessionShutdownHookUnitTest {
             }
         }
         byte[] body = "{\"value\":null}".getBytes(StandardCharsets.UTF_8);
-        exchange.sendResponseHeaders(200, body.length);
+        exchange.sendResponseHeaders(responseStatus, body.length);
         exchange.getResponseBody().write(body);
         exchange.close();
     }
