@@ -39,34 +39,46 @@ public final class SecretsStore {
 
     private static final String SECRETS_REL = "src/main/resources/properties/secrets.properties";
     private static final String MASK = "***";
+    private static final long LITERALS_CACHE_TTL_MS = 5_000L;
 
     /** Three-part JWT token pattern (ReDoS-free linear scan). */
     private static final Pattern JWT_RE = Pattern.compile(
             "\\beyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b");
 
-    /** HTTP Authorization / Bearer / Basic scheme credentials. */
-    private static final Pattern AUTH_SCHEME_RE = Pattern.compile(
-            "(?i)\\b((?:Bearer|Basic)\\s+)[A-Za-z0-9._~+/=-]{4,}");
+    /** HTTP Bearer token scheme credentials. */
+    private static final Pattern BEARER_SCHEME_RE = Pattern.compile(
+            "(?i)\\b(Bearer\\s+)[A-Za-z0-9._~+/=-]{6,}");
+
+    /** HTTP Basic base64 credentials (requires digits/base64 punctuation or mixed internal case so English prose is not masked). */
+    private static final Pattern BASIC_SCHEME_RE = Pattern.compile(
+            "\\b((?i:Basic)\\s+)(?=[A-Za-z0-9+/=]{8,}(?:\\s|$))(?=[A-Za-z0-9+/]*(?:[0-9+/=]|[a-z][A-Z]))[A-Za-z0-9+/]{8,}={0,2}(?![A-Za-z0-9_])");
+
+    /** Cookie / Set-Cookie headers mask full value including semicolon-delimited cookies. */
+    private static final Pattern COOKIE_HEADER_RE = Pattern.compile(
+            "(?i)\\b((?:Set-)?Cookie)(\"?\\s*[:=]\\s*[\"']?)([^\\r\\n\"'}]+)");
 
     /** Sensitive HTTP headers with arbitrary non-newline values. */
     private static final Pattern SENSITIVE_HEADER_RE = Pattern.compile(
-            "(?i)\\b((?:Proxy-)?Authorization|X-Api-Key|X-Auth-Token|Cookie|Set-Cookie)(\"?\\s*[:=]\\s*[\"']?)([^\\r\\n\"'&;},]+)");
+            "(?i)\\b((?:Proxy-)?Authorization|X-Api-Key|X-Auth-Token)(\"?\\s*[:=]\\s*[\"']?)([^\\r\\n\"'&;},]+)");
 
     /** Embedded URL basic-auth credentials ({@code https://user:pass@host}). */
     private static final Pattern URL_CREDENTIAL_RE = Pattern.compile(
             "(https?://[^:@/\\s]{1,120}:)([^@/\\s]{1,256})(@)");
 
-    /** CLI flag with space-separated secret argument ({@code --token <val>}, {@code --password <val>}). */
+    /** CLI flag with space-separated secret argument ({@code --token <val>}, {@code --password "<val>"}). */
     private static final Pattern CLI_FLAG_SECRET_RE = Pattern.compile(
             "(?i)(--(?:auth-?token|access-?token|refresh-?token|api-?token|session-?token|token"
                     + "|access-?key|api-?key|secret-?key|client-?secret|secret"
-                    + "|passphrase|password|passwd|session-?id)\\s+)(?!-)([^\\s\"']+)");
+                    + "|passphrase|password|passwd|session-?id)\\s+)"
+                    + "(?:\"([^\"\\r\\n]+)\"|'([^'\\r\\n]+)'|(?!-)([^\\s\"']+))");
 
     /** Flat linear-time key-value scanner; key sensitivity is checked in Java to prevent ReDoS. */
     private static final Pattern GENERIC_KV_RE = Pattern.compile(
-            "([A-Za-z0-9_.-]{2,80})((?:\"\\s*:\\s*\"|\\s*[:=]\\s*\")([^\"\\r\\n]*)\""
-                    + "|(?:\\s*[:=]\\s*')([^'\\r\\n]*)'"
-                    + "|(\\s*[:=]\\s*)([^\\s\"'&;,}]+))");
+            "([A-Za-z0-9_.-]{2,80})("
+                    + "(?:\\\\\"\\s*:\\s*\\\\\")([^\\\\\"\\r\\n]*)\\\\\""
+                    + "|(?:\"\\s*:\\s*\"|\\s*[:=]\\s*\")([^\"\\r\\n]*)\""
+                    + "|(?:'\\s*:\\s*'|\\s*[:=]\\s*')([^'\\r\\n]*)'"
+                    + "|(\\s*[:=]\\s*)([^\\s\"'&;,}\\\\)]+))");
 
     private static final Set<String> SENSITIVE_KEY_EXACT = Set.of(
             "token", "auth_token", "authtoken", "access_token", "accesstoken",
@@ -79,8 +91,10 @@ public final class SecretsStore {
             "app_secret", "appsecret", "secret",
             "password", "passwd", "passphrase", "pwd",
             "session_id", "sessionid", "jsessionid", "phpsessid",
-            "authorization", "proxy-authorization", "x-api-key", "x-auth-token",
-            "cookie", "set-cookie", "credential", "credentials");
+            "authorization", "proxy_authorization", "x_api_key", "x_auth_token",
+            "cookie", "set_cookie", "credential", "credentials");
+
+    private record CachedLiterals(List<String> values, long loadedAtMs, long secretsMtimeMs) {}
 
     /**
      * Parsed JWT claims metadata (never includes the raw token).
@@ -88,6 +102,7 @@ public final class SecretsStore {
     public record JwtMetadata(long iatEpochSec, long expEpochSec, long remainingMinutes, boolean expired) {}
 
     private final Path repoRoot;
+    private volatile @Nullable CachedLiterals cachedLiterals;
 
     /** Creates a secrets store rooted at {@code repoRoot}. */
     public SecretsStore(Path repoRoot) {
@@ -211,6 +226,7 @@ public final class SecretsStore {
                 : new ArrayList<>();
         List<String> merged = mergePropertyLines(lines, validated);
         HostEnvSupport.writeOwnerOnly(secretsFile, String.join("\n", merged) + "\n");
+        cachedLiterals = null;
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
@@ -242,6 +258,7 @@ public final class SecretsStore {
             payload.put(field, rawToken.trim());
         }
         HostEnvSupport.writeOwnerOnly(target, DashboardJson.pretty(payload) + "\n");
+        cachedLiterals = null;
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
         out.put("sessionFile", resolveRealRepoRoot().relativize(target).toString().replace('\\', '/'));
@@ -348,8 +365,29 @@ public final class SecretsStore {
     }
 
     private String redactKnownValues(String text) {
+        List<String> ordered = resolveCachedLiterals();
+        if (ordered.isEmpty()) {
+            return text;
+        }
+        String out = text;
+        for (String val : ordered) {
+            out = out.replace(val, MASK);
+        }
+        return out;
+    }
+
+    private List<String> resolveCachedLiterals() {
+        long now = System.currentTimeMillis();
+        Path secretsFile = repoRoot.resolve(SECRETS_REL);
+        long currentMtime = lastModifiedQuiet(secretsFile);
+        CachedLiterals snap = cachedLiterals;
+        if (snap != null
+                && snap.secretsMtimeMs() == currentMtime
+                && (now - snap.loadedAtMs()) < LITERALS_CACHE_TTL_MS) {
+            return snap.values();
+        }
         Set<String> literals = new LinkedHashSet<>();
-        Properties stored = loadPropertiesQuiet(repoRoot.resolve(SECRETS_REL));
+        Properties stored = loadPropertiesQuiet(secretsFile);
         for (String name : stored.stringPropertyNames()) {
             String val = stored.getProperty(name);
             if (val != null && val.length() >= 4) {
@@ -357,16 +395,21 @@ public final class SecretsStore {
             }
         }
         collectSessionLiteralValues(literals);
-        if (literals.isEmpty()) {
-            return text;
-        }
         List<String> ordered = new ArrayList<>(literals);
         ordered.sort(Comparator.comparingInt(String::length).reversed());
-        String out = text;
-        for (String val : ordered) {
-            out = out.replace(val, MASK);
+        List<String> immutable = List.copyOf(ordered);
+        cachedLiterals = new CachedLiterals(immutable, now, currentMtime);
+        return immutable;
+    }
+
+    private static long lastModifiedQuiet(Path file) {
+        try {
+            return Files.isRegularFile(file) && !Files.isSymbolicLink(file)
+                    ? Files.getLastModifiedTime(file).toMillis()
+                    : -1L;
+        } catch (IOException e) {
+            return -1L;
         }
-        return out;
     }
 
     private void collectSessionLiteralValues(Set<String> out) {
@@ -423,14 +466,39 @@ public final class SecretsStore {
         }
     }
 
-    /** Redacts generic credential patterns (JWTs, Bearer/Basic headers, URL passwords, CLI flags, and key-value secrets). */
+    /** Redacts generic credential patterns (JWTs, Bearer/Basic headers, Cookies, URL passwords, CLI flags, and key-value secrets). */
     static String redactGenericPatterns(String input) {
         String out = JWT_RE.matcher(input).replaceAll(MASK);
         out = URL_CREDENTIAL_RE.matcher(out).replaceAll("$1" + MASK + "$3");
-        out = AUTH_SCHEME_RE.matcher(out).replaceAll("$1" + MASK);
+        out = COOKIE_HEADER_RE.matcher(out).replaceAll("$1$2" + MASK);
         out = SENSITIVE_HEADER_RE.matcher(out).replaceAll("$1$2" + MASK);
-        out = CLI_FLAG_SECRET_RE.matcher(out).replaceAll("$1" + MASK);
+        out = BEARER_SCHEME_RE.matcher(out).replaceAll("$1" + MASK);
+        out = BASIC_SCHEME_RE.matcher(out).replaceAll("$1" + MASK);
+        out = redactCliFlagSecrets(out);
         return redactSensitiveKeyValues(out);
+    }
+
+    private static String redactCliFlagSecrets(String text) {
+        Matcher m = CLI_FLAG_SECRET_RE.matcher(text);
+        if (!m.find()) {
+            return text;
+        }
+        StringBuilder sb = new StringBuilder(text.length());
+        do {
+            String prefix = m.group(1);
+            String replacement;
+            if (m.group(2) != null) {
+                replacement = isSafeNonSecretValue(m.group(2)) ? m.group(0) : prefix + "\"" + MASK + "\"";
+            } else if (m.group(3) != null) {
+                replacement = isSafeNonSecretValue(m.group(3)) ? m.group(0) : prefix + "'" + MASK + "'";
+            } else {
+                String bare = m.group(4);
+                replacement = (bare == null || isSafeNonSecretValue(bare)) ? m.group(0) : prefix + MASK;
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        } while (m.find());
+        m.appendTail(sb);
+        return sb.toString();
     }
 
     private static String redactSensitiveKeyValues(String text) {
@@ -456,28 +524,20 @@ public final class SecretsStore {
         if (!isSensitiveKeyName(key)) {
             return null;
         }
-        String dqVal = m.group(3);
-        if (dqVal != null) {
-            if (isSafeNonSecretValue(dqVal)) {
-                return null;
+        for (int groupIdx : new int[]{3, 4, 5}) {
+            String quotedVal = m.group(groupIdx);
+            if (quotedVal != null) {
+                if (isSafeNonSecretValue(quotedVal)) {
+                    return null;
+                }
+                String full = m.group(0);
+                int valStart = m.start(groupIdx) - m.start(0);
+                int valEnd = m.end(groupIdx) - m.start(0);
+                return full.substring(0, valStart) + MASK + full.substring(valEnd);
             }
-            String full = m.group(0);
-            int valStart = m.start(3) - m.start(0);
-            int valEnd = m.end(3) - m.start(0);
-            return full.substring(0, valStart) + MASK + full.substring(valEnd);
         }
-        String sqVal = m.group(4);
-        if (sqVal != null) {
-            if (isSafeNonSecretValue(sqVal)) {
-                return null;
-            }
-            String full = m.group(0);
-            int valStart = m.start(4) - m.start(0);
-            int valEnd = m.end(4) - m.start(0);
-            return full.substring(0, valStart) + MASK + full.substring(valEnd);
-        }
-        String bareSep = m.group(5);
-        String bareVal = m.group(6);
+        String bareSep = m.group(6);
+        String bareVal = m.group(7);
         if (bareSep != null && bareVal != null && !isSafeNonSecretValue(bareVal)) {
             return key + bareSep + MASK;
         }
@@ -496,20 +556,29 @@ public final class SecretsStore {
         if (rawKey == null || rawKey.isBlank()) {
             return false;
         }
-        String key = rawKey.trim().toLowerCase(Locale.ROOT);
-        while (key.startsWith("-")) {
-            key = key.substring(1);
+        String orig = rawKey.trim();
+        boolean hadDashD = orig.startsWith("-D") && orig.length() > 2;
+        if (hadDashD) {
+            orig = orig.substring(2);
+        } else {
+            while (orig.startsWith("-")) {
+                orig = orig.substring(1);
+            }
         }
-        if (key.startsWith("d") && rawKey.trim().startsWith("-D") && key.length() > 1) {
-            key = key.substring(1);
-        }
-        if (SENSITIVE_KEY_EXACT.contains(key)) {
+        String normalized = orig.toLowerCase(Locale.ROOT).replace('-', '_');
+        if (SENSITIVE_KEY_EXACT.contains(normalized)) {
             return true;
         }
         for (String sensitive : SENSITIVE_KEY_EXACT) {
-            if (key.length() > sensitive.length() && key.endsWith(sensitive)) {
-                char prev = key.charAt(key.length() - sensitive.length() - 1);
+            if (normalized.length() > sensitive.length() && normalized.endsWith(sensitive)) {
+                int suffixStart = normalized.length() - sensitive.length();
+                char prev = orig.charAt(suffixStart - 1);
                 if (prev == '_' || prev == '-' || prev == '.') {
+                    return true;
+                }
+                char firstOfSuffix = orig.charAt(suffixStart);
+                if ((Character.isLowerCase(prev) || Character.isDigit(prev))
+                        && Character.isUpperCase(firstOfSuffix)) {
                     return true;
                 }
             }

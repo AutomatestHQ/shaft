@@ -266,13 +266,13 @@ public record BrandPack(
         return List.copyOf(normalized);
     }
 
-    /** Returns the effective selectable theme modes based on {@code allowedThemes}, {@code lockTheme}, and {@code defaultTheme}. */
+    /** Returns the effective selectable theme modes based on {@code lockTheme}, {@code allowedThemes}, and {@code defaultTheme}. */
     public List<String> effectiveAllowedThemes() {
+        if (lockTheme) {
+            return List.of(effectiveDefaultTheme());
+        }
         if (!allowedThemes.isEmpty()) {
             return allowedThemes;
-        }
-        if (lockTheme) {
-            return List.of(defaultTheme != null ? defaultTheme : "system");
         }
         return List.of("system", "light", "dark");
     }

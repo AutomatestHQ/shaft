@@ -163,6 +163,8 @@
   --warn-fg: #F6E05E;
   --err-bg: rgba(254, 178, 178, 0.16);
   --err-fg: #FEB2B2;
+  --banner-warn-bg: #2D2A1E;
+  --banner-err-bg: #311B22;
   --info-bg: rgba(0, 85, 150, 0.24);
   --info-fg: #CBD5E1;
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.24);
@@ -242,7 +244,7 @@ code {
   flex-wrap: wrap;
 }
 
-.brand-cluster { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 250px; }
+.brand-cluster { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 210px; }
 .brand-logo-wrap { display: flex; align-items: center; flex-shrink: 0; }
 .brand-logo-custom { width: 32px; height: 32px; object-fit: contain; border-radius: 6px; background: #FFFFFF; padding: 2px; }
 .brand-text { min-width: 0; overflow: hidden; }
@@ -267,12 +269,12 @@ code {
 .nav-tab:focus-visible, .workspace-select:focus-visible, .pill-btn:focus-visible { outline: 2px solid var(--shaft-focus-ring); outline-offset: 2px; box-shadow: 0 0 0 2px var(--shaft-chrome-bg), 0 0 0 4px #FFFFFF; }
 .nav-badge { background: var(--shaft-accent); color: var(--shaft-on-accent); border-radius: 999px; padding: 1px 6px; font-size: 11px; margin-inline-start: 4px; }
 
-.header-status { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
+.header-status { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; min-width: 0; }
 .status-pill { border-radius: 999px; padding: 4px 8px; font-size: 11px; font-weight: 600; white-space: nowrap; }
-#pill-build { min-inline-size: 86px; text-align: center; }
-#pill-appium { min-inline-size: 108px; text-align: center; }
-#pill-auth { min-inline-size: 92px; text-align: center; }
-@media (min-width: 1320px) {
+#pill-build { min-inline-size: 78px; text-align: center; }
+#pill-appium { min-inline-size: 100px; text-align: center; }
+#pill-auth { min-inline-size: 84px; text-align: center; }
+@media (min-width: 1400px) {
   .header-inner { flex-wrap: nowrap; }
   .nav-tabs { flex-wrap: nowrap; }
   .header-status { flex-wrap: nowrap; }
@@ -471,9 +473,9 @@ input:focus, select:focus { outline: 2px solid var(--shaft-interactive-border); 
 .lightbox-card { background: var(--shaft-surface); color: var(--shaft-text); border: 1px solid var(--shaft-border); border-radius: var(--radius); max-width: 92vw; max-height: 92vh; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .lightbox-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .lightbox-img { max-width: 88vw; max-height: 80vh; object-fit: contain; border-radius: 8px; }
-.workspace-switcher-wrap { display: inline-flex; align-items: center; gap: 5px; }
-.workspace-select { width: 128px; max-width: 140px; background: rgba(255, 255, 255, 0.12); color: #FFFFFF; border-color: rgba(255, 255, 255, 0.25); }
-#dashboard-theme-select { width: auto; max-width: 124px; }
+.workspace-switcher-wrap { display: inline-flex; align-items: center; gap: 4px; }
+.workspace-select { width: 112px; max-width: 120px; background: rgba(255, 255, 255, 0.12); color: #FFFFFF; border-color: rgba(255, 255, 255, 0.25); }
+#dashboard-theme-select { width: auto; max-width: 114px; }
 .workspace-select option { color: var(--shaft-text); background: var(--shaft-surface); }
 .pill-btn { cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.2); font: inherit; }
 

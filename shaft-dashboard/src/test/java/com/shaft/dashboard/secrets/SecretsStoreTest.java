@@ -497,6 +497,12 @@ class SecretsStoreTest {
         String synCliPass = "fixture_" + "clipass_" + "11";
         String synCliKey = "fixture_" + "clikey_" + "22";
         String synUrlPass = "fixture_" + "urlpass_" + "33";
+        String synHyphenKey = "fixture_" + "hkey_" + "45";
+        String synQuotedCliPass = "demo quoted pass 56";
+        String synSingleQuoted = "fixture_" + "sqtok_" + "67";
+        String synEscapedJson = "fixture_" + "esctok_" + "78";
+        String synCamelKey = "fixture_" + "camel_" + "89";
+        String synCookieVal = "fixture_" + "cookie_" + "90";
         Files.writeString(repo.resolve("auth-session.json"),
                 "{\"sessionToken\":\"" + sessionToken + "\",\"jwt\":\"" + sessionJwt + "\"}",
                 StandardCharsets.UTF_8);
@@ -507,12 +513,17 @@ class SecretsStoreTest {
                 "Authorization: Bearer " + synBearer,
                 "Proxy-Authorization: Basic " + synBasic,
                 "X-Api-Key: " + synApiKey,
+                "Cookie: pref=light; sid=" + synCookieVal + "; csrf=abc",
                 "{\"accessKey\": \"" + synAccessKey + "\", \"sessionId\": \"" + synSessId
                         + "\", \"passphrase\": \"" + synPassphrase + "\"}",
-                "cmd --password " + synCliPass + " --api-key " + synCliKey,
+                "{'access_token': '" + synSingleQuoted + "'}",
+                "{\\\"token\\\":\\\"" + synEscapedJson + "\\\"}",
+                "browserstackAccessKey=" + synCamelKey + " --api-key=" + synHyphenKey,
+                "cmd --password " + synCliPass + " --api-key " + synCliKey + " --password \"" + synQuotedCliPass + "\"",
                 "url=https://qauser:" + synUrlPass + "@hub-cloud.browserstack.com/wd/hub",
                 "leaked raw session: " + sessionToken,
                 "leaked raw jwt: " + sessionJwt,
+                "Basic authentication failed on login",
                 "safe metadata: tokenExpired=false hasDarkLogo=false keyCode=66",
                 "ci template: BROWSERSTACK_ACCESS_KEY=${{ secrets.BROWSERSTACK_ACCESS_KEY }}");
 
@@ -521,21 +532,33 @@ class SecretsStoreTest {
         assertFalse(redacted.contains(synBearer), redacted);
         assertFalse(redacted.contains(synBasic), redacted);
         assertFalse(redacted.contains(synApiKey), redacted);
+        assertFalse(redacted.contains(synCookieVal), redacted);
         assertFalse(redacted.contains(synAccessKey), redacted);
         assertFalse(redacted.contains(synSessId), redacted);
         assertFalse(redacted.contains(synPassphrase), redacted);
+        assertFalse(redacted.contains(synSingleQuoted), redacted);
+        assertFalse(redacted.contains(synEscapedJson), redacted);
+        assertFalse(redacted.contains(synCamelKey), redacted);
+        assertFalse(redacted.contains(synHyphenKey), redacted);
         assertFalse(redacted.contains(synCliPass), redacted);
         assertFalse(redacted.contains(synCliKey), redacted);
+        assertFalse(redacted.contains(synQuotedCliPass), redacted);
         assertFalse(redacted.contains(synUrlPass), redacted);
         assertFalse(redacted.contains(sessionToken), redacted);
         assertFalse(redacted.contains(sessionJwt), redacted);
 
-        // Preserve non-secret diagnostic context and CI placeholder expressions
+        // Preserve non-secret diagnostic context, English prose, and CI placeholder expressions
         assertTrue(redacted.contains("--session-override token=***"), redacted);
         assertTrue(redacted.contains("https://qauser:***@hub-cloud.browserstack.com/wd/hub"), redacted);
+        assertTrue(redacted.contains("Basic authentication failed on login"), redacted);
         assertTrue(redacted.contains("tokenExpired=false"), redacted);
         assertTrue(redacted.contains("hasDarkLogo=false"), redacted);
         assertTrue(redacted.contains("keyCode=66"), redacted);
         assertTrue(redacted.contains("${{ secrets.BROWSERSTACK_ACCESS_KEY }}"), redacted);
+
+        // Cache invalidates immediately when updateSecrets writes a new literal
+        String updatedVal = "fixture_" + "cacheinv_" + "999";
+        store.updateSecrets(Map.of("LIVE_SECRET", updatedVal));
+        assertFalse(store.redact("line with " + updatedVal).contains(updatedVal));
     }
 }

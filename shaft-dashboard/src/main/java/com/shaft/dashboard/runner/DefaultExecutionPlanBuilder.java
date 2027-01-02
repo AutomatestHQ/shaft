@@ -139,7 +139,8 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
             throw new IllegalArgumentException("Invalid branch: contains disallowed characters");
         }
         String avd = DashboardJson.str(cfg, "emulatorAvd", "").trim();
-        if (!avd.isEmpty() && !DashboardRunValidator.SAFE_DEVICE_NAME.matcher(avd).matches()) {
+        if (!avd.isEmpty() && (avd.startsWith("-")
+                || !DashboardRunValidator.SAFE_DEVICE_NAME.matcher(avd).matches())) {
             throw new IllegalArgumentException("Invalid emulatorAvd: contains disallowed characters");
         }
         String cloudAppUrl = DashboardJson.str(cfg, "cloudAppUrl", "").trim();
@@ -148,7 +149,7 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
             throw new IllegalArgumentException("Invalid cloudAppUrl: contains disallowed characters");
         }
         String simDevice = DashboardJson.str(cfg, "simDevice", "").trim();
-        if (!simDevice.isEmpty() && (simDevice.contains("..")
+        if (!simDevice.isEmpty() && (simDevice.startsWith("-") || simDevice.contains("..")
                 || !DashboardRunValidator.SAFE_DEVICE_NAME.matcher(simDevice).matches())) {
             throw new IllegalArgumentException("Invalid simDevice: contains disallowed characters");
         }

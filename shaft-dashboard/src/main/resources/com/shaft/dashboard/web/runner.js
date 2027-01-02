@@ -50,6 +50,11 @@
     } else if (options.length > 0) {
       platSel.value = options[0].value;
     }
+    const cloudMobileBtn = document.querySelector('#runner-preset-bar [data-run-preset="cloud-mobile"]');
+    if (cloudMobileBtn) {
+      const hasMobile = declared.length === 0 || declared.includes('android') || declared.includes('ios');
+      cloudMobileBtn.classList.toggle('hidden', !hasMobile);
+    }
   }
 
   function initRunnerPickers() {
@@ -726,7 +731,11 @@
         populateScopeOptions();
         updatePreview();
       } else if (k === 'cloud-mobile') {
-        document.getElementById('run-platform').value = 'android';
+        const declared = getDeclaredPlatforms();
+        const mobilePlat = declared.length > 0
+          ? (declared.find(p => p === 'android' || p === 'ios') || declared[0])
+          : 'android';
+        document.getElementById('run-platform').value = mobilePlat;
         document.getElementById('run-target').value = 'browserstack';
         document.getElementById('run-scope').value = 'all';
         refreshCloudApps(false);

@@ -592,7 +592,9 @@ class DashboardServerApiRoutesTest {
                 "--shaft-interactive-border: #64748b",
                 "--shaft-control-border: #64748b",
                 "--shaft-focus-ring: #cbd5e1",
-                "--shaft-link: #38bdf8"}) {
+                "--shaft-link: #38bdf8",
+                "--banner-warn-bg: #2d2a1e",
+                "--banner-err-bg: #311b22"}) {
             assertTrue(block.contains(cssVar), cssVar);
         }
     }
@@ -704,8 +706,10 @@ class DashboardServerApiRoutesTest {
                     "{\"testScope\":\"all\",\"branch\":\"main;id\"}",
                     "{\"testScope\":\"all\",\"branch\":\"-flag\"}",
                     "{\"testScope\":\"all\",\"emulatorAvd\":\"avd`id`\"}",
+                    "{\"testScope\":\"all\",\"emulatorAvd\":\"-flag\"}",
                     "{\"testScope\":\"all\",\"cloudAppUrl\":\"bs://abc;whoami\"}",
                     "{\"testScope\":\"all\",\"simDevice\":\"iPhone;id\"}",
+                    "{\"testScope\":\"all\",\"simDevice\":\"-flag\"}",
                     "{\"testScope\":\"all\",\"simOs\":\"18.2;id\"}",
                     "{\"testScope\":\"all\",\"cloudDevice\":\"Pixel;id\"}",
                     "{\"testScope\":\"all\",\"cloudOsVersion\":\"14;id\"}",
