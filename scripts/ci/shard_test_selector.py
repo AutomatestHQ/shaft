@@ -123,6 +123,23 @@ def resolve_unit_test_selector(scope_file: Path, test_root: Path) -> str:
     return PREFIX + ", ".join(positives + exclusions)
 
 
+LOCAL_E2E_RETAINED_CLASSES: frozenset[str] = frozenset({"LazyLoadingFixtureLiveTest"})
+
+
+def _glob_to_e2e_regex(entry: str) -> str:
+    """Convert a Surefire path glob (e.g. ``com/shaft/test/unittests/*``) to an E2E exclusion regex."""
+    cleaned = entry.replace("\\", "/").removesuffix(".java").removesuffix(".class")
+    while cleaned.endswith(("/**", "/*", "/")):
+        if cleaned.endswith("/**"):
+            cleaned = cleaned[:-3]
+        elif cleaned.endswith("/*"):
+            cleaned = cleaned[:-2]
+        else:
+            cleaned = cleaned[:-1]
+    cleaned = cleaned.replace("*", ".*").replace("/", ".")
+    return f"!%regex[.*{cleaned}.*]"
+
+
 def e2e_unit_exclusions(selector: str, base_scope: str = "") -> list[str]:
     """Convert positive ``-Dtest`` selector entries into deduplicated Surefire E2E regex exclusions (#8971)."""
     seen = set(entries(base_scope))
@@ -130,10 +147,12 @@ def e2e_unit_exclusions(selector: str, base_scope: str = "") -> list[str]:
     for entry in entries(selector):
         if entry.startswith("!"):
             continue
-        if entry == "com/shaft/test/unittests/*":
-            token = "!%regex[.*com.shaft.test.unittests.*]"
+        if is_glob(entry):
+            token = _glob_to_e2e_regex(entry)
         else:
             name = entry.rsplit(".", 1)[-1]
+            if name in LOCAL_E2E_RETAINED_CLASSES:
+                continue
             token = f"!%regex[.*{name}.*]"
         if token not in seen:
             seen.add(token)

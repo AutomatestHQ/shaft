@@ -99,7 +99,7 @@ public final class BloodshotTemporalLintAndTwinOracle {
         double minContrast = current.fontPt() >= LARGE_FONT_PT
                 ? LARGE_TEXT_MIN_CONTRAST
                 : NORMAL_TEXT_MIN_CONTRAST;
-        if (current.contrastRatio() < minContrast) {
+        if (!Double.isFinite(current.contrastRatio()) || current.contrastRatio() < minContrast) {
             findings.add("CONTRAST_LOW:" + current.id());
         }
         checkOverlaps(index, current, currFrame, findings);

@@ -627,6 +627,12 @@ def _validate_dynamic_browser_matrix_scope(
     )
     pr_gate_selectors = _pr_gate_unit_selectors(pr_gate_text, root)
     derived = e2e_unit_exclusions(resolved)
+    leaked_grid_only = [token for token in GRID_ONLY_SCOPE_EXCLUSIONS if token in derived]
+    if leaked_grid_only:
+        errors.append(
+            "Dynamic --e2e-exclusions must not inject grid-only exclusions into e2eLocalTests.yml: "
+            + ", ".join(leaked_grid_only)
+        )
     missing_pr_gate = _missing_pr_gate_owners(derived, pr_gate_selectors)
     if missing_pr_gate:
         errors.append(

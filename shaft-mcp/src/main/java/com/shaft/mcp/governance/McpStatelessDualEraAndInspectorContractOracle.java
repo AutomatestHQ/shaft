@@ -27,11 +27,27 @@ public final class McpStatelessDualEraAndInspectorContractOracle {
     /** Headless Inspector v2 exit code reported on server-card failure. */
     public static final int INSPECTOR_SERVER_CARD_EXIT_CODE = 6;
 
-    private static final Pattern URL_CRED_RE = Pattern.compile("(https?://)([^/@\\s]+):([^/@\\s]+)@");
+    private static final Pattern URL_CRED_RE = Pattern.compile("(https?://)([^/:@\\s]+):([^/@\\s]+)@");
     private static final Set<String> DANGEROUS_GIT_EXACT_FLAGS =
-            Set.of("--output", "--exec", "--upload-pack", "--config", "-c");
+            Set.of(
+                    "--output",
+                    "--exec",
+                    "--exec-path",
+                    "--upload-pack",
+                    "--config",
+                    "--config-env",
+                    "--ext-diff",
+                    "--no-index",
+                    "-c");
     private static final List<String> DANGEROUS_GIT_PREFIX_FLAGS =
-            List.of("--output=", "--exec=", "--upload-pack=", "--config=");
+            List.of(
+                    "--output=",
+                    "--exec=",
+                    "--exec-path=",
+                    "--upload-pack=",
+                    "--config=",
+                    "--config-env=",
+                    "-c");
 
     private McpStatelessDualEraAndInspectorContractOracle() {
     }

@@ -58,6 +58,8 @@ class SpotBugsTrendTest(unittest.TestCase):
         self.assertIn("upload-sarif", steps)
         sarif_step = next(s for s in steps_list if "upload-sarif" in str(s.get("uses", "")))
         self.assertNotIn("category", sarif_step.get("with", {}))
+        prepare_step = next(s for s in steps_list if "--prepare-sarif" in str(s.get("run", "")))
+        self.assertEqual("always()", prepare_step.get("if"))
         artifact_step = next(s for s in steps_list if "actions/upload-artifact@" in str(s.get("uses", "")))
         self.assertIn("*/target/spotbugsXml.xml", artifact_step["with"]["path"])
         self.assertEqual("always()", artifact_step.get("if"))

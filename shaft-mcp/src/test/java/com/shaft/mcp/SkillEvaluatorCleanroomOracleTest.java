@@ -42,6 +42,11 @@ class SkillEvaluatorCleanroomOracleTest {
         assertEquals("Valid trigger line", dup.frontmatter().get("description"));
         assertEquals("\nBody", dup.body());
 
+        ParseResult emptyFm = SkillEvaluatorCleanroomOracle.parseFrontmatterStrict("---\n---\nBody");
+        assertTrue(emptyFm.frontmatter().isEmpty());
+        assertTrue(emptyFm.errors().isEmpty());
+        assertEquals("\nBody", emptyFm.body());
+
         ParseResult ok = SkillEvaluatorCleanroomOracle.parseFrontmatterStrict(
                 "---\nname: shaft-oracle\ndescription: Validates MCP skill metadata strictly.\n---\nClean body");
         assertTrue(ok.errors().isEmpty());
@@ -51,6 +56,7 @@ class SkillEvaluatorCleanroomOracleTest {
 
     @Test
     void scoresTier1AndComputesHarnessExitCodes() {
+        // assert-justified: empty-frontmatter check already covered in parsesFrontmatterStrictlyIncludingCrlfCommentsDuplicatesAndErrors
         ParseResult ok = SkillEvaluatorCleanroomOracle.parseFrontmatterStrict(
                 "---\nname: shaft-oracle\ndescription: Validates MCP skill metadata strictly.\n---\nClean body");
         assertEquals(100.0, SkillEvaluatorCleanroomOracle.scoreTier1(ok), 1e-9);

@@ -45,6 +45,7 @@ jobs:
           mvn --batch-mode --no-transfer-progress -Pspotbugs -DskipTests -Dgpg.skip
           compile com.github.spotbugs:spotbugs-maven-plugin:4.10.5.0:spotbugs
       - name: Prepare per-module SARIF categories
+        if: always()
         run: python3 scripts/ci/spotbugs_trend.py --prepare-sarif sarif
       - name: Upload SARIF to code scanning
         continue-on-error: true

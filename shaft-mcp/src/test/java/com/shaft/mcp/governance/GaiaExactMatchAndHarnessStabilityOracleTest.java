@@ -67,7 +67,10 @@ class GaiaExactMatchAndHarnessStabilityOracleTest {
         assertTrue(GaiaExactMatchAndHarnessStabilityOracle.isHarmonyToolCallComplete("plain text response"));
         assertTrue(GaiaExactMatchAndHarnessStabilityOracle.isHarmonyToolCallComplete("<|call|>tool<|return|>"));
         assertTrue(GaiaExactMatchAndHarnessStabilityOracle.isHarmonyToolCallComplete("<|call|>tool<|end|>"));
+        assertTrue(GaiaExactMatchAndHarnessStabilityOracle.isHarmonyToolCallComplete(
+                "<|call|>a<|return|><|call|>b<|end|>"));
         assertFalse(GaiaExactMatchAndHarnessStabilityOracle.isHarmonyToolCallComplete("<|call|>truncated"));
+        assertFalse(GaiaExactMatchAndHarnessStabilityOracle.isHarmonyToolCallComplete("<|end|><|call|>truncated"));
     }
 
     @Test

@@ -73,13 +73,15 @@ public final class SkillEvaluatorCleanroomOracle {
         if (!normalized.startsWith("---\n")) {
             return new ParseResult(Map.of(), normalized, List.of("MISSING_FRONTMATTER"));
         }
-        int end = normalized.indexOf("\n---", 4);
+        int end = normalized.indexOf("\n---", 3);
         if (end < 0) {
             return new ParseResult(Map.of(), normalized, List.of("UNTERMINATED_FRONTMATTER"));
         }
         Map<String, String> fm = new HashMap<>();
         List<String> errs = new ArrayList<>();
-        parseFrontmatterLines(normalized.substring(4, end), fm, errs);
+        if (end > 4) {
+            parseFrontmatterLines(normalized.substring(4, end), fm, errs);
+        }
         String body = normalized.substring(Math.min(normalized.length(), end + 4));
         return new ParseResult(fm, body, errs);
     }

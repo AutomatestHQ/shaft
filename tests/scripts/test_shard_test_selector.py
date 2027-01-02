@@ -436,9 +436,16 @@ class ShardSelectorTest(unittest.TestCase):
         self.assertEqual([], redundant, f"Remove auto-discovered classes from unit-test-scope.txt: {redundant}")
 
         base_grid = yaml.safe_load((ROOT / ".github/workflows/e2eTests.yml").read_text(encoding="utf-8"))["env"]["GLOBAL_TESTING_SCOPE"]
-        exclusions = e2e_unit_exclusions(workflow_selector(), base_grid)
-        self.assertNotIn("!%regex[.*LazyLoadingFixtureLiveTest.*]", exclusions)
-        self.assertIn("!%regex[.*com.shaft.test.unittests.*]", exclusions)
+        base_local = yaml.safe_load((ROOT / ".github/workflows/e2eLocalTests.yml").read_text(encoding="utf-8"))["env"]["GLOBAL_TESTING_SCOPE"]
+        resolved_grid = append_e2e_unit_exclusions(base_grid, SCOPE_FILE, UNIT_TEST_ROOT)
+        resolved_local = append_e2e_unit_exclusions(base_local, SCOPE_FILE, UNIT_TEST_ROOT)
+        self.assertIn("!%regex[.*LazyLoadingFixtureLiveTest.*]", entries(resolved_grid))
+        self.assertNotIn("!%regex[.*LazyLoadingFixtureLiveTest.*]", entries(resolved_local))
+        self.assertIn("!%regex[.*com.shaft.test.unittests.*]", entries(resolved_local))
+        self.assertEqual(
+            ["!%regex[.*com.example.unit.*]", "!%regex[.*com.example.deep.*]"],
+            e2e_unit_exclusions("-Dtest=com/example/unit/*, com/example/deep/**"),
+        )
 
     def test_capture_and_template_jobs_use_the_shared_maven_cache(self) -> None:
         jobs = yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]

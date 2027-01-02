@@ -131,10 +131,15 @@ public final class GaiaExactMatchAndHarnessStabilityOracle {
         if (frame == null || frame.isEmpty()) {
             return true;
         }
-        if (!HARMONY_CALL_OPEN.matcher(frame).find()) {
+        var openMatcher = HARMONY_CALL_OPEN.matcher(frame);
+        int lastOpenEnd = -1;
+        while (openMatcher.find()) {
+            lastOpenEnd = openMatcher.end();
+        }
+        if (lastOpenEnd < 0) {
             return true;
         }
-        return HARMONY_CALL_CLOSE.matcher(frame).find();
+        return HARMONY_CALL_CLOSE.matcher(frame).find(lastOpenEnd);
     }
 
     /**

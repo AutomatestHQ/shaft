@@ -91,6 +91,16 @@ class McpStatelessDualEraAndInspectorContractOracleTest {
         assertFalse(McpStatelessDualEraAndInspectorContractOracle.areGitArgsSafe(
                 List.of("diff", "-c", "core.pager=sh", "--", "src/App.java")));
         assertFalse(McpStatelessDualEraAndInspectorContractOracle.areGitArgsSafe(
+                List.of("diff", "-ccore.pager=sh", "--", "src/App.java")));
+        assertFalse(McpStatelessDualEraAndInspectorContractOracle.areGitArgsSafe(
+                List.of("diff", "--config-env=core.pager=EV", "--", "src/App.java")));
+        assertFalse(McpStatelessDualEraAndInspectorContractOracle.areGitArgsSafe(
+                List.of("diff", "--exec-path=/tmp", "--", "src/App.java")));
+        assertFalse(McpStatelessDualEraAndInspectorContractOracle.areGitArgsSafe(
+                List.of("diff", "--ext-diff", "--", "src/App.java")));
+        assertFalse(McpStatelessDualEraAndInspectorContractOracle.areGitArgsSafe(
+                List.of("diff", "--no-index", "--", "src/App.java")));
+        assertFalse(McpStatelessDualEraAndInspectorContractOracle.areGitArgsSafe(
                 Arrays.asList("diff", null, "--", "src/App.java")));
         assertFalse(McpStatelessDualEraAndInspectorContractOracle.areGitArgsSafe(
                 List.of("diff", "--", "-evil")));

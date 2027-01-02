@@ -48,6 +48,10 @@ class BloodshotTemporalLintAndTwinOracleTest {
         assertEquals(
                 List.of("CONTRAST_LOW:h1"),
                 BloodshotTemporalLintAndTwinOracle.evaluateFramePair(List.of(), largeLow, 30.0));
+        List<RectSample> nanContrast = List.of(new RectSample("nanC", 100, 200, 200, 80, Double.NaN, 24.0));
+        assertEquals(
+                List.of("CONTRAST_LOW:nanC"),
+                BloodshotTemporalLintAndTwinOracle.evaluateFramePair(List.of(), nanContrast, 30.0));
 
         // Invalid geometry: non-finite x/y/w/h and non-positive w/h
         List<RectSample> invalid = List.of(
