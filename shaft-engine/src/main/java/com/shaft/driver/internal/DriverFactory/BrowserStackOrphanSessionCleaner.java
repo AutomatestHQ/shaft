@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Opt-in, fail-closed cleaner that terminates orphaned running BrowserStack sessions belonging
@@ -31,6 +32,7 @@ public final class BrowserStackOrphanSessionCleaner {
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(5);
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Pattern SAFE_SEGMENT = Pattern.compile("^[A-Za-z0-9_-]{1,128}$");
 
     private BrowserStackOrphanSessionCleaner() {
         throw new IllegalStateException("Utility class");
@@ -89,6 +91,7 @@ public final class BrowserStackOrphanSessionCleaner {
             return 0;
         }
         Duration effectiveTimeout = timeout != null ? timeout : DEFAULT_TIMEOUT;
+        long deadlineNanos = System.nanoTime() + Duration.ofSeconds(15).toNanos();
         String base = stripTrailingSlashes(apiBaseUrl.trim());
         String product = isAppAutomate ? "app-automate" : "automate";
         String authHeader = buildBasicAuthHeader(userName, accessKey);
@@ -97,8 +100,11 @@ public final class BrowserStackOrphanSessionCleaner {
                 httpClient, effectiveTimeout, base, product, authHeader, projectName, buildName);
         int deleted = 0;
         for (String buildId : buildIds) {
+            if (System.nanoTime() >= deadlineNanos) {
+                break;
+            }
             deleted += cleanupBuildSessions(
-                    httpClient, effectiveTimeout, base, product, authHeader, buildId, projectName, buildName);
+                    httpClient, effectiveTimeout, deadlineNanos, base, product, authHeader, buildId, projectName, buildName);
         }
         if (deleted > 0) {
             ReportManager.logDiscrete("Cleaned up " + deleted + " orphaned BrowserStack " + product
@@ -152,6 +158,7 @@ public final class BrowserStackOrphanSessionCleaner {
     private static int cleanupBuildSessions(
             HttpClient client,
             Duration timeout,
+            long deadlineNanos,
             String base,
             String product,
             String authHeader,
@@ -161,23 +168,53 @@ public final class BrowserStackOrphanSessionCleaner {
         if (!isSafePathSegment(buildId)) {
             return 0;
         }
-        String encodedBuildId = encodeSegment(buildId);
-        URI sessionsUri = URI.create(base + "/" + product + "/builds/" + encodedBuildId + "/sessions.json?status=running");
-        String body = sendGet(client, sessionsUri, authHeader, timeout);
+        Duration getTimeout = boundedTimeout(timeout, deadlineNanos);
+        if (getTimeout == null) {
+            return 0;
+        }
+        URI sessionsUri = URI.create(base + "/" + product + "/builds/" + encodeSegment(buildId) + "/sessions.json?status=running");
+        String body = sendGet(client, sessionsUri, authHeader, getTimeout);
         if (body == null) {
             return 0;
         }
+        return deleteMatchingSessions(client, timeout, deadlineNanos, base, product, authHeader,
+                extractMatchingRunningSessionIds(body, projectName, buildName));
+    }
+
+    private static int deleteMatchingSessions(
+            HttpClient client,
+            Duration timeout,
+            long deadlineNanos,
+            String base,
+            String product,
+            String authHeader,
+            List<String> sessionIds) {
         int deleted = 0;
-        for (String sessionId : extractMatchingRunningSessionIds(body, projectName, buildName)) {
+        for (String sessionId : sessionIds) {
             if (!isSafePathSegment(sessionId)) {
                 continue;
             }
+            Duration delTimeout = boundedTimeout(timeout, deadlineNanos);
+            if (delTimeout == null) {
+                break;
+            }
             URI deleteUri = URI.create(base + "/" + product + "/sessions/" + encodeSegment(sessionId) + ".json");
-            if (sendDelete(client, deleteUri, authHeader, timeout)) {
+            if (sendDelete(client, deleteUri, authHeader, delTimeout)) {
                 deleted++;
             }
         }
         return deleted;
+    }
+
+    @Nullable
+    private static Duration boundedTimeout(Duration timeout, long deadlineNanos) {
+        long remaining = deadlineNanos - System.nanoTime();
+        if (remaining <= 0L) {
+            return null;
+        }
+        return remaining < timeout.toNanos()
+                ? Duration.ofNanos(Math.max(1_000_000L, remaining))
+                : timeout;
     }
 
     static List<String> extractMatchingBuildIds(String buildsJson, String projectName, String buildName) {
@@ -323,21 +360,7 @@ public final class BrowserStackOrphanSessionCleaner {
     }
 
     private static boolean isSafePathSegment(@Nullable String value) {
-        if (value == null || value.isEmpty() || value.length() > 128) {
-            return false;
-        }
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            boolean allowed = (c >= 'A' && c <= 'Z')
-                    || (c >= 'a' && c <= 'z')
-                    || (c >= '0' && c <= '9')
-                    || c == '_'
-                    || c == '-';
-            if (!allowed) {
-                return false;
-            }
-        }
-        return true;
+        return value != null && SAFE_SEGMENT.matcher(value).matches();
     }
 
     private static String encodeSegment(String value) {

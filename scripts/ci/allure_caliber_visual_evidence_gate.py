@@ -27,8 +27,10 @@ WATCHED_PREFIXES = (
     "shaft-engine/src/main/resources/images/shaft-symbol",
 )
 VISUAL_DIFF_CUE_RE = re.compile(
-    r"\b(theme|logo|caliber|html|style|css|svg|favicon|brand|patch(?:Allure|Report|Html|Theme)|"
-    r"allurerc|font|color|customLogo|customTitle|header|footer|banner|render)\b",
+    r"(theme|logo|caliber|html|style|css|svg|favicon|brand|"
+    r"patch(?:generated|allure|report|html|theme)|allurerc|font|color|"
+    r"customlogo|customtitle|header|footer|banner|indexmarker|"
+    r"overviewpanel|previewfix|previewscript|reportlogo|datauri|mime|awesome)",
     re.I,
 )
 MARKDOWN_IMAGE_RE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+\x22[^\x22]*\x22)?\)|<img\b[^>]*\bsrc=[\x22\x27]([^\x22\x27]+)[\x22\x27]", re.I)

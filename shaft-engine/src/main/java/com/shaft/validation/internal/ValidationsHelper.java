@@ -1282,7 +1282,9 @@ public class ValidationsHelper {
         }
     }
 
-    private void reportValidationState(boolean validationState, Object expected, Object actual, WebDriver driver, By locator, List<List<Object>> attachments) {
+    private void reportValidationState(boolean validationState, @Nullable Object expected, @Nullable Object actual,
+                                       @Nullable WebDriver driver, @Nullable By locator,
+                                       @Nullable List<List<Object>> attachments) {
         reportValidationState(validationState, expected, actual, driver, locator, attachments, false);
     }
 
@@ -1294,11 +1296,16 @@ public class ValidationsHelper {
      * #3840: the rich-evidence flag is intentionally not accepted/forwarded here since it would
      * always be {@code false} on this path).
      */
-    private void reportValidationState(boolean validationState, Object expected, Object actual, WebDriver driver, By locator, List<List<Object>> attachments, boolean skipDefaultScreenshot) {
+    private void reportValidationState(boolean validationState, @Nullable Object expected, @Nullable Object actual,
+                                       @Nullable WebDriver driver, @Nullable By locator,
+                                       @Nullable List<List<Object>> attachments, boolean skipDefaultScreenshot) {
         reportValidationState(validationState, expected, actual, driver, locator, null, attachments, skipDefaultScreenshot);
     }
 
-    private void reportValidationState(boolean validationState, Object expected, Object actual, WebDriver driver, By locator, @Nullable WebElement preLocatedElement, List<List<Object>> attachments, boolean skipDefaultScreenshot) {
+    private void reportValidationState(boolean validationState, @Nullable Object expected, @Nullable Object actual,
+                                       @Nullable WebDriver driver, @Nullable By locator,
+                                       @Nullable WebElement preLocatedElement,
+                                       @Nullable List<List<Object>> attachments, boolean skipDefaultScreenshot) {
         ProgressBarLogger.closeActiveIfPresent();
         TraceEventRecorder.Event traceEvent = TraceEventRecorder.start(
                 "validation",

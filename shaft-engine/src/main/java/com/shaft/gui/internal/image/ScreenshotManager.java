@@ -405,45 +405,56 @@ public class ScreenshotManager {
                                                        @Nullable WebElement preLocatedElement, boolean isPass) {
         String regularElementStyle = "";
         JavascriptExecutor js = null;
-        WebElement element = null;
-        // get & highlight Element
-        if ((Boolean.TRUE.equals(Properties.visuals.screenshotParamsHighlightElements()) || !isPass) && elementLocator != null) {
-            if (preLocatedElement != null) {
-                element = preLocatedElement;
-            } else {
-                var elementInformation = ElementInformation.fromList(identifyUniqueElement(driver, elementLocator));
-                int elementCount = elementInformation.getNumberOfFoundElements();
-                boolean isRelativeLocator = elementLocator instanceof RelativeLocator.RelativeBy;
-                if ((!isRelativeLocator && elementCount == 1) || (isRelativeLocator && elementCount >= 1)) {
-                    element = elementInformation.getFirstElement();
-                }
-            }
-            if (element != null && driver instanceof JavascriptExecutor executor) {
-                try {
-                    regularElementStyle = highlightElementAndReturnDefaultStyle(driver, element, executor,
-                            setHighlightedElementStyle(isPass));
-                    js = executor;
-                } catch (WebDriverException staleOrDetached) {
-                    ReportManagerHelper.logDiscrete(staleOrDetached);
-                    js = null;
-                }
+        WebElement element = resolveJsHighlightTarget(driver, elementLocator, preLocatedElement, isPass);
+        if (element != null && driver instanceof JavascriptExecutor executor) {
+            try {
+                regularElementStyle = highlightElementAndReturnDefaultStyle(driver, element, executor,
+                        setHighlightedElementStyle(isPass));
+                js = executor;
+            } catch (WebDriverException staleOrDetached) {
+                ReportManagerHelper.logDiscrete(staleOrDetached);
             }
         }
         try {
             byte[] src = captureRawScreenshot(driver, elementLocator, preLocatedElement);
-            //append highlighted element to GIF
             AnimatedGifManager.startOrAppendToAnimatedGif(src);
-            //resetElementStyle
-            if (Properties.visuals.screenshotParamsHighlightMethod().equals("JavaScript") && js != null) {
-                js.executeScript("arguments[0].setAttribute('style', arguments[1]);", element, regularElementStyle);
-            }
+            resetElementStyleBestEffort(js, element, regularElementStyle);
             return src;
         } catch (WebDriverException e) {
-            // in case we failed to take a screenshot
             ReportManagerHelper.logDiscrete(e);
         }
-        //return an empty byteArray if no screenshot was needed or if we failed to take it
         return new byte[0];
+    }
+
+    @Nullable
+    private WebElement resolveJsHighlightTarget(WebDriver driver, @Nullable By elementLocator,
+                                                @Nullable WebElement preLocatedElement, boolean isPass) {
+        if ((!Boolean.TRUE.equals(Properties.visuals.screenshotParamsHighlightElements()) && isPass)
+                || elementLocator == null) {
+            return null;
+        }
+        if (preLocatedElement != null) {
+            return preLocatedElement;
+        }
+        var elementInformation = ElementInformation.fromList(identifyUniqueElement(driver, elementLocator));
+        int elementCount = elementInformation.getNumberOfFoundElements();
+        boolean isRelativeLocator = elementLocator instanceof RelativeLocator.RelativeBy;
+        if ((!isRelativeLocator && elementCount == 1) || (isRelativeLocator && elementCount >= 1)) {
+            return elementInformation.getFirstElement();
+        }
+        return null;
+    }
+
+    private static void resetElementStyleBestEffort(@Nullable JavascriptExecutor js, @Nullable WebElement element,
+                                                    String regularElementStyle) {
+        if (js == null || element == null || !"JavaScript".equals(Properties.visuals.screenshotParamsHighlightMethod())) {
+            return;
+        }
+        try {
+            js.executeScript("arguments[0].setAttribute('style', arguments[1]);", element, regularElementStyle);
+        } catch (WebDriverException staleAfterCapture) {
+            ReportManagerHelper.logDiscrete(staleAfterCapture);
+        }
     }
 
     private String highlightElementAndReturnDefaultStyle(WebDriver driver, WebElement element, JavascriptExecutor js,

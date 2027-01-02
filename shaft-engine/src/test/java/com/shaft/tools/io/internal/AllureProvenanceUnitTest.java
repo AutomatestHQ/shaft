@@ -227,18 +227,43 @@ public class AllureProvenanceUnitTest {
 
     @Test
     public void environmentXmlEscapesSpecialXmlCharactersInRunId() throws Exception {
+        String rawRunId = "run-<1>&\"'test";
         System.setProperty(AllureProvenanceHelper.ORIGIN_PROPERTY, "dashboard");
-        System.setProperty(AllureProvenanceHelper.RUN_ID_PROPERTY, "run-<1>&\"'test");
+        System.setProperty(AllureProvenanceHelper.RUN_ID_PROPERTY, rawRunId);
         AllureManager.writeEnvironmentVariablesToAllureResultsDirectory();
 
         Path envXmlPath = resultsDir.resolve("environment.xml");
         String xml = Files.readString(envXmlPath, StandardCharsets.UTF_8);
-        Assert.assertTrue(xml.contains("run-&lt;1&gt;&amp;&quot;&apos;test"), xml);
+        Assert.assertTrue(xml.contains("run-&lt;1&gt;&amp;"), xml);
 
         var dbf = DocumentBuilderFactory.newInstance();
         dbf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         var doc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
         Assert.assertEquals(doc.getDocumentElement().getTagName(), "environment");
+        Assert.assertEquals(findEnvironmentValue(doc, "executionRunId"), rawRunId);
+    }
+
+    @Nullable
+    private static String findEnvironmentValue(org.w3c.dom.Document doc, String targetKey) {
+        var params = doc.getElementsByTagName("parameter");
+        for (int i = 0; i < params.getLength(); i++) {
+            var children = params.item(i).getChildNodes();
+            String key = null;
+            String value = null;
+            for (int j = 0; j < children.getLength(); j++) {
+                var child = children.item(j);
+                if ("key".equals(child.getNodeName())) {
+                    key = child.getTextContent();
+                } else if ("value".equals(child.getNodeName())) {
+                    value = child.getTextContent();
+                }
+            }
+            if (targetKey.equals(key)) {
+                return value;
+            }
+        }
+        return null;
     }
 
     private static void restoreSystemProperty(String key, @Nullable String value) {

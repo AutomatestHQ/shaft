@@ -50,6 +50,13 @@ class AllureCaliberVisualEvidenceGateTests(unittest.TestCase):
         )
         self.assertTrue(gate.touches_watched_theme_surface(changed, allure_manager_diff=branding_diff))
         self.assertEqual(3, len(gate.validate_pr_body_visual_evidence("Plain summary.", changed, allure_manager_diff=branding_diff)))
+        # CamelCase branding identifiers in AllureManager.java must also fail closed.
+        for camel_diff in (
+            "@@ -500,1 +500,0 @@\n-AllureManagerThemePatches.patchGeneratedAllureReportIndex(reportDirectory);\n",
+            "@@ -180,1 +180,1 @@\n+String t = normalizeAllureTheme(raw);\n",
+            "@@ -210,1 +210,1 @@\n+String s = resolveReportLogo();\n",
+        ):
+            self.assertTrue(gate.touches_watched_theme_surface(changed, allure_manager_diff=camel_diff), camel_diff)
         # Fail closed when diff context is absent.
         self.assertTrue(gate.touches_watched_theme_surface(changed, allure_manager_diff=None))
 

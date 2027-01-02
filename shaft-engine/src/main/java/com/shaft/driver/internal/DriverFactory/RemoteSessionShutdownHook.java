@@ -114,8 +114,9 @@ final class RemoteSessionShutdownHook {
             return 0;
         }
         Duration timeout = configuredTimeout;
-        Duration totalBudget = timeout.multipliedBy(3).compareTo(Duration.ofSeconds(15)) > 0
-                ? timeout.multipliedBy(3)
+        Duration threeCalls = timeout.multipliedBy(3);
+        Duration totalBudget = threeCalls.compareTo(Duration.ofSeconds(15)) < 0
+                ? threeCalls
                 : Duration.ofSeconds(15);
         long deadlineNanos = System.nanoTime() + totalBudget.toNanos();
         HttpClient client = configuredHttpClient != null
@@ -209,11 +210,11 @@ final class RemoteSessionShutdownHook {
     @Nullable
     private static RawSessionInfo extractSessionInfo(WebDriver driver, @Nullable String targetHubUrl) {
         Object unwrapped = unwrapDriver(driver);
-        if (unwrapped instanceof RemoteWebDriver remote) {
-            return fromRemoteWebDriver(remote, targetHubUrl);
-        }
         if (unwrapped instanceof AppiumDriver appium) {
             return fromAppiumDriver(appium, targetHubUrl);
+        }
+        if (unwrapped instanceof RemoteWebDriver remote) {
+            return fromRemoteWebDriver(remote, targetHubUrl);
         }
         return null;
     }
@@ -223,25 +224,33 @@ final class RemoteSessionShutdownHook {
         if (remote.getCommandExecutor() instanceof DriverCommandExecutor) {
             return null;
         }
-        String sessionId = remote.getSessionId() != null ? remote.getSessionId().toString() : null;
-        if (sessionId == null || sessionId.isBlank()) {
-            return null;
-        }
         URL executorUrl = remote.getCommandExecutor() instanceof HttpCommandExecutor httpExecutor
                 ? httpExecutor.getAddressOfRemoteServer()
                 : null;
         URI hubUri = resolveRemoteHttpUri(targetHubUrl, executorUrl);
-        return hubUri != null ? new RawSessionInfo(sessionId, hubUri) : null;
+        if (hubUri == null) {
+            return null;
+        }
+        var rawSessionId = remote.getSessionId();
+        String sessionId = rawSessionId != null ? rawSessionId.toString() : null;
+        if (sessionId == null || sessionId.isBlank()) {
+            return null;
+        }
+        return new RawSessionInfo(sessionId, hubUri);
     }
 
     @Nullable
     private static RawSessionInfo fromAppiumDriver(AppiumDriver appium, @Nullable String targetHubUrl) {
-        String sessionId = appium.getSessionId() != null ? appium.getSessionId().toString() : null;
+        URI hubUri = resolveRemoteHttpUri(targetHubUrl, appium.getRemoteAddress());
+        if (hubUri == null) {
+            return null;
+        }
+        var rawSessionId = appium.getSessionId();
+        String sessionId = rawSessionId != null ? rawSessionId.toString() : null;
         if (sessionId == null || sessionId.isBlank()) {
             return null;
         }
-        URI hubUri = resolveRemoteHttpUri(targetHubUrl, appium.getRemoteAddress());
-        return hubUri != null ? new RawSessionInfo(sessionId, hubUri) : null;
+        return new RawSessionInfo(sessionId, hubUri);
     }
 
     @Nullable
