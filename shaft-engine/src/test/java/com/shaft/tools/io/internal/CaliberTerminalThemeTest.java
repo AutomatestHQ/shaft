@@ -98,4 +98,38 @@ public class CaliberTerminalThemeTest {
         badRow[0] = "short";
         Assert.assertThrows(IllegalArgumentException.class, () -> CaliberTerminalTheme.countMoatTouches(badRow));
     }
+
+    @Test(description = "Block-aligned Tier 1 emblem and Tier 2 banners preserve uniform left padding with ANSI/OSC-8 escapes")
+    public void reportManagerAddSpacingPreservesBlockAlignedEmblemColumns() {
+        String tier1 = CaliberTerminalTheme.renderStartupBannerForTier("10.1.20270101", 1, true, true);
+        String spaced = CaliberTerminalTheme.formatReportSpacing(tier1, 144, "\n");
+        String[] rows = spaced.stripTrailing().split("\\R");
+        int emblemStartCol = -1;
+        int checkedRows = 0;
+        for (String row : rows) {
+            if (row.isEmpty()) {
+                continue;
+            }
+            String visible = CaliberTerminalTheme.stripTerminalEscapes(row);
+            int idx = visible.indexOf('╭');
+            if (idx < 0) {
+                idx = visible.indexOf('│');
+            }
+            if (idx < 0) {
+                idx = visible.indexOf('╰');
+            }
+            Assert.assertTrue(idx >= 0, "Expected emblem box character in row: " + visible);
+            if (emblemStartCol < 0) {
+                emblemStartCol = idx;
+            } else {
+                Assert.assertEquals(idx, emblemStartCol, "Emblem rows must share uniform left padding: " + visible);
+            }
+            checkedRows++;
+        }
+        Assert.assertEquals(checkedRows, 5);
+
+        String centered = CaliberTerminalTheme.formatReportSpacing(
+                CaliberTerminalTheme.ANSI_CALIBER_SAPPHIRE + "Hello" + CaliberTerminalTheme.ANSI_RESET, 21, "\n");
+        Assert.assertTrue(centered.contains("        " + CaliberTerminalTheme.ANSI_CALIBER_SAPPHIRE + "Hello"), centered);
+    }
 }

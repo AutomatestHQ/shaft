@@ -53,7 +53,22 @@ final class AdaptiveProgressRenderer {
             String noColor,
             boolean cucumberAnsiDisabled,
             int detectedColumns,
-            Charset consoleCharset) {
+            Charset consoleCharset,
+            String termProgram,
+            String dec2026Override) {
+
+        TerminalEnvironment(
+                boolean hasConsole,
+                String term,
+                String ci,
+                String subprocessHud,
+                String noColor,
+                boolean cucumberAnsiDisabled,
+                int detectedColumns,
+                Charset consoleCharset) {
+            this(hasConsole, term, ci, subprocessHud, noColor, cucumberAnsiDisabled,
+                    detectedColumns, consoleCharset, null, null);
+        }
 
         // System.console() can return null when redirected (JDK 25+); isTerminal() guards JDK 22-24 non-null non-TTY consoles.
         @SuppressWarnings("SystemConsoleNull")
@@ -78,7 +93,9 @@ final class AdaptiveProgressRenderer {
                     System.getenv("NO_COLOR"),
                     ansiDisabled,
                     parsePositiveInt(System.getenv("COLUMNS"), 80),
-                    charset);
+                    charset,
+                    System.getenv("TERM_PROGRAM"),
+                    System.getenv("SHAFT_DEC2026"));
         }
     }
 
@@ -123,7 +140,7 @@ final class AdaptiveProgressRenderer {
         this.ansiColorEnabled = isAnsiColorEnabled(effectiveEnv);
         this.dec2026SyncEnabled = this.mode == Mode.TTY && this.ansiColorEnabled
                 && CaliberTerminalTheme.supportsDec2026(
-                effectiveEnv.term(), System.getenv("TERM_PROGRAM"), System.getenv("SHAFT_DEC2026"));
+                effectiveEnv.term(), effectiveEnv.termProgram(), effectiveEnv.dec2026Override());
         this.maxWidth = resolveMaxWidth(effectiveEnv.detectedColumns(), configuredMaxWidth);
         this.ttyOut = Objects.requireNonNull(ttyOut, "ttyOut");
         this.milestoneOut = Objects.requireNonNull(milestoneOut, "milestoneOut");

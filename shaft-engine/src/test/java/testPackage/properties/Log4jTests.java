@@ -34,8 +34,8 @@ public class Log4jTests {
                 "Default root logger should write the engine log through the async file appender");
         Assert.assertTrue(rootLogger.contains("ASYNC_REPORT_PORTAL"),
                 "Default root logger should stay aligned with the bundled default log4j2.properties appenders");
-        Assert.assertFalse(appenderConsoleLayoutNoConsoleNoAnsi,
-                "Console ANSI output should remain enabled for styled logs even in non-console contexts");
+        Assert.assertTrue(appenderConsoleLayoutNoConsoleNoAnsi,
+                "Console ANSI output should be suppressed when no console is attached (noConsoleNoAnsi=true) to avoid raw ESC leakage in CI logs");
         Assert.assertEquals(appenderConsoleLayoutCharset.toUpperCase(Locale.ROOT), "UTF-8",
                 "Console layout charset should be UTF-8 for proper Unicode and Arabic rendering");
         Assert.assertEquals(appenderFileLayoutCharset.toUpperCase(Locale.ROOT), "UTF-8",

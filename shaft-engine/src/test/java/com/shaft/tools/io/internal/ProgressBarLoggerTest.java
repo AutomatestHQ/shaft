@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * Unit tests for {@link ProgressBarLogger} and {@link AdaptiveProgressRenderer}.
  */
 public class ProgressBarLoggerTest {
-    private static final Pattern ANSI_PATTERN = Pattern.compile("\u001b\\[[0-9;]*[A-Za-z]");
+    private static final Pattern ANSI_PATTERN = Pattern.compile("\u001b\\[\\??[0-9;]*[A-Za-z]");
 
     @AfterMethod(alwaysRun = true)
     public void cleanup() {
@@ -142,7 +142,7 @@ public class ProgressBarLoggerTest {
                 new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8), (lvl, msg) -> { });
         Assert.assertFalse(noColorRenderer.ansiColorEnabled());
         String noColorFrame = noColorRenderer.formatTtyFrame(5_000L, 20, 0);
-        Assert.assertFalse(noColorFrame.contains("\u001b[32"), noColorFrame);
+        Assert.assertFalse(noColorFrame.contains("\u001b["), noColorFrame);
         Assert.assertFalse(noColorFrame.contains("\u001b[2m"), noColorFrame);
 
         AdaptiveProgressRenderer.TerminalEnvironment cucumberDisabledEnv =
@@ -152,7 +152,7 @@ public class ProgressBarLoggerTest {
                 "Waiting...", "tty", "modern", 76, cucumberDisabledEnv,
                 new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8), (lvl, msg) -> { });
         Assert.assertFalse(cucumberDisabledRenderer.ansiColorEnabled());
-        Assert.assertFalse(cucumberDisabledRenderer.formatTtyFrame(5_000L, 20, 0).contains("\u001b[32"));
+        Assert.assertFalse(cucumberDisabledRenderer.formatTtyFrame(5_000L, 20, 0).contains("\u001b["));
     }
 
     @Test(description = "Milestone mode emits zero carriage returns and logs periodic heartbeats plus completion")

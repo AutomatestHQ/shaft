@@ -43,6 +43,13 @@ class AllureCaliberVisualEvidenceGateTests(unittest.TestCase):
             ])
         self.assertEqual(1, rc)
 
+    def test_cli_verify_pr_body_fails_closed_when_git_diff_errors(self) -> None:
+        self.assertEqual("origin/main", gate._normalize_base_ref("main"))
+        self.assertEqual("origin/release", gate._normalize_base_ref("origin/release"))
+        with unittest.mock.patch.dict(os.environ, {"PR_BODY": "Plain."}, clear=False):
+            rc = gate.main(["--verify-pr-body", "--base-ref", "origin/__nonexistent_ref_for_test__"])
+        self.assertEqual(1, rc)
+
     @unittest.skipUnless(importlib.util.find_spec("PIL") is not None, "Pillow not installed in stdlib-only environment")
     def test_stitch_side_by_side_png_outputs_expected_dimensions(self) -> None:
         from PIL import Image

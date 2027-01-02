@@ -78,7 +78,7 @@ final class AllureCaliberThemeAssets {
               --color-intent-warning-bg-subtle: rgba(246, 224, 94, 0.16);
               --color-intent-warning-border: #f6e05e;
               --color-intent-warning-text: #f6e05e;
-              --color-intent-warning-on-bg: #ffffff;
+              --color-intent-warning-on-bg: #0f172a;
               --color-intent-info-bg: #005596;
               --color-intent-info-bg-hover: #1e293b;
               --color-intent-info-bg-active: #162033;
@@ -105,7 +105,7 @@ final class AllureCaliberThemeAssets {
               --color-status-broken-border: #f6e05e;
               --color-status-broken-chart: #f6e05e;
               --color-status-broken-chart-fill: rgba(246, 224, 94, 0.22);
-              --color-status-broken-on-bg: #ffffff;
+              --color-status-broken-on-bg: #0f172a;
               --color-status-broken-text: #f6e05e;
               --color-status-skipped-bg: #334155;
               --color-status-skipped-bg-subtle: rgba(203, 213, 225, 0.14);
@@ -221,7 +221,7 @@ final class AllureCaliberThemeAssets {
               --color-intent-warning-bg-subtle: rgba(183, 121, 31, 0.14);
               --color-intent-warning-border: #b7791f;
               --color-intent-warning-text: #8a5a0a;
-              --color-intent-warning-on-bg: #ffffff;
+              --color-intent-warning-on-bg: #0f172a;
               --color-intent-info-bg: #005596;
               --color-intent-info-bg-hover: #00335c;
               --color-intent-info-bg-active: #0f172a;
@@ -248,7 +248,7 @@ final class AllureCaliberThemeAssets {
               --color-status-broken-border: #b7791f;
               --color-status-broken-chart: #b7791f;
               --color-status-broken-chart-fill: rgba(183, 121, 31, 0.22);
-              --color-status-broken-on-bg: #ffffff;
+              --color-status-broken-on-bg: #0f172a;
               --color-status-broken-text: #8a5a0a;
               --color-status-skipped-bg: #475569;
               --color-status-skipped-bg-subtle: rgba(71, 85, 105, 0.12);
@@ -719,7 +719,13 @@ final class AllureCaliberThemeAssets {
                       if (s.indexOf('shaft_report_logo.png') >= 0 || s === lightSymbol || s === darkSymbol) {
                         if (s !== sym) {
                           el.setAttribute('src', sym);
+                          el.classList.remove('caliber-optical-icon-swap');
+                          void el.offsetWidth;
                           el.classList.add('caliber-optical-icon-swap');
+                          if (el._caliberSwapTimer) { window.clearTimeout(el._caliberSwapTimer); }
+                          el._caliberSwapTimer = window.setTimeout(function () {
+                            el.classList.remove('caliber-optical-icon-swap');
+                          }, 220);
                         }
                       }
                     });
@@ -785,11 +791,12 @@ final class AllureCaliberThemeAssets {
                   }
                   function triggerCaliberAction(el) {
                     if (!el || el.getAttribute('data-caliber-state') === 'pending') { return; }
+                    if (el._caliberTimer) { window.clearTimeout(el._caliberTimer); }
                     el.setAttribute('data-caliber-async', 'true');
                     el.setAttribute('data-caliber-state', 'pending');
                     window.requestAnimationFrame(function () {
                       el.setAttribute('data-caliber-state', 'confirmed');
-                      window.setTimeout(function () {
+                      el._caliberTimer = window.setTimeout(function () {
                         if (el.getAttribute('data-caliber-state') === 'confirmed') {
                           el.setAttribute('data-caliber-state', 'idle');
                         }
@@ -798,12 +805,17 @@ final class AllureCaliberThemeAssets {
                   }
                   window.shaftSyncThemeFrames = syncAllFrames;
                   var initial = 'system';
+                  var hasSaved = false;
                   try {
                     var savedShaft = localStorage.getItem(shaftKey);
                     var savedAllure = localStorage.getItem(allureKey);
-                    initial = savedShaft || (savedAllure === 'auto' ? 'system' : savedAllure) || 'system';
+                    hasSaved = Boolean(savedShaft || savedAllure);
+                    var configured = (window.allureReportOptions && window.allureReportOptions.theme)
+                      || root.getAttribute('data-theme');
+                    initial = savedShaft || (savedAllure === 'auto' ? 'system' : savedAllure)
+                      || (configured === 'dark' || configured === 'light' ? configured : 'system');
                   } catch (e) {}
-                  applyMode(initial, true);
+                  applyMode(initial, hasSaved);
                   if (select) {
                     select.addEventListener('change', function () {
                       applyMode(select.value, true);
@@ -819,7 +831,7 @@ final class AllureCaliberThemeAssets {
                     new MutationObserver(function (records) {
                       if (!syncing) {
                         for (var i = 0; i < records.length; i++) {
-                          if (records[i].type === 'attributes' && records[i].attributeName === 'data-theme') {
+                          if (records[i].type === 'attributes' && records[i].target === root && records[i].attributeName === 'data-theme') {
                             var externalAttr = root.getAttribute('data-theme');
                             var nextMode = (externalAttr === 'dark' || externalAttr === 'light') ? externalAttr : 'system';
                             syncing = true;

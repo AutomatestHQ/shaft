@@ -193,10 +193,11 @@ final class CaliberTerminalTheme {
     static String formatStartupBanner(@Nullable String version, boolean noColor) {
         AdaptiveProgressRenderer.TerminalEnvironment env = AdaptiveProgressRenderer.TerminalEnvironment.current();
         boolean interactive = AdaptiveProgressRenderer.isInteractiveTty(env);
-        boolean hasDevTty = !interactive && Files.exists(Path.of("/dev/tty"));
+        boolean inCi = env.ci() != null && !env.ci().isBlank();
+        boolean hasDevTty = !interactive && !inCi && Files.exists(Path.of("/dev/tty"));
         boolean screenReader = isScreenReaderEnabled(System.getenv("SHAFT_SCREEN_READER"));
         int tier = selectBannerTier(env.detectedColumns(), interactive, hasDevTty, screenReader, noColor);
-        boolean osc8 = supportsOsc8(interactive, noColor, System.getenv("TERM_PROGRAM"));
+        boolean osc8 = supportsOsc8(interactive, noColor, env.termProgram());
         return renderStartupBannerForTier(version, tier, !noColor, osc8);
     }
 
@@ -207,7 +208,7 @@ final class CaliberTerminalTheme {
             return "[SHAFT Engine] v" + ver + " | Automatest (" + CANONICAL_SITE_URL
                     + ") | User Guide: " + CANONICAL_DOCS_URL;
         }
-        String brand = ANSI_CALIBER_SAPPHIRE + "SHAFT Engine" + ANSI_FG_DEFAULT;
+        String brand = ANSI_CALIBER_SAPPHIRE + "SHAFT Engine" + ANSI_BOLD_OFF + ANSI_FG_DEFAULT;
         String verBadge = ANSI_BOLD + "v" + ver + ANSI_BOLD_OFF;
         String siteLink = formatLink(CANONICAL_SITE_URL, CANONICAL_SITE_URL, osc8Enabled, true);
         String docsLink = formatLink(CANONICAL_DOCS_URL, CANONICAL_DOCS_URL, osc8Enabled, true);
@@ -233,7 +234,7 @@ final class CaliberTerminalTheme {
                     + CANONICAL_DOCS_URL;
         }
         return "◆ This test run was powered by "
-                + ANSI_CALIBER_SAPPHIRE + "SHAFT Engine" + ANSI_FG_DEFAULT
+                + ANSI_CALIBER_SAPPHIRE + "SHAFT Engine" + ANSI_BOLD_OFF + ANSI_FG_DEFAULT
                 + " " + ANSI_BOLD + "v" + ver + ANSI_BOLD_OFF
                 + " by Automatest (" + CANONICAL_SITE_URL + ")\n"
                 + "SHAFT " + ANSI_BOLD + ANSI_UNDERLINE + "is and will always be 100% FREE"
@@ -249,5 +250,55 @@ final class CaliberTerminalTheme {
         int width = Math.max(2, String.valueOf(total).length());
         String fmt = "%0" + width + "d/%0" + width + "d";
         return String.format(Locale.ROOT, fmt, current, total);
+    }
+
+    static String formatReportSpacing(String log, int separatorWidth, String lineSeparator) {
+        StringBuilder augmentedText = new StringBuilder();
+        String[] lines = log.split("\n", 0);
+        boolean blockAligned = isBlockAlignedBanner(lines);
+        int blockPadding = blockAligned ? computeUniformLeftPadding(lines, separatorWidth) : 0;
+        augmentedText.append(lineSeparator);
+        for (String line : lines) {
+            if (blockAligned) {
+                if (blockPadding > 0) {
+                    augmentedText.append(" ".repeat(blockPadding));
+                }
+                augmentedText.append(line);
+            } else {
+                String trimmed = line.strip();
+                int visibleLength = stripTerminalEscapes(trimmed).length();
+                int spaces = Math.round((float) (separatorWidth - visibleLength) / 2);
+                if (spaces > 0) {
+                    String padding = " ".repeat(spaces);
+                    augmentedText.append(padding).append(trimmed).append(padding);
+                } else {
+                    augmentedText.append(trimmed);
+                }
+            }
+            augmentedText.append(lineSeparator);
+        }
+        return augmentedText.toString();
+    }
+
+    private static boolean isBlockAlignedBanner(String[] lines) {
+        if (lines.length < 2) {
+            return false;
+        }
+        for (String line : lines) {
+            String visible = stripTerminalEscapes(line);
+            if (visible.startsWith("╭") || visible.startsWith("│") || visible.startsWith("╰")
+                    || visible.startsWith("  ")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int computeUniformLeftPadding(String[] lines, int separatorWidth) {
+        int maxVisible = 0;
+        for (String line : lines) {
+            maxVisible = Math.max(maxVisible, stripTerminalEscapes(line).length());
+        }
+        return Math.max(0, Math.round((float) (separatorWidth - maxVisible) / 2));
     }
 }

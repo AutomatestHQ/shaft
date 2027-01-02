@@ -19,7 +19,9 @@ WATCHED_PREFIXES = (
     "shaft-engine/src/main/java/com/shaft/tools/io/internal/AllureManager.java",
     "shaft-engine/src/main/java/com/shaft/tools/io/internal/CaliberTerminalTheme.java",
     "shaft-engine/src/main/java/com/shaft/tools/internal/support/ReportHtmlTheme.java",
+    "shaft-engine/src/main/java/com/shaft/tools/internal/support/HTMLHelper.java",
     "shaft-engine/src/main/resources/report-templates/caliber-v21-report-components.css",
+    "shaft-engine/src/main/resources/fonts/",
     "shaft-engine/src/main/resources/images/shaft-lockup-",
     "shaft-engine/src/main/resources/images/shaft-symbol",
 )
@@ -56,16 +58,27 @@ def validate_pr_body_visual_evidence(pr_body: str, changed_paths: list[str]) -> 
     return errors
 
 
+def _normalize_base_ref(raw_ref: str) -> str:
+    ref = (raw_ref or "").strip()
+    if not ref:
+        return "origin/main"
+    if "/" not in ref and not re.fullmatch(r"[0-9a-fA-F]{7,40}", ref) and not ref.startswith("HEAD"):
+        return f"origin/{ref}"
+    return ref
+
+
 def _git_changed_paths(base_ref: str) -> list[str]:
+    resolved = _normalize_base_ref(base_ref)
     proc = subprocess.run(
-        ["git", "diff", "--name-only", f"{base_ref}...HEAD"],
+        ["git", "diff", "--name-only", f"{resolved}...HEAD"],
         cwd=ROOT,
         check=False,
         capture_output=True,
         text=True,
     )
     if proc.returncode != 0:
-        return []
+        detail = (proc.stderr or proc.stdout or "").strip()
+        raise RuntimeError(f"git diff --name-only {resolved}...HEAD failed (rc={proc.returncode}): {detail}")
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
@@ -155,7 +168,7 @@ def capture_html_screenshot(chromium: str, html_file: Path, png_out: Path, width
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify or capture side-by-side Allure Caliber Before/After screenshots.")
     parser.add_argument("--verify-pr-body", action="store_true", help="Validate PR_BODY contains Before/After screenshots when theme files change.")
-    parser.add_argument("--base-ref", default=os.environ.get("GITHUB_BASE_REF", "origin/main"), help="Base git ref for changed-file detection.")
+    parser.add_argument("--base-ref", default=_normalize_base_ref(os.environ.get("GITHUB_BASE_REF", "origin/main")), help="Base git ref for changed-file detection.")
     parser.add_argument("--changed-file", action="append", default=[], help="Explicit changed path(s) override.")
     parser.add_argument("--before", type=Path, help="Path to BEFORE screenshot PNG for side-by-side stitching.")
     parser.add_argument("--after", type=Path, help="Path to AFTER screenshot PNG for side-by-side stitching.")
@@ -165,7 +178,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.verify_pr_body:
-        changed = args.changed_file or _git_changed_paths(args.base_ref)
+        try:
+            changed = args.changed_file or _git_changed_paths(args.base_ref)
+        except RuntimeError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
         pr_body = os.environ.get("PR_BODY", "")
         errors = validate_pr_body_visual_evidence(pr_body, changed)
         if errors:

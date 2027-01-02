@@ -936,21 +936,7 @@ public class ReportManagerHelper {
     }
 
     private static String addSpacing(String log) {
-        StringBuilder augmentedText = new StringBuilder();
-
-        augmentedText.append(LINE_SEPARATOR);
-        for (String line : log.split("\n", 0)) {
-            String trimmed = line.trim();
-            var spaces = Math.round((float) (SEPARATOR_WIDTH - trimmed.length()) / 2);
-            if (spaces > 0) {
-                String padding = " ".repeat(spaces);
-                augmentedText.append(padding).append(trimmed).append(padding);
-            } else {
-                augmentedText.append(trimmed);
-            }
-            augmentedText.append(LINE_SEPARATOR);
-        }
-        return augmentedText.toString();
+        return CaliberTerminalTheme.formatReportSpacing(log, SEPARATOR_WIDTH, LINE_SEPARATOR);
     }
 
     private static String createSeparator(char ch) {
@@ -975,7 +961,7 @@ public class ReportManagerHelper {
             default -> ANSI_BOLD_CYAN;
         };
         String reset = noColor ? "" : ANSI_RESET;
-        String safeLogText = redactReportText(logText == null ? "" : logText.trim());
+        String safeLogText = redactReportText(logText == null ? "" : logText.strip());
         String rawBody = noColor ? stripAnsi(safeLogText) : safeLogText;
 
         String log = System.lineSeparator() +
