@@ -272,6 +272,17 @@ class DeliveredSkillContractTest(unittest.TestCase):
 
         self.assertFalse(any("meaningful trigger description" in problem for problem in problems), problems)
 
+    def test_accepts_optional_metadata_frontmatter_key(self):
+        path = self.skills_root / "shaft-developer" / "SKILL.md"
+        content = path.read_text(encoding="utf-8").replace(
+            "\n---\n",
+            "\nmetadata:\n  author: AutomatestHQ\n  tags: shaft, testing\n---\n",
+            1,
+        )
+        path.write_text(content, encoding="utf-8")
+
+        self.assertEqual([], self.problems())
+
     def test_rejects_non_shaft_identifier_and_extra_frontmatter(self):
         path = self.skills_root / "shaft-write-tests" / "SKILL.md"
         content = path.read_text(encoding="utf-8").replace(

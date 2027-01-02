@@ -23,7 +23,7 @@
         "digest"
       ],
       "path": "cache/fluent-api.digest.json",
-      "sha256": "b47e133a13ec9d01f7d21cd64ba255a37c4ee33903a7a5b1e27007c65e4250f8",
+      "sha256": "09b08569d1fa8971607039c37e96d1fd843b69b2a4e6d0a27ec27f939a344016",
       "tier": "L2"
     },
     {
@@ -853,7 +853,7 @@
       "tier": "L2"
     },
     {
-      "bytes": 872,
+      "bytes": 916,
       "hopDistance": 0,
       "keywords": [
         "skill",
@@ -865,7 +865,7 @@
         "task"
       ],
       "path": "shaft-developer/SKILL.md",
-      "sha256": "90136d6666bdc92a372075d069bc55458a386d441c5f42c2a4453a6669026fd0",
+      "sha256": "e652f0f0bc01b99bbfe5d6ac76f33e96de7dcbe7cc777ebe9179c8635cc6aea9",
       "tier": "L1"
     }
   ],

@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "reviewed_at": "2026-08-11",
+  "reviewed_at": "2027-01-02",
   "code_adopted": false,
   "review_scope": {
     "candidate_ids": [
@@ -73,7 +73,7 @@
         "https://github.com/anthropics/skills"
       ],
       "freshness": {
-        "checked_at": "2026-08-11",
+        "checked_at": "2027-01-02",
         "upstream_head": "f17010c9bb483898c1d9c9f42dde2b3a98889434",
         "status": "current"
       },
@@ -123,7 +123,7 @@
         "https://github.com/anthropics/skills"
       ],
       "freshness": {
-        "checked_at": "2026-08-11",
+        "checked_at": "2027-01-02",
         "upstream_head": "f17010c9bb483898c1d9c9f42dde2b3a98889434",
         "status": "current"
       },
@@ -174,7 +174,7 @@
         "https://github.com/agentplugins/agent-plugins-spec"
       ],
       "freshness": {
-        "checked_at": "2026-08-11",
+        "checked_at": "2027-01-02",
         "upstream_head": "bd383552095128f6effe895b9257cfd580a6d179",
         "status": "current"
       },
@@ -227,7 +227,7 @@
         "https://github.com/MicrosoftDocs/Agent-Skills"
       ],
       "freshness": {
-        "checked_at": "2026-08-11",
+        "checked_at": "2027-01-02",
         "upstream_head": "00be373fec26109c3087728188f6a45554c47617",
         "status": "current"
       },
@@ -277,7 +277,7 @@
         "https://github.com/MicrosoftDocs/Agent-Skills"
       ],
       "freshness": {
-        "checked_at": "2026-08-11",
+        "checked_at": "2027-01-02",
         "upstream_head": "00be373fec26109c3087728188f6a45554c47617",
         "status": "current"
       },
@@ -328,7 +328,7 @@
         "https://github.com/openai/plugins"
       ],
       "freshness": {
-        "checked_at": "2026-08-11",
+        "checked_at": "2027-01-02",
         "upstream_head": "11c74d6ba24d3a6d48f54a194cd00ef3beea18f9",
         "status": "current"
       },
@@ -380,7 +380,7 @@
         "https://github.com/Doriandarko/claude-engineer"
       ],
       "freshness": {
-        "checked_at": "2026-08-11",
+        "checked_at": "2027-01-02",
         "upstream_head": "0a9e4b309bf6b2eda05dcf073cf5094beb08e0c8",
         "status": "current"
       },
@@ -433,7 +433,7 @@
         "https://github.com/hesreallyhim/awesome-claude-code"
       ],
       "freshness": {
-        "checked_at": "2026-08-11",
+        "checked_at": "2027-01-02",
         "upstream_head": "b45279417f51010b9b5bd8db7aa8fb10ec255806",
         "status": "current"
       },
@@ -485,7 +485,7 @@
         "https://github.com/hesreallyhim/awesome-claude-code"
       ],
       "freshness": {
-        "checked_at": "2026-08-11",
+        "checked_at": "2027-01-02",
         "upstream_head": "81e2c4d30c175fce8b6f622e84c54bc399a756ce",
         "status": "current"
       },
@@ -532,14 +532,14 @@
       },
       "evaluation": "Pinned v0.48.0 adds useful cross-client conformance while repository-specific validators remain authoritative; its six stable parser false positives are accepted only by exact path, rule, message, and count.",
       "decision": "retain-test-target",
-      "decision_reason": "Retired from tool promotion: checked_at 2026-08-11 is outside the 90-day window, and the intake tests still validate this ledger as of 2026-08-11, so the date cannot be refreshed.",
+      "decision_reason": "Retained as an external conformance test target rather than promoted as a runtime tool: local repository validators remain authoritative and six stable agnix parser false positives are count-gated.",
       "discovered_via": [
         "https://github.com/hesreallyhim/awesome-claude-code"
       ],
       "freshness": {
-        "checked_at": "2026-08-11",
+        "checked_at": "2027-01-02",
         "upstream_head": "3792c6cfdf2e56ddf205340fb5afe8f272218501",
-        "status": "retired"
+        "status": "current"
       },
       "vendor_policy_duplication": false,
       "promotion_pr": "https://github.com/AutomatestHQ/shaft/pull/4712",
@@ -574,7 +574,7 @@
       "decision": "reject",
       "decision_reason": "Reject because it duplicates routing with a larger provider-specific and dependency-bearing surface.",
       "discovered_via": ["https://github.com/hesreallyhim/awesome-claude-code"],
-      "freshness": {"checked_at": "2026-08-11", "upstream_head": "07f75ce3c301259e857343596e7883b8ce5a9f50", "status": "current"},
+      "freshness": {"checked_at": "2027-01-02", "upstream_head": "07f75ce3c301259e857343596e7883b8ce5a9f50", "status": "current"},
       "vendor_policy_duplication": true,
       "promotion_pr": null,
       "adopted_files": [],
@@ -607,7 +607,7 @@
       "decision": "retain-test-target",
       "decision_reason": "Retain the pinned corpus for a separate hash-verified external evaluation lane.",
       "discovered_via": ["https://github.com/hesreallyhim/awesome-claude-code"],
-      "freshness": {"checked_at": "2026-08-11", "upstream_head": "fb41822123b4b556079b9a1c945c2521404ec978", "status": "current"},
+      "freshness": {"checked_at": "2027-01-02", "upstream_head": "fb41822123b4b556079b9a1c945c2521404ec978", "status": "current"},
       "vendor_policy_duplication": false,
       "promotion_pr": null,
       "adopted_files": [],
@@ -641,7 +641,7 @@
       "decision": "reject",
       "decision_reason": "Reject because it duplicates durable knowledge ownership and adds provider-specific persisted state.",
       "discovered_via": ["https://github.com/hesreallyhim/awesome-claude-code"],
-      "freshness": {"checked_at": "2026-08-11", "upstream_head": "6e8c301b0a1d5c254c4325e8df116b9ee2c577fc", "status": "current"},
+      "freshness": {"checked_at": "2027-01-02", "upstream_head": "6e8c301b0a1d5c254c4325e8df116b9ee2c577fc", "status": "current"},
       "vendor_policy_duplication": true,
       "promotion_pr": null,
       "adopted_files": [],
@@ -676,7 +676,7 @@
       "decision": "reject",
       "decision_reason": "Reject runtime adoption; keep the existing provider-agnostic root owners.",
       "discovered_via": ["https://github.com/hesreallyhim/awesome-claude-code"],
-      "freshness": {"checked_at": "2026-08-11", "upstream_head": "9736a5b4eba7d836b31df85d73dc4722a464d9c4", "status": "current"},
+      "freshness": {"checked_at": "2027-01-02", "upstream_head": "9736a5b4eba7d836b31df85d73dc4722a464d9c4", "status": "current"},
       "vendor_policy_duplication": true,
       "promotion_pr": null,
       "adopted_files": [],

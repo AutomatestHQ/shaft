@@ -32,7 +32,7 @@ class SkillForgeInteropTests(unittest.TestCase):
 
         router = catalog["router"]
         self.assertEqual(router["name"], "shaft-developer")
-        self.assertEqual(router["bytes"], 872)
+        self.assertEqual(router["bytes"], 916)
         self.assertTrue(router["l1_within_budget"])
         self.assertLessEqual(router["description_chars"], 160)
         self.assertTrue(router["l2_within_budget"])
@@ -101,7 +101,7 @@ class SkillForgeInteropTests(unittest.TestCase):
             check=True,
         )
         parsed = json.loads(proc.stdout)
-        self.assertEqual(parsed["router"]["bytes"], 872)
+        self.assertEqual(parsed["router"]["bytes"], 916)
 
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "exported.schema.json"

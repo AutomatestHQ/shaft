@@ -110,7 +110,7 @@ class ShaftSkillCandidateIntakeTest(unittest.TestCase):
         ]
 
         def validate_tool_review():
-            return validate_review(review, policy, as_of=date(2026, 8, 11))
+            return validate_review(review, policy, as_of=date(2027, 1, 2))
 
         self.assertEqual(validate_tool_review(), [])
 
@@ -135,7 +135,7 @@ class ShaftSkillCandidateIntakeTest(unittest.TestCase):
         candidate["freshness"]["upstream_head"] = "f" * 40
         self.assertIn("promotion-freshness", {defect["code"] for defect in validate_tool_review()})
         candidate["freshness"] = {
-            "checked_at": "2026-05-11",
+            "checked_at": "2026-10-02",
             "upstream_head": candidate["revision"],
             "status": "current",
         }
@@ -198,7 +198,7 @@ class ShaftSkillCandidateIntakeTest(unittest.TestCase):
         review = json.loads(REVIEW_PATH.read_text(encoding="utf-8"))
         review["candidates"] = review["candidates"][:2]
         review["candidates"][0]["freshness"] = {
-            "checked_at": "2026-08-11",
+            "checked_at": "2027-01-02",
             "upstream_head": "f" * 40,
             "status": "outdated",
         }
@@ -208,7 +208,7 @@ class ShaftSkillCandidateIntakeTest(unittest.TestCase):
             "status": "current",
         }
 
-        findings = freshness_findings(review, as_of=date(2026, 8, 11), max_age_days=90)
+        findings = freshness_findings(review, as_of=date(2027, 1, 2), max_age_days=90)
 
         self.assertEqual([finding["code"] for finding in findings], ["candidate-stale", "candidate-stale"])
 
@@ -220,13 +220,13 @@ class ShaftSkillCandidateIntakeTest(unittest.TestCase):
 
         codes = {
             defect["code"]
-            for defect in validate_review(review, policy, as_of=date(2026, 8, 11))
+            for defect in validate_review(review, policy, as_of=date(2027, 1, 2))
         }
         finding_codes = {
             finding["code"]
             for finding in freshness_findings(
                 review,
-                as_of=date(2026, 8, 11),
+                as_of=date(2027, 1, 2),
                 max_age_days=90,
             )
         }

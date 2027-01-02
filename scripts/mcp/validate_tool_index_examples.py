@@ -8,10 +8,10 @@ deleted tool can silently leave a stale example behind. This script parses every
 actual params in canonical tool-index.json (see scripts/mcp/generate_tool_index.py).
 
 The same offline pass also enforces the installed skill-family contract: every identifier is
-``shaft-*`` hyphen-case, folder/frontmatter names agree, only ``name`` and ``description`` appear
-in frontmatter, the ``shaft-developer`` hub links only ``references/routing.md`` and does not
-link the other specialists, ``routing.md`` links every specialist once, local links
-resolve, and each specialist directly links its hub and playbook. Literal MCP names are checked
+``shaft-*`` hyphen-case, folder/frontmatter names agree, only ``name``, ``description``, and
+optional ``metadata`` appear in frontmatter, the ``shaft-developer`` hub links only
+``references/routing.md`` and does not link the other specialists, ``routing.md`` links every
+specialist once, local links resolve, and each specialist directly links its hub and playbook. Literal MCP names are checked
 against the canonical tool index, so retired names fail even outside ``## Example calls``.
 
 This is deterministic and offline: no LLM, no Maven, no network.
@@ -43,7 +43,7 @@ from scripts.ci.validate_skills import NON_SKILL_SUPPORT_DIRS  # noqa: E402
 
 HUB_SKILL_NAME = "shaft-developer"
 SKILL_NAME_PATTERN = re.compile(r"shaft-[a-z0-9]+(?:-[a-z0-9]+)*$")
-ALLOWED_FRONTMATTER_KEYS = {"name", "description"}
+ALLOWED_FRONTMATTER_KEYS = {"name", "description", "metadata"}
 MIN_DESCRIPTION_CHARS = 20
 MARKDOWN_LINK_PATTERN = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 FRONTMATTER_KEY_PATTERN = re.compile(r"(?m)^([A-Za-z][A-Za-z0-9_-]*):")
