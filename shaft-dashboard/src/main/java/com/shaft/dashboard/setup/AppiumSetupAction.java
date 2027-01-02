@@ -7,6 +7,7 @@ import com.shaft.dashboard.probe.SystemProbe;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -16,6 +17,9 @@ import java.util.function.Consumer;
  * Starts or stops the local Appium server on {@code 127.0.0.1:4723} across Windows and POSIX hosts.
  */
 final class AppiumSetupAction implements SetupAction {
+
+    static final String SESSION_OVERRIDE_PROPERTY = "dashboard.appiumSessionOverride";
+    static final String SESSION_OVERRIDE_ENV = "SHAFT_DASHBOARD_APPIUM_SESSION_OVERRIDE";
 
     private final boolean start;
     private final SystemProbe systemProbe;
@@ -49,7 +53,7 @@ final class AppiumSetupAction implements SetupAction {
             Consumer<String> log) throws IOException, InterruptedException {
         Map<String, Object> status = systemProbe.probeAppiumStatus(appiumUrl);
         if (Boolean.TRUE.equals(status.get("ready"))) {
-            log.accept("Appium is already listening on 127.0.0.1:4723.");
+            log.accept("Appium is already listening on 127.0.0.1:4723 (reusing externally-started server; managed flags such as --session-override and --relaxed-security may not be active).");
             return 0;
         }
         if (appiumBin == null) {
@@ -98,18 +102,46 @@ final class AppiumSetupAction implements SetupAction {
         return 0;
     }
 
+    static boolean isSessionOverrideEnabled() {
+        String raw = System.getProperty(SESSION_OVERRIDE_PROPERTY);
+        if (raw == null || raw.isBlank()) {
+            raw = System.getenv(SESSION_OVERRIDE_ENV);
+        }
+        if (raw == null || raw.isBlank()) {
+            return true;
+        }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        return !("false".equals(normalized) || "0".equals(normalized) || "no".equals(normalized));
+    }
+
     static List<String> buildStartCommand(String osFamily, String appiumBin) {
+        return buildStartCommand(osFamily, appiumBin, isSessionOverrideEnabled());
+    }
+
+    static List<String> buildStartCommand(String osFamily, String appiumBin, boolean sessionOverride) {
         String lower = appiumBin.toLowerCase(Locale.ROOT);
+        List<String> cmd = new ArrayList<>();
         if (lower.endsWith(".js")) {
             String node = HostEnvSupport.resolveExecutable(osFamily, "node");
-            return List.of(node != null ? node : "node", appiumBin,
-                    "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/");
+            cmd.add(node != null ? node : "node");
+            cmd.add(appiumBin);
+        } else if ("windows".equals(osFamily) && (lower.endsWith(".cmd") || lower.endsWith(".bat"))) {
+            cmd.add("cmd");
+            cmd.add("/c");
+            cmd.add(appiumBin);
+        } else {
+            cmd.add(appiumBin);
         }
-        if ("windows".equals(osFamily) && (lower.endsWith(".cmd") || lower.endsWith(".bat"))) {
-            return List.of("cmd", "/c", appiumBin,
-                    "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/");
+        cmd.add("--address");
+        cmd.add("127.0.0.1");
+        cmd.add("--port");
+        cmd.add("4723");
+        cmd.add("--relaxed-security");
+        if (sessionOverride) {
+            cmd.add("--session-override");
         }
-        return List.of(appiumBin,
-                "--address", "127.0.0.1", "--port", "4723", "--relaxed-security", "--base-path", "/");
+        cmd.add("--base-path");
+        cmd.add("/");
+        return List.copyOf(cmd);
     }
 }

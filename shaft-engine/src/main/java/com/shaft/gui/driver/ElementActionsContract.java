@@ -93,6 +93,43 @@ public interface ElementActionsContract {
     }
 
     /**
+     * Fetches the current page source once, parses the XML once, and returns match counts for every
+     * locator in {@code elementLocators} (preserving order).
+     *
+     * @param elementLocators one or more id, name, accessibility id, or xpath locators
+     * @return unmodifiable insertion-ordered map of locator to match count
+     */
+    default Map<By, Integer> getPageSourceElementsCounts(By... elementLocators) {
+        throw new UnsupportedOperationException(
+                "Batch page-source presence is not supported by this element actions implementation.");
+    }
+
+    /**
+     * Fetches the current page source once and reports whether every locator in
+     * {@code elementLocators} matches at least one node (including nodes with {@code displayed=false}).
+     *
+     * @param elementLocators one or more id, name, accessibility id, or xpath locators
+     * @return {@code true} when every locator matched at least one node
+     */
+    default boolean areAllPresentInPageSource(By... elementLocators) {
+        throw new UnsupportedOperationException(
+                "Batch page-source presence is not supported by this element actions implementation.");
+    }
+
+    /**
+     * Fetches and parses the current page source once and asserts every locator in
+     * {@code elementLocators} matches at least one node, reporting all missing locators together
+     * in a single {@link AssertionError} when any are absent.
+     *
+     * @param elementLocators one or more id, name, accessibility id, or xpath locators
+     * @return this instance for fluent chaining
+     */
+    default ElementActionsContract assertAllPresentInPageSource(By... elementLocators) {
+        throw new UnsupportedOperationException(
+                "Batch page-source presence is not supported by this element actions implementation.");
+    }
+
+    /**
      * Fast single-probe presence check that temporarily suspends WebDriver implicit waits (#8336).
      *
      * @param elementLocator the target element locator
