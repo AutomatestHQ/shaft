@@ -159,4 +159,26 @@ public class ValidateElementExistsWaitUnitTest {
         Assert.assertTrue(screenshotIndex > closeIndex,
                 "Expected ProgressBarLogger.close() before ScreenshotManager.takeScreenshot(): " + events);
     }
+
+    @Test(description = "StaleElementReferenceException on pre-located WebElement degrades cleanly without crashing reporting")
+    public void stalePreLocatedElementDegradesCleanlyDuringScreenshotCapture() {
+        SHAFT.Properties.visuals.set().screenshotParamsWhenToTakeAScreenshot("ValidationPointsOnly");
+        SHAFT.Properties.visuals.set().screenshotParamsScreenshotType("VIEWPORT");
+        SHAFT.Properties.visuals.set().screenshotParamsHighlightMethod("AI");
+        SHAFT.Properties.visuals.set().screenshotParamsHighlightElements(true);
+        SHAFT.Properties.visuals.set().screenshotParamsWatermark(false);
+        SHAFT.Properties.visuals.set().createAnimatedGif(false);
+
+        By locator = By.id("stale-prelocated");
+        WebDriver driver = mock(WebDriver.class, Mockito.withSettings().extraInterfaces(TakesScreenshot.class));
+        when(((TakesScreenshot) driver).getScreenshotAs(OutputType.BYTES)).thenReturn(new byte[]{1, 2, 3});
+        WebElement staleElement = mock(WebElement.class);
+        when(staleElement.getRect()).thenThrow(new org.openqa.selenium.StaleElementReferenceException("detached"));
+
+        List<Object> attachment = new ScreenshotManager().takeScreenshot(driver, locator, staleElement, "Assert", true);
+
+        Assert.assertNotNull(attachment);
+        Assert.assertFalse(attachment.isEmpty());
+        verify(driver, never()).findElements(any());
+    }
 }

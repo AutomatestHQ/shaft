@@ -22,10 +22,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -259,7 +257,7 @@ public final class TestRunner {
         if (isStopped(taskInfo)) {
             return 130;
         }
-        Set<String> ownedCloudSessions = Collections.synchronizedSet(new LinkedHashSet<>());
+        Set<String> ownedCloudSessions = java.util.concurrent.ConcurrentHashMap.newKeySet();
         int exitCode = 1;
         try {
             long preStart = System.currentTimeMillis();
@@ -444,6 +442,13 @@ public final class TestRunner {
         taskInfo.batchFailed.set(0);
         String target = DashboardRunValidator.normalizeTarget(DashboardJson.str(params, "target", "local"));
         RunContext runCtx = new RunContext(platform, target, params != null ? new LinkedHashMap<>(params) : Map.of());
+        Set<String> ownedCloudSessions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        Consumer<String> itemSink = runCtx.isCloud()
+                ? line -> {
+                    CloudSessionLifecycle.captureSessionIds(line, ownedCloudSessions);
+                    log.accept(line);
+                }
+                : log;
         long[] execAccum = {0L};
         int overallExit = 0;
         try {
@@ -457,7 +462,7 @@ public final class TestRunner {
                     return overallExit;
                 }
                 BatchItemOutcome itemResult = executeBatchItem(
-                        taskInfo, params, items.get(idx), idx + 1, items.size(), platform, execAccum, log);
+                        taskInfo, params, items.get(idx), idx + 1, items.size(), platform, execAccum, itemSink);
                 if (itemResult.stopped()) {
                     overallExit = 130;
                     return overallExit;
@@ -471,6 +476,10 @@ public final class TestRunner {
             }
             return overallExit;
         } finally {
+            if (isStopped(taskInfo) && runCtx.isCloud() && !ownedCloudSessions.isEmpty()) {
+                cloudSessionLifecycle.terminateOwnedCloudSessions(
+                        runCtx.target(), runCtx.platform(), Set.copyOf(ownedCloudSessions), log);
+            }
             cleanupLocalMobileAfterFailureOrStop(taskInfo, runCtx, overallExit, log);
             restoreConfiguredPostRunPaths(log);
         }

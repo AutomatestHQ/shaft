@@ -10,6 +10,7 @@ import org.openqa.selenium.remote.HttpCommandExecutor;
 import org.openqa.selenium.remote.RemoteWebDriver;
 import org.openqa.selenium.remote.service.DriverCommandExecutor;
 
+import javax.annotation.Nullable;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -44,10 +45,11 @@ final class RemoteSessionShutdownHook {
             Collections.synchronizedMap(new IdentityHashMap<>());
     private static final AtomicBoolean HOOK_REGISTERED = new AtomicBoolean(false);
 
+    @Nullable
     private static volatile HttpClient configuredHttpClient;
     private static volatile Duration configuredTimeout = DEFAULT_TIMEOUT;
 
-    record RegisteredSession(String sessionId, URI deleteUri, String basicAuthHeader) {
+    record RegisteredSession(String sessionId, URI deleteUri, @Nullable String basicAuthHeader) {
     }
 
     private record RawSessionInfo(String sessionId, URI hubUri) {
@@ -64,7 +66,7 @@ final class RemoteSessionShutdownHook {
      * @param driver       the WebDriver instance being registered
      * @param targetHubUrl optional configured remote hub URL (preferred when available to preserve auth)
      */
-    static void register(WebDriver driver, String targetHubUrl) {
+    static void register(@Nullable WebDriver driver, @Nullable String targetHubUrl) {
         if (driver == null || BrowserLiveAttachResolver.isLiveAttached(driver)) {
             return;
         }
@@ -85,7 +87,7 @@ final class RemoteSessionShutdownHook {
      *
      * @param driver the WebDriver instance being closed or replaced
      */
-    static void unregister(WebDriver driver) {
+    static void unregister(@Nullable WebDriver driver) {
         if (driver == null) {
             return;
         }
@@ -112,12 +114,23 @@ final class RemoteSessionShutdownHook {
             return 0;
         }
         Duration timeout = configuredTimeout;
+        Duration totalBudget = timeout.multipliedBy(3).compareTo(Duration.ofSeconds(15)) > 0
+                ? timeout.multipliedBy(3)
+                : Duration.ofSeconds(15);
+        long deadlineNanos = System.nanoTime() + totalBudget.toNanos();
         HttpClient client = configuredHttpClient != null
                 ? configuredHttpClient
                 : createDefaultHttpClient(timeout);
         int deleted = 0;
         for (RegisteredSession session : snapshot) {
-            if (sendDeleteBestEffort(client, session, timeout)) {
+            long remainingNanos = deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0L) {
+                break;
+            }
+            Duration perCallTimeout = remainingNanos < timeout.toNanos()
+                    ? Duration.ofNanos(Math.max(1_000_000L, remainingNanos))
+                    : timeout;
+            if (sendDeleteBestEffort(client, session, perCallTimeout)) {
                 deleted++;
             }
         }
@@ -128,7 +141,7 @@ final class RemoteSessionShutdownHook {
         return REGISTERED_SESSIONS.size();
     }
 
-    static void configureForTests(HttpClient httpClient, Duration timeout) {
+    static void configureForTests(@Nullable HttpClient httpClient, @Nullable Duration timeout) {
         configuredHttpClient = httpClient;
         configuredTimeout = timeout != null ? timeout : DEFAULT_TIMEOUT;
     }
@@ -150,6 +163,7 @@ final class RemoteSessionShutdownHook {
         return URI.create(baseUri.getScheme().toLowerCase(Locale.ROOT) + "://" + authority + normalizedPath + "session/" + encodedId);
     }
 
+    @Nullable
     static String extractBasicAuthHeader(URI hubUri) {
         String userInfo = hubUri.getUserInfo();
         if (userInfo == null || userInfo.isEmpty()) {
@@ -192,7 +206,8 @@ final class RemoteSessionShutdownHook {
         }
     }
 
-    private static RawSessionInfo extractSessionInfo(WebDriver driver, String targetHubUrl) {
+    @Nullable
+    private static RawSessionInfo extractSessionInfo(WebDriver driver, @Nullable String targetHubUrl) {
         Object unwrapped = unwrapDriver(driver);
         if (unwrapped instanceof RemoteWebDriver remote) {
             return fromRemoteWebDriver(remote, targetHubUrl);
@@ -203,7 +218,8 @@ final class RemoteSessionShutdownHook {
         return null;
     }
 
-    private static RawSessionInfo fromRemoteWebDriver(RemoteWebDriver remote, String targetHubUrl) {
+    @Nullable
+    private static RawSessionInfo fromRemoteWebDriver(RemoteWebDriver remote, @Nullable String targetHubUrl) {
         if (remote.getCommandExecutor() instanceof DriverCommandExecutor) {
             return null;
         }
@@ -218,7 +234,8 @@ final class RemoteSessionShutdownHook {
         return hubUri != null ? new RawSessionInfo(sessionId, hubUri) : null;
     }
 
-    private static RawSessionInfo fromAppiumDriver(AppiumDriver appium, String targetHubUrl) {
+    @Nullable
+    private static RawSessionInfo fromAppiumDriver(AppiumDriver appium, @Nullable String targetHubUrl) {
         String sessionId = appium.getSessionId() != null ? appium.getSessionId().toString() : null;
         if (sessionId == null || sessionId.isBlank()) {
             return null;
@@ -227,6 +244,7 @@ final class RemoteSessionShutdownHook {
         return hubUri != null ? new RawSessionInfo(sessionId, hubUri) : null;
     }
 
+    @Nullable
     private static Object unwrapDriver(WebDriver driver) {
         Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         Object current = driver;
@@ -245,7 +263,8 @@ final class RemoteSessionShutdownHook {
         return null;
     }
 
-    private static URI resolveRemoteHttpUri(String targetHubUrl, URL fallbackUrl) {
+    @Nullable
+    private static URI resolveRemoteHttpUri(@Nullable String targetHubUrl, @Nullable URL fallbackUrl) {
         URI preferred = parseHttpUri(targetHubUrl);
         if (preferred != null) {
             return preferred;
@@ -256,7 +275,8 @@ final class RemoteSessionShutdownHook {
         return parseHttpUri(fallbackUrl.toString());
     }
 
-    private static URI parseHttpUri(String rawUrl) {
+    @Nullable
+    private static URI parseHttpUri(@Nullable String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank()) {
             return null;
         }

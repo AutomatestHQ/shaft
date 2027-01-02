@@ -12,6 +12,9 @@ import org.testng.annotations.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import javax.annotation.Nullable;
+import javax.xml.parsers.DocumentBuilderFactory;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -28,11 +31,17 @@ import java.util.stream.Stream;
 public class AllureProvenanceUnitTest {
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
+    @Nullable
     private Path tempRoot;
+    @Nullable
     private Path resultsDir;
+    @Nullable
     private String originalResultsPath;
+    @Nullable
     private String originalOriginProperty;
+    @Nullable
     private String originalRunIdProperty;
+    @Nullable
     private String originalResultsFolder;
     private boolean originalAccumulateReports;
 
@@ -216,7 +225,23 @@ public class AllureProvenanceUnitTest {
         Assert.assertFalse(Files.exists(staleFile), "stale report must be removed when not accumulating");
     }
 
-    private static void restoreSystemProperty(String key, String value) {
+    @Test
+    public void environmentXmlEscapesSpecialXmlCharactersInRunId() throws Exception {
+        System.setProperty(AllureProvenanceHelper.ORIGIN_PROPERTY, "dashboard");
+        System.setProperty(AllureProvenanceHelper.RUN_ID_PROPERTY, "run-<1>&\"'test");
+        AllureManager.writeEnvironmentVariablesToAllureResultsDirectory();
+
+        Path envXmlPath = resultsDir.resolve("environment.xml");
+        String xml = Files.readString(envXmlPath, StandardCharsets.UTF_8);
+        Assert.assertTrue(xml.contains("run-&lt;1&gt;&amp;&quot;&apos;test"), xml);
+
+        var dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        var doc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        Assert.assertEquals(doc.getDocumentElement().getTagName(), "environment");
+    }
+
+    private static void restoreSystemProperty(String key, @Nullable String value) {
         if (value == null) {
             System.clearProperty(key);
         } else {

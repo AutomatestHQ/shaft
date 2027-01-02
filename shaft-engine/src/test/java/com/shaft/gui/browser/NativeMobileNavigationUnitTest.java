@@ -120,11 +120,11 @@ public class NativeMobileNavigationUnitTest {
 
         UnsupportedOperationException forwardEx = Assert.expectThrows(UnsupportedOperationException.class,
                 () -> BrowserActionsSupport.performNavigationAction(mockHelper(android), browserActionsHelper, NavigationAction.FORWARD));
-        Assert.assertTrue(forwardEx.getMessage().contains("FORWARD"), forwardEx.getMessage());
+        Assert.assertTrue(String.valueOf(forwardEx.getMessage()).contains("FORWARD"), String.valueOf(forwardEx.getMessage()));
 
         UnsupportedOperationException refreshEx = Assert.expectThrows(UnsupportedOperationException.class,
                 () -> BrowserActionsSupport.performNavigationAction(mockHelper(android), browserActionsHelper, NavigationAction.REFRESH));
-        Assert.assertTrue(refreshEx.getMessage().contains("REFRESH"), refreshEx.getMessage());
+        Assert.assertTrue(String.valueOf(refreshEx.getMessage()).contains("REFRESH"), String.valueOf(refreshEx.getMessage()));
 
         verify(android, never()).getCurrentUrl();
         verify(browserActionsHelper, never()).failAction(any(), anyString(), any());

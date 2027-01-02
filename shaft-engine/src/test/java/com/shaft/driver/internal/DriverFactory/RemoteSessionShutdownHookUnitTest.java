@@ -15,6 +15,7 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -31,11 +32,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @Test(singleThreaded = true)
 public class RemoteSessionShutdownHookUnitTest {
+    @Nullable
     private HttpServer server;
-    private String baseUrl;
-    private List<RecordedRequest> recordedRequests;
-    private AtomicBoolean blockResponse;
-    private CountDownLatch releaseSlowResponse;
+    private String baseUrl = "";
+    private List<RecordedRequest> recordedRequests = new CopyOnWriteArrayList<>();
+    private AtomicBoolean blockResponse = new AtomicBoolean(false);
+    private CountDownLatch releaseSlowResponse = new CountDownLatch(1);
 
     private record RecordedRequest(String method, String path, String authorization) {
     }

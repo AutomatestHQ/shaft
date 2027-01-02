@@ -2,7 +2,9 @@ package com.shaft.tools.io.internal;
 
 import com.shaft.properties.internal.Properties;
 
+import javax.annotation.Nullable;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -185,6 +187,7 @@ public class ProgressBarLogger implements AutoCloseable {
      * Registers the given logger as active for the current thread and returns the previous one so
      * callers can restore it in a {@code finally} block.
      */
+    @Nullable
     public static ProgressBarLogger pushActive(ProgressBarLogger logger) {
         ProgressBarLogger previous = ACTIVE.get();
         ACTIVE.set(logger);
@@ -192,8 +195,8 @@ public class ProgressBarLogger implements AutoCloseable {
     }
 
     /** Restores the previously bound active progress logger on the current thread. */
-    public static void popActive(ProgressBarLogger expected, ProgressBarLogger previous) {
-        if (ACTIVE.get() == expected) {
+    public static void popActive(ProgressBarLogger expected, @Nullable ProgressBarLogger previous) {
+        if (Objects.equals(ACTIVE.get(), expected)) {
             if (previous != null) {
                 ACTIVE.set(previous);
             } else {

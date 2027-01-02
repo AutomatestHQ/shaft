@@ -713,9 +713,9 @@ public class ValidationsHelper {
         AtomicReference<WebElement> locatedElement = new AtomicReference<>();
         try {
             RuntimeGuiBridge.fluentWait(driver, false).until(f -> {
-                WebElement probed = probeElement(driver, locator);
-                locatedElement.set(probed);
-                elementCount.set(probed != null ? 1 : 0);
+                ProbeOutcome probed = probeElement(driver, locator);
+                locatedElement.set(probed.uniqueElement());
+                elementCount.set(probed.count());
                 expected.set(validationType.getValue());
                 actual.set(elementCount.get() > 0);
                 validationState.set(performValidation(expected.get(), actual.get(), ValidationEnums.ValidationComparisonType.EQUALS, ValidationEnums.ValidationType.POSITIVE));
@@ -733,22 +733,25 @@ public class ValidationsHelper {
                 locatedElement.get(), null, false);
     }
 
-    @Nullable
-    private static WebElement probeElement(WebDriver driver, By locator) {
+    private record ProbeOutcome(int count, @Nullable WebElement uniqueElement) {}
+
+    private static ProbeOutcome probeElement(WebDriver driver, By locator) {
         try {
             List<WebElement> elements = driver.findElements(locator);
             if (elements != null && !elements.isEmpty()) {
-                return elements.getFirst();
+                return new ProbeOutcome(elements.size(), elements.size() == 1 ? elements.getFirst() : null);
             }
         } catch (WebDriverException ignored) {
             // Single-probe lookup failed; fall back to displayed check below.
         }
         try {
             WebElement element = driver.findElement(locator);
-            return Boolean.TRUE.equals(element.isDisplayed()) ? element : null;
+            return Boolean.TRUE.equals(element.isDisplayed())
+                    ? new ProbeOutcome(1, element)
+                    : new ProbeOutcome(0, null);
         } catch (WebDriverException ignored) {
             // Flutter (and similar) locators can be displayed while findElements count is 0.
-            return null;
+            return new ProbeOutcome(0, null);
         }
     }
 

@@ -1037,12 +1037,36 @@ public class AllureManager {
     }
 
     private static void appendEnvironmentParameter(StringBuilder builder, String propertyKey, String propertyValue) {
-        String sanitized = propertyValue.contains("&") ? propertyValue.replace("&", "&amp;") : propertyValue;
-        String parameter = "<parameter><key>" + propertyKey + "</key><value>" + sanitized + "</value></parameter>";
+        String safeKey = escapeXml(propertyKey);
+        String safeValue = escapeXml(propertyValue);
+        String parameter = "<parameter><key>" + safeKey + "</key><value>" + safeValue + "</value></parameter>";
         if ("shaftEngineVersion".equals(propertyKey)) {
             builder.insert(13, parameter);
         } else {
             builder.append(parameter);
         }
+    }
+
+    private static String escapeXml(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(raw.length() + 16);
+        for (int i = 0; i < raw.length(); i++) {
+            char ch = raw.charAt(i);
+            switch (ch) {
+                case '&' -> out.append("&amp;");
+                case '<' -> out.append("&lt;");
+                case '>' -> out.append("&gt;");
+                case '"' -> out.append("&quot;");
+                case '\'' -> out.append("&apos;");
+                default -> {
+                    if (ch == '\t' || ch == '\n' || ch == '\r' || ch >= 0x20) {
+                        out.append(ch);
+                    }
+                }
+            }
+        }
+        return out.toString();
     }
 }

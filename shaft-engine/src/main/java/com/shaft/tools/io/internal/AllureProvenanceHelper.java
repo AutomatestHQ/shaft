@@ -2,6 +2,7 @@ package com.shaft.tools.io.internal;
 
 import com.shaft.properties.internal.ThreadLocalPropertiesManager;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -60,7 +61,7 @@ public final class AllureProvenanceHelper {
         return resolveExecutionOrigin(ThreadLocalPropertiesManager.getProperty(ORIGIN_PROPERTY), System.getenv());
     }
 
-    static String resolveExecutionOrigin(String explicitOrigin, Map<String, String> env) {
+    static String resolveExecutionOrigin(@Nullable String explicitOrigin, @Nullable Map<String, String> env) {
         String normalized = normalizeOrigin(explicitOrigin);
         if (!normalized.isEmpty()) {
             return normalized;
@@ -78,7 +79,7 @@ public final class AllureProvenanceHelper {
         return resolveExecutionRunId(ThreadLocalPropertiesManager.getProperty(RUN_ID_PROPERTY));
     }
 
-    static String resolveExecutionRunId(String explicitRunId) {
+    static String resolveExecutionRunId(@Nullable String explicitRunId) {
         String trimmed = trimToEmpty(explicitRunId);
         return trimmed.isEmpty() ? DEFAULT_RUN_ID : trimmed;
     }
@@ -93,11 +94,11 @@ public final class AllureProvenanceHelper {
     /**
      * Resolves the current git commit SHA from CI environment variables or {@code .git} metadata.
      */
-    public static String resolveGitCommit(Path repoRoot) {
+    public static String resolveGitCommit(@Nullable Path repoRoot) {
         return resolveGitCommit(repoRoot, System.getenv());
     }
 
-    static String resolveGitCommit(Path repoRoot, Map<String, String> env) {
+    static String resolveGitCommit(@Nullable Path repoRoot, @Nullable Map<String, String> env) {
         String fromEnv = resolveGitCommitFromEnv(env);
         if (!fromEnv.isEmpty()) {
             return fromEnv;
@@ -108,7 +109,7 @@ public final class AllureProvenanceHelper {
         return resolveGitCommitFromDisk(repoRoot);
     }
 
-    static String resolveBuildUrl(Map<String, String> env) {
+    static String resolveBuildUrl(@Nullable Map<String, String> env) {
         if (env == null) {
             return "";
         }
@@ -126,7 +127,7 @@ public final class AllureProvenanceHelper {
     /**
      * Captures the complete provenance snapshot for the current run.
      */
-    public static Provenance capture(Path repoRoot) {
+    public static Provenance capture(@Nullable Path repoRoot) {
         Map<String, String> env = System.getenv();
         return new Provenance(
                 resolveExecutionOrigin(ThreadLocalPropertiesManager.getProperty(ORIGIN_PROPERTY), env),
@@ -176,7 +177,7 @@ public final class AllureProvenanceHelper {
         return executorFile;
     }
 
-    private static String normalizeOrigin(String explicitOrigin) {
+    private static String normalizeOrigin(@Nullable String explicitOrigin) {
         String trimmed = trimToEmpty(explicitOrigin).toLowerCase(Locale.ROOT);
         if (trimmed.isEmpty()) {
             return "";
@@ -193,7 +194,7 @@ public final class AllureProvenanceHelper {
         return sanitized.substring(start, end);
     }
 
-    private static String resolveGitCommitFromEnv(Map<String, String> env) {
+    private static String resolveGitCommitFromEnv(@Nullable Map<String, String> env) {
         if (env == null) {
             return "";
         }
@@ -227,6 +228,7 @@ public final class AllureProvenanceHelper {
         }
     }
 
+    @Nullable
     private static Path resolveGitDir(Path repoRoot) throws IOException {
         Path dotGit = repoRoot.resolve(".git");
         if (Files.isDirectory(dotGit)) {
@@ -267,6 +269,7 @@ public final class AllureProvenanceHelper {
         return commonLoose.isEmpty() ? readPackedRef(commonDir, ref) : commonLoose;
     }
 
+    @Nullable
     private static Path resolveCommonDir(Path gitDir) throws IOException {
         Path commonDirFile = gitDir.resolve("commondir");
         if (!Files.isRegularFile(commonDirFile)) {
@@ -316,7 +319,7 @@ public final class AllureProvenanceHelper {
                 && !ref.contains("\\");
     }
 
-    private static String normalizeSha(String value) {
+    private static String normalizeSha(@Nullable String value) {
         String trimmed = trimToEmpty(value);
         return HEX_SHA_PATTERN.matcher(trimmed).matches() ? trimmed.toLowerCase(Locale.ROOT) : "";
     }
@@ -343,7 +346,7 @@ public final class AllureProvenanceHelper {
         json.append('\n');
     }
 
-    static String escapeJson(String value) {
+    static String escapeJson(@Nullable String value) {
         if (value == null || value.isEmpty()) {
             return "";
         }
@@ -373,7 +376,7 @@ public final class AllureProvenanceHelper {
         }
     }
 
-    private static String trimToEmpty(String value) {
+    private static String trimToEmpty(@Nullable String value) {
         return value == null ? "" : value.trim();
     }
 }

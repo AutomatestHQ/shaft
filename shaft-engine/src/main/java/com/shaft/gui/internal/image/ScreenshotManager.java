@@ -356,7 +356,12 @@ public class ScreenshotManager {
             return null;
         }
         if (preLocatedElement != null) {
-            return preLocatedElement.getRect();
+            try {
+                return preLocatedElement.getRect();
+            } catch (WebDriverException staleOrDetached) {
+                ReportManagerHelper.logDiscrete(staleOrDetached);
+                return null;
+            }
         }
         var elementInformation = ElementInformation.fromList(
                 identifyUniqueElement(driver, elementLocator));
@@ -413,10 +418,15 @@ public class ScreenshotManager {
                     element = elementInformation.getFirstElement();
                 }
             }
-            if (element != null) {
-                js = (JavascriptExecutor) driver;
-                regularElementStyle = highlightElementAndReturnDefaultStyle(driver, element, js,
-                        setHighlightedElementStyle(isPass));
+            if (element != null && driver instanceof JavascriptExecutor executor) {
+                try {
+                    regularElementStyle = highlightElementAndReturnDefaultStyle(driver, element, executor,
+                            setHighlightedElementStyle(isPass));
+                    js = executor;
+                } catch (WebDriverException staleOrDetached) {
+                    ReportManagerHelper.logDiscrete(staleOrDetached);
+                    js = null;
+                }
             }
         }
         try {

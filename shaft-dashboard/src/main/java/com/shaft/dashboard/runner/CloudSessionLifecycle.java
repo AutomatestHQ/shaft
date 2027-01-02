@@ -113,16 +113,34 @@ final class CloudSessionLifecycle {
         String authHeader = "Basic " + Base64.getEncoder()
                 .encodeToString((user + ":" + key).getBytes(StandardCharsets.UTF_8));
         int terminated = 0;
-        for (String id : ownedSessionIds) {
-            if (!SAFE_SESSION_ID.matcher(id).matches()) {
-                continue;
+        long deadlineNanos = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        // Stopped task threads are interrupted by stopTask(); temporarily clear interrupt status
+        // so the bounded cleanup DELETE requests can complete, then restore it in finally.
+        boolean wasInterrupted = Thread.interrupted();
+        try {
+            for (String id : ownedSessionIds) {
+                if (!SAFE_SESSION_ID.matcher(id).matches()) {
+                    continue;
+                }
+                long remainingNanos = deadlineNanos - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    log.accept("[cloud] Reached 15s total cleanup budget while stopping owned BrowserStack sessions.");
+                    break;
+                }
+                Duration perCallTimeout = Duration.ofNanos(
+                        Math.min(Duration.ofSeconds(5).toNanos(), Math.max(1_000_000L, remainingNanos)));
+                StopOutcome outcome = deleteBrowserStackSession(endpointPrefix, id, authHeader, perCallTimeout, log);
+                if (outcome == StopOutcome.INTERRUPTED) {
+                    wasInterrupted = true;
+                    break;
+                }
+                if (outcome == StopOutcome.TERMINATED) {
+                    terminated++;
+                }
             }
-            StopOutcome outcome = deleteBrowserStackSession(endpointPrefix, id, authHeader, log);
-            if (outcome == StopOutcome.INTERRUPTED) {
-                break;
-            }
-            if (outcome == StopOutcome.TERMINATED) {
-                terminated++;
+        } finally {
+            if (wasInterrupted) {
+                Thread.currentThread().interrupt();
             }
         }
         return terminated;
@@ -136,12 +154,12 @@ final class CloudSessionLifecycle {
     }
 
     private StopOutcome deleteBrowserStackSession(
-            String endpointPrefix, String sessionId, String authHeader, Consumer<String> log) {
+            String endpointPrefix, String sessionId, String authHeader, Duration timeout, Consumer<String> log) {
         URI uri = URI.create(apiBaseUrl + endpointPrefix + sessionId + ".json");
         try {
             HttpRequest req = HttpRequest.newBuilder(uri)
                     .header("Authorization", authHeader)
-                    .timeout(Duration.ofSeconds(5))
+                    .timeout(timeout)
                     .DELETE()
                     .build();
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());

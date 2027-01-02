@@ -6,6 +6,7 @@ import com.shaft.properties.internal.Properties;
 import com.shaft.tools.io.ReportManager;
 import org.apache.logging.log4j.Level;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -73,15 +74,18 @@ public final class BrowserStackOrphanSessionCleaner {
      * @return the number of orphaned running sessions terminated with HTTP 2xx
      */
     public static int cleanupOrphanSessions(
-            String apiBaseUrl,
-            HttpClient httpClient,
-            Duration timeout,
+            @Nullable String apiBaseUrl,
+            @Nullable HttpClient httpClient,
+            @Nullable Duration timeout,
             boolean isAppAutomate,
-            String userName,
-            String accessKey,
-            String projectName,
-            String buildName) {
-        if (!hasRequiredScope(apiBaseUrl, httpClient, userName, accessKey, projectName, buildName)) {
+            @Nullable String userName,
+            @Nullable String accessKey,
+            @Nullable String projectName,
+            @Nullable String buildName) {
+        if (!hasRequiredScope(apiBaseUrl, httpClient, userName, accessKey, projectName, buildName)
+                || apiBaseUrl == null || httpClient == null
+                || userName == null || accessKey == null
+                || projectName == null || buildName == null) {
             return 0;
         }
         Duration effectiveTimeout = timeout != null ? timeout : DEFAULT_TIMEOUT;
@@ -104,12 +108,12 @@ public final class BrowserStackOrphanSessionCleaner {
     }
 
     private static boolean hasRequiredScope(
-            String apiBaseUrl,
-            HttpClient httpClient,
-            String userName,
-            String accessKey,
-            String projectName,
-            String buildName) {
+            @Nullable String apiBaseUrl,
+            @Nullable HttpClient httpClient,
+            @Nullable String userName,
+            @Nullable String accessKey,
+            @Nullable String projectName,
+            @Nullable String buildName) {
         if (projectName == null || projectName.isBlank() || buildName == null || buildName.isBlank()) {
             ReportManager.logDiscrete(
                     "Skipping BrowserStack orphan session cleanup: both browserStack.projectName and "
@@ -154,6 +158,9 @@ public final class BrowserStackOrphanSessionCleaner {
             String buildId,
             String projectName,
             String buildName) {
+        if (!isSafePathSegment(buildId)) {
+            return 0;
+        }
         String encodedBuildId = encodeSegment(buildId);
         URI sessionsUri = URI.create(base + "/" + product + "/builds/" + encodedBuildId + "/sessions.json?status=running");
         String body = sendGet(client, sessionsUri, authHeader, timeout);
@@ -162,6 +169,9 @@ public final class BrowserStackOrphanSessionCleaner {
         }
         int deleted = 0;
         for (String sessionId : extractMatchingRunningSessionIds(body, projectName, buildName)) {
+            if (!isSafePathSegment(sessionId)) {
+                continue;
+            }
             URI deleteUri = URI.create(base + "/" + product + "/sessions/" + encodeSegment(sessionId) + ".json");
             if (sendDelete(client, deleteUri, authHeader, timeout)) {
                 deleted++;
@@ -234,7 +244,8 @@ public final class BrowserStackOrphanSessionCleaner {
         return node.path("id").asText("");
     }
 
-    private static JsonNode parseJsonArray(String json, String label) {
+    @Nullable
+    private static JsonNode parseJsonArray(@Nullable String json, String label) {
         if (json == null || json.isBlank()) {
             return null;
         }
@@ -249,6 +260,7 @@ public final class BrowserStackOrphanSessionCleaner {
         }
     }
 
+    @Nullable
     private static String sendGet(HttpClient client, URI uri, String authHeader, Duration timeout) {
         HttpRequest request = HttpRequest.newBuilder(uri)
                 .timeout(timeout)
@@ -308,6 +320,24 @@ public final class BrowserStackOrphanSessionCleaner {
     private static String buildBasicAuthHeader(String userName, String accessKey) {
         String token = Base64.getEncoder().encodeToString((userName + ":" + accessKey).getBytes(StandardCharsets.UTF_8));
         return "Basic " + token;
+    }
+
+    private static boolean isSafePathSegment(@Nullable String value) {
+        if (value == null || value.isEmpty() || value.length() > 128) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            boolean allowed = (c >= 'A' && c <= 'Z')
+                    || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9')
+                    || c == '_'
+                    || c == '-';
+            if (!allowed) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String encodeSegment(String value) {

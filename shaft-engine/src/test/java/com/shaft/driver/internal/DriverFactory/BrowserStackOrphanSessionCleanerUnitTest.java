@@ -9,6 +9,7 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
@@ -20,11 +21,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 @Test(singleThreaded = true)
 public class BrowserStackOrphanSessionCleanerUnitTest {
+    @Nullable
     private HttpServer server;
-    private String baseUrl;
-    private List<RecordedRequest> recordedRequests;
-    private String buildsResponse;
-    private String matchingSessionsResponse;
+    private String baseUrl = "";
+    private List<RecordedRequest> recordedRequests = new CopyOnWriteArrayList<>();
+    private String buildsResponse = "[]";
+    private String matchingSessionsResponse = "[]";
 
     private record RecordedRequest(String method, String pathAndQuery, String authorization) {
     }
