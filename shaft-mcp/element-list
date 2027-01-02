@@ -10,6 +10,7 @@ com.shaft.mcp.guard
 com.shaft.mcp.motion
 com.shaft.mcp.oracles
 com.shaft.mcp.rag
+com.shaft.mcp.skills
 com.shaft.mcp.toolset
 com.shaft.mcp.ui
 com.shaft.mcp.visual
