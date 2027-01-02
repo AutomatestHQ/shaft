@@ -99,10 +99,12 @@ class ConsoleRecompDeterminismAndReplayOracleTest {
 
         OracleVerdict infDeadzone = ConsoleRecompDeterminismAndReplayOracle.evaluate(
                 new ReplayInput(new long[] {1, 2}, 0L, 0x73, 0xFFFF),
-                new SoakInput(0, 0, true),
+                new SoakInput(0, -1, true),
                 new ControllerProfileInput("DUALSENSE", Double.POSITIVE_INFINITY, false, 0, 1),
                 new ByodInput("GPL-3.0", null, false));
-        assertEquals(List.of("radial_deadzone_mismatch", "copyleft_not_process_isolated"), infDeadzone.failures());
+        assertEquals(
+                List.of("invalid_strike_count", "radial_deadzone_mismatch", "copyleft_not_process_isolated"),
+                infDeadzone.failures());
 
         assertEquals(13, ConsoleRecompDeterminismAndReplayOracle.REQUIRED_GATES.size());
         assertTrue(ConsoleRecompDeterminismAndReplayOracle.REQUIRED_GATES.contains("CSK01"));

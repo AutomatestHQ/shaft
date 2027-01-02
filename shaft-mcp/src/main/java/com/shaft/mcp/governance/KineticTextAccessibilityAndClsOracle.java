@@ -208,7 +208,8 @@ public final class KineticTextAccessibilityAndClsOracle {
         return (cp >= 0x0600 && cp <= 0x06FF)
                 || (cp >= 0x0750 && cp <= 0x077F)
                 || (cp >= 0x08A0 && cp <= 0x08FF)
-                || (cp >= 0xFB50 && cp <= 0xFEFF);
+                || (cp >= 0xFB50 && cp <= 0xFDFF)
+                || (cp >= 0xFE70 && cp <= 0xFEFC);
     }
 
     private static void checkSplitDomAndArabic(TelemetrySnapshot snap, List<String> violations) {

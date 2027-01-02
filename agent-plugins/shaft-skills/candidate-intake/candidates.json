@@ -539,7 +539,7 @@
       "freshness": {
         "checked_at": "2027-01-02",
         "upstream_head": "3792c6cfdf2e56ddf205340fb5afe8f272218501",
-        "status": "retired"
+        "status": "current"
       },
       "vendor_policy_duplication": false,
       "promotion_pr": "https://github.com/AutomatestHQ/shaft/pull/4712",

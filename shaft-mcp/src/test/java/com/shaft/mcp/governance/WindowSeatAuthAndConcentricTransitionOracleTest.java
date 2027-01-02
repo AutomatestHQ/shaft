@@ -35,6 +35,12 @@ class WindowSeatAuthAndConcentricTransitionOracleTest {
                 0.12, 4.5, 16.0, 8.0, 8.0, true, 16.0, 0.0, 0.0, 0.0,
                 "", List.of(), List.of(), true);
         assertTrue(WindowSeatAuthAndConcentricTransitionOracle.evaluate(emptyAfter).passed());
+
+        Telemetry signedZeroParity = new Telemetry(
+                "Sign in", false, false, 1, 0, 2.5, 24.0,
+                0.12, 4.5, 16.0, 8.0, 8.0, true, 16.0, 0.0, 0.0, 0.0,
+                "", List.of(0.0), List.of(-0.0), true);
+        assertTrue(WindowSeatAuthAndConcentricTransitionOracle.evaluate(signedZeroParity).passed());
     }
 
     @Test
@@ -61,6 +67,21 @@ class WindowSeatAuthAndConcentricTransitionOracleTest {
         assertEquals(0.0,
                 WindowSeatAuthAndConcentricTransitionOracle.solveConcentricInnerRadius(Double.NEGATIVE_INFINITY, 8.0),
                 1e-9);
+        assertEquals(0.0,
+                WindowSeatAuthAndConcentricTransitionOracle.solveConcentricInnerRadius(1e308, -1e308),
+                1e-9);
+        assertEquals(0.0,
+                WindowSeatAuthAndConcentricTransitionOracle.solveConcentricInnerRadius(-4.0, 8.0),
+                1e-9);
+        assertEquals(0.0,
+                WindowSeatAuthAndConcentricTransitionOracle.solveConcentricInnerRadius(16.0, -4.0),
+                1e-9);
+
+        Telemetry negRadii = new Telemetry(
+                "Sign in", false, false, 1, 0, 2.5, 24.0,
+                0.12, 4.5, -4.0, 8.0, 0.0, true, 16.0, 0.0, 0.0, 0.0,
+                "", List.of(), List.of(), true);
+        assertEquals(List.of("WS04"), WindowSeatAuthAndConcentricTransitionOracle.evaluate(negRadii).violations());
     }
 
     @Test

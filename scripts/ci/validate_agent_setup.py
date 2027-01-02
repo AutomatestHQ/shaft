@@ -1086,6 +1086,8 @@ RETIRED_LEAN_SENTENCES = frozenset({
     "Reflection (`.chaos-engine/references/reflection-checkpoints.md`) applies unchanged.",
     # #8341: retired shaft-intellij module removed from AGENTS.md repository facts.
     "SHAFT_ENGINE is a Maven Java automation framework: core `shaft-engine/`, optional `shaft-*`, IntelliJ plugin `shaft-intellij/`, and CI tooling under `scripts/ci/`.",
+    # #8969: migrated companion public-documentation repository slug to AutomatestHQ/docs (main).
+    "- Never trigger `E2E Tests`/`Local E2E Tests`; user-facing edits open a PR on `ShaftHQ/shafthq.github.io` (`master`).",
     # Brand unification: parent banner Automatest owns SHAFT & ChaosEngine attribution.
     "ChaosEngine by Mohab Mohie.",
     "- `ShaftHQ/SHAFT_ENGINE` (`main`); Task branches use `ChaosEngine/*` off fetched `origin/main`; done = merged.",

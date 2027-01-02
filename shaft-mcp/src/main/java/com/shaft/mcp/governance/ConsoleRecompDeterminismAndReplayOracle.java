@@ -298,6 +298,10 @@ public final class ConsoleRecompDeterminismAndReplayOracle {
         if (!soak.bootClassified()) {
             failures.add("boot_not_classified");
         }
+        if (soak.strikes() < 0) {
+            failures.add("invalid_strike_count");
+            return false;
+        }
         if (soak.strikes() > MAX_STRIKES) {
             failures.add("strikes_exceeded_max");
             return true;

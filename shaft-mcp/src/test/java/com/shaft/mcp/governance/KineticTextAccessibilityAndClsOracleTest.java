@@ -45,7 +45,9 @@ class KineticTextAccessibilityAndClsOracleTest {
         assertTrue(KineticTextAccessibilityAndClsOracle.containsArabicCursive("\u0750"));
         assertTrue(KineticTextAccessibilityAndClsOracle.containsArabicCursive("\u08A0"));
         assertTrue(KineticTextAccessibilityAndClsOracle.containsArabicCursive("\uFB50"));
+        assertTrue(KineticTextAccessibilityAndClsOracle.containsArabicCursive("\uFE8D"));
         assertFalse(KineticTextAccessibilityAndClsOracle.containsArabicCursive("DESIGN 123"));
+        assertFalse(KineticTextAccessibilityAndClsOracle.containsArabicCursive("\uFE0F\uFEFFHello"));
 
         TelemetrySnapshot badSplit = new TelemetrySnapshot(
                 "TX01", "DESIGN", 6, false, true, false, 0.0, 120.0, 120.0, 0.0,

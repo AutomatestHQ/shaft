@@ -175,6 +175,11 @@ public final class Dashboard3dParityAndDeployReadinessOracle {
     }
 
     private static void auditWebGl(WebGlDashboardProbe p, List<String> v) {
+        auditWebGlRendering(p, v);
+        auditWebGlAccessibility(p, v);
+    }
+
+    private static void auditWebGlRendering(WebGlDashboardProbe p, List<String> v) {
         if (!p.handlesContextLostAndRestored() || !p.reuploadsShadersNonBlank()) {
             v.add("WEBGL_CONTEXT_RECOVERY");
         }
@@ -184,9 +189,18 @@ public final class Dashboard3dParityAndDeployReadinessOracle {
         if (!p.usesScrollOffsetBoundingBoxRaycast()) {
             v.add("WEBGL_RAYCAST_OFFSET");
         }
-        if (!p.declaresIntrinsicAspectRatio() || !Double.isFinite(p.clsScore()) || Math.abs(p.clsScore()) > 0.0) {
+        if (hasInvalidWebGlCls(p)) {
             v.add("WEBGL_CLS_ZERO");
         }
+    }
+
+    private static boolean hasInvalidWebGlCls(WebGlDashboardProbe p) {
+        return !p.declaresIntrinsicAspectRatio()
+                || !Double.isFinite(p.clsScore())
+                || Math.abs(p.clsScore()) > 0.0;
+    }
+
+    private static void auditWebGlAccessibility(WebGlDashboardProbe p, List<String> v) {
         if (!p.hasSrOnlyTabularFallback()) {
             v.add("WCAG_1_1_1_FALLBACK");
         }
@@ -269,29 +283,42 @@ public final class Dashboard3dParityAndDeployReadinessOracle {
     }
 
     private static void auditDeploy(DeployReadinessProbe d, List<String> v) {
+        auditDeployMediaAndCache(d, v);
+        auditDeploySecurityAndHonesty(d, v);
+    }
+
+    private static void auditDeployMediaAndCache(DeployReadinessProbe d, List<String> v) {
         if (hasInvalidImageBounds(d)) {
             v.add("DEPLOY_IMAGE_BOUNDS");
         }
-        String rawCache = d.authCacheControlHeader();
-        String cache = rawCache == null ? "" : rawCache.toLowerCase(Locale.ROOT);
+        String cache = nonNull(d.authCacheControlHeader()).toLowerCase(Locale.ROOT);
         if (!cache.contains("no-store")) {
             v.add("DEPLOY_CACHE_CONTROL");
         }
-        String rawRls = d.rlsPolicyMetadata();
-        String rls = rawRls == null ? "" : rawRls;
-        if (TAUTOLOGICAL_RLS.matcher(rls).find()) {
+    }
+
+    private static void auditDeploySecurityAndHonesty(DeployReadinessProbe d, List<String> v) {
+        if (TAUTOLOGICAL_RLS.matcher(nonNull(d.rlsPolicyMetadata())).find()) {
             v.add("DEPLOY_RLS_TAUTOLOGY");
         }
-        String rawEnv = d.clientBundleEnvSnippet();
-        String env = rawEnv == null ? "" : rawEnv;
-        if (SERVICE_ROLE.matcher(env).find()) {
+        if (SERVICE_ROLE.matcher(nonNull(d.clientBundleEnvSnippet())).find()) {
             v.add("DEPLOY_SERVICE_ROLE_LEAK");
         }
-        String rawKpi = d.emptyStateKpiText();
-        String kpi = rawKpi == null ? "" : rawKpi.trim();
-        if (d.connectedSourceCount() == 0 && (PLACEHOLDER_KPI.matcher(kpi).find() || !kpi.contains("0.0%"))) {
+        if (hasDishonestEmptyState(d)) {
             v.add("DATA_STATE_HONESTY");
         }
+    }
+
+    private static boolean hasDishonestEmptyState(DeployReadinessProbe d) {
+        if (d.connectedSourceCount() != 0) {
+            return false;
+        }
+        String kpi = nonNull(d.emptyStateKpiText()).trim();
+        return PLACEHOLDER_KPI.matcher(kpi).find() || !kpi.contains("0.0%");
+    }
+
+    private static String nonNull(@Nullable String value) {
+        return value == null ? "" : value;
     }
 
     private static boolean hasInvalidImageBounds(DeployReadinessProbe d) {

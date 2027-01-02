@@ -116,7 +116,7 @@ public final class PageCam25dCaptureAndForeshorteningOracle {
         double rx = Math.toRadians(Math.abs(pose.rotateXDeg()));
         double ry = Math.toRadians(Math.abs(pose.rotateYDeg()));
         double factor = Math.cos(rx) * Math.cos(ry) * (pose.perspectivePx() / denom);
-        return Double.isFinite(factor) ? factor : 0.0;
+        return Double.isFinite(factor) && factor >= 0.0 ? factor : 0.0;
     }
 
     /**
@@ -139,16 +139,39 @@ public final class PageCam25dCaptureAndForeshorteningOracle {
     }
 
     /**
-     * Checks whether markup wraps embedded text in a {@code <bdi dir="ltr">...</bdi>} isolation tag.
+     * Checks whether markup contains at least one properly ordered
+     * {@code <bdi dir="ltr">...</bdi>} isolation tag and no unwrapped ASCII alphanumeric tokens
+     * outside those spans.
      *
      * @param htmlOrMarkup candidate HTML or markup string, may be {@code null}
-     * @return {@code true} when both opening and closing BDI markers are present
+     * @return {@code true} when at least one valid BDI LTR span is present and all ASCII
+     *     alphanumeric tokens sit inside BDI LTR spans
      */
     public static boolean isBdiIsolated(@Nullable String htmlOrMarkup) {
         if (htmlOrMarkup == null) {
             return false;
         }
-        return htmlOrMarkup.contains("<bdi dir=\"ltr\">") && htmlOrMarkup.contains("</bdi>");
+        String openTag = "<bdi dir=\"ltr\">";
+        String closeTag = "</bdi>";
+        int cursor = 0;
+        boolean foundSpan = false;
+        while (cursor < htmlOrMarkup.length()) {
+            int openIdx = htmlOrMarkup.indexOf(openTag, cursor);
+            if (openIdx < 0) {
+                return foundSpan && !containsAsciiAlphanumeric(htmlOrMarkup.substring(cursor));
+            }
+            if (containsAsciiAlphanumeric(htmlOrMarkup.substring(cursor, openIdx))) {
+                return false;
+            }
+            int contentStart = openIdx + openTag.length();
+            int closeIdx = htmlOrMarkup.indexOf(closeTag, contentStart);
+            if (closeIdx < 0) {
+                return false;
+            }
+            foundSpan = true;
+            cursor = closeIdx + closeTag.length();
+        }
+        return foundSpan;
     }
 
     /**

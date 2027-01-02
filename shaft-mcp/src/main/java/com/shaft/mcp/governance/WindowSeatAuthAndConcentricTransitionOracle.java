@@ -127,17 +127,21 @@ public final class WindowSeatAuthAndConcentricTransitionOracle {
     /**
      * Computes the concentric inner corner radius from outer radius and padding, clamped to {@code 0.0}.
      *
-     * <p>Returns {@code 0.0} when either argument is {@code NaN} or infinite.
+     * <p>Returns {@code 0.0} when either argument is non-finite, negative, or overflows on subtraction.
      *
      * @param outerRadiusPx outer container border radius in pixels
      * @param paddingPx inset padding in pixels
-     * @return non-negative concentric inner radius in pixels, or {@code 0.0} for non-finite inputs
+     * @return non-negative concentric inner radius in pixels, or {@code 0.0} for invalid inputs
      */
     public static double solveConcentricInnerRadius(double outerRadiusPx, double paddingPx) {
-        if (!Double.isFinite(outerRadiusPx) || !Double.isFinite(paddingPx)) {
+        if (!Double.isFinite(outerRadiusPx)
+                || !Double.isFinite(paddingPx)
+                || outerRadiusPx < 0.0
+                || paddingPx < 0.0) {
             return 0.0;
         }
-        return Math.max(0.0, outerRadiusPx - paddingPx);
+        double diff = outerRadiusPx - paddingPx;
+        return Double.isFinite(diff) ? Math.max(0.0, diff) : 0.0;
     }
 
     /**
@@ -178,12 +182,19 @@ public final class WindowSeatAuthAndConcentricTransitionOracle {
             violations.add("WS03");
         }
         double expectedInner = solveConcentricInnerRadius(t.outerRadiusPx(), t.paddingPx());
-        if (!Double.isFinite(t.outerRadiusPx())
-                || !Double.isFinite(t.paddingPx())
-                || !Double.isFinite(t.innerRadiusPx())
-                || Math.abs(t.innerRadiusPx() - expectedInner) > CONCENTRIC_TOLERANCE_PX) {
+        if (hasInvalidConcentricGeometry(t, expectedInner)) {
             violations.add("WS04");
         }
+    }
+
+    private static boolean hasInvalidConcentricGeometry(Telemetry t, double expectedInner) {
+        return !Double.isFinite(t.outerRadiusPx())
+                || !Double.isFinite(t.paddingPx())
+                || !Double.isFinite(t.innerRadiusPx())
+                || t.outerRadiusPx() < 0.0
+                || t.paddingPx() < 0.0
+                || t.innerRadiusPx() < 0.0
+                || Math.abs(t.innerRadiusPx() - expectedInner) > CONCENTRIC_TOLERANCE_PX;
     }
 
     private static void checkInteractionAndMotion(Telemetry t, List<String> violations) {
@@ -239,6 +250,7 @@ public final class WindowSeatAuthAndConcentricTransitionOracle {
     }
 
     private static String normalizeNumber(double value) {
-        return String.format(Locale.ROOT, "%.6f", value);
+        double canonical = value == 0.0 ? 0.0 : value;
+        return String.format(Locale.ROOT, "%.6f", canonical);
     }
 }

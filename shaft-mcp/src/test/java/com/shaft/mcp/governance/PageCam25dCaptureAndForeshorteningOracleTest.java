@@ -77,7 +77,13 @@ class PageCam25dCaptureAndForeshorteningOracleTest {
         assertFalse(PageCam25dCaptureAndForeshorteningOracle.containsArabic(null));
 
         assertTrue(PageCam25dCaptureAndForeshorteningOracle.isBdiIsolated("<bdi dir=\"ltr\">ABC</bdi>"));
+        assertTrue(PageCam25dCaptureAndForeshorteningOracle.isBdiIsolated(
+                "تجربة <bdi dir=\"ltr\">PageCam</bdi> و <bdi dir=\"ltr\">2.5D</bdi>"));
         assertFalse(PageCam25dCaptureAndForeshorteningOracle.isBdiIsolated("<bdi>ABC</bdi>"));
+        assertFalse(PageCam25dCaptureAndForeshorteningOracle.isBdiIsolated("</bdi><bdi dir=\"ltr\">"));
+        assertFalse(PageCam25dCaptureAndForeshorteningOracle.isBdiIsolated("ABC <bdi dir=\"ltr\">OK</bdi>"));
+        assertFalse(PageCam25dCaptureAndForeshorteningOracle.isBdiIsolated("<bdi dir=\"ltr\">OK</bdi> XYZ"));
+        assertFalse(PageCam25dCaptureAndForeshorteningOracle.isBdiIsolated("<bdi dir=\"ltr\">UNCLOSED"));
         assertFalse(PageCam25dCaptureAndForeshorteningOracle.isBdiIsolated(null));
 
         AuditResult spacingFail = PageCam25dCaptureAndForeshorteningOracle.audit(
@@ -111,6 +117,8 @@ class PageCam25dCaptureAndForeshorteningOracleTest {
                 new CameraPose(1000.0, 0.0, Double.NEGATIVE_INFINITY, 0.0)));
         assertEquals(0.0, PageCam25dCaptureAndForeshorteningOracle.computeForeshorteningFactor(
                 new CameraPose(1000.0, 0.0, 0.0, Double.NaN)));
+        assertEquals(0.0, PageCam25dCaptureAndForeshorteningOracle.computeForeshorteningFactor(
+                new CameraPose(1000.0, 120.0, 0.0, 0.0)));
     }
 
     @Test
