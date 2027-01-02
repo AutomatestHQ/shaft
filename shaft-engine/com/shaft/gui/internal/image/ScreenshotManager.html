@@ -59,6 +59,7 @@
 <li><a href="#registerElementLookupFactory(java.util.function.Supplier)" tabindex="0">registerElementLookupFactory(Supplier)</a></li>
 <li><a href="#registerElementLookup(java.util.function.BiFunction,java.util.function.BiFunction)" tabindex="0">registerElementLookup(BiFunction, BiFunction)</a></li>
 <li><a href="#takeScreenshot(org.openqa.selenium.WebDriver,org.openqa.selenium.By,java.lang.String,boolean)" tabindex="0">takeScreenshot(WebDriver, By, String, boolean)</a></li>
+<li><a href="#takeScreenshot(org.openqa.selenium.WebDriver,org.openqa.selenium.By,org.openqa.selenium.WebElement,java.lang.String,boolean)" tabindex="0">takeScreenshot(WebDriver, By, WebElement, String, boolean)</a></li>
 <li><a href="#takeScreenshot(org.openqa.selenium.WebDriver,org.openqa.selenium.By)" tabindex="0">takeScreenshot(WebDriver, By)</a></li>
 <li><a href="#generateAttachmentFileName(java.lang.String)" tabindex="0">generateAttachmentFileName(String)</a></li>
 <li><a href="#prepareImageForReport(byte%5B%5D,java.lang.String)" tabindex="0">prepareImageForReport(byte[], String)</a></li>
@@ -164,9 +165,16 @@
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;actionName,
  boolean&nbsp;passFailStatus)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>byte[]</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#takeViewportScreenshot(org.openqa.selenium.WebDriver)" class="member-name-link">takeViewportScreenshot</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#takeScreenshot(org.openqa.selenium.WebDriver,org.openqa.selenium.By,org.openqa.selenium.WebElement,java.lang.String,boolean)" class="member-name-link">takeScreenshot</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver,
+ org.openqa.selenium.By&nbsp;elementLocator,
+ org.openqa.selenium.WebElement&nbsp;preLocatedElement,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;actionName,
+ boolean&nbsp;passFailStatus)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>byte[]</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#takeViewportScreenshot(org.openqa.selenium.WebDriver)" class="member-name-link">takeViewportScreenshot</a><wbr>(org.openqa.selenium.WebDriver&nbsp;driver)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Captures the current viewport screenshot.</div>
 </div>
 </div>
@@ -227,6 +235,19 @@
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">takeScreenshot</span><wbr><span class="parameters">(org.openqa.selenium.WebDriver&nbsp;driver,
  org.openqa.selenium.By&nbsp;elementLocator,
+ <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;actionName,
+ boolean&nbsp;passFailStatus)</span></div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="takeScreenshot(org.openqa.selenium.WebDriver,org.openqa.selenium.By,org.openqa.selenium.WebElement,java.lang.String,boolean)">
+<h3>takeScreenshot</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">takeScreenshot</span><wbr><span class="parameters">(org.openqa.selenium.WebDriver&nbsp;driver,
+ org.openqa.selenium.By&nbsp;elementLocator,
+ @Nullable
+ org.openqa.selenium.WebElement&nbsp;preLocatedElement,
  <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;actionName,
  boolean&nbsp;passFailStatus)</span></div>
 </div>

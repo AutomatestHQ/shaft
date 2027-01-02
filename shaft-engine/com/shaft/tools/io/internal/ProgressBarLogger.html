@@ -56,6 +56,9 @@
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
+<li><a href="#pushActive(com.shaft.tools.io.internal.ProgressBarLogger)" tabindex="0">pushActive(ProgressBarLogger)</a></li>
+<li><a href="#popActive(com.shaft.tools.io.internal.ProgressBarLogger,com.shaft.tools.io.internal.ProgressBarLogger)" tabindex="0">popActive(ProgressBarLogger, ProgressBarLogger)</a></li>
+<li><a href="#closeActiveIfPresent()" tabindex="0">closeActiveIfPresent()</a></li>
 <li><a href="#close()" tabindex="0">close()</a></li>
 </ol>
 </li>
@@ -122,7 +125,7 @@ or discrete <code>milestone</code> heartbeats depending on runtime mode and envi
 <section class="method-summary" id="method-summary">
 <h2>Method Summary</h2>
 <div id="method-summary-table">
-<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab4" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab4', 3)" class="table-tab">Concrete Methods</button></div>
+<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab1" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab1', 3)" class="table-tab">Static Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab4" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab4', 3)" class="table-tab">Concrete Methods</button></div>
 <div id="method-summary-table.tabpanel" role="tabpanel" aria-labelledby="method-summary-table-tab0">
 <div class="summary-table three-column-summary">
 <div class="table-header col-first">Modifier and Type</div>
@@ -133,6 +136,23 @@ or discrete <code>milestone</code> heartbeats depending on runtime mode and envi
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Cancels any pending debounced render, interrupts and briefly joins the virtual thread if
 started, and clears or summarizes the progress output cleanly.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#closeActiveIfPresent()" class="member-name-link">closeActiveIfPresent</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Closes and clears the active progress logger bound to the current thread, if present.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#popActive(com.shaft.tools.io.internal.ProgressBarLogger,com.shaft.tools.io.internal.ProgressBarLogger)" class="member-name-link">popActive</a><wbr>(<a href="ProgressBarLogger.html" title="class in com.shaft.tools.io.internal">ProgressBarLogger</a>&nbsp;expected,
+ <a href="ProgressBarLogger.html" title="class in com.shaft.tools.io.internal">ProgressBarLogger</a>&nbsp;previous)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Restores the previously bound active progress logger on the current thread.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ProgressBarLogger.html" title="class in com.shaft.tools.io.internal">ProgressBarLogger</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#pushActive(com.shaft.tools.io.internal.ProgressBarLogger)" class="member-name-link">pushActive</a><wbr>(<a href="ProgressBarLogger.html" title="class in com.shaft.tools.io.internal">ProgressBarLogger</a>&nbsp;logger)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Registers the given logger as active for the current thread and returns the previous one so
+callers can restore it in a <code>finally</code> block.</div>
 </div>
 </div>
 </div>
@@ -187,6 +207,37 @@ started, and clears or summarizes the progress output cleanly.</div>
 <section class="method-details" id="method-detail">
 <h2>Method Details</h2>
 <ul class="member-list">
+<li>
+<section class="detail" id="pushActive(com.shaft.tools.io.internal.ProgressBarLogger)">
+<h3>pushActive</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="annotations">@Nullable
+</span><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="ProgressBarLogger.html" title="class in com.shaft.tools.io.internal">ProgressBarLogger</a></span>&nbsp;<span class="element-name">pushActive</span><wbr><span class="parameters">(<a href="ProgressBarLogger.html" title="class in com.shaft.tools.io.internal">ProgressBarLogger</a>&nbsp;logger)</span></div>
+<div class="block">Registers the given logger as active for the current thread and returns the previous one so
+callers can restore it in a <code>finally</code> block.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="popActive(com.shaft.tools.io.internal.ProgressBarLogger,com.shaft.tools.io.internal.ProgressBarLogger)">
+<h3>popActive</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">popActive</span><wbr><span class="parameters">(<a href="ProgressBarLogger.html" title="class in com.shaft.tools.io.internal">ProgressBarLogger</a>&nbsp;expected,
+ @Nullable
+ <a href="ProgressBarLogger.html" title="class in com.shaft.tools.io.internal">ProgressBarLogger</a>&nbsp;previous)</span></div>
+<div class="block">Restores the previously bound active progress logger on the current thread.</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="closeActiveIfPresent()">
+<h3>closeActiveIfPresent</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">closeActiveIfPresent</span>()</div>
+<div class="block">Closes and clears the active progress logger bound to the current thread, if present.</div>
+</div>
+</section>
+</li>
 <li>
 <section class="detail" id="close()">
 <h3>close</h3>
