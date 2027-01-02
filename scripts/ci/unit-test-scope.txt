@@ -1,0 +1,83 @@
+# Single source of truth for shaft-engine PR Gate unit-test scope (#8971).
+#
+# Standard *UnitTest.java and non-allowlisted *Test.java classes under
+# shaft-engine/src/test/java are AUTO-DISCOVERED by
+# scripts/ci/unit_test_discovery.py (iter_shardable_unit_test_sources) and must
+# NOT be listed here.
+#
+# Only list:
+#   1. Package globs (single-segment Surefire syntax; `*` never crosses `/`)
+#   2. FQN-pinned entries required by validate_quality_configuration.py
+#   3. Legacy/non-convention classes not matched by auto-discovery
+#   4. Explicit Surefire exclusions prefixed with `!`
+#
+# Consumed by:
+#   - .github/workflows/pr-gate.yml (sharded via shard_test_selector.py)
+#   - .github/workflows/e2eTests.yml (dynamic --e2e-exclusions)
+#   - .github/workflows/e2eLocalTests.yml (dynamic --e2e-exclusions)
+
+# Package glob
+com/shaft/test/unittests/*
+
+# FQN-pinned regression guards (REQUIRED_PR_GATE_SHAFT_ENGINE_UNIT_SELECTORS)
+com.shaft.tools.io.internal.Rfc8259SiblingEscapeJsonTest
+testPackage.ThreadLocalGuiTeardownGuardTest
+
+# Legacy / non-convention classes not auto-discovered by unit_test_discovery.py
+JsonActionsTests
+MultipleElementsFailureTest
+TouchMultipleElementsFailureTest
+LazyLoadingFixtureLiveTest
+DatabaseActionsMockedTests
+ApiActionsMockedTests
+ElementActionsMockedTests
+RestActionsComprehensiveTests
+RequestBuilderTests
+SecurityMockedTests
+LocatorMockedTests
+CucumberMockedTests
+YAMLFileManagerTests
+LocatorBuilderTest
+IOActionsMockedTests
+ValidationsMockedTests
+NewValidationHelperTests
+ActionsCoverageTests
+CSVFileManagerTest
+ChecksumTests
+CreateFileRaceConditionTests
+FileActionsTests
+HealeniumTests
+HealingTests
+InternalTests
+JSONFileManagerTests
+JiraTests
+JsonCompareWithSpecialCharactersTests
+LocalShellTests
+Log4jTests
+ManagedLocalAiPropertiesTest
+MobileTests
+NaturalActionsTests
+PDFTests
+PathsTests
+PatternTests
+PerformanceTests
+PlatformTests
+TestNGTests
+TimeoutsTests
+TinkeyTests
+VisualsTests
+WebTests
+WizardTestDataTests
+PlaywrightTraceParityAcceptanceTest
+CLIWizardTests
+FlagsTests
+InfrastructurePropertiesTests
+ReportingTests
+SkipDueToIssueTests
+TestDataTests
+RenderedBookExtractorTests
+IcmWorkspaceContractValidatorTests
+SecretRedactionAndLifecycleE2ETest
+
+# Explicit exclusions (applied to every PR Gate shard)
+!RestValidationsBuilderUnitTest

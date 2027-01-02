@@ -14,9 +14,15 @@ from pathlib import Path
 import yaml
 
 try:
-    from scripts.ci.shard_test_selector import unselected_unit_test_classes
+    from scripts.ci.shard_test_selector import (
+        resolve_unit_test_selector,
+        unselected_unit_test_classes,
+    )
 except ImportError:  # pragma: no cover - direct script invocation
-    from shard_test_selector import unselected_unit_test_classes
+    from shard_test_selector import (
+        resolve_unit_test_selector,
+        unselected_unit_test_classes,
+    )
 
 ROOT = Path(__file__).resolve().parents[2]
 _MAVEN_TEST = re.compile(r"\bmvnw?\b[^\n]*\s(test|verify)\b")
@@ -261,8 +267,44 @@ def windows_powershell_maven_property_findings(
     return findings
 
 
+def _check_pr_gate_selector_source(root: Path, run: str) -> list[str]:
+    test_root = root / "shaft-engine/src/test/java"
+    scope_match = re.search(r"--scope-file(?:\s+|=)([^\s)]+)", run)
+    root_match = re.search(r"--test-root(?:\s+|=)([^\s)]+)", run)
+    if scope_match and root_match:
+        scope_path = root / scope_match.group(1).strip("'\"")
+        if not scope_path.is_file():
+            return [
+                f"pr-gate.yml: 'Run shaft-engine unit tests' references missing --scope-file {scope_match.group(1)!r}"
+            ]
+        resolved_root = root / root_match.group(1).strip("'\"")
+        if resolved_root.is_dir() and test_root.is_dir():
+            selector = resolve_unit_test_selector(scope_path, resolved_root)
+            missing = unselected_unit_test_classes(selector, test_root)
+            if missing:
+                return [
+                    "pr-gate.yml: 'Run shaft-engine unit tests' resolved selector omits shardable unit tests: "
+                    + ", ".join(missing)
+                ]
+        return []
+    selector_match = re.search(r"'(-Dtest=[^']*)'", run)
+    if selector_match is None:
+        return [
+            "pr-gate.yml: 'Run shaft-engine unit tests' is missing a --scope-file/--test-root pair "
+            "or a single-quoted '-Dtest=...' selector (#8949, #8971)"
+        ]
+    if test_root.is_dir():
+        missing = unselected_unit_test_classes(selector_match.group(1), test_root)
+        if missing:
+            return [
+                "pr-gate.yml: 'Run shaft-engine unit tests' -Dtest selector omits shardable unit tests: "
+                + ", ".join(missing)
+            ]
+    return []
+
+
 def shaft_engine_selector_guard_findings(root: Path = ROOT) -> list[str]:
-    """Fail closed when pr-gate.yml's shaft-engine unit-test selector drops its guard or omits tests (#8949)."""
+    """Fail closed when pr-gate.yml's shaft-engine unit-test selector drops its guard or omits tests (#8949, #8971)."""
     pr_gate = root / ".github/workflows/pr-gate.yml"
     if not pr_gate.is_file():
         return []
@@ -282,7 +324,7 @@ def shaft_engine_selector_guard_findings(root: Path = ROOT) -> list[str]:
         return []
     run = str(step.get("run") or "")
     findings: list[str] = []
-    if re.search(r"--verify-test-root(?:\s+|=)shaft-engine/src/test/java(?:\s|$)", run) is None:
+    if re.search(r"--verify-test-root(?:\s+|=)shaft-engine/src/test/java(?:\s|[\"')]|$)", run) is None:
         findings.append(
             "pr-gate.yml: 'Run shaft-engine unit tests' must pass "
             "--verify-test-root shaft-engine/src/test/java to scripts/ci/shard_test_selector.py "
@@ -293,20 +335,7 @@ def shaft_engine_selector_guard_findings(root: Path = ROOT) -> list[str]:
             "pr-gate.yml: 'Run shaft-engine unit tests' must capture shard_test_selector.py output "
             "in a shell variable before invoking Maven so bash set -e does not swallow selector failures (#8949)"
         )
-    selector_match = re.search(r"'(-Dtest=[^']*)'", run)
-    if selector_match is None:
-        findings.append(
-            "pr-gate.yml: 'Run shaft-engine unit tests' is missing a single-quoted '-Dtest=...' selector (#8949)"
-        )
-    else:
-        test_root = root / "shaft-engine/src/test/java"
-        if test_root.is_dir():
-            missing = unselected_unit_test_classes(selector_match.group(1), test_root)
-            if missing:
-                findings.append(
-                    "pr-gate.yml: 'Run shaft-engine unit tests' -Dtest selector omits shardable unit tests: "
-                    + ", ".join(missing)
-                )
+    findings.extend(_check_pr_gate_selector_source(root, run))
     return findings
 
 

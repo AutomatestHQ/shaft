@@ -14,11 +14,21 @@ from pathlib import Path
 import yaml
 
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
-from scripts.ci.shard_test_selector import entries, main as shard_selector_main, shard_entries, unselected_unit_test_classes as _unselected_unit_test_classes
+from scripts.ci.shard_test_selector import (
+    append_e2e_unit_exclusions,
+    e2e_unit_exclusions,
+    entries,
+    load_scope_file,
+    main as shard_selector_main,
+    resolve_unit_test_selector,
+    shard_entries,
+    unselected_unit_test_classes as _unselected_unit_test_classes,
+)
 from scripts.ci.validate_quality_configuration import _pr_gate_unit_selectors
 
 ROOT = Path(__file__).resolve().parents[2]
 PR_GATE = ROOT / ".github/workflows/pr-gate.yml"
+SCOPE_FILE = ROOT / "scripts/ci/unit-test-scope.txt"
 
 
 def workflow_selector() -> str:
@@ -27,10 +37,15 @@ def workflow_selector() -> str:
         for step in yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]["unit-tests"]["steps"]
         if step.get("name") == "Run shaft-engine unit tests"
     )
-    match = re.search(r"'(-Dtest=[^']*)'", step["run"])
-    if match is None:
-        raise AssertionError("shaft-engine unit-test step lost its -Dtest selector")
-    return match.group(1)
+    run = step["run"]
+    match = re.search(r"'(-Dtest=[^']*)'", run)
+    if match is not None:
+        return match.group(1)
+    scope_match = re.search(r"--scope-file(?:\s+|=)(\S+)", run)
+    root_match = re.search(r"--test-root(?:\s+|=)(\S+)", run)
+    if scope_match and root_match:
+        return resolve_unit_test_selector(ROOT / scope_match.group(1), ROOT / root_match.group(1))
+    raise AssertionError("shaft-engine unit-test step lost its -Dtest selector or --scope-file/--test-root pair")
 
 
 UNIT_TEST_ROOT = ROOT / "shaft-engine/src/test/java"
@@ -334,9 +349,103 @@ class ShardSelectorTest(unittest.TestCase):
         job = yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]["unit-tests"]
         step = next(s for s in job["steps"] if s.get("name") == "Run shaft-engine unit tests")
         run = step["run"]
+        self.assertIn("--scope-file scripts/ci/unit-test-scope.txt", run)
+        self.assertIn("--test-root shaft-engine/src/test/java", run)
         self.assertIn("--verify-test-root shaft-engine/src/test/java", run)
         self.assertIn('SHARD_TESTS="$(python3 scripts/ci/shard_test_selector.py', run)
         self.assertIn('"-Dtest=$SHARD_TESTS"', run)
+
+    def test_new_unit_test_is_auto_discovered_and_auto_excluded_without_edits(self) -> None:
+        """#8971: a new *UnitTest.java enters a shard AND E2E exclusions with zero manifest/workflow edits."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scope = root / "unit-test-scope.txt"
+            scope.write_text(
+                "# comment line\n\ncom/shaft/test/unittests/*\nLegacyTests\n!RestValidationsBuilderUnitTest\n",
+                encoding="utf-8",
+            )
+            test_root = root / "src/test/java"
+            for rel in (
+                "com/shaft/test/unittests/GlobbedUnitTest.java",
+                "com/example/BrandNewAutoUnitTest.java",
+                "com/example/dup/SharedNameUnitTest.java",
+                "com/example/other/SharedNameUnitTest.java",
+            ):
+                p = test_root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("class X {}", encoding="utf-8")
+
+            self.assertEqual(
+                ["com/shaft/test/unittests/*", "LegacyTests", "!RestValidationsBuilderUnitTest"],
+                load_scope_file(scope),
+            )
+            resolved = resolve_unit_test_selector(scope, test_root)
+            resolved_entries = entries(resolved)
+            self.assertIn("BrandNewAutoUnitTest", resolved_entries)
+            self.assertIn("com.example.dup.SharedNameUnitTest", resolved_entries)
+            self.assertIn("com.example.other.SharedNameUnitTest", resolved_entries)
+            self.assertNotIn("GlobbedUnitTest", resolved_entries)
+            self.assertEqual(["!RestValidationsBuilderUnitTest"], [e for e in resolved_entries if e.startswith("!")])
+            self.assertEqual([], unselected_unit_test_classes(resolved, test_root))
+
+            shards = [shard_entries(resolved, idx, 3) for idx in (1, 2, 3)]
+            chosen = [entry for shard in shards for entry in shard if not entry.startswith("!")]
+            self.assertIn("BrandNewAutoUnitTest", chosen)
+
+            base_scope = "!%regex[.*Database.*], !%regex[.*LegacyTests.*]"
+            exclusions = e2e_unit_exclusions(resolved, base_scope)
+            self.assertIn("!%regex[.*com.shaft.test.unittests.*]", exclusions)
+            self.assertIn("!%regex[.*BrandNewAutoUnitTest.*]", exclusions)
+            self.assertNotIn("!%regex[.*LegacyTests.*]", exclusions)
+            self.assertNotIn("!%regex[.*RestValidationsBuilderUnitTest.*]", exclusions)
+            self.assertEqual(1, exclusions.count("!%regex[.*SharedNameUnitTest.*]"))
+
+            combined = append_e2e_unit_exclusions(base_scope, scope, test_root)
+            self.assertTrue(combined.startswith(base_scope + ", "))
+            self.assertIn("!%regex[.*BrandNewAutoUnitTest.*]", combined)
+
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = shard_selector_main([
+                    "--e2e-exclusions",
+                    "--scope-file", str(scope),
+                    "--test-root", str(test_root),
+                    "--base-scope", base_scope,
+                ])
+            self.assertEqual(0, rc)
+            self.assertEqual(combined, out.getvalue().strip())
+
+            out_no_base = io.StringIO()
+            with contextlib.redirect_stdout(out_no_base):
+                rc_nb = shard_selector_main([
+                    "--e2e-exclusions",
+                    "--scope-file", str(scope),
+                    "--test-root", str(test_root),
+                ])
+            self.assertEqual(0, rc_nb)
+            self.assertEqual(", ".join(e2e_unit_exclusions(resolved)), out_no_base.getvalue().strip())
+
+    def test_scope_file_does_not_duplicate_auto_discovered_unit_tests(self) -> None:
+        """#8971: standard auto-discovered *UnitTest.java files stay out of unit-test-scope.txt."""
+        from scripts.ci.unit_test_discovery import iter_shardable_unit_test_sources
+
+        manifest = load_scope_file(SCOPE_FILE)
+        manifest_positives = [e for e in manifest if not e.startswith("!") and "*" not in e and "." not in e]
+        discovered_stems = {p.stem for p in iter_shardable_unit_test_sources(UNIT_TEST_ROOT)}
+        redundant = sorted(set(manifest_positives) & discovered_stems)
+        self.assertEqual([], redundant, f"Remove auto-discovered classes from unit-test-scope.txt: {redundant}")
+
+        base_grid = yaml.safe_load((ROOT / ".github/workflows/e2eTests.yml").read_text(encoding="utf-8"))["env"]["GLOBAL_TESTING_SCOPE"]
+        base_local = yaml.safe_load((ROOT / ".github/workflows/e2eLocalTests.yml").read_text(encoding="utf-8"))["env"]["GLOBAL_TESTING_SCOPE"]
+        resolved_grid = append_e2e_unit_exclusions(base_grid, SCOPE_FILE, UNIT_TEST_ROOT)
+        resolved_local = append_e2e_unit_exclusions(base_local, SCOPE_FILE, UNIT_TEST_ROOT)
+        self.assertIn("!%regex[.*LazyLoadingFixtureLiveTest.*]", entries(resolved_grid))
+        self.assertNotIn("!%regex[.*LazyLoadingFixtureLiveTest.*]", entries(resolved_local))
+        self.assertIn("!%regex[.*com.shaft.test.unittests.*]", entries(resolved_local))
+        self.assertEqual(
+            ["!%regex[.*com.example.unit.*]", "!%regex[.*com.example.deep.*]"],
+            e2e_unit_exclusions("-Dtest=com/example/unit/*, com/example/deep/**"),
+        )
 
     def test_capture_and_template_jobs_use_the_shared_maven_cache(self) -> None:
         jobs = yaml.safe_load(PR_GATE.read_text(encoding="utf-8"))["jobs"]

@@ -112,7 +112,33 @@ GRADLE_EXECUTABLES = {"gradle", "gradle.bat", "gradlew", "gradlew.bat", "./gradl
 GRADLE_TEST_TASKS = {"test", "check", "build"}
 COMMAND_WRAPPERS = {"bash", "sh", "pwsh", "powershell", "cmd", "sudo", "env", "timeout"}
 SHELL_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$")
+try:
+    from scripts.ci.shard_test_selector import (
+        e2e_unit_exclusions,
+        entries as _selector_entries,
+        load_scope_file,
+        resolve_unit_test_selector,
+    )
+except ImportError:  # pragma: no cover - direct script invocation
+    from shard_test_selector import (
+        e2e_unit_exclusions,
+        entries as _selector_entries,
+        load_scope_file,
+        resolve_unit_test_selector,
+    )
+
 UNIT_SCOPE_SENTINEL = "!%regex[.*com.shaft.test.unittests.*]"
+UNIT_SCOPE_FILE_REL = "scripts/ci/unit-test-scope.txt"
+UNIT_TEST_ROOT_REL = "shaft-engine/src/test/java"
+_SCOPE_FILE_ARG = re.compile(r"--scope-file(?:\s+|=)([^\s)]+)")
+_TEST_ROOT_ARG = re.compile(r"--test-root(?:\s+|=)([^\s)]+)")
+LOCAL_BROWSER_SCOPE_JOBS = (
+    "Windows_Edge_Local",
+    "MacOSX_Safari_Local_1",
+    "MacOSX_Safari_Local_2",
+    "Windows_Chrome_Local",
+    "MacOSX_Chrome_Local",
+)
 REQUIRED_PR_GATE_SHAFT_ENGINE_UNIT_SELECTORS = (
     "com.shaft.tools.io.internal.Rfc8259SiblingEscapeJsonTest",
     "testPackage.ThreadLocalGuiTeardownGuardTest",
@@ -477,7 +503,7 @@ def _global_testing_scope(workflow: str) -> list[str]:
     return [token.strip() for token in match.group(1).split(",")] if match else []
 
 
-def _pr_gate_unit_selectors(workflow: str) -> set[str]:
+def _pr_gate_unit_selectors(workflow: str, root: Path = ROOT) -> set[str]:
     job_match = re.search(
         r"^  unit-tests:\s*$\n(?P<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\Z)",
         workflow,
@@ -492,51 +518,60 @@ def _pr_gate_unit_selectors(workflow: str) -> set[str]:
     )
     if not step_match:
         return set()
-    selector_match = re.search(r"^\s*'-Dtest=([^']*)'\s*$", step_match.group("body"), re.MULTILINE)
+    step_body = step_match.group("body")
+    selector_match = re.search(r"^\s*'-Dtest=([^']*)'\s*$", step_body, re.MULTILINE)
     if selector_match:
         tokens = {token.strip() for token in selector_match.group(1).split(",") if token.strip()}
         return {token for token in tokens if not token.startswith("!")}
+    scope_match = _SCOPE_FILE_ARG.search(step_body)
+    root_match = _TEST_ROOT_ARG.search(step_body)
+    if scope_match and root_match:
+        scope_path = root / scope_match.group(1).strip("'\"")
+        test_root = root / root_match.group(1).strip("'\"")
+        if not scope_path.is_file():
+            return set()
+        resolved = (
+            resolve_unit_test_selector(scope_path, test_root)
+            if test_root.is_dir()
+            else ", ".join(load_scope_file(scope_path))
+        )
+        return {token for token in _selector_entries(resolved) if not token.startswith("!")}
     return set()
 
 
-def validate_browser_matrix_scope_policy(root: Path = ROOT) -> list[str]:
-    workflows = root / ".github" / "workflows"
-    paths = {
-        name: workflows / name
-        for name in ("e2eTests.yml", "e2eLocalTests.yml", "pr-gate.yml")
-    }
-    missing_paths = [name for name, path in paths.items() if not path.is_file()]
-    if missing_paths:
-        return ["browser-matrix scope policy is missing workflow files: " + ", ".join(missing_paths)]
+def _missing_dynamic_e2e_jobs(workflow_text: str, job_names: tuple[str, ...]) -> list[str]:
+    document = yaml.safe_load(workflow_text) or {}
+    jobs = document.get("jobs") if isinstance(document, dict) else {}
+    if not isinstance(jobs, dict):
+        return list(job_names)
+    missing: list[str] = []
+    for job_name in job_names:
+        job = jobs.get(job_name)
+        steps = job.get("steps") if isinstance(job, dict) else None
+        run_step = next(
+            (s for s in (steps or []) if isinstance(s, dict) and s.get("name") == "Run tests"),
+            None,
+        )
+        run_cmd = str((run_step or {}).get("run") or "")
+        if (
+            "--e2e-exclusions" not in run_cmd
+            or f"--scope-file {UNIT_SCOPE_FILE_REL}" not in run_cmd
+            or f"--test-root {UNIT_TEST_ROOT_REL}" not in run_cmd
+        ):
+            missing.append(job_name)
+    return missing
 
-    grid_scope = _global_testing_scope(paths["e2eTests.yml"].read_text(encoding="utf-8"))
-    if UNIT_SCOPE_SENTINEL not in grid_scope:
-        return ["e2eTests.yml must mark the environment-independent unit-test exclusion trailer"]
 
+def _validate_base_scope_alignment(grid_scope: list[str], local_scope: list[str]) -> list[str]:
+    errors: list[str] = []
     invalid_grid_only = [
         exclusion for exclusion in GRID_ONLY_SCOPE_EXCLUSIONS if grid_scope.count(exclusion) != 1
     ]
-    unit_exclusions = grid_scope[grid_scope.index(UNIT_SCOPE_SENTINEL):]
     expected_local_scope = [
         exclusion for exclusion in grid_scope if exclusion not in GRID_ONLY_SCOPE_EXCLUSIONS
     ]
-    local_scope = _global_testing_scope(paths["e2eLocalTests.yml"].read_text(encoding="utf-8"))
     missing_local = [exclusion for exclusion in expected_local_scope if exclusion not in local_scope]
     unexpected_local = [exclusion for exclusion in local_scope if exclusion not in expected_local_scope]
-
-    pr_gate = paths["pr-gate.yml"].read_text(encoding="utf-8")
-    pr_gate_unit_selectors = _pr_gate_unit_selectors(pr_gate)
-    missing_pr_gate = []
-    for exclusion in unit_exclusions:
-        owner_selector = (
-            "com/shaft/test/unittests/*"
-            if exclusion == UNIT_SCOPE_SENTINEL
-            else exclusion.removeprefix("!%regex[.*").removesuffix(".*]")
-        )
-        if owner_selector not in pr_gate_unit_selectors:
-            missing_pr_gate.append(owner_selector)
-
-    errors = []
     if invalid_grid_only:
         errors.append(
             "e2eTests.yml must contain each grid-only exclusion exactly once: "
@@ -554,6 +589,100 @@ def validate_browser_matrix_scope_policy(root: Path = ROOT) -> list[str]:
         )
     if not missing_local and not unexpected_local and local_scope != expected_local_scope:
         errors.append("e2eLocalTests.yml must keep the shared browser exclusions in grid order")
+    return errors
+
+
+def _validate_dynamic_browser_matrix_scope(
+    root: Path,
+    grid_text: str,
+    local_text: str,
+    pr_gate_text: str,
+    grid_scope: list[str],
+    local_scope: list[str],
+) -> list[str]:
+    errors = _validate_base_scope_alignment(grid_scope, local_scope)
+    if UNIT_SCOPE_SENTINEL in local_scope:
+        errors.append("e2eLocalTests.yml must not inline unit-test exclusions when dynamic --e2e-exclusions is used")
+    missing_grid_jobs = _missing_dynamic_e2e_jobs(grid_text, NATIVE_SELENIUM_GRID_JOBS)
+    if missing_grid_jobs:
+        errors.append(
+            "e2eTests.yml jobs missing dynamic --e2e-exclusions derivation: "
+            + ", ".join(missing_grid_jobs)
+        )
+    missing_local_jobs = _missing_dynamic_e2e_jobs(local_text, LOCAL_BROWSER_SCOPE_JOBS)
+    if missing_local_jobs:
+        errors.append(
+            "e2eLocalTests.yml jobs missing dynamic --e2e-exclusions derivation: "
+            + ", ".join(missing_local_jobs)
+        )
+    scope_file = root / UNIT_SCOPE_FILE_REL
+    test_root = root / UNIT_TEST_ROOT_REL
+    if not scope_file.is_file():
+        errors.append(f"Dynamic E2E exclusion manifest is missing: {UNIT_SCOPE_FILE_REL}")
+        return errors
+    resolved = (
+        resolve_unit_test_selector(scope_file, test_root)
+        if test_root.is_dir()
+        else ", ".join(load_scope_file(scope_file))
+    )
+    pr_gate_selectors = _pr_gate_unit_selectors(pr_gate_text, root)
+    derived = e2e_unit_exclusions(resolved)
+    leaked_grid_only = [token for token in GRID_ONLY_SCOPE_EXCLUSIONS if token in derived]
+    if leaked_grid_only:
+        errors.append(
+            "Dynamic --e2e-exclusions must not inject grid-only exclusions into e2eLocalTests.yml: "
+            + ", ".join(leaked_grid_only)
+        )
+    missing_pr_gate = _missing_pr_gate_owners(derived, pr_gate_selectors)
+    if missing_pr_gate:
+        errors.append(
+            "pr-gate.yml must retain unit-test ownership for browser-matrix exclusions: "
+            + ", ".join(missing_pr_gate)
+        )
+    return errors
+
+
+def _missing_pr_gate_owners(unit_exclusions: list[str], pr_gate_unit_selectors: set[str]) -> list[str]:
+    pr_gate_simple = {entry.rsplit(".", 1)[-1] for entry in pr_gate_unit_selectors}
+    missing_pr_gate = []
+    for exclusion in unit_exclusions:
+        owner_selector = (
+            "com/shaft/test/unittests/*"
+            if exclusion == UNIT_SCOPE_SENTINEL
+            else exclusion.removeprefix("!%regex[.*").removesuffix(".*]")
+        )
+        if owner_selector not in pr_gate_unit_selectors and owner_selector not in pr_gate_simple:
+            missing_pr_gate.append(owner_selector)
+    return missing_pr_gate
+
+
+def validate_browser_matrix_scope_policy(root: Path = ROOT) -> list[str]:
+    workflows = root / ".github" / "workflows"
+    paths = {
+        name: workflows / name
+        for name in ("e2eTests.yml", "e2eLocalTests.yml", "pr-gate.yml")
+    }
+    missing_paths = [name for name, path in paths.items() if not path.is_file()]
+    if missing_paths:
+        return ["browser-matrix scope policy is missing workflow files: " + ", ".join(missing_paths)]
+
+    grid_text = paths["e2eTests.yml"].read_text(encoding="utf-8")
+    local_text = paths["e2eLocalTests.yml"].read_text(encoding="utf-8")
+    pr_gate_text = paths["pr-gate.yml"].read_text(encoding="utf-8")
+    grid_scope = _global_testing_scope(grid_text)
+    local_scope = _global_testing_scope(local_text)
+
+    if UNIT_SCOPE_SENTINEL not in grid_scope:
+        if "--e2e-exclusions" in grid_text:
+            return _validate_dynamic_browser_matrix_scope(
+                root, grid_text, local_text, pr_gate_text, grid_scope, local_scope
+            )
+        return ["e2eTests.yml must mark the environment-independent unit-test exclusion trailer"]
+
+    errors = _validate_base_scope_alignment(grid_scope, local_scope)
+    unit_exclusions = grid_scope[grid_scope.index(UNIT_SCOPE_SENTINEL):]
+    pr_gate_unit_selectors = _pr_gate_unit_selectors(pr_gate_text, root)
+    missing_pr_gate = _missing_pr_gate_owners(unit_exclusions, pr_gate_unit_selectors)
     if missing_pr_gate:
         errors.append(
             "pr-gate.yml must retain unit-test ownership for browser-matrix exclusions: "
@@ -567,7 +696,7 @@ def validate_pr_gate_shaft_engine_unit_selectors(root: Path = ROOT) -> list[str]
     path = root / ".github" / "workflows" / "pr-gate.yml"
     if not path.is_file():
         return ["pr-gate.yml is missing"]
-    selectors = _pr_gate_unit_selectors(path.read_text(encoding="utf-8"))
+    selectors = _pr_gate_unit_selectors(path.read_text(encoding="utf-8"), root)
     missing = [
         name
         for name in REQUIRED_PR_GATE_SHAFT_ENGINE_UNIT_SELECTORS

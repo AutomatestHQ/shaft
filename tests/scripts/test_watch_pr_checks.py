@@ -874,9 +874,18 @@ class QuietUnattendedWatchTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         offenders: list[str] = []
         ce_tests = root / ".chaos-engine" / "tests"
+        # Pinned upstream ChaosEngine overlay guard policy & workflow reference documenting the --admin prohibition.
+        ce_policy_allowlist = {
+            ".chaos-engine/hooks/guard_policies/admin_receipt.py",
+            ".chaos-engine/harness/hooks/guard_policies/admin_receipt.py",
+            ".chaos-engine/skills/ci-cd/references/pr-delivery-workflow.md",
+            ".chaos-engine/harness/skills/ci-cd/references/pr-delivery-workflow.md",
+        }
         for base in (root / "scripts", root / ".chaos-engine", root / "tests" / "scripts"):
             for path in base.rglob("*"):
                 if path.suffix not in {".py", ".md"} or not path.is_file() or path.is_relative_to(ce_tests):
+                    continue
+                if path.relative_to(root).as_posix() in ce_policy_allowlist:
                     continue
                 merge = "gh pr " + "merge"
                 admin = "--" + "admin"

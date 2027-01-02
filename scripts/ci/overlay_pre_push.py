@@ -571,15 +571,57 @@ def _added_test_left_off_selector(selector: str, paths: list[str]) -> list[str]:
     return missing
 
 
-def unselected_unit_test_failures(root: Path, changed: list[str]) -> list[str]:
-    """Refuse a *UnitTest that no PR Gate shard selects (#7310 / #7529).
+def _load_scope_entries(scope_path: Path) -> list[str]:
+    entries: list[str] = []
+    seen: set[str] = set()
+    for raw_line in scope_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if line and line not in seen:
+            seen.add(line)
+            entries.append(line)
+    return entries
 
-    Mirrors ``tests.scripts.test_shard_test_selector.unselected_unit_test_classes``
-    without importing PyYAML: the ``-Dtest`` selector is read with a regex from
-    ``pr-gate.yml``. Classes under ``com/shaft/test/unittests/`` ride the shard-1
-    glob; every other ``*UnitTest`` must be named in the selector. Discovery keeps
-    a case-sensitive ``UnitTest.java`` suffix so Windows ``rglob`` cannot treat
-    ``JunitTest.java`` as a unit-test class (#7627).
+
+def _read_pr_gate_selector_body(root: Path, test_root: Path) -> tuple[str | None, str | None]:
+    from scripts.ci.unit_test_discovery import iter_shardable_unit_test_sources
+
+    pr_gate = root / ".github/workflows/pr-gate.yml"
+    text = pr_gate.read_text(encoding="utf-8")
+    scope_match = re.search(r"--scope-file(?:\s+|=)([^\s)]+)", text)
+    root_match = re.search(r"--test-root(?:\s+|=)([^\s)]+)", text)
+    if scope_match and root_match:
+        scope_path = root / scope_match.group(1).strip("'\"")
+        if not scope_path.is_file():
+            return None, f"PR Gate unit-test scope file is missing: {scope_match.group(1)}"
+        manifest = _load_scope_entries(scope_path)
+        positives = [item for item in manifest if not item.startswith("!")]
+        exclusions = [item for item in manifest if item.startswith("!")]
+        resolved_root = root / root_match.group(1).strip("'\"")
+        if resolved_root.is_dir():
+            seen = set(positives)
+            for path in iter_shardable_unit_test_sources(resolved_root):
+                relative = path.relative_to(resolved_root).as_posix()
+                if relative.startswith("com/shaft/test/unittests/"):
+                    continue
+                if path.stem not in seen:
+                    seen.add(path.stem)
+                    positives.append(path.stem)
+        return ", ".join(positives + exclusions), None
+    match = re.search(r"'-Dtest=([^']*)'", text)
+    if match is None:
+        return None, "PR Gate unit-test step lost its -Dtest selector"
+    return match.group(1), None
+
+
+def unselected_unit_test_failures(root: Path, changed: list[str]) -> list[str]:
+    """Refuse a *UnitTest that no PR Gate shard selects (#7310 / #7529 / #8971).
+
+    Reads either ``--scope-file`` + ``--test-root`` (manifest + convention
+    auto-discovery) or the legacy inline ``'-Dtest=...'`` selector from
+    ``pr-gate.yml``. Classes under ``com/shaft/test/unittests/`` ride the
+    shard-1 glob; every other ``*UnitTest`` must be matched by the resolved
+    selector. Discovery keeps a case-sensitive ``UnitTest.java`` suffix so
+    Windows ``rglob`` cannot treat ``JunitTest.java`` as a unit-test class (#7627).
     """
     from scripts.ci.unit_test_discovery import is_unit_test_source_name, iter_shardable_unit_test_sources
 
@@ -587,6 +629,7 @@ def unselected_unit_test_failures(root: Path, changed: list[str]) -> list[str]:
     if not any(
         is_unit_test_source_name(path)
         or path.endswith(".github/workflows/pr-gate.yml")
+        or path.endswith("scripts/ci/unit-test-scope.txt")
         or (path.startswith("shaft-engine/src/test/java/") and path.endswith("Test.java"))
         for path in normalized
     ):
@@ -595,11 +638,11 @@ def unselected_unit_test_failures(root: Path, changed: list[str]) -> list[str]:
     test_root = root / "shaft-engine/src/test/java"
     if not pr_gate.is_file() or not test_root.is_dir():
         return []
-    match = re.search(r"'-Dtest=([^']*)'", pr_gate.read_text(encoding="utf-8"))
-    if match is None:
-        return ["PR Gate unit-test step lost its -Dtest selector"]
-    named = {entry.strip().rsplit(".", 1)[-1] for entry in match.group(1).split(",")}
-    left_off = _added_test_left_off_selector(match.group(1), normalized)
+    selector_body, error = _read_pr_gate_selector_body(root, test_root)
+    if error is not None or selector_body is None:
+        return [error or "PR Gate unit-test step lost its -Dtest selector"]
+    named = {entry.strip().rsplit(".", 1)[-1] for entry in selector_body.split(",")}
+    left_off = _added_test_left_off_selector(selector_body, normalized)
     left_off_relatives = {
         path.removeprefix("shaft-engine/src/test/java/") for path in left_off
     }
@@ -617,15 +660,14 @@ def unselected_unit_test_failures(root: Path, changed: list[str]) -> list[str]:
             "UnitTest class not selected by PR Gate shards (#7310, #8309): "
             + missing[0]
             + (" (+%d more)" % (len(missing) - 1) if len(missing) > 1 else "")
-            + "; add the class name to -Dtest in .github/workflows/pr-gate.yml "
-            "and a matching !%regex exclusion in e2eTests.yml / e2eLocalTests.yml"
+            + "; add the class name to scripts/ci/unit-test-scope.txt or check unit_test_discovery.py"
         )
     if left_off:
         failures.append(
             "Test class added off the PR Gate shard list (#8106): "
             + left_off[0]
             + (" (+%d more)" % (len(left_off) - 1) if len(left_off) > 1 else "")
-            + "; add the class name to -Dtest in .github/workflows/pr-gate.yml"
+            + "; add the class name to scripts/ci/unit-test-scope.txt"
         )
     return failures
 

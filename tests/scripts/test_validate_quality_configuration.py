@@ -314,8 +314,75 @@ updates:
         local_e2e_workflow = (root / ".github" / "workflows" / "e2eLocalTests.yml").read_text(
             encoding="utf-8"
         )
+        grid_e2e_workflow = (root / ".github" / "workflows" / "e2eTests.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("--e2e-exclusions", local_e2e_workflow)
+        self.assertIn("--scope-file scripts/ci/unit-test-scope.txt", local_e2e_workflow)
+        self.assertIn("--e2e-exclusions", grid_e2e_workflow)
+        self.assertIn("--scope-file scripts/ci/unit-test-scope.txt", grid_e2e_workflow)
 
-        self.assertIn("!%regex[.*com.shaft.test.unittests.*]", local_e2e_workflow)
+    def test_dynamic_browser_matrix_scope_rejects_missing_exclusions_wiring_or_manifest(self):
+        from scripts.ci.validate_quality_configuration import LOCAL_BROWSER_SCOPE_JOBS, NATIVE_SELENIUM_GRID_JOBS
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            workflows = root / ".github" / "workflows"
+            workflows.mkdir(parents=True)
+            scope_file = root / "scripts" / "ci" / "unit-test-scope.txt"
+            scope_file.parent.mkdir(parents=True)
+            scope_file.write_text("com/shaft/test/unittests/*\nExampleUnitTest\n", encoding="utf-8")
+
+            grid_jobs = "\n".join(
+                f"  {name}:\n    steps:\n      - name: Run tests\n"
+                "        run: python3 scripts/ci/shard_test_selector.py --e2e-exclusions "
+                "--scope-file scripts/ci/unit-test-scope.txt --test-root shaft-engine/src/test/java\n"
+                for name in NATIVE_SELENIUM_GRID_JOBS
+            )
+            local_jobs = "\n".join(
+                f"  {name}:\n    steps:\n      - name: Run tests\n"
+                "        run: python3 scripts/ci/shard_test_selector.py --e2e-exclusions "
+                "--scope-file scripts/ci/unit-test-scope.txt --test-root shaft-engine/src/test/java\n"
+                for name in LOCAL_BROWSER_SCOPE_JOBS
+            )
+            (workflows / "e2eTests.yml").write_text(
+                workflow_scope("!%regex[.*DatabaseActions.*]", PLAYWRIGHT_GRID_EXCLUSION, LAZY_GRID_EXCLUSION)
+                + "jobs:\n" + grid_jobs,
+                encoding="utf-8",
+            )
+            (workflows / "e2eLocalTests.yml").write_text(
+                workflow_scope("!%regex[.*DatabaseActions.*]") + "jobs:\n" + local_jobs,
+                encoding="utf-8",
+            )
+            (workflows / "pr-gate.yml").write_text(
+                pr_gate_unit_job(
+                    "python3 scripts/ci/shard_test_selector.py --scope-file scripts/ci/unit-test-scope.txt "
+                    "--test-root shaft-engine/src/test/java"
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual([], validate_browser_matrix_scope_policy(root))
+
+            # Removing --e2e-exclusions from one local job fails closed.
+            (workflows / "e2eLocalTests.yml").write_text(
+                workflow_scope("!%regex[.*DatabaseActions.*]")
+                + "jobs:\n"
+                + local_jobs.replace("--e2e-exclusions", "", 1),
+                encoding="utf-8",
+            )
+            errors = validate_browser_matrix_scope_policy(root)
+            self.assertEqual(1, len(errors))
+            self.assertIn("Windows_Edge_Local", errors[0])
+
+            # Removing unit-test-scope.txt fails closed.
+            (workflows / "e2eLocalTests.yml").write_text(
+                workflow_scope("!%regex[.*DatabaseActions.*]") + "jobs:\n" + local_jobs,
+                encoding="utf-8",
+            )
+            scope_file.unlink()
+            errors_missing = validate_browser_matrix_scope_policy(root)
+            self.assertEqual(1, len(errors_missing))
+            self.assertIn("unit-test-scope.txt", errors_missing[0])
 
     def test_rejects_local_browser_scope_that_omits_pr_gate_owned_unit_tests(self):
         with tempfile.TemporaryDirectory() as temp_dir:
