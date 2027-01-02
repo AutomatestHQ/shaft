@@ -53,11 +53,15 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         String buildTool = DashboardRunValidator.detectBuildTool(repoRoot);
         String scope = DashboardRunValidator.normalizeScope(DashboardJson.str(cfg, "testScope", "all"));
         String scopeId = DashboardJson.str(cfg, "scopeId", "").trim();
-        String platform = DashboardRunValidator.normalizePlatform(DashboardJson.str(cfg, "targetPlatform", "web"));
+        ShaftDashboardConfig dashConfig = YamlConfigLoader.loadOrDefault(repoRoot);
+        String rawPlatform = DashboardJson.str(cfg, "targetPlatform", "").trim();
+        String platform = DashboardRunValidator.normalizePlatform(
+                rawPlatform.isEmpty() ? defaultDeclaredPlatform(dashConfig) : rawPlatform);
         String target = DashboardRunValidator.normalizeTarget(DashboardJson.str(cfg, "target", "local"));
         String browser = DashboardRunValidator.normalizeBrowser(DashboardJson.str(cfg, "browser", ""));
         String profile = DashboardJson.str(cfg, "profile", "").trim();
         String runType = DashboardRunValidator.normalizeRunType(DashboardJson.str(cfg, "runType", "immediate"));
+        validateOptionalOverrideFields(cfg);
         boolean headless = resolveDefaultHeadless(cfg, runType, envOverride, osFamily);
         boolean autoAllure = DashboardJson.bool(cfg, "autoAllure",
                 "nightly".equals(runType) || "scheduled".equals(runType));
@@ -65,7 +69,6 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         Map<String, Object> targetInfo = targetProvider.resolveTarget(repoRoot, platform, target);
         List<String> warnings = collectInitialWarnings(repoRoot, buildTool, targetInfo);
 
-        ShaftDashboardConfig dashConfig = YamlConfigLoader.loadOrDefault(repoRoot);
         ResolvedScope resolvedScope = resolveTaxonomyScope(scope, scopeId, dashConfig, warnings);
         List<String> selectedGroups = DashboardJson.asStringList(cfg.get("groups"));
         TransientSuiteResult transientSuite = maybeBuildTransientSuite(
@@ -114,6 +117,49 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         out.put("warnings", warnings);
         putOptionalPlanFields(out, transientSuite, cfg, cmdArgs);
         return out;
+    }
+
+    private static String defaultDeclaredPlatform(ShaftDashboardConfig dashConfig) {
+        for (String p : dashConfig.platforms()) {
+            if (p != null && !p.isBlank()) {
+                try {
+                    return DashboardRunValidator.normalizePlatform(p);
+                } catch (IllegalArgumentException ignored) {
+                    // Skip unrecognized custom platform tags and continue.
+                }
+            }
+        }
+        return "web";
+    }
+
+    private static void validateOptionalOverrideFields(Map<String, Object> cfg) {
+        validateOptionalField(cfg, "branch", DashboardRunValidator.SAFE_BRANCH, true, true);
+        validateOptionalField(cfg, "emulatorAvd", DashboardRunValidator.SAFE_DEVICE_NAME, true, false);
+        validateOptionalField(cfg, "cloudAppUrl", DashboardRunValidator.SAFE_CLI_ARG, false, true);
+        validateOptionalField(cfg, "simDevice", DashboardRunValidator.SAFE_DEVICE_NAME, true, true);
+        validateOptionalField(cfg, "simOs", DashboardRunValidator.SAFE_TOKEN, false, false);
+        validateOptionalField(cfg, "cloudDevice", DashboardRunValidator.SAFE_CLI_ARG, false, false);
+        validateOptionalField(cfg, "cloudOsVersion", DashboardRunValidator.SAFE_CLI_ARG, false, false);
+        validateOptionalField(cfg, "mobileUdid", DashboardRunValidator.SAFE_CLI_ARG, true, false);
+        validateOptionalField(cfg, "siblingRepo", DashboardRunValidator.SAFE_CLI_ARG, false, false);
+    }
+
+    private static void validateOptionalField(
+            Map<String, Object> cfg,
+            String field,
+            java.util.regex.Pattern allowedPattern,
+            boolean disallowLeadingDash,
+            boolean disallowTraversal) {
+        String value = DashboardJson.str(cfg, field, "").trim();
+        if (value.isEmpty()) {
+            return;
+        }
+        boolean invalid = (disallowLeadingDash && value.startsWith("-"))
+                || (disallowTraversal && value.contains(".."))
+                || !allowedPattern.matcher(value).matches();
+        if (invalid) {
+            throw new IllegalArgumentException("Invalid " + field + ": contains disallowed characters");
+        }
     }
 
     private static List<String> collectInitialWarnings(

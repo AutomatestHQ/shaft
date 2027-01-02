@@ -12,6 +12,8 @@ From the repository root, compile this module without the test suite:
 mvn -pl shaft-dashboard -am -DskipTests package
 ```
 
+Running `mvn -pl shaft-dashboard -am -DskipTests install` also refreshes the local `~/.m2/repository` `-standalone.jar` copy while keeping the shaded artifact detached from Maven Central releases.
+
 Published product usage stays on the user guide: [https://docs.automatest.org/shaft/](https://docs.automatest.org/shaft/).
 
 ## Agents

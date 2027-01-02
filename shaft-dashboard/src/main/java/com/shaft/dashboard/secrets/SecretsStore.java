@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -25,6 +26,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -35,6 +38,63 @@ import java.util.stream.Stream;
 public final class SecretsStore {
 
     private static final String SECRETS_REL = "src/main/resources/properties/secrets.properties";
+    private static final String MASK = "***";
+    private static final long LITERALS_CACHE_TTL_MS = 5_000L;
+
+    /** Three-part JWT token pattern (ReDoS-free linear scan). */
+    private static final Pattern JWT_RE = Pattern.compile(
+            "\\beyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b");
+
+    /** HTTP Bearer token scheme credentials. */
+    private static final Pattern BEARER_SCHEME_RE = Pattern.compile(
+            "(?i)\\b(Bearer\\s+)[A-Za-z0-9._~+/=-]{6,}");
+
+    /** HTTP Basic base64 credentials (requires digits/base64 punctuation or mixed internal case so English prose is not masked). */
+    private static final Pattern BASIC_SCHEME_RE = Pattern.compile(
+            "\\b((?i:Basic)\\s+)(?=[A-Za-z0-9+/=]{8,}(?:\\s|$))(?=[A-Za-z0-9+/]*(?:[0-9+/=]|[a-z][A-Z]))[A-Za-z0-9+/]{8,}={0,2}(?![A-Za-z0-9_])");
+
+    /** Cookie / Set-Cookie headers mask full value including semicolon-delimited cookies. */
+    private static final Pattern COOKIE_HEADER_RE = Pattern.compile(
+            "(?i)\\b((?:Set-)?Cookie)(\"?\\s*[:=]\\s*[\"']?)([^\\r\\n\"'}]+)");
+
+    /** Sensitive HTTP headers with arbitrary non-newline values. */
+    private static final Pattern SENSITIVE_HEADER_RE = Pattern.compile(
+            "(?i)\\b((?:Proxy-)?Authorization|X-Api-Key|X-Auth-Token)(\"?\\s*[:=]\\s*[\"']?)([^\\r\\n\"'&;},]+)");
+
+    /** Embedded URL basic-auth credentials ({@code https://user:pass@host}). */
+    private static final Pattern URL_CREDENTIAL_RE = Pattern.compile(
+            "(https?://[^:@/\\s]{1,120}:)([^@/\\s]{1,256})(@)");
+
+    /** CLI flag with space-separated secret argument ({@code --token <val>}, {@code --password "<val>"}). */
+    private static final Pattern CLI_FLAG_SECRET_RE = Pattern.compile(
+            "(?i)(--(?:auth-?token|access-?token|refresh-?token|api-?token|session-?token|token"
+                    + "|access-?key|api-?key|secret-?key|client-?secret|secret"
+                    + "|passphrase|password|passwd|session-?id)\\s+)"
+                    + "(?:\"([^\"\\r\\n]+)\"|'([^'\\r\\n]+)'|(?!-)([^\\s\"']+))");
+
+    /** Flat linear-time key-value scanner; key sensitivity is checked in Java to prevent ReDoS. */
+    private static final Pattern GENERIC_KV_RE = Pattern.compile(
+            "([A-Za-z0-9_.-]{2,80})("
+                    + "(?:\\\\\"\\s*:\\s*\\\\\")([^\\\\\"\\r\\n]*)\\\\\""
+                    + "|(?:\"\\s*:\\s*\"|\\s*[:=]\\s*\")([^\"\\r\\n]*)\""
+                    + "|(?:'\\s*:\\s*'|\\s*[:=]\\s*')([^'\\r\\n]*)'"
+                    + "|(\\s*[:=]\\s*)([^\\s\"'&;,}\\\\)]+))");
+
+    private static final Set<String> SENSITIVE_KEY_EXACT = Set.of(
+            "token", "auth_token", "authtoken", "access_token", "accesstoken",
+            "refresh_token", "refreshtoken", "id_token", "idtoken",
+            "session_token", "sessiontoken", "bearer_token", "bearertoken",
+            "api_token", "apitoken", "csrf_token", "csrftoken", "jwt",
+            "access_key", "accesskey", "api_key", "apikey",
+            "secret_key", "secretkey", "private_key", "privatekey",
+            "signing_key", "signingkey", "client_secret", "clientsecret",
+            "app_secret", "appsecret", "secret",
+            "password", "passwd", "passphrase", "pwd",
+            "session_id", "sessionid", "jsessionid", "phpsessid",
+            "authorization", "proxy_authorization", "x_api_key", "x_auth_token",
+            "cookie", "set_cookie", "credential", "credentials");
+
+    private record CachedLiterals(List<String> values, long loadedAtMs, long secretsMtimeMs) {}
 
     /**
      * Parsed JWT claims metadata (never includes the raw token).
@@ -42,6 +102,7 @@ public final class SecretsStore {
     public record JwtMetadata(long iatEpochSec, long expEpochSec, long remainingMinutes, boolean expired) {}
 
     private final Path repoRoot;
+    private volatile @Nullable CachedLiterals cachedLiterals;
 
     /** Creates a secrets store rooted at {@code repoRoot}. */
     public SecretsStore(Path repoRoot) {
@@ -165,6 +226,7 @@ public final class SecretsStore {
                 : new ArrayList<>();
         List<String> merged = mergePropertyLines(lines, validated);
         HostEnvSupport.writeOwnerOnly(secretsFile, String.join("\n", merged) + "\n");
+        cachedLiterals = null;
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
@@ -196,6 +258,7 @@ public final class SecretsStore {
             payload.put(field, rawToken.trim());
         }
         HostEnvSupport.writeOwnerOnly(target, DashboardJson.pretty(payload) + "\n");
+        cachedLiterals = null;
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
         out.put("sessionFile", resolveRealRepoRoot().relativize(target).toString().replace('\\', '/'));
@@ -287,20 +350,247 @@ public final class SecretsStore {
         return !upper.startsWith("YOUR_") && !upper.contains("PASTE");
     }
 
-    /** Redacts any configured secret values from {@code text} before emitting logs. */
+    /**
+     * Redacts configured {@code secrets.properties} values, configured/discovered session-file tokens,
+     * and generic credential patterns (auth tokens, access keys, bearer headers, session IDs,
+     * passphrases, JWTs, and URL credentials) from {@code text} before emitting logs or diagnostic bundles.
+     */
     public String redact(@Nullable String text) {
         if (text == null || text.isEmpty()) {
             return "";
         }
+        String out = redactKnownValues(text);
+        out = redactGenericPatterns(out);
+        return out;
+    }
+
+    private String redactKnownValues(String text) {
+        List<String> ordered = resolveCachedLiterals();
+        if (ordered.isEmpty()) {
+            return text;
+        }
         String out = text;
-        Properties stored = loadPropertiesQuiet(repoRoot.resolve(SECRETS_REL));
+        for (String val : ordered) {
+            out = out.replace(val, MASK);
+        }
+        return out;
+    }
+
+    private List<String> resolveCachedLiterals() {
+        long now = System.currentTimeMillis();
+        Path secretsFile = repoRoot.resolve(SECRETS_REL);
+        long currentMtime = lastModifiedQuiet(secretsFile);
+        CachedLiterals snap = cachedLiterals;
+        if (snap != null
+                && snap.secretsMtimeMs() == currentMtime
+                && (now - snap.loadedAtMs()) < LITERALS_CACHE_TTL_MS) {
+            return snap.values();
+        }
+        Set<String> literals = new LinkedHashSet<>();
+        Properties stored = loadPropertiesQuiet(secretsFile);
         for (String name : stored.stringPropertyNames()) {
             String val = stored.getProperty(name);
             if (val != null && val.length() >= 4) {
-                out = out.replace(val, "***");
+                literals.add(val);
             }
         }
-        return out;
+        collectSessionLiteralValues(literals);
+        List<String> ordered = new ArrayList<>(literals);
+        ordered.sort(Comparator.comparingInt(String::length).reversed());
+        List<String> immutable = List.copyOf(ordered);
+        cachedLiterals = new CachedLiterals(immutable, now, currentMtime);
+        return immutable;
+    }
+
+    private static long lastModifiedQuiet(Path file) {
+        try {
+            return Files.isRegularFile(file) && !Files.isSymbolicLink(file)
+                    ? Files.getLastModifiedTime(file).toMillis()
+                    : -1L;
+        } catch (IOException e) {
+            return -1L;
+        }
+    }
+
+    private void collectSessionLiteralValues(Set<String> out) {
+        SecretsConfig yamlSecrets = YamlConfigLoader.loadOrDefault(repoRoot).secrets();
+        Path realRoot = resolveRealRepoRootQuiet();
+        if (realRoot != null) {
+            for (SessionFileConfig sf : yamlSecrets.sessionFiles()) {
+                if (sf.path().isBlank() || hasInvalidSessionPathChars(sf.path())) {
+                    continue;
+                }
+                Path file = resolveConfiguredSessionPath(sf.path(), realRoot);
+                if (file != null && Files.isRegularFile(file)) {
+                    String field = sf.field().isBlank() ? "token" : sf.field();
+                    addSessionLiteralIfSensitive(readSessionFieldQuiet(file, field), out);
+                }
+            }
+        }
+        for (Path file : findSessionJsonFiles()) {
+            collectSessionLiteralsFromJson(file, out);
+        }
+    }
+
+    private static void collectSessionLiteralsFromJson(Path file, Set<String> out) {
+        try {
+            Map<String, Object> parsed = DashboardJson.parseObject(Files.readString(file, StandardCharsets.UTF_8));
+            collectSessionLiteralsFromMap(parsed, out);
+            Object nestedProps = parsed.get("properties");
+            if (nestedProps instanceof Map<?, ?> propsMap) {
+                collectSessionLiteralsFromMap(DashboardJson.asObjectMap(propsMap), out);
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Malformed or unreadable session JSON skipped cleanly.
+        }
+    }
+
+    private static void collectSessionLiteralsFromMap(Map<String, Object> map, Set<String> out) {
+        for (Map.Entry<String, Object> entry : map.entrySet()) {
+            if (!(entry.getValue() instanceof String s)) {
+                continue;
+            }
+            if (looksLikeJwt(s) || isSensitiveKeyName(entry.getKey())) {
+                addSessionLiteralIfSensitive(s, out);
+            }
+        }
+    }
+
+    private static void addSessionLiteralIfSensitive(@Nullable String raw, Set<String> out) {
+        if (raw == null) {
+            return;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() >= 8 && isConfiguredValue(trimmed)) {
+            out.add(trimmed);
+        }
+    }
+
+    /** Redacts generic credential patterns (JWTs, Bearer/Basic headers, Cookies, URL passwords, CLI flags, and key-value secrets). */
+    static String redactGenericPatterns(String input) {
+        String out = JWT_RE.matcher(input).replaceAll(MASK);
+        out = URL_CREDENTIAL_RE.matcher(out).replaceAll("$1" + MASK + "$3");
+        out = COOKIE_HEADER_RE.matcher(out).replaceAll("$1$2" + MASK);
+        out = SENSITIVE_HEADER_RE.matcher(out).replaceAll("$1$2" + MASK);
+        out = BEARER_SCHEME_RE.matcher(out).replaceAll("$1" + MASK);
+        out = BASIC_SCHEME_RE.matcher(out).replaceAll("$1" + MASK);
+        out = redactCliFlagSecrets(out);
+        return redactSensitiveKeyValues(out);
+    }
+
+    private static String redactCliFlagSecrets(String text) {
+        Matcher m = CLI_FLAG_SECRET_RE.matcher(text);
+        if (!m.find()) {
+            return text;
+        }
+        StringBuilder sb = new StringBuilder(text.length());
+        do {
+            String prefix = m.group(1);
+            String replacement;
+            if (m.group(2) != null) {
+                replacement = isSafeNonSecretValue(m.group(2)) ? m.group(0) : prefix + "\"" + MASK + "\"";
+            } else if (m.group(3) != null) {
+                replacement = isSafeNonSecretValue(m.group(3)) ? m.group(0) : prefix + "'" + MASK + "'";
+            } else {
+                String bare = m.group(4);
+                replacement = (bare == null || isSafeNonSecretValue(bare)) ? m.group(0) : prefix + MASK;
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        } while (m.find());
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private static String redactSensitiveKeyValues(String text) {
+        Matcher m = GENERIC_KV_RE.matcher(text);
+        if (!m.find()) {
+            return text;
+        }
+        StringBuilder sb = new StringBuilder(text.length());
+        do {
+            String key = m.group(1);
+            String replacement = buildRedactedKvReplacement(m, key);
+            if (replacement != null) {
+                m.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+            } else {
+                m.appendReplacement(sb, Matcher.quoteReplacement(m.group(0)));
+            }
+        } while (m.find());
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private static @Nullable String buildRedactedKvReplacement(Matcher m, String key) {
+        if (!isSensitiveKeyName(key)) {
+            return null;
+        }
+        for (int groupIdx : new int[]{3, 4, 5}) {
+            String quotedVal = m.group(groupIdx);
+            if (quotedVal != null) {
+                if (isSafeNonSecretValue(quotedVal)) {
+                    return null;
+                }
+                String full = m.group(0);
+                int valStart = m.start(groupIdx) - m.start(0);
+                int valEnd = m.end(groupIdx) - m.start(0);
+                return full.substring(0, valStart) + MASK + full.substring(valEnd);
+            }
+        }
+        String bareSep = m.group(6);
+        String bareVal = m.group(7);
+        if (bareSep != null && bareVal != null && !isSafeNonSecretValue(bareVal)) {
+            return key + bareSep + MASK;
+        }
+        return null;
+    }
+
+    private static boolean isSafeNonSecretValue(String value) {
+        String trimmed = value.trim();
+        return trimmed.isEmpty()
+                || MASK.equals(trimmed)
+                || "[REDACTED]".equalsIgnoreCase(trimmed)
+                || trimmed.startsWith("${");
+    }
+
+    private static boolean isSensitiveKeyName(@Nullable String rawKey) {
+        if (rawKey == null || rawKey.isBlank()) {
+            return false;
+        }
+        String orig = stripKeyPrefix(rawKey.trim());
+        String normalized = orig.toLowerCase(Locale.ROOT).replace('-', '_');
+        return SENSITIVE_KEY_EXACT.contains(normalized) || matchesSensitiveSuffix(orig, normalized);
+    }
+
+    private static String stripKeyPrefix(String trimmed) {
+        if (trimmed.startsWith("-D") && trimmed.length() > 2) {
+            return trimmed.substring(2);
+        }
+        int start = 0;
+        while (start < trimmed.length() && trimmed.charAt(start) == '-') {
+            start++;
+        }
+        return start > 0 ? trimmed.substring(start) : trimmed;
+    }
+
+    private static boolean matchesSensitiveSuffix(String orig, String normalized) {
+        boolean sameLength = orig.length() == normalized.length();
+        for (String sensitive : SENSITIVE_KEY_EXACT) {
+            if (normalized.length() > sensitive.length() && normalized.endsWith(sensitive)) {
+                int suffixStart = normalized.length() - sensitive.length();
+                char prev = normalized.charAt(suffixStart - 1);
+                if (prev == '_' || prev == '.') {
+                    return true;
+                }
+                if (sameLength && isCamelBoundary(orig.charAt(suffixStart - 1), orig.charAt(suffixStart))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isCamelBoundary(char prev, char next) {
+        return (Character.isLowerCase(prev) || Character.isDigit(prev)) && Character.isUpperCase(next);
     }
 
     /** Discovers JWT session files and parses {@code exp}/{@code iat} metadata without exposing tokens. */

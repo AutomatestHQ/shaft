@@ -592,7 +592,9 @@ class DashboardServerApiRoutesTest {
                 "--shaft-interactive-border: #64748b",
                 "--shaft-control-border: #64748b",
                 "--shaft-focus-ring: #cbd5e1",
-                "--shaft-link: #38bdf8"}) {
+                "--shaft-link: #38bdf8",
+                "--banner-warn-bg: #2d2a1e",
+                "--banner-err-bg: #311b22"}) {
             assertTrue(block.contains(cssVar), cssVar);
         }
     }
@@ -669,5 +671,90 @@ class DashboardServerApiRoutesTest {
                         .POST(HttpRequest.BodyPublishers.ofString(body))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void runnerPreviewRejectsInjectionCharsDefaultsDeclaredPlatformAndServesUiFixes(@TempDir Path repo)
+            throws Exception {
+        Files.writeString(repo.resolve("pom.xml"), "<project/>", StandardCharsets.UTF_8);
+        Path assets = Files.createDirectories(repo.resolve("assets"));
+        Files.writeString(assets.resolve("light.svg"), "<svg/>", StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                project:
+                  name: MobileOnly
+                  platforms: [android, ios]
+                brand:
+                  logo: assets/light.svg
+                  defaultTheme: light
+                  lockTheme: true
+                  allowedThemes: [light]
+                """, StandardCharsets.UTF_8);
+
+        DashboardServer server = new DashboardServer(repo);
+        int port = server.start(0);
+        HttpClient http = HttpClient.newHttpClient();
+        try {
+            // #8980: omitted targetPlatform defaults to first declared platform (android)
+            HttpResponse<String> defaultPlat = post(http, port, server.getSessionToken(),
+                    "/api/runner/preview", "{\"testScope\":\"all\"}");
+            assertEquals(200, defaultPlat.statusCode());
+            assertEquals("android", DashboardJson.parseObject(defaultPlat.body()).get("targetPlatform"));
+
+            // #8984: injection characters in branch, emulatorAvd, cloudAppUrl, simDevice, simOs, mobileUdid -> HTTP 400
+            for (String payload : new String[]{
+                    "{\"testScope\":\"all\",\"branch\":\"main;id\"}",
+                    "{\"testScope\":\"all\",\"branch\":\"-flag\"}",
+                    "{\"testScope\":\"all\",\"emulatorAvd\":\"avd`id`\"}",
+                    "{\"testScope\":\"all\",\"emulatorAvd\":\"-flag\"}",
+                    "{\"testScope\":\"all\",\"cloudAppUrl\":\"bs://abc;whoami\"}",
+                    "{\"testScope\":\"all\",\"simDevice\":\"iPhone;id\"}",
+                    "{\"testScope\":\"all\",\"simDevice\":\"-flag\"}",
+                    "{\"testScope\":\"all\",\"simOs\":\"18.2;id\"}",
+                    "{\"testScope\":\"all\",\"cloudDevice\":\"Pixel;id\"}",
+                    "{\"testScope\":\"all\",\"cloudOsVersion\":\"14;id\"}",
+                    "{\"testScope\":\"all\",\"mobileUdid\":\"-unsafe\"}",
+                    "{\"testScope\":\"all\",\"siblingRepo\":\"repo;id\"}"
+            }) {
+                HttpResponse<String> rejected = post(http, port, server.getSessionToken(),
+                        "/api/runner/preview", payload);
+                assertEquals(400, rejected.statusCode(), "Expected HTTP 400 for payload: " + payload);
+                assertTrue(rejected.body().contains("error"), rejected.body());
+            }
+
+            // #8978: /api/config exposes lockTheme, allowedThemes, and null darkLogoUrl when hasDarkLogo is false
+            HttpResponse<String> cfgRes = get(http, port, "/api/config");
+            assertEquals(200, cfgRes.statusCode());
+            @SuppressWarnings("unchecked")
+            var brandMap = (java.util.Map<String, Object>) DashboardJson.parseObject(cfgRes.body()).get("brand");
+            assertEquals(Boolean.FALSE, brandMap.get("hasDarkLogo"));
+            org.junit.jupiter.api.Assertions.assertNull(brandMap.get("darkLogoUrl"));
+            assertEquals(Boolean.TRUE, brandMap.get("lockTheme"));
+            assertEquals(java.util.List.of("light"), brandMap.get("allowedThemes"));
+
+            // #8976, #8977, #8979, #8980, #8983: served web assets contain expected fixes
+            String css = get(http, port, "/styles.css").body();
+            assertTrue(css.contains("--banner-warn-bg:"));
+            assertFalse(css.contains(".data-table th, .data-table td { overflow-wrap: anywhere; }"));
+            assertTrue(css.contains(".overview-doc-table"));
+
+            String appJs = get(http, port, "/app.js").body();
+            assertTrue(appJs.contains("renderInlineMarkdown"));
+            assertTrue(appJs.contains("configurePolicy"));
+
+            String themeJs = get(http, port, "/theme.js").body();
+            assertTrue(themeJs.contains("configurePolicy"));
+
+            String pipelinesJs = get(http, port, "/pipelines.js").body();
+            assertTrue(pipelinesJs.contains("class=\"kpi-card\""));
+            assertTrue(pipelinesJs.contains("class=\"kpi-value\""));
+            assertFalse(pipelinesJs.contains("class=\"kpi-val\""));
+
+            String runnerJs = get(http, port, "/runner.js").body();
+            assertTrue(runnerJs.contains("initPlatformPicker"));
+            assertTrue(runnerJs.contains("'run-verbose-mobile-logs'"));
+        } finally {
+            server.stop();
+        }
     }
 }

@@ -2,9 +2,63 @@
   const D = window.ShaftDash;
   const { state, apiGet, apiPost, esc, showToast, switchTab } = D;
 
+  const PLATFORM_OPTIONS = [
+    { value: 'web', label: 'Web (Selenium / Playwright)' },
+    { value: 'api', label: 'API' },
+    { value: 'android', label: 'Android' },
+    { value: 'ios', label: 'iOS' },
+    { value: 'desktop', label: 'Desktop' }
+  ];
+
   let headlessUserTouched = false;
+  let platformUserTouched = false;
+  let lastPlatformsKey = null;
+
+  function getDeclaredPlatforms() {
+    const raw = state.config?.project?.platforms;
+    if (!Array.isArray(raw) || raw.length === 0) return [];
+    const validValues = new Set(PLATFORM_OPTIONS.map(o => o.value));
+    const seen = new Set();
+    const out = [];
+    raw.forEach(item => {
+      let norm = String(item || '').trim().toLowerCase();
+      if (norm === 'iphone' || norm === 'ipad' || norm === 'tvos') norm = 'ios';
+      if (validValues.has(norm) && !seen.has(norm)) {
+        seen.add(norm);
+        out.push(norm);
+      }
+    });
+    return out;
+  }
+
+  function initPlatformPicker() {
+    const platSel = document.getElementById('run-platform');
+    if (!platSel) return;
+    const prev = platSel.value;
+    const declared = getDeclaredPlatforms();
+    const platformsKey = declared.join(',');
+    if (lastPlatformsKey !== platformsKey) {
+      platformUserTouched = false;
+      lastPlatformsKey = platformsKey;
+    }
+    const options = declared.length > 0
+      ? declared.map(v => PLATFORM_OPTIONS.find(o => o.value === v)).filter(Boolean)
+      : PLATFORM_OPTIONS;
+    platSel.innerHTML = options.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+    if (platformUserTouched && options.some(o => o.value === prev)) {
+      platSel.value = prev;
+    } else if (options.length > 0) {
+      platSel.value = options[0].value;
+    }
+    const cloudMobileBtn = document.querySelector('#runner-preset-bar [data-run-preset="cloud-mobile"]');
+    if (cloudMobileBtn) {
+      const hasMobile = declared.length === 0 || declared.includes('android') || declared.includes('ios');
+      cloudMobileBtn.classList.toggle('hidden', !hasMobile);
+    }
+  }
 
   function initRunnerPickers() {
+    initPlatformPicker();
     const cat = state.catalog || {};
     const scopes = cat.scopes || [];
     const scopeSel = document.getElementById('run-scope');
@@ -590,9 +644,14 @@
     }
     updatePreview();
   });
-  ['run-platform', 'run-target', 'run-cloud-app', 'run-profile', 'run-browser', 'run-scope-id', 'run-custom-method',
+  document.getElementById('run-platform')?.addEventListener('change', () => {
+    platformUserTouched = true;
+    updatePreview();
+  });
+  ['run-target', 'run-cloud-app', 'run-profile', 'run-browser', 'run-scope-id', 'run-custom-method',
     'matrix-browsers', 'matrix-targets', 'run-emulator-avd', 'run-sim-device', 'run-sim-os',
-    'run-cloud-device', 'run-cloud-os', 'run-cloud-app-url', 'run-maven-profile', 'run-sibling-branch']
+    'run-cloud-device', 'run-cloud-os', 'run-cloud-app-url', 'run-maven-profile', 'run-sibling-branch',
+    'run-verbose-mobile-logs']
     .forEach(id => document.getElementById(id)?.addEventListener('change', () => updatePreview()));
 
   document.getElementById('run-sibling-repo')?.addEventListener('change', async e => {
@@ -652,7 +711,9 @@
       const k = btn.dataset.runPreset;
       document.querySelectorAll('#runner-preset-bar .preset-chip').forEach(c => c.classList.toggle('active', c === btn));
       if (k === 'all-headed') {
-        document.getElementById('run-platform').value = 'web';
+        const declared = getDeclaredPlatforms();
+        const defaultPlat = declared.length > 0 ? declared[0] : 'web';
+        document.getElementById('run-platform').value = defaultPlat;
         document.getElementById('run-target').value = 'local';
         document.getElementById('run-type').value = 'immediate';
         document.getElementById('run-scope').value = 'all';
@@ -670,7 +731,11 @@
         populateScopeOptions();
         updatePreview();
       } else if (k === 'cloud-mobile') {
-        document.getElementById('run-platform').value = 'android';
+        const declared = getDeclaredPlatforms();
+        const mobilePlat = declared.length > 0
+          ? (declared.find(p => p === 'android' || p === 'ios') || declared[0])
+          : 'android';
+        document.getElementById('run-platform').value = mobilePlat;
         document.getElementById('run-target').value = 'browserstack';
         document.getElementById('run-scope').value = 'all';
         refreshCloudApps(false);

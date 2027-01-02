@@ -1088,4 +1088,116 @@ class YamlConfigAndBrandPackTest {
             // Symlink creation restricted on some filesystems.
         }
     }
+
+    @Test
+    void supportsLightOnlyThemeLockingAllowedThemesAndNullDarkLogoUrlWhenAbsent(@TempDir Path repo) throws Exception {
+        Path assets = Files.createDirectories(repo.resolve("assets"));
+        Files.writeString(assets.resolve("light.svg"), "<svg/>", StandardCharsets.UTF_8);
+
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                brand:
+                  accentColor: "#005596"
+                  logo: assets/light.svg
+                  defaultTheme: light
+                  lockTheme: true
+                  allowedThemes:
+                    - light
+                """, StandardCharsets.UTF_8);
+
+        ShaftDashboardConfig cfg = YamlConfigLoader.loadOrDefault(repo);
+        BrandPack brand = cfg.brand();
+        assertTrue(brand.lockTheme());
+        assertEquals(List.of("light"), brand.allowedThemes());
+        assertEquals(List.of("light"), brand.effectiveAllowedThemes());
+        assertEquals("light", brand.effectiveDefaultTheme());
+
+        Map<String, Object> pub = brand.toPublicMap();
+        assertEquals(true, pub.get("hasLogo"));
+        assertEquals("/api/brand/logo", pub.get("logoUrl"));
+        assertEquals(false, pub.get("hasDarkLogo"));
+        assertNull(pub.get("darkLogoUrl"), "darkLogoUrl must be null when hasDarkLogo is false");
+        assertEquals(true, pub.get("lockTheme"));
+        assertEquals(List.of("light"), pub.get("allowedThemes"));
+        assertEquals("light", pub.get("defaultTheme"));
+
+        // lockTheme=true with only defaultTheme locks effectiveAllowedThemes to [defaultTheme]
+        Path lockOnlyJson = repo.resolve("lock-only.json");
+        Files.writeString(lockOnlyJson, "{\"defaultTheme\":\"light\",\"lockTheme\":true}", StandardCharsets.UTF_8);
+        BrandPack lockOnly = BrandPack.fromJsonFile(repo, lockOnlyJson);
+        assertEquals(List.of("light"), lockOnly.effectiveAllowedThemes());
+
+        // allowedThemes without explicit defaultTheme defaults effectiveDefaultTheme to first allowed entry
+        Path allowedOnlyJson = repo.resolve("allowed-only.json");
+        Files.writeString(allowedOnlyJson, "{\"allowedThemes\":[\"light\",\"system\"]}", StandardCharsets.UTF_8);
+        BrandPack allowedOnly = BrandPack.fromJsonFile(repo, allowedOnlyJson);
+        assertEquals("light", allowedOnly.effectiveDefaultTheme());
+        assertEquals(List.of("light", "system"), allowedOnly.effectiveAllowedThemes());
+
+        // Fail-closed strict validation on invalid lockTheme, invalid allowedThemes, or mismatched defaultTheme
+        Path badLock = repo.resolve("bad-lock.json");
+        Files.writeString(badLock, "{\"lockTheme\":\"maybe\"}", StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> BrandPack.fromJsonFile(repo, badLock));
+
+        Path badAllowed = repo.resolve("bad-allowed.json");
+        Files.writeString(badAllowed, "{\"allowedThemes\":[\"neon\"]}", StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> BrandPack.fromJsonFile(repo, badAllowed));
+
+        Path mismatch = repo.resolve("mismatch.json");
+        Files.writeString(mismatch, "{\"defaultTheme\":\"dark\",\"allowedThemes\":[\"light\"]}", StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> BrandPack.fromJsonFile(repo, mismatch));
+
+        // Direct BrandPack.validateAllowedThemes coverage (null, blank, mixed-case, dedup, invalid)
+        assertEquals(List.of(), BrandPack.validateAllowedThemes(null));
+        assertEquals(List.of(), BrandPack.validateAllowedThemes(List.of()));
+        assertEquals(List.of("light", "system"), BrandPack.validateAllowedThemes(
+                java.util.Arrays.asList(" LIGHT ", "", "   ", null, "System", "light")));
+        assertThrows(IllegalArgumentException.class,
+                () -> BrandPack.validateAllowedThemes(List.of("light", "ultraviolet")));
+
+        // lockTheme=true with string boolean, defaultTheme=null, and canonical constructor mismatch guard
+        Path lockTrueStrJson = repo.resolve("lock-str-true.json");
+        Files.writeString(lockTrueStrJson, "{\"lockTheme\":\"true\"}", StandardCharsets.UTF_8);
+        BrandPack lockDefault = BrandPack.fromJsonFile(repo, lockTrueStrJson);
+        assertTrue(lockDefault.lockTheme());
+        assertEquals("system", lockDefault.effectiveDefaultTheme());
+        assertEquals(List.of("system"), lockDefault.effectiveAllowedThemes());
+
+        Path lockFalseStrJson = repo.resolve("lock-str-false.json");
+        Files.writeString(lockFalseStrJson, "{\"lockTheme\":\"false\",\"allowedThemes\":[\"light\",\"dark\"]}",
+                StandardCharsets.UTF_8);
+        BrandPack lockFalse = BrandPack.fromJsonFile(repo, lockFalseStrJson);
+        assertFalse(lockFalse.lockTheme());
+        assertEquals(List.of("light", "dark"), lockFalse.effectiveAllowedThemes());
+        assertThrows(IllegalArgumentException.class, () -> new BrandPack(
+                "#005596", null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, "dark",
+                null, null, null, null, null, null, false, List.of("light")));
+
+        // Lenient YAML falls back cleanly with warnings
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                brand:
+                  defaultTheme: dark
+                  lockTheme: notabool
+                  allowedThemes:
+                    - invalidMode
+                """, StandardCharsets.UTF_8);
+        ShaftDashboardConfig lenientBadAllowed = YamlConfigLoader.loadOrDefault(repo);
+        assertFalse(lenientBadAllowed.brand().lockTheme());
+        assertFalse(lenientBadAllowed.configWarnings().isEmpty());
+
+        Files.writeString(repo.resolve("shaft-dashboard.yaml"), """
+                version: 1
+                brand:
+                  defaultTheme: dark
+                  lockTheme: notabool
+                  allowedThemes:
+                    - light
+                """, StandardCharsets.UTF_8);
+        ShaftDashboardConfig lenient = YamlConfigLoader.loadOrDefault(repo);
+        assertFalse(lenient.brand().lockTheme());
+        assertEquals("light", lenient.brand().effectiveDefaultTheme());
+        assertFalse(lenient.configWarnings().isEmpty());
+    }
 }

@@ -344,4 +344,64 @@ class TransientSuiteXmlBuilderTest {
         assertTrue(relRendered.startsWith("target/shaft-dashboard/suites/suite-"), relRendered);
         assertFalse(relRendered.contains(".."), relRendered);
     }
+
+    @Test
+    void testFilterMatchesDeclaredChildParameterStrictlyAndAvoidsShortSubstringLeaks(@TempDir Path repo)
+            throws Exception {
+        Path suitesDir = Files.createDirectories(repo.resolve("src/test/resources/suites"));
+        Files.writeString(suitesDir.resolve("bilingual.xml"), """
+                <suite name="BilingualSuite">
+                  <test name="Billing Settlement">
+                    <parameter name="language" value="en"/>
+                    <classes><class name="com.example.BillingEnTest"/></classes>
+                  </test>
+                  <test name="Billing Settlement - Arabic">
+                    <parameter name="language" value="ar"/>
+                    <classes><class name="com.example.BillingArTest"/></classes>
+                  </test>
+                  <test name="Sample Scenarios">
+                    <parameter name="language" value="en"/>
+                    <classes><class name="com.example.SampleEnTest"/></classes>
+                  </test>
+                  <test name="Sample Scenarios - Arabic">
+                    <parameter name="language" value="ar"/>
+                    <classes><class name="com.example.SampleArTest"/></classes>
+                  </test>
+                </suite>
+                """, StandardCharsets.UTF_8);
+
+        // Filtering language=en must NOT leak Arabic tests even though "settlement" and "scenarios" contain "en"
+        String enXml = TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites/bilingual.xml",
+                Map.of(), Map.of(), Map.of("language", "en"), List.of(), List.of());
+        assertTrue(enXml.contains("BillingEnTest"));
+        assertTrue(enXml.contains("SampleEnTest"));
+        assertFalse(enXml.contains("BillingArTest"));
+        assertFalse(enXml.contains("SampleArTest"));
+
+        // Filtering language=ar must NOT leak English tests even though "scenarios" contains "ar"
+        String arXml = TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites/bilingual.xml",
+                Map.of(), Map.of(), Map.of("language", "ar"), List.of(), List.of());
+        assertTrue(arXml.contains("BillingArTest"));
+        assertTrue(arXml.contains("SampleArTest"));
+        assertFalse(arXml.contains("BillingEnTest"));
+        assertFalse(arXml.contains("SampleEnTest"));
+
+        // Without child <parameter name="language">, 2-letter substrings inside words must NOT match,
+        // while word-boundary tokens like "Checkout - EN" DO match.
+        Files.writeString(suitesDir.resolve("no-param.xml"), """
+                <suite name="NoParamSuite">
+                  <test name=""><classes><class name="com.example.BlankNameTest"/></classes></test>
+                  <test name="Sample Scenarios"><classes><class name="com.example.NoMatchTest"/></classes></test>
+                  <test name="Checkout - EN"><classes><class name="com.example.TokenEnTest"/></classes></test>
+                </suite>
+                """, StandardCharsets.UTF_8);
+        String tokenXml = TransientSuiteXmlBuilder.renderTransformedSuite(
+                repo, "src/test/resources/suites/no-param.xml",
+                Map.of(), Map.of(), Map.of("language", "en"), List.of(), List.of());
+        assertTrue(tokenXml.contains("TokenEnTest"));
+        assertFalse(tokenXml.contains("NoMatchTest"));
+        assertFalse(tokenXml.contains("BlankNameTest"));
+    }
 }
