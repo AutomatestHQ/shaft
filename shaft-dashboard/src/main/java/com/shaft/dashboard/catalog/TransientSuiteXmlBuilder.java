@@ -30,10 +30,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Generates transient TestNG XML suites safely under {@code target/shaft-dashboard/suites/}
@@ -43,6 +43,9 @@ public final class TransientSuiteXmlBuilder {
 
     /** Relative directory under repoRoot for generated transient TestNG suite XML files. */
     public static final String TRANSIENT_SUITES_REL = "target/shaft-dashboard/suites";
+
+    private static final Pattern CAMEL_LOWER_TO_UPPER = Pattern.compile("([a-z0-9])([A-Z])");
+    private static final Pattern CAMEL_ACRONYM_SPLIT = Pattern.compile("([A-Z]+)([A-Z][a-z])");
 
     private TransientSuiteXmlBuilder() {
         throw new IllegalStateException("Utility class");
@@ -301,7 +304,7 @@ public final class TransientSuiteXmlBuilder {
         if (testFilters.isEmpty()) {
             return true;
         }
-        String testNameLower = testEl.getAttribute("name").toLowerCase(Locale.ROOT);
+        String testName = testEl.getAttribute("name");
         for (Map.Entry<String, String> filter : testFilters.entrySet()) {
             String rawVal = filter.getValue();
             if (rawVal == null || rawVal.isBlank()) {
@@ -312,26 +315,58 @@ public final class TransientSuiteXmlBuilder {
                 continue;
             }
             String paramName = filter.getKey() == null ? "" : filter.getKey().trim();
-            boolean matched = hasMatchingChildParameter(testEl, paramName, trimmedVal)
-                    || testNameLower.contains(trimmedVal.toLowerCase(Locale.ROOT));
-            if (!matched) {
+            if (!matchesSingleTestFilter(testEl, testName, paramName, trimmedVal)) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean hasMatchingChildParameter(Element testEl, String paramName, String expectedVal) {
+    private static boolean matchesSingleTestFilter(
+            Element testEl, String testName, String paramName, String expectedVal) {
+        if (!paramName.isEmpty()) {
+            List<String> declaredValues = findChildParameterValues(testEl, paramName);
+            if (!declaredValues.isEmpty()) {
+                for (String declared : declaredValues) {
+                    if (expectedVal.equalsIgnoreCase(declared)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+        return matchesTestNameToken(testName, expectedVal);
+    }
+
+    private static List<String> findChildParameterValues(Element testEl, String paramName) {
+        List<String> values = new ArrayList<>();
         NodeList children = testEl.getChildNodes();
         for (int i = 0; i < children.getLength(); i++) {
             if (children.item(i) instanceof Element el && "parameter".equalsIgnoreCase(el.getTagName())) {
-                if (paramName.equalsIgnoreCase(el.getAttribute("name"))
-                        && expectedVal.equalsIgnoreCase(el.getAttribute("value").trim())) {
-                    return true;
+                if (paramName.equalsIgnoreCase(el.getAttribute("name"))) {
+                    values.add(el.getAttribute("value").trim());
                 }
             }
         }
-        return false;
+        return values;
+    }
+
+    private static boolean matchesTestNameToken(String testName, String expectedVal) {
+        String trimmedName = testName.trim();
+        if (trimmedName.isEmpty()) {
+            return false;
+        }
+        if (trimmedName.equalsIgnoreCase(expectedVal)) {
+            return true;
+        }
+        Pattern boundary = Pattern.compile(
+                "(?i)(?:^|[^A-Za-z0-9])" + Pattern.quote(expectedVal) + "(?:$|[^A-Za-z0-9])");
+        if (boundary.matcher(trimmedName).find()) {
+            return true;
+        }
+        String camelSpaced = CAMEL_ACRONYM_SPLIT.matcher(
+                CAMEL_LOWER_TO_UPPER.matcher(trimmedName).replaceAll("$1 $2")).replaceAll("$1 $2");
+        return boundary.matcher(camelSpaced).find();
     }
 
     private static void upsertParameters(Document doc, Element parent, Map<String, String> parameters) {

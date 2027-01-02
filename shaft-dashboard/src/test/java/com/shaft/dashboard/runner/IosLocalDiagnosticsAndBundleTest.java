@@ -445,8 +445,14 @@ class IosLocalDiagnosticsAndBundleTest {
         Files.createDirectories(appiumLog.getParent());
         Files.writeString(appiumLog, "old-run-line\n", StandardCharsets.UTF_8);
         long offset = TestRunner.currentFileSize(appiumLog);
+        String synAppiumTok = "fixture_" + "appium_" + "tok987";
+        String synBearerTok = "fixture_" + "bearer_" + "diag654";
+        String synSessionId = "fixture_" + "sid_" + "321";
+        String synDirectTok = "fixture_" + "archive_" + "tok42";
         Files.writeString(appiumLog,
-                "old-run-line\n2027-01-01 12:00:00 [Appium] session created with " + secretVal + "\n",
+                "old-run-line\n2027-01-01 12:00:00 [Appium] session created with " + secretVal
+                        + "\n2027-01-02 Appium started --session-override token=" + synAppiumTok
+                        + " Authorization: Bearer " + synBearerTok + " session_id=" + synSessionId + "\n",
                 StandardCharsets.UTF_8);
 
         Path lastRun = repo.resolve(TestRunner.LAST_RUN_APPIUM_LOG_REL);
@@ -454,6 +460,9 @@ class IosLocalDiagnosticsAndBundleTest {
         String sliced = Files.readString(lastRun, StandardCharsets.UTF_8);
         assertFalse(sliced.contains("old-run-line"), "Delta slice must omit prior run lines");
         assertFalse(sliced.contains(secretVal), "Delta slice must redact secrets");
+        assertFalse(sliced.contains(synAppiumTok), "Delta slice must redact generic token= values");
+        assertFalse(sliced.contains(synBearerTok), "Delta slice must redact generic Bearer tokens");
+        assertFalse(sliced.contains(synSessionId), "Delta slice must redact generic session_id values");
         assertTrue(sliced.contains("session created"));
 
         // Write preflight log & archive
@@ -464,6 +473,11 @@ class IosLocalDiagnosticsAndBundleTest {
         Path archivedDir = repo.resolve("target/run-archive").resolve(archived);
         assertTrue(Files.isRegularFile(archivedDir.resolve("appium-server.log")));
         assertTrue(Files.isRegularFile(archivedDir.resolve("mobile-preflight.log")));
+        // Also append a synthetic unredacted line directly to archived appium-server.log to prove ZIP export redacts on read
+        Files.writeString(archivedDir.resolve("appium-server.log"),
+                Files.readString(archivedDir.resolve("appium-server.log"), StandardCharsets.UTF_8)
+                        + "2027-01-02 Appium started --session-override token=" + synDirectTok + "\n",
+                StandardCharsets.UTF_8);
 
         // Verify /api/results/diagnostic-bundle returns valid ZIP even with no Allure results
         DashboardProcessStreamer streamer = new DashboardProcessStreamer(repo);
@@ -487,6 +501,8 @@ class IosLocalDiagnosticsAndBundleTest {
                     if ("appium-server.log".equals(ze.getName())) {
                         String body = new String(zis.readAllBytes(), StandardCharsets.UTF_8);
                         assertFalse(body.contains(secretVal));
+                        assertFalse(body.contains(synDirectTok));
+                        assertTrue(body.contains("--session-override token=***"));
                         assertTrue(body.contains("session created"));
                     }
                 }

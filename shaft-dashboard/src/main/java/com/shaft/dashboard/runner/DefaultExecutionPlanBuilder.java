@@ -53,11 +53,15 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         String buildTool = DashboardRunValidator.detectBuildTool(repoRoot);
         String scope = DashboardRunValidator.normalizeScope(DashboardJson.str(cfg, "testScope", "all"));
         String scopeId = DashboardJson.str(cfg, "scopeId", "").trim();
-        String platform = DashboardRunValidator.normalizePlatform(DashboardJson.str(cfg, "targetPlatform", "web"));
+        ShaftDashboardConfig dashConfig = YamlConfigLoader.loadOrDefault(repoRoot);
+        String rawPlatform = DashboardJson.str(cfg, "targetPlatform", "").trim();
+        String platform = DashboardRunValidator.normalizePlatform(
+                rawPlatform.isEmpty() ? defaultDeclaredPlatform(dashConfig) : rawPlatform);
         String target = DashboardRunValidator.normalizeTarget(DashboardJson.str(cfg, "target", "local"));
         String browser = DashboardRunValidator.normalizeBrowser(DashboardJson.str(cfg, "browser", ""));
         String profile = DashboardJson.str(cfg, "profile", "").trim();
         String runType = DashboardRunValidator.normalizeRunType(DashboardJson.str(cfg, "runType", "immediate"));
+        validateOptionalOverrideFields(cfg);
         boolean headless = resolveDefaultHeadless(cfg, runType, envOverride, osFamily);
         boolean autoAllure = DashboardJson.bool(cfg, "autoAllure",
                 "nightly".equals(runType) || "scheduled".equals(runType));
@@ -65,7 +69,6 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         Map<String, Object> targetInfo = targetProvider.resolveTarget(repoRoot, platform, target);
         List<String> warnings = collectInitialWarnings(repoRoot, buildTool, targetInfo);
 
-        ShaftDashboardConfig dashConfig = YamlConfigLoader.loadOrDefault(repoRoot);
         ResolvedScope resolvedScope = resolveTaxonomyScope(scope, scopeId, dashConfig, warnings);
         List<String> selectedGroups = DashboardJson.asStringList(cfg.get("groups"));
         TransientSuiteResult transientSuite = maybeBuildTransientSuite(
@@ -114,6 +117,63 @@ final class DefaultExecutionPlanBuilder implements ExecutionPlanBuilder {
         out.put("warnings", warnings);
         putOptionalPlanFields(out, transientSuite, cfg, cmdArgs);
         return out;
+    }
+
+    private static String defaultDeclaredPlatform(ShaftDashboardConfig dashConfig) {
+        for (String p : dashConfig.platforms()) {
+            if (p != null && !p.isBlank()) {
+                try {
+                    return DashboardRunValidator.normalizePlatform(p);
+                } catch (IllegalArgumentException ignored) {
+                    // Skip unrecognized custom platform tags and continue.
+                }
+            }
+        }
+        return "web";
+    }
+
+    private static void validateOptionalOverrideFields(Map<String, Object> cfg) {
+        String branch = DashboardJson.str(cfg, "branch", "").trim();
+        if (!branch.isEmpty() && (branch.contains("..") || branch.startsWith("-")
+                || !DashboardRunValidator.SAFE_BRANCH.matcher(branch).matches())) {
+            throw new IllegalArgumentException("Invalid branch: contains disallowed characters");
+        }
+        String avd = DashboardJson.str(cfg, "emulatorAvd", "").trim();
+        if (!avd.isEmpty() && !DashboardRunValidator.SAFE_DEVICE_NAME.matcher(avd).matches()) {
+            throw new IllegalArgumentException("Invalid emulatorAvd: contains disallowed characters");
+        }
+        String cloudAppUrl = DashboardJson.str(cfg, "cloudAppUrl", "").trim();
+        if (!cloudAppUrl.isEmpty() && (cloudAppUrl.contains("..")
+                || !DashboardRunValidator.SAFE_CLI_ARG.matcher(cloudAppUrl).matches())) {
+            throw new IllegalArgumentException("Invalid cloudAppUrl: contains disallowed characters");
+        }
+        String simDevice = DashboardJson.str(cfg, "simDevice", "").trim();
+        if (!simDevice.isEmpty() && (simDevice.contains("..")
+                || !DashboardRunValidator.SAFE_DEVICE_NAME.matcher(simDevice).matches())) {
+            throw new IllegalArgumentException("Invalid simDevice: contains disallowed characters");
+        }
+        String simOs = DashboardJson.str(cfg, "simOs", "").trim();
+        if (!simOs.isEmpty() && !DashboardRunValidator.SAFE_TOKEN.matcher(simOs).matches()) {
+            throw new IllegalArgumentException("Invalid simOs: contains disallowed characters");
+        }
+        String cloudDevice = DashboardJson.str(cfg, "cloudDevice", "").trim();
+        if (!cloudDevice.isEmpty() && !DashboardRunValidator.SAFE_CLI_ARG.matcher(cloudDevice).matches()) {
+            throw new IllegalArgumentException("Invalid cloudDevice: contains disallowed characters");
+        }
+        String cloudOsVersion = DashboardJson.str(cfg, "cloudOsVersion", "").trim();
+        if (!cloudOsVersion.isEmpty() && !DashboardRunValidator.SAFE_CLI_ARG.matcher(cloudOsVersion).matches()) {
+            throw new IllegalArgumentException("Invalid cloudOsVersion: contains disallowed characters");
+        }
+        String mobileUdid = DashboardJson.str(cfg, "mobileUdid", "").trim();
+        if (!mobileUdid.isEmpty() && (mobileUdid.startsWith("-")
+                || !DashboardRunValidator.SAFE_CLI_ARG.matcher(mobileUdid).matches())) {
+            throw new IllegalArgumentException("Invalid mobileUdid: contains disallowed characters");
+        }
+        String siblingRepo = DashboardJson.str(cfg, "siblingRepo", "").trim();
+        if (!siblingRepo.isEmpty() && (siblingRepo.indexOf('\0') >= 0
+                || !DashboardRunValidator.SAFE_CLI_ARG.matcher(siblingRepo).matches())) {
+            throw new IllegalArgumentException("Invalid siblingRepo: contains disallowed characters");
+        }
     }
 
     private static List<String> collectInitialWarnings(

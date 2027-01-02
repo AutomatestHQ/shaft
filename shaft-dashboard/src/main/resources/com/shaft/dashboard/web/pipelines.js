@@ -47,14 +47,14 @@
     }
 
     if (kpi) {
-      const nextCountdown = sum.nextRunAt ? formatRelativeCountdown(sum.nextRunAt) : '—';
+      const nextCountdown = sum.nextRunAt ? formatRelativeCountdown(sum.nextRunAt) : '-';
       kpi.innerHTML = [
         ['Total Pipelines', sum.totalPipelines ?? 0],
         ['Enabled', sum.enabledPipelines ?? 0],
         ['Active / Queued', `${sum.activeRuns ?? 0} / ${sum.queuedCount ?? 0}`],
-        ['Avg Health', (sum.avgHealthScore ?? -1) >= 0 ? `${sum.avgHealthScore}%` : '—'],
+        ['Avg Health', (sum.avgHealthScore ?? -1) >= 0 ? `${sum.avgHealthScore}%` : '-'],
         ['Next Trigger', nextCountdown]
-      ].map(([l, v]) => `<div class="kpi"><span class="kpi-label">${esc(l)}</span><strong class="kpi-val">${esc(v)}</strong></div>`).join('');
+      ].map(([l, v]) => `<div class="kpi-card"><div class="kpi-label">${esc(l)}</div><div class="kpi-value">${esc(v)}</div></div>`).join('');
     }
 
     const queued = data?.queuedPipelines || [];

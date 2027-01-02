@@ -105,6 +105,7 @@
       return;
     }
     banner.classList.remove('hidden');
+    banner.classList.toggle('is-err', items.some(i => i.severity === 'error'));
     const summaryHtml = items.slice(0, 4).map(it => {
       const badgeCls = it.severity === 'error' ? 'badge-err' : 'badge-warn';
       const btnHtml = it.fixAction
@@ -286,7 +287,13 @@
   function applyBrandConfig(cfg) {
     if (!cfg) return;
     const brand = cfg.brand || {};
-    if (brand.defaultTheme) {
+    if (window.ShaftTheme?.configurePolicy) {
+      window.ShaftTheme.configurePolicy({
+        defaultTheme: brand.defaultTheme || null,
+        lockTheme: Boolean(brand.lockTheme),
+        allowedThemes: Array.isArray(brand.allowedThemes) ? brand.allowedThemes : null
+      });
+    } else if (brand.defaultTheme) {
       window.ShaftTheme?.applyDefault?.(brand.defaultTheme);
     }
     const dir = brand.direction;
@@ -379,8 +386,10 @@
 
   function renderHeader() {
     const host = state.system?.host || {};
-    document.getElementById('host-summary').textContent =
-      `${host.osName || 'OS'} (${host.arch || ''}) · JVM ${host.currentJvmMajor || ''} · ${host.repoRoot || ''}`;
+    const hostSummaryText = `${host.osName || 'OS'} (${host.arch || ''}) · JVM ${host.currentJvmMajor || ''} · ${host.repoRoot || ''}`;
+    const hostSummaryEl = document.getElementById('host-summary');
+    hostSummaryEl.textContent = hostSummaryText;
+    hostSummaryEl.title = hostSummaryText;
 
     const buildPill = document.getElementById('pill-build');
     const tool = (state.catalog?.buildTool || host.buildTool || 'none').toUpperCase();
@@ -433,6 +442,42 @@
     renderOverviewClasses();
   }
 
+  function renderInlineMarkdown(raw) {
+    const text = String(raw ?? '');
+    if (!text) return '';
+    const tokenRe = /`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|(?<!\*)\*([^*\n]+)\*(?!\*)/g;
+    let out = '';
+    let lastIdx = 0;
+    let m;
+    while ((m = tokenRe.exec(text)) !== null) {
+      if (m.index > lastIdx) {
+        out += esc(text.slice(lastIdx, m.index));
+      }
+      if (m[1] !== undefined) {
+        out += `<code>${esc(m[1])}</code>`;
+      } else if (m[2] !== undefined && m[3] !== undefined) {
+        const label = m[2];
+        const href = m[3].trim();
+        if (/^https?:\/\/[^\s"'<>]+$/i.test(href)) {
+          out += `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+        } else if (/^[A-Za-z0-9_./#-]+$/.test(href) && !href.includes('..') && !href.startsWith('//')) {
+          out += `<span class="md-doc-ref" title="${esc(href)}">${esc(label)}</span>`;
+        } else {
+          out += esc(label);
+        }
+      } else if (m[4] !== undefined) {
+        out += `<strong>${esc(m[4])}</strong>`;
+      } else if (m[5] !== undefined) {
+        out += `<em>${esc(m[5])}</em>`;
+      }
+      lastIdx = tokenRe.lastIndex;
+    }
+    if (lastIdx < text.length) {
+      out += esc(text.slice(lastIdx));
+    }
+    return out;
+  }
+
   function renderOverviewPanels() {
     const wrap = document.getElementById('overview-panels-wrap');
     if (!wrap) return;
@@ -448,21 +493,21 @@
         ? `<div class="info-banner" data-overview-truncated="true">Showing first ${esc(String(p.shownRows ?? 0))} item(s) (document size ${esc(formatByteSize(p.totalBytes || 0))}; configure <code>maxRows</code> / <code>maxBytes</code> in <code>shaft-dashboard.yaml</code> to adjust).</div>`
         : '';
       if (p.type === 'markdown-table') {
-        const headers = (p.headers || []).map(h => `<th>${esc(h)}</th>`).join('');
+        const headers = (p.headers || []).map(h => `<th>${renderInlineMarkdown(h)}</th>`).join('');
         const rows = (p.rows || []).map(row =>
-          `<tr>${(row || []).map(cell => `<td>${esc(cell)}</td>`).join('')}</tr>`
+          `<tr>${(row || []).map(cell => `<td>${renderInlineMarkdown(cell)}</td>`).join('')}</tr>`
         ).join('') || `<tr><td colspan="${Math.max(1, (p.headers || []).length)}" class="muted">No rows.</td></tr>`;
         return `<div class="card" data-overview-panel="${esc(p.id)}">
           <div class="card-header"><div><h2>${esc(p.title || p.id)}</h2></div><span class="badge badge-info">Table</span></div>
           ${truncNotice}
-          <div class="table-wrap"><table class="data-table"><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="table-wrap"><table class="data-table overview-doc-table"><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table></div>
         </div>`;
       }
       if (p.type === 'issues-digest') {
         const sections = (p.sections || []).map(sec => `
           <div class="digest-section">
-            <h3>${esc(sec.heading || '')}</h3>
-            <ul class="digest-list">${(sec.items || []).map(it => `<li>${esc(it)}</li>`).join('')}</ul>
+            <h3>${renderInlineMarkdown(sec.heading || '')}</h3>
+            <ul class="digest-list">${(sec.items || []).map(it => `<li>${renderInlineMarkdown(it)}</li>`).join('')}</ul>
           </div>
         `).join('') || '<div class="muted">No digest items.</div>';
         return `<div class="card" data-overview-panel="${esc(p.id)}">

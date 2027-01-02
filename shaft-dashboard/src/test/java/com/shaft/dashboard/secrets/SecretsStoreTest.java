@@ -480,4 +480,62 @@ class SecretsStoreTest {
                 "sessionToken", "symlink-session-token"));
         assertEquals("src/test/resources/testDataFiles/login.json", res.get("sessionFile"));
     }
+
+    @Test
+    void redactsGenericCredentialPatternsAndSessionFileTokensWithoutFalsePositives(@TempDir Path repo)
+            throws Exception {
+        long now = Instant.now().getEpochSecond();
+        String sessionToken = "fixture-" + "session-" + "value-99";
+        String sessionJwt = encodeJwt(now - 30, now + 1800);
+        String synTok = "fixture_" + "tok_" + "12345";
+        String synBearer = "fixture_" + "bearer_" + "998877";
+        String synBasic = Base64.getEncoder().encodeToString("demo:pass".getBytes(StandardCharsets.UTF_8));
+        String synApiKey = "fixture_" + "xkey_" + "5544";
+        String synAccessKey = "fixture_" + "akey_" + "77";
+        String synSessId = "fixture_" + "sid_" + "44";
+        String synPassphrase = "demo " + "phrase " + "alpha";
+        String synCliPass = "fixture_" + "clipass_" + "11";
+        String synCliKey = "fixture_" + "clikey_" + "22";
+        String synUrlPass = "fixture_" + "urlpass_" + "33";
+        Files.writeString(repo.resolve("auth-session.json"),
+                "{\"sessionToken\":\"" + sessionToken + "\",\"jwt\":\"" + sessionJwt + "\"}",
+                StandardCharsets.UTF_8);
+
+        SecretsStore store = new SecretsStore(repo);
+        String logLine = String.join("\n",
+                "2027-01-02 Appium started --session-override token=" + synTok,
+                "Authorization: Bearer " + synBearer,
+                "Proxy-Authorization: Basic " + synBasic,
+                "X-Api-Key: " + synApiKey,
+                "{\"accessKey\": \"" + synAccessKey + "\", \"sessionId\": \"" + synSessId
+                        + "\", \"passphrase\": \"" + synPassphrase + "\"}",
+                "cmd --password " + synCliPass + " --api-key " + synCliKey,
+                "url=https://qauser:" + synUrlPass + "@hub-cloud.browserstack.com/wd/hub",
+                "leaked raw session: " + sessionToken,
+                "leaked raw jwt: " + sessionJwt,
+                "safe metadata: tokenExpired=false hasDarkLogo=false keyCode=66",
+                "ci template: BROWSERSTACK_ACCESS_KEY=${{ secrets.BROWSERSTACK_ACCESS_KEY }}");
+
+        String redacted = store.redact(logLine);
+        assertFalse(redacted.contains(synTok), redacted);
+        assertFalse(redacted.contains(synBearer), redacted);
+        assertFalse(redacted.contains(synBasic), redacted);
+        assertFalse(redacted.contains(synApiKey), redacted);
+        assertFalse(redacted.contains(synAccessKey), redacted);
+        assertFalse(redacted.contains(synSessId), redacted);
+        assertFalse(redacted.contains(synPassphrase), redacted);
+        assertFalse(redacted.contains(synCliPass), redacted);
+        assertFalse(redacted.contains(synCliKey), redacted);
+        assertFalse(redacted.contains(synUrlPass), redacted);
+        assertFalse(redacted.contains(sessionToken), redacted);
+        assertFalse(redacted.contains(sessionJwt), redacted);
+
+        // Preserve non-secret diagnostic context and CI placeholder expressions
+        assertTrue(redacted.contains("--session-override token=***"), redacted);
+        assertTrue(redacted.contains("https://qauser:***@hub-cloud.browserstack.com/wd/hub"), redacted);
+        assertTrue(redacted.contains("tokenExpired=false"), redacted);
+        assertTrue(redacted.contains("hasDarkLogo=false"), redacted);
+        assertTrue(redacted.contains("keyCode=66"), redacted);
+        assertTrue(redacted.contains("${{ secrets.BROWSERSTACK_ACCESS_KEY }}"), redacted);
+    }
 }

@@ -10,6 +10,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -43,7 +44,9 @@ public record BrandPack(
         @Nullable String heroEyebrow,
         @Nullable String heroTitle,
         @Nullable String heroSubtitle,
-        @Nullable String allureLogoFilePattern) {
+        @Nullable String allureLogoFilePattern,
+        boolean lockTheme,
+        List<String> allowedThemes) {
 
     /** Default SHAFT Krypton Sapphire accent color (Caliber v2.1). */
     public static final String DEFAULT_ACCENT_COLOR = "#005596";
@@ -82,10 +85,11 @@ public record BrandPack(
                 null, null, null, null, null,
                 null, null, null, null,
                 null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null,
+                false, List.of());
     }
 
-    /** Backward-compatible 17-arg constructor forwarding to the 23-arg canonical constructor. */
+    /** Backward-compatible 17-arg constructor forwarding to the canonical constructor. */
     public BrandPack(
             String accentColor,
             @Nullable Path logoPath,
@@ -108,10 +112,44 @@ public record BrandPack(
                 accentHoverColor, accentDarkColor, headerStartColor, headerEndColor, highlightColor,
                 darkLogoPath, darkLogoMimeType, faviconPath, faviconMimeType,
                 title, subtitle, direction, defaultTheme,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null,
+                false, List.of());
     }
 
-    /** Validates colors, direction, theme mode, and text fields in the canonical constructor. */
+    /** Backward-compatible 23-arg constructor forwarding to the 25-arg canonical constructor. */
+    public BrandPack(
+            String accentColor,
+            @Nullable Path logoPath,
+            @Nullable String logoMimeType,
+            @Nullable Path allureCssPath,
+            @Nullable String accentHoverColor,
+            @Nullable String accentDarkColor,
+            @Nullable String headerStartColor,
+            @Nullable String headerEndColor,
+            @Nullable String highlightColor,
+            @Nullable Path darkLogoPath,
+            @Nullable String darkLogoMimeType,
+            @Nullable Path faviconPath,
+            @Nullable String faviconMimeType,
+            @Nullable String title,
+            @Nullable String subtitle,
+            @Nullable String direction,
+            @Nullable String defaultTheme,
+            @Nullable String darkHeaderStartColor,
+            @Nullable String darkHeaderEndColor,
+            @Nullable String heroEyebrow,
+            @Nullable String heroTitle,
+            @Nullable String heroSubtitle,
+            @Nullable String allureLogoFilePattern) {
+        this(accentColor, logoPath, logoMimeType, allureCssPath,
+                accentHoverColor, accentDarkColor, headerStartColor, headerEndColor, highlightColor,
+                darkLogoPath, darkLogoMimeType, faviconPath, faviconMimeType,
+                title, subtitle, direction, defaultTheme,
+                darkHeaderStartColor, darkHeaderEndColor, heroEyebrow, heroTitle, heroSubtitle,
+                allureLogoFilePattern, false, List.of());
+    }
+
+    /** Validates colors, direction, theme mode, theme lock policy, and text fields in the canonical constructor. */
     public BrandPack {
         if (accentColor == null || !HEX_COLOR.matcher(accentColor.trim()).matches()) {
             throw new IllegalArgumentException(
@@ -133,6 +171,11 @@ public record BrandPack(
         heroTitle = sanitizeText(heroTitle, "brand.heroTitle", MAX_TITLE_LEN);
         heroSubtitle = sanitizeText(heroSubtitle, "brand.heroSubtitle", MAX_SUBTITLE_LEN);
         allureLogoFilePattern = sanitizeText(allureLogoFilePattern, "brand.allureLogoFilePattern", MAX_PATTERN_LEN);
+        allowedThemes = validateAllowedThemes(allowedThemes);
+        if (!allowedThemes.isEmpty() && defaultTheme != null && !allowedThemes.contains(defaultTheme)) {
+            throw new IllegalArgumentException(
+                    "brand.defaultTheme '" + defaultTheme + "' is not in brand.allowedThemes " + allowedThemes);
+        }
     }
 
     /** Returns the default zero-config brand pack. */
@@ -201,6 +244,48 @@ public record BrandPack(
                     "Invalid brand.defaultTheme (expected system|light|dark): " + raw);
         }
         return norm;
+    }
+
+    /** Validates and normalizes optional {@code allowedThemes} entries ({@code system}, {@code light}, {@code dark}). */
+    public static List<String> validateAllowedThemes(@Nullable List<String> rawThemes) {
+        if (rawThemes == null || rawThemes.isEmpty()) {
+            return List.of();
+        }
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String raw : rawThemes) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String norm = raw.trim().toLowerCase(Locale.ROOT);
+            if (!ALLOWED_THEMES.contains(norm)) {
+                throw new IllegalArgumentException(
+                        "Invalid brand.allowedThemes entry (expected system|light|dark): " + raw);
+            }
+            normalized.add(norm);
+        }
+        return List.copyOf(normalized);
+    }
+
+    /** Returns the effective selectable theme modes based on {@code allowedThemes}, {@code lockTheme}, and {@code defaultTheme}. */
+    public List<String> effectiveAllowedThemes() {
+        if (!allowedThemes.isEmpty()) {
+            return allowedThemes;
+        }
+        if (lockTheme) {
+            return List.of(defaultTheme != null ? defaultTheme : "system");
+        }
+        return List.of("system", "light", "dark");
+    }
+
+    /** Returns the effective default color theme mode for clients. */
+    public String effectiveDefaultTheme() {
+        if (defaultTheme != null) {
+            return defaultTheme;
+        }
+        if (!allowedThemes.isEmpty()) {
+            return allowedThemes.getFirst();
+        }
+        return "system";
     }
 
     /** Loads and strictly validates a custom theme JSON file, resolving contained assets relative to {@code repoRoot}. */
@@ -338,6 +423,16 @@ public record BrandPack(
         String heroSubtitle = parseTextField(map, "heroSubtitle", base.heroSubtitle(), MAX_SUBTITLE_LEN, strict, warnings);
         String allureLogoFilePattern = parseTextField(
                 map, "allureLogoFilePattern", base.allureLogoFilePattern(), MAX_PATTERN_LEN, strict, warnings);
+        boolean lockTheme = parseLockThemeField(map, base.lockTheme(), strict, warnings);
+        List<String> allowedThemes = parseAllowedThemesField(map, base.allowedThemes(), strict, warnings);
+        if (!allowedThemes.isEmpty() && defaultTheme != null && !allowedThemes.contains(defaultTheme)) {
+            String msg = "brand.defaultTheme '" + defaultTheme + "' is not in brand.allowedThemes " + allowedThemes;
+            if (strict) {
+                throw new IllegalArgumentException(msg);
+            }
+            warnings.add(msg);
+            defaultTheme = allowedThemes.getFirst();
+        }
 
         return new BrandPack(
                 accent,
@@ -362,7 +457,49 @@ public record BrandPack(
                 heroEyebrow,
                 heroTitle,
                 heroSubtitle,
-                allureLogoFilePattern);
+                allureLogoFilePattern,
+                lockTheme,
+                allowedThemes);
+    }
+
+    private static boolean parseLockThemeField(
+            Map<String, Object> map, boolean fallback, boolean strict, List<String> warnings) {
+        if (!map.containsKey("lockTheme") || map.get("lockTheme") == null) {
+            return fallback;
+        }
+        Object raw = map.get("lockTheme");
+        if (raw instanceof Boolean b) {
+            return b;
+        }
+        String s = String.valueOf(raw).trim().toLowerCase(Locale.ROOT);
+        if ("true".equals(s)) {
+            return true;
+        }
+        if ("false".equals(s)) {
+            return false;
+        }
+        String msg = "Invalid brand.lockTheme (expected boolean): " + raw;
+        if (strict) {
+            throw new IllegalArgumentException(msg);
+        }
+        warnings.add(msg);
+        return fallback;
+    }
+
+    private static List<String> parseAllowedThemesField(
+            Map<String, Object> map, List<String> fallback, boolean strict, List<String> warnings) {
+        if (!map.containsKey("allowedThemes") || map.get("allowedThemes") == null) {
+            return fallback;
+        }
+        try {
+            return validateAllowedThemes(DashboardJson.asStringList(map.get("allowedThemes")));
+        } catch (IllegalArgumentException e) {
+            if (strict) {
+                throw e;
+            }
+            warnings.add(e.getMessage());
+            return fallback;
+        }
     }
 
     private static String parseAccentField(
@@ -564,14 +701,16 @@ public record BrandPack(
         m.put("hasLogo", hasLogo);
         m.put("logoUrl", hasLogo ? "/api/brand/logo" : null);
         m.put("hasDarkLogo", hasDarkLogo);
-        m.put("darkLogoUrl", hasDarkLogo ? "/api/brand/logo?mode=dark" : (hasLogo ? "/api/brand/logo" : null));
+        m.put("darkLogoUrl", hasDarkLogo ? "/api/brand/logo?mode=dark" : null);
         m.put("hasFavicon", hasFavicon);
         m.put("faviconUrl", (hasFavicon || hasLogo) ? "/api/brand/favicon" : null);
         m.put("hasAllureCss", allureCssPath != null && Files.isRegularFile(allureCssPath));
         m.put("title", title);
         m.put("subtitle", subtitle);
         m.put("direction", direction != null ? direction : "ltr");
-        m.put("defaultTheme", defaultTheme != null ? defaultTheme : "system");
+        m.put("defaultTheme", effectiveDefaultTheme());
+        m.put("lockTheme", lockTheme);
+        m.put("allowedThemes", effectiveAllowedThemes());
         m.put("darkHeaderStartColor", darkHeaderStartColor);
         m.put("darkHeaderEndColor", darkHeaderEndColor);
         m.put("heroEyebrow", heroEyebrow);
