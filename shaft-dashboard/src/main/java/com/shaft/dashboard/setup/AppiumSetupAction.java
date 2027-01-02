@@ -50,9 +50,31 @@ public final class AppiumSetupAction implements SetupAction {
      */
     public static int ensureRunning(Path repoRoot, boolean verbose, Consumer<String> log)
             throws IOException, InterruptedException {
+        String osFamily = HostEnvSupport.detectOsFamily();
+        return ensureRunning(
+                repoRoot,
+                DEFAULT_APPIUM_URL,
+                HostEnvSupport.resolveExecutable(osFamily, "appium"),
+                verbose,
+                log);
+    }
+
+    /**
+     * Ensures an Appium server is listening at {@code appiumBaseUrl}, optionally launching {@code appiumBin}
+     * when absent. Passing {@code null} for {@code appiumBin} probes {@code appiumBaseUrl} without spawning
+     * a host process (used by isolated unit tests).
+     */
+    public static int ensureRunning(
+            Path repoRoot,
+            String appiumBaseUrl,
+            @org.jspecify.annotations.Nullable String appiumBin,
+            boolean verbose,
+            Consumer<String> log)
+            throws IOException, InterruptedException {
         SystemProbe probe = new SystemProbe(repoRoot);
-        AppiumSetupAction action = new AppiumSetupAction(true, probe);
-        return action.startAppium(repoRoot, HostEnvSupport.detectOsFamily(), verbose, log);
+        AppiumSetupAction action = new AppiumSetupAction(true, probe, appiumBaseUrl);
+        return action.startAppiumWithUrl(
+                repoRoot, HostEnvSupport.detectOsFamily(), appiumBaseUrl, appiumBin, verbose, log);
     }
 
     @Override

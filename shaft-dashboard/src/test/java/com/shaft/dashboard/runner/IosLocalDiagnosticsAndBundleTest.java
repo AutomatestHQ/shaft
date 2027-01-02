@@ -113,11 +113,10 @@ class IosLocalDiagnosticsAndBundleTest {
         assertEquals(alreadySet, TestRunner.injectBootedSimulatorUdid(alreadySet, "OTHER-UDID"));
         assertEquals(base, TestRunner.injectBootedSimulatorUdid(base, "bad;udid"));
 
-        // Directly call public AppiumSetupAction.ensureRunning against a loopback stub if port 4723 is free
+        // Directly call public AppiumSetupAction.ensureRunning against an ephemeral loopback stub (never touches port 4723)
         assertTrue(AppiumSetupAction.APPIUM_LOG_REL_PATH.endsWith("appium-4723.log"));
-        HttpServer stub = null;
+        HttpServer stub = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         try {
-            stub = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 4723), 0);
             stub.createContext("/status", exchange -> {
                 byte[] body = "{\"value\":{\"ready\":true}}".getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -127,19 +126,16 @@ class IosLocalDiagnosticsAndBundleTest {
                 }
             });
             stub.start();
-            List<String> logs = new java.util.ArrayList<>();
-            int rc = AppiumSetupAction.ensureRunning(temp, true, logs::add);
-            assertEquals(0, rc);
-            assertTrue(logs.stream().anyMatch(line -> line.contains("already listening")), logs.toString());
-        } catch (java.net.BindException portBusy) {
-            // If a real Appium instance already owns 4723 on the host, ensureRunning still succeeds without spawning.
-            List<String> logs = new java.util.ArrayList<>();
-            int rc = AppiumSetupAction.ensureRunning(temp, false, logs::add);
-            assertEquals(0, rc);
+            String stubUrl = "http://127.0.0.1:" + stub.getAddress().getPort();
+            List<String> verboseLogs = new java.util.ArrayList<>();
+            assertEquals(0, AppiumSetupAction.ensureRunning(temp, stubUrl, null, true, verboseLogs::add));
+            assertTrue(verboseLogs.stream().anyMatch(line -> line.contains("already listening")), verboseLogs.toString());
+
+            List<String> quietLogs = new java.util.ArrayList<>();
+            assertEquals(0, AppiumSetupAction.ensureRunning(temp, stubUrl, null, false, quietLogs::add));
+            assertTrue(quietLogs.stream().anyMatch(line -> line.contains("already listening")), quietLogs.toString());
         } finally {
-            if (stub != null) {
-                stub.stop(0);
-            }
+            stub.stop(0);
         }
     }
 

@@ -693,7 +693,9 @@ public final class TestRunner {
 
     private void ensureLocalAppiumRunning(boolean verbose, Consumer<String> log) {
         try {
-            int rc = AppiumSetupAction.ensureRunning(repoRoot, verbose, log);
+            int rc = LocalMobileLifecycle.DEFAULT_APPIUM_URL.equals(appiumBaseUrl)
+                    ? AppiumSetupAction.ensureRunning(repoRoot, verbose, log)
+                    : AppiumSetupAction.ensureRunning(repoRoot, appiumBaseUrl, null, verbose, log);
             if (rc != 0) {
                 log.accept("Warning: Appium auto-start returned exit=" + rc
                         + "; proceeding so configured remote/external Appium errors surface explicitly.");
