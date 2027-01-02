@@ -1,6 +1,6 @@
 # Compatibility
 
-Evidence applies to `shaft-skills` 10.1.20270101 as of 2027-01-01. Package versions match the canonical SHAFT engine version. The consumer package ships one self-contained entrypoint, `shaft-developer`. Each column is an independent evidence level; a pass in one column never implies a pass in another.
+Evidence applies to `shaft-skills` 10.1.20270102 as of 2027-01-02. Package versions match the canonical SHAFT engine version. The consumer package ships one self-contained entrypoint, `shaft-developer`. Each column is an independent evidence level; a pass in one column never implies a pass in another.
 
 ## Host matrix
 
