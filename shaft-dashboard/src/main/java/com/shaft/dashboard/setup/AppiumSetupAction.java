@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /**
@@ -17,12 +18,20 @@ import java.util.function.Consumer;
  */
 final class AppiumSetupAction implements SetupAction {
 
+    static final String DEFAULT_APPIUM_URL = "http://127.0.0.1:4723";
+
     private final boolean start;
     private final SystemProbe systemProbe;
+    private final String appiumBaseUrl;
 
     AppiumSetupAction(boolean start, SystemProbe systemProbe) {
+        this(start, systemProbe, DEFAULT_APPIUM_URL);
+    }
+
+    AppiumSetupAction(boolean start, SystemProbe systemProbe, String appiumBaseUrl) {
         this.start = start;
         this.systemProbe = systemProbe;
+        this.appiumBaseUrl = appiumBaseUrl;
     }
 
     @Override
@@ -38,7 +47,7 @@ final class AppiumSetupAction implements SetupAction {
 
     int startAppium(Path repoRoot, String osFamily, Consumer<String> log) throws IOException, InterruptedException {
         return startAppiumWithUrl(
-                repoRoot, osFamily, "http://127.0.0.1:4723", HostEnvSupport.resolveExecutable(osFamily, "appium"), log);
+                repoRoot, osFamily, appiumBaseUrl, HostEnvSupport.resolveExecutable(osFamily, "appium"), log);
     }
 
     int startAppiumWithUrl(
@@ -85,15 +94,27 @@ final class AppiumSetupAction implements SetupAction {
         return 1;
     }
 
-    static int stopAppium(Path repoRoot, String osFamily, Consumer<String> log) {
-        List<String> cmd = "windows".equals(osFamily)
+    static List<String> buildStopCommand(String osFamily) {
+        return "windows".equals(osFamily)
                 ? List.of("powershell", "-NoProfile", "-Command",
                         "Get-NetTCPConnection -LocalPort 4723 -ErrorAction SilentlyContinue "
                                 + "| Select-Object -ExpandProperty OwningProcess -Unique "
                                 + "| ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }")
                 : List.of("pkill", "-f", "appium.*4723");
-        DashboardProcessStreamer.CommandResult res =
-                DashboardProcessStreamer.execCapture(repoRoot, cmd, 5);
+    }
+
+    static int stopAppium(Path repoRoot, String osFamily, Consumer<String> log) {
+        return stopAppium(repoRoot, osFamily, log,
+                (dir, cmd) -> DashboardProcessStreamer.execCapture(dir, cmd, 5));
+    }
+
+    static int stopAppium(
+            Path repoRoot,
+            String osFamily,
+            Consumer<String> log,
+            BiFunction<Path, List<String>, DashboardProcessStreamer.CommandResult> executor) {
+        List<String> cmd = buildStopCommand(osFamily);
+        DashboardProcessStreamer.CommandResult res = executor.apply(repoRoot, cmd);
         log.accept("Stop Appium signal issued (exit=" + res.exitCode() + ").");
         return 0;
     }

@@ -112,6 +112,7 @@ final class AdaptiveProgressRenderer {
     private boolean renderedAnyTtyFrame;
     private boolean emittedAnyMilestone;
     private boolean timedOut;
+    private boolean finished;
     private long lastMilestoneMillis = Long.MIN_VALUE;
     private int lastQuarterBucket;
 
@@ -220,7 +221,7 @@ final class AdaptiveProgressRenderer {
 
     void renderTimeout(int timeoutSeconds) {
         synchronized (renderLock) {
-            if (mode == Mode.OFF || timedOut) {
+            if (mode == Mode.OFF || timedOut || finished) {
                 return;
             }
             timedOut = true;
@@ -240,9 +241,10 @@ final class AdaptiveProgressRenderer {
 
     void finish(long elapsedMillis) {
         synchronized (renderLock) {
-            if (mode == Mode.OFF || timedOut) {
+            if (mode == Mode.OFF || timedOut || finished) {
                 return;
             }
+            finished = true;
             if (mode == Mode.TTY && renderedAnyTtyFrame) {
                 ttyOut.print(CLEAR_LINE);
                 ttyOut.flush();
@@ -360,7 +362,7 @@ final class AdaptiveProgressRenderer {
     }
 
     private String formatTimeoutLine(int timeoutSeconds) {
-        String tag = "[TIMEOUT after " + Math.max(1, timeoutSeconds) + "s]";
+        String tag = "[SLOW >" + Math.max(1, timeoutSeconds) + "s, still running]";
         if (mode != Mode.TTY) {
             return taskName + " " + tag;
         }

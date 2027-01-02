@@ -170,6 +170,7 @@ public class DriverFactoryHelper {
         this.driver = driver;
         if (previous != null && previous != driver) {
             liveDrivers.remove(previous);
+            RemoteSessionShutdownHook.unregister(previous);
         }
         if (driver == null) {
             activeDriver.remove();
@@ -178,6 +179,7 @@ public class DriverFactoryHelper {
             }
         } else {
             liveDrivers.add(driver);
+            RemoteSessionShutdownHook.register(driver, getTargetHubUrl());
             activeDriver.set(driver);
             activeHelper.set(this);
         }
@@ -201,6 +203,7 @@ public class DriverFactoryHelper {
             details.append(leakedDriver.getClass().getSimpleName()).append(System.lineSeparator());
             boolean liveAttached = BrowserLiveAttachResolver.isLiveAttached(leakedDriver);
             BrowserLiveAttachResolver.clearAttachMode(leakedDriver);
+            RemoteSessionShutdownHook.unregister(leakedDriver);
             if (quit && !liveAttached) {
                 try {
                     leakedDriver.quit();
@@ -602,6 +605,7 @@ public class DriverFactoryHelper {
             } finally {
                 BrowserLiveAttachResolver.clearAttachMode(driver);
                 liveDrivers.remove(driver);
+                RemoteSessionShutdownHook.unregister(driver);
                 if (browserNetworkInterceptor != null && browserNetworkInterceptor.owns(driver)) {
                     closeBrowserNetworkInterceptor();
                     browserNetworkInterceptor = null;

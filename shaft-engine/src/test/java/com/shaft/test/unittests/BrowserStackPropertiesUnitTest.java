@@ -37,6 +37,7 @@ public class BrowserStackPropertiesUnitTest {
                 Map.entry("local", "false"),
                 Map.entry("seleniumVersion", "4.40.0"),
                 Map.entry("acceptInsecureCerts", "true"),
+                Map.entry("cleanupOrphanSessions", "false"),
                 Map.entry("debug", "false"),
                 Map.entry("networkLogs", "false"),
                 Map.entry("geoLocation", ""),
@@ -71,6 +72,7 @@ public class BrowserStackPropertiesUnitTest {
                 .seleniumVersion("4.41.0")
                 .appiumVersion("3.2.0")
                 .acceptInsecureCerts(false)
+                .cleanupOrphanSessions(true)
                 .debug(true)
                 .enableBiometric(true)
                 .networkLogs(true)
@@ -96,6 +98,7 @@ public class BrowserStackPropertiesUnitTest {
         assertEquals(SHAFT.Properties.browserStack.seleniumVersion(), "4.41.0");
         assertEquals(SHAFT.Properties.browserStack.appiumVersion(), "3.2.0");
         assertFalse(SHAFT.Properties.browserStack.acceptInsecureCerts());
+        assertTrue(SHAFT.Properties.browserStack.cleanupOrphanSessions());
         assertTrue(SHAFT.Properties.browserStack.debug());
         // BrowserStack exposes a setter for enableBiometric but no public getter; verify via thread-local effective value.
         assertEquals(ThreadLocalPropertiesManager.getProperty("browserStack.enableBiometric"), "true");

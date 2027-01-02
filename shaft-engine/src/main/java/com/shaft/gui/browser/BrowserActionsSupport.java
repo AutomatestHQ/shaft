@@ -935,6 +935,10 @@ final class BrowserActionsSupport {
 
     static void performNavigationAction(DriverFactoryHelper helper, BrowserActionsHelper browserActionsHelper,
                                         NavigationAction navigationAction) {
+        if (DriverFactoryHelper.isMobileNativeExecution()) {
+            NativeMobileNavigationSupport.perform(helper.getDriver(), browserActionsHelper, navigationAction);
+            return;
+        }
         var newURL = "";
         try {
             WebDriver driver = helper.getDriver();

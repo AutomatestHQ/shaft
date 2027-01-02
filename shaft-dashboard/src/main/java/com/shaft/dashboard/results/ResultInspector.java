@@ -198,6 +198,19 @@ public final class ResultInspector {
     /** Generates a single-file or consolidated batch Allure HTML report via SHAFT's report engine. */
     public static @Nullable Path generateAllureReport(
             Path repoRoot, @Nullable List<Path> archiveDirs, @Nullable Consumer<String> log) {
+        return generateAllureReport(repoRoot, archiveDirs, null, log);
+    }
+
+    /**
+     * Generates a single-file or consolidated batch Allure HTML report via SHAFT's report engine,
+     * requiring actual {@code *-result.json} files and warning when all results predate
+     * {@code minResultTimestamp}.
+     */
+    public static @Nullable Path generateAllureReport(
+            Path repoRoot,
+            @Nullable List<Path> archiveDirs,
+            @Nullable Instant minResultTimestamp,
+            @Nullable Consumer<String> log) {
         Consumer<String> out = log != null ? log : s -> { };
         String prevAutoOpen = System.getProperty("allure.automaticallyOpen");
         String prevSingle = System.getProperty("allure.singleFile");
@@ -208,6 +221,15 @@ public final class ResultInspector {
             if (populated.isEmpty()) {
                 out.accept("[allure] No populated allure-results directory found — skipping report generation.");
                 return null;
+            }
+            List<Path> resultFiles = collectAllureResultJsonFiles(populated);
+            if (resultFiles.isEmpty()) {
+                out.accept("[allure][WARN] No fresh *-result.json test results found in allure-results/ — skipping stale report generation.");
+                return null;
+            }
+            if (minResultTimestamp != null && areAllResultsOlderThan(resultFiles, minResultTimestamp)) {
+                out.accept("[allure][WARN] All *-result.json files in allure-results/ predate the current run ("
+                        + minResultTimestamp + ") — results may be stale.");
             }
             Path outputDir = repoRoot.resolve("target/allure-report").normalize();
             AllureBatchStager.BatchReportResult batch =
@@ -220,6 +242,38 @@ public final class ResultInspector {
             restoreProp("allure.automaticallyOpen", prevAutoOpen);
             restoreProp("allure.singleFile", prevSingle);
         }
+    }
+
+    private static List<Path> collectAllureResultJsonFiles(List<Path> dirs) {
+        List<Path> results = new ArrayList<>();
+        for (Path dir : dirs) {
+            if (!Files.isDirectory(dir)) {
+                continue;
+            }
+            try (Stream<Path> s = Files.list(dir)) {
+                s.filter(Files::isRegularFile)
+                        .filter(p -> DashboardJson.fileNameOf(p).endsWith("-result.json"))
+                        .forEach(results::add);
+            } catch (IOException ignored) {
+                // Unreadable directory contributes no result JSON files.
+            }
+        }
+        return results;
+    }
+
+    private static boolean areAllResultsOlderThan(List<Path> resultFiles, Instant minResultTimestamp) {
+        boolean sawReadable = false;
+        for (Path file : resultFiles) {
+            try {
+                sawReadable = true;
+                if (!Files.getLastModifiedTime(file).toInstant().isBefore(minResultTimestamp)) {
+                    return false;
+                }
+            } catch (IOException ignored) {
+                // Ignore unreadable timestamp and continue inspecting remaining files.
+            }
+        }
+        return sawReadable;
     }
 
     private static List<Path> collectPopulatedAllureDirs(Path repoRoot, @Nullable List<Path> archiveDirs) {

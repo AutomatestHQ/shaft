@@ -28,10 +28,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -157,6 +159,28 @@ public class AllureManager {
 
     static List<String> findInvalidAttachmentTypes(Path resultsDirectory) {
         return AllureManagerJsonHelper.findInvalidAttachmentTypes(resultsDirectory);
+    }
+
+    private static void warnIfNoResultFiles(String resultsPath) {
+        if (resultsPath == null || resultsPath.isBlank()) {
+            return;
+        }
+        Path dir = Path.of(resultsPath);
+        if (!Files.isDirectory(dir)) {
+            return;
+        }
+        try (var entries = Files.list(dir)) {
+            boolean hasResult = entries.anyMatch(path -> {
+                Path fileName = path.getFileName();
+                return fileName != null && fileName.toString().endsWith("-result.json") && Files.isRegularFile(path);
+            });
+            if (!hasResult) {
+                ReportManager.logDiscrete("Allure results directory \"" + resultsPath
+                        + "\" contains no *-result.json files; the generated report will be empty.", Level.WARN);
+            }
+        } catch (IOException ignored) {
+            // Best-effort diagnostic check.
+        }
     }
 
     private static void warnAboutInvalidAttachmentTypes(String resultsPath) {
@@ -456,13 +480,23 @@ public class AllureManager {
         }
     }
 
-    private static void cleanAllureReportDirectory() {
-        if (!Properties.allure.accumulateReports()) {
-            try {
-                internalFileSession.deleteFolder(reportDirectoryPath().toString());
-            } catch (Exception t) {
-                ReportManager.log("Could not clean '" + reportDirectoryPath() + "' because it is currently open. Restart the machine to unlock the directory.");
-            }
+    static void cleanAllureReportDirectory() {
+        if (Properties.allure.accumulateReports()) {
+            return;
+        }
+        Path configuredReportDir = reportDirectoryPath();
+        cleanSingleReportDirectory(configuredReportDir);
+        Path defaultReportDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize().resolve(allureReportPath);
+        if (!defaultReportDir.equals(configuredReportDir)) {
+            cleanSingleReportDirectory(defaultReportDir);
+        }
+    }
+
+    private static void cleanSingleReportDirectory(Path directory) {
+        try {
+            internalFileSession.deleteFolder(directory.toString());
+        } catch (Exception t) {
+            ReportManager.log("Could not clean '" + directory + "' because it is currently open. Restart the machine to unlock the directory.");
         }
     }
 
@@ -543,6 +577,7 @@ public class AllureManager {
         var customReportName = Properties.allure.customTitle();
         internalFileSession.createFolder(allureOutPutDirectory);
         patchMissingStatusDetailsInResults(getResultsPath());
+        warnIfNoResultFiles(getResultsPath());
         warnAboutMissingAttachments(getResultsPath());
         warnAboutInvalidAttachmentTypes(getResultsPath());
         writeAllureCategoriesIfSupported();
@@ -964,6 +999,7 @@ public class AllureManager {
     static void writeEnvironmentVariablesToAllureResultsDirectory() {
         var props = ThreadLocalPropertiesManager.getEffectiveProperties();
         var propertiesFileBuilder = new StringBuilder();
+        Set<String> emittedKeys = new HashSet<>();
         propertiesFileBuilder.append("<environment>");
         for (var i = 0; i < props.size(); i++) {
             String propertyKey = ((String) (props.keySet().toArray())[i]).trim();
@@ -973,11 +1009,31 @@ public class AllureManager {
             String propertyValue = ReportSecrets.publishableValue(propertyKey, props.getProperty(propertyKey).trim());
             if (!propertyValue.isEmpty() && !propertyValue.contains("==") && !propertyKey.contains(">>>") && !propertyKey.contains("<<<")) {
                 appendEnvironmentParameter(propertiesFileBuilder, propertyKey, propertyValue);
+                emittedKeys.add(propertyKey);
+            }
+        }
+        AllureProvenanceHelper.Provenance provenance = AllureProvenanceHelper.capture(getExecutionRootPath());
+        for (Map.Entry<String, String> entry : AllureProvenanceHelper.provenanceEnvironmentEntries(provenance).entrySet()) {
+            if (!emittedKeys.contains(entry.getKey())) {
+                appendEnvironmentParameter(propertiesFileBuilder, entry.getKey(), entry.getValue());
             }
         }
         propertiesFileBuilder.append("</environment>");
-        internalFileSession.writeToFile(Properties.paths.allureResults(), "environment.xml",
+        String resultsPath = Properties.paths.allureResults();
+        internalFileSession.writeToFile(resultsPath, "environment.xml",
                 XmlFormatHelper.formatXml(propertiesFileBuilder.toString()));
+        writeExecutorJsonSafely(resultsPath, provenance);
+    }
+
+    private static void writeExecutorJsonSafely(String resultsPath, AllureProvenanceHelper.Provenance provenance) {
+        if (resultsPath == null || resultsPath.isBlank()) {
+            return;
+        }
+        try {
+            AllureProvenanceHelper.writeExecutorJson(Path.of(resultsPath), provenance);
+        } catch (IOException e) {
+            ReportManager.logDiscrete("Could not write Allure executor.json: " + e.getMessage(), Level.WARN);
+        }
     }
 
     private static void appendEnvironmentParameter(StringBuilder builder, String propertyKey, String propertyValue) {

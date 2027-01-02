@@ -105,7 +105,13 @@ public class ScreenshotManager {
 
     public List<Object> takeScreenshot(WebDriver driver, By elementLocator, String actionName,
                                        boolean passFailStatus) {
-        return internalCaptureScreenShot(driver, elementLocator, actionName, shouldAttachScreenshot(actionName, passFailStatus), shouldCaptureAnimatedGifFrame(actionName), passFailStatus);
+        return takeScreenshot(driver, elementLocator, null, actionName, passFailStatus);
+    }
+
+    public List<Object> takeScreenshot(WebDriver driver, By elementLocator, @Nullable WebElement preLocatedElement,
+                                       String actionName, boolean passFailStatus) {
+        return internalCaptureScreenShot(driver, elementLocator, preLocatedElement, actionName,
+                shouldAttachScreenshot(actionName, passFailStatus), shouldCaptureAnimatedGifFrame(actionName), passFailStatus);
     }
 
     protected byte[] takeScreenshot(WebDriver driver, By targetElementLocator, Screenshots type) {
@@ -274,13 +280,16 @@ public class ScreenshotManager {
         return null;
     }
 
-    private List<Object> internalCaptureScreenShot(WebDriver driver, By elementLocator, String actionName, boolean shouldAttachScreenshot, boolean shouldCaptureAnimatedGifFrame, boolean isPass) {
+    private List<Object> internalCaptureScreenShot(WebDriver driver, By elementLocator,
+                                                   @Nullable WebElement preLocatedElement, String actionName,
+                                                   boolean shouldAttachScreenshot, boolean shouldCaptureAnimatedGifFrame,
+                                                   boolean isPass) {
         long profilerStart = (shouldAttachScreenshot || shouldCaptureAnimatedGifFrame) && FlakeProfiler.isEnabled()
                 ? System.nanoTime()
                 : 0L;
         if (shouldAttachScreenshot || shouldCaptureAnimatedGifFrame) {
             try {
-                byte[] src = internalCaptureScreenshot(driver, elementLocator, isPass);
+                byte[] src = internalCaptureScreenshot(driver, elementLocator, preLocatedElement, isPass);
                 if (shouldAttachScreenshot) {
                     return prepareImageForReport(src, actionName);
                 }
@@ -295,18 +304,24 @@ public class ScreenshotManager {
     }
 
     public byte[] internalCaptureScreenshot(WebDriver driver, By elementLocator, boolean isPass) {
+        return internalCaptureScreenshot(driver, elementLocator, null, isPass);
+    }
+
+    private byte[] internalCaptureScreenshot(WebDriver driver, By elementLocator,
+                                             @Nullable WebElement preLocatedElement, boolean isPass) {
         if ("JavaScript".equals(Properties.visuals.screenshotParamsHighlightMethod())) {
-            return takeJavaScriptHighlightedScreenshot(driver, elementLocator, isPass);
+            return takeJavaScriptHighlightedScreenshot(driver, elementLocator, preLocatedElement, isPass);
         } else {
-            return takeAIHighlightedScreenshot(driver, elementLocator, isPass);
+            return takeAIHighlightedScreenshot(driver, elementLocator, preLocatedElement, isPass);
         }
     }
 
-    private byte[] takeAIHighlightedScreenshot(WebDriver driver, By elementLocator, boolean isPass) {
-        Rectangle elementLocation = resolveHighlightElementLocation(driver, elementLocator, isPass);
+    private byte[] takeAIHighlightedScreenshot(WebDriver driver, By elementLocator,
+                                               @Nullable WebElement preLocatedElement, boolean isPass) {
+        Rectangle elementLocation = resolveHighlightElementLocation(driver, elementLocator, preLocatedElement, isPass);
         byte[] src;
         try {
-            src = takeScreenshot(driver, elementLocator);
+            src = captureRawScreenshot(driver, elementLocator, preLocatedElement);
         } catch (WebDriverException e) {
             // we genuinely failed to capture a screenshot — nothing to report
             ReportManagerHelper.logDiscrete(e);
@@ -319,11 +334,29 @@ public class ScreenshotManager {
         return src;
     }
 
+    private byte[] captureRawScreenshot(WebDriver driver, By elementLocator, @Nullable WebElement preLocatedElement) {
+        if (preLocatedElement != null && Screenshots.getType().equals(Screenshots.ELEMENT)) {
+            WebDriver targetDriver = driver instanceof SelfHealingDriver selfHealingDriver
+                    ? selfHealingDriver.getDelegate() : driver;
+            try {
+                return SecretScreenMask.maskedElement(targetDriver, () -> preLocatedElement.getScreenshotAs(OutputType.BYTES));
+            } catch (Exception e) {
+                ReportManagerHelper.logDiscrete(e);
+                return takeViewportScreenshot(targetDriver);
+            }
+        }
+        return takeScreenshot(driver, elementLocator);
+    }
+
     @Nullable
-    private Rectangle resolveHighlightElementLocation(WebDriver driver, By elementLocator, boolean isPass) {
+    private Rectangle resolveHighlightElementLocation(WebDriver driver, By elementLocator,
+                                                      @Nullable WebElement preLocatedElement, boolean isPass) {
         if ((!Boolean.TRUE.equals(Properties.visuals.screenshotParamsHighlightElements()) && isPass)
                 || elementLocator == null) {
             return null;
+        }
+        if (preLocatedElement != null) {
+            return preLocatedElement.getRect();
         }
         var elementInformation = ElementInformation.fromList(
                 identifyUniqueElement(driver, elementLocator));
@@ -363,26 +396,31 @@ public class ScreenshotManager {
         }
     }
 
-    private byte[] takeJavaScriptHighlightedScreenshot(WebDriver driver, By elementLocator, boolean isPass) {
+    private byte[] takeJavaScriptHighlightedScreenshot(WebDriver driver, By elementLocator,
+                                                       @Nullable WebElement preLocatedElement, boolean isPass) {
         String regularElementStyle = "";
         JavascriptExecutor js = null;
         WebElement element = null;
         // get & highlight Element
         if ((Boolean.TRUE.equals(Properties.visuals.screenshotParamsHighlightElements()) || !isPass) && elementLocator != null) {
-            var elementInformation = ElementInformation.fromList(identifyUniqueElement(driver, elementLocator));
-            int elementCount = elementInformation.getNumberOfFoundElements();
-            boolean isRelativeLocator = elementLocator instanceof RelativeLocator.RelativeBy;
-            if ((!isRelativeLocator && elementCount == 1) || (isRelativeLocator && elementCount >= 1)) {
-                //getElement
-                element = elementInformation.getFirstElement();
-                //highlightElement
+            if (preLocatedElement != null) {
+                element = preLocatedElement;
+            } else {
+                var elementInformation = ElementInformation.fromList(identifyUniqueElement(driver, elementLocator));
+                int elementCount = elementInformation.getNumberOfFoundElements();
+                boolean isRelativeLocator = elementLocator instanceof RelativeLocator.RelativeBy;
+                if ((!isRelativeLocator && elementCount == 1) || (isRelativeLocator && elementCount >= 1)) {
+                    element = elementInformation.getFirstElement();
+                }
+            }
+            if (element != null) {
                 js = (JavascriptExecutor) driver;
                 regularElementStyle = highlightElementAndReturnDefaultStyle(driver, element, js,
                         setHighlightedElementStyle(isPass));
             }
         }
         try {
-            byte[] src = takeScreenshot(driver, elementLocator);
+            byte[] src = captureRawScreenshot(driver, elementLocator, preLocatedElement);
             //append highlighted element to GIF
             AnimatedGifManager.startOrAppendToAnimatedGif(src);
             //resetElementStyle

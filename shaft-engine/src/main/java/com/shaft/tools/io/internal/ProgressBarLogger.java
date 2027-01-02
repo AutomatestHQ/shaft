@@ -26,6 +26,7 @@ public class ProgressBarLogger implements AutoCloseable {
     private static final Duration CLOSE_JOIN_TIMEOUT = Duration.ofMillis(50);
 
     private static final ScheduledThreadPoolExecutor DEBOUNCE_SCHEDULER = createDebounceScheduler();
+    private static final ThreadLocal<ProgressBarLogger> ACTIVE = new ThreadLocal<>();
 
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicReference<Thread> workerThread = new AtomicReference<>();
@@ -178,6 +179,36 @@ public class ProgressBarLogger implements AutoCloseable {
 
     static String progressAnsiColor() {
         return AdaptiveProgressRenderer.ANSI_CALIBER_ACCENT;
+    }
+
+    /**
+     * Registers the given logger as active for the current thread and returns the previous one so
+     * callers can restore it in a {@code finally} block.
+     */
+    public static ProgressBarLogger pushActive(ProgressBarLogger logger) {
+        ProgressBarLogger previous = ACTIVE.get();
+        ACTIVE.set(logger);
+        return previous;
+    }
+
+    /** Restores the previously bound active progress logger on the current thread. */
+    public static void popActive(ProgressBarLogger expected, ProgressBarLogger previous) {
+        if (ACTIVE.get() == expected) {
+            if (previous != null) {
+                ACTIVE.set(previous);
+            } else {
+                ACTIVE.remove();
+            }
+        }
+    }
+
+    /** Closes and clears the active progress logger bound to the current thread, if present. */
+    public static void closeActiveIfPresent() {
+        ProgressBarLogger active = ACTIVE.get();
+        if (active != null) {
+            ACTIVE.remove();
+            active.close();
+        }
     }
 
     /**

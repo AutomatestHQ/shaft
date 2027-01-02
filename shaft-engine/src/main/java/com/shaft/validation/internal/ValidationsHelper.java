@@ -4,7 +4,7 @@ import com.shaft.api.RestActions;
 import com.shaft.tools.internal.support.InternalCliBridge;
 import com.shaft.gui.browser.BrowserActions;
 import com.shaft.gui.browser.internal.BrowserActionsHelper;
-import com.shaft.gui.element.ElementActions;
+import com.shaft.tools.io.internal.ProgressBarLogger;
 import com.shaft.gui.element.internal.Actions;
 import com.shaft.gui.internal.aria.AriaSnapshotHelper;
 import com.shaft.gui.internal.aria.MobileAccessibilityTreeConverter;
@@ -706,43 +706,50 @@ public class ValidationsHelper {
 
     protected void validateElementExists(WebDriver driver, By locator,
                                          ValidationEnums.ValidationType validationType) {
-        // read actual value based on desired existing state
-        // Note: do not try/catch this block as the upstream failure will already be reported along with any needed attachments
         AtomicBoolean expected = new AtomicBoolean(false);
         AtomicBoolean actual = new AtomicBoolean(false);
         AtomicBoolean validationState = new AtomicBoolean(false);
         AtomicInteger elementCount = new AtomicInteger();
-
+        AtomicReference<WebElement> locatedElement = new AtomicReference<>();
         try {
             RuntimeGuiBridge.fluentWait(driver, false).until(f -> {
-                elementCount.set(new ElementActions(driver, true).getElementsCount(locator));
-                if (elementCount.get() == 0) {
-                    try {
-                        if (Boolean.TRUE.equals(driver.findElement(locator).isDisplayed())) {
-                            elementCount.set(1);
-                        }
-                    } catch (WebDriverException ignored) {
-                        // Flutter (and similar) locators can be displayed while findElements count is 0.
-                    }
-                }
+                WebElement probed = probeElement(driver, locator);
+                locatedElement.set(probed);
+                elementCount.set(probed != null ? 1 : 0);
                 expected.set(validationType.getValue());
                 actual.set(elementCount.get() > 0);
-                // force validation type to be positive since the expected and actual values have been adjusted already
                 validationState.set(performValidation(expected.get(), actual.get(), ValidationEnums.ValidationComparisonType.EQUALS, ValidationEnums.ValidationType.POSITIVE));
                 return validationState.get();
             });
         } catch (TimeoutException timeoutException) {
             //timeout was exhausted and the validation failed
         }
-        //reporting block
         var parameters = new LinkedHashMap<String, String>();
         parameters.put("Locator", String.valueOf(locator));
         parameters.put("Should exist", String.valueOf(expected.get()));
         parameters.put("Actual value", String.valueOf(actual.get()));
         updateAllureParameters(parameters);
+        reportValidationState(validationState.get(), expected, actual, driver, elementCount.get() == 0 ? null : locator,
+                locatedElement.get(), null, false);
+    }
 
-        // force take page screenshot, (rather than element highlighted screenshot)
-        reportValidationState(validationState.get(), expected, actual, driver, elementCount.get() == 0 ? null : locator, null);
+    @Nullable
+    private static WebElement probeElement(WebDriver driver, By locator) {
+        try {
+            List<WebElement> elements = driver.findElements(locator);
+            if (elements != null && !elements.isEmpty()) {
+                return elements.getFirst();
+            }
+        } catch (WebDriverException ignored) {
+            // Single-probe lookup failed; fall back to displayed check below.
+        }
+        try {
+            WebElement element = driver.findElement(locator);
+            return Boolean.TRUE.equals(element.isDisplayed()) ? element : null;
+        } catch (WebDriverException ignored) {
+            // Flutter (and similar) locators can be displayed while findElements count is 0.
+            return null;
+        }
     }
 
 
@@ -1285,33 +1292,26 @@ public class ValidationsHelper {
      * always be {@code false} on this path).
      */
     private void reportValidationState(boolean validationState, Object expected, Object actual, WebDriver driver, By locator, List<List<Object>> attachments, boolean skipDefaultScreenshot) {
+        reportValidationState(validationState, expected, actual, driver, locator, null, attachments, skipDefaultScreenshot);
+    }
+
+    private void reportValidationState(boolean validationState, Object expected, Object actual, WebDriver driver, By locator, @Nullable WebElement preLocatedElement, List<List<Object>> attachments, boolean skipDefaultScreenshot) {
+        ProgressBarLogger.closeActiveIfPresent();
         TraceEventRecorder.Event traceEvent = TraceEventRecorder.start(
                 "validation",
                 this.validationCategoryString,
                 locator,
                 driver);
         recordProfiledValidationState(validationState);
-        //initialize attachments object if no attachments were already prepared
         attachments = attachments == null ? new ArrayList<>() : attachments;
-
-        prepareEvidenceAttachments(validationState, expected, actual, driver, locator, skipDefaultScreenshot, attachments);
+        prepareEvidenceAttachments(validationState, expected, actual, driver, locator, preLocatedElement, skipDefaultScreenshot, attachments);
         attachEvidenceCard(validationState, expected, actual, attachments);
-
         finishReportingValidationState(validationState, expected, actual, locator, attachments, traceEvent);
     }
 
-    /**
-     * Terminal implementation for the driver-less Playwright visual-evidence entry point (issue
-     * #3804 / PR #3823). Unlike the WebDriver-affiliated overload above, this path can be told that
-     * the caller already attached authoritative rich comparison evidence elsewhere (e.g. a
-     * Playwright visual-diff image via {@code AllureAttachments.add}); when {@code
-     * richEvidenceAlreadyAttached} is {@code true}, the generic "Validation Test Data" text and the
-     * "Assertion evidence" card are skipped since they would otherwise redundantly restate an
-     * opaque boolean result. There is no WebDriver on this path, which is why the flag lives here
-     * instead of being threaded through the driver-affiliated overloads (issue #3840).
-     */
     private void reportValidationStateWithRichEvidence(boolean validationState, Object expected, Object actual,
                                                         List<List<Object>> attachments, boolean richEvidenceAlreadyAttached) {
+        ProgressBarLogger.closeActiveIfPresent();
         TraceEventRecorder.Event traceEvent = TraceEventRecorder.start(
                 "validation",
                 this.validationCategoryString,
@@ -1319,51 +1319,39 @@ public class ValidationsHelper {
                 null);
         recordProfiledValidationState(validationState);
         attachments = attachments == null ? new ArrayList<>() : attachments;
-
         if (!richEvidenceAlreadyAttached) {
             prepareTestDataAttachments(expected, actual, attachments);
             attachEvidenceCard(validationState, expected, actual, attachments);
         }
-
         finishReportingValidationState(validationState, expected, actual, null, attachments, traceEvent);
     }
 
     private void finishReportingValidationState(boolean validationState, Object expected, Object actual, By locator,
                                                  List<List<Object>> attachments, TraceEventRecorder.Event traceEvent) {
         attachEvidenceWithProfiling(attachments);
-
-        // determine checkpoint type
         CheckpointType checkpointType = determineCheckpointType();
         String checkpointMessage = this.validationCategoryString + ": expected \"" + expected + "\", actual \"" + actual + "\"";
-        // handle reporting & failure based on validation category
         ReportManager.logDiscrete("Expected \"" + expected + "\", and actual \"" + actual + "\"", Level.DEBUG);
         routeValidationOutcome(validationState, expected, actual, locator, attachments, traceEvent, checkpointType, checkpointMessage);
     }
 
-    /**
-     * Prepares the reportable evidence attachments, mutating {@code attachments} in place: the
-     * driver-derived evidence (screenshot/page-snapshot) when a WebDriver is present, otherwise the
-     * plain testData attachments. This overload is only reached from the WebDriver-affiliated
-     * terminal above, which never carries pre-attached rich evidence.
-     */
     private void prepareEvidenceAttachments(boolean validationState, Object expected, Object actual, WebDriver driver,
-                                            By locator, boolean skipDefaultScreenshot, List<List<Object>> attachments) {
+                                            By locator, @Nullable WebElement preLocatedElement, boolean skipDefaultScreenshot, List<List<Object>> attachments) {
         if (driver != null) {
-            prepareWebDriverAttachments(driver, locator, validationState, skipDefaultScreenshot, attachments);
+            prepareWebDriverAttachments(driver, locator, preLocatedElement, validationState, skipDefaultScreenshot, attachments);
         } else {
             prepareTestDataAttachments(expected, actual, attachments);
         }
     }
 
-    /**
-     * Prepares the WebDriver-derived evidence: the default element-highlighted screenshot (unless
-     * skipped, or attachments are already populated) plus the page snapshot/HTML capture.
-     */
-    private void prepareWebDriverAttachments(WebDriver driver, By locator, boolean validationState,
-                                             boolean skipDefaultScreenshot, List<List<Object>> attachments) {
-        // prepare screenshot with element highlighting
-        if (!skipDefaultScreenshot && attachments.isEmpty())
-            attachments.add(new ScreenshotManager().takeScreenshot(driver, locator, this.validationCategoryString, validationState));
+    private void prepareWebDriverAttachments(WebDriver driver, By locator, @Nullable WebElement preLocatedElement,
+                                             boolean validationState, boolean skipDefaultScreenshot, List<List<Object>> attachments) {
+        if (!skipDefaultScreenshot && attachments.isEmpty()) {
+            var screenshotManager = new ScreenshotManager();
+            attachments.add(preLocatedElement != null
+                    ? screenshotManager.takeScreenshot(driver, locator, preLocatedElement, this.validationCategoryString, validationState)
+                    : screenshotManager.takeScreenshot(driver, locator, this.validationCategoryString, validationState));
+        }
         capturePageSourceSnapshotIfNeeded(driver, validationState, attachments);
     }
 

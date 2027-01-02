@@ -193,12 +193,31 @@ public interface BrowserStack extends EngineProperties<BrowserStack> {
     /**
      * Whether to accept insecure SSL certificates during test execution on BrowserStack.
      * <p>Property key: {@code browserStack.acceptInsecureCerts} — default: {@code true}
+     * <p>Web vs. native mobile behavior: the {@code true} default applies to web sessions and
+     * generated {@code browserstack.yml} configuration. On native mobile app sessions
+     * ({@code App Automate}), {@code acceptInsecureCerts} is omitted from {@code bstack:options}
+     * unless this property is explicitly configured (via system property, properties file, or
+     * {@link SetProperty#acceptInsecureCerts(boolean)}), preventing BrowserStack's SSL MITM proxy
+     * from breaking SSL-pinned native apps.
      *
      * @return {@code true} to accept insecure certificates; {@code false} otherwise
      */
     @Key("browserStack.acceptInsecureCerts")
     @DefaultValue("true")
     boolean acceptInsecureCerts();
+
+    /**
+     * Whether to clean up stale running BrowserStack sessions that match BOTH the configured
+     * {@link #projectName()} and {@link #buildName()} before creating a new session.
+     * <p>Property key: {@code browserStack.cleanupOrphanSessions} — default: {@code false}
+     * <p>Fail-closed safety: when enabled, cleanup is skipped unless both {@code projectName} and
+     * {@code buildName} are non-blank, so unrelated sessions on a shared account are never touched.
+     *
+     * @return {@code true} to clean up matching orphaned running sessions; {@code false} otherwise
+     */
+    @Key("browserStack.cleanupOrphanSessions")
+    @DefaultValue("false")
+    boolean cleanupOrphanSessions();
 
     /**
      * Whether BrowserStack debug mode is enabled, capturing additional screenshots
@@ -520,12 +539,25 @@ public interface BrowserStack extends EngineProperties<BrowserStack> {
 
         /**
          * Overrides the {@code browserStack.acceptInsecureCerts} property at runtime.
+         * <p>On native mobile sessions, calling this method explicitly includes
+         * {@code acceptInsecureCerts} in {@code bstack:options} with the supplied boolean value.
          *
          * @param value {@code true} to accept insecure SSL certificates during testing
          * @return this {@link SetProperty} instance for chaining
          */
         public SetProperty acceptInsecureCerts(boolean value) {
             setProperty("browserStack.acceptInsecureCerts", String.valueOf(value));
+            return this;
+        }
+
+        /**
+         * Overrides the {@code browserStack.cleanupOrphanSessions} property at runtime.
+         *
+         * @param value {@code true} to clean up matching orphaned running BrowserStack sessions
+         * @return this {@link SetProperty} instance for chaining
+         */
+        public SetProperty cleanupOrphanSessions(boolean value) {
+            setProperty("browserStack.cleanupOrphanSessions", String.valueOf(value));
             return this;
         }
 

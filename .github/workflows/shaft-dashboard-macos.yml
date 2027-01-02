@@ -4,6 +4,16 @@ on:
   schedule:
     - cron: '45 1 * * *'
   workflow_dispatch:
+    inputs:
+      runner_label:
+        description: 'GitHub-hosted macOS runner label (fallback if macos-15 pool is starved)'
+        required: false
+        default: 'macos-15'
+        type: choice
+        options:
+          - 'macos-15'
+          - 'macos-14'
+          - 'macos-latest'
 
 permissions:
   contents: read
@@ -14,8 +24,8 @@ concurrency:
 
 jobs:
   dashboard-macos-proof:
-    name: Dashboard standalone and simulator proof (macos-15)
-    runs-on: macos-15
+    name: Dashboard standalone and simulator proof (${{ inputs.runner_label || 'macos-15' }})
+    runs-on: ${{ inputs.runner_label || 'macos-15' }}
     timeout-minutes: 25
     steps:
       - name: Checkout
