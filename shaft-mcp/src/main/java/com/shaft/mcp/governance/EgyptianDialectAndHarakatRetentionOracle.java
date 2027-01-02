@@ -25,7 +25,7 @@ public final class EgyptianDialectAndHarakatRetentionOracle {
      *
      * @param requestedIso requested ISO-639-3 dialect code, may be {@code null}
      * @param effectiveLang effective language code resolved by the pipeline, may be {@code null}
-     * @param verifiedEgyptianT3 {@code true} when verified Egyptian T3 routing permits {@code arz -&gt; ar}
+     * @param verifiedEgyptianT3 {@code true} when verified Egyptian T3 routing permits {@code arz -> ar}
      * @return {@code true} when dialect retention rules are satisfied
      */
     public static boolean isDialectRetained(

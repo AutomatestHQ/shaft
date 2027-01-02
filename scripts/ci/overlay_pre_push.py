@@ -571,7 +571,20 @@ def _added_test_left_off_selector(selector: str, paths: list[str]) -> list[str]:
     return missing
 
 
+def _load_scope_entries(scope_path: Path) -> list[str]:
+    entries: list[str] = []
+    seen: set[str] = set()
+    for raw_line in scope_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if line and line not in seen:
+            seen.add(line)
+            entries.append(line)
+    return entries
+
+
 def _read_pr_gate_selector_body(root: Path, test_root: Path) -> tuple[str | None, str | None]:
+    from scripts.ci.unit_test_discovery import iter_shardable_unit_test_sources
+
     pr_gate = root / ".github/workflows/pr-gate.yml"
     text = pr_gate.read_text(encoding="utf-8")
     scope_match = re.search(r"--scope-file(?:\s+|=)([^\s)]+)", text)
@@ -580,15 +593,20 @@ def _read_pr_gate_selector_body(root: Path, test_root: Path) -> tuple[str | None
         scope_path = root / scope_match.group(1).strip("'\"")
         if not scope_path.is_file():
             return None, f"PR Gate unit-test scope file is missing: {scope_match.group(1)}"
-        from scripts.ci.shard_test_selector import load_scope_file, resolve_unit_test_selector
-
+        manifest = _load_scope_entries(scope_path)
+        positives = [item for item in manifest if not item.startswith("!")]
+        exclusions = [item for item in manifest if item.startswith("!")]
         resolved_root = root / root_match.group(1).strip("'\"")
-        selector = (
-            resolve_unit_test_selector(scope_path, resolved_root)
-            if resolved_root.is_dir()
-            else ", ".join(load_scope_file(scope_path))
-        )
-        return selector.removeprefix("-Dtest="), None
+        if resolved_root.is_dir():
+            seen = set(positives)
+            for path in iter_shardable_unit_test_sources(resolved_root):
+                relative = path.relative_to(resolved_root).as_posix()
+                if relative.startswith("com/shaft/test/unittests/"):
+                    continue
+                if path.stem not in seen:
+                    seen.add(path.stem)
+                    positives.append(path.stem)
+        return ", ".join(positives + exclusions), None
     match = re.search(r"'-Dtest=([^']*)'", text)
     if match is None:
         return None, "PR Gate unit-test step lost its -Dtest selector"

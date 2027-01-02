@@ -53,7 +53,7 @@ public final class SkillEvaluatorCleanroomOracle {
         /** Defensively copies {@code frontmatter} and {@code errors} and rejects nulls. */
         public ParseResult {
             frontmatter = Map.copyOf(Objects.requireNonNull(frontmatter, "frontmatter"));
-            body = Objects.requireNonNull(body, "body");
+            Objects.requireNonNull(body, "body");
             errors = List.copyOf(Objects.requireNonNull(errors, "errors"));
         }
     }
@@ -189,7 +189,7 @@ public final class SkillEvaluatorCleanroomOracle {
         if (cleaned.isEmpty()) {
             return Set.of();
         }
-        String[] toks = WHITESPACE.split(cleaned);
+        String[] toks = WHITESPACE.split(cleaned, -1);
         Set<String> out = new HashSet<>();
         for (int i = 0; i + 3 < toks.length; i++) {
             out.add(toks[i] + " " + toks[i + 1] + " " + toks[i + 2] + " " + toks[i + 3]);

@@ -106,6 +106,7 @@ class HarnessResidueTest(unittest.TestCase):
                 **os.environ,
                 "PATH": f"{bin_dir}:{os.environ.get('PATH', '')}",
                 "PR_NUMBER": "8660",
+                "PR_BASE_REF": "main",
                 "GITHUB_REPOSITORY": "AutomatestHQ/shaft",
             }
             payload = json.dumps({
